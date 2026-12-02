@@ -860,11 +860,46 @@ async function createDelay(req, env, user) {
   return json({ ok: true }, 201);
 }
 
+/* ---------- link de perfil (cartão no WhatsApp) ---------- */
+const PROFILE_ID = /^[0-9a-f-]{36}$/;
+async function profileRow(env, id) {
+  if (!PROFILE_ID.test(id)) return null;
+  return env.DB.prepare('SELECT name, role, avatar, is_private FROM users WHERE id = ? AND suspended = 0').bind(id).first();
+}
+async function profilePage(req, env, url, id) {
+  const u = await profileRow(env, id);
+  const idx = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
+  // só o nome e a função aparecem no cartão; perfil privado não mostra foto
+  const title = u ? `${u.name} no UniRad` : 'UniRad';
+  const desc = u ? `${u.role || 'Profissional da radiologia'}. Veja o perfil no UniRad, a rede da radiologia.` : 'A força da radiologia unida';
+  const img = u && u.avatar && !u.is_private ? `${url.origin}/p/${id}/foto` : `${url.origin}/icons/og-square2.png`;
+  const rw = new HTMLRewriter()
+    .on('head', { element(e) { e.prepend('<base href="/">', { html: true }); } })
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
+    .on('meta[property="og:description"]', { element(e) { e.setAttribute('content', desc); } })
+    .on('meta[property="og:url"]', { element(e) { e.setAttribute('content', `${url.origin}/p/${id}`); } })
+    .on('meta[property="og:image"]', { element(e) { e.setAttribute('content', img); } })
+    .on('meta[property="og:image:width"]', { element(e) { e.remove(); } })
+    .on('meta[property="og:image:height"]', { element(e) { e.remove(); } });
+  const r = rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }));
+  return r;
+}
+async function profilePhoto(env, id) {
+  const u = await profileRow(env, id);
+  if (!u || !u.avatar || u.is_private || !KEY_RE.test(u.avatar)) return new Response('Não encontrado', { status: 404 });
+  const obj = await env.PHOTOS.get(u.avatar);
+  if (!obj) return new Response('Não encontrado', { status: 404 });
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
+}
+
 /* ---------- entrada ---------- */
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(runBackup(env)); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36})(\/foto)?$/);
+    if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     env = Object.assign(Object.create(env), { ctx, origin: url.origin });
     try {

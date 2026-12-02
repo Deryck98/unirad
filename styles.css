@@ -965,3 +965,5 @@ html[data-theme=dark] .empty .emic{color:var(--gold)}
 .infocard p{margin:4px 0 0}
 .lnkbox{margin-top:10px;display:grid;gap:8px}
 .infocard{color:#14213a}.infocard b{color:#0b1f3a}.infocard p{color:#4a5670}
+
+.prow .btn svg{vertical-align:-3px;margin-right:4px}

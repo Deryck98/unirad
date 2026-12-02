@@ -987,7 +987,7 @@ function screenProfile() {
       ${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api && u.posts !== undefined ? `<div class="pstats"><div><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></div><div><b>${u.bolts}</b><span>${u.bolts === 1 ? 'raio' : 'raios'}</span></div></div>` : ''}
-      <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="invite">Convidar</button></div>
+      <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
     </section>
     ${api ? myPostsSection() : ''}
     <h4 class="usec" style="margin:18px 4px 6px">Configurações</h4>
@@ -1010,10 +1010,11 @@ function screenProfile() {
   </main>`;
 }
 
+const shareBtn = (u) => `<button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}">${ic('share', 16)} Compartilhar</button>`;
 function followBtn(u) {
-  if (u.me) return '<div class="muted small">Este é o seu perfil.</div>';
+  if (u.me) return `<div class="prow">${shareBtn(u)}</div>`;
   const label = u.state === 'ok' ? 'Seguindo' : u.state === 'pending' ? 'Pedido enviado' : u.private ? 'Pedir para seguir' : 'Seguir';
-  return `<button class="btn ${u.state === 'none' ? '' : 'out'}" id="ufollow" data-action="follow" data-id="${u.id}">${label}</button>`;
+  return `<div class="prow"><button class="btn ${u.state === 'none' ? '' : 'out'}" id="ufollow" data-action="follow" data-id="${u.id}">${label}</button>${shareBtn(u)}</div>`;
 }
 function modalUser() {
   const u = ui.viewUser;
@@ -1280,6 +1281,26 @@ async function refresh({ quiet = false } = {}) {
     toast(e.message);
   }
   render();
+  openPendingUser();
+}
+
+/* link de perfil compartilhado: abre o perfil depois de entrar */
+async function openPendingUser() {
+  const id = ui.pendingUser; if (!id || !ui.user) return;
+  ui.pendingUser = null;
+  try {
+    const u = await Store.getUser(id); if (!u) return;
+    ui.viewUser = u; ui.userPosts = null; openOver('user');
+    if (u.restricted) return;
+    Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+  } catch { toast('Não foi possível abrir esse perfil.'); }
+}
+const profileLink = (id) => `${location.origin}/p/${id}`;
+async function shareProfile(id, name, mine) {
+  const url = profileLink(id);
+  const data = { title: `${name} no UniRad`, text: mine ? 'Meu perfil no UniRad, a rede da radiologia:' : `${name} no UniRad, a rede da radiologia:`, url };
+  if (navigator.share) { try { await navigator.share(data); } catch { /* cancelado */ } return; }
+  try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch { toast(url); }
 }
 
 function toast(msg) {
@@ -1678,6 +1699,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'sr-post') { const p = ui.sr && ui.sr.res && ui.sr.res.posts.find((x) => x.id === el.dataset.id); if (p) { ui.srPost = p; openOver('srpost'); } return; }
     if (a === 'sr-type') { ui.sr.type = el.dataset.v; document.querySelectorAll('.srtabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === ui.sr.type)); return runSearch(0); }
     if (a === 'invite') { ev.preventDefault(); return openModal('invite'); }
+    if (a === 'share-profile') return shareProfile(el.dataset.id, el.dataset.name, !!el.dataset.mine);
     if (a === 'invite-share') {
       if (navigator.share) { try { await navigator.share({ title: 'UniRad', text: INVITE() }); } catch { /* cancelado */ } return; }
       try { await navigator.clipboard.writeText(INVITE()); toast('Convite copiado. Cole no WhatsApp.'); } catch { toast(location.origin); }
@@ -1950,6 +1972,7 @@ function showSplash() {
   showSplash();
   Store = await connect();
   let rt = null;
+  try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36})$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
   try { ui.user = await Store.init(); } catch { ui.user = null; }
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
