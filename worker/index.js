@@ -644,6 +644,22 @@ async function eventRoutes(req, env, user, p, m) {
   }
   return null;
 }
+async function removeCommunity(env, id) {
+  const posts = await env.DB.prepare('SELECT id, image FROM posts WHERE community_id = ?').bind(id).all();
+  for (const po of posts.results) await dropImage(env, po.image);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?))').bind(id),
+    env.DB.prepare('DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+    env.DB.prepare('DELETE FROM likes WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+    env.DB.prepare('DELETE FROM reports WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+    env.DB.prepare('DELETE FROM saves WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+    env.DB.prepare('DELETE FROM post_tags WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+    env.DB.prepare('DELETE FROM post_mentions WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+    env.DB.prepare('DELETE FROM posts WHERE community_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM community_members WHERE community_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM communities WHERE id = ?').bind(id)
+  ]);
+}
 const commKey = (s) => tagKey(String(s).trim().replace(/\s+/g, ' '));
 async function commRole(env, cid, uid) {
   const r = await env.DB.prepare('SELECT role FROM community_members WHERE community_id = ? AND user_id = ?').bind(cid, uid).first();
@@ -685,20 +701,7 @@ async function communityRoutes(req, env, user, url, p, m) {
   if (!act && m === 'GET') return json({ community: await communityInfo(env, user, id) });
   if (!act && m === 'DELETE') {
     if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra pode apagar a comunidade.');
-    const posts = await env.DB.prepare('SELECT id, image FROM posts WHERE community_id = ?').bind(id).all();
-    for (const po of posts.results) await dropImage(env, po.image);
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?))').bind(id),
-      env.DB.prepare('DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-      env.DB.prepare('DELETE FROM likes WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-      env.DB.prepare('DELETE FROM reports WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-      env.DB.prepare('DELETE FROM saves WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-      env.DB.prepare('DELETE FROM post_tags WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-      env.DB.prepare('DELETE FROM post_mentions WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-      env.DB.prepare('DELETE FROM posts WHERE community_id = ?').bind(id),
-      env.DB.prepare('DELETE FROM community_members WHERE community_id = ?').bind(id),
-      env.DB.prepare('DELETE FROM communities WHERE id = ?').bind(id)
-    ]);
+    await removeCommunity(env, id);
     return json({ ok: true });
   }
   if (act === 'join' && m === 'POST') {
@@ -959,11 +962,14 @@ async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
   const now = Date.now(), n1 = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
   if (p === '/api/admin/overview' && m === 'GET') {
-    const series = [];
-    for (let i = 6; i >= 0; i--) series.push(await n1('SELECT COUNT(*) AS n FROM users WHERE created_at > ? AND created_at <= ?', now - (i + 1) * DAY, now - i * DAY));
+    const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
+    const rows = (await env.DB.prepare('SELECT CAST((? - created_at) / ? AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE created_at > ? GROUP BY d').bind(now, DAY, now - days * DAY).all()).results;
+    const series = Array.from({ length: days }, () => 0);
+    for (const r of rows) if (r.d >= 0 && r.d < days) series[days - 1 - r.d] = r.n;
+    const before = await n1('SELECT COUNT(*) AS n FROM users WHERE created_at <= ?', now - days * DAY);
     const reg = await env.DB.prepare('SELECT region, COUNT(*) AS n FROM users GROUP BY region ORDER BY n DESC LIMIT 8').all();
     return json({
-      users: await n1('SELECT COUNT(*) AS n FROM users'), newToday: series[6],
+      days, before, users: await n1('SELECT COUNT(*) AS n FROM users'), newToday: series[days - 1],
       active7: await n1('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', now - 7 * DAY),
       postsToday: await n1('SELECT COUNT(*) AS n FROM posts WHERE created_at > ?', now - DAY),
       delays: await n1('SELECT COUNT(*) AS n FROM delays'), delaysToday: await n1('SELECT COUNT(*) AS n FROM delays WHERE created_at > ?', now - DAY),
@@ -994,6 +1000,13 @@ async function adminApi(req, env, user, p, m, url) {
     await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE id = ?').bind(mrm[1]).run();
     return json({ ok: true });
   }
+  if (p === '/api/admin/content' && m === 'GET') {
+    const cs = await env.DB.prepare('SELECT c.id, c.name, c.description, c.created_at, (SELECT name FROM users u WHERE u.id = c.owner_id) AS owner, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id) AS members, (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts FROM communities c ORDER BY c.created_at DESC LIMIT 50').all();
+    const es = await env.DB.prepare('SELECT e.id, e.title, e.kind, e.date, e.place, e.scope, (SELECT name FROM users u WHERE u.id = e.user_id) AS author FROM events e WHERE e.date >= ? ORDER BY e.created_at DESC LIMIT 50').bind(todayManaus()).all();
+    return json({ communities: cs.results.map((c) => ({ id: c.id, name: c.name, description: c.description, t: c.created_at, owner: c.owner || 'Conta removida', members: c.members, posts: c.posts })), events: es.results.map((e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, place: e.place, scope: e.scope, author: e.author || 'Conta removida' })) });
+  }
+  const acm = p.match(/^\/api\/admin\/communities\/([0-9a-f-]{36})$/);
+  if (acm && m === 'DELETE') { await removeCommunity(env, acm[1]); return json({ ok: true }); }
   if (p === '/api/admin/backup' && m === 'GET') {
     const r = await env.DB.prepare("SELECT v FROM config WHERE k = 'last_backup'").first();
     const l = await env.PHOTOS.list({ prefix: 'backups/' });

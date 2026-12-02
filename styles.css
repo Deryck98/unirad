@@ -1131,3 +1131,11 @@ button.mention{display:inline;padding:0;border:0;background:none;font:inherit}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:6px}
 .pgi{aspect-ratio:1;padding:0;border:0;background:var(--soft,#eee);overflow:hidden;border-radius:6px}
 .pgi img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* admin: crescimento e conteúdo */
+.adays{max-width:190px;margin:0}.adays button{min-height:32px;font-size:12px}
+.abars.dense{gap:1px;align-items:flex-end}.abars.dense .ab{flex:1;min-width:0}.abars.dense .ab i{width:100%;border-radius:2px}
+.arow2{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line,#e5e7eb)}
+.arow2 span{min-width:0;display:flex;flex-direction:column}.arow2 small{white-space:normal}
+.adays{max-width:none}.adays button{white-space:nowrap;padding:0 10px}
+.evmap{display:inline-flex;align-items:center;gap:6px;margin-top:6px;text-decoration:none}

@@ -238,7 +238,10 @@ function modalAdmin() {
     if (!o) body = load; else {
       const mx = Math.max(1, ...o.series), tot = Math.max(1, ...o.regions.map((r) => r.n));
       body = `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}</div>
-      <div class="acard"><b>Cadastros nos últimos 7 dias</b><div class="abars">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(4, Math.round((n / mx) * 46))}px"></i><small>${n}</small></div>`).join('')}</div></div>
+      <div class="acard"><div class="row between"><b>Crescimento</b><div class="segtabs adays">${[7, 30, 90].map((d) => `<button class="${(A.days || 7) === d ? 'on' : ''}" data-action="adm-days" data-v="${d}">${d} dias</button>`).join('')}</div></div>
+        <div class="muted small" style="margin:6px 0">+${o.series.reduce((s, n) => s + n, 0)} cadastros em ${o.days || 7} dias · de ${o.before} para ${o.users} usuários</div>
+        <div class="abars ${o.series.length > 10 ? 'dense' : ''}">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(3, Math.round((n / mx) * 56))}px"></i>${o.series.length > 10 ? '' : `<small>${n}</small>`}</div>`).join('')}</div>
+        ${o.series.length > 10 ? '<div class="row between muted small"><span>há ' + o.series.length + ' dias</span><span>hoje</span></div>' : ''}</div>
       <div class="acard"><b>Usuários por região</b>${o.regions.map((r) => `<div class="areg"><span>${esc(regionLabel(r.region).split(' · ')[0])}</span><div class="atrk"><div style="width:${Math.round((r.n / tot) * 100)}%"></div></div><b>${r.n}</b></div>`).join('') || '<p class="muted small">Sem cadastros ainda.</p>'}</div>`;
     }
   } else if (A.tab === 'mod') {
@@ -254,17 +257,19 @@ function modalAdmin() {
     body = `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Aparecem no topo do feed de todos.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
       <div class="acard"><b>Backup do banco de dados</b><p class="muted small" style="margin:4px 0 10px">Uma cópia automática todo dia (guarda as últimas ${bk ? bk.keep : 14}). Fica no seu Cloudflare, sem senhas de sessão.</p>
       ${!bk ? '<p class="muted small">Carregando…</p>' : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
-      <button class="btn out" data-action="adm-backup">Fazer backup agora</button></div>`;
+      <button class="btn out" data-action="adm-backup">Fazer backup agora</button></div>
+      <div class="acard"><b>Comunidades</b>${!A.ct ? '<p class="muted small">Carregando…</p>' : A.ct.communities.map((c) => `<div class="arow2"><span><b>${esc(c.name)}</b><small class="muted"> ${c.members} membros · ${c.posts} posts · de ${esc(c.owner)}</small></span><button class="btn out sm" data-action="adm-delc" data-id="${c.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma comunidade criada.</p>'}</div>
+      <div class="acard"><b>Eventos da agenda</b>${!A.ct ? '<p class="muted small">Carregando…</p>' : A.ct.events.map((e) => `<div class="arow2"><span><b>${esc(e.title)}</b><small class="muted"> ${esc(e.kind)} · ${esc(e.date)} · de ${esc(e.author)}</small></span><button class="btn out sm" data-action="adm-dele" data-id="${e.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhum evento à vista.</p>'}</div>`;
   }
   return sheet('Painel do fundador', `${tabs}${body}`);
 }
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   try {
-    if (tab === 'vis') A.ov = await Store.adminOverview();
+    if (tab === 'vis') A.ov = await Store.adminOverview(A.days || 7);
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') A.us = (await Store.adminUsers(A.q, A.f)).users;
-    else if (tab === 'avi') A.bk = await Store.adminBackup();
+    else if (tab === 'avi') { A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); }
   } catch (e) { toast(e.message); }
   if (ui.modal === 'admin') render();
 }
@@ -1548,6 +1553,7 @@ function modalAgenda() {
   const card = (e) => { const d = evDate(e.date); return `<div class="evcard"><div class="evdate"><b>${d.dia}</b><span>${d.mes}</span><small>${d.sem}</small></div><div class="evbody">
     <span class="chip c-cursos evk">${esc(e.kind)}</span><div class="evt">${esc(e.title)}</div>
     <div class="muted small">${e.time ? esc(e.time) + ' · ' : ''}${esc(e.place || 'Local a combinar')}</div>
+    ${e.place ? (/^https?:\/\//i.test(e.place) ? `<a class="btn out sm evmap" href="${esc(e.place)}" target="_blank" rel="noopener noreferrer">${ic('link', 16)} Abrir link</a>` : `<a class="btn out sm evmap" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place)}" target="_blank" rel="noopener noreferrer">${ic('pin', 16)} Abrir no Google Maps</a>`) : ''}
     ${e.description ? `<div class="small evdesc">${esc(e.description)}</div>` : ''}
     <div class="muted small">por ${esc(e.author)}${e.scope === 'brasil' ? ' · Brasil todo' : ''}</div>
     <div class="row gap8 evact"><button class="btn sm ${e.iam ? '' : 'out'}" data-action="ev-going" data-id="${e.id}">${e.iam ? '✓ Eu vou' : 'Eu vou'}${e.going ? ` · ${e.going}` : ''}</button>${e.mine ? `<button class="btn out sm" data-action="ev-del" data-id="${e.id}">Apagar</button>` : ''}</div></div></div>`; };
@@ -1561,7 +1567,7 @@ function modalEventNew() {
     <select name="kind" id="evKind" hidden>${['Curso', 'Congresso', 'Palestra', 'Evento'].map((k) => `<option>${k}</option>`).join('')}</select>
     <label>Título <i class="req">*</i><input name="title" maxlength="80" required placeholder="Ex.: Curso de proteção radiológica"></label>
     <div class="row gap8"><label style="flex:1">Data <i class="req">*</i><input type="date" name="date" required></label><label style="flex:1">Horário<input type="time" name="time"></label></div>
-    <label>Local ou link<input name="place" maxlength="120" placeholder="Endereço, cidade ou link online"></label>
+    <label>Local ou link<input name="place" maxlength="120" placeholder="Endereço completo (abre no Google Maps) ou link online"></label>
     <label>Detalhes <span class="muted small">(opcional)</span><textarea name="description" maxlength="300" rows="3" placeholder="Valor, inscrição, quem pode participar…"></textarea></label>
     <div class="chips" role="group" aria-label="Onde aparece"><button type="button" class="chip2 on" data-action="chip" data-for="evScope" data-v="regiao">Minha região</button><button type="button" class="chip2" data-action="chip" data-for="evScope" data-v="brasil">Brasil todo</button></div>
     <select name="scope" id="evScope" hidden><option value="regiao">Só na minha região</option><option value="brasil">Brasil todo</option></select>
@@ -2010,6 +2016,9 @@ document.addEventListener('click', async (ev) => {
       sv.del = false; showStory(); return toast('Status apagado.');
     }
     if (a === 'open-admin') { ui.adm = { tab: 'vis', f: 'pending', q: '' }; openModal('admin'); admLoad('vis'); admLoad('mod'); return; }
+    if (a === 'adm-days') { ui.adm.days = Number(el.dataset.v); ui.adm.ov = null; render(); admLoad('vis'); return; }
+    if (a === 'adm-delc') { if (!confirm('Apagar esta comunidade e todos os posts dela?')) return; await Store.adminDelCommunity(el.dataset.id); ui.adm.ct.communities = ui.adm.ct.communities.filter((x) => x.id !== el.dataset.id); render(); return; }
+    if (a === 'adm-dele') { if (!confirm('Apagar este evento?')) return; await Store.adminDelEvent(el.dataset.id); ui.adm.ct.events = ui.adm.ct.events.filter((x) => x.id !== el.dataset.id); render(); return; }
     if (a === 'adm-tab') { ui.adm.tab = el.dataset.v; render(); admLoad(el.dataset.v); return; }
     if (a === 'adm-backup') { el.disabled = true; el.textContent = 'Fazendo backup…'; try { await Store.adminBackupNow(); toast('Backup feito.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
     if (a === 'adm-f') { ui.adm.f = el.dataset.v; ui.adm.us = null; ui.adm.sel = null; render(); admLoad('usr'); return; }
