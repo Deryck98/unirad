@@ -2726,10 +2726,10 @@ window.addEventListener('scroll', () => {
 /* puxar para atualizar */
 (() => {
   const ind = document.createElement('div');
-  ind.className = 'ptr'; ind.setAttribute('aria-hidden', 'true'); ind.innerHTML = '<i></i>';
+  ind.className = 'ptr'; ind.setAttribute('aria-hidden', 'true'); ind.innerHTML = emblem({ size: 40, text: false }).replace('viewBox="154 301 534 534"', 'viewBox="240.9 388.4 360 360"').replace(/width="\d+" height="\d+"/, 'width="40" height="40"');
   document.body.appendChild(ind);
   let y0 = null, pull = 0, busy = false;
-  const reset = () => { ind.style.transition = 'transform .2s, opacity .2s'; ind.style.transform = 'translate(-50%,-50px)'; ind.style.opacity = 0; ind.classList.remove('spin'); y0 = null; pull = 0; };
+  const reset = () => { ind.style.transition = 'transform .2s, opacity .2s'; ind.style.transform = 'translate(-50%,-50px)'; ind.style.opacity = 0; ind.classList.remove('spin'); ind.style.setProperty('--d', 0); y0 = null; pull = 0; };
   document.addEventListener('touchstart', (e) => {
     if (busy || e.touches.length !== 1 || window.scrollY > 0 || !ui.user || ui.modal || (ui.tab !== 'inicio' && ui.tab !== 'atrasos')) { y0 = null; return; }
     y0 = e.touches[0].clientY; ind.style.transition = 'none';
@@ -2739,7 +2739,7 @@ window.addEventListener('scroll', () => {
     const d = e.touches[0].clientY - y0;
     if (d <= 0) { y0 = null; reset(); return; }
     pull = Math.min(d * 0.5, 90);
-    ind.style.transform = `translate(-50%,${pull - 50}px)`; ind.style.opacity = Math.min(1, pull / 60);
+    ind.style.transform = `translate(-50%,${pull - 50}px)`; ind.style.opacity = Math.min(1, pull / 60); ind.style.setProperty('--r', Math.round(pull * 5) + 'deg'); ind.style.setProperty('--d', Math.min(1, pull / 60).toFixed(2));
   }, { passive: true });
   document.addEventListener('touchend', async () => {
     if (y0 === null) return;
