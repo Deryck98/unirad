@@ -131,6 +131,8 @@ async function signup(req, env) {
     .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()).run();
   /* avisa o(s) administrador(es) no sino e no celular; nunca derruba o cadastro */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newuser', actorId: id, actorName: name, ref: id }); } catch { /* aviso é opcional */ }
+  /* boas-vindas guardadas no sino; nunca derruba o cadastro */
+  try { await notify(env, { to: id, type: 'welcome', ref: 'guia', snippet: 'Esta é a rede dos técnicos e tecnólogos em radiologia do Brasil. Aqui a gente se une por piso salarial e jornada justa. Toque para ver como usar o app.' }); } catch { /* opcional */ }
   const token = await createSession(env, id);
   const user = await currentUserById(env, id);
   return json({ user: publicUser(user) }, 201, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
@@ -464,7 +466,7 @@ async function listPosts(url, env, user) {
   const before = Number(url.searchParams.get('before')) || 0;
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ;
   const visibleSql = "(SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
-  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at';
+  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official';
   let inner, iargs;
   if (sharedQ) {
     inner = `SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id = ?${catSql} AND (${visibleSql})`;
@@ -534,7 +536,7 @@ async function listPosts(url, env, user) {
     announcement: ann ? { text: ann.text, t: ann.created_at } : null,
     posts: posts.map((p) => ({
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
-      author: p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon ? null : p.user_id, authorAvatar: p.anon ? null : (p.avatar || null), authorVerified: !p.anon && !!p.verified, image: p.image || null,
+      author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && !!p.verified, official: !!p.official, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
@@ -797,20 +799,23 @@ async function createPost(req, env, user) {
   let image = null;
   if (b.image) { image = str(b.image, 60); await ownUpload(env, user, image); }
   await rateLimit(env, 'posts', user.id, 20, DAY);
-  const anon = cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
+  /* oficial: só o fundador publica como "UniRad" (sem nome nem foto pessoal) */
+  const official = b.official === true;
+  if (official && !user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica como UniRad.');
+  const anon = official ? 0 : cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
   const id = crypto.randomUUID();
   let community = null;
-  if (b.community) {
+  if (b.community && !official) {
     community = String(b.community);
     if (!/^[0-9a-f-]{36}$/.test(community) || cat !== 'geral') throw bad('Comunidade inválida.');
     if (!(await env.DB.prepare('SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ?').bind(community, user.id).first())) throw new HttpError(403, 'Entre na comunidade para publicar.');
   }
-  await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, user.id, cat, scope, user.region, anon, anon ? null : user.name, text,
-      cat === 'vagas' ? str(b.place, 80) : null, cat === 'vagas' ? str(b.salary, 30) : null, Date.now(), poll, image, community).run();
+  await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, user.id, cat, scope, user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
+      cat === 'vagas' ? str(b.place, 80) : null, cat === 'vagas' ? str(b.salary, 30) : null, Date.now(), poll, image, community, official ? 1 : 0).run();
   const nowT = Date.now();
   if (!community) await saveTags(env, id, text, nowT);
-  await saveMentions(env, user, id, text, b.mentions, anon ? null : user.name);
+  await saveMentions(env, user, id, text, b.mentions, official ? 'UniRad' : anon ? null : user.name);
   if (cat === 'vagas') {
     const job = (async () => {
       const rs = await env.DB.prepare('SELECT id FROM users WHERE job_alert = 1 AND region = ? AND suspended = 0 AND id != ? LIMIT 300').bind(user.region, user.id).all().catch(() => ({ results: [] }));
@@ -1300,6 +1305,8 @@ function secure(res) {
   r.headers.set('permissions-policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
   return r;
 }
+/* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
+const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(runBackup(env)); },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -1636,8 +1643,8 @@ async function handle(req, env, ctx) {
       if (p === '/api/notifications' && m === 'GET') {
         const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first()).n;
         if (url.searchParams.get('count')) return json({ unread, dms: await unreadDms(env, user.id).catch(() => 0) });
-        const rows = await env.DB.prepare('SELECT id, type, actor_id, actor_name, ref, snippet, n, created_at, read FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 40').bind(user.id).all();
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: r.actor_id, ref: r.type === 'msgreact' ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
+        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? ORDER BY n.created_at DESC LIMIT 40').bind(user.id).all();
+        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: ANON_NOTIF.includes(r.type) ? null : r.actor_id, actorName: ANON_NOTIF.includes(r.type) ? null : r.uname || r.actor_name || null, actorAvatar: ANON_NOTIF.includes(r.type) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();
@@ -1763,7 +1770,7 @@ async function handle(req, env, ctx) {
           if (!p) throw new HttpError(404, 'Esta publicação não está mais disponível.');
           if (p.community_id && !(await commRole(env, p.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
           if (p.priv && p.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, p.user_id).first())) throw new HttpError(403, 'Esta publicação é de um perfil privado.');
-          return json({ post: { id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll } });
+          return json({ post: { id: p.id, cat: p.cat, author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll } });
         }
         if (action === 'save' && m === 'POST') {
           if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');

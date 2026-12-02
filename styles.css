@@ -1239,3 +1239,16 @@ html[data-theme=dark] .chtip{background:#2b2410;color:#f3dc9a;border-color:#6b55
 .top.topc .tl{gap:0}.top .tth{opacity:.85}
 .top .tth{display:inline-flex;align-items:center;gap:3px;width:auto;padding:0 6px}.top .tthl{font-size:10px;font-weight:700;letter-spacing:.2px;line-height:1;opacity:.9;text-transform:lowercase}
 .hpf{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
+.ochk{display:inline-flex;align-items:center;margin-left:6px;padding:1px 7px;border-radius:9px;background:#f5b301;color:#0b1f3a;font-size:11px;font-weight:700;vertical-align:middle}
+.avofc{display:inline-flex;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--navy);align-items:center;justify-content:center}
+html[data-theme=dark] .anonbox{background:var(--soft)}
+html[data-theme=dark] .anonbox b{color:var(--text)}
+.anonbox[hidden]{display:none}
+
+.gitem{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.gitem:first-of-type{border-top:0}.gitem b{display:block}.gitem small{display:block;margin-top:2px;line-height:1.35}
+html[data-theme=dark] .nrow.new{background:#2a2412;border-radius:10px}
+html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var(--text)}
+.sheet .onbp.gl{text-align:left;margin:0 0 6px}
+.gitem .nic{color:var(--gold);flex:none}
+.nic.nlogo,.nic.nfoto{background:none;overflow:hidden}.nic.nlogo svg,.nic.nlogo img{width:34px;height:34px;border-radius:50%}.nic.nfoto .avatar{width:34px;height:34px;font-size:13px}
+.nrow{align-items:flex-start}.nbody{flex:1;display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;min-width:0;cursor:default}button.nbody{cursor:pointer}.nbody .ntxt{flex:1;min-width:0}button.nic.nfoto{border:0;padding:0;cursor:pointer}
