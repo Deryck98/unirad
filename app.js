@@ -330,6 +330,7 @@ const TERMS = `<ul class="rules">
   <li><b>Anonimato entre os membros:</b> o sistema guarda internamente quem escreveu, só para conter abusos e permitir que você apague o que postou. Isso não é mostrado a ninguém na rede.</li>
   <li><b>Fotos e prints:</b> nada de imagens de pacientes, exames ou documentos de terceiros. Cubra nomes, CPF e dados pessoais antes de enviar.</li>
   <li>Posts denunciados por várias pessoas são ocultados.</li>
+  <li><b>Mensagens privadas:</b> só você e a outra pessoa leem. O UniRad não lê conversas por rotina. Se alguém denunciar uma mensagem, o fundador passa a ver essa mensagem e as anteriores da conversa para analisar. As regras de sigilo e de nada de dados de pacientes valem também no chat.</li>
   <li>Você pode apagar sua conta e seus dados quando quiser, no Perfil.</li>
   <li>O UniRad é um espaço de união da categoria e não substitui orientação de advogado ou do CRTR.</li></ul>`;
 
