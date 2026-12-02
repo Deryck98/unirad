@@ -605,7 +605,9 @@ async function listStories(env, user) {
   await dropExpiredStories(env);
   const since = Date.now() - STORY_TTL;
   const rows = await env.DB.prepare(
-    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at,
+    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id,
+       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
+       (SELECT CASE WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
        (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views,
        (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1) AS zaps,
@@ -618,16 +620,19 @@ async function listStories(env, user) {
        OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)))
      ORDER BY s.created_at ASC LIMIT 200`
   ).bind(user.id, user.id, since, user.id, user.id, user.region).all();
+  const rel = await env.DB.prepare("SELECT follower_id, followee_id FROM follows WHERE status = 'ok' AND (follower_id = ?1 OR followee_id = ?1)").bind(user.id).all();
+  const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
-    const st = { id: r.id, text: r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen || isMine, zapped: !!r.zapped, mine: isMine, anon: !!r.anon };
+    const st = { id: r.id, text: r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen || isMine, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
+    if (r.post_id && r.p_author) st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null };
     if (isMine) { st.views = r.views; st.zaps = r.zaps; mine.stories.push(st); }
     if (r.anon) { if (!isMine) anon.stories.push(st); continue; }
     if (isMine) continue;
     let g = groups.get(r.user_id);
-    if (!g) { g = { userId: r.user_id, name: r.name || 'Profissional', avatar: r.avatar || null, anon: false, mine: false, stories: [] }; groups.set(r.user_id, g); }
+    if (!g) { g = { userId: r.user_id, name: r.name || 'Profissional', avatar: r.avatar || null, anon: false, mine: false, chat: related.has(r.user_id), stories: [] }; groups.set(r.user_id, g); }
     g.stories.push(st);
   }
   const list = [...groups.values()];
@@ -640,6 +645,7 @@ async function listStories(env, user) {
 async function createStory(req, env, user) {
   const b = await readJson(req);
   let text = str(b.text, 200);
+  let postId = null;
   const bg = Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
   if (b.fromPost) {
     const fid = String(b.fromPost);
@@ -647,6 +653,7 @@ async function createStory(req, env, user) {
     const po = await env.DB.prepare('SELECT p.text, p.anon, p.author_name, p.user_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?').bind(fid).first();
     if (!po) throw new HttpError(404, 'Publicação não encontrada.');
     if (po.priv && po.user_id !== user.id) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ir para o status.');
+    postId = fid;
     const who = ' — ' + (po.anon ? 'Profissional anônimo' : po.author_name);
     const body = String(po.text).replace(/\s+/g, ' ').trim();
     const room = 200 - who.length;
@@ -659,8 +666,8 @@ async function createStory(req, env, user) {
   if (n >= 10) throw new HttpError(429, 'Você já publicou 10 status hoje. Aguarde um deles expirar.');
   await rateLimit(env, 'stories', user.id, 20, DAY);
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, user.id, text, bg, image, b.anon ? 1 : 0, user.region, Date.now()).run();
+  await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, user.id, text, bg, image, b.anon ? 1 : 0, user.region, Date.now(), postId).run();
   return json({ id }, 201);
 }
 
@@ -1384,7 +1391,7 @@ export default {
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
-      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote|save))?$/);
+      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote|save|view))?$/);
       if (pm) {
         const [, id, action] = pm;
         if (!action && m === 'DELETE') return await deletePost(env, user, id);
@@ -1395,6 +1402,12 @@ export default {
           const r = await env.DB.prepare('UPDATE posts SET text = ? WHERE id = ? AND user_id = ?').bind(text, id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
           return json({ ok: true });
+        }
+        if (action === 'view' && m === 'GET') {
+          const p = await env.DB.prepare(`SELECT p.id, p.cat, p.anon, p.author_name, p.user_id, p.text, p.place, p.salary, p.image, p.poll, p.created_at, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?`).bind(id).first();
+          if (!p) throw new HttpError(404, 'Esta publicação não está mais disponível.');
+          if (p.priv && p.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, p.user_id).first())) throw new HttpError(403, 'Esta publicação é de um perfil privado.');
+          return json({ post: { id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll } });
         }
         if (action === 'save' && m === 'POST') {
           if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
