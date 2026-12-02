@@ -31,6 +31,14 @@ async function myConv(env, user, id, h) {
   return { c, other: c.user_a === user.id ? c.user_b : c.user_a, meCol: c.user_a === user.id ? 'a_read' : 'b_read', meMute: c.user_a === user.id ? 'a_mute' : 'b_mute', otherMute: c.user_a === user.id ? 'b_mute' : 'a_mute', otherCol: c.user_a === user.id ? 'b_read' : 'a_read' };
 }
 
+async function pollOf(env, id, raw, uid) {
+  const opts = JSON.parse(raw);
+  const cnt = await env.DB.prepare('SELECT opt, COUNT(*) AS n FROM poll_votes WHERE post_id = ? GROUP BY opt').bind(id).all();
+  const mine = await env.DB.prepare('SELECT opt FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, uid).first();
+  const options = opts.map((t, i) => ({ t, n: (cnt.results.find((r) => r.opt === i) || {}).n || 0 }));
+  return { options, total: options.reduce((a, c) => a + c.n, 0), voted: mine ? mine.opt : null };
+}
+
 export async function unreadDms(env, userId) {
   const r = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM messages m JOIN convs c ON c.id = m.conv_id
@@ -116,7 +124,7 @@ export async function chatApi(req, env, user, p, m, h) {
     for (const x of rows.results) if (x.kind === 'post' && !x.deleted_at && x.ref && !pcards.has(x.ref) && pcards.size < 20) {
       const po = await env.DB.prepare('SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(x.ref).first();
       const ok = po && (!po.is_private || po.user_id === user.id || po.user_id === x.sender_id);
-      pcards.set(x.ref, ok ? { id: po.id, cat: po.cat, author: po.anon ? 'Anônimo' : po.name, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: !!po.poll, t: po.created_at } : null);
+      pcards.set(x.ref, ok ? { id: po.id, cat: po.cat, author: po.anon ? 'Anônimo' : po.name, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: po.poll ? await pollOf(env, po.id, po.poll, user.id) : null, t: po.created_at } : null);
     }
     const now = Date.now();
     if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();

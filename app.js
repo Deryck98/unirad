@@ -204,7 +204,7 @@ function runSearch(delay = 280) {
 }
 function modalSrPost() {
   const p = ui.srPost; if (!p) return '';
-  return sheet(CAT_NAME[p.cat] || 'Publicação', `<div class="muted small">${esc(p.author)} · ${ago(p.t)}</div><p class="srfull">${esc(p.text).replace(/\n/g, '<br>')}</p>${p.image ? `<img class="bimg" style="width:100%;max-height:none" src="${imgUrl(p.image)}" alt="Foto da publicação">` : ''}${p.poll ? '<p class="muted small">Esta publicação tem uma enquete. Abra o início para votar.</p>' : ''}`);
+  return sheet(CAT_NAME[p.cat] || 'Publicação', `<div class="muted small">${esc(p.author)} · ${ago(p.t)}</div><p class="srfull">${esc(p.text).replace(/\n/g, '<br>')}</p>${p.image ? `<img class="bimg" style="width:100%;max-height:none" src="${imgUrl(p.image)}" alt="Foto da publicação">` : ''}${p.poll && p.poll.options ? pollHtml(p) : p.poll ? '<p class="muted small">Esta publicação tem uma enquete. Abra o início para votar.</p>' : ''}`);
 }
 function modalInvite() {
   return sheet('Convidar colegas', `<div class="invcard"><img src="icons/og-square2.png" alt="UniRad" width="84" height="84"><div><b>Quanto mais colegas, mais força.</b><p>Chame quem trabalha com você. Só entra quem tem CRTR.</p></div></div>
@@ -1060,7 +1060,7 @@ function chatMsgsHtml() {
     if (m.deleted) { out += `<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`; continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
-    const pc = m.post ? (m.post.gone ? '<div class="pcard gone"><i>Publicação indisponível</i></div>' : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}">${m.post.image ? `<img src="${imgUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b><em>Ver publicação</em></span></button>`) : '';
+    const pc = m.post ? (m.post.gone ? '<div class="pcard gone"><i>Publicação indisponível</i></div>' : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}">${m.post.image ? `<img src="${imgUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b><em>${m.post.poll ? 'Votar na enquete' : 'Ver publicação'}</em></span></button>`) : '';
     const cd = m.card ? (m.card.gone ? '<div class="pcard gone"><i>Perfil indisponível</i></div>' : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small><em>Ver perfil</em></span></button>`) : '';
     out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${m.id === lastMine && t.otherRead >= m.t ? ' · Visto' : ''}</small></div>`;
     if (m.reactions && m.reactions.length) out += `<div class="rx ${m.mine ? 'me' : 'ot'}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
@@ -1883,13 +1883,13 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'dyear') { ui.dy = Math.min(new Date().getFullYear(), ui.dy + Number(el.dataset.d)); if (ui.dy < 2000) ui.dy = 2000; updateDelayCal(); return; }
     if (a === 'vote') {
-      const p = findPost((x) => x.id === el.dataset.id); const i = Number(el.dataset.i);
-      if (p && p.poll) {
+      const i = Number(el.dataset.i); const fp = findPost((x) => x.id === el.dataset.id); const sp = ui.srPost && ui.srPost.id === el.dataset.id ? ui.srPost : null;
+      for (const p of new Set([fp, sp])) if (p && p.poll && p.poll.options) {
         const pl = p.poll;
         if (pl.voted !== null && pl.voted !== undefined) { pl.options[pl.voted].n--; pl.total--; }
         if (pl.voted === i) pl.voted = null; else { pl.options[i].n++; pl.total++; pl.voted = i; }
-        render();
       }
+      render();
       try { await Store.vote(el.dataset.id, i); } catch (e) { toast(e.message); }
       return refresh({ quiet: true });
     }
