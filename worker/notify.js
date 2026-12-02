@@ -80,6 +80,7 @@ export function textFor(type, actor, n = 1) {
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
     case 'announce': return 'Novo aviso do UniRad';
     case 'dm': return `${who} enviou uma mensagem`;
+    case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
     case 'approved': return `${who} aceitou seu pedido para seguir`;
     default: return 'Novo aviso';
   }
