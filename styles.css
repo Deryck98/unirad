@@ -1139,3 +1139,23 @@ button.mention{display:inline;padding:0;border:0;background:none;font:inherit}
 .arow2 span{min-width:0;display:flex;flex-direction:column}.arow2 small{white-space:normal}
 .adays{max-width:none}.adays button{white-space:nowrap;padding:0 10px}
 .evmap{display:inline-flex;align-items:center;gap:6px;margin-top:6px;text-decoration:none}
+
+/* onboarding */
+.sheet.onb{max-height:88vh;overflow:auto}
+.onbdots{display:flex;gap:6px;justify-content:center;margin:2px 0 10px}.onbdots i{width:8px;height:8px;border-radius:50%;background:var(--line,#d1d5db)}.onbdots i.on{background:var(--gold);width:22px;border-radius:6px}
+.onbhero{display:flex;justify-content:center;color:var(--gold);margin:6px 0}.onbt{text-align:center;margin:6px 0}.onbp{text-align:center;color:var(--muted);font-size:14px;margin:0 0 10px}
+.onbl{padding-left:18px;font-size:14px;line-height:1.45;display:grid;gap:8px}
+
+/* reações */
+.act{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.rxem{font-size:19px;line-height:1}.rxs{font-size:13px;margin-left:2px;letter-spacing:-2px}
+.rxpick{position:fixed;z-index:300;display:flex;gap:2px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);border-radius:28px;padding:6px 8px;box-shadow:0 8px 28px rgba(0,0,0,.22);animation:rxin .14s ease-out}
+.rxpick button{display:flex;flex-direction:column;align-items:center;gap:1px;background:none;border:0;min-width:56px;min-height:52px;padding:4px;border-radius:14px;color:inherit}
+.rxpick button span{font-size:26px;line-height:1.1}.rxpick button small{font-size:11px;color:var(--muted)}
+@keyframes rxin{from{opacity:0;transform:translateY(6px) scale(.96)}}
+.onb .fname small{display:block}
+
+/* convite para instalar */
+.instbar{display:flex;align-items:center;gap:10px;margin:10px 12px 0;padding:10px 10px 10px 12px;border-radius:14px;background:linear-gradient(135deg,#0f1f3d,#1b3566);color:#fff;position:relative}
+.instic{display:flex;color:var(--gold)}.instt{flex:1;display:flex;flex-direction:column;min-width:0;line-height:1.3}.instt b{font-size:14px}.instt small{font-size:12px;opacity:.8}
+.instbar .sgx{position:static;color:#fff;opacity:.7;min-width:32px;min-height:32px;background:none;border:0}

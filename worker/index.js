@@ -432,7 +432,7 @@ async function listPosts(url, env, user) {
   const before = Number(url.searchParams.get('before')) || 0;
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ;
   const visibleSql = "(SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
-  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id';
+  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at';
   let inner, iargs;
   if (sharedQ) {
     inner = `SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id = ?${catSql} AND (${visibleSql})`;
@@ -462,8 +462,14 @@ async function listPosts(url, env, user) {
   const more = rows.results.length > PAGE;
   const posts = rows.results.slice(0, PAGE);
   const byId = new Map(posts.map((p) => [p.id, []]));
+  const rxBy = new Map(), myRx = new Map();
   if (posts.length) {
     const ids = posts.map((p) => p.id);
+    const qs = ids.map(() => '?').join(',');
+    const rxr = await env.DB.prepare(`SELECT post_id, reaction, COUNT(*) AS n FROM likes WHERE post_id IN (${qs}) GROUP BY post_id, reaction`).bind(...ids).all().catch(() => ({ results: [] }));
+    for (const r of rxr.results) { if (!rxBy.has(r.post_id)) rxBy.set(r.post_id, {}); rxBy.get(r.post_id)[r.reaction] = r.n; }
+    const mine = await env.DB.prepare(`SELECT post_id, reaction FROM likes WHERE user_id = ? AND post_id IN (${qs})`).bind(user.id, ...ids).all().catch(() => ({ results: [] }));
+    for (const r of mine.results) myRx.set(r.post_id, r.reaction);
     const cm = await env.DB.prepare(
       `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
@@ -499,7 +505,7 @@ async function listPosts(url, env, user) {
       author: p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon ? null : p.user_id, authorAvatar: p.anon ? null : (p.avatar || null), authorVerified: !p.anon && !!p.verified, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
@@ -788,14 +794,17 @@ async function postExists(env, id) {
   return !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ?').bind(id).first());
 }
 
-async function toggleLike(env, user, id) {
+const REACTIONS = ['raio', 'apoio', 'util', 'revolta'];
+async function toggleLike(env, user, id, req) {
   if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
-  const del = await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, user.id).run();
-  if (!del.meta.changes) {
-    await env.DB.prepare('INSERT INTO likes (post_id, user_id) VALUES (?, ?)').bind(id, user.id).run();
-    const po = await env.DB.prepare('SELECT user_id, text FROM posts WHERE id = ?').bind(id).first();
-    if (po) await notify(env, { to: po.user_id, type: 'like', actorId: user.id, ref: id, snippet: po.text });
-  }
+  let rx = 'raio';
+  try { const b = await req.json(); if (b && REACTIONS.includes(b.reaction)) rx = b.reaction; } catch { /* sem corpo = raio */ }
+  const cur = await env.DB.prepare('SELECT reaction FROM likes WHERE post_id = ? AND user_id = ?').bind(id, user.id).first();
+  if (cur && cur.reaction === rx) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, user.id).run(); return json({ ok: true }); }
+  if (cur) { await env.DB.prepare('UPDATE likes SET reaction = ? WHERE post_id = ? AND user_id = ?').bind(rx, id, user.id).run(); return json({ ok: true }); }
+  await env.DB.prepare('INSERT INTO likes (post_id, user_id, reaction) VALUES (?, ?, ?)').bind(id, user.id, rx).run();
+  const po = await env.DB.prepare('SELECT user_id, text FROM posts WHERE id = ?').bind(id).first();
+  if (po) await notify(env, { to: po.user_id, type: 'like', actorId: user.id, ref: id, snippet: po.text });
   return json({ ok: true });
 }
 
@@ -1000,6 +1009,12 @@ async function adminApi(req, env, user, p, m, url) {
     await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE id = ?').bind(mrm[1]).run();
     return json({ ok: true });
   }
+  if (p === '/api/admin/feedback' && m === 'GET') {
+    const r = await env.DB.prepare('SELECT f.id, f.kind, f.text, f.created_at, (SELECT name FROM users u WHERE u.id = f.user_id) AS who FROM feedback f WHERE f.done = 0 ORDER BY f.created_at DESC LIMIT 50').all();
+    return json({ items: r.results.map((f) => ({ id: f.id, kind: f.kind, text: f.text, t: f.created_at, who: f.who || 'Conta removida' })) });
+  }
+  const afb = p.match(/^\/api\/admin\/feedback\/([0-9a-f-]{36})\/done$/);
+  if (afb && m === 'POST') { await env.DB.prepare('UPDATE feedback SET done = 1 WHERE id = ?').bind(afb[1]).run(); return json({ ok: true }); }
   if (p === '/api/admin/content' && m === 'GET') {
     const cs = await env.DB.prepare('SELECT c.id, c.name, c.description, c.created_at, (SELECT name FROM users u WHERE u.id = c.owner_id) AS owner, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id) AS members, (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts FROM communities c ORDER BY c.created_at DESC LIMIT 50').all();
     const es = await env.DB.prepare('SELECT e.id, e.title, e.kind, e.date, e.place, e.scope, (SELECT name FROM users u WHERE u.id = e.user_id) AS author FROM events e WHERE e.date >= ? ORDER BY e.created_at DESC LIMIT 50').bind(todayManaus()).all();
@@ -1607,6 +1622,14 @@ export default {
       if (p === '/api/events' && m === 'GET') return await listEvents(url, env, user);
       if (p === '/api/events' && m === 'POST') return await createEvent(req, env, user);
       if (p.startsWith('/api/events/')) { const er = await eventRoutes(req, env, user, p, m); if (er) return er; }
+      if (p === '/api/feedback' && m === 'POST') {
+        const b = await readJson(req);
+        const kind = b.kind === 'sugestao' ? 'sugestao' : 'bug', text = str(b.text, 500);
+        if (text.length < 5) throw bad('Conte um pouco mais, em pelo menos uma frase.');
+        await rateLimit(env, 'feedback', user.id, 5, DAY);
+        await env.DB.prepare('INSERT INTO feedback (id, user_id, kind, text, done, created_at) VALUES (?, ?, ?, ?, 0, ?)').bind(crypto.randomUUID(), user.id, kind, text, Date.now()).run();
+        return json({ ok: true }, 201);
+      }
       if (p === '/api/communities' && m === 'GET') return await listCommunities(url, env, user);
       if (p === '/api/communities' && m === 'POST') return await createCommunity(req, env, user);
       if (p.startsWith('/api/communities/')) { const cr = await communityRoutes(req, env, user, url, p, m); if (cr) return cr; }
@@ -1652,9 +1675,10 @@ export default {
           const b = await readJson(req);
           const text = str(b.text, 800);
           if (text.length < 3) throw bad('Escreva algo na publicação.');
-          const r = await env.DB.prepare('UPDATE posts SET text = ? WHERE id = ? AND user_id = ?').bind(text, id, user.id).run();
+          const r = await env.DB.prepare('UPDATE posts SET text = ?, edited_at = ? WHERE id = ? AND user_id = ?').bind(text, Date.now(), id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
-          await saveTags(env, id, text, Date.now());
+          const inComm = await env.DB.prepare('SELECT community_id AS c FROM posts WHERE id = ?').bind(id).first();
+          if (!inComm || !inComm.c) await saveTags(env, id, text, Date.now());
           return json({ ok: true });
         }
         if (action === 'view' && m === 'GET') {
@@ -1673,7 +1697,7 @@ export default {
           await env.DB.prepare('INSERT OR IGNORE INTO saves (user_id, post_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, Date.now()).run();
           return json({ saved: true });
         }
-        if (action === 'like' && m === 'POST') return await toggleLike(env, user, id);
+        if (action === 'like' && m === 'POST') return await toggleLike(env, user, id, req);
         if (action === 'repost' && m === 'POST') return await toggleRepost(env, user, id);
         if (action === 'pin' && m === 'POST') return await togglePin(env, user, id);
         if (action === 'comments' && m === 'POST') return await addComment(req, env, user, id);
