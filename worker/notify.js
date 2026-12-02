@@ -64,6 +64,13 @@ async function sendPush(env, sub, payload, origin) {
   } catch { /* aviso é opcional: nunca derruba a ação do usuário */ }
 }
 
+/* para onde a notificação leva quando a pessoa toca nela */
+export function goFor(type, actorId, ref) {
+  if ((type === 'dm' || type === 'msgreact') && ref) return `chat:${ref}`;
+  if (['follow', 'followback', 'request', 'approved'].includes(type) && actorId) return `user:${actorId}`;
+  return 'avisos';
+}
+
 export function textFor(type, actor, n = 1) {
   const who = actor || 'Um profissional anônimo';
   switch (type) {
@@ -81,6 +88,7 @@ export function textFor(type, actor, n = 1) {
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
     case 'announce': return 'Novo aviso do UniRad';
     case 'notice': return 'Aviso do UniRad para você';
+    case 'msgreact': return `${who} reagiu à sua mensagem`;
     case 'dm': return `${who} enviou uma mensagem`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
     case 'approved': return `${who} aceitou seu pedido para seguir`;
@@ -103,7 +111,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
-    const payload = { title: 'UniRad', body: type === 'notice' ? String(snippet).slice(0, 140) : textFor(type, actorName), url: '/' };
+    const payload = { title: 'UniRad', body: type === 'notice' ? String(snippet).slice(0, 140) : textFor(type, actorName), url: '/?go=' + encodeURIComponent(goFor(type, actorId, ref)) };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

@@ -1241,7 +1241,7 @@ const chatTipSeen = () => { try { return !!localStorage.getItem(CHTIP); } catch 
 const chatTipDone = () => { try { localStorage.setItem(CHTIP, '1'); } catch { /* ignorado */ } };
 function chatTipHtml() {
   if (chatTipSeen()) return '';
-  return `<div class="chtip" role="note"><span class="chtic">${ic('send', 18)}</span><span class="chtt"><b>Dicas do chat</b><small><u>Toque</u> numa mensagem para reagir, copiar, editar ou apagar.<br><u>Arraste</u> para o lado para responder aquela mensagem.</small></span><button class="ghost" data-action="chat-tip-x" aria-label="Fechar dica">${ic('x', 18)}</button></div>`;
+  return `<div class="chtip" role="note"><span class="chtic">${ic('send', 18)}</span><span class="chtt"><b>Dicas do chat</b><small><u>Toque</u> numa mensagem para reagir, copiar, editar ou apagar.<br><u>Dois toques</u> dão um raio ⚡.<br><u>Arraste</u> para o lado para responder aquela mensagem.</small></span><button class="ghost" data-action="chat-tip-x" aria-label="Fechar dica">${ic('x', 18)}</button></div>`;
 }
 function chatMsgsHtml() {
   const t = ui.chat.cur;
@@ -1306,6 +1306,17 @@ function chatPaint({ keepBottom = true } = {}) {
   if (keepBottom && near) box.scrollTop = box.scrollHeight;
 }
 const chatSig = (r) => `${r.otherRead}|${r.canSend}|${r.messages.map((m) => `${m.id}${m.edited ? 'e' : ''}${m.deleted ? 'd' : ''}${(m.reactions || []).map((x) => x.e + x.n).join('')}${m.myReaction || ''}`).join(',')}`;
+/* reage na hora na tela; se o servidor recusar, volta como estava */
+async function reactNow(cid, m, e) {
+  const same = m.myReaction === e;
+  const before = { reactions: m.reactions, myReaction: m.myReaction };
+  const rs = (m.reactions || []).map((r) => ({ ...r }));
+  const mine = rs.find((r) => r.e === m.myReaction); if (mine) mine.n -= 1;
+  if (!same) { const r = rs.find((x) => x.e === e); if (r) r.n += 1; else rs.push({ e, n: 1 }); }
+  m.reactions = rs.filter((r) => r.n > 0); m.myReaction = same ? '' : e;
+  chatPaint();
+  try { await Store.chatReact(cid, m.id, same ? '' : e); } catch (er) { m.reactions = before.reactions; m.myReaction = before.myReaction; chatPaint(); toast(er.message); }
+}
 async function openChat(id, other) {
   const c = chatState();
   c.cur = { id, other: other || { id: '', name: 'Conversa', avatar: '', verified: false }, msgs: null, canSend: true, why: '', blockedByMe: false, otherRead: 0, editMin: 15 };
@@ -1423,12 +1434,12 @@ function modalUser() {
   <h4 class="usec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
 }
 
-const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag' };
+const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg' };
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   if (!d) return sheet('Avisos', '<p class="muted small">Carregando…</p>');
-  const row = (n) => `<${n.actorId || n.type === 'vaga' ? 'button' : 'div'} class="nrow ${n.read ? '' : 'new'}" ${n.type === 'vaga' ? 'data-action="notif-vaga"' : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''}><span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${n.actorId || n.type === 'vaga' ? 'button' : 'div'}>`;
+  const row = (n) => `<${n.actorId || n.type === 'vaga' ? 'button' : 'div'} class="nrow ${n.read ? '' : 'new'}" ${n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''}><span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${n.actorId || n.type === 'vaga' ? 'button' : 'div'}>`;
   return sheet('Avisos', `${banner}${d.items.map(row).join('') || emptyState('bell', 'Nenhum aviso ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.')}`);
 }
 function updateBell() {
@@ -1801,6 +1812,17 @@ window.addEventListener('pointerup', armExit, true);
   document.addEventListener('pointercancel', reset, true);
   document.addEventListener('click', (e) => { if (Date.now() - (ui.swAt || 0) < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
 })();
+/* segurar uma mensagem (ou botão direito): abre o menu de reações, sem selecionar o texto */
+(function chatBubHold() {
+  let tm = 0, sx = 0, sy = 0;
+  const stop = () => { clearTimeout(tm); tm = 0; };
+  const open = (b) => { clearTimeout(ui.dtT); ui.dtId = null; ui.lpAt = Date.now(); chatTipDone(); try { navigator.vibrate && navigator.vibrate(10); } catch { /* ignorado */ } chatState().menu = { kind: 'msg', id: b.dataset.id }; openOver('cmenu'); };
+  const find = (e) => { const b = e.target.closest && e.target.closest('.chmsgs .bub[data-action=chat-bub]'); return b && ui.modal === 'chat' ? b : null; };
+  document.addEventListener('pointerdown', (e) => { const b = find(e); if (!b || e.pointerType === 'mouse') return; sx = e.clientX; sy = e.clientY; stop(); tm = setTimeout(() => { tm = 0; open(b); }, 450); }, true);
+  document.addEventListener('pointermove', (e) => { if (tm && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) stop(); }, true);
+  ['pointerup', 'pointercancel', 'scroll'].forEach((t) => document.addEventListener(t, stop, true));
+  document.addEventListener('contextmenu', (e) => { const b = find(e); if (!b) return; e.preventDefault(); stop(); open(b); }, true);
+})();
 /* segurar uma conversa na lista (ou botão direito): abre excluir / silenciar */
 (function chatRowHold() {
   let tm = 0, sx = 0, sy = 0;
@@ -1869,9 +1891,20 @@ async function refresh({ quiet = false } = {}) {
   }
   render();
   openPendingUser();
+  openPendingGo();
 }
 
 /* link de perfil compartilhado: abre o perfil depois de entrar */
+/* destino vindo de uma notificação (?go=chat:ID | user:ID | avisos) */
+async function openGo(go) {
+  if (!go || !ui.user) return;
+  const [k, id] = String(go).split(':');
+  if (k === 'chat' && /^[0-9a-f-]{8,40}$/.test(id || '')) { await openChat(id); return; }
+  if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
+  if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
+}
+function openPendingGo() { const g = ui.pendingGo; if (!g || !ui.user) return; ui.pendingGo = null; openGo(g); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.go) openGo(e.data.go); });
 async function openPendingUser() {
   const id = ui.pendingUser; if (!id || !ui.user) return;
   ui.pendingUser = null;
@@ -2398,10 +2431,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'cm-more') { const c = chatState(); if (c.menu) c.menu.more = true; return render(); }
     if (a === 'cm-react') {
       const c = chatState(), mid = c.menu.id, e = el.dataset.e, m = c.cur.msgs.find((x) => x.id === mid); closeModal(); if (!m) return;
-      const same = m.myReaction === e;
-      if (!same) rxUsed(e);
-      try { await Store.chatReact(c.cur.id, mid, same ? '' : e); } catch (er) { toast(er.message); return; }
-      return pollChat(true);
+      if (m.myReaction !== e) rxUsed(e);
+      return reactNow(c.cur.id, m, e);
     }
     if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) { ui.srPost = m.post; ui.srPost.author = m.post.author; openOver('srpost'); } return; }
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
@@ -2419,7 +2450,19 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'shareto-other') { const sh = ui.shareTo; closeModal(); if (sh) await shareProfileExternal(sh.id, sh.name, sh.mine); return; }
     if (a === 'chat-tip-x') { chatTipDone(); return chatPaint(); }
-    if (a === 'chat-bub') { chatTipDone(); chatState().menu = { kind: 'msg', id: el.dataset.id }; return openOver('cmenu'); }
+    if (a === 'chat-bub') {
+      /* dois toques = raio ⚡; um toque só abre o menu */
+      const id = el.dataset.id, now = Date.now(), c = chatState();
+      if (ui.dtId === id && now - ui.dtAt < 320) {
+        clearTimeout(ui.dtT); ui.dtId = null; chatTipDone();
+        const m = c.cur && c.cur.msgs.find((x) => x.id === id);
+        if (m && c.cur.canSend && m.myReaction !== '⚡') { rxUsed('⚡'); reactNow(c.cur.id, m, '⚡'); }
+        return;
+      }
+      ui.dtId = id; ui.dtAt = now; clearTimeout(ui.dtT);
+      ui.dtT = setTimeout(() => { ui.dtId = null; chatTipDone(); c.menu = { kind: 'msg', id }; openOver('cmenu'); }, 300);
+      return;
+    }
     if (a === 'chat-conv-menu') { chatState().menu = { kind: 'conv' }; return openOver('cmenu'); }
     if (a === 'chat-profile') {
       const id = el.dataset.id || (chatState().cur && chatState().cur.other.id); if (!id) return;
@@ -2814,6 +2857,7 @@ function showSplash() {
   Store = await connect();
   let rt = null;
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36})$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const g = new URLSearchParams(location.search).get('go'); if (g) { ui.pendingGo = g; history.replaceState(null, '', location.pathname); } } catch { /* ignorado */ }
   try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
   try { ui.user = await Store.init(); } catch { ui.user = null; }
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }

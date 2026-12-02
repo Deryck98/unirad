@@ -1627,8 +1627,8 @@ async function handle(req, env, ctx) {
       if (p === '/api/notifications' && m === 'GET') {
         const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first()).n;
         if (url.searchParams.get('count')) return json({ unread, dms: await unreadDms(env, user.id).catch(() => 0) });
-        const rows = await env.DB.prepare('SELECT id, type, actor_id, actor_name, snippet, n, created_at, read FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 40').bind(user.id).all();
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: r.actor_id, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
+        const rows = await env.DB.prepare('SELECT id, type, actor_id, actor_name, ref, snippet, n, created_at, read FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 40').bind(user.id).all();
+        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: r.actor_id, ref: r.type === 'msgreact' ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();

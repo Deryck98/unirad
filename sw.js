@@ -1,4 +1,4 @@
-const CACHE = 'unirad-v112';
+const CACHE = 'unirad-v116';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'emblem.js', 'store.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 self.addEventListener('install', (e) => {
@@ -28,7 +28,9 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
-    for (const c of cs) { if ('focus' in c) return c.focus(); }
-    return self.clients.openWindow((e.notification.data && e.notification.data.url) || './');
+    const url = (e.notification.data && e.notification.data.url) || './';
+    const go = (() => { try { return new URL(url, self.location.origin).searchParams.get('go'); } catch { return null; } })();
+    for (const c of cs) { if ('focus' in c) { if (go) c.postMessage({ go }); return c.focus(); } }
+    return self.clients.openWindow(url);
   }));
 });

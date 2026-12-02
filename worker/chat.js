@@ -209,7 +209,12 @@ export async function chatApi(req, env, user, p, m, h) {
       const emoji = str((await readJson(req)).emoji, 24);
       if (!emoji) { await env.DB.prepare('DELETE FROM msg_reactions WHERE message_id = ? AND user_id = ?').bind(mid, user.id).run(); return json({ ok: true }); }
       if (!EMOJI_RE.test(emoji)) throw bad('Reação inválida.');
+      const had = await env.DB.prepare('SELECT emoji FROM msg_reactions WHERE message_id = ? AND user_id = ?').bind(mid, user.id).first();
       await env.DB.prepare('INSERT OR REPLACE INTO msg_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)').bind(mid, user.id, emoji, Date.now()).run();
+      /* avisa o autor da mensagem (só quando a reação é nova ou mudou) */
+      if (msg.sender_id && msg.sender_id !== user.id && (!had || had.emoji !== emoji) && !c[otherMute]) {
+        try { await notify(env, { to: msg.sender_id, type: 'msgreact', actorId: user.id, actorName: user.name, ref: cid, snippet: emoji }); } catch { /* aviso é opcional */ }
+      }
       return json({ ok: true });
     }
     if (rep === '/report' && m === 'POST') {
