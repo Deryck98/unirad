@@ -124,7 +124,7 @@ function postCard(p) {
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}">${CATS[p.cat]}</span>` : ''}
-      <p class="body">${richText(p.text)}</p>
+      <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
       ${p.image ? `<button class="pimgwrap" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img class="pimg" src="${imgUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>` : ''}
       ${pollHtml(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
@@ -164,12 +164,16 @@ function linkCard(raw) {
   return `<span class="lk"><button type="button" class="lkmain" data-action="open-link" data-url="${full}">${ic('link', 18)}<span class="lkt"><b>${host}</b><span>${esc(url.href.replace(/^https?:\/\/(www\.)?/, ''))}</span></span></button><button type="button" class="lkcopy" data-action="copy-link" data-url="${full}" aria-label="Copiar link">${ic('copy', 18)}</button></span>${tail}`;
 }
 /* texto seguro: escapa, transforma links em cartões e (opcional) destaca @menções */
-function richText(text, names) {
+function richText(text, names, ments) {
   const h = esc(text);
   const alt = names ? names.slice().sort((x, y) => y.length - x.length).map((n) => rxEsc(esc(n))).join('|') : null;
   const men = names ? new RegExp('@(' + (alt ? alt + '|' : '') + '[\\p{L}\\d_]+)', 'gu') : null;
   let out = '', last = 0, mt;
-  const plain = (t) => (men ? t.replace(men, '<span class="mention">@$1</span>') : t);
+  const mid = (n) => { const m = ments && ments.find((x) => esc(x.name) === n); return m ? m.id : ''; };
+  const plain = (t) => {
+    if (men) t = t.replace(men, (_, n) => { const id = mid(n); return id ? `<button class="mention" data-action="view-user" data-id="${id}">@${n}</button>` : `<span class="mention">@${n}</span>`; });
+    return t.replace(/(^|[^\p{L}\d_&;>])#([\p{L}\d_]{2,30})/gu, (m0, pre, tg) => /^\d+$/.test(tg) ? m0 : `${pre}<button class="htag" data-action="open-tag" data-tag="${tg}">#${tg}</button>`);
+  };
   URL_RX.lastIndex = 0;
   while ((mt = URL_RX.exec(h))) { out += plain(h.slice(last, mt.index)) + linkCard(mt[0]); last = mt.index + mt[0].length; }
   return (out + plain(h.slice(last))).replace(/\n/g, '<br>');
@@ -716,6 +720,15 @@ function bindSn() {
 const SG_KEY = 'unirad-sg-hide';
 const sgHidden = () => { try { return JSON.parse(localStorage.getItem(SG_KEY) || '[]'); } catch { return []; } };
 function sgList() { const h = sgHidden(); return (ui.sugg || []).filter((p) => !h.includes(p.id)); }
+function trendBar() {
+  if (ui.cat !== 'tudo' || !ui.trend || !ui.trend.length) return '';
+  return `<div class="trbar"><span class="trlab">${ic('bolt', 14)} Em alta</span><div class="trrow">${ui.trend.map((t) => `<button class="htag big" data-action="open-tag" data-tag="${esc(t.tag)}">#${esc(t.tag)}<small>${t.n}</small></button>`).join('')}</div></div>`;
+}
+async function loadTrend() {
+  if (Store.mode !== 'api' || !ui.user) return;
+  ui.trend = [];
+  try { ui.trend = (await Store.trending()).tags; if (ui.tab === 'inicio' && !ui.modal && ui.trend.length) render(); } catch { /* em alta é opcional */ }
+}
 function suggestBar() {
   if (Store.mode !== 'api' || ui.cat !== 'tudo') return '';
   const l = sgList(); if (!l.length) return '';
@@ -734,7 +747,7 @@ function screenHome() {
   return `<main class="feed">
     ${storyBar()}
     ${ui.announcement ? `<div class="annc"><div class="anh">${ic('flag', 14)} Aviso do UniRad · ${ago(ui.announcement.t)}</div><div>${richText(ui.announcement.text)}</div></div>` : ''}
-    ${suggestBar()}
+    ${trendBar()}${suggestBar()}
     ${shortcuts()}
     ${viewSwitch(Store.mode === 'api')}
     ${composer()}
@@ -1453,7 +1466,8 @@ function modalPost() {
   return sheet(c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>
     <div class="chips" role="group" aria-label="Tipo">${[['geral', 'Geral'], ['vagas', 'Vaga'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].map(([v, l]) => `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>
     <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option><option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option><option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
-    <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui"></textarea></label>
+    <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém"></textarea></label>
+    <div id="pmlist" class="mlist pml" hidden></div>
     <div id="vagaExtra" ${c === 'vagas' ? '' : 'hidden'}>
       <label>Local<input name="place" maxlength="80" placeholder="Hospital ou clínica"></label>
       <label>Salário<input name="salary" maxlength="30" placeholder="Ex.: R$ 3.500"></label>
@@ -1549,6 +1563,7 @@ async function refresh({ quiet = false } = {}) {
       ui.posts = posts.posts; ui.more = posts.more; if (posts.announcement !== undefined) ui.announcement = posts.announcement;
       if (!quiet || !ui.stories) loadStories();
       if (!ui.sugg) loadSugg();
+      if (ui.trend === undefined) loadTrend();
     } else if (ui.tab === 'atrasos') {
       const [stats, pl, co] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] }))]);
       if (seq !== ui.seq) return;
@@ -2028,6 +2043,7 @@ document.addEventListener('click', async (ev) => {
       return render();
     }
     if (a === 'calc-dur') { ui.calc.dur = Number(el.dataset.v); document.querySelectorAll('#calcDur .chip2').forEach((b) => b.classList.toggle('on', b.dataset.v === el.dataset.v)); const out = document.getElementById('calcOut'); if (out) out.innerHTML = calcOutHtml(); return; }
+    if (a === 'open-tag') { ui.sr = { q: '#' + el.dataset.tag, type: 'tudo', res: null, busy: false }; ui.modal = null; openModal('search'); return runSearch(0); }
     if (a === 'open-search') { ui.sr = { q: '', type: 'tudo', res: null, busy: false }; return openModal('search'); }
     if (a === 'sr-post') { const p = ui.sr && ui.sr.res && ui.sr.res.posts.find((x) => x.id === el.dataset.id); if (p) { ui.srPost = p; openOver('srpost'); } return; }
     if (a === 'sr-type') { ui.sr.type = el.dataset.v; document.querySelectorAll('.srtabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === ui.sr.type)); return runSearch(0); }
@@ -2206,6 +2222,13 @@ document.addEventListener('click', async (ev) => {
       try { await Store.likeComment(c.id); } catch (e) { flip(); updateComments(); toast(e.message); }
       return;
     }
+    if (a === 'pick-pmention') {
+      const p = (ui.pmcand || []).find((x) => x.id === el.dataset.id), ta = document.querySelector('form[data-form=post] textarea[name=text]'); if (!p || !ta) return;
+      const pos = ta.selectionStart, before = ta.value.slice(0, pos).replace(/@([^\s@]*)$/, '@' + p.name + ' ');
+      ta.value = before + ta.value.slice(pos); ta.setSelectionRange(before.length, before.length);
+      ui.pmen = [...(ui.pmen || []).filter((x) => x.id !== p.id), { id: p.id, name: p.name }];
+      document.getElementById('pmlist').hidden = true; ta.focus(); return;
+    }
     if (a === 'pick-mention') {
       const ci = document.getElementById('cin'), pos = ci.selectionStart, v = ci.value;
       const before = v.slice(0, pos).replace(/@([^\s@]*)$/, '@' + el.dataset.name + ' ');
@@ -2329,7 +2352,8 @@ document.addEventListener('submit', async (ev) => {
       try {
         const image = ui.photoBlob ? await Store.upload(ui.photoBlob) : null;
         ui.photoBlob = null;
-        await Store.addPost({ cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '' });
+        await Store.addPost({ cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+        ui.pmen = []; ui.trend = undefined;
       } finally { busy(f, false); }
       if (ui.modal) { ui.modal = null; popSilently(); }
       ui.cat = 'tudo'; ui.view = ui.view === 'brasil' || /^\d+$/.test(String(ui.view)) ? ui.view : 'mine';
@@ -2411,6 +2435,24 @@ function showSplash() {
   if (ui.user) { await refresh(); initPush(); } else render();
 })();
 
+/* menções em posts: digitar @ busca pessoas */
+let pmT = null;
+document.addEventListener('input', (ev) => {
+  const ta = ev.target; if (!ta.matches || !ta.matches('form[data-form=post] textarea[name=text]')) return;
+  const ml = document.getElementById('pmlist'); if (!ml) return;
+  const m = ta.value.slice(0, ta.selectionStart).match(/(^|\s)@([^\s@]{2,})$/);
+  clearTimeout(pmT);
+  if (!m) { ml.hidden = true; return; }
+  pmT = setTimeout(async () => {
+    try {
+      const r = await Store.search(m[2], 'pessoas'); const list = (r.people || []).filter((p) => p.id !== (ui.user && ui.user.id)).slice(0, 5);
+      if (!list.length) { ml.hidden = true; return; }
+      ui.pmcand = list;
+      ml.innerHTML = list.map((p) => `<button type="button" class="mrow" data-action="pick-pmention" data-id="${p.id}">${avatar(p.name, p.avatar || null, 'sm')}<span>${esc(p.name)}<small class="muted"> · ${esc(p.role || '')}</small></span></button>`).join('');
+      ml.hidden = false;
+    } catch { ml.hidden = true; }
+  }, 250);
+});
 /* menções: digitar @ mostra as pessoas da conversa */
 document.addEventListener('input', (ev) => {
   if (ev.target.id !== 'cin') return;

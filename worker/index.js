@@ -347,6 +347,17 @@ async function suggestions(env, user) {
 async function searchAll(url, env, user) {
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 60);
   if (q.length < 2) return json({ people: [], posts: [] });
+  if (q.startsWith('#')) {
+    const tg = tagKey(q.slice(1));
+    const r = await env.DB.prepare(
+      `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.created_at FROM post_tags t JOIN posts p ON p.id = t.post_id
+       WHERE t.tag = ? AND (p.scope = 'brasil' OR p.region = ?)
+         AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports rr WHERE rr.post_id = p.id) < ${HIDE_AFTER_REPORTS})
+         AND ((SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
+       ORDER BY p.created_at DESC LIMIT 30`
+    ).bind(tg, user.region, user.id, user.id).all();
+    return json({ people: [], posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at })) });
+  }
   const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
   const type = url.searchParams.get('type') || 'tudo';
   const out = { people: [], posts: [] };
@@ -457,6 +468,12 @@ async function listPosts(url, env, user) {
     }
   }
   const ann = before || authorQ ? null : await env.DB.prepare('SELECT text, created_at FROM announcements WHERE active = 1 ORDER BY created_at DESC LIMIT 1').first();
+  const menBy = new Map();
+  if (posts.length) {
+    const q = posts.map(() => '?').join(',');
+    const mr = await env.DB.prepare(`SELECT pm.post_id, u.id, u.name FROM post_mentions pm JOIN users u ON u.id = pm.user_id WHERE pm.post_id IN (${q})`).bind(...posts.map((p) => p.id)).all().catch(() => ({ results: [] }));
+    for (const x of mr.results) { if (!menBy.has(x.post_id)) menBy.set(x.post_id, []); menBy.get(x.post_id).push({ id: x.id, name: x.name }); }
+  }
   return json({
     announcement: ann ? { text: ann.text, t: ann.created_at } : null,
     posts: posts.map((p) => ({
@@ -464,7 +481,7 @@ async function listPosts(url, env, user) {
       author: p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon ? null : p.user_id, authorAvatar: p.anon ? null : (p.avatar || null), authorVerified: !p.anon && !!p.verified, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, comments: byId.get(p.id) || [], poll: p.pollOut || null
+      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
@@ -543,6 +560,39 @@ async function dropImage(env, key) {
   await env.DB.prepare('DELETE FROM uploads WHERE key = ?').bind(key).run();
 }
 
+const tagKey = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function extractTags(text) {
+  const out = new Set();
+  for (const m of String(text).matchAll(/(^|[^\p{L}\d_&])#([\p{L}\d_]{2,30})/gu)) { if (!/^\d+$/.test(m[2])) out.add(tagKey(m[2])); if (out.size >= 5) break; }
+  return [...out];
+}
+async function saveTags(env, id, text, t) {
+  const tags = extractTags(text);
+  const stmts = [env.DB.prepare('DELETE FROM post_tags WHERE post_id = ?').bind(id), ...tags.map((g) => env.DB.prepare('INSERT OR IGNORE INTO post_tags (post_id, tag, created_at) VALUES (?, ?, ?)').bind(id, g, t))];
+  await env.DB.batch(stmts).catch(() => {});
+}
+async function saveMentions(env, user, id, text, list, actorName) {
+  const ids = [...new Set((Array.isArray(list) ? list : []).map((x) => String(x && x.id ? x.id : x)).filter((x) => /^[0-9a-f-]{36}$/.test(x) && x !== user.id))].slice(0, 5);
+  const low = text.toLowerCase();
+  for (const uid of ids) {
+    const u = await env.DB.prepare('SELECT id, name FROM users WHERE id = ? AND suspended = 0').bind(uid).first();
+    if (!u || !low.includes('@' + String(u.name).toLowerCase())) continue;
+    const ins = await env.DB.prepare('INSERT OR IGNORE INTO post_mentions (post_id, user_id) VALUES (?, ?)').bind(id, u.id).run().catch(() => null);
+    if (ins && ins.meta && ins.meta.changes) await notify(env, { to: u.id, type: 'mention', actorId: user.id, actorName, ref: id, snippet: text });
+  }
+}
+async function trending(env, user) {
+  const since = Date.now() - 7 * DAY;
+  const r = await env.DB.prepare(
+    `SELECT t.tag, COUNT(*) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id
+     WHERE t.created_at > ? AND (p.scope = 'brasil' OR p.region = ?)
+       AND (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0
+       AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports rr WHERE rr.post_id = p.id) < ${HIDE_AFTER_REPORTS})
+     GROUP BY t.tag ORDER BY n DESC, MAX(t.created_at) DESC LIMIT 8`
+  ).bind(since, user.region).all().catch(() => ({ results: [] }));
+  return json({ tags: r.results.map((x) => ({ tag: x.tag, n: x.n })) });
+}
+
 async function createPost(req, env, user) {
   const b = await readJson(req);
   const cat = str(b.cat, 10);
@@ -564,6 +614,9 @@ async function createPost(req, env, user) {
   await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, user.id, cat, scope, user.region, anon, anon ? null : user.name, text,
       cat === 'vagas' ? str(b.place, 80) : null, cat === 'vagas' ? str(b.salary, 30) : null, Date.now(), poll, image).run();
+  const nowT = Date.now();
+  await saveTags(env, id, text, nowT);
+  await saveMentions(env, user, id, text, b.mentions, anon ? null : user.name);
   if (cat === 'vagas') {
     const job = (async () => {
       const rs = await env.DB.prepare('SELECT id FROM users WHERE job_alert = 1 AND region = ? AND suspended = 0 AND id != ? LIMIT 300').bind(user.region, user.id).all().catch(() => ({ results: [] }));
@@ -1357,6 +1410,7 @@ export default {
       }
       if (p === '/api/suggestions' && m === 'GET') return await suggestions(env, user);
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
+      if (p === '/api/trending' && m === 'GET') return await trending(env, user);
       const cmm = p.match(/^\/api\/comments\/([0-9a-f-]{36})$/);
       const clm = p.match(/^\/api\/comments\/([0-9a-f-]{36})\/like$/);
       if (clm && m === 'POST') {
@@ -1401,6 +1455,7 @@ export default {
           if (text.length < 3) throw bad('Escreva algo na publicação.');
           const r = await env.DB.prepare('UPDATE posts SET text = ? WHERE id = ? AND user_id = ?').bind(text, id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
+          await saveTags(env, id, text, Date.now());
           return json({ ok: true });
         }
         if (action === 'view' && m === 'GET') {
