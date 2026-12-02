@@ -237,7 +237,7 @@ function modalAdmin() {
     }
   } else if (A.tab === 'mod') {
     const r = A.rep;
-    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p style="margin:8px 0 12px">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button><button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button></div></div>`).join('')}` : ''}`;
+    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p class="muted small" style="margin:6px 0 0">${esc(x.reporter)} já fez ${x.rtot} denúncia${x.rtot > 1 ? 's' : ''} · ${esc(x.reported)} já foi denunciado ${x.dtot}x por ${x.dppl} pessoa${x.dppl > 1 ? 's' : ''}</p><p style="margin:8px 0 12px;white-space:pre-line">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 1500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button><button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button></div></div>`).join('')}` : ''}`;
   } else if (A.tab === 'usr') {
     const fl = [['pending', 'A conferir'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
     const us = A.us;
@@ -1033,7 +1033,7 @@ function chatRowsHtml() {
   const c = chatState();
   if (!c.list) return '<p class="muted small center pad8">Carregando…</p>';
   if (!c.list.length) return emptyState('send', 'Nenhuma conversa ainda', 'Toque no lápis para conversar com um colega que você segue.', 'chat-new', 'Nova conversa');
-  return c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${avatar(x.other.name, x.other.avatar, '')}<span class="chtx"><b>${esc(x.other.name)}${vbadge(x.other.verified)}</b><small class="muted">${x.blocked ? 'Você bloqueou esta pessoa' : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
+  return c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${avatar(x.other.name, x.other.avatar, '')}<span class="chtx"><b>${esc(x.other.name)}${vbadge(x.other.verified)}</b><small class="muted">${x.blocked ? 'Você bloqueou esta pessoa' : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
@@ -1084,7 +1084,7 @@ function cmenuSheet() {
   const it = (act, icon, label, cls = '') => `<button class="lrow ${cls}" data-action="${act}"><span>${ic(icon, 18)} ${label}</span></button>`;
   if (mn.kind === 'conv') {
     const t = c.cur;
-    return sheet('Conversa', `<div class="list">${it('chat-profile', 'user', 'Ver perfil')}${t.blockedByMe ? it('chat-unblock', 'ban', 'Desbloquear') : it('chat-block', 'ban', `Bloquear ${esc(fname(t.other.name))}`, 'danger')}</div>`);
+    return sheet('Conversa', `<div class="list">${it('chat-profile', 'user', 'Ver perfil')}${it('chat-mute', 'bell', t.muted ? 'Reativar avisos' : 'Silenciar avisos')}${it('chat-report', 'flag', 'Denunciar conversa')}${t.blockedByMe ? it('chat-unblock', 'ban', 'Desbloquear') : it('chat-block', 'ban', `Bloquear ${esc(fname(t.other.name))}`, 'danger')}</div>`);
   }
   const m = c.cur.msgs.find((x) => x.id === mn.id); if (!m) return '';
   const canEdit = m.mine && Date.now() - m.t <= (c.cur.editMin || 15) * 60000 && c.cur.canSend;
@@ -1114,7 +1114,7 @@ async function openChat(id, other) {
   try {
     const r = await Store.chatOpen(id);
     if (!ui.chat.cur || ui.chat.cur.id !== id) return;
-    c.cur = { id, other: r.other, msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, editMin: r.editMin, sig: chatSig({ ...r }) };
+    c.cur = { id, other: r.other, muted: r.muted, msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, editMin: r.editMin, sig: chatSig({ ...r }) };
     refreshDmCount();
     if (ui.modal === 'chat') { render(); }
   } catch (e) { toast(e.message); closeModal(); }
@@ -1182,22 +1182,31 @@ async function chatSendNow() {
   }
 }
 
-const shareBtn = (u) => `<button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}">${ic('share', 16)} Compartilhar</button>`;
+const shareBtn = (u) => `<button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}">${ic('share', 16)}<span class="lbl"> Compartilhar</span></button>`;
 const msgBtn = (u) => (Store.mode === 'api' && !u.me ? `<button class="btn out" data-action="chat-with" data-id="${u.id}">${ic('send', 16)} Mensagem</button>` : '');
 function followBtn(u) {
   if (u.me) return `<div class="prow">${shareBtn(u)}</div>`;
   const label = u.state === 'ok' ? 'Seguindo' : u.state === 'pending' ? 'Pedido enviado' : u.private ? 'Pedir para seguir' : 'Seguir';
   return `<div class="prow"><button class="btn ${u.state === 'none' ? '' : 'out'}" id="ufollow" data-action="follow" data-id="${u.id}">${label}</button>${msgBtn(u)}${shareBtn(u)}</div>`;
 }
+function askReason() {
+  return new Promise((res) => {
+    const d = document.createElement('div'); d.className = 'reasonov';
+    d.innerHTML = `<div class="reasonbox"><b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button></div>`;
+    d.addEventListener('click', (e) => { const b = e.target.closest('[data-why]'); if (!b && e.target !== d) return; d.remove(); res(b ? b.dataset.why : ''); });
+    document.body.appendChild(d);
+  });
+}
 function modalUser() {
   const u = ui.viewUser;
+  const rep = Store.mode === 'api' && !u.me ? `<button class="lnk danger" style="display:block;margin:18px auto 6px" data-action="report-user" data-id="${u.id}">${ic('flag', 15)} Denunciar perfil</button>` : '';
   const blk = (t, v) => (v ? `<div class="ublk"><b>${t}</b><p>${esc(v).replace(/\n/g, '<br>')}</p></div>` : '');
   const big = u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${avatar(u.name, u.avatar, 'huge')}</button>` : avatar(u.name, '', 'huge');
   const who = `<div class="muted small">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
   if (u.restricted) {
     return sheet(u.name, `<div class="uhero">${big}${who}
       <div class="ulock">${ic('lock', 18)} Este perfil é privado. ${u.state === 'pending' ? 'Seu pedido está esperando resposta.' : 'Peça para seguir para ver as publicações.'}</div>
-      ${followBtn(u)}</div>`);
+      ${followBtn(u)}</div>${rep}`);
   }
   const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? '<p class="muted small">Carregando…</p>' : ui.userPosts.length
@@ -1210,7 +1219,7 @@ function modalUser() {
   </div>
   ${u.trainings || u.experience ? `<details class="udet"><summary>Ver capacitações e experiências</summary>${blk('Capacitações', u.trainings)}${blk('Experiências', u.experience)}</details>` : ''}
   ${has ? '' : '<p class="muted small center">Esse profissional ainda não preencheu o perfil.</p>'}
-  <h4 class="usec">Publicações</h4><div id="uposts">${list}</div>`);
+  <h4 class="usec">Publicações</h4><div id="uposts">${list}</div>${rep}`);
 }
 
 const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', request: 'users', approved: 'users' };
@@ -1958,9 +1967,27 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'cm-report') {
       const c = chatState(), mid = c.menu.id; closeModal();
-      if (!confirm('Denunciar esta mensagem? A equipe do UniRad vai analisar.')) return;
-      try { await Store.chatReport(c.cur.id, mid); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
+      const why = await askReason(); if (!why) return;
+      try { await Store.chatReport(c.cur.id, mid, why); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
       return;
+    }
+    if (a === 'report-user') {
+      const why = await askReason(); if (!why) return;
+      try { await Store.reportUser(el.dataset.id, why); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
+      return;
+    }
+    if (a === 'chat-report') {
+      const c = chatState(), t = c.cur; closeModal();
+      const last = [...t.msgs].reverse().find(x => !x.mine && !x.deleted);
+      if (!last) { toast('Não há mensagens dessa pessoa para denunciar.'); return; }
+      const why = await askReason(); if (!why) return;
+      try { await Store.chatReport(t.id, last.id, why); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
+      return;
+    }
+    if (a === 'chat-mute') {
+      const c = chatState(), t = c.cur, on = !t.muted; closeModal();
+      try { await Store.chatMute(t.id, on); } catch (e) { toast(e.message); return; }
+      t.muted = on; toast(on ? 'Avisos silenciados.' : 'Avisos reativados.'); return;
     }
     if (a === 'chat-block' || a === 'chat-unblock') {
       const c = chatState(), t = c.cur, on = a === 'chat-block';

@@ -1,6 +1,7 @@
 /* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
 import { notify } from './notify.js';
 
+const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
 const MAX_TEXT = 1000;
 const EDIT_MIN = 15;          // minutos para editar
 const SEND_PER_MIN = 20;
@@ -27,7 +28,7 @@ async function myConv(env, user, id, h) {
   if (!ID_RE.test(id)) throw new h.HttpError(404, 'Conversa não encontrada.');
   const c = await env.DB.prepare('SELECT * FROM convs WHERE id = ? AND (user_a = ? OR user_b = ?)').bind(id, user.id, user.id).first();
   if (!c) throw new h.HttpError(404, 'Conversa não encontrada.');
-  return { c, other: c.user_a === user.id ? c.user_b : c.user_a, meCol: c.user_a === user.id ? 'a_read' : 'b_read', otherCol: c.user_a === user.id ? 'b_read' : 'a_read' };
+  return { c, other: c.user_a === user.id ? c.user_b : c.user_a, meCol: c.user_a === user.id ? 'a_read' : 'b_read', meMute: c.user_a === user.id ? 'a_mute' : 'b_mute', otherMute: c.user_a === user.id ? 'b_mute' : 'a_mute', otherCol: c.user_a === user.id ? 'b_read' : 'a_read' };
 }
 
 export async function unreadDms(env, userId) {
@@ -47,7 +48,7 @@ export async function chatApi(req, env, user, p, m, h) {
   if (p === '/api/chats' && m === 'GET') {
     const rows = await env.DB.prepare(
       `SELECT c.id, c.last_at, CASE WHEN c.user_a = ?1 THEN c.user_b ELSE c.user_a END AS oid,
-         CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END AS myread
+         CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END AS myread, CASE WHEN c.user_a = ?1 THEN c.a_mute ELSE c.b_mute END AS muted
        FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id)
        ORDER BY c.last_at DESC LIMIT 60`
     ).bind(user.id).all();
@@ -60,7 +61,7 @@ export async function chatApi(req, env, user, p, m, h) {
         env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, r.oid).first()
       ]);
       if (!o) continue;
-      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : (last.text || (last.image ? '📷 Foto' : last.kind === 'profile' ? '👤 Perfil compartilhado' : last.kind === 'post' ? '📰 Publicação' : '')).slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl });
+      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : (last.text || (last.image ? '📷 Foto' : last.kind === 'profile' ? '👤 Perfil compartilhado' : last.kind === 'post' ? '📰 Publicação' : '')).slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl, muted: !!r.muted });
     }
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
@@ -92,10 +93,10 @@ export async function chatApi(req, env, user, p, m, h) {
     return json({ id: c.id });
   }
 
-  const mm = p.match(/^\/api\/chats\/([0-9a-f-]{36})(?:\/(messages|block|read)(?:\/([0-9a-f-]{36})(\/report|\/react)?)?)?$/);
+  const mm = p.match(/^\/api\/chats\/([0-9a-f-]{36})(?:\/(messages|block|read|mute)(?:\/([0-9a-f-]{36})(\/report|\/react)?)?)?$/);
   if (!mm) return null;
   const [, cid, sub, mid, rep] = mm;
-  const { c, other, meCol, otherCol } = await myConv(env, user, cid, h);
+  const { c, other, meCol, otherCol, meMute, otherMute } = await myConv(env, user, cid, h);
 
   /* abrir a conversa: devolve mensagens e marca como lida */
   if (!sub && m === 'GET') {
@@ -122,7 +123,7 @@ export async function chatApi(req, env, user, p, m, h) {
     const fresh = await env.DB.prepare(`SELECT ${otherCol} AS r FROM convs WHERE id = ?`).bind(cid).first();
     return json({
       other: o ? { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified } : { id: other, name: 'Conta removida', avatar: '', verified: false },
-      canSend: !why, why: why || '', blockedByMe: !!blockedByMe, otherRead: fresh ? fresh.r : 0, editMin: EDIT_MIN,
+      canSend: !why, muted: !!c[meMute], why: why || '', blockedByMe: !!blockedByMe, otherRead: fresh ? fresh.r : 0, editMin: EDIT_MIN,
       messages: rows.results.reverse().map((x) => {
         const r = x.reply_to && byId.get(x.reply_to);
         const mine = rx.results.find((y) => y.message_id === x.id && y.user_id === user.id);
@@ -184,7 +185,7 @@ export async function chatApi(req, env, user, p, m, h) {
       env.DB.prepare(`UPDATE convs SET last_at = ?, ${meCol} = ? WHERE id = ?`).bind(now, now, cid)
     ]);
     // aviso no celular só na primeira mensagem sem leitura (não enche de notificações)
-    if (pending.n === 0) await notify(env, { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
+    if (pending.n === 0 && !c[otherMute]) await notify(env, { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
     return json({ id, t: now }, 201);
   }
 
@@ -205,7 +206,10 @@ export async function chatApi(req, env, user, p, m, h) {
     if (rep === '/report' && m === 'POST') {
       if (msg.sender_id === user.id) throw bad('Você não pode denunciar a própria mensagem.');
       if (msg.deleted_at) throw bad('Essa mensagem já foi apagada.');
-      await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), mid, cid, user.id, msg.sender_id, msg.text + (msg.image ? `\n[foto:${msg.image}]` : '') + (msg.kind === 'profile' ? '\n[perfil compartilhado]' : '') + (msg.kind === 'post' ? `\n[publicação compartilhada: ${msg.ref}]` : ''), Date.now()).run();
+      const rb = await readJson(req).catch(() => ({})); const rs = str(rb && rb.reason, 40); const reason = REPORT_WHY.includes(rs) ? rs : 'Outro';
+      const ctx = await env.DB.prepare('SELECT sender_id, text, image, kind, created_at FROM messages WHERE conv_id = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 6').bind(cid, msg.created_at).all();
+      const ctxTxt = ctx.results.reverse().map((x) => (x.sender_id === user.id ? 'Denunciante' : 'Denunciado') + ': ' + (x.text || (x.image ? '[foto]' : x.kind === 'profile' ? '[perfil compartilhado]' : x.kind === 'post' ? '[publicação compartilhada]' : '[apagada]'))).join('\n');
+      await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), mid, cid, user.id, msg.sender_id, `[Motivo: ${reason}]\n` + ctxTxt + (msg.image ? `\n[foto:${msg.image}]` : ''), Date.now()).run();
       return json({ ok: true });
     }
     if (msg.sender_id !== user.id) throw new h.HttpError(403, 'Só dá para mexer nas suas mensagens.');
@@ -225,6 +229,10 @@ export async function chatApi(req, env, user, p, m, h) {
       await env.DB.prepare('UPDATE messages SET text = ?, image = NULL, deleted_at = ? WHERE id = ?').bind('', Date.now(), mid).run();
       return json({ ok: true });
     }
+  }
+
+  if (sub === 'mute') {
+    if (m === 'POST' || m === 'DELETE') { await env.DB.prepare(`UPDATE convs SET ${meMute} = ? WHERE id = ?`).bind(m === 'POST' ? 1 : 0, cid).run(); return json({ ok: true, muted: m === 'POST' }); }
   }
 
   /* bloquear / desbloquear */

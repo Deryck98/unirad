@@ -704,10 +704,13 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/msg-reports' && m === 'GET') {
     const r = await env.DB.prepare(
       `SELECT mr.id, mr.text_snapshot, mr.created_at, mr.reported_id, (SELECT name FROM users u WHERE u.id = mr.reported_id) AS rname, (SELECT name FROM users u WHERE u.id = mr.reporter_id) AS pname,
-        (SELECT suspended FROM users u WHERE u.id = mr.reported_id) AS suspended
+        (SELECT suspended FROM users u WHERE u.id = mr.reported_id) AS suspended,
+        (SELECT COUNT(*) FROM msg_reports z WHERE z.reporter_id = mr.reporter_id) AS rtot,
+        (SELECT COUNT(*) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dtot,
+        (SELECT COUNT(DISTINCT z.reporter_id) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dppl
        FROM msg_reports mr WHERE mr.handled = 0 ORDER BY mr.created_at DESC LIMIT 50`
     ).all().catch(() => ({ results: [] }));
-    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended })) });
+    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended, rtot: x.rtot, dtot: x.dtot, dppl: x.dppl })) });
   }
   const mrm = p.match(/^\/api\/admin\/msg-reports\/([0-9a-f-]{36})\/(dismiss|suspend)$/);
   if (mrm && m === 'POST') {
@@ -992,6 +995,16 @@ export default {
       const im = p.match(/^\/api\/img\/([0-9a-f-]{36}\.[a-z]{3,4})$/);
       if (im && m === 'GET') return await serveImage(env, im[1]);
 
+      const urp = p.match(/^\/api\/users\/([0-9a-f-]{36})\/report$/);
+      if (urp && m === 'POST') {
+        if (urp[1] === user.id) throw bad('Você não pode denunciar a si mesmo.');
+        const t = await env.DB.prepare('SELECT name, role, bio FROM users WHERE id = ?').bind(urp[1]).first();
+        if (!t) throw new HttpError(404, 'Perfil não encontrado.');
+        if ((await env.DB.prepare("SELECT COUNT(*) AS n FROM msg_reports WHERE reporter_id = ? AND message_id LIKE 'perfil:%' AND created_at > ?").bind(user.id, Date.now() - DAY).first()).n >= 10) throw new HttpError(429, 'Muitas denúncias em pouco tempo. Tente mais tarde.');
+        const rb = await readJson(req).catch(() => ({})); const rs = String((rb && rb.reason) || '').slice(0, 40); const reason = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].includes(rs) ? rs : 'Outro';
+        await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), 'perfil:' + urp[1], '', user.id, urp[1], (`[Motivo: ${reason}]\n[Denúncia de perfil] ` + (t.name || '') + (t.role ? ' · ' + t.role : '') + (t.bio ? '\n' + t.bio : '')).slice(0, 700), Date.now()).run();
+        return json({ ok: true });
+      }
       const um = p.match(/^\/api\/users\/([0-9a-f-]{36})(\/follow)?$/);
       if (um && um[2] && m === 'POST') {
         if (um[1] === user.id) throw bad('Você não pode seguir a si mesmo.');
