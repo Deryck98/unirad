@@ -73,6 +73,7 @@ export function textFor(type, actor, n = 1) {
     case 'reply': return `${who} respondeu seu comentário`;
     case 'mention': return `${who} mencionou você`;
     case 'follow': return `${who} começou a seguir você`;
+    case 'followback': return `${who} seguiu você de volta`;
     case 'request': return `${who} pediu para seguir você`;
     case 'zapstory': return n > 1 ? `${n} pessoas reagiram ao seu status` : 'Alguém reagiu ao seu status';
     case 'repost': return n > 1 ? `${n} pessoas compartilharam sua publicação` : 'Alguém compartilhou sua publicação';

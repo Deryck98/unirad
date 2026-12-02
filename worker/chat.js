@@ -6,7 +6,8 @@ const MAX_TEXT = 1000;
 const EDIT_MIN = 15;          // minutos para editar
 const SEND_PER_MIN = 20;
 const LAST = 150;             // mensagens carregadas por conversa
-const REACTIONS = ['❤️', '🩻', '⚡', '🦴', '☢️', '👏'];
+/* qualquer emoji único (com variações, tom de pele, bandeira); nada de texto */
+const EMOJI_RE = /^(?:\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
 const IMG_RE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
 const ID_RE = /^[0-9a-f-]{36}$/;
 
@@ -205,9 +206,9 @@ export async function chatApi(req, env, user, p, m, h) {
       if (msg.deleted_at) throw bad('Essa mensagem foi apagada.');
       const why = await canChat(env, user.id, other);
       if (why) throw bad(why);
-      const emoji = str((await readJson(req)).emoji, 8);
+      const emoji = str((await readJson(req)).emoji, 24);
       if (!emoji) { await env.DB.prepare('DELETE FROM msg_reactions WHERE message_id = ? AND user_id = ?').bind(mid, user.id).run(); return json({ ok: true }); }
-      if (!REACTIONS.includes(emoji)) throw bad('Reação inválida.');
+      if (!EMOJI_RE.test(emoji)) throw bad('Reação inválida.');
       await env.DB.prepare('INSERT OR REPLACE INTO msg_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)').bind(mid, user.id, emoji, Date.now()).run();
       return json({ ok: true });
     }

@@ -1146,6 +1146,55 @@ function screenProfile() {
 
 /* ---------- chat privado ---------- */
 const REACTS = ['❤️', '🩻', '⚡', '🦴', '☢️', '👏'];
+const RXH = 'unirad_rxhist';
+const rxHist = () => { try { const l = JSON.parse(localStorage.getItem(RXH) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+function rxUsed(e) { try { localStorage.setItem(RXH, JSON.stringify([e, ...rxHist().filter((x) => x !== e)].slice(0, 12))); } catch { /* ignorado */ } }
+const rxQuick = () => [...new Set([...rxHist(), ...REACTS])].slice(0, 6);
+const EMOJI_CATS = [
+  ['Rostos', '😀😃😄😁😆😅😂🤣🥲☺️😊😇🙂🙃😉😌😍🥰😘😗😙😚😋😛😝😜🤪🤨🧐🤓😎🥸🤩🥳😏😒😞😔😟😕🙁☹️😣😖😫😩🥺😢😭😤😠😡🤬🤯😳🥵🥶😱😨😰😥😓🤗🤔🫡🤭🤫🤥😶😐😑😬🙄😯😦😧😮😲🥱😴🤤😪😵🤐🥴🤢🤮🤧😷🤒🤕🤑🤠😈👿👻💀☠️🤡💩🤖'],
+  ['Gestos', '👍👎👊✊🤛🤜👏🙌👐🤲🤝🙏✌️🤞🫰🤟🤘👌🤌🤏👈👉👆👇☝️✋🤚🖐️🖖👋🤙💪🦾🖕✍️🤳💅🫶🫵'],
+  ['Corações', '❤️🧡💛💚💙💜🖤🤍🤎💔❣️💕💞💓💗💖💘💝💟♥️'],
+  ['Saúde e trabalho', '🩻🩺💉💊🩹🦴🦷🧠🫀🫁🧬🔬🔭🧪🌡️🏥🚑⚕️☢️☣️⚡🔋💡🔧🛠️📋📝📄📊📈📉📅⏰⌛🕒💼🎓📚🖥️💻📱'],
+  ['Comemorar', '🎉🎊🎈🎁🏆🥇🥈🥉🏅🎯🔥✨⭐🌟💫💥💯✅☑️✔️❌❗❓‼️⚠️🚨🔔📣📢'],
+  ['Natureza e comida', '🌞🌙⭐☁️🌧️⛈️🌈❄️🌸🌹🌻🌱🌳🍀🐶🐱🦁🐯🐴🦋🐝🍎🍌🍉🍇🍓🍕🍔🍟🌭🥪🌮🍫🍩🍪🎂☕🍺🍷🥂'],
+  ['Outros', '👀🧠👑💎🔑🔒🤌🙈🙉🙊💤💭🗯️💬👥🫂🚀✈️🚗🏍️⚽🏀🎵🎶🎤🎧🎮🇧🇷'],
+];
+const splitEm = (s) => (typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter('pt', { granularity: 'grapheme' }).segment(s)].map((x) => x.segment) : Array.from(s));
+const EMOJI_KW = {
+  '😂': 'rir risada kkk engracado', '🤣': 'rir risada kkk engracado', '😍': 'amei apaixonado amor', '🥰': 'amor carinho', '😘': 'beijo amor', '😢': 'triste chorar', '😭': 'chorar triste',
+  '😡': 'raiva bravo', '😠': 'raiva bravo', '😮': 'surpresa uau', '😱': 'susto medo', '🤔': 'pensando duvida', '😴': 'sono dormir', '😎': 'legal oculos', '🥳': 'festa parabens',
+  '👍': 'joinha curtir ok', '👎': 'nao curti ruim', '👏': 'palmas parabens aplauso', '🙌': 'maos comemorar', '🙏': 'obrigado orar por favor', '💪': 'forca musculo', '🤝': 'acordo aperto de mao',
+  '👀': 'olhos olhando', '🔥': 'fogo quente top', '✨': 'brilho estrela', '💯': 'cem perfeito', '🎉': 'festa parabens', '🏆': 'trofeu campeao', '✅': 'certo ok confirmado',
+  '❌': 'errado nao', '⚠️': 'atencao alerta', '🚨': 'alerta sirene', '❤️': 'coracao amor vermelho', '🧡': 'coracao laranja', '💛': 'coracao amarelo', '💚': 'coracao verde', '💙': 'coracao azul',
+  '💜': 'coracao roxo', '🖤': 'coracao preto', '💔': 'coracao partido triste', '🩻': 'raio x radiografia radiologia', '🩺': 'estetoscopio saude medico', '💉': 'injecao vacina contraste',
+  '💊': 'remedio comprimido', '🦴': 'osso radiografia', '🦷': 'dente', '🧠': 'cerebro mente', '🫀': 'coracao orgao', '🫁': 'pulmao', '☢️': 'radiacao radioativo radiologia', '☣️': 'risco biologico',
+  '⚡': 'raio energia', '🏥': 'hospital', '🚑': 'ambulancia', '💼': 'trabalho pasta', '⏰': 'hora despertador plantao', '📅': 'agenda data', '🎓': 'formatura estudante curso',
+  '☕': 'cafe', '🍕': 'pizza', '🍔': 'hamburguer lanche', '🍺': 'cerveja', '🎂': 'bolo aniversario', '🏍️': 'moto', '🚗': 'carro', '⚽': 'futebol bola', '🇧🇷': 'brasil bandeira',
+  '🙈': 'macaco vergonha', '💀': 'caveira morri', '🤡': 'palhaco', '🫂': 'abraco', '💬': 'conversa mensagem', '🌹': 'rosa flor', '🌞': 'sol dia', '🌙': 'lua noite'
+};
+const EMOJI_TABS = [['🕒', 'Recentes'], ['😀', 'Rostos'], ['👍', 'Gestos'], ['❤️', 'Corações'], ['🩻', 'Saúde e trabalho'], ['🎉', 'Comemorar'], ['🍀', 'Natureza e comida'], ['💡', 'Outros']];
+const normEm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const emBtn = (action, e) => `<button type="button" data-action="${action}" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`;
+const emSec = (id, title, list, action) => list.length ? `<h4 class="emcat" id="${id}">${title}</h4><div class="emgrid">${list.map((e) => emBtn(action, e)).join('')}</div>` : '';
+function emojiGridHtml(action) {
+  const rec = rxHist().slice(0, 21);
+  return emSec('emsec-0', 'Suas reações', rxQuick(), action) + emSec('emsec-r', 'Recentes', rec, action)
+    + EMOJI_CATS.map(([n, s], i) => emSec('emsec-' + (i + 1), n, splitEm(s), action)).join('');
+}
+function emojiSearchHtml(q, action) {
+  const t = normEm(q); if (!t) return emojiGridHtml(action);
+  const seen = new Set(), out = [];
+  EMOJI_CATS.forEach(([n, s]) => splitEm(s).forEach((e) => {
+    if (seen.has(e)) return;
+    if (normEm(n).includes(t) || normEm(EMOJI_KW[e] || '').includes(t) || e === q.trim()) { seen.add(e); out.push(e); }
+  }));
+  return out.length ? `<div class="emgrid">${out.map((e) => emBtn(action, e)).join('')}</div>` : '<p class="muted center" style="padding:24px 8px">Nenhum emoji encontrado.</p>';
+}
+function emojiPickerHtml(action) {
+  return `<div class="emsearch">${ic('search', 18)}<input id="emq" type="search" placeholder="Pesquisar" autocomplete="off" enterkeyhint="search"></div>
+    <div class="emscroll" id="emscroll">${emojiGridHtml(action)}</div>
+    <div class="emtabs" id="emtabs">${EMOJI_TABS.map(([e, n], i) => `<button type="button" data-action="em-tab" data-i="${i}" aria-label="${n}" class="${i === 0 ? 'on' : ''}">${e}</button>`).join('')}</div>`;
+}
 const fname = (n) => String(n || '').split(' ')[0];
 const hm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const dayLabel = (t) => {
@@ -1180,11 +1229,25 @@ function modalInbox() {
     ${nw ? '<div class="chsearch"><input id="chq" type="search" placeholder="Buscar entre quem você segue…" autocomplete="off"></div>' : ''}
     <div class="chbody" id="chlist">${nw ? chatPeopleHtml() : chatRowsHtml()}</div></div>`;
 }
+const TK = (inner) => `<svg class="tk" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+function msgTick(m, t) {
+  if (!m.mine) return '';
+  if (m.pending) return `<span class="tkw wait" title="Enviando">${TK('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>')}</span>`;
+  if (t.otherRead >= m.t) return `<span class="tkw seen" title="Visto">${TK('<polyline points="1.5 12.5 6.5 17.5 15 7"/><polyline points="10 15 12.5 17.5 21.5 7"/>')}</span>`;
+  return `<span class="tkw" title="Enviado">${TK('<polyline points="4 12.5 9.5 18 20 6.5"/>')}</span>`;
+}
+const CHTIP = 'unirad_chtip';
+const chatTipSeen = () => { try { return !!localStorage.getItem(CHTIP); } catch { return false; } };
+const chatTipDone = () => { try { localStorage.setItem(CHTIP, '1'); } catch { /* ignorado */ } };
+function chatTipHtml() {
+  if (chatTipSeen()) return '';
+  return `<div class="chtip" role="note"><span class="chtic">${ic('send', 18)}</span><span class="chtt"><b>Dicas do chat</b><small><u>Toque</u> numa mensagem para reagir, copiar, editar ou apagar.<br><u>Arraste</u> para o lado para responder aquela mensagem.</small></span><button class="ghost" data-action="chat-tip-x" aria-label="Fechar dica">${ic('x', 18)}</button></div>`;
+}
 function chatMsgsHtml() {
   const t = ui.chat.cur;
   if (!t.msgs) return '<p class="muted small center pad8">Carregando…</p>';
   if (!t.msgs.length) return `<p class="muted small center chempty">Diga olá para ${esc(fname(t.other.name))} 👋</p>`;
-  let out = '', day = '', lastMine = null;
+  let out = chatTipHtml(), day = '', lastMine = null;
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
   for (const m of t.msgs) {
     const d = dayLabel(m.t); if (d !== day) { out += `<div class="chday"><span>${d}</span></div>`; day = d; }
@@ -1193,7 +1256,7 @@ function chatMsgsHtml() {
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
     const pc = m.post ? (m.post.gone ? '<div class="pcard gone"><i>Publicação indisponível</i></div>' : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}">${m.post.image ? `<img src="${imgUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b><em>${m.post.poll ? 'Votar na enquete' : 'Ver publicação'}</em></span></button>`) : '';
     const cd = m.card ? (m.card.gone ? '<div class="pcard gone"><i>Perfil indisponível</i></div>' : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small><em>Ver perfil</em></span></button>`) : '';
-    out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${m.id === lastMine && t.otherRead >= m.t ? ' · Visto' : ''}</small></div>`;
+    out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`;
     if (m.reactions && m.reactions.length) out += `<div class="rx ${m.mine ? 'me' : 'ot'}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
   }
   return out;
@@ -1224,7 +1287,8 @@ function cmenuSheet() {
   }
   const m = c.cur.msgs.find((x) => x.id === mn.id); if (!m) return '';
   const canEdit = m.mine && Date.now() - m.t <= (c.cur.editMin || 15) * 60000 && c.cur.canSend;
-  const bar = c.cur.canSend ? `<div class="rbar">${REACTS.map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>` : '';
+  if (mn.more && c.cur.canSend) return sheet('Reagir', emojiPickerHtml('cm-react'));
+  const bar = c.cur.canSend ? `<div class="rbar">${rxQuick().map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}<button class="rmore" data-action="cm-more" aria-label="Mais reações">${ic('plus', 22)}</button></div>` : '';
   return sheet('Mensagem', `${bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
 }
 function chatScrollEnd() { const e = document.getElementById('chmsgs'); if (e) e.scrollTop = e.scrollHeight; }
@@ -1359,7 +1423,7 @@ function modalUser() {
   <h4 class="usec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
 }
 
-const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', request: 'users', approved: 'users', vaga: 'briefcase' };
+const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase' };
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
@@ -1707,6 +1771,36 @@ window.addEventListener('popstate', () => {
 /* trava de saída: uma entrada extra no histórico, criada num toque (o Chrome ignora entradas criadas sem toque) */
 function armExit() { if (ui.user && !ui.guard && !ui.modal && !ui.rootModal && ui.tab === 'inicio') { ui.guard = 1; pushH(); } }
 window.addEventListener('pointerup', armExit, true);
+/* arrastar a mensagem para o lado = responder aquela mensagem (como no WhatsApp/Instagram) */
+(function chatSwipeReply() {
+  let b = null, sx = 0, sy = 0, dx = 0, on = false;
+  const reset = () => { if (b) { b.style.transform = ''; b.classList.remove('swp', 'swok'); } b = null; on = false; dx = 0; };
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest && e.target.closest('.chmsgs .bub[data-action=chat-bub]');
+    if (!el || ui.modal !== 'chat' || e.pointerType === 'mouse') return;
+    b = el; sx = e.clientX; sy = e.clientY; dx = 0; on = false;
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!b) return;
+    const x = e.clientX - sx, y = e.clientY - sy;
+    if (!on) { if (Math.abs(y) > 12 && Math.abs(y) > Math.abs(x)) { reset(); return; } if (x > 14 && x > Math.abs(y) * 1.5) on = true; else return; }
+    dx = Math.max(0, Math.min(72, x * 0.7)); b.style.transform = `translateX(${dx}px)`; b.classList.add('swp'); b.classList.toggle('swok', dx >= 50);
+  }, true);
+  const end = () => {
+    if (!b) return;
+    const ok = on && dx >= 50, id = b.dataset.id;
+    if (on) { ui.swAt = Date.now(); chatTipDone(); }
+    reset();
+    if (!ok) return;
+    const c = chatState(), t = c.cur, m = t && t.msgs.find((x) => x.id === id); if (!m || !t.canSend) return;
+    try { navigator.vibrate && navigator.vibrate(12); } catch { /* ignorado */ }
+    c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : m.post ? '📰 Publicação' : '') };
+    const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; i.focus(); } }
+  };
+  document.addEventListener('pointerup', end, true);
+  document.addEventListener('pointercancel', reset, true);
+  document.addEventListener('click', (e) => { if (Date.now() - (ui.swAt || 0) < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 /* segurar uma conversa na lista (ou botão direito): abre excluir / silenciar */
 (function chatRowHold() {
   let tm = 0, sx = 0, sy = 0;
@@ -2285,9 +2379,19 @@ document.addEventListener('click', async (ev) => {
       const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; i.focus(); } }
       return;
     }
+    if (a === 'em-tab') {
+      const sc = document.getElementById('emscroll'), q = document.getElementById('emq'); if (!sc) return;
+      if (q && q.value) { q.value = ''; sc.innerHTML = emojiGridHtml('cm-react'); }
+      const i = +el.dataset.i, sec = document.getElementById(i === 0 ? 'emsec-0' : 'emsec-' + i);
+      if (sec) sc.scrollTo({ top: sec.offsetTop - 4, behavior: 'smooth' });
+      document.querySelectorAll('#emtabs button').forEach((b) => b.classList.toggle('on', b === el));
+      return;
+    }
+    if (a === 'cm-more') { const c = chatState(); if (c.menu) c.menu.more = true; return render(); }
     if (a === 'cm-react') {
       const c = chatState(), mid = c.menu.id, e = el.dataset.e, m = c.cur.msgs.find((x) => x.id === mid); closeModal(); if (!m) return;
       const same = m.myReaction === e;
+      if (!same) rxUsed(e);
       try { await Store.chatReact(c.cur.id, mid, same ? '' : e); } catch (er) { toast(er.message); return; }
       return pollChat(true);
     }
@@ -2306,7 +2410,8 @@ document.addEventListener('click', async (ev) => {
       return closeModal();
     }
     if (a === 'shareto-other') { const sh = ui.shareTo; closeModal(); if (sh) await shareProfileExternal(sh.id, sh.name, sh.mine); return; }
-    if (a === 'chat-bub') { chatState().menu = { kind: 'msg', id: el.dataset.id }; return openOver('cmenu'); }
+    if (a === 'chat-tip-x') { chatTipDone(); return chatPaint(); }
+    if (a === 'chat-bub') { chatTipDone(); chatState().menu = { kind: 'msg', id: el.dataset.id }; return openOver('cmenu'); }
     if (a === 'chat-conv-menu') { chatState().menu = { kind: 'conv' }; return openOver('cmenu'); }
     if (a === 'chat-profile') {
       const id = el.dataset.id || (chatState().cur && chatState().cur.other.id); if (!id) return;
@@ -2709,6 +2814,10 @@ function showSplash() {
 
 /* menções em posts: digitar @ busca pessoas */
 let pmT = null;
+document.addEventListener('input', (ev) => {
+  const q = ev.target; if (!q || q.id !== 'emq') return;
+  const sc = document.getElementById('emscroll'); if (sc) { sc.innerHTML = emojiSearchHtml(q.value, 'cm-react'); sc.scrollTop = 0; }
+});
 document.addEventListener('input', (ev) => {
   const ta = ev.target; if (!ta.matches || !ta.matches('form[data-form=post] textarea[name=text]')) return;
   const ml = document.getElementById('pmlist'); if (!ml) return;

@@ -1388,7 +1388,9 @@ async function handle(req, env, ctx) {
           const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?').bind(user.id).first()).n;
           if (n >= 2000) throw bad('Limite de perfis seguidos atingido.');
           await env.DB.prepare('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, ?)').bind(user.id, um[1], Date.now(), t.is_private ? 'pending' : 'ok').run();
-          await notify(env, { to: um[1], type: t.is_private ? 'request' : 'follow', actorId: user.id, actorName: user.name });
+          /* se a pessoa já me segue, é "seguiu de volta" */
+          const back = !t.is_private && await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(um[1], user.id).first();
+          await notify(env, { to: um[1], type: t.is_private ? 'request' : back ? 'followback' : 'follow', actorId: user.id, actorName: user.name });
         }
         return json({ ok: true });
       }
