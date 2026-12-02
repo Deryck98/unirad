@@ -368,6 +368,16 @@ async function searchAll(url, env, user) {
   return json(out);
 }
 
+async function listSaved(env, user) {
+  const r = await env.DB.prepare(
+    `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.place, p.salary, p.image, p.poll, p.created_at FROM saves s JOIN posts p ON p.id = s.post_id
+     WHERE s.user_id = ?
+       AND ((SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
+     ORDER BY s.created_at DESC LIMIT 200`
+  ).bind(user.id, user.id, user.id).all();
+  return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
+}
+
 async function listPosts(url, env, user) {
   const scopeQ = url.searchParams.get('scope') || 'brasil';
   const authorQ = url.searchParams.get('author') || '';
@@ -407,18 +417,19 @@ async function listPosts(url, env, user) {
     iargs = args.slice(1);
   }
   let beforeSql = '';
-  const oargs = [user.id, user.id];
+  const oargs = [user.id, user.id, user.id];
   if (before) { beforeSql = ' AND p.sort_at < ?'; oargs.push(before); }
   const rows = await env.DB.prepare(
     `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT verified FROM users u WHERE u.id = p.user_id) AS verified, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
       EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
       (SELECT COUNT(*) FROM reposts rp WHERE rp.post_id = p.id) AS reposts,
-      EXISTS (SELECT 1 FROM reposts rp WHERE rp.post_id = p.id AND rp.user_id = ?) AS reposted
+      EXISTS (SELECT 1 FROM reposts rp WHERE rp.post_id = p.id AND rp.user_id = ?) AS reposted,
+      EXISTS (SELECT 1 FROM saves sv WHERE sv.post_id = p.id AND sv.user_id = ?) AS saved
      FROM (${inner}) p
      WHERE (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})${beforeSql}
      ORDER BY p.sort_at DESC LIMIT ${PAGE + 1}`
-  ).bind(...oargs.slice(0, 2), ...iargs, ...oargs.slice(2)).all();
+  ).bind(...oargs.slice(0, 3), ...iargs, ...oargs.slice(3)).all();
   const more = rows.results.length > PAGE;
   const posts = rows.results.slice(0, PAGE);
   const byId = new Map(posts.map((p) => [p.id, []]));
@@ -453,7 +464,7 @@ async function listPosts(url, env, user) {
       author: p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon ? null : p.user_id, authorAvatar: p.anon ? null : (p.avatar || null), authorVerified: !p.anon && !!p.verified, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, liked: !!p.liked, mine: p.user_id === user.id, comments: byId.get(p.id) || [], poll: p.pollOut || null
+      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, comments: byId.get(p.id) || [], poll: p.pollOut || null
     })),
     more
   });
@@ -628,8 +639,19 @@ async function listStories(env, user) {
 
 async function createStory(req, env, user) {
   const b = await readJson(req);
-  const text = str(b.text, 200);
+  let text = str(b.text, 200);
   const bg = Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
+  if (b.fromPost) {
+    const fid = String(b.fromPost);
+    if (!/^[0-9a-f-]{36}$/.test(fid)) throw bad('Publicação inválida.');
+    const po = await env.DB.prepare('SELECT p.text, p.anon, p.author_name, p.user_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?').bind(fid).first();
+    if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+    if (po.priv && po.user_id !== user.id) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ir para o status.');
+    const who = ' — ' + (po.anon ? 'Profissional anônimo' : po.author_name);
+    const body = String(po.text).replace(/\s+/g, ' ').trim();
+    const room = 200 - who.length;
+    text = (body.length > room ? body.slice(0, room - 1).trimEnd() + '…' : body) + who;
+  }
   let image = null;
   if (b.image) { image = str(b.image, 60); await ownUpload(env, user, image); }
   if (!image && text.length < 2) throw bad('Escreva algo ou escolha uma foto.');
@@ -1026,6 +1048,7 @@ export default {
       }
       if (p === '/api/me' && m === 'DELETE') return await deleteAccount(req, env, user);
       if (p === '/api/stats' && m === 'GET') return await stats(url, env);
+      if (p === '/api/saved' && m === 'GET') return await listSaved(env, user);
       if (p === '/api/posts' && m === 'GET') return await listPosts(url, env, user);
       if (p === '/api/posts' && m === 'POST') return await createPost(req, env, user);
       if (p === '/api/delays' && m === 'POST') return await createDelay(req, env, user);
@@ -1361,7 +1384,7 @@ export default {
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
-      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote))?$/);
+      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote|save))?$/);
       if (pm) {
         const [, id, action] = pm;
         if (!action && m === 'DELETE') return await deletePost(env, user, id);
@@ -1372,6 +1395,15 @@ export default {
           const r = await env.DB.prepare('UPDATE posts SET text = ? WHERE id = ? AND user_id = ?').bind(text, id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
           return json({ ok: true });
+        }
+        if (action === 'save' && m === 'POST') {
+          if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
+          const del = await env.DB.prepare('DELETE FROM saves WHERE user_id = ? AND post_id = ?').bind(user.id, id).run();
+          if (del.meta.changes) return json({ saved: false });
+          const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM saves WHERE user_id = ?').bind(user.id).first()).n;
+          if (n >= 200) throw bad('Você chegou a 200 posts salvos. Remova alguns para salvar mais.');
+          await env.DB.prepare('INSERT OR IGNORE INTO saves (user_id, post_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, Date.now()).run();
+          return json({ saved: true });
         }
         if (action === 'like' && m === 'POST') return await toggleLike(env, user, id);
         if (action === 'repost' && m === 'POST') return await toggleRepost(env, user, id);

@@ -1052,3 +1052,7 @@ html[data-theme=dark] .bub.me{background:#2b4f9e}
 .sgp small{font-size:11.5px;line-height:1.25}.sgw{color:var(--text);opacity:.75;min-height:29px;margin-top:2px}
 .sgx{position:absolute;top:2px;right:2px;width:28px;height:28px;display:grid;place-items:center;background:none;border:0;color:var(--muted,#888)}
 .sgc .btn{width:100%;min-height:36px;padding:0;font-size:13px}
+
+.actions .act.sv{min-width:44px}.actions:has(.sv){gap:2px}.actions:has(.sv) .act{min-width:46px;padding:0 3px;gap:4px}.act.sv.saved{color:var(--accent,#f5b400)}.act.sv.saved svg{fill:currentColor}
+.svrow{display:flex;align-items:flex-start;gap:6px}.svrow .srpost{flex:1;text-align:left;background:none;color:var(--text)}
+.svx{flex:0 0 40px;height:40px;display:grid;place-items:center;background:none;border:0;color:var(--muted,#888)}
