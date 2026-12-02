@@ -2529,6 +2529,7 @@ document.addEventListener('submit', async (ev) => {
       const email = String(d.get('email') || '').trim();
       const password = String(d.get('password') || '');
       if (name.length < 5) return err('Digite seu nome completo.');
+      if (/\d/.test(name)) return err('Digite seu nome completo, sem números (não pedimos CPF).');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
       if (password.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
       if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');

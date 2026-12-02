@@ -107,6 +107,7 @@ async function signup(req, env) {
   const sip = req.headers.get('cf-connecting-ip') || 'x';
   if (!(await pwAllow(env, 'su:' + sip, 15, 3600000))) throw new HttpError(429, 'Muitos cadastros deste aparelho/rede. Tente de novo mais tarde.');
   if (name.length < 5) throw bad('Digite seu nome completo.');
+  if (/\d/.test(name)) throw bad('Digite seu nome completo, sem números (não pedimos CPF).');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Digite um e-mail válido.');
   if (!ROLES.includes(role)) throw bad('Escolha sua função.');
   const m = /^(\d{3,6})([TNA])$/.exec(crtrRaw);
@@ -1342,6 +1343,7 @@ async function handle(req, env, ctx) {
         if ('name' in b) {
           const nm = str(b.name, 40);
           if (nm.length < 2) throw bad('Digite um nome com pelo menos 2 letras.');
+          if (/\d/.test(nm)) throw bad('O nome não pode ter números.');
           await env.DB.batch([
             env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(nm, user.id),
             env.DB.prepare('UPDATE posts SET author_name = ? WHERE user_id = ?').bind(nm, user.id),
