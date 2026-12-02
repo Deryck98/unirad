@@ -473,7 +473,7 @@ function screenSignup() {
 
 const SHORTCUTS = [['tudo', 'users', 'Tudo'], ['vagas', 'briefcase', 'Vagas'], ['cursos', 'book', 'Cursos'], ['enquete', 'poll', 'Enquetes']];
 function shortcuts() {
-  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" data-action="cat" data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
+  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" data-action="cat" data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
 }
 
 /* ---------- Status (24 h) ---------- */
@@ -1533,6 +1533,37 @@ async function loadComm(quiet) {
   if (ui.modal === 'comm') render();
 }
 
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+function evDate(d) { const [y, m, dd] = d.split('-').map(Number); return { dia: dd, mes: MESES[m - 1], sem: DSEM[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()] }; }
+function modalAgenda() {
+  const l = ui.agenda, sc = ui.agScope || 'regiao';
+  const card = (e) => { const d = evDate(e.date); return `<div class="evcard"><div class="evdate"><b>${d.dia}</b><span>${d.mes}</span><small>${d.sem}</small></div><div class="evbody">
+    <span class="chip c-cursos evk">${esc(e.kind)}</span><div class="evt">${esc(e.title)}</div>
+    <div class="muted small">${e.time ? esc(e.time) + ' · ' : ''}${esc(e.place || 'Local a combinar')}</div>
+    ${e.description ? `<div class="small evdesc">${esc(e.description)}</div>` : ''}
+    <div class="muted small">por ${esc(e.author)}${e.scope === 'brasil' ? ' · Brasil todo' : ''}</div>
+    <div class="row gap8 evact"><button class="btn sm ${e.iam ? '' : 'out'}" data-action="ev-going" data-id="${e.id}">${e.iam ? '✓ Eu vou' : 'Eu vou'}${e.going ? ` · ${e.going}` : ''}</button>${e.mine ? `<button class="btn out sm" data-action="ev-del" data-id="${e.id}">Apagar</button>` : ''}</div></div></div>`; };
+  return sheet('Agenda', `<button class="btn" data-action="ev-new" style="width:100%;margin-bottom:10px">${ic('plus', 18)} Divulgar evento ou curso</button>
+    <div class="segtabs" role="group" aria-label="Onde">${[['regiao', 'Minha região'], ['brasil', 'Brasil todo']].map(([v, t]) => `<button class="${sc === v ? 'on' : ''}" data-action="ag-scope" data-v="${v}">${t}</button>`).join('')}</div>
+    ${!l ? '<p class="muted small">Carregando…</p>' : l.length ? l.map(card).join('') : emptyState('book', 'Nenhum evento à vista', 'Divulgue um curso, congresso ou palestra para os colegas.')}`);
+}
+function modalEventNew() {
+  return sheet('Divulgar evento', `<form data-form="evnew" novalidate>
+    <div class="chips" role="group" aria-label="Tipo">${['Curso', 'Congresso', 'Palestra', 'Evento'].map((k, i) => `<button type="button" class="chip2 ${i === 0 ? 'on' : ''}" data-action="chip" data-for="evKind" data-v="${k}">${k}</button>`).join('')}</div>
+    <select name="kind" id="evKind" hidden>${['Curso', 'Congresso', 'Palestra', 'Evento'].map((k) => `<option>${k}</option>`).join('')}</select>
+    <label>Título <i class="req">*</i><input name="title" maxlength="80" required placeholder="Ex.: Curso de proteção radiológica"></label>
+    <div class="row gap8"><label style="flex:1">Data <i class="req">*</i><input type="date" name="date" required></label><label style="flex:1">Horário<input type="time" name="time"></label></div>
+    <label>Local ou link<input name="place" maxlength="120" placeholder="Endereço, cidade ou link online"></label>
+    <label>Detalhes <span class="muted small">(opcional)</span><textarea name="description" maxlength="300" rows="3" placeholder="Valor, inscrição, quem pode participar…"></textarea></label>
+    <div class="chips" role="group" aria-label="Onde aparece"><button type="button" class="chip2 on" data-action="chip" data-for="evScope" data-v="regiao">Minha região</button><button type="button" class="chip2" data-action="chip" data-for="evScope" data-v="brasil">Brasil todo</button></div>
+    <select name="scope" id="evScope" hidden><option value="regiao">Só na minha região</option><option value="brasil">Brasil todo</option></select>
+    <p class="muted small">Divulgue só eventos reais. Não coloque dados pessoais de terceiros.</p>
+    <div class="error" id="formError" role="alert"></div>
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Divulgar</button></div></form>`);
+}
+async function loadAgenda() { try { ui.agenda = (await Store.events(ui.agScope || 'regiao')).events; } catch (e) { toast(e.message); ui.agenda = []; } if (ui.modal === 'agenda') render(); }
+
 function modalInstall() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   return sheet('Instalar o UniRad', ios
@@ -1561,7 +1592,7 @@ const pushH = () => { try { history.pushState({ u: 1 }, ''); } catch { /* ignora
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew') return (ui.stk || []).pop() || null; return (ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost ? 'comments' : null; }
+function backModal() { if (ui.modal === 'evnew') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew') return (ui.stk || []).pop() || null; return (ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost ? 'comments' : null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -1588,7 +1619,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  const modal = ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  const modal = ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}</div></div>${modal}`;
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
@@ -2221,6 +2252,11 @@ document.addEventListener('click', async (ev) => {
     if (a === 'notif-vaga') { closeModal(); ui.tab = 'inicio'; ui.cat = 'vagas'; return refresh({ quiet: true }); }
     if (a === 'cat') { ui.cat = el.dataset.c; return refresh({ quiet: true }); }
     if (a === 'new-delay') { ui.dsel = {}; ui.dy = new Date().getFullYear(); return openModal('delay'); }
+    if (a === 'open-agenda') { ui.agenda = null; ui.agScope = 'regiao'; openModal('agenda'); loadAgenda(); return; }
+    if (a === 'ag-scope') { ui.agScope = el.dataset.v; ui.agenda = null; render(); loadAgenda(); return; }
+    if (a === 'ev-new') return openOver('evnew');
+    if (a === 'ev-going') { const r = await Store.goingEvent(el.dataset.id); const e = (ui.agenda || []).find((x) => x.id === el.dataset.id); if (e) { e.iam = r.iam; e.going = r.going; render(); } return; }
+    if (a === 'ev-del') { if (!confirm('Apagar este evento?')) return; await Store.deleteEvent(el.dataset.id); loadAgenda(); return; }
     if (a === 'open-comms') { ui.comms = null; ui.commQ = ''; openModal('comms'); loadComms(); return; }
     if (a === 'comm-open') { ui.commId = el.dataset.id; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
     if (a === 'comm-new') { ui.commColor = 0; return openOver('commnew'); }
@@ -2399,6 +2435,14 @@ document.addEventListener('submit', async (ev) => {
       finally { busy(f, false); }
       if (ui.modal) { ui.modal = null; popSilently(); } toast('Relato enviado.');
       return refresh();
+    }
+    if (kind === 'evnew') {
+      const title = String(d.get('title') || '').trim();
+      if (title.length < 3) return err('Dê um título para o evento.');
+      if (!d.get('date')) return err('Informe a data do evento.');
+      busy(f, true);
+      try { await Store.createEvent({ title, kind: String(d.get('kind')), date: String(d.get('date')), time: String(d.get('time') || ''), place: String(d.get('place') || '').trim(), description: String(d.get('description') || '').trim(), scope: String(d.get('scope')) }); } finally { busy(f, false); }
+      closeModal(); toast('Evento divulgado.'); loadAgenda(); return;
     }
     if (kind === 'commnew') {
       const name = String(d.get('name') || '').trim().replace(/\s+/g, ' ');

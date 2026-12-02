@@ -260,6 +260,18 @@ async function deleteAccount(req, env, user) {
   const id = user.id;
   const ups = await env.DB.prepare('SELECT key FROM uploads WHERE user_id = ?').bind(id).all();
   for (let i = 0; i < ups.results.length; i += 500) await env.PHOTOS.delete(ups.results.slice(i, i + 500).map((r) => r.key));
+  for (const c of (await env.DB.prepare('SELECT community_id FROM community_members WHERE user_id = ?').bind(id).all()).results) {
+    const adm = await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND role = 'admin' AND user_id != ?").bind(c.community_id, id).first();
+    if (adm) continue;
+    const nx = await env.DB.prepare('SELECT user_id FROM community_members WHERE community_id = ? AND user_id != ? ORDER BY created_at LIMIT 1').bind(c.community_id, id).first();
+    if (nx) await env.DB.batch([env.DB.prepare("UPDATE community_members SET role = 'admin' WHERE community_id = ? AND user_id = ?").bind(c.community_id, nx.user_id), env.DB.prepare('UPDATE communities SET owner_id = ? WHERE id = ?').bind(nx.user_id, c.community_id)]);
+    else await env.DB.batch([env.DB.prepare('DELETE FROM posts WHERE community_id = ?').bind(c.community_id), env.DB.prepare('DELETE FROM communities WHERE id = ?').bind(c.community_id)]);
+  }
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM community_members WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM event_going WHERE user_id = ? OR event_id IN (SELECT id FROM events WHERE user_id = ?)').bind(id, id),
+    env.DB.prepare('DELETE FROM events WHERE user_id = ?').bind(id)
+  ]);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM uploads WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM comment_likes WHERE user_id = ? OR comment_id IN (SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?))').bind(id, id, id),
@@ -585,6 +597,51 @@ async function saveMentions(env, user, id, text, list, actorName) {
     const ins = await env.DB.prepare('INSERT OR IGNORE INTO post_mentions (post_id, user_id) VALUES (?, ?)').bind(id, u.id).run().catch(() => null);
     if (ins && ins.meta && ins.meta.changes) await notify(env, { to: u.id, type: 'mention', actorId: user.id, actorName, ref: id, snippet: text });
   }
+}
+const EVENT_KINDS = ['Curso', 'Congresso', 'Palestra', 'Evento'];
+const todayManaus = () => new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
+async function listEvents(url, env, user) {
+  const sc = url.searchParams.get('scope') === 'brasil' ? 'brasil' : 'regiao';
+  const where = sc === 'brasil' ? "e.scope = 'brasil'" : 'e.region = ?';
+  const r = await env.DB.prepare(`SELECT e.id, e.user_id, e.title, e.kind, e.date, e.time, e.place, e.description, e.scope, e.region, (SELECT name FROM users u WHERE u.id = e.user_id) AS author, (SELECT COUNT(*) FROM event_going g WHERE g.event_id = e.id) AS going, EXISTS (SELECT 1 FROM event_going g WHERE g.event_id = e.id AND g.user_id = ?) AS iam
+    FROM events e WHERE ${where} AND e.date >= ? AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ? AND k.blocked_id = e.user_id) OR (k.blocker_id = e.user_id AND k.blocked_id = ?))
+    ORDER BY e.date, e.time LIMIT 60`).bind(...[user.id, ...(sc === 'brasil' ? [] : [user.region]), todayManaus(), user.id, user.id]).all();
+  return json({ events: r.results.map((e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, time: e.time, place: e.place, description: e.description, scope: e.scope, region: e.region, author: e.author || 'Profissional', mine: e.user_id === user.id, going: e.going, iam: !!e.iam })) });
+}
+async function createEvent(req, env, user) {
+  const b = await readJson(req);
+  const title = str(b.title, 80), kind = String(b.kind || ''), date = String(b.date || ''), time = String(b.time || '');
+  if (title.length < 3) throw bad('Dê um título para o evento.');
+  if (!EVENT_KINDS.includes(kind)) throw bad('Escolha o tipo do evento.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw bad('Informe a data do evento.');
+  if (date < todayManaus()) throw bad('A data já passou.');
+  if (date > new Date(Date.now() + 730 * DAY).toISOString().slice(0, 10)) throw bad('A data está muito distante.');
+  if (time && !/^\d{2}:\d{2}$/.test(time)) throw bad('Horário inválido.');
+  if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM events WHERE user_id = ? AND created_at > ?').bind(user.id, Date.now() - DAY).first()).n >= 5) throw new HttpError(429, 'Você já criou 5 eventos hoje. Tente amanhã.');
+  const id = crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO events (id, user_id, title, kind, date, time, place, description, scope, region, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, user.id, title, kind, date, time, str(b.place, 120), str(b.description, 300), b.scope === 'brasil' ? 'brasil' : 'regiao', user.region, Date.now()).run();
+  return json({ id }, 201);
+}
+async function eventRoutes(req, env, user, p, m) {
+  const mm = p.match(/^\/api\/events\/([0-9a-f-]{36})(?:\/(going))?$/);
+  if (!mm) return null;
+  const [, id, act] = mm;
+  const ev = await env.DB.prepare('SELECT user_id FROM events WHERE id = ?').bind(id).first();
+  if (!ev) throw new HttpError(404, 'Evento não encontrado.');
+  if (act === 'going' && m === 'POST') {
+    const del = await env.DB.prepare('DELETE FROM event_going WHERE event_id = ? AND user_id = ?').bind(id, user.id).run();
+    let iam = false;
+    if (!del.meta.changes) { await env.DB.prepare('INSERT INTO event_going (event_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now()).run(); iam = true; }
+    const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM event_going WHERE event_id = ?').bind(id).first()).n;
+    return json({ iam, going: n });
+  }
+  if (!act && m === 'DELETE') {
+    if (ev.user_id !== user.id && !user.is_admin) throw new HttpError(403, 'Só quem criou pode apagar.');
+    await env.DB.batch([env.DB.prepare('DELETE FROM event_going WHERE event_id = ?').bind(id), env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id)]);
+    return json({ ok: true });
+  }
+  return null;
 }
 const commKey = (s) => tagKey(String(s).trim().replace(/\s+/g, ' '));
 async function commRole(env, cid, uid) {
@@ -1512,6 +1569,9 @@ export default {
       if (p === '/api/suggestions' && m === 'GET') return await suggestions(env, user);
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
       if (p === '/api/trending' && m === 'GET') return await trending(env, user);
+      if (p === '/api/events' && m === 'GET') return await listEvents(url, env, user);
+      if (p === '/api/events' && m === 'POST') return await createEvent(req, env, user);
+      if (p.startsWith('/api/events/')) { const er = await eventRoutes(req, env, user, p, m); if (er) return er; }
       if (p === '/api/communities' && m === 'GET') return await listCommunities(url, env, user);
       if (p === '/api/communities' && m === 'POST') return await createCommunity(req, env, user);
       if (p.startsWith('/api/communities/')) { const cr = await communityRoutes(req, env, user, url, p, m); if (cr) return cr; }

@@ -107,6 +107,10 @@ const api = {
     return data.key;
   },
   addPost(p) { return call('POST', '/posts', p); },
+  events(scope) { return call('GET', `/events?scope=${scope}`); },
+  createEvent(b) { return call('POST', '/events', b); },
+  goingEvent(id) { return call('POST', `/events/${id}/going`); },
+  deleteEvent(id) { return call('DELETE', `/events/${id}`); },
   communities(q) { return call('GET', '/communities' + (q ? '?q=' + encodeURIComponent(q) : '')); },
   community(id) { return call('GET', `/communities/${id}`); },
   createCommunity(b) { return call('POST', '/communities', b); },
