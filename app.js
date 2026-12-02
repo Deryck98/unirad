@@ -123,6 +123,7 @@ function postCard(p) {
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
+      ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}">${CATS[p.cat]}</span>` : ''}
       <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
       ${p.image ? `<button class="pimgwrap" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img class="pimg" src="${imgUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>` : ''}
@@ -141,7 +142,7 @@ function menuSheet() {
   const m = ui.menu;
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
   const items = m.mine
-    ? (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
+    ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
     : it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : '');
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
 }
@@ -1082,11 +1083,15 @@ async function loadMyPosts() {
     if (!ui.myPosts) { ui.myPosts = (await Store.userPosts(id)).posts; if (ui.tab === 'perfil') render(); }
   } catch { ui.myPosts = []; if (ui.tab === 'perfil') render(); }
 }
+const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img src="${imgUrl(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
+const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
+const ptabs = (cur, act) => `<div class="segtabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
 function myPostsSection() {
   const list = ui.myPosts;
   if (!list) loadMyPosts();
-  return `<h4 class="usec" style="margin:16px 4px 6px">Suas publicações</h4>
-    <div class="myposts">${!list ? '<p class="muted small center pad8">Carregando…</p>' : list.map(postCard).join('') || emptyState('msg', 'Nenhuma publicação ainda', 'Suas publicações abertas aparecem aqui.', 'new-post', 'Publicar agora')}</div>`;
+  const ft = ui.profTab === 'fotos';
+  return `<h4 class="usec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab')}
+    <div class="myposts">${!list ? '<p class="muted small center pad8">Carregando…</p>' : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || emptyState('msg', 'Nenhuma publicação ainda', 'Suas publicações abertas aparecem aqui.', 'new-post', 'Publicar agora')}</div>`;
 }
 function screenProfile() {
   const u = ui.user, api = Store.mode === 'api';
@@ -1098,6 +1103,7 @@ function screenProfile() {
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
       ${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
+      ${api ? badgesHtml(u.badges) : ''}
       ${api && u.posts !== undefined ? `<div class="pstats"><div><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></div><div><b>${u.bolts}</b><span>${u.bolts === 1 ? 'raio' : 'raios'}</span></div></div>` : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
     </section>
@@ -1320,17 +1326,18 @@ function modalUser() {
       ${followBtn(u)}</div>${rep}`);
   }
   const has = u.bio || u.trainings || u.experience;
-  const list = ui.userPosts === null ? '<p class="muted small">Carregando…</p>' : ui.userPosts.length
-    ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
+  const uf = ui.uTab === 'fotos';
+  const list = ui.userPosts === null ? '<p class="muted small">Carregando…</p>' : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
+    ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   return sheet(u.name, `<div class="uhero"><div class="pcover cv${(u.cover | 0)}"></div>${big}${who}
     ${u.bio ? `<div class="ubio">${esc(u.bio)}</div>` : ''}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
     <div class="ustats"><div><b>${u.posts}</b><span>posts</span></div><div><b id="ufollowers">${u.followers}</b><span>seguidores</span></div><div><b>${u.following}</b><span>seguindo</span></div></div>
-    ${followBtn(u)}
+    ${badgesHtml(u.badges)}${followBtn(u)}
   </div>
   ${u.trainings || u.experience ? `<details class="udet"><summary>Ver capacitações e experiências</summary>${blk('Capacitações', u.trainings)}${blk('Experiências', u.experience)}</details>` : ''}
   ${has ? '' : '<p class="muted small center">Esse profissional ainda não preencheu o perfil.</p>'}
-  <h4 class="usec">Publicações</h4><div id="uposts">${list}</div>${rep}`);
+  <h4 class="usec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
 }
 
 const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', request: 'users', approved: 'users', vaga: 'briefcase' };
@@ -1671,7 +1678,7 @@ async function openPendingUser() {
   ui.pendingUser = null;
   try {
     const u = await Store.getUser(id); if (!u) return;
-    ui.viewUser = u; ui.userPosts = null; openOver('user');
+    ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
     if (u.restricted) return;
     Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
   } catch { toast('Não foi possível abrir esse perfil.'); }
@@ -1847,12 +1854,12 @@ document.addEventListener('click', async (ev) => {
       if (!ui.user) { closeRootModal(); return; }
       return closeModal();
     }
-    if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.modal = 'user'; render(); if (u.restricted) return; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
+    if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; ui.modal = 'user'; render(); if (u.restricted) return; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'show-terms') { ev.preventDefault(); if (!ui.user) { openRootModal(sheet('Regras do UniRad', TERMS)); return; } return openModal('terms'); }
     if (a === 'view-user' || (a === 'avatar-tap' && !el.dataset.src)) {
       const id = el.dataset.id;
       const u = await Store.getUser(id); if (!u) return;
-      ui.viewUser = u; ui.userPosts = null; openOver('user');
+      ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
       if (u.restricted) return;
       Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
       return;
@@ -2170,7 +2177,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-profile') {
       const id = el.dataset.id || (chatState().cur && chatState().cur.other.id); if (!id) return;
       const u = await Store.getUser(id); if (!u) return;
-      ui.viewUser = u; ui.userPosts = null; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); }
+      ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); }
       openOver('user');
       if (!u.restricted) Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
       return;
@@ -2271,8 +2278,11 @@ document.addEventListener('click', async (ev) => {
     if (a === 'new-poll') { ui.postComm = null; ui.postCat = 'enquete'; ui.photoBlob = null; return openModal('post'); }
     if (a === 'edit-profile') return openModal('editprofile');
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; openModal('menu'); } return; }
+    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine, text: c.text }; openModal('menu'); } return; }
+    if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return refresh({ quiet: true }); }
+    if (a === 'prof-tab') { ui.profTab = el.dataset.v; return render(); }
+    if (a === 'utab') { ui.uTab = el.dataset.v; return render(); }
     if (a === 'menu-edit') { const m = ui.menu; ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
     if (a === 'menu-report') { const m = ui.menu; closeModal(); if (confirm(m.kind === 'comment' ? 'Denunciar este comentário por ofensa ou dados de paciente?' : 'Denunciar esta publicação por ofensa ou dados de paciente?')) { await (m.kind === 'comment' ? Store.reportComment(m.id) : Store.report(m.id)); toast('Denúncia enviada. Obrigado.'); refresh({ quiet: true }); } return; }
     if (a === 'menu-delete') {

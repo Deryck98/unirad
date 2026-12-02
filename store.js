@@ -107,6 +107,7 @@ const api = {
     return data.key;
   },
   addPost(p) { return call('POST', '/posts', p); },
+  pinPost(id) { return call('POST', `/posts/${id}/pin`); },
   events(scope) { return call('GET', `/events?scope=${scope}`); },
   createEvent(b) { return call('POST', '/events', b); },
   goingEvent(id) { return call('POST', `/events/${id}/going`); },

@@ -67,7 +67,7 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    'SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.last_seen, u.job_alert FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0'
+    'SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0'
   ).bind(await sha256(token), Date.now()).first();
   if (row && Date.now() - row.last_seen > 3600000) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
   return row || null;
@@ -404,7 +404,7 @@ async function listSaved(env, user) {
 async function listPosts(url, env, user) {
   const scopeQ = url.searchParams.get('scope') || 'brasil';
   const authorQ = url.searchParams.get('author') || '';
-  let sc;
+  let sc, pin = null;
   if (authorQ) {
     if (!/^[0-9a-f-]{36}$/.test(authorQ)) throw bad('Perfil inválido.');
     if (authorQ !== user.id) {
@@ -413,6 +413,7 @@ async function listPosts(url, env, user) {
       if (t.is_private && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, authorQ).first())) return json({ posts: [], more: false });
     }
     sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.user_id = ?', args: [authorQ] };
+    pin = (await env.DB.prepare('SELECT pinned_post_id FROM users WHERE id = ?').bind(authorQ).first())?.pinned_post_id || null;
   } else if (scopeQ === 'seguindo') {
     sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ? AND status = \'ok\')', args: [user.id] };
   } else if (url.searchParams.get('community')) {
@@ -456,8 +457,8 @@ async function listPosts(url, env, user) {
       EXISTS (SELECT 1 FROM saves sv WHERE sv.post_id = p.id AND sv.user_id = ?) AS saved
      FROM (${inner}) p
      WHERE (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})${beforeSql}
-     ORDER BY p.sort_at DESC LIMIT ${PAGE + 1}`
-  ).bind(...oargs.slice(0, 3), ...iargs, ...oargs.slice(3)).all();
+     ORDER BY ${pin && !before ? '(p.id = ?) DESC, ' : ''}p.sort_at DESC LIMIT ${PAGE + 1}`
+  ).bind(...oargs.slice(0, 3), ...iargs, ...oargs.slice(3), ...(pin && !before ? [pin] : [])).all();
   const more = rows.results.length > PAGE;
   const posts = rows.results.slice(0, PAGE);
   const byId = new Map(posts.map((p) => [p.id, []]));
@@ -498,7 +499,7 @@ async function listPosts(url, env, user) {
       author: p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon ? null : p.user_id, authorAvatar: p.anon ? null : (p.avatar || null), authorVerified: !p.anon && !!p.verified, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, community: p.community_id || null, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
@@ -1051,6 +1052,25 @@ async function setSuspended(env, admin, id, on) {
   if (on) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
 }
 
+async function togglePin(env, user, id) {
+  const po = await env.DB.prepare('SELECT user_id, anon, community_id FROM posts WHERE id = ?').bind(id).first();
+  if (!po || po.user_id !== user.id) throw new HttpError(404, 'Publicação não encontrada.');
+  if (po.anon || po.community_id) throw bad('Só publicações abertas (não anônimas) podem ser fixadas.');
+  const cur = (await env.DB.prepare('SELECT pinned_post_id FROM users WHERE id = ?').bind(user.id).first())?.pinned_post_id;
+  const now = cur === id ? null : id;
+  await env.DB.prepare('UPDATE users SET pinned_post_id = ? WHERE id = ?').bind(now, user.id).run();
+  return json({ pinned: !!now });
+}
+function badgesOf({ posts, bolts, followers, verified, created }) {
+  const b = [];
+  if (verified) b.push(['verificado', 'Verificado', 'CRTR conferido']);
+  if (posts >= 1) b.push(['primeiro', 'Primeira publicação', 'Começou a participar']);
+  if (posts >= 10) b.push(['dez', '10 publicações', 'Voz ativa da categoria']);
+  if (bolts >= 25) b.push(['raios', '25 raios', 'Publicações que ajudam']);
+  if (followers >= 10) b.push(['seguidores', '10 seguidores', 'Colegas acompanham você']);
+  if (Date.now() - created > 90 * DAY) b.push(['veterano', 'Veterano', 'Mais de 3 meses no UniRad']);
+  return b.map(([id, name, desc]) => ({ id, name, desc }));
+}
 async function toggleRepost(env, user, id) {
   const po = await env.DB.prepare('SELECT user_id, text, anon, community_id FROM posts WHERE id = ?').bind(id).first();
   if (!po) throw new HttpError(404, 'Publicação não encontrada.');
@@ -1225,7 +1245,8 @@ export default {
           env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'pending'").bind(user.id).first(),
           env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first(),
         ]);
-        return json({ user: { ...publicUser(user), posts: pc.n, bolts: lc.n, pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
+        const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
+        return json({ user: { ...publicUser(user), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
 
@@ -1299,19 +1320,20 @@ export default {
         return json({ ok: true });
       }
       if (um && !um[2] && m === 'GET') {
-        const u = await env.DB.prepare('SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified FROM users WHERE id = ?').bind(um[1]).first();
+        const u = await env.DB.prepare('SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, created_at FROM users WHERE id = ?').bind(um[1]).first();
         if (!u) throw new HttpError(404, 'Perfil não encontrado.');
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const me = um[1] === user.id;
         const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first())?.status || 'none';
         const base = { id: um[1], me, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st };
         if (u.is_private && !me && st !== 'ok') return json({ user: { ...base, restricted: true, bio: '', trainings: '', experience: '', posts: 0, followers: 0, following: 0 } });
-        const [posts, followers, following] = await Promise.all([
+        const [posts, followers, following, bolts] = await Promise.all([
           q('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND anon = 0', um[1]),
           q("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'", um[1]),
-          q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'", um[1])
+          q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'", um[1]),
+          q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0', um[1])
         ]);
-        return json({ user: { ...base, restricted: false, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', posts, followers, following } });
+        return json({ user: { ...base, restricted: false, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }) } });
       }
       if (p === '/api/places' && m === 'GET') {
         const sc = url.searchParams.get('scope') || 'brasil';
@@ -1609,7 +1631,7 @@ export default {
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
-      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote|save|view))?$/);
+      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote|save|view|pin))?$/);
       if (pm) {
         const [, id, action] = pm;
         if (!action && m === 'DELETE') return await deletePost(env, user, id);
@@ -1640,6 +1662,7 @@ export default {
         }
         if (action === 'like' && m === 'POST') return await toggleLike(env, user, id);
         if (action === 'repost' && m === 'POST') return await toggleRepost(env, user, id);
+        if (action === 'pin' && m === 'POST') return await togglePin(env, user, id);
         if (action === 'comments' && m === 'POST') return await addComment(req, env, user, id);
         if (action === 'report' && m === 'POST') return await reportPost(env, user, id);
         if (action === 'vote' && m === 'POST') return await votePoll(req, env, user, id);
