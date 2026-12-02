@@ -1,4 +1,5 @@
 import { notify, textFor, getVapid } from './notify.js';
+import { chatApi, unreadDms } from './chat.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
 
@@ -272,6 +273,10 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM posts WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM delays WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM follows WHERE follower_id = ? OR followee_id = ?').bind(id, id),
+    env.DB.prepare('DELETE FROM messages WHERE conv_id IN (SELECT id FROM convs WHERE user_a = ? OR user_b = ?)').bind(id, id),
+    env.DB.prepare('DELETE FROM convs WHERE user_a = ? OR user_b = ?').bind(id, id),
+    env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? OR blocked_id = ?').bind(id, id),
+    env.DB.prepare('DELETE FROM msg_reports WHERE reporter_id = ? OR reported_id = ?').bind(id, id),
     env.DB.prepare('DELETE FROM notifications WHERE user_id = ? OR actor_id = ?').bind(id, id),
     env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM place_rates WHERE user_id = ?').bind(id),
@@ -630,7 +635,7 @@ async function storyAction(env, user, id, action, m) {
   throw new HttpError(404, 'Não encontrado.');
 }
 
-const BACKUP_SKIP = new Set(['sessions', 'push_subs', 'd1_migrations', 'pw_resets', 'pw_log']);
+const BACKUP_SKIP = new Set(['sessions', 'push_subs', 'd1_migrations', 'pw_resets', 'pw_log', 'messages']);
 const BACKUP_KEEP = 14;
 
 async function runBackup(env) {
@@ -692,9 +697,26 @@ async function adminApi(req, env, user, p, m, url) {
       stories: await n1('SELECT COUNT(*) AS n FROM stories WHERE created_at > ?', now - DAY),
       pending: await n1('SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0'),
       pw: await n1('SELECT COUNT(*) AS n FROM users WHERE pw_requested_at IS NOT NULL'),
-      reports: await n1('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)'),
+      reports: await n1('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)') + await n1('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => 0),
       series, regions: reg.results.map((r) => ({ region: r.region, n: r.n }))
     });
+  }
+  if (p === '/api/admin/msg-reports' && m === 'GET') {
+    const r = await env.DB.prepare(
+      `SELECT mr.id, mr.text_snapshot, mr.created_at, mr.reported_id, (SELECT name FROM users u WHERE u.id = mr.reported_id) AS rname, (SELECT name FROM users u WHERE u.id = mr.reporter_id) AS pname,
+        (SELECT suspended FROM users u WHERE u.id = mr.reported_id) AS suspended
+       FROM msg_reports mr WHERE mr.handled = 0 ORDER BY mr.created_at DESC LIMIT 50`
+    ).all().catch(() => ({ results: [] }));
+    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended })) });
+  }
+  const mrm = p.match(/^\/api\/admin\/msg-reports\/([0-9a-f-]{36})\/(dismiss|suspend)$/);
+  if (mrm && m === 'POST') {
+    const mr = await env.DB.prepare('SELECT reported_id FROM msg_reports WHERE id = ?').bind(mrm[1]).first();
+    if (!mr) throw new HttpError(404, 'Denúncia não encontrada.');
+    if (mrm[2] === 'suspend') await setSuspended(env, user, mr.reported_id, true);
+    await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE reported_id = ? AND handled = 0 AND text_snapshot = (SELECT text_snapshot FROM msg_reports WHERE id = ?)').bind(mr.reported_id, mrm[1]).run();
+    await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE id = ?').bind(mrm[1]).run();
+    return json({ ok: true });
   }
   if (p === '/api/admin/backup' && m === 'GET') {
     const r = await env.DB.prepare("SELECT v FROM config WHERE k = 'last_backup'").first();
@@ -923,9 +945,12 @@ export default {
           env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'pending'").bind(user.id).first(),
           env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first(),
         ]);
-        return json({ user: { ...publicUser(user), posts: pc.n, bolts: lc.n, pending: pend.n, unread: unr.n } });
+        return json({ user: { ...publicUser(user), posts: pc.n, bolts: lc.n, pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
+
+      const chatRes = await chatApi(req, env, user, p, m, { json, bad, readJson, str, HttpError });
+      if (chatRes) return chatRes;
 
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
@@ -1201,7 +1226,7 @@ export default {
       }
       if (p === '/api/notifications' && m === 'GET') {
         const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first()).n;
-        if (url.searchParams.get('count')) return json({ unread });
+        if (url.searchParams.get('count')) return json({ unread, dms: await unreadDms(env, user.id).catch(() => 0) });
         const rows = await env.DB.prepare('SELECT id, type, actor_id, actor_name, snippet, n, created_at, read FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 40').bind(user.id).all();
         return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: r.actor_id, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
       }

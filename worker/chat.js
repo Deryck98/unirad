@@ -1,0 +1,176 @@
+/* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
+import { notify } from './notify.js';
+
+const MAX_TEXT = 1000;
+const EDIT_MIN = 15;          // minutos para editar
+const SEND_PER_MIN = 20;
+const LAST = 150;             // mensagens carregadas por conversa
+const ID_RE = /^[0-9a-f-]{36}$/;
+
+const pair = (x, y) => (x < y ? [x, y] : [y, x]);
+
+/* Pode conversar? Precisa de um seguir aprovado em um dos lados e ninguém ter bloqueado. */
+async function canChat(env, me, other) {
+  if (me === other) return 'Você não pode conversar consigo mesmo.';
+  const u = await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ? AND suspended = 0').bind(other).first();
+  if (!u) return 'Esta pessoa não está disponível.';
+  const bl = await env.DB.prepare('SELECT blocker_id FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(me, other, other, me).first();
+  if (bl) return bl.blocker_id === me ? 'Você bloqueou esta pessoa. Desbloqueie para conversar.' : 'Não é possível enviar mensagens para esta pessoa.';
+  const f = await env.DB.prepare("SELECT 1 AS x FROM follows WHERE status = 'ok' AND ((follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?))").bind(me, other, other, me).first();
+  if (!f) return 'Para conversar, vocês precisam se seguir. Siga esta pessoa primeiro.';
+  return null;
+}
+
+async function myConv(env, user, id, h) {
+  if (!ID_RE.test(id)) throw new h.HttpError(404, 'Conversa não encontrada.');
+  const c = await env.DB.prepare('SELECT * FROM convs WHERE id = ? AND (user_a = ? OR user_b = ?)').bind(id, user.id, user.id).first();
+  if (!c) throw new h.HttpError(404, 'Conversa não encontrada.');
+  return { c, other: c.user_a === user.id ? c.user_b : c.user_a, meCol: c.user_a === user.id ? 'a_read' : 'b_read', otherCol: c.user_a === user.id ? 'b_read' : 'a_read' };
+}
+
+export async function unreadDms(env, userId) {
+  const r = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM messages m JOIN convs c ON c.id = m.conv_id
+     WHERE (c.user_a = ?1 OR c.user_b = ?1) AND m.sender_id != ?1 AND m.deleted_at IS NULL
+       AND m.created_at > CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END`
+  ).bind(userId).first();
+  return r.n;
+}
+
+export async function chatApi(req, env, user, p, m, h) {
+  const { json, bad, readJson, str } = h;
+  if (!p.startsWith('/api/chats')) return null;
+
+  /* lista de conversas */
+  if (p === '/api/chats' && m === 'GET') {
+    const rows = await env.DB.prepare(
+      `SELECT c.id, c.last_at, CASE WHEN c.user_a = ?1 THEN c.user_b ELSE c.user_a END AS oid,
+         CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END AS myread
+       FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id)
+       ORDER BY c.last_at DESC LIMIT 60`
+    ).bind(user.id).all();
+    const out = [];
+    for (const r of rows.results) {
+      const [o, last, unr, bl] = await Promise.all([
+        env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE id = ?').bind(r.oid).first(),
+        env.DB.prepare('SELECT sender_id, text, created_at, deleted_at FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT 1').bind(r.id).first(),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE conv_id = ? AND sender_id != ? AND deleted_at IS NULL AND created_at > ?').bind(r.id, user.id, r.myread).first(),
+        env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, r.oid).first()
+      ]);
+      if (!o) continue;
+      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : last.text.slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl });
+    }
+    return json({ chats: out, unread: await unreadDms(env, user.id) });
+  }
+
+  /* quem posso chamar: gente que sigo ou que me segue */
+  if (p === '/api/chats/people' && m === 'GET') {
+    const r = await env.DB.prepare(
+      `SELECT u.id, u.name, u.avatar, u.verified FROM users u WHERE u.suspended = 0 AND u.id != ?1
+         AND (u.id IN (SELECT followee_id FROM follows WHERE follower_id = ?1 AND status = 'ok') OR u.id IN (SELECT follower_id FROM follows WHERE followee_id = ?1 AND status = 'ok'))
+         AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
+       ORDER BY u.name LIMIT 200`
+    ).bind(user.id).all();
+    return json({ people: r.results.map((u) => ({ id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified })) });
+  }
+
+  /* abrir (ou criar) conversa com alguém */
+  if (p === '/api/chats' && m === 'POST') {
+    const other = str((await readJson(req)).userId, 40);
+    if (!ID_RE.test(other)) throw bad('Pessoa inválida.');
+    const why = await canChat(env, user.id, other);
+    if (why) throw bad(why);
+    const [a, b] = pair(user.id, other);
+    let c = await env.DB.prepare('SELECT id FROM convs WHERE user_a = ? AND user_b = ?').bind(a, b).first();
+    if (!c) {
+      const id = crypto.randomUUID(); const now = Date.now();
+      await env.DB.prepare('INSERT OR IGNORE INTO convs (id, user_a, user_b, created_at, last_at) VALUES (?, ?, ?, ?, ?)').bind(id, a, b, now, now).run();
+      c = await env.DB.prepare('SELECT id FROM convs WHERE user_a = ? AND user_b = ?').bind(a, b).first();
+    }
+    return json({ id: c.id });
+  }
+
+  const mm = p.match(/^\/api\/chats\/([0-9a-f-]{36})(?:\/(messages|block|read)(?:\/([0-9a-f-]{36})(\/report)?)?)?$/);
+  if (!mm) return null;
+  const [, cid, sub, mid, rep] = mm;
+  const { c, other, meCol, otherCol } = await myConv(env, user, cid, h);
+
+  /* abrir a conversa: devolve mensagens e marca como lida */
+  if (!sub && m === 'GET') {
+    const [o, why, blockedByMe] = await Promise.all([
+      env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE id = ? AND suspended = 0').bind(other).first(),
+      canChat(env, user.id, other),
+      env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, other).first()
+    ]);
+    const rows = await env.DB.prepare('SELECT id, sender_id, text, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT ?').bind(cid, LAST).all();
+    const now = Date.now();
+    if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();
+    const fresh = await env.DB.prepare(`SELECT ${otherCol} AS r FROM convs WHERE id = ?`).bind(cid).first();
+    return json({
+      other: o ? { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified } : { id: other, name: 'Conta removida', avatar: '', verified: false },
+      canSend: !why, why: why || '', blockedByMe: !!blockedByMe, otherRead: fresh ? fresh.r : 0, editMin: EDIT_MIN,
+      messages: rows.results.reverse().map((x) => ({ id: x.id, mine: x.sender_id === user.id, text: x.deleted_at ? '' : x.text, t: x.created_at, edited: !!x.edited_at, deleted: !!x.deleted_at }))
+    });
+  }
+  if (sub === 'read' && m === 'POST') {
+    await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(Date.now(), cid).run();
+    return json({ ok: true });
+  }
+
+  /* enviar */
+  if (sub === 'messages' && !mid && m === 'POST') {
+    const text = str((await readJson(req)).text, MAX_TEXT + 1);
+    if (!text.trim()) throw bad('Escreva uma mensagem.');
+    if (text.length > MAX_TEXT) throw bad(`A mensagem pode ter até ${MAX_TEXT} letras.`);
+    const why = await canChat(env, user.id, other);
+    if (why) throw bad(why);
+    const rate = await env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE sender_id = ? AND created_at > ?').bind(user.id, Date.now() - 60000).first();
+    if (rate.n >= SEND_PER_MIN) throw bad('Você está enviando rápido demais. Espere um instante.');
+    const now = Date.now(), id = crypto.randomUUID();
+    const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages WHERE conv_id = ? AND sender_id = ? AND deleted_at IS NULL AND created_at > (SELECT ${otherCol} FROM convs WHERE id = ?)`).bind(cid, user.id, cid).first();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO messages (id, conv_id, sender_id, text, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, cid, user.id, text.trim(), now),
+      env.DB.prepare(`UPDATE convs SET last_at = ?, ${meCol} = ? WHERE id = ?`).bind(now, now, cid)
+    ]);
+    // aviso no celular só na primeira mensagem sem leitura (não enche de notificações)
+    if (pending.n === 0) await notify(env, { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
+    return json({ id, t: now }, 201);
+  }
+
+  /* editar / apagar / denunciar uma mensagem */
+  if (sub === 'messages' && mid) {
+    const msg = await env.DB.prepare('SELECT * FROM messages WHERE id = ? AND conv_id = ?').bind(mid, cid).first();
+    if (!msg) throw new h.HttpError(404, 'Mensagem não encontrada.');
+    if (rep && m === 'POST') {
+      if (msg.sender_id === user.id) throw bad('Você não pode denunciar a própria mensagem.');
+      if (msg.deleted_at) throw bad('Essa mensagem já foi apagada.');
+      await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), mid, cid, user.id, msg.sender_id, msg.text, Date.now()).run();
+      return json({ ok: true });
+    }
+    if (msg.sender_id !== user.id) throw new h.HttpError(403, 'Só dá para mexer nas suas mensagens.');
+    if (m === 'PATCH') {
+      if (msg.deleted_at) throw bad('Essa mensagem foi apagada.');
+      if (Date.now() - msg.created_at > EDIT_MIN * 60000) throw bad(`Só dá para editar até ${EDIT_MIN} minutos depois de enviar.`);
+      const text = str((await readJson(req)).text, MAX_TEXT + 1);
+      if (!text.trim()) throw bad('Escreva uma mensagem.');
+      if (text.length > MAX_TEXT) throw bad(`A mensagem pode ter até ${MAX_TEXT} letras.`);
+      const why = await canChat(env, user.id, other);
+      if (why) throw bad(why);
+      await env.DB.prepare('UPDATE messages SET text = ?, edited_at = ? WHERE id = ?').bind(text.trim(), Date.now(), mid).run();
+      return json({ ok: true });
+    }
+    if (m === 'DELETE') {
+      await env.DB.prepare('UPDATE messages SET text = ?, deleted_at = ? WHERE id = ?').bind('', Date.now(), mid).run();
+      return json({ ok: true });
+    }
+  }
+
+  /* bloquear / desbloquear */
+  if (sub === 'block') {
+    if (m === 'POST') { await env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(user.id, other, Date.now()).run(); return json({ ok: true }); }
+    if (m === 'DELETE') { await env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, other).run(); return json({ ok: true }); }
+  }
+  return null;
+}
+
+const url_mark = (req) => new URL(req.url).searchParams.get('peek') !== '1';

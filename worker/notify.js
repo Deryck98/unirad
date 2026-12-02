@@ -78,6 +78,7 @@ export function textFor(type, actor, n = 1) {
     case 'repost': return n > 1 ? `${n} pessoas compartilharam sua publicação` : 'Alguém compartilhou sua publicação';
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
     case 'announce': return 'Novo aviso do UniRad';
+    case 'dm': return `${who} enviou uma mensagem`;
     case 'approved': return `${who} aceitou seu pedido para seguir`;
     default: return 'Novo aviso';
   }
@@ -91,8 +92,10 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
     const ex = await env.DB.prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND ref = ? AND read = 0').bind(to, type, ref).first();
     if (ex) { await env.DB.prepare('UPDATE notifications SET n = n + 1, created_at = ? WHERE id = ?').bind(now, ex.id).run(); return; }
   }
-  await env.DB.prepare('INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 0)')
-    .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, 80), now).run();
+  if (type !== 'dm') {
+    await env.DB.prepare('INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 0)')
+      .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, 80), now).run();
+  }
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
