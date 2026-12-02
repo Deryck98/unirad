@@ -1179,3 +1179,13 @@ button.mention{display:inline;padding:0;border:0;background:none;font:inherit}
 .acard.secwarn{border:1.5px solid #dc2626;background:#fef2f2}.acard.secwarn p{margin:4px 0 0}.secnote{font-size:12px;margin:0 0 8px}
 
 .top .homebtn{display:flex;align-items:center;gap:6px;background:none;border:0;padding:0;margin:0;width:auto;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}.top .homebtn:active{opacity:.7}
+
+.pstats.rede{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:16px 0 8px;padding:10px 0;border-radius:22px;background:#eef1f7}
+.pstats.rede>*{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border:0;background:none;font:inherit;color:var(--navy);text-align:center}
+.pstats.rede>*+*::before{content:"";position:absolute;left:0;top:12%;bottom:12%;width:1px;background:rgba(120,130,150,.3)}
+.pstats.rede b{font-size:20px;line-height:1.1;font-weight:800;color:var(--navy)}
+.pstats.rede span{font-size:13px;line-height:1.2;color:var(--muted);font-weight:500}
+.pstats.rede button{cursor:pointer;border-radius:16px}
+.pstats.rede button:active{background:rgba(120,130,150,.14)}
+html[data-theme=dark] .pstats.rede{background:rgba(255,255,255,.07)}
+html[data-theme=dark] .pstats.rede>*,html[data-theme=dark] .pstats.rede b{color:#fff}
