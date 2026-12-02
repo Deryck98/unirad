@@ -1526,7 +1526,7 @@ function openRx(btn) {
 }
 function modalOnb() {
   const o = ui.onb || { step: 0 }, s = o.step;
-  const dots = `<div class="onbdots">${[0, 1, 2].map((i) => `<i class="${i === s ? 'on' : ''}"></i>`).join('')}</div>`;
+  const dots = `<div class="onbdots">${[0, 1, 2, 3].map((i) => `<i class="${i === s ? 'on' : ''}"></i>`).join('')}</div>`;
   let body = '', btn = '';
   if (s === 0) {
     body = `<div class="onbhero">${ic('shield', 40)}</div><h3 class="onbt">Bem-vindo ao UniRad</h3>
@@ -1537,13 +1537,20 @@ function modalOnb() {
     const l = o.people;
     body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${!l ? '<p class="muted small">Carregando…</p>' : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avatar(p.name, p.avatar, 'sm')}<span class="fname">${esc(p.name)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
     btn = 'Continuar';
-  } else {
+  } else if (s === 2) {
     const l = o.comms;
     body = `<h3 class="onbt">Entre em comunidades</h3><p class="onbp">Grupos por assunto, para conversar com quem pensa igual.</p>${!l ? '<p class="muted small">Carregando…</p>' : l.length ? l.slice(0, 6).map((c) => `<div class="crow">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}</span></span><button class="btn ${o.joined.includes(c.id) ? 'out' : ''} sm" data-action="onb-join" data-id="${c.id}">${o.joined.includes(c.id) ? 'Dentro' : 'Entrar'}</button></div>`).join('') : '<p class="muted small">Ainda não existem comunidades. Você pode criar a primeira no atalho Comunidades.</p>'}`;
-    btn = 'Entrar no UniRad';
+    btn = 'Continuar';
+  } else {
+    const can = pushSupported() && !ui.pushOn && Notification.permission !== 'denied' && !(isIOS() && !standalone());
+    body = `<div class="onbhero">${ic('bell', 40)}</div><h3 class="onbt">Fique por dentro de tudo</h3>
+      <p class="onbp">Receba um aviso no celular, mesmo com o app fechado, quando:</p>
+      <ul class="onbl"><li>alguém <b>marcar você</b> em um post ou comentário;</li><li>responderem ou <b>comentarem</b> nas suas publicações;</li><li>alguém <b>seguir você</b> ou mandar <b>mensagem</b>;</li><li>sair uma <b>vaga</b> na sua região.</li></ul>
+      <p class="muted small">${ui.pushOn ? 'Seus avisos já estão ligados.' : isIOS() && !standalone() ? 'No iPhone, instale o app na tela inicial para ligar os avisos.' : 'Você pode desligar quando quiser, no Perfil.'}</p>`;
+    btn = can ? 'Ativar avisos' : 'Entrar no UniRad';
   }
   return `<div class="overlay"><div class="sheet onb" role="dialog" aria-label="Primeiros passos" data-stop="1" id="gsheet"><div class="grab"><i></i></div>${dots}${body}
-    <button class="btn" style="width:100%;margin-top:14px" data-action="onb-next">${btn}</button>${s ? '' : '<button class="linkbtn small" style="margin-top:6px" data-action="onb-skip">Pular</button>'}</div></div>`;
+    <button class="btn" style="width:100%;margin-top:14px" data-action="onb-next">${btn}</button>${s === 0 ? '<button class="linkbtn small" style="margin-top:6px" data-action="onb-skip">Pular</button>' : s === 3 && btn === 'Ativar avisos' ? '<button class="linkbtn small" style="margin-top:6px" data-action="onb-finish">Agora não</button>' : ''}</div></div>`;
 }
 async function startOnb() {
   if (Store.mode !== 'api' || !ui.user) return;
@@ -2088,7 +2095,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'open-fb') { openOver('fb'); return; }
     if (a === 'adm-fbdone') { await Store.adminFeedbackDone(el.dataset.id); ui.adm.fb = ui.adm.fb.filter((x) => x.id !== el.dataset.id); render(); return; }
     if (a === 'onb-skip') { ui.onb = null; return closeModal(); }
-    if (a === 'onb-next') { const o = ui.onb; if (o.step < 2) { o.step++; return render(); } ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
+    if (a === 'onb-next') { const o = ui.onb; if (o.step < 3) { o.step++; return render(); } if (!ui.pushOn && !o.pushTried && pushSupported() && Notification.permission !== 'denied' && !(isIOS() && !standalone())) { o.pushTried = 1; try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } await enablePush(); } ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
+    if (a === 'onb-finish') { ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
     if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); toast(e.message); } return; }
     if (a === 'onb-join') { const o = ui.onb, id = el.dataset.id; if (o.joined.includes(id)) return; o.joined.push(id); render(); try { await Store.joinCommunity(id); } catch (e) { o.joined = o.joined.filter((x) => x !== id); render(); toast(e.message); } return; }
     if (a === 'adm-days') { ui.adm.days = Number(el.dataset.v); ui.adm.ov = null; render(); admLoad('vis'); return; }
