@@ -631,6 +631,18 @@ function bindSn() {
   if (pg) pg.addEventListener('scroll', () => { const k = Math.round(pg.scrollLeft / pg.clientWidth); document.querySelectorAll('.sn-pdots i').forEach((d, j) => d.classList.toggle('on', j === k)); }, { passive: true });
   startCam();
 }
+const SG_KEY = 'unirad-sg-hide';
+const sgHidden = () => { try { return JSON.parse(localStorage.getItem(SG_KEY) || '[]'); } catch { return []; } };
+function sgList() { const h = sgHidden(); return (ui.sugg || []).filter((p) => !h.includes(p.id)); }
+function suggestBar() {
+  if (Store.mode !== 'api' || ui.cat !== 'tudo') return '';
+  const l = sgList(); if (!l.length) return '';
+  return `<section class="sgbar" aria-label="Colegas que você pode conhecer"><div class="sgh"><b>Colegas que você pode conhecer</b></div><div class="sgrow">${l.map((p) => `<div class="sgc"><button class="sgx" data-action="sg-hide" data-id="${p.id}" aria-label="Dispensar">${ic('x', 14)}</button><button class="sgp" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar, 'lg')}<b>${esc(p.name)}${vbadge(p.verified)}</b><small class="muted">${esc(p.role)}</small><small class="sgw">${esc(p.why)}</small></button><button class="btn small" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('')}</div></section>`;
+}
+async function loadSugg() {
+  if (Store.mode !== 'api' || !ui.user) return;
+  try { ui.sugg = (await Store.suggestions()).people; if (ui.tab === 'inicio' && !ui.modal) render(); } catch { /* sugestão é opcional */ }
+}
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
   try { ui.stories = await Store.stories(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) nb.scrollLeft = sc; } else render(); } } catch { /* sem status */ }
@@ -640,6 +652,7 @@ function screenHome() {
   return `<main class="feed">
     ${storyBar()}
     ${ui.announcement ? `<div class="annc"><div class="anh">${ic('flag', 14)} Aviso do UniRad · ${ago(ui.announcement.t)}</div><div>${richText(ui.announcement.text)}</div></div>` : ''}
+    ${suggestBar()}
     ${shortcuts()}
     ${viewSwitch(Store.mode === 'api')}
     ${composer()}
@@ -1447,6 +1460,7 @@ async function refresh({ quiet = false } = {}) {
       if (seq !== ui.seq) return;
       ui.posts = posts.posts; ui.more = posts.more; if (posts.announcement !== undefined) ui.announcement = posts.announcement;
       if (!quiet || !ui.stories) loadStories();
+      if (!ui.sugg) loadSugg();
     } else if (ui.tab === 'atrasos') {
       const [stats, pl, co] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] }))]);
       if (seq !== ui.seq) return;
@@ -1662,6 +1676,13 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
+    if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
+    if (a === 'sg-follow') {
+      const id = el.dataset.id, p = (ui.sugg || []).find((x) => x.id === id); if (!p) return;
+      ui.sugg = ui.sugg.filter((x) => x.id !== id); render();
+      try { await Store.follow(id); toast(`Você começou a seguir ${p.name.split(' ')[0]}.`); maybeAskPush(); } catch (e) { ui.sugg.unshift(p); render(); toast(e.message); }
+      return;
+    }
     if (a === 'follow') {
       const u = ui.viewUser; if (!u || u.id !== el.dataset.id) return;
       const prev = { state: u.state, followers: u.followers };

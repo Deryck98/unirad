@@ -315,6 +315,35 @@ async function stats(url, env) {
   return json({ members, national, delays: { total, avgDays: avg ? Math.round(avg) : 0, top: top.results, recent: recent.results.map((r) => ({ type: r.type, days: r.days, month: r.from_month, months: r.months, t: r.t })) } });
 }
 
+async function suggestions(env, user) {
+  const me = await env.DB.prepare('SELECT workplace FROM users WHERE id = ?').bind(user.id).first();
+  const wp = String(me?.workplace || '').trim().toLowerCase();
+  const rs = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.region, u.avatar, u.verified, u.workplace, u.is_private,
+      (SELECT COUNT(*) FROM follows a WHERE a.follower_id = ?1 AND a.status = 'ok' AND EXISTS (SELECT 1 FROM follows b WHERE b.follower_id = a.followee_id AND b.followee_id = u.id AND b.status = 'ok')) AS mut,
+      (SELECT x.name FROM follows a JOIN users x ON x.id = a.followee_id WHERE a.follower_id = ?1 AND a.status = 'ok' AND EXISTS (SELECT 1 FROM follows b WHERE b.follower_id = a.followee_id AND b.followee_id = u.id AND b.status = 'ok') LIMIT 1) AS mutname
+    FROM users u
+    WHERE u.suspended = 0 AND u.id != ?1 AND u.is_admin = 0
+      AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = u.id)
+      AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = u.id) OR (k.blocker_id = u.id AND k.blocked_id = ?1))
+    ORDER BY (CASE WHEN u.region = ?2 THEN 3 ELSE 0 END) + (CASE WHEN u.role = ?3 THEN 1 ELSE 0 END)
+      + (CASE WHEN ?4 != '' AND lower(trim(u.workplace)) = ?4 THEN 3 ELSE 0 END) + 2 * MIN(mut, 5) DESC, u.last_seen DESC
+    LIMIT 40`).bind(user.id, user.region, user.role, wp).all();
+  const out = [];
+  for (const u of rs.results) {
+    const same = wp && String(u.workplace || '').trim().toLowerCase() === wp;
+    const sameReg = u.region === user.region, sameRole = u.role === user.role;
+    let why = '';
+    if (same) why = 'Trabalha no mesmo local';
+    else if (u.mut > 0) why = u.is_private || !u.mutname ? `Seguido por ${u.mut} ${u.mut === 1 ? 'pessoa' : 'pessoas'} que você segue` : `Seguido por ${u.mutname.split(' ')[0]}${u.mut > 1 ? ` e mais ${u.mut - 1}` : ''}`;
+    else if (sameReg) why = sameRole ? 'Da sua região, mesmo cargo' : 'Da sua região';
+    else if (sameRole) why = 'Mesmo cargo';
+    if (!why) continue;
+    out.push({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, why });
+    if (out.length >= 10) break;
+  }
+  return json({ people: out });
+}
+
 async function searchAll(url, env, user) {
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 60);
   if (q.length < 2) return json({ people: [], posts: [] });
@@ -1296,6 +1325,7 @@ export default {
         await env.DB.prepare('INSERT OR IGNORE INTO comment_reports (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(crm[1], user.id, Date.now()).run();
         return json({ ok: true });
       }
+      if (p === '/api/suggestions' && m === 'GET') return await suggestions(env, user);
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
       const cmm = p.match(/^\/api\/comments\/([0-9a-f-]{36})$/);
       const clm = p.match(/^\/api\/comments\/([0-9a-f-]{36})\/like$/);
