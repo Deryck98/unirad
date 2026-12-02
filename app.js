@@ -1171,7 +1171,7 @@ function chatPeopleHtml() {
   if (!c.people) return '<p class="muted small center pad8">Carregando…</p>';
   const q = normQ(c.q || '');
   const list = c.people.filter((p) => !q || normQ(p.name).includes(q));
-  if (!c.people.length) return emptyState('users', 'Ninguém por aqui ainda', 'Você conversa com quem você segue ou com quem segue você. Procure colegas na busca e toque em Seguir.');
+  if (!c.people.length) return emptyState('users', 'Ninguém por aqui ainda', 'Quando mais colegas entrarem, eles aparecem aqui para você conversar.');
   return list.map((p) => `<button class="chrow" data-action="chat-start" data-id="${p.id}">${avatar(p.name, p.avatar, '')}<span class="chtx"><b>${esc(p.name)}${vbadge(p.verified)}</b></span></button>`).join('') || '<p class="muted small center pad8">Ninguém com esse nome.</p>';
 }
 function modalInbox() {

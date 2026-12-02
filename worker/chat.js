@@ -12,15 +12,13 @@ const ID_RE = /^[0-9a-f-]{36}$/;
 
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
 
-/* Pode conversar? Precisa de um seguir aprovado em um dos lados e ninguém ter bloqueado. */
+/* Pode conversar? Qualquer pessoa pode chamar qualquer pessoa, desde que ninguém tenha bloqueado. */
 async function canChat(env, me, other) {
   if (me === other) return 'Você não pode conversar consigo mesmo.';
   const u = await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ? AND suspended = 0').bind(other).first();
   if (!u) return 'Esta pessoa não está disponível.';
   const bl = await env.DB.prepare('SELECT blocker_id FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(me, other, other, me).first();
   if (bl) return bl.blocker_id === me ? 'Você bloqueou esta pessoa. Desbloqueie para conversar.' : 'Não é possível enviar mensagens para esta pessoa.';
-  const f = await env.DB.prepare("SELECT 1 AS x FROM follows WHERE status = 'ok' AND ((follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?))").bind(me, other, other, me).first();
-  if (!f) return 'Para conversar, vocês precisam se seguir. Siga esta pessoa primeiro.';
   return null;
 }
 
@@ -76,11 +74,10 @@ export async function chatApi(req, env, user, p, m, h) {
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
 
-  /* quem posso chamar: gente que sigo ou que me segue */
+  /* quem posso chamar: todo mundo (menos bloqueios), em ordem alfabética */
   if (p === '/api/chats/people' && m === 'GET') {
     const r = await env.DB.prepare(
       `SELECT u.id, u.name, u.avatar, u.verified FROM users u WHERE u.suspended = 0 AND u.id != ?1
-         AND (u.id IN (SELECT followee_id FROM follows WHERE follower_id = ?1 AND status = 'ok') OR u.id IN (SELECT follower_id FROM follows WHERE followee_id = ?1 AND status = 'ok'))
          AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
        ORDER BY u.name LIMIT 200`
     ).bind(user.id).all();
