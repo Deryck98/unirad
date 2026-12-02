@@ -446,6 +446,7 @@ function screenSignup() {
     <h2>Vamos começar</h2>
     <p class="muted">Passo 1 de 2 · seus dados de acesso</p>
     <form data-form="signup1" novalidate>
+      <input class="hpf" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label>Nome completo <i class="req">*</i><input name="name" autocomplete="name" required minlength="5" placeholder="Seu nome" value="${esc(sd.name || '')}"></label>
       <p class="muted small" style="margin-top:-4px">Depois você escolhe como seu nome aparece no app.</p>
       <label>E-mail <i class="req">*</i><input name="email" type="email" autocomplete="email" required placeholder="voce@email.com" value="${esc(sd.email || '')}"></label>
@@ -2361,7 +2362,7 @@ document.addEventListener('click', async (ev) => {
       const inp = el.parentElement.querySelector('input'); const show = inp.type === 'password';
       inp.type = show ? 'text' : 'password'; el.innerHTML = ic(show ? 'eyeoff' : 'eye', 22); el.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha'); return;
     }
-    if (a === 'go-signup') { ui.screen = 'signup'; ui.signupStep = 1; pushH(); return render(); }
+    if (a === 'go-signup') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
     if (a === 'signup-back') { history.back(); return; }
     if (a === 'inst-hide') { try { localStorage.setItem('unirad_inst_hide', String(Date.now() + 7 * 86400000)); } catch { /* ignorado */ } return render(); }
     if (a === 'install') {
@@ -2700,7 +2701,7 @@ document.addEventListener('submit', async (ev) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
       if (password.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
       if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');
-      ui.sd = { name, email, password }; ui.signupStep = 2; pushH(); window.scrollTo(0, 0);
+      ui.sd = { name, email, password, website: String(d.get('website') || '') }; ui.signupStep = 2; pushH(); window.scrollTo(0, 0);
       return render();
     }
     if (kind === 'signup') {
@@ -2712,7 +2713,7 @@ document.addEventListener('submit', async (ev) => {
       if (!ui.regionPick) return err('Escolha a região do seu CRTR.');
       if (!d.get('terms')) return err('Aceite as regras para continuar.');
       busy(f, true);
-      try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), region: ui.regionPick, anon: !!d.get('anon') }); }
+      try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), region: ui.regionPick, anon: !!d.get('anon'), website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
       ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; window.scrollTo(0, 0);
       await refresh(); startOnb(); return;

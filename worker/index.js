@@ -105,6 +105,10 @@ async function signup(req, env) {
   const region = Number(b.region);
   const password = String(b.password ?? '');
   const sip = req.headers.get('cf-connecting-ip') || 'x';
+  /* anti-robô: campo-isca escondido (pessoa nunca preenche) e tempo mínimo de preenchimento */
+  if (str(b.website, 50)) throw bad('Não foi possível concluir o cadastro.');
+  const fill = Number(b.fill);
+  if (!Number.isFinite(fill) || fill < 2500) throw bad('Preenchimento muito rápido. Confira os dados e toque em Criar conta de novo.');
   if (!(await pwAllow(env, 'su:' + sip, 15, 3600000))) throw new HttpError(429, 'Muitos cadastros deste aparelho/rede. Tente de novo mais tarde.');
   if (name.length < 5) throw bad('Digite seu nome completo.');
   if (/\d/.test(name)) throw bad('Digite seu nome completo, sem números (não pedimos CPF).');
@@ -1320,6 +1324,11 @@ async function handle(req, env, ctx) {
       if (p === '/api/logout' && m === 'POST') return await logout(req, env);
 
       const user = await currentUser(req, env);
+      /* limite geral: no máximo 150 ações de escrita por minuto por conta (segura robô e laço de repetição) */
+      if (user && m !== 'GET') {
+        if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM pw_log WHERE t < ?').bind(Date.now() - 2 * DAY).run().catch(() => {});
+        if (!(await pwAllow(env, 'w:' + user.id, 150, 60000))) throw new HttpError(429, 'Muitas ações em pouco tempo. Aguarde um minuto.');
+      }
       if (p === '/api/me' && m === 'GET') {
         if (!user) return json({ user: null });
         const [pc, lc, pend, unr] = await Promise.all([

@@ -24,7 +24,7 @@ async function call(method, path, body) {
 const api = {
   mode: 'api',
   async init() { const r = preMe ? await preMe : await call('GET', '/me'); preMe = null; return r.user; },
-  async signup(d) { return (await call('POST', '/signup', d)).user; },
+  async signup(d) { return (await call('POST', '/signup', d)).user; }, /* d inclui website (isca) e fill (ms de preenchimento) */
   async login(email, password) { return (await call('POST', '/login', { email, password })).user; },
   async requestPassword(email) { await call('POST', '/password/request', { email }); },
   async resetPassword(token, password) { return (await call('POST', '/password/reset', { token, password })).user; },

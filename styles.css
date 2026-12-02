@@ -1238,3 +1238,4 @@ html[data-theme=dark] .chtip{background:#2b2410;color:#f3dc9a;border-color:#6b55
 .ngrp{margin:14px 4px 2px;font-size:15px;font-weight:700;color:var(--text)}
 .top.topc .tl{gap:0}.top .tth{opacity:.85}
 .top .tth{display:inline-flex;align-items:center;gap:3px;width:auto;padding:0 6px}.top .tthl{font-size:10px;font-weight:700;letter-spacing:.2px;line-height:1;opacity:.9;text-transform:lowercase}
+.hpf{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
