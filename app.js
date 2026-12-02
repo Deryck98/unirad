@@ -1853,6 +1853,7 @@ async function refresh({ quiet = false } = {}) {
       if (seq !== ui.seq) return;
       ui.stats = stats; ui.places = pl.places; ui.companies = co.companies;
     } else if (ui.tab === 'perfil') {
+      if (Store.mode === 'api') { try { const u = await Store.init(); if (seq !== ui.seq) return; if (u && ui.user) Object.assign(ui.user, u); } catch { /* ignorado */ } }
       ui.myPosts = null; ui.mySaved = null; render(); return;
     } else if (ui.tab === 'direitos') {
       render();
@@ -2909,7 +2910,7 @@ window.addEventListener('scroll', () => {
   let y0 = null, pull = 0, busy = false;
   const reset = () => { ind.style.transition = 'transform .2s, opacity .2s'; ind.style.transform = 'translate(-50%,-50px)'; ind.style.opacity = 0; ind.classList.remove('spin'); ind.style.setProperty('--d', 0); y0 = null; pull = 0; };
   document.addEventListener('touchstart', (e) => {
-    if (busy || e.touches.length !== 1 || window.scrollY > 0 || !ui.user || ui.modal || (ui.tab !== 'inicio' && ui.tab !== 'atrasos')) { y0 = null; return; }
+    if (busy || e.touches.length !== 1 || window.scrollY > 0 || !ui.user || ui.modal || !['inicio', 'atrasos', 'direitos', 'perfil'].includes(ui.tab)) { y0 = null; return; }
     y0 = e.touches[0].clientY; ind.style.transition = 'none';
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
