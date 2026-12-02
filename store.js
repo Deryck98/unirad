@@ -66,6 +66,7 @@ const api = {
   deleteStory(id) { return call('DELETE', `/stories/${id}`); },
   repost(id) { return call('POST', `/posts/${id}/repost`); },
   setPrivate(v) { return call('PATCH', '/me', { private: v }); },
+  setJobAlert(v) { return call('PATCH', '/me', { jobAlert: v }); },
   requests() { return call('GET', '/follow-requests'); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
   notifs() { return call('GET', '/notifications'); },
@@ -145,6 +146,7 @@ const demo = {
   async unread() { return { unread: 0 }; },
   async readNotifs() {},
   async setPrivate() {},
+  async setJobAlert() {},
   async requests() { return { requests: [], followers: [] }; },
   async answerRequest() {},
   async stats(scope) {

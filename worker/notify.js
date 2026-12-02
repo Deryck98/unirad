@@ -76,6 +76,7 @@ export function textFor(type, actor, n = 1) {
     case 'request': return `${who} pediu para seguir você`;
     case 'zapstory': return n > 1 ? `${n} pessoas reagiram ao seu status` : 'Alguém reagiu ao seu status';
     case 'repost': return n > 1 ? `${n} pessoas compartilharam sua publicação` : 'Alguém compartilhou sua publicação';
+    case 'vaga': return 'Nova vaga na sua região';
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
     case 'announce': return 'Novo aviso do UniRad';
     case 'dm': return `${who} enviou uma mensagem`;

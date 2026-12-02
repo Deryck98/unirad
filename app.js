@@ -998,7 +998,8 @@ function screenProfile() {
     <div class="list">
       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
-      ${api ? `<label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
+      ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso quando sair vaga nova na sua região.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
+      <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-announce"><span>Publicar aviso do UniRad</span>${ic('chev', 18)}</button>` : ''}
       ${pushSupported() ? `<label class="lrow"><span>Avisos no celular<small class="muted">${standalone() || !isIOS() ? 'Receba avisos mesmo com o app fechado.' : 'No iPhone, instale o app na tela inicial primeiro.'}</small></span><input type="checkbox" class="sw" data-action="toggle-push" ${ui.pushOn ? 'checked' : ''}></label>` : ''}
@@ -1223,12 +1224,12 @@ function modalUser() {
   <h4 class="usec">Publicações</h4><div id="uposts">${list}</div>${rep}`);
 }
 
-const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', request: 'users', approved: 'users' };
+const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', request: 'users', approved: 'users', vaga: 'briefcase' };
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   if (!d) return sheet('Avisos', '<p class="muted small">Carregando…</p>');
-  const row = (n) => `<${n.actorId ? 'button' : 'div'} class="nrow ${n.read ? '' : 'new'}" ${n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''}><span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? `<small class="muted">“${esc(n.snippet)}”</small>` : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${n.actorId ? 'button' : 'div'}>`;
+  const row = (n) => `<${n.actorId || n.type === 'vaga' ? 'button' : 'div'} class="nrow ${n.read ? '' : 'new'}" ${n.type === 'vaga' ? 'data-action="notif-vaga"' : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''}><span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? `<small class="muted">“${esc(n.snippet)}”</small>` : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${n.actorId || n.type === 'vaga' ? 'button' : 'div'}>`;
   return sheet('Avisos', `${banner}${d.items.map(row).join('') || emptyState('bell', 'Nenhum aviso ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.')}`);
 }
 function updateBell() {
@@ -2025,6 +2026,7 @@ document.addEventListener('click', async (ev) => {
       ui.tab = t; window.scrollTo(0, 0); return refresh();
     }
     if (a === 'view') { ui.view = el.dataset.v; return refresh(); }
+    if (a === 'notif-vaga') { closeModal(); ui.tab = 'inicio'; ui.cat = 'vagas'; return refresh({ quiet: true }); }
     if (a === 'cat') { ui.cat = el.dataset.c; return refresh({ quiet: true }); }
     if (a === 'new-delay') { ui.dsel = {}; ui.dy = new Date().getFullYear(); return openModal('delay'); }
     if (a === 'new-post') { ui.postCat = 'geral'; ui.photoBlob = null; return openModal('post'); }
@@ -2106,6 +2108,9 @@ document.addEventListener('change', async (ev) => {
   }
   if (el.dataset.action === 'toggle-push') {
     if (el.checked) { if (!(await enablePush())) el.checked = false; } else await disablePush();
+  }
+  if (el.dataset.action === 'toggle-jobalert') {
+    try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(e.message); }
   }
   if (el.dataset.action === 'toggle-private') {
     try { await Store.setPrivate(el.checked); ui.user.private = el.checked; if (!el.checked) ui.user.pending = 0; toast(el.checked ? 'Perfil privado ligado.' : 'Perfil público de novo.'); render(); } catch (e) { el.checked = !el.checked; toast(e.message); }
