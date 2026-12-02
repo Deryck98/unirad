@@ -140,6 +140,112 @@ async function login(req, env) {
   return json({ user: publicUser(u) }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
 }
 
+/* ---------- recuperação de senha ---------- */
+const PW_MIN = 120;
+const appUrl = (env, req) => String(env.APP_URL || new URL(req.url).origin).replace(/\/$/, '');
+async function newResetToken(env, userId) {
+  const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE pw_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').bind(now, userId),
+    env.DB.prepare('INSERT INTO pw_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), userId, now, now + PW_MIN * 60000)
+  ]);
+  return token;
+}
+async function pwAllow(env, key, max, win) {
+  const now = Date.now();
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM pw_log WHERE k = ? AND t > ?').bind(key, now - win).first();
+  if (r.n >= max) return false;
+  await env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind(key, now).run();
+  return true;
+}
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function resetEmailHtml(link) {
+  const l = escHtml(link);
+  return `<div style="background:#f3f5f9;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#14213a">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td bgcolor="#0b1f3a" style="padding:24px 28px;background:#0b1f3a;font-size:28px;font-weight:bold;color:#ffffff;font-family:Georgia,serif">UniRad</td></tr>
+<tr><td style="padding:30px 28px 26px">
+<p style="margin:0 0 10px;font-size:12px;letter-spacing:1.4px;font-weight:bold;color:#b27f00">RECUPERAÇÃO DE ACESSO</p>
+<h1 style="margin:0 0 14px;font-size:26px;line-height:1.2;color:#14213a">Vamos criar sua nova senha?</h1>
+<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#5f6b80">Recebemos um pedido para recuperar o acesso à sua conta no UniRad. Toque no botão para escolher uma senha nova.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f5b301" style="background:#f5b301;border-radius:12px"><a href="${l}" style="display:inline-block;padding:16px 26px;font-size:16px;font-weight:bold;text-decoration:none;color:#0b1f3a">Criar nova senha</a></td></tr></table>
+<p style="margin:18px 0 22px;font-size:14px;color:#5f6b80">Vale por <strong style="color:#14213a">2 horas</strong> · uso único</p>
+<hr style="border:0;border-top:1px solid #e3e8f0;margin:0 0 18px">
+<p style="margin:0 0 6px;font-size:13px;color:#5f6b80">Se o botão não abrir, copie e cole este endereço no navegador:</p>
+<p style="margin:0 0 18px;word-break:break-all;font-size:12px"><a href="${l}" style="color:#1f6feb">${l}</a></p>
+<p style="margin:0;font-size:13px;color:#5f6b80">Não pediu? Ignore este e-mail. Sua senha continua a mesma.</p>
+</td></tr>
+<tr><td bgcolor="#eef2f8" style="padding:16px 28px;background:#eef2f8;font-size:12px;color:#5f6b80">UniRad · a rede dos técnicos e tecnólogos em radiologia<br>E-mail automático. Não responda.</td></tr>
+</table></div>`;
+}
+async function sendResetEmail(env, to, link) {
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        from: env.MAIL_FROM || 'UniRad <nao-responda@acaovendas.app.br>',
+        to: [to], subject: 'Crie uma nova senha — UniRad',
+        text: `Você pediu uma nova senha para sua conta no UniRad.\n\nAbra este link: ${link}\n\nO link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.`,
+        html: resetEmailHtml(link)
+      })
+    });
+    if (!r.ok) { console.error('Resend recusou o envio', r.status); return false; }
+    const j = await r.json().catch(() => ({}));
+    return typeof j.id === 'string' && j.id.length > 0;
+  } catch { console.error('Envio de e-mail indisponível'); return false; }
+}
+
+async function passwordRequest(req, env) {
+  const b = await readJson(req);
+  const email = str(b.email, 120).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Digite um e-mail válido.');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  await env.DB.prepare('DELETE FROM pw_log WHERE t < ?').bind(Date.now() - 2 * DAY).run();
+  /* resposta sempre igual, haja conta ou não, para não revelar e-mails cadastrados */
+  const ok = (await pwAllow(env, 'ip:' + ip, 20, DAY)) && (await pwAllow(env, 'e:' + email, 3, DAY)) && (await pwAllow(env, 'ei:' + email, 1, 300000));
+  if (ok) {
+    const u = await env.DB.prepare('SELECT id, email, suspended FROM users WHERE email = ?').bind(email).first();
+    if (u && !u.suspended) {
+      const now = Date.now();
+      /* grava antes de enviar: se o e-mail falhar, o pedido fica no painel para a equipe resolver */
+      await env.DB.prepare('UPDATE users SET pw_requested_at = ? WHERE id = ?').bind(now, u.id).run();
+      let sent = false;
+      if (env.RESEND_API_KEY && String(env.RESEND_API_KEY).trim()) {
+        const token = await newResetToken(env, u.id);
+        sent = await sendResetEmail(env, u.email, `${appUrl(env, req)}/?reset=${token}`);
+      }
+      if (sent) await env.DB.prepare('UPDATE users SET pw_requested_at = NULL WHERE id = ? AND pw_requested_at = ?').bind(u.id, now).run();
+    }
+  }
+  return json({ ok: true });
+}
+
+async function passwordReset(req, env) {
+  const b = await readJson(req);
+  const token = str(b.token, 80), password = String(b.password ?? '');
+  if (password.length < 6 || password.length > 100) throw bad('A senha precisa ter de 6 a 100 caracteres.');
+  const dead = () => bad('Link inválido ou vencido. Peça um novo.');
+  if (!/^[0-9a-f]{64}$/.test(token)) throw dead();
+  const th = await sha256(token);
+  const r = await env.DB.prepare('SELECT r.user_id, u.suspended FROM pw_resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.used_at IS NULL AND r.expires_at > ?').bind(th, Date.now()).first();
+  if (!r) throw dead();
+  if (r.suspended) throw new HttpError(403, 'Esta conta foi suspensa. Fale com a equipe do UniRad.');
+  const claim = await env.DB.prepare('UPDATE pw_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL').bind(Date.now(), th).run();
+  if (!claim.meta.changes) throw dead();
+  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  const hash = await hashPassword(password, salt);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ?, pw_requested_at = NULL WHERE id = ?').bind(hash, salt, r.user_id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(r.user_id)
+  ]);
+  const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(r.user_id).first();
+  const session = await createSession(env, u.id);
+  return json({ user: publicUser(u) }, 200, { 'set-cookie': sessionCookie(session, SESSION_DAYS * 86400) });
+}
+
 async function logout(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
@@ -524,7 +630,7 @@ async function storyAction(env, user, id, action, m) {
   throw new HttpError(404, 'Não encontrado.');
 }
 
-const BACKUP_SKIP = new Set(['sessions', 'push_subs', 'd1_migrations']);
+const BACKUP_SKIP = new Set(['sessions', 'push_subs', 'd1_migrations', 'pw_resets', 'pw_log']);
 const BACKUP_KEEP = 14;
 
 async function runBackup(env) {
@@ -585,6 +691,7 @@ async function adminApi(req, env, user, p, m, url) {
       delays: await n1('SELECT COUNT(*) AS n FROM delays'), delaysToday: await n1('SELECT COUNT(*) AS n FROM delays WHERE created_at > ?', now - DAY),
       stories: await n1('SELECT COUNT(*) AS n FROM stories WHERE created_at > ?', now - DAY),
       pending: await n1('SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0'),
+      pw: await n1('SELECT COUNT(*) AS n FROM users WHERE pw_requested_at IS NOT NULL'),
       reports: await n1('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)'),
       series, regions: reg.results.map((r) => ({ region: r.region, n: r.n }))
     });
@@ -616,10 +723,18 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/users' && m === 'GET') {
     const q = str(url.searchParams.get('q'), 60).toLowerCase(), f = url.searchParams.get('f') || 'pending';
     const where = [], args = [];
-    if (f === 'pending') where.push('verified = 0 AND suspended = 0 AND is_admin = 0'); else if (f === 'suspended') where.push('suspended = 1');
+    if (f === 'pending') where.push('verified = 0 AND suspended = 0 AND is_admin = 0'); else if (f === 'suspended') where.push('suspended = 1'); else if (f === 'senha') where.push('pw_requested_at IS NOT NULL');
     if (q) { where.push("(LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?)"); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(l, l, l); }
-    const r = await env.DB.prepare(`SELECT id, name, crtr, region, created_at, verified, suspended, is_admin, last_seen FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC LIMIT 50`).bind(...args).all();
-    return json({ users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null })) });
+    const r = await env.DB.prepare(`SELECT id, name, crtr, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC LIMIT 50`).bind(...args).all();
+    return json({ users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null })) });
+  }
+  const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
+  if (rl && m === 'POST') {
+    const t = await env.DB.prepare('SELECT id, suspended FROM users WHERE id = ?').bind(rl[1]).first();
+    if (!t) throw new HttpError(404, 'Usuário não encontrado.');
+    if (t.suspended) throw bad('Conta suspensa. Reative antes de gerar o link.');
+    const token = await newResetToken(env, t.id);
+    return json({ link: `${appUrl(env, req)}/?reset=${token}`, minutes: PW_MIN });
   }
   const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend)$/);
   if (um && m === 'POST') {
@@ -760,6 +875,8 @@ export default {
 
       if (p === '/api/signup' && m === 'POST') return await signup(req, env);
       if (p === '/api/login' && m === 'POST') return await login(req, env);
+      if (p === '/api/password/request' && m === 'POST') return await passwordRequest(req, env);
+      if (p === '/api/password/reset' && m === 'POST') return await passwordReset(req, env);
       if (p === '/api/logout' && m === 'POST') return await logout(req, env);
 
       const user = await currentUser(req, env);

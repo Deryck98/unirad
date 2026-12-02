@@ -959,3 +959,9 @@ html[data-theme=dark] .empty .emic{color:var(--gold)}
 .chip2.on,.pill.on{animation:pop .22s ease}
 .toast{animation:fadeUp .2s ease both}
 @media (prefers-reduced-motion:reduce){.btn,.pill,.act,.nav button,.chip2,.cres,.chora,.empty,.toast{transition:none;animation:none}.nav button.on svg,.chip2.on,.pill.on{animation:none}}
+/* recuperação de senha */
+.linkbtn{display:block;width:100%;margin:14px 0 0;min-height:44px;background:none;border:0;color:var(--blue);font-weight:700;font-size:1rem;text-decoration:underline;text-underline-offset:3px}
+.infocard{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:var(--r);padding:16px;margin:12px 0}
+.infocard p{margin:4px 0 0}
+.lnkbox{margin-top:10px;display:grid;gap:8px}
+.infocard{color:#14213a}.infocard b{color:#0b1f3a}.infocard p{color:#4a5670}

@@ -236,10 +236,10 @@ function modalAdmin() {
     const r = A.rep;
     body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}`;
   } else if (A.tab === 'usr') {
-    const fl = [['pending', 'A conferir'], ['all', 'Todos'], ['suspended', 'Suspensos']];
+    const fl = [['pending', 'A conferir'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
     const us = A.us;
     body = `<input class="asearch" id="admq" type="search" placeholder="Buscar nome, CRTR ou e-mail…" value="${esc(A.q)}" autocomplete="off"><div class="chips">${fl.map(([v, l]) => `<button type="button" class="chip2 ${A.f === v ? 'on' : ''}" data-action="adm-f" data-v="${v}">${l}</button>`).join('')}</div>
-      ${!us ? load : `<div class="acard flush" id="admlist">${us.map((u) => `<button class="aurow ${A.sel === u.id ? 'sel' : ''}" data-action="adm-sel" data-id="${u.id}">${avatar(u.name, '', 'sm')}<span class="aun"><b>${esc(u.name)}</b><small class="muted">CRTR ${esc(u.crtr)} · ${esc(regionLabel(u.region).split(' · ')[0])} · ${ago(u.t)}</small></span><span class="atag ${u.suspended ? 'bad' : u.verified ? 'good' : 'warn'}">${u.suspended ? 'Suspenso' : u.verified ? 'Verificado' : 'Conferir'}</span></button>${A.sel === u.id ? `<div class="aact"><p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p><div class="arow gap8">${u.admin ? '<span class="muted small">Administrador</span>' : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button><button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>`}</div></div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>`}`;
+      ${!us ? load : `<div class="acard flush" id="admlist">${us.map((u) => `<button class="aurow ${A.sel === u.id ? 'sel' : ''}" data-action="adm-sel" data-id="${u.id}">${avatar(u.name, '', 'sm')}<span class="aun"><b>${esc(u.name)}</b><small class="muted">CRTR ${esc(u.crtr)} · ${esc(regionLabel(u.region).split(' · ')[0])} · ${ago(u.t)}</small></span><span class="atag ${u.suspended ? 'bad' : u.pw ? 'warn' : u.verified ? 'good' : 'warn'}">${u.suspended ? 'Suspenso' : u.pw ? 'Pediu senha' : u.verified ? 'Verificado' : 'Conferir'}</span></button>${A.sel === u.id ? `<div class="aact"><p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p><div class="arow gap8">${u.admin ? '<span class="muted small">Administrador</span>' : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button><button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>`}</div>${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>`}`;
   } else {
     const bk = A.bk, fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     body = `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Aparecem no topo do feed de todos.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
@@ -374,6 +374,39 @@ function screenLogin() {
       <label>Senha<span class="pwbox"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="eye" data-action="toggle-pw" aria-label="Mostrar senha">${ic('eye', 22)}</button></span></label>
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Entrar</button>
+      <button type="button" class="linkbtn" data-action="go-forgot">Esqueci minha senha</button>
+    </form>
+  </main>`;
+}
+
+function screenForgot() {
+  const sent = ui.forgotSent;
+  return `<main class="pad fit">
+    <button class="ghost back" data-action="go-welcome">← Voltar</button>
+    <div class="authlogo"><div class="wlogo">${emblem({ size: 76, text: false })}</div><div class="brand">UniRad</div></div>
+    <h2>Recuperar acesso</h2>
+    ${sent ? `<div class="infocard"><span class="shic gold">${ic('check', 22)}</span><div><b>Pedido enviado</b><p class="small">Se esse e-mail tiver cadastro, você vai receber um link para criar a senha nova. Pode levar alguns minutos. Olhe também o <b>spam</b>.</p></div></div>
+    <p class="muted small">Não chegou? Espere uns 5 minutos e tente de novo, ou fale com a equipe do UniRad.</p>
+    <button class="btn out" data-action="go-welcome">Voltar para o início</button>`
+    : `<p class="muted">Digite o e-mail do seu cadastro. Vamos mandar um link para você criar uma senha nova.</p>
+    <form data-form="forgot" novalidate>
+      <label>E-mail<input name="email" type="email" autocomplete="email" required placeholder="voce@email.com" value="${esc(ui.forgotEmail || '')}"></label>
+      <div class="error" id="formError" role="alert"></div>
+      <button class="btn big" type="submit">Enviar link</button>
+    </form>`}
+  </main>`;
+}
+
+function screenReset() {
+  return `<main class="pad fit">
+    <div class="authlogo"><div class="wlogo">${emblem({ size: 76, text: false })}</div><div class="brand">UniRad</div></div>
+    <h2>Criar senha nova</h2>
+    <p class="muted">Escolha uma senha com pelo menos 6 caracteres.</p>
+    <form data-form="reset" novalidate>
+      ${pw('password', 'Senha nova', 'Mínimo 6 caracteres', 'new-password')}
+      ${pw('password2', 'Repita a senha', 'Digite de novo', 'new-password')}
+      <div class="error" id="formError" role="alert"></div>
+      <button class="btn big" type="submit">Salvar e entrar</button>
     </form>
   </main>`;
 }
@@ -1191,6 +1224,7 @@ window.addEventListener('popstate', () => {
   if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; return render(); }
   if (!ui.user) {
     if (ui.screen === 'signup' && ui.signupStep === 2) ui.signupStep = 1;
+    else if (ui.screen === 'forgot') { ui.screen = 'login'; ui.forgotSent = false; }
     else if (ui.screen !== 'welcome') ui.screen = 'welcome';
     else return;
     return render();
@@ -1202,7 +1236,7 @@ function render() {
   document.body.classList.toggle('dark-welcome', !ui.user);
   document.body.classList.toggle('noscroll', ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom');
   if (!ui.user) {
-    $app.innerHTML = ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : screenWelcome();
+    $app.innerHTML = ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : screenWelcome();
     bindSignup();
     return;
   }
@@ -1541,6 +1575,16 @@ document.addEventListener('click', async (ev) => {
       try { await Store.adminDelete(el.dataset.id, !!el.dataset.suspend); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast(el.dataset.suspend ? 'Apagado e autor suspenso.' : 'Post apagado.'); refresh({ quiet: true }); } catch (e) { toast(e.message); }
       return;
     }
+    if (a === 'adm-reset') {
+      try {
+        const r = await Store.adminResetLink(el.dataset.id);
+        const msg = `Seu link para criar uma senha nova no UniRad (vale ${Math.round(r.minutes / 60)} horas): ${r.link}`;
+        try { await navigator.clipboard.writeText(r.link); } catch { /* ignorado */ }
+        ui.adm.link = { id: el.dataset.id, link: r.link, msg };
+        toast('Link gerado e copiado.'); render();
+      } catch (e) { toast(e.message); }
+      return;
+    }
     if (a === 'adm-verify') { try { await Store.adminVerify(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'CRTR verificado.' : 'Selo removido.'); } catch (e) { toast(e.message); } return; }
     if (a === 'adm-susp') {
       if (el.dataset.on === '1' && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para suspender'; return; }
@@ -1651,6 +1695,7 @@ document.addEventListener('click', async (ev) => {
       ui.posts = ui.posts.concat(r.posts); ui.more = r.more; return render();
     }
     if (a === 'go-login') { ui.screen = 'login'; pushH(); return render(); }
+    if (a === 'go-forgot') { const em = document.querySelector('form[data-form=login] input[name=email]'); ui.forgotEmail = em ? em.value.trim() : ''; ui.forgotSent = false; ui.screen = 'forgot'; pushH(); return render(); }
     if (a === 'go-welcome') { history.back(); return; }
     if (a === 'pick-region') { ui.regionPick = Number(el.dataset.id); document.getElementById('picked').innerHTML = pickedHtml(); document.getElementById('reglist').innerHTML = regionListHtml(); return; }
     if (a === 'tab') {
@@ -1782,6 +1827,26 @@ document.addEventListener('submit', async (ev) => {
       ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; window.scrollTo(0, 0);
       return refresh();
     }
+    if (kind === 'forgot') {
+      const email = String(d.get('email') || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
+      busy(f, true);
+      try { await Store.requestPassword(email); }
+      finally { busy(f, false); }
+      ui.forgotSent = true; ui.forgotEmail = email;
+      return render();
+    }
+    if (kind === 'reset') {
+      const password = String(d.get('password') || '');
+      if (password.length < 6) return err('A senha precisa ter pelo menos 6 caracteres.');
+      if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');
+      busy(f, true);
+      try { ui.user = await Store.resetPassword(ui.resetToken, password); }
+      finally { busy(f, false); }
+      ui.resetToken = null; ui.tab = 'inicio'; ui.view = 'mine';
+      toast('Senha nova salva. Você já está dentro.');
+      return refresh();
+    }
     if (kind === 'login') {
       busy(f, true);
       try { ui.user = await Store.login(String(d.get('email') || '').trim(), String(d.get('password') || '')); }
@@ -1884,7 +1949,10 @@ function showSplash() {
 (async function start() {
   showSplash();
   Store = await connect();
+  let rt = null;
+  try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
   try { ui.user = await Store.init(); } catch { ui.user = null; }
+  if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
   if (ui.user) { await refresh(); initPush(); } else render();
 })();
 
