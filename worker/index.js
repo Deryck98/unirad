@@ -56,9 +56,11 @@ function getCookie(req, name) {
 const sessionCookie = (token, maxAge) =>
   `unirad_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
 
-async function createSession(env, userId) {
+const ADMIN_SESSION_DAYS = 7;
+const sessionDays = (u) => (u && u.is_admin ? ADMIN_SESSION_DAYS : SESSION_DAYS);
+async function createSession(env, userId, days = SESSION_DAYS) {
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  const expires = Date.now() + SESSION_DAYS * DAY;
+  const expires = Date.now() + days * DAY;
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), userId, expires).run();
   return token;
 }
@@ -102,6 +104,8 @@ async function signup(req, env) {
   const role = str(b.role, 40);
   const region = Number(b.region);
   const password = String(b.password ?? '');
+  const sip = req.headers.get('cf-connecting-ip') || 'x';
+  if (!(await pwAllow(env, 'su:' + sip, 15, 3600000))) throw new HttpError(429, 'Muitos cadastros deste aparelho/rede. Tente de novo mais tarde.');
   if (name.length < 5) throw bad('Digite seu nome completo.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Digite um e-mail válido.');
   if (!ROLES.includes(role)) throw bad('Escolha sua função.');
@@ -110,7 +114,7 @@ async function signup(req, env) {
   if (m[2] !== (role.startsWith('Tecnólogo') ? 'N' : 'T')) throw bad('A letra do CRTR não combina com a função escolhida.');
   const crtr = m[1].padStart(5, '0') + m[2];
   if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
-  if (password.length < 6 || password.length > 100) throw bad('A senha precisa ter de 6 a 100 caracteres.');
+  if (password.length < 8 || password.length > 100) throw bad('A senha precisa ter de 8 a 100 caracteres.');
 
   const dupe = await env.DB.prepare('SELECT email, crtr FROM users WHERE email = ? OR (region = ? AND crtr = ?)').bind(email, region, crtr).first();
   if (dupe) throw new HttpError(409, dupe.email === email ? 'Esse e-mail já tem cadastro. Use Entrar.' : 'Esse CRTR já está cadastrado nessa região. Se for o seu, use Entrar.');
@@ -130,15 +134,25 @@ async function login(req, env) {
   const b = await readJson(req);
   const email = str(b.email, 120).toLowerCase();
   const password = String(b.password ?? '');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const kEi = 'lf:' + email + ':' + ip, kE = 'lfe:' + email, kI = 'lfi:' + ip;
+  /* trava por tentativas erradas: quem erra demais espera 15 min (conta+aparelho, aparelho, e a conta de qualquer lugar) */
+  if ((await failCount(env, kEi, LOGIN_WIN)) >= 5 || (await failCount(env, kI, LOGIN_WIN)) >= 30 || (await failCount(env, kE, 3600000)) >= 40)
+    throw new HttpError(429, 'Muitas tentativas erradas. Aguarde 15 minutos e tente de novo.');
   const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   /* tempo parecido haja ou não usuário, para não revelar e-mails cadastrados */
   const salt = u ? u.pass_salt : '00'.repeat(16);
   const hash = await hashPassword(password, salt);
-  if (!u || !timingSafeEqual(hash, u.pass_hash)) throw new HttpError(401, 'E-mail ou senha incorretos.');
+  if (!u || !timingSafeEqual(hash, u.pass_hash)) {
+    await failAdd(env, [kEi, kE, kI]);
+    throw new HttpError(401, 'E-mail ou senha incorretos.');
+  }
   if (u.suspended) throw new HttpError(403, 'Esta conta foi suspensa. Fale com a equipe do UniRad.');
-  const token = await createSession(env, u.id);
+  await env.DB.prepare('DELETE FROM pw_log WHERE k = ?').bind(kEi).run();
+  const days = sessionDays(u);
+  const token = await createSession(env, u.id, days);
   await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), u.id).run();
-  return json({ user: publicUser(u) }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
+  return json({ user: publicUser(u) }, 200, { 'set-cookie': sessionCookie(token, days * 86400) });
 }
 
 /* ---------- recuperação de senha ---------- */
@@ -152,6 +166,15 @@ async function newResetToken(env, userId) {
     env.DB.prepare('INSERT INTO pw_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), userId, now, now + PW_MIN * 60000)
   ]);
   return token;
+}
+const LOGIN_WIN = 15 * 60000;
+async function failCount(env, key, win) {
+  return (await env.DB.prepare('SELECT COUNT(*) AS n FROM pw_log WHERE k = ? AND t > ?').bind(key, Date.now() - win).first()).n;
+}
+async function failAdd(env, keys) {
+  const now = Date.now();
+  await env.DB.batch(keys.map((k) => env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind(k, now)));
+  if (Math.random() < 0.05) await env.DB.prepare('DELETE FROM pw_log WHERE t < ?').bind(now - 2 * DAY).run();
 }
 async function pwAllow(env, key, max, win) {
   const now = Date.now();
@@ -227,7 +250,8 @@ async function passwordRequest(req, env) {
 async function passwordReset(req, env) {
   const b = await readJson(req);
   const token = str(b.token, 80), password = String(b.password ?? '');
-  if (password.length < 6 || password.length > 100) throw bad('A senha precisa ter de 6 a 100 caracteres.');
+  if (!(await pwAllow(env, 'rs:' + (req.headers.get('cf-connecting-ip') || 'x'), 20, LOGIN_WIN))) throw new HttpError(429, 'Muitas tentativas. Aguarde 15 minutos.');
+  if (password.length < 8 || password.length > 100) throw bad('A senha precisa ter de 8 a 100 caracteres.');
   const dead = () => bad('Link inválido ou vencido. Peça um novo.');
   if (!/^[0-9a-f]{64}$/.test(token)) throw dead();
   const th = await sha256(token);
@@ -243,8 +267,9 @@ async function passwordReset(req, env) {
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(r.user_id)
   ]);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(r.user_id).first();
-  const session = await createSession(env, u.id);
-  return json({ user: publicUser(u) }, 200, { 'set-cookie': sessionCookie(session, SESSION_DAYS * 86400) });
+  const rdays = sessionDays(u);
+  const session = await createSession(env, u.id, rdays);
+  return json({ user: publicUser(u) }, 200, { 'set-cookie': sessionCookie(session, rdays * 86400) });
 }
 
 async function logout(req, env) {
@@ -986,6 +1011,8 @@ async function adminApi(req, env, user, p, m, url) {
       pending: await n1('SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0'),
       pw: await n1('SELECT COUNT(*) AS n FROM users WHERE pw_requested_at IS NOT NULL'),
       reports: await n1('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)') + await n1('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => 0),
+      loginFails: await n1("SELECT COUNT(*) AS n FROM pw_log WHERE k LIKE 'lfi:%' AND t > ?", now - DAY),
+      adminFails: await n1("SELECT COUNT(*) AS n FROM pw_log p JOIN users u ON p.k = 'lfe:' || u.email WHERE u.is_admin = 1 AND p.t > ?", now - DAY),
       series, regions: reg.results.map((r) => ({ region: r.region, n: r.n }))
     });
   }
@@ -1244,9 +1271,23 @@ async function profilePhoto(env, id) {
 }
 
 /* ---------- entrada ---------- */
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+function secure(res) {
+  const r = new Response(res.body, res);
+  r.headers.set('content-security-policy', CSP);
+  r.headers.set('x-frame-options', 'DENY');
+  r.headers.set('x-content-type-options', 'nosniff');
+  r.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+  r.headers.set('strict-transport-security', 'max-age=31536000');
+  r.headers.set('permissions-policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+  return r;
+}
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(runBackup(env)); },
-  async fetch(req, env, ctx) {
+  async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
+};
+async function handle(req, env, ctx) {
+  {
     const url = new URL(req.url);
     const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36})(\/foto)?$/);
     if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
@@ -1711,4 +1752,4 @@ export default {
       return json({ error: 'Erro no servidor. Tente de novo.' }, 500);
     }
   }
-};
+}

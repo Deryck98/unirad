@@ -1160,3 +1160,5 @@ button.mention{display:inline;padding:0;border:0;background:none;font:inherit}
 .instic{display:flex;color:var(--gold)}.instt{flex:1;display:flex;flex-direction:column;min-width:0;line-height:1.3}.instt b{font-size:14px}.instt small{font-size:12px;opacity:.8}
 .instbar .sgx{position:static;color:#fff;opacity:.7;min-width:32px;min-height:32px;background:none;border:0}
 .pill.comm.inv{background:#16a34a}
+
+.acard.secwarn{border:1.5px solid #dc2626;background:#fef2f2}.acard.secwarn p{margin:4px 0 0}.secnote{font-size:12px;margin:0 0 8px}

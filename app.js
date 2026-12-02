@@ -237,7 +237,8 @@ function modalAdmin() {
     const o = A.ov;
     if (!o) body = load; else {
       const mx = Math.max(1, ...o.series), tot = Math.max(1, ...o.regions.map((r) => r.n));
-      body = `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}</div>
+      const sec = o.adminFails >= 3 ? `<div class="acard secwarn"><b>⚠ Atenção à sua conta</b><p class="muted">${o.adminFails} tentativas erradas de senha em conta de administrador nas últimas 24h. Se não foi você, troque sua senha.</p></div>` : o.loginFails ? `<p class="muted secnote">${o.loginFails} tentativas de login erradas nas últimas 24h (bloqueadas automaticamente após 5).</p>` : '';
+      body = sec + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}</div>
       <div class="acard"><div class="row between"><b>Crescimento</b><div class="segtabs adays">${[7, 30, 90].map((d) => `<button class="${(A.days || 7) === d ? 'on' : ''}" data-action="adm-days" data-v="${d}">${d} dias</button>`).join('')}</div></div>
         <div class="muted small" style="margin:6px 0">+${o.series.reduce((s, n) => s + n, 0)} cadastros em ${o.days || 7} dias · de ${o.before} para ${o.users} usuários</div>
         <div class="abars ${o.series.length > 10 ? 'dense' : ''}">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(3, Math.round((n / mx) * 56))}px"></i>${o.series.length > 10 ? '' : `<small>${n}</small>`}</div>`).join('')}</div>
@@ -417,9 +418,9 @@ function screenReset() {
   return `<main class="pad fit">
     <div class="authlogo"><div class="wlogo">${emblem({ size: 76, text: false })}</div><div class="brand">UniRad</div></div>
     <h2>Criar senha nova</h2>
-    <p class="muted">Escolha uma senha com pelo menos 6 caracteres.</p>
+    <p class="muted">Escolha uma senha com pelo menos 8 caracteres.</p>
     <form data-form="reset" novalidate>
-      ${pw('password', 'Senha nova', 'Mínimo 6 caracteres', 'new-password')}
+      ${pw('password', 'Senha nova', 'Mínimo 8 caracteres', 'new-password')}
       ${pw('password2', 'Repita a senha', 'Digite de novo', 'new-password')}
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Salvar e entrar</button>
@@ -447,7 +448,7 @@ function screenSignup() {
       <label>Nome completo <i class="req">*</i><input name="name" autocomplete="name" required minlength="5" placeholder="Seu nome" value="${esc(sd.name || '')}"></label>
       <p class="muted small" style="margin-top:-4px">Depois você escolhe como seu nome aparece no app.</p>
       <label>E-mail <i class="req">*</i><input name="email" type="email" autocomplete="email" required placeholder="voce@email.com" value="${esc(sd.email || '')}"></label>
-      ${pw('password', 'Senha', 'Mínimo 6 caracteres', 'new-password', sd.password || '')}
+      ${pw('password', 'Senha', 'Mínimo 8 caracteres', 'new-password', sd.password || '')}
       ${pw('password2', 'Confirmar senha', 'Repita a senha', 'new-password', sd.password || '')}
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Continuar</button>
@@ -2468,7 +2469,7 @@ document.addEventListener('submit', async (ev) => {
       const password = String(d.get('password') || '');
       if (name.length < 5) return err('Digite seu nome completo.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
-      if (password.length < 6) return err('A senha precisa ter pelo menos 6 caracteres.');
+      if (password.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
       if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');
       ui.sd = { name, email, password }; ui.signupStep = 2; pushH(); window.scrollTo(0, 0);
       return render();
@@ -2498,7 +2499,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'reset') {
       const password = String(d.get('password') || '');
-      if (password.length < 6) return err('A senha precisa ter pelo menos 6 caracteres.');
+      if (password.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
       if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');
       busy(f, true);
       try { ui.user = await Store.resetPassword(ui.resetToken, password); }
