@@ -237,7 +237,7 @@ function modalAdmin() {
     }
   } else if (A.tab === 'mod') {
     const r = A.rep;
-    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 500)}</p><div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button><button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button></div></div>`).join('')}` : ''}`;
+    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p style="margin:8px 0 12px">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button><button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button></div></div>`).join('')}` : ''}`;
   } else if (A.tab === 'usr') {
     const fl = [['pending', 'A conferir'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
     const us = A.us;
@@ -1014,6 +1014,7 @@ function screenProfile() {
 }
 
 /* ---------- chat privado ---------- */
+const REACTS = ['❤️', '🩻', '⚡', '🦴', '☢️', '👏'];
 const fname = (n) => String(n || '').split(' ')[0];
 const hm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const dayLabel = (t) => {
@@ -1022,7 +1023,7 @@ const dayLabel = (t) => {
   if (d.toDateString() === y.toDateString()) return 'Ontem';
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 };
-const chatState = () => (ui.chat = ui.chat || { list: null, people: null, view: 'list', q: '', cur: null, draft: '', saved: '', editing: null, menu: null });
+const chatState = () => (ui.chat = ui.chat || { list: null, people: null, view: 'list', q: '', cur: null, draft: '', saved: '', editing: null, menu: null, reply: null });
 function updateDmBadge() {
   const b = document.getElementById('dmbadge'); if (!b) return;
   const n = (ui.user && ui.user.dms) || 0;
@@ -1056,15 +1057,19 @@ function chatMsgsHtml() {
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
   for (const m of t.msgs) {
     const d = dayLabel(m.t); if (d !== day) { out += `<div class="chday"><span>${d}</span></div>`; day = d; }
-    if (m.deleted) out += `<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`;
-    else out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}><span class="bt">${esc(m.text)}</span><small>${hm(m.t)}${m.edited ? ' · editada' : ''}${m.id === lastMine && t.otherRead >= m.t ? ' · Visto' : ''}</small></div>`;
+    if (m.deleted) { out += `<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`; continue; }
+    const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
+    const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
+    const cd = m.card ? (m.card.gone ? '<div class="pcard gone"><i>Perfil indisponível</i></div>' : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small><em>Ver perfil</em></span></button>`) : '';
+    out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${m.id === lastMine && t.otherRead >= m.t ? ' · Visto' : ''}</small></div>`;
+    if (m.reactions && m.reactions.length) out += `<div class="rx ${m.mine ? 'me' : 'ot'}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
   }
   return out;
 }
 function chatComposerHtml() {
   const c = chatState(), t = c.cur;
   if (t.msgs && !t.canSend) return `<div class="chlock">${ic('lock', 16)}<span>${esc(t.why)}</span>${t.blockedByMe ? '<button class="btn out" data-action="chat-unblock">Desbloquear</button>' : ''}</div>`;
-  return `${c.editing ? `<div class="chedit"><span>${ic('edit', 15)} Editando mensagem</span><button class="ghost" data-action="chat-edit-cancel" aria-label="Cancelar edição">${ic('x', 18)}</button></div>` : ''}<div class="chcomp"><textarea id="chin" rows="1" maxlength="1000" placeholder="Escreva uma mensagem…" aria-label="Mensagem"></textarea><button class="chsend" data-action="chat-send" aria-label="${c.editing ? 'Salvar edição' : 'Enviar'}">${ic(c.editing ? 'check' : 'send', 20)}</button></div>`;
+  return `${c.reply && !c.editing ? `<div class="chedit"><span>${ic('send', 15)} Respondendo a ${c.reply.mine ? 'você' : esc(fname(t.other.name))}: <em class="rqt">${esc(c.reply.text)}</em></span><button class="ghost" data-action="chat-reply-cancel" aria-label="Cancelar resposta">${ic('x', 18)}</button></div>` : ''}${c.editing ? `<div class="chedit"><span>${ic('edit', 15)} Editando mensagem</span><button class="ghost" data-action="chat-edit-cancel" aria-label="Cancelar edição">${ic('x', 18)}</button></div>` : ''}<div class="chcomp">${c.editing ? '' : `<button class="chatt" data-action="chat-attach" aria-label="Enviar foto">${ic('camera', 22)}</button><input type="file" id="chfile" accept="image/*" hidden>`}<textarea id="chin" rows="1" maxlength="1000" placeholder="Escreva uma mensagem…" aria-label="Mensagem"></textarea><button class="chsend" data-action="chat-send" aria-label="${c.editing ? 'Salvar edição' : 'Enviar'}">${ic(c.editing ? 'check' : 'send', 20)}</button></div>`;
 }
 function modalChat() {
   const t = chatState().cur;
@@ -1082,7 +1087,8 @@ function cmenuSheet() {
   }
   const m = c.cur.msgs.find((x) => x.id === mn.id); if (!m) return '';
   const canEdit = m.mine && Date.now() - m.t <= (c.cur.editMin || 15) * 60000 && c.cur.canSend;
-  return sheet('Mensagem', `<div class="list">${it('cm-copy', 'copy', 'Copiar')}${m.mine ? (canEdit ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
+  const bar = c.cur.canSend ? `<div class="rbar">${REACTS.map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>` : '';
+  return sheet('Mensagem', `${bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
 }
 function chatScrollEnd() { const e = document.getElementById('chmsgs'); if (e) e.scrollTop = e.scrollHeight; }
 function chatAfterRender() {
@@ -1098,11 +1104,11 @@ function chatPaint({ keepBottom = true } = {}) {
   box.innerHTML = chatMsgsHtml();
   if (keepBottom && near) box.scrollTop = box.scrollHeight;
 }
-const chatSig = (r) => `${r.otherRead}|${r.canSend}|${r.messages.map((m) => `${m.id}${m.edited ? 'e' : ''}${m.deleted ? 'd' : ''}`).join(',')}`;
+const chatSig = (r) => `${r.otherRead}|${r.canSend}|${r.messages.map((m) => `${m.id}${m.edited ? 'e' : ''}${m.deleted ? 'd' : ''}${(m.reactions || []).map((x) => x.e + x.n).join('')}${m.myReaction || ''}`).join(',')}`;
 async function openChat(id, other) {
   const c = chatState();
   c.cur = { id, other: other || { id: '', name: 'Conversa', avatar: '', verified: false }, msgs: null, canSend: true, why: '', blockedByMe: false, otherRead: 0, editMin: 15 };
-  c.draft = ''; c.saved = ''; c.editing = null; c.menu = null;
+  c.draft = ''; c.saved = ''; c.editing = null; c.menu = null; c.reply = null;
   openOver('chat');
   try {
     const r = await Store.chatOpen(id);
@@ -1119,13 +1125,13 @@ async function loadInbox() {
   if (ui.modal === 'inbox' && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
   updateDmBadge();
 }
-async function pollChat() {
+async function pollChat(force) {
   const c = chatState(), t = c.cur; if (!t || !t.msgs) return;
   try {
     const r = await Store.chatOpen(t.id);
     if (!ui.chat.cur || ui.chat.cur.id !== t.id) return;
     const sig = chatSig(r);
-    if (sig !== t.sig || (r.canSend !== t.canSend)) {
+    if (force || sig !== t.sig || (r.canSend !== t.canSend)) {
       const wasLocked = !t.canSend;
       Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig });
       chatPaint();
@@ -1133,6 +1139,19 @@ async function pollChat() {
     }
     if (ui.user && ui.user.dms) { ui.user.dms = Math.max(0, ui.user.dms - 0); }
   } catch { /* sem conexão: tenta de novo no próximo ciclo */ }
+}
+async function chatSendImage(file) {
+  const c = chatState(), t = c.cur; if (!t || !t.canSend) return;
+  const replyTo = c.reply ? c.reply.id : '';
+  toast('Enviando foto…');
+  try {
+    const blob = await processImage(file, 1280, 0.8);
+    const key = await Store.upload(blob);
+    await Store.chatSend(t.id, { image: key, replyTo });
+    c.reply = null;
+    const r = await Store.chatOpen(t.id, true);
+    if (ui.chat.cur && ui.chat.cur.id === t.id) { Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) i.value = c.draft || ''; } }
+  } catch (e) { toast(e.message); }
 }
 async function chatSendNow() {
   const c = chatState(), t = c.cur; if (!t || !t.canSend) return;
@@ -1147,15 +1166,17 @@ async function chatSendNow() {
     const i2 = document.getElementById('chin'); if (i2) { i2.value = c.draft; chatGrow(i2); }
     chatPaint(); return;
   }
-  const tmp = { id: 'tmp' + Date.now(), mine: true, text, t: Date.now(), edited: false, deleted: false, pending: true };
+  const replyTo = c.reply ? c.reply.id : '';
+  const tmp = { id: 'tmp' + Date.now(), mine: true, text, t: Date.now(), edited: false, deleted: false, pending: true, reply: c.reply ? { ...c.reply } : null };
+  c.reply = null; const ft = document.getElementById('chfoot'); if (ft) ft.innerHTML = chatComposerHtml();
   t.msgs.push(tmp); c.draft = ''; if (inp) { inp.value = ''; chatGrow(inp); inp.focus(); }
   chatPaint(); chatScrollEnd();
   try {
-    await Store.chatSend(t.id, text);
+    await Store.chatSend(t.id, { text, replyTo });
     const r = await Store.chatOpen(t.id, true);
     if (ui.chat.cur && ui.chat.cur.id === t.id) { Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); }
   } catch (e) {
-    t.msgs = t.msgs.filter((x) => x.id !== tmp.id); c.draft = text; if (inp) { inp.value = text; chatGrow(inp); }
+    t.msgs = t.msgs.filter((x) => x.id !== tmp.id); c.draft = text; c.reply = tmp.reply; { const f2 = document.getElementById('chfoot'); if (f2) f2.innerHTML = chatComposerHtml(); } const inp2 = document.getElementById('chin'); if (inp2) { inp2.value = text; chatGrow(inp2); } if (false && inp) { inp.value = text; chatGrow(inp); }
     chatPaint(); toast(e.message);
   }
 }
@@ -1366,7 +1387,7 @@ const pushH = () => { try { history.pushState({ u: 1 }, ''); } catch { /* ignora
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew') return (ui.stk || []).pop() || null; return (ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost ? 'comments' : null; }
+function backModal() { if (ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew') return (ui.stk || []).pop() || null; return (ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost ? 'comments' : null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -1393,7 +1414,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  const modal = ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  const modal = ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}</div></div>${modal}`;
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
@@ -1449,6 +1470,25 @@ async function openPendingUser() {
 }
 const profileLink = (id) => `${location.origin}/p/${id}`;
 async function shareProfile(id, name, mine) {
+  if (Store.mode === 'api') {
+    ui.shareTo = { id, name, mine: !!mine, people: null }; openOver('shareto');
+    try { const r = await Store.chatPeople(); ui.shareTo.people = r.people.filter((p) => p.id !== id); } catch { ui.shareTo.people = []; }
+    if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); }
+    return;
+  }
+  return shareProfileExternal(id, name, mine);
+}
+function shareToList() {
+  const p = ui.shareTo && ui.shareTo.people;
+  if (!p) return '<p class="muted small center pad8">Carregando…</p>';
+  if (!p.length) return '<p class="muted small center pad8">Você ainda não tem colegas para conversar. Siga alguém e peça que sigam você de volta.</p>';
+  return p.map((x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${vbadge(x.verified)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`).join('');
+}
+function modalShareTo() {
+  const sh = ui.shareTo;
+  return sheet('Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">Mandar o perfil de ${esc(sh.name)} no chat para:</p><div class="chlist" id="sharelist">${shareToList()}</div><button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`);
+}
+async function shareProfileExternal(id, name, mine) {
   const url = profileLink(id);
   const data = { title: `${name} no UniRad`, text: mine ? 'Meu perfil no UniRad, a rede da radiologia:' : `${name} no UniRad, a rede da radiologia:`, url };
   if (navigator.share) { try { await navigator.share(data); } catch { /* cancelado */ } return; }
@@ -1860,6 +1900,27 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-with') { const u = ui.viewUser; const r = await Store.chatWith(el.dataset.id); return openChat(r.id, u ? { id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified } : null); }
     if (a === 'chat-back') { loadInbox(); return closeModal(); }
     if (a === 'chat-send') { return chatSendNow(); }
+    if (a === 'chat-attach') { const f = document.getElementById('chfile'); if (f) f.click(); return; }
+    if (a === 'chat-zoom') { ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return openOver('zoom'); }
+    if (a === 'chat-reply-cancel') { const c = chatState(); c.reply = null; const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; chatGrow(i); } } return; }
+    if (a === 'cm-reply') {
+      const c = chatState(), m = c.cur.msgs.find((x) => x.id === c.menu.id); closeModal(); if (!m) return;
+      c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : '') };
+      const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; i.focus(); } }
+      return;
+    }
+    if (a === 'cm-react') {
+      const c = chatState(), mid = c.menu.id, e = el.dataset.e, m = c.cur.msgs.find((x) => x.id === mid); closeModal(); if (!m) return;
+      const same = m.myReaction === e;
+      try { await Store.chatReact(c.cur.id, mid, same ? '' : e); } catch (er) { toast(er.message); return; }
+      return pollChat(true);
+    }
+    if (a === 'shareto-send') {
+      const sh = ui.shareTo; if (!sh) return;
+      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { kind: 'profile', ref: sh.id }); toast('Perfil enviado.'); } catch (e) { toast(e.message); return; }
+      return closeModal();
+    }
+    if (a === 'shareto-other') { const sh = ui.shareTo; closeModal(); if (sh) await shareProfileExternal(sh.id, sh.name, sh.mine); return; }
     if (a === 'chat-bub') { chatState().menu = { kind: 'msg', id: el.dataset.id }; return openOver('cmenu'); }
     if (a === 'chat-conv-menu') { chatState().menu = { kind: 'conv' }; return openOver('cmenu'); }
     if (a === 'chat-profile') {
@@ -1995,6 +2056,7 @@ function resetSession() {
 
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
+  if (el.id === 'chfile' && el.files && el.files[0]) { const f = el.files[0]; el.value = ''; chatSendImage(f); return; }
   if (el.dataset.action === 'view-select' && el.value) { ui.view = Number(el.value); refresh(); }
   if (el.id === 'avatarIn' && el.files && el.files[0]) {
     try {

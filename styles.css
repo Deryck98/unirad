@@ -1012,3 +1012,25 @@ html[data-theme=dark] .bub.me{background:#2b4f9e}
 .lrow span svg{vertical-align:-4px;margin-right:6px}
 .prow{flex-wrap:wrap}.prow .btn{flex:1 1 auto;min-width:0;padding-left:10px;padding-right:10px;white-space:nowrap}
 .prow{flex-wrap:nowrap}.prow .btn{flex:1 1 0;font-size:14px;padding-left:4px;padding-right:4px}.prow .btn svg{margin-right:3px}
+
+/* chat fase 2 */
+.bub .rq{border-left:3px solid var(--gold);background:rgba(127,127,127,.15);border-radius:8px;padding:4px 8px;font-size:13px;display:flex;flex-direction:column;margin-bottom:4px;max-width:100%}
+.bub .rq span{opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bimg{display:block;max-width:100%;width:240px;max-height:300px;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.bub.imgonly{padding:4px 4px 4px}.bub.imgonly small{padding:0 8px 2px}
+.rx{display:flex;gap:4px;margin:-8px 10px 2px;position:relative;z-index:1}
+.rx.me{align-self:flex-end}.rx.ot{align-self:flex-start}
+.rx span{background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:1px 7px;font-size:14px;line-height:1.5;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.rx span.on{border-color:var(--gold)}.rx span i{font-style:normal;font-size:12px;margin-left:3px;color:var(--muted)}
+.rbar{display:flex;justify-content:space-between;background:var(--soft);border-radius:28px;padding:6px 8px;margin-bottom:10px}
+.rbar button{font-size:26px;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.rbar button.on{background:var(--card);box-shadow:inset 0 0 0 2px var(--gold)}
+.pcard{display:flex;align-items:center;gap:10px;text-align:left;background:rgba(127,127,127,.15);border-radius:14px;padding:10px;min-width:210px;color:inherit}
+.pcard .avatar{width:44px;height:44px;flex:none}
+.pcard span{display:flex;flex-direction:column;gap:1px;min-width:0}.pcard b{display:flex;align-items:center;gap:4px;font-size:15px}
+.pcard small{opacity:.8;font-size:12px;align-self:flex-start}.pcard em{font-style:normal;font-size:13px;font-weight:700;color:var(--gold)}
+.chatt{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.chedit .rqt{font-style:normal;opacity:.8;display:inline-block;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.chlist .chrow{border:0;border-bottom:1px solid var(--line);padding:10px 4px}
+.bub.me .rq{background:rgba(255,255,255,.18);color:#fff}
+.chedit>span{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
