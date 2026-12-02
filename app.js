@@ -1656,10 +1656,10 @@ function nav() {
   return `<nav class="nav">${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos')}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}</button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil')}</nav>`;
 }
 function header() {
-  return `<header class="top"><div class="row gap8">${logo(30)}<b class="brand">UniRad</b></div><div class="row gap8">${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : ''}<button class="ghost bell" data-action="quick-theme" aria-label="${document.documentElement.dataset.theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 24)}</button>${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bell', 24)}<span class="bbadge" id="bbadge" ${ui.user.unread ? '' : 'hidden'}>${ui.user.unread > 9 ? '9+' : ui.user.unread || ''}</span></button>` : ''}${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div></header>`;
+  return `<header class="top"><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(30)}<b class="brand">UniRad</b></button><div class="row gap8">${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : ''}<button class="ghost bell" data-action="quick-theme" aria-label="${document.documentElement.dataset.theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 24)}</button>${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bell', 24)}<span class="bbadge" id="bbadge" ${ui.user.unread ? '' : 'hidden'}>${ui.user.unread > 9 ? '9+' : ui.user.unread || ''}</span></button>` : ''}${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div></header>`;
 }
 /* ---- botão voltar do celular: volta uma tela dentro do app ---- */
-const pushH = () => { try { history.pushState({ u: 1 }, ''); } catch { /* ignorado */ } };
+const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pushState({ u: 1 }, ''); } catch { /* ignorado */ } };
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
@@ -1672,16 +1672,27 @@ window.addEventListener('popstate', () => {
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
   if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; return render(); }
   if (!ui.user) {
+    ui.pre = Math.max(0, (ui.pre || 0) - 1);
     if (ui.screen === 'signup' && ui.signupStep === 2) ui.signupStep = 1;
     else if (ui.screen === 'forgot') { ui.screen = 'login'; ui.forgotSent = false; }
     else if (ui.screen !== 'welcome') ui.screen = 'welcome';
     else return;
     return render();
   }
-  if (ui.tab !== 'inicio') { ui.tab = 'inicio'; window.scrollTo(0, 0); refresh(); }
+  if (ui.tab !== 'inicio') { ui.tab = 'inicio'; window.scrollTo(0, 0); refresh(); return; }
+  /* já rolou o feed: o 1º "voltar" só leva ao topo, sem aviso */
+  if (window.scrollY > 60) { window.scrollTo({ top: 0, behavior: 'smooth' }); ui.guard = 0; clearTimeout(ui.rearm); ui.rearm = setTimeout(armExit, 700); return; }
+  /* na tela inicial: o 1º "voltar" só avisa; o 2º sai de verdade (não há mais nada para voltar) */
+  ui.guard = 0; toast('Aperte voltar de novo para sair', 1);
+  clearTimeout(ui.rearm); ui.rearm = setTimeout(armExit, 2600);
 });
+/* trava de saída: uma entrada extra no histórico, criada num toque (o Chrome ignora entradas criadas sem toque) */
+function armExit() { if (ui.user && !ui.guard && !ui.modal && !ui.rootModal && ui.tab === 'inicio') { ui.guard = 1; pushH(); } }
+window.addEventListener('pointerup', armExit, true);
 
 function render() {
+  if (!ui.user) ui.guard = 0;
+  else if (ui.pre > 0 && !ui.modal) { const n = ui.pre; ui.pre = 0; ui.skipPop = 1; history.go(-n); } /* limpa as telas de entrada/cadastro do histórico */
   document.body.classList.toggle('dark-welcome', !ui.user);
   document.body.classList.toggle('noscroll', ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
@@ -1779,10 +1790,10 @@ async function shareProfileExternal(id, name, mine) {
   try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch { toast(url); }
 }
 
-function toast(msg) {
+function toast(msg, soft) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.textContent = msg; t.className = 'show';
+  t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
   clearTimeout(toast.h); toast.h = setTimeout(() => { t.className = ''; }, 3500);
 }
 
@@ -2323,6 +2334,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'go-forgot') { const em = document.querySelector('form[data-form=login] input[name=email]'); ui.forgotEmail = em ? em.value.trim() : ''; ui.forgotSent = false; ui.screen = 'forgot'; pushH(); return render(); }
     if (a === 'go-welcome') { history.back(); return; }
     if (a === 'pick-region') { ui.regionPick = Number(el.dataset.id); document.getElementById('picked').innerHTML = pickedHtml(); document.getElementById('reglist').innerHTML = regionListHtml(); return; }
+    if (a === 'go-home') { if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
     if (a === 'tab') {
       const t = el.dataset.t; if (t === ui.tab) { window.scrollTo(0, 0); return; }
       if (ui.tab === 'inicio') pushH(); else if (t === 'inicio') popSilently();
