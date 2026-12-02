@@ -168,8 +168,9 @@ export async function chatApi(req, env, user, p, m, h) {
     }
     if (kind === 'post') {
       if (!ID_RE.test(ref)) throw bad('Publicação inválida.');
-      const po = await env.DB.prepare('SELECT p.user_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
+      const po = await env.DB.prepare('SELECT p.user_id, p.community_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
       if (!po) throw bad('Esta publicação não está mais disponível.');
+      if (po.community_id) throw bad('Posts de comunidade não podem ser enviados fora dela.');
       if (po.is_private && po.user_id !== user.id) throw bad('Publicações de perfil privado não podem ser enviadas.');
     }
     if (image) {

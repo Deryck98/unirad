@@ -87,10 +87,10 @@ function checkOrigin(req, url) {
 }
 
 function scopeClause(scope) {
-  if (scope === 'brasil') return { sql: "p.scope = 'brasil'", args: [] };
+  if (scope === 'brasil') return { sql: "p.community_id IS NULL AND p.scope = 'brasil'", args: [] };
   const r = Number(scope);
   if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.');
-  return { sql: 'p.region = ?', args: [r] };
+  return { sql: 'p.community_id IS NULL AND p.region = ?', args: [r] };
 }
 
 /* ---------- rotas ---------- */
@@ -351,7 +351,7 @@ async function searchAll(url, env, user) {
     const tg = tagKey(q.slice(1));
     const r = await env.DB.prepare(
       `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.created_at FROM post_tags t JOIN posts p ON p.id = t.post_id
-       WHERE t.tag = ? AND (p.scope = 'brasil' OR p.region = ?)
+       WHERE p.community_id IS NULL AND t.tag = ? AND (p.scope = 'brasil' OR p.region = ?)
          AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports rr WHERE rr.post_id = p.id) < ${HIDE_AFTER_REPORTS})
          AND ((SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
        ORDER BY p.created_at DESC LIMIT 30`
@@ -369,7 +369,7 @@ async function searchAll(url, env, user) {
     const cat = CATS.includes(type) ? type : '';
     const r = await env.DB.prepare(
       `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.created_at FROM posts p
-       WHERE p.text LIKE ? ESCAPE '\\' AND (p.scope = 'brasil' OR p.region = ?)${cat ? ' AND p.cat = ?' : ''}
+       WHERE p.community_id IS NULL AND p.text LIKE ? ESCAPE '\\' AND (p.scope = 'brasil' OR p.region = ?)${cat ? ' AND p.cat = ?' : ''}
          AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})
          AND ((SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
        ORDER BY p.created_at DESC LIMIT 15`
@@ -400,9 +400,14 @@ async function listPosts(url, env, user) {
       if (!t) throw new HttpError(404, 'Perfil não encontrado.');
       if (t.is_private && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, authorQ).first())) return json({ posts: [], more: false });
     }
-    sc = { sql: 'p.anon = 0 AND p.user_id = ?', args: [authorQ] };
+    sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.user_id = ?', args: [authorQ] };
   } else if (scopeQ === 'seguindo') {
-    sc = { sql: 'p.anon = 0 AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ? AND status = \'ok\')', args: [user.id] };
+    sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ? AND status = \'ok\')', args: [user.id] };
+  } else if (url.searchParams.get('community')) {
+    const cid = url.searchParams.get('community');
+    if (!/^[0-9a-f-]{36}$/.test(cid)) throw bad('Comunidade inválida.');
+    if (!(await env.DB.prepare('SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ?').bind(cid, user.id).first())) throw new HttpError(403, 'Entre na comunidade para ver as publicações.');
+    sc = { sql: 'p.community_id = ?', args: [cid] };
   } else sc = scopeClause(scopeQ);
   const cat = url.searchParams.get('cat') || 'tudo';
   let catSql = '';
@@ -414,7 +419,7 @@ async function listPosts(url, env, user) {
   const before = Number(url.searchParams.get('before')) || 0;
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ;
   const visibleSql = "(SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
-  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok';
+  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id';
   let inner, iargs;
   if (sharedQ) {
     inner = `SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id = ?${catSql} AND (${visibleSql})`;
@@ -481,7 +486,7 @@ async function listPosts(url, env, user) {
       author: p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon ? null : p.user_id, authorAvatar: p.anon ? null : (p.avatar || null), authorVerified: !p.anon && !!p.verified, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, community: p.community_id || null, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
@@ -581,11 +586,95 @@ async function saveMentions(env, user, id, text, list, actorName) {
     if (ins && ins.meta && ins.meta.changes) await notify(env, { to: u.id, type: 'mention', actorId: user.id, actorName, ref: id, snippet: text });
   }
 }
+const commKey = (s) => tagKey(String(s).trim().replace(/\s+/g, ' '));
+async function commRole(env, cid, uid) {
+  const r = await env.DB.prepare('SELECT role FROM community_members WHERE community_id = ? AND user_id = ?').bind(cid, uid).first();
+  return r ? r.role : null;
+}
+async function listCommunities(url, env, user) {
+  const q = String(url.searchParams.get('q') || '').trim().slice(0, 40);
+  const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+  const cols = `c.id, c.name, c.description, c.color, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id) AS members, (SELECT role FROM community_members m WHERE m.community_id = c.id AND m.user_id = ?) AS role`;
+  const r = await env.DB.prepare(`SELECT ${cols} FROM communities c WHERE (? = '' OR c.name LIKE ? ESCAPE '\\') ORDER BY members DESC, c.created_at DESC LIMIT 60`).bind(user.id, q, like).all();
+  const out = r.results.map((c) => ({ id: c.id, name: c.name, description: c.description, color: c.color, members: c.members, role: c.role || null }));
+  return json({ mine: out.filter((c) => c.role), others: out.filter((c) => !c.role) });
+}
+async function createCommunity(req, env, user) {
+  const b = await readJson(req);
+  const name = str(b.name, 40).replace(/\s+/g, ' ');
+  if (name.length < 3) throw bad('Dê um nome de pelo menos 3 letras.');
+  if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM communities WHERE owner_id = ? AND created_at > ?').bind(user.id, Date.now() - DAY).first()).n >= 3) throw new HttpError(429, 'Você já criou 3 comunidades hoje. Tente amanhã.');
+  const description = str(b.description, 200);
+  const color = Math.max(0, Math.min(7, Number(b.color) | 0));
+  const id = crypto.randomUUID(), now = Date.now();
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO communities (id, name, name_key, description, color, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, name, commKey(name), description, color, user.id, now),
+      env.DB.prepare("INSERT INTO community_members (community_id, user_id, role, created_at) VALUES (?, ?, 'admin', ?)").bind(id, user.id, now)
+    ]);
+  } catch { throw bad('Já existe uma comunidade com esse nome.'); }
+  return json({ id }, 201);
+}
+async function communityInfo(env, user, id) {
+  const c = await env.DB.prepare('SELECT c.id, c.name, c.description, c.color, c.owner_id, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id) AS members, (SELECT name FROM users u WHERE u.id = c.owner_id) AS owner FROM communities c WHERE c.id = ?').bind(id).first();
+  if (!c) throw new HttpError(404, 'Comunidade não encontrada.');
+  return { id: c.id, name: c.name, description: c.description, color: c.color, members: c.members, owner: c.owner || '', role: await commRole(env, id, user.id) };
+}
+async function communityRoutes(req, env, user, url, p, m) {
+  const mm = p.match(/^\/api\/communities\/([0-9a-f-]{36})(?:\/(join|leave|members)(?:\/([0-9a-f-]{36}))?)?$/);
+  if (!mm) return null;
+  const [, id, act, target] = mm;
+  if (!act && m === 'GET') return json({ community: await communityInfo(env, user, id) });
+  if (!act && m === 'DELETE') {
+    if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra pode apagar a comunidade.');
+    const posts = await env.DB.prepare('SELECT id, image FROM posts WHERE community_id = ?').bind(id).all();
+    for (const po of posts.results) await dropImage(env, po.image);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?))').bind(id),
+      env.DB.prepare('DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+      env.DB.prepare('DELETE FROM likes WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+      env.DB.prepare('DELETE FROM reports WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+      env.DB.prepare('DELETE FROM saves WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+      env.DB.prepare('DELETE FROM post_tags WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+      env.DB.prepare('DELETE FROM post_mentions WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+      env.DB.prepare('DELETE FROM posts WHERE community_id = ?').bind(id),
+      env.DB.prepare('DELETE FROM community_members WHERE community_id = ?').bind(id),
+      env.DB.prepare('DELETE FROM communities WHERE id = ?').bind(id)
+    ]);
+    return json({ ok: true });
+  }
+  if (act === 'join' && m === 'POST') {
+    await communityInfo(env, user, id);
+    await env.DB.prepare("INSERT OR IGNORE INTO community_members (community_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)").bind(id, user.id, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (act === 'leave' && m === 'POST') {
+    if ((await commRole(env, id, user.id)) === 'admin') {
+      const other = await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND role = 'admin' AND user_id != ?").bind(id, user.id).first();
+      if (!other) throw bad('Você é o único administrador. Apague a comunidade para sair.');
+    }
+    await env.DB.prepare('DELETE FROM community_members WHERE community_id = ? AND user_id = ?').bind(id, user.id).run();
+    return json({ ok: true });
+  }
+  if (act === 'members' && !target && m === 'GET') {
+    if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra vê a lista de membros.');
+    const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar, cm.role FROM community_members cm JOIN users u ON u.id = cm.user_id WHERE cm.community_id = ? ORDER BY cm.role, cm.created_at LIMIT 200').bind(id).all();
+    return json({ members: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '', role: x.role })) });
+  }
+  if (act === 'members' && target && m === 'DELETE') {
+    if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra pode remover membros.');
+    if (target === user.id) throw bad('Para sair, use o botão Sair.');
+    await env.DB.prepare("DELETE FROM community_members WHERE community_id = ? AND user_id = ? AND role != 'admin'").bind(id, target).run();
+    return json({ ok: true });
+  }
+  return null;
+}
+
 async function trending(env, user) {
   const since = Date.now() - 7 * DAY;
   const r = await env.DB.prepare(
     `SELECT t.tag, COUNT(*) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id
-     WHERE t.created_at > ? AND (p.scope = 'brasil' OR p.region = ?)
+     WHERE p.community_id IS NULL AND t.created_at > ? AND (p.scope = 'brasil' OR p.region = ?)
        AND (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0
        AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports rr WHERE rr.post_id = p.id) < ${HIDE_AFTER_REPORTS})
      GROUP BY t.tag ORDER BY n DESC, MAX(t.created_at) DESC LIMIT 8`
@@ -611,11 +700,17 @@ async function createPost(req, env, user) {
   await rateLimit(env, 'posts', user.id, 20, DAY);
   const anon = cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  let community = null;
+  if (b.community) {
+    community = String(b.community);
+    if (!/^[0-9a-f-]{36}$/.test(community) || cat !== 'geral') throw bad('Comunidade inválida.');
+    if (!(await env.DB.prepare('SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ?').bind(community, user.id).first())) throw new HttpError(403, 'Entre na comunidade para publicar.');
+  }
+  await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, user.id, cat, scope, user.region, anon, anon ? null : user.name, text,
-      cat === 'vagas' ? str(b.place, 80) : null, cat === 'vagas' ? str(b.salary, 30) : null, Date.now(), poll, image).run();
+      cat === 'vagas' ? str(b.place, 80) : null, cat === 'vagas' ? str(b.salary, 30) : null, Date.now(), poll, image, community).run();
   const nowT = Date.now();
-  await saveTags(env, id, text, nowT);
+  if (!community) await saveTags(env, id, text, nowT);
   await saveMentions(env, user, id, text, b.mentions, anon ? null : user.name);
   if (cat === 'vagas') {
     const job = (async () => {
@@ -703,8 +798,9 @@ async function createStory(req, env, user) {
   if (b.fromPost) {
     const fid = String(b.fromPost);
     if (!/^[0-9a-f-]{36}$/.test(fid)) throw bad('Publicação inválida.');
-    const po = await env.DB.prepare('SELECT p.text, p.anon, p.author_name, p.user_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?').bind(fid).first();
+    const po = await env.DB.prepare('SELECT p.text, p.anon, p.author_name, p.user_id, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?').bind(fid).first();
     if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+    if (po.community_id) throw new HttpError(403, 'Posts de comunidade não podem ir para o status.');
     if (po.priv && po.user_id !== user.id) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ir para o status.');
     postId = fid;
     const who = ' — ' + (po.anon ? 'Profissional anônimo' : po.author_name);
@@ -899,8 +995,9 @@ async function setSuspended(env, admin, id, on) {
 }
 
 async function toggleRepost(env, user, id) {
-  const po = await env.DB.prepare('SELECT user_id, text, anon FROM posts WHERE id = ?').bind(id).first();
+  const po = await env.DB.prepare('SELECT user_id, text, anon, community_id FROM posts WHERE id = ?').bind(id).first();
   if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+  if (po.community_id) throw new HttpError(403, 'Posts de comunidade não podem ser compartilhados fora dela.');
   if (po.user_id === user.id) throw bad('Suas publicações já aparecem no seu perfil.');
   const del = await env.DB.prepare('DELETE FROM reposts WHERE post_id = ? AND user_id = ?').bind(id, user.id).run();
   let reposted = false;
@@ -965,7 +1062,11 @@ async function reportPost(env, user, id) {
 }
 
 async function deletePost(env, user, id) {
-  const own = await env.DB.prepare('SELECT image FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  let own = await env.DB.prepare('SELECT image, community_id FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  if (!own) {
+    const any = await env.DB.prepare('SELECT image, community_id FROM posts WHERE id = ?').bind(id).first();
+    if (any && any.community_id && (await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ? AND role = 'admin'").bind(any.community_id, user.id).first())) own = any;
+  }
   if (!own) throw new HttpError(404, 'Publicação não encontrada.');
   await dropImage(env, own.image);
   await env.DB.batch([
@@ -1411,6 +1512,9 @@ export default {
       if (p === '/api/suggestions' && m === 'GET') return await suggestions(env, user);
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
       if (p === '/api/trending' && m === 'GET') return await trending(env, user);
+      if (p === '/api/communities' && m === 'GET') return await listCommunities(url, env, user);
+      if (p === '/api/communities' && m === 'POST') return await createCommunity(req, env, user);
+      if (p.startsWith('/api/communities/')) { const cr = await communityRoutes(req, env, user, url, p, m); if (cr) return cr; }
       const cmm = p.match(/^\/api\/comments\/([0-9a-f-]{36})$/);
       const clm = p.match(/^\/api\/comments\/([0-9a-f-]{36})\/like$/);
       if (clm && m === 'POST') {
@@ -1459,8 +1563,9 @@ export default {
           return json({ ok: true });
         }
         if (action === 'view' && m === 'GET') {
-          const p = await env.DB.prepare(`SELECT p.id, p.cat, p.anon, p.author_name, p.user_id, p.text, p.place, p.salary, p.image, p.poll, p.created_at, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?`).bind(id).first();
+          const p = await env.DB.prepare(`SELECT p.id, p.cat, p.anon, p.author_name, p.user_id, p.text, p.place, p.salary, p.image, p.poll, p.created_at, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?`).bind(id).first();
           if (!p) throw new HttpError(404, 'Esta publicação não está mais disponível.');
+          if (p.community_id && !(await commRole(env, p.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
           if (p.priv && p.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, p.user_id).first())) throw new HttpError(403, 'Esta publicação é de um perfil privado.');
           return json({ post: { id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll } });
         }

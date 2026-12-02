@@ -110,7 +110,7 @@ function pollHtml(p) {
   }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'}${voted ? ' · toque na sua escolha para tirar o voto' : ' · escolha uma opção'}</div></div>`;
 }
 
-const findPost = (fn) => (ui.posts || []).find(fn) || (ui.myPosts || []).find(fn) || (ui.mySaved || []).find(fn);
+const findPost = (fn) => (ui.posts || []).find(fn) || (ui.myPosts || []).find(fn) || (ui.mySaved || []).find(fn) || (ui.commPosts || []).find(fn);
 const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>` : '');
 function postCard(p) {
   return `<article class="post">
@@ -131,7 +131,7 @@ function postCard(p) {
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-label="Curtir">${ic('bolt', 21)}<span>${p.likes || ''}</span></button>
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="Comentários">${ic('msg', 20)}<span>${p.comments.length || ''}</span></button>
-        <button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-label="Compartilhar">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>${Store.mode === 'api' ? `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button><button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
+        ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-label="Compartilhar">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
       </div>
     </div>
   </article>`;
@@ -142,7 +142,7 @@ function menuSheet() {
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
   const items = m.mine
     ? (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
-    : it('menu-report', 'flag', 'Denunciar', 'danger');
+    : it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : '');
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
 }
 
@@ -473,7 +473,7 @@ function screenSignup() {
 
 const SHORTCUTS = [['tudo', 'users', 'Tudo'], ['vagas', 'briefcase', 'Vagas'], ['cursos', 'book', 'Cursos'], ['enquete', 'poll', 'Enquetes']];
 function shortcuts() {
-  return `<div class="pills" role="group" aria-label="Filtrar publicações">${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" data-action="cat" data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
+  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" data-action="cat" data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
 }
 
 /* ---------- Status (24 h) ---------- */
@@ -1463,8 +1463,9 @@ function updateDelayCal() {
 
 function modalPost() {
   const c = ui.postCat;
-  return sheet(c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>
-    <div class="chips" role="group" aria-label="Tipo">${[['geral', 'Geral'], ['vagas', 'Vaga'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].map(([v, l]) => `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>
+  const inC = !!ui.postComm;
+  return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>
+    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].map(([v, l]) => `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>
     <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option><option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option><option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
     <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém"></textarea></label>
     <div id="pmlist" class="mlist pml" hidden></div>
@@ -1478,12 +1479,58 @@ function modalPost() {
     ${Store.mode === 'api' ? `<div class="photobox"><input type="file" id="photoIn" accept="image/*" hidden>
       <button type="button" class="photobtn" data-action="pick-photo" id="photoBtn">${ic('camera', 20)} Adicionar foto ou print</button>
       <div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div></div>` : ''}
-    <div class="chips" role="group" aria-label="Onde aparece"><button type="button" class="chip2 on" data-action="chip" data-for="scopeSel" data-v="regiao">Minha região</button><button type="button" class="chip2" data-action="chip" data-for="scopeSel" data-v="brasil">Brasil todo</button></div>
+    <div class="chips" role="group" aria-label="Onde aparece" ${inC ? 'hidden' : ''}><button type="button" class="chip2 on" data-action="chip" data-for="scopeSel" data-v="regiao">Minha região</button><button type="button" class="chip2" data-action="chip" data-for="scopeSel" data-v="brasil">Brasil todo</button></div>
     <select name="scope" id="scopeSel" hidden><option value="regiao">Só na minha região</option><option value="brasil">Brasil todo</option></select>
-    <label class="anonbox"><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon ? 'checked' : ''}></label>
+    <label class="anonbox" ${inC ? 'hidden' : ''}><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon ? 'checked' : ''}></label>
     <p class="muted small">Não publique dados de pacientes ou exames. Em prints, cubra nomes, CPF e dados pessoais antes de enviar.</p>
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Publicar</button></div></form>`);
+}
+
+const CCOL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#ca8a04', '#475569'];
+const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="background:${CCOL[c.color % 8]}">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</div>`;
+function modalComms() {
+  const d = ui.comms;
+  const row = (c) => `<button class="crow" data-action="comm-open" data-id="${c.id}">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}${c.role === 'admin' ? ' · você administra' : ''}</span>${c.description ? `<span class="muted small cdesc">${esc(c.description)}</span>` : ''}</span>${ic('chev', 18)}</button>`;
+  return sheet('Comunidades', `<button class="btn" data-action="comm-new" style="width:100%;margin-bottom:10px">${ic('plus', 18)} Criar comunidade</button>
+    <input class="csearch" id="commQ" type="search" maxlength="40" placeholder="Buscar comunidade" value="${esc(ui.commQ || '')}" autocomplete="off">
+    ${!d ? '<p class="muted small">Carregando…</p>' : `${d.mine.length ? `<h4 class="usec">Minhas</h4>${d.mine.map(row).join('')}` : ''}
+    <h4 class="usec">${ui.commQ ? 'Resultado' : 'Descobrir'}</h4>${d.others.map(row).join('') || '<p class="muted small">Nenhuma comunidade encontrada. Que tal criar a primeira?</p>'}`}`);
+}
+function modalCommNew() {
+  const col = ui.commColor || 0;
+  return sheet('Nova comunidade', `<form data-form="commnew" novalidate>
+    <label>Nome <i class="req">*</i><input name="name" maxlength="40" required placeholder="Ex.: Plantão da Tomografia"></label>
+    <label>Sobre <span class="muted small">(opcional)</span><textarea name="description" maxlength="200" rows="3" placeholder="Para que serve esta comunidade?"></textarea></label>
+    <div class="muted small" style="margin:4px 0">Cor</div>
+    <div class="ccols">${CCOL.map((c, i) => `<button type="button" class="ccol ${i === col ? 'on' : ''}" style="background:${c}" data-action="comm-color" data-i="${i}" aria-label="Cor ${i + 1}"></button>`).join('')}</div>
+    <p class="muted small">Qualquer pessoa poderá entrar. Você será o administrador: pode apagar posts, remover membros e apagar a comunidade. Vale as regras do UniRad: nada de dados de pacientes nem ofensas.</p>
+    <div class="error" id="formError" role="alert"></div>
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Criar</button></div></form>`);
+}
+function modalComm() {
+  const c = ui.comm;
+  if (!c) return sheet('Comunidade', '<p class="muted small">Carregando…</p>');
+  const mem = !!c.role;
+  const posts = ui.commPosts;
+  return sheet(c.name, `<div class="chead">${cbadge(c, 1)}<div><div class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'} · criada por ${esc(c.owner || 'alguém')}</div>${c.description ? `<p class="cabout">${esc(c.description)}</p>` : ''}</div></div>
+    <div class="row gap8" style="margin:10px 0">${mem ? `<button class="btn" style="flex:2" data-action="comm-post">${ic('plus', 18)} Publicar</button>${c.role === 'admin' ? `<button class="btn out" data-action="comm-members">Membros</button>` : ''}<button class="btn out" data-action="comm-leave">Sair</button>` : `<button class="btn" style="flex:1" data-action="comm-join">Entrar na comunidade</button>`}</div>
+    ${c.role === 'admin' ? `<button class="linkbtn danger small" data-action="comm-delete">Apagar comunidade</button>` : ''}
+    ${!mem ? '<p class="muted small">Entre para ver e publicar. Qualquer pessoa pode entrar.</p>' : !posts ? '<p class="muted small">Carregando…</p>' : posts.length ? posts.map(postCard).join('') : emptyState('users', 'Nada por aqui ainda', 'Seja o primeiro a publicar.')}`);
+}
+function modalCommMembers() {
+  const m = ui.commMem;
+  if (!m) return sheet('Membros', '<p class="muted small">Carregando…</p>');
+  return sheet('Membros', m.map((x) => `<div class="frow">${avatar(x.name, x.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${x.id}">${esc(x.name)}</button>${x.role === 'admin' ? '<span class="tag">admin</span>' : `<button class="btn out sm" data-action="comm-kick" data-id="${x.id}">Remover</button>`}</div>`).join(''));
+}
+async function loadComms() { try { ui.comms = await Store.communities(ui.commQ || ''); } catch (e) { toast(e.message); ui.comms = { mine: [], others: [] }; } if (ui.modal === 'comms') { const q = document.getElementById('commQ'); const had = q && document.activeElement === q; render(); if (had) { const n = document.getElementById('commQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } }
+async function loadComm(quiet) {
+  const id = ui.commId;
+  try {
+    const r = await Store.community(id); ui.comm = r.community;
+    if (ui.comm.role) { ui.commPosts = (await Store.communityPosts(id)).posts; } else ui.commPosts = [];
+  } catch (e) { toast(e.message); }
+  if (ui.modal === 'comm') render();
 }
 
 function modalInstall() {
@@ -1514,7 +1561,7 @@ const pushH = () => { try { history.pushState({ u: 1 }, ''); } catch { /* ignora
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew') return (ui.stk || []).pop() || null; return (ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost ? 'comments' : null; }
+function backModal() { if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew') return (ui.stk || []).pop() || null; return (ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost ? 'comments' : null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -1541,7 +1588,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  const modal = ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  const modal = ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}</div></div>${modal}`;
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
@@ -1552,6 +1599,7 @@ function render() {
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
 async function refresh({ quiet = false } = {}) {
+  if (ui.modal === 'comm' && ui.commId) loadComm(true);
   if (!ui.user) return;
   const seq = ++ui.seq;
   if (!quiet) { ui.stats = null; ui.posts = null; render(); }
@@ -2173,20 +2221,30 @@ document.addEventListener('click', async (ev) => {
     if (a === 'notif-vaga') { closeModal(); ui.tab = 'inicio'; ui.cat = 'vagas'; return refresh({ quiet: true }); }
     if (a === 'cat') { ui.cat = el.dataset.c; return refresh({ quiet: true }); }
     if (a === 'new-delay') { ui.dsel = {}; ui.dy = new Date().getFullYear(); return openModal('delay'); }
-    if (a === 'new-post') { ui.postCat = 'geral'; ui.photoBlob = null; return openModal('post'); }
-    if (a === 'new-poll') { ui.postCat = 'enquete'; ui.photoBlob = null; return openModal('post'); }
+    if (a === 'open-comms') { ui.comms = null; ui.commQ = ''; openModal('comms'); loadComms(); return; }
+    if (a === 'comm-open') { ui.commId = el.dataset.id; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
+    if (a === 'comm-new') { ui.commColor = 0; return openOver('commnew'); }
+    if (a === 'comm-color') { ui.commColor = Number(el.dataset.i); el.parentElement.querySelectorAll('.ccol').forEach((b) => b.classList.toggle('on', b === el)); return; }
+    if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return loadComm(); }
+    if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(e.message); } ui.comms = null; closeModal(); loadComms(); return; }
+    if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
+    if (a === 'comm-post') { ui.postCat = 'geral'; ui.photoBlob = null; ui.postComm = ui.commId; return openOver('post'); }
+    if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
+    if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade?')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); render(); return; }
+    if (a === 'new-post') { ui.postComm = null; ui.postCat = 'geral'; ui.photoBlob = null; return openModal('post'); }
+    if (a === 'new-poll') { ui.postComm = null; ui.postCat = 'enquete'; ui.photoBlob = null; return openModal('post'); }
     if (a === 'edit-profile') return openModal('editprofile');
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, text: p.text }; openModal('menu'); } return; }
+    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine, text: c.text }; openModal('menu'); } return; }
     if (a === 'menu-edit') { const m = ui.menu; ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
     if (a === 'menu-report') { const m = ui.menu; closeModal(); if (confirm(m.kind === 'comment' ? 'Denunciar este comentário por ofensa ou dados de paciente?' : 'Denunciar esta publicação por ofensa ou dados de paciente?')) { await (m.kind === 'comment' ? Store.reportComment(m.id) : Store.report(m.id)); toast('Denúncia enviada. Obrigado.'); refresh({ quiet: true }); } return; }
     if (a === 'menu-delete') {
       const m = ui.menu; closeModal();
-      if (confirm(m.kind === 'comment' ? 'Apagar seu comentário?' : 'Apagar sua publicação?')) { await (m.kind === 'comment' ? Store.deleteComment(m.id) : Store.deletePost(m.id)); refresh({ quiet: true }); }
+      if (confirm(m.kind === 'comment' ? 'Apagar seu comentário?' : m.admin ? 'Apagar esta publicação como administrador?' : 'Apagar sua publicação?')) { await (m.kind === 'comment' ? Store.deleteComment(m.id) : Store.deletePost(m.id)); refresh({ quiet: true }); }
       return;
     }
-    if (a === 'new-photo') { ui.postCat = 'geral'; ui.photoBlob = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
+    if (a === 'new-photo') { ui.postComm = null; ui.postCat = 'geral'; ui.photoBlob = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
     if (a === 'zoom') { ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }
@@ -2342,6 +2400,16 @@ document.addEventListener('submit', async (ev) => {
       if (ui.modal) { ui.modal = null; popSilently(); } toast('Relato enviado.');
       return refresh();
     }
+    if (kind === 'commnew') {
+      const name = String(d.get('name') || '').trim().replace(/\s+/g, ' ');
+      if (name.length < 3) return err('Dê um nome de pelo menos 3 letras.');
+      busy(f, true);
+      let r;
+      try { r = await Store.createCommunity({ name, description: String(d.get('description') || '').trim(), color: ui.commColor || 0 }); } finally { busy(f, false); }
+      ui.comms = null; ui.commId = r.id; ui.comm = null; ui.commPosts = null;
+      ui.modal = 'comm'; ui.stk = (ui.stk || []).slice(0, -1).concat([ui.stk && ui.stk.length ? ui.stk[ui.stk.length - 1] : null]);
+      render(); loadComm(); return;
+    }
     if (kind === 'post') {
       const text = String(d.get('text') || '').trim();
       if (text.length < 3) return err('Escreva algo na publicação.');
@@ -2352,9 +2420,10 @@ document.addEventListener('submit', async (ev) => {
       try {
         const image = ui.photoBlob ? await Store.upload(ui.photoBlob) : null;
         ui.photoBlob = null;
-        await Store.addPost({ cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+        await Store.addPost({ community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
         ui.pmen = []; ui.trend = undefined;
       } finally { busy(f, false); }
+      if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
       if (ui.modal) { ui.modal = null; popSilently(); }
       ui.cat = 'tudo'; ui.view = ui.view === 'brasil' || /^\d+$/.test(String(ui.view)) ? ui.view : 'mine';
       return refresh();
@@ -2474,6 +2543,7 @@ document.addEventListener('input', (ev) => {
   }
 });
 document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'commQ') { ui.commQ = ev.target.value.trim(); clearTimeout(ui.commT); ui.commT = setTimeout(loadComms, 300); return; }
   if (ev.target.id === 'chin') { chatState().draft = ev.target.value; chatGrow(ev.target); return; }
   if (ev.target.id === 'chq') { const c = chatState(); c.q = ev.target.value; const b = document.getElementById('chlist'); if (b) b.innerHTML = chatPeopleHtml(); }
 });
