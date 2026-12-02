@@ -130,7 +130,7 @@ function postCard(p) {
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-label="Curtir">${ic('bolt', 21)}<span>${p.likes || ''}</span></button>
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="Comentários">${ic('msg', 20)}<span>${p.comments.length || ''}</span></button>
-        <button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-label="Compartilhar">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>
+        <button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-label="Compartilhar">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>${Store.mode === 'api' ? `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>` : ''}
       </div>
     </div>
   </article>`;
@@ -204,7 +204,7 @@ function runSearch(delay = 280) {
 }
 function modalSrPost() {
   const p = ui.srPost; if (!p) return '';
-  return sheet(CAT_NAME[p.cat] || 'Publicação', `<div class="muted small">${esc(p.author)} · ${ago(p.t)}</div><p class="srfull">${esc(p.text).replace(/\n/g, '<br>')}</p>`);
+  return sheet(CAT_NAME[p.cat] || 'Publicação', `<div class="muted small">${esc(p.author)} · ${ago(p.t)}</div><p class="srfull">${esc(p.text).replace(/\n/g, '<br>')}</p>${p.image ? `<img class="bimg" style="width:100%;max-height:none" src="${imgUrl(p.image)}" alt="Foto da publicação">` : ''}${p.poll ? '<p class="muted small">Esta publicação tem uma enquete. Abra o início para votar.</p>' : ''}`);
 }
 function modalInvite() {
   return sheet('Convidar colegas', `<div class="invcard"><img src="icons/og-square2.png" alt="UniRad" width="84" height="84"><div><b>Quanto mais colegas, mais força.</b><p>Chame quem trabalha com você. Só entra quem tem CRTR.</p></div></div>
@@ -215,7 +215,7 @@ function modalInvite() {
 function modalSharePost() {
   const p = ui.sharePost; if (!p) return '';
   const txt = `UniRad: ${String(p.text).slice(0, 140)}${p.text.length > 140 ? '…' : ''}\n${location.origin}`;
-  return sheet('Compartilhar', `${!p.mine && Store.mode === 'api' ? `<button class="shrow" data-action="repost" data-id="${p.id}"><span class="shic gold">${ic('repeat', 20)}</span><span><b>${p.reposted ? 'Compartilhado no UniRad' : 'Compartilhar no UniRad'}</b><small class="muted">${p.reposted ? 'Toque para desfazer' : 'Aparece no feed de quem segue você'}</small></span></button>` : ''}
+  return sheet('Compartilhar', `${Store.mode === 'api' ? `<button class="shrow" data-action="post-to-chat"><span class="shic">${ic('send', 20)}</span><span><b>Enviar no chat</b><small class="muted">Para um colega, em conversa privada</small></span></button>` : ''}${!p.mine && Store.mode === 'api' ? `<button class="shrow" data-action="repost" data-id="${p.id}"><span class="shic gold">${ic('repeat', 20)}</span><span><b>${p.reposted ? 'Compartilhado no UniRad' : 'Compartilhar no UniRad'}</b><small class="muted">${p.reposted ? 'Toque para desfazer' : 'Aparece no feed de quem segue você'}</small></span></button>` : ''}
     <a class="shrow" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(txt)}" data-action="close-modal"><span class="shic">${ic('share', 20)}</span><span><b>Enviar por WhatsApp</b></span></a>
     <button class="shrow" data-action="copy-link" data-url="${esc(location.origin)}"><span class="shic">${ic('copy', 20)}</span><span><b>Copiar link do app</b></span></button>`);
 }
@@ -1060,8 +1060,9 @@ function chatMsgsHtml() {
     if (m.deleted) { out += `<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`; continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
+    const pc = m.post ? (m.post.gone ? '<div class="pcard gone"><i>Publicação indisponível</i></div>' : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}">${m.post.image ? `<img src="${imgUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b><em>Ver publicação</em></span></button>`) : '';
     const cd = m.card ? (m.card.gone ? '<div class="pcard gone"><i>Perfil indisponível</i></div>' : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small><em>Ver perfil</em></span></button>`) : '';
-    out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${m.id === lastMine && t.otherRead >= m.t ? ' · Visto' : ''}</small></div>`;
+    out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${m.id === lastMine && t.otherRead >= m.t ? ' · Visto' : ''}</small></div>`;
     if (m.reactions && m.reactions.length) out += `<div class="rx ${m.mine ? 'me' : 'ot'}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
   }
   return out;
@@ -1471,12 +1472,16 @@ async function openPendingUser() {
 const profileLink = (id) => `${location.origin}/p/${id}`;
 async function shareProfile(id, name, mine) {
   if (Store.mode === 'api') {
-    ui.shareTo = { id, name, mine: !!mine, people: null }; openOver('shareto');
-    try { const r = await Store.chatPeople(); ui.shareTo.people = r.people.filter((p) => p.id !== id); } catch { ui.shareTo.people = []; }
-    if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); }
-    return;
+    return openShareTo({ kind: 'profile', id, name, mine: !!mine });
   }
   return shareProfileExternal(id, name, mine);
+}
+async function openShareTo(o) {
+  {
+    ui.shareTo = { ...o, people: null }; openOver('shareto');
+    try { const r = await Store.chatPeople(); ui.shareTo.people = r.people.filter((p) => p.id !== o.id || o.kind === 'post'); } catch { ui.shareTo.people = []; }
+    if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); }
+  }
 }
 function shareToList() {
   const p = ui.shareTo && ui.shareTo.people;
@@ -1486,7 +1491,8 @@ function shareToList() {
 }
 function modalShareTo() {
   const sh = ui.shareTo;
-  return sheet('Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">Mandar o perfil de ${esc(sh.name)} no chat para:</p><div class="chlist" id="sharelist">${shareToList()}</div><button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`);
+  const post = sh.kind === 'post';
+  return sheet(post ? 'Enviar publicação' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${post ? 'Mandar esta publicação no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p><div class="chlist" id="sharelist">${shareToList()}</div>${post ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
 }
 async function shareProfileExternal(id, name, mine) {
   const url = profileLink(id);
@@ -1905,7 +1911,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-reply-cancel') { const c = chatState(); c.reply = null; const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; chatGrow(i); } } return; }
     if (a === 'cm-reply') {
       const c = chatState(), m = c.cur.msgs.find((x) => x.id === c.menu.id); closeModal(); if (!m) return;
-      c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : '') };
+      c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : m.post ? '📰 Publicação' : '') };
       const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; i.focus(); } }
       return;
     }
@@ -1915,9 +1921,13 @@ document.addEventListener('click', async (ev) => {
       try { await Store.chatReact(c.cur.id, mid, same ? '' : e); } catch (er) { toast(er.message); return; }
       return pollChat(true);
     }
+    if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) { ui.srPost = m.post; ui.srPost.author = m.post.author; openOver('srpost'); } return; }
+    if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
+    if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
     if (a === 'shareto-send') {
       const sh = ui.shareTo; if (!sh) return;
-      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { kind: 'profile', ref: sh.id }); toast('Perfil enviado.'); } catch (e) { toast(e.message); return; }
+      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
+      if (sh.kind === 'post') ui.stk = [];
       return closeModal();
     }
     if (a === 'shareto-other') { const sh = ui.shareTo; closeModal(); if (sh) await shareProfileExternal(sh.id, sh.name, sh.mine); return; }

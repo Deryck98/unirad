@@ -60,7 +60,7 @@ export async function chatApi(req, env, user, p, m, h) {
         env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, r.oid).first()
       ]);
       if (!o) continue;
-      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : (last.text || (last.image ? '📷 Foto' : last.kind === 'profile' ? '👤 Perfil compartilhado' : '')).slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl });
+      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : (last.text || (last.image ? '📷 Foto' : last.kind === 'profile' ? '👤 Perfil compartilhado' : last.kind === 'post' ? '📰 Publicação' : '')).slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl });
     }
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
@@ -107,10 +107,15 @@ export async function chatApi(req, env, user, p, m, h) {
     const rows = await env.DB.prepare('SELECT id, sender_id, text, image, reply_to, kind, ref, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT ?').bind(cid, LAST).all();
     const rx = await env.DB.prepare('SELECT message_id, user_id, emoji FROM msg_reactions WHERE message_id IN (SELECT id FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT ?)').bind(cid, LAST).all();
     const byId = new Map(rows.results.map((x) => [x.id, x]));
-    const cards = new Map();
+    const cards = new Map(), pcards = new Map();
     for (const x of rows.results) if (x.kind === 'profile' && !x.deleted_at && x.ref && !cards.has(x.ref) && cards.size < 20) {
       const u = await env.DB.prepare('SELECT id, name, avatar, verified, role, is_private FROM users WHERE id = ? AND suspended = 0').bind(x.ref).first();
       cards.set(x.ref, u ? { id: u.id, name: u.name, avatar: u.is_private ? '' : u.avatar || '', verified: !!u.verified, role: u.role || '' } : null);
+    }
+    for (const x of rows.results) if (x.kind === 'post' && !x.deleted_at && x.ref && !pcards.has(x.ref) && pcards.size < 20) {
+      const po = await env.DB.prepare('SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(x.ref).first();
+      const ok = po && (!po.is_private || po.user_id === user.id || po.user_id === x.sender_id);
+      pcards.set(x.ref, ok ? { id: po.id, cat: po.cat, author: po.anon ? 'Anônimo' : po.name, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: !!po.poll, t: po.created_at } : null);
     }
     const now = Date.now();
     if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();
@@ -126,8 +131,9 @@ export async function chatApi(req, env, user, p, m, h) {
         return {
           id: x.id, mine: x.sender_id === user.id, text: x.deleted_at ? '' : x.text, image: x.deleted_at ? '' : x.image || '',
           t: x.created_at, edited: !!x.edited_at, deleted: !!x.deleted_at,
-          reply: x.reply_to && !x.deleted_at ? (r && !r.deleted_at ? { id: r.id, mine: r.sender_id === user.id, text: (r.text || (r.image ? '📷 Foto' : r.kind === 'profile' ? '👤 Perfil' : '')).slice(0, 90) } : { id: x.reply_to, gone: true }) : null,
+          reply: x.reply_to && !x.deleted_at ? (r && !r.deleted_at ? { id: r.id, mine: r.sender_id === user.id, text: (r.text || (r.image ? '📷 Foto' : r.kind === 'profile' ? '👤 Perfil' : r.kind === 'post' ? '📰 Publicação' : '')).slice(0, 90) } : { id: x.reply_to, gone: true }) : null,
           card: !x.deleted_at && x.kind === 'profile' ? (cards.get(x.ref) || { gone: true }) : null,
+          post: !x.deleted_at && x.kind === 'post' ? (pcards.get(x.ref) || { gone: true }) : null,
           reactions: x.deleted_at ? [] : Object.entries(counts).map(([e, n]) => ({ e, n })), myReaction: mine ? mine.emoji : ''
         };
       })
@@ -144,18 +150,24 @@ export async function chatApi(req, env, user, p, m, h) {
     const text = str(body.text, MAX_TEXT + 1);
     const image = str(body.image, 80), replyTo = str(body.replyTo, 40), kind = str(body.kind, 10), ref = str(body.ref, 40);
     if (text.length > MAX_TEXT) throw bad(`A mensagem pode ter até ${MAX_TEXT} letras.`);
-    if (kind && kind !== 'profile') throw bad('Tipo de mensagem inválido.');
+    if (kind && kind !== 'profile' && kind !== 'post') throw bad('Tipo de mensagem inválido.');
     if (image && !IMG_RE.test(image)) throw bad('Foto inválida.');
     if (kind === 'profile') {
       if (!ID_RE.test(ref)) throw bad('Perfil inválido.');
       const pu = await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ? AND suspended = 0').bind(ref).first();
       if (!pu) throw bad('Este perfil não está disponível.');
     }
+    if (kind === 'post') {
+      if (!ID_RE.test(ref)) throw bad('Publicação inválida.');
+      const po = await env.DB.prepare('SELECT p.user_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
+      if (!po) throw bad('Esta publicação não está mais disponível.');
+      if (po.is_private && po.user_id !== user.id) throw bad('Publicações de perfil privado não podem ser enviadas.');
+    }
     if (image) {
       const own = await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(image, user.id).first();
       if (!own) throw bad('Foto inválida.');
     }
-    if (!text.trim() && !image && kind !== 'profile') throw bad('Escreva uma mensagem.');
+    if (!text.trim() && !image && !kind) throw bad('Escreva uma mensagem.');
     if (replyTo) {
       if (!ID_RE.test(replyTo)) throw bad('Resposta inválida.');
       const rm = await env.DB.prepare('SELECT 1 AS x FROM messages WHERE id = ? AND conv_id = ?').bind(replyTo, cid).first();
@@ -193,7 +205,7 @@ export async function chatApi(req, env, user, p, m, h) {
     if (rep === '/report' && m === 'POST') {
       if (msg.sender_id === user.id) throw bad('Você não pode denunciar a própria mensagem.');
       if (msg.deleted_at) throw bad('Essa mensagem já foi apagada.');
-      await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), mid, cid, user.id, msg.sender_id, msg.text + (msg.image ? `\n[foto:${msg.image}]` : '') + (msg.kind === 'profile' ? '\n[perfil compartilhado]' : ''), Date.now()).run();
+      await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), mid, cid, user.id, msg.sender_id, msg.text + (msg.image ? `\n[foto:${msg.image}]` : '') + (msg.kind === 'profile' ? '\n[perfil compartilhado]' : '') + (msg.kind === 'post' ? `\n[publicação compartilhada: ${msg.ref}]` : ''), Date.now()).run();
       return json({ ok: true });
     }
     if (msg.sender_id !== user.id) throw new h.HttpError(403, 'Só dá para mexer nas suas mensagens.');
