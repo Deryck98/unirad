@@ -1192,3 +1192,8 @@ html[data-theme=dark] .pstats.rede>*,html[data-theme=dark] .pstats.rede b{color:
 
 .chrow{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .chhint{margin:0;padding:8px 14px;text-align:center;border-bottom:1px solid var(--line)}
+.newtag{display:inline-block;background:#f4b400;color:#0d2240;font-size:.68rem;font-weight:700;border-radius:8px;padding:1px 6px;vertical-align:middle}
+.sgh{display:flex;align-items:center;justify-content:space-between}
+.frow .fname{flex:1;min-width:0;text-align:left}
+.frow .fname small{white-space:normal;font-weight:400;font-size:.8rem}
+.sgh .linkname{font-size:.82rem;font-weight:600;color:var(--accent,#1d4ed8)}

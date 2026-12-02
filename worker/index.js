@@ -1660,6 +1660,16 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p === '/api/suggestions' && m === 'GET') return await suggestions(env, user);
+      if (p === '/api/people' && m === 'GET') {
+        const off = Math.max(0, Math.min(5000, Number(url.searchParams.get('offset')) || 0));
+        const rs = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.region, u.avatar, u.verified, u.created_at,
+            (SELECT f.status FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = u.id) AS st
+          FROM users u WHERE u.suspended = 0 AND u.id != ?1 AND u.is_admin = 0
+            AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = u.id) OR (k.blocker_id = u.id AND k.blocked_id = ?1))
+          ORDER BY u.created_at DESC LIMIT 31 OFFSET ?2`).bind(user.id, off).all();
+        const rows = rs.results.slice(0, 30);
+        return json({ people: rows.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, state: u.st || 'none', isNew: Date.now() - u.created_at < 7 * 864e5 })), more: rs.results.length > 30 });
+      }
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
       if (p === '/api/trending' && m === 'GET') return await trending(env, user);
       if (p === '/api/events' && m === 'GET') return await listEvents(url, env, user);
