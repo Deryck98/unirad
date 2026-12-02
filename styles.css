@@ -1229,3 +1229,10 @@ html[data-theme=dark] .chtip{background:#2b2410;color:#f3dc9a;border-color:#6b55
 .emgrid button:active{background:var(--soft)}
 
 .nrow .ntext{display:block;color:var(--text);font-size:14px;line-height:1.35;white-space:pre-line;margin-top:2px}
+
+/* topo no estilo rede social: busca | marca no meio | ⚡ e mensagens */
+.top.topc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.top.topc .tl{display:flex;justify-content:flex-start}.top.topc .tr{display:flex;justify-content:flex-end;gap:4px}
+.ntitle{display:flex;align-items:center;gap:6px;margin:0}
+.nsino{width:28px;height:28px;min-width:0;padding:0;display:inline-flex;align-items:center;justify-content:center;opacity:.75}
+.ngrp{margin:14px 4px 2px;font-size:15px;font-weight:700;color:var(--text)}

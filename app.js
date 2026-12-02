@@ -1438,9 +1438,14 @@ const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', c
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
-  if (!d) return sheet('Avisos', '<p class="muted small">Carregando…</p>');
+  const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
+  if (!d) return ntitle('<p class="muted small">Carregando…</p>');
   const row = (n) => `<${n.actorId || n.type === 'vaga' ? 'button' : 'div'} class="nrow ${n.read ? '' : 'new'}" ${n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''}><span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${n.actorId || n.type === 'vaga' ? 'button' : 'div'}>`;
-  return sheet('Avisos', `${banner}${d.items.map(row).join('') || emptyState('bell', 'Nenhum aviso ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.')}`);
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
+  const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - D ? 'Ontem' : t >= t0 - 7 * D ? 'Últimos 7 dias' : 'Antes');
+  let last = '', body = '';
+  for (const n of d.items) { const g = grp(n.t); if (g !== last) { body += `<h4 class="ngrp">${g}</h4>`; last = g; } body += row(n); }
+  return ntitle(`${banner}${body || emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.')}`);
 }
 function updateBell() {
   const b = document.getElementById('bbadge'); if (!b) return;
@@ -1749,7 +1754,8 @@ function nav() {
   return `<nav class="nav">${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos')}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}</button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil')}</nav>`;
 }
 function header() {
-  return `<header class="top"><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(30)}<b class="brand">UniRad</b></button><div class="row gap8">${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : ''}<button class="ghost bell" data-action="quick-theme" aria-label="${document.documentElement.dataset.theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 24)}</button>${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bell', 24)}<span class="bbadge" id="bbadge" ${ui.user.unread ? '' : 'hidden'}>${ui.user.unread > 9 ? '9+' : ui.user.unread || ''}</span></button>` : ''}${Store.mode === 'api' ? `<button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div></header>`;
+  const api = Store.mode === 'api';
+  return `<header class="top topc"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b></button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Notificações">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${ui.user.unread ? '' : 'hidden'}>${ui.user.unread > 9 ? '9+' : ui.user.unread || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
 }
 /* ---- botão voltar do celular: volta uma tela dentro do app ---- */
 const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pushState({ u: 1 }, ''); } catch { /* ignorado */ } };
@@ -2122,6 +2128,7 @@ document.addEventListener('click', async (ev) => {
       if (ui.tab === 'inicio' && ui.view === 'seguindo') refresh({ quiet: true });
       return;
     }
+    if (a === 'notif-bell') { if (ui.pushOn) { toast('Os avisos no celular já estão ativados.'); return; } await enablePush(); return; }
     if (a === 'quick-theme') { const next = document.documentElement.dataset.theme === 'dark' ? 'claro' : 'escuro'; try { localStorage.setItem(THEME_KEY, next); } catch { /* ignorado */ } applyTheme(); return render(); }
     if (a === 'theme') { try { localStorage.setItem(THEME_KEY, el.dataset.v); } catch { /* ignorado */ } applyTheme(); return render(); }
     if (a === 'asort') { ui.asort = el.dataset.v; return render(); }
