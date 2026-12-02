@@ -28,6 +28,7 @@ const api = {
   async login(email, password) { return (await call('POST', '/login', { email, password })).user; },
   async requestPassword(email) { await call('POST', '/password/request', { email }); },
   async resetPassword(token, password) { return (await call('POST', '/password/reset', { token, password })).user; },
+  adminNotice(id, text) { return call('POST', `/admin/users/${id}/notice`, { text }); },
   adminResetLink(id) { return call('POST', `/admin/users/${id}/reset-link`); },
   async logout() { await call('POST', '/logout'); },
   async deleteAccount(password) { await call('DELETE', '/me', { password }); },

@@ -1092,6 +1092,17 @@ async function adminApi(req, env, user, p, m, url) {
     const token = await newResetToken(env, t.id);
     return json({ link: `${appUrl(env, req)}/?reset=${token}`, minutes: PW_MIN });
   }
+  const nt = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/notice$/);
+  if (nt && m === 'POST') {
+    await rateLimitSimple(env, 'notice', 40, 3600000);
+    const b = await readJson(req); const text = str(b.text, 300);
+    if (text.length < 3) throw bad('Escreva a mensagem (mínimo 3 letras).');
+    const t = await env.DB.prepare('SELECT id, suspended FROM users WHERE id = ?').bind(nt[1]).first();
+    if (!t) throw new HttpError(404, 'Usuário não encontrado.');
+    if (t.id === user.id) throw bad('Esse é você mesmo.');
+    await notify(env, { to: t.id, type: 'notice', ref: crypto.randomUUID(), snippet: text });
+    return json({ ok: true });
+  }
   const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend)$/);
   if (um && m === 'POST') {
     const b = await readJson(req), on = !!b.on;

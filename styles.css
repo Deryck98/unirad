@@ -1227,3 +1227,5 @@ html[data-theme=dark] .chtip{background:#2b2410;color:#f3dc9a;border-color:#6b55
 .emgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .emgrid button{font-size:26px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center}
 .emgrid button:active{background:var(--soft)}
+
+.nrow .ntext{display:block;color:var(--text);font-size:14px;line-height:1.35;white-space:pre-line;margin-top:2px}

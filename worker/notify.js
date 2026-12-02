@@ -80,6 +80,7 @@ export function textFor(type, actor, n = 1) {
     case 'vaga': return 'Nova vaga na sua região';
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
     case 'announce': return 'Novo aviso do UniRad';
+    case 'notice': return 'Aviso do UniRad para você';
     case 'dm': return `${who} enviou uma mensagem`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
     case 'approved': return `${who} aceitou seu pedido para seguir`;
@@ -97,12 +98,12 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   }
   if (type !== 'dm') {
     await env.DB.prepare('INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 0)')
-      .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, 80), now).run();
+      .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, type === 'notice' ? 300 : 80), now).run();
   }
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
-    const payload = { title: 'UniRad', body: textFor(type, actorName), url: '/' };
+    const payload = { title: 'UniRad', body: type === 'notice' ? String(snippet).slice(0, 140) : textFor(type, actorName), url: '/' };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;
