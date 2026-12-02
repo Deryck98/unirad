@@ -28,7 +28,7 @@ async function myConv(env, user, id, h) {
   if (!ID_RE.test(id)) throw new h.HttpError(404, 'Conversa não encontrada.');
   const c = await env.DB.prepare('SELECT * FROM convs WHERE id = ? AND (user_a = ? OR user_b = ?)').bind(id, user.id, user.id).first();
   if (!c) throw new h.HttpError(404, 'Conversa não encontrada.');
-  return { c, other: c.user_a === user.id ? c.user_b : c.user_a, meCol: c.user_a === user.id ? 'a_read' : 'b_read', meMute: c.user_a === user.id ? 'a_mute' : 'b_mute', otherMute: c.user_a === user.id ? 'b_mute' : 'a_mute', otherCol: c.user_a === user.id ? 'b_read' : 'a_read' };
+  return { c, other: c.user_a === user.id ? c.user_b : c.user_a, meCol: c.user_a === user.id ? 'a_read' : 'b_read', meMute: c.user_a === user.id ? 'a_mute' : 'b_mute', meClr: c.user_a === user.id ? 'a_clear' : 'b_clear', otherMute: c.user_a === user.id ? 'b_mute' : 'a_mute', otherCol: c.user_a === user.id ? 'b_read' : 'a_read' };
 }
 
 async function pollOf(env, id, raw, uid) {
@@ -43,7 +43,8 @@ export async function unreadDms(env, userId) {
   const r = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM messages m JOIN convs c ON c.id = m.conv_id
      WHERE (c.user_a = ?1 OR c.user_b = ?1) AND m.sender_id != ?1 AND m.deleted_at IS NULL
-       AND m.created_at > CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END`
+       AND m.created_at > CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END
+       AND m.created_at > CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END`
   ).bind(userId).first();
   return r.n;
 }
@@ -56,16 +57,17 @@ export async function chatApi(req, env, user, p, m, h) {
   if (p === '/api/chats' && m === 'GET') {
     const rows = await env.DB.prepare(
       `SELECT c.id, c.last_at, CASE WHEN c.user_a = ?1 THEN c.user_b ELSE c.user_a END AS oid,
-         CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END AS myread, CASE WHEN c.user_a = ?1 THEN c.a_mute ELSE c.b_mute END AS muted
-       FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id)
+         CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END AS myread, CASE WHEN c.user_a = ?1 THEN c.a_mute ELSE c.b_mute END AS muted,
+         CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END AS myclear
+       FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id AND x.created_at > (CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END))
        ORDER BY c.last_at DESC LIMIT 60`
     ).bind(user.id).all();
     const out = [];
     for (const r of rows.results) {
       const [o, last, unr, bl] = await Promise.all([
         env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE id = ?').bind(r.oid).first(),
-        env.DB.prepare('SELECT sender_id, text, image, kind, created_at, deleted_at FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT 1').bind(r.id).first(),
-        env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE conv_id = ? AND sender_id != ? AND deleted_at IS NULL AND created_at > ?').bind(r.id, user.id, r.myread).first(),
+        env.DB.prepare('SELECT sender_id, text, image, kind, created_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1').bind(r.id, r.myclear).first(),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE conv_id = ? AND sender_id != ? AND deleted_at IS NULL AND created_at > ? AND created_at > ?').bind(r.id, user.id, r.myread, r.myclear).first(),
         env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, r.oid).first()
       ]);
       if (!o) continue;
@@ -101,10 +103,10 @@ export async function chatApi(req, env, user, p, m, h) {
     return json({ id: c.id });
   }
 
-  const mm = p.match(/^\/api\/chats\/([0-9a-f-]{36})(?:\/(messages|block|read|mute)(?:\/([0-9a-f-]{36})(\/report|\/react)?)?)?$/);
+  const mm = p.match(/^\/api\/chats\/([0-9a-f-]{36})(?:\/(messages|block|read|mute|clear)(?:\/([0-9a-f-]{36})(\/report|\/react)?)?)?$/);
   if (!mm) return null;
   const [, cid, sub, mid, rep] = mm;
-  const { c, other, meCol, otherCol, meMute, otherMute } = await myConv(env, user, cid, h);
+  const { c, other, meCol, otherCol, meMute, otherMute, meClr } = await myConv(env, user, cid, h);
 
   /* abrir a conversa: devolve mensagens e marca como lida */
   if (!sub && m === 'GET') {
@@ -113,7 +115,7 @@ export async function chatApi(req, env, user, p, m, h) {
       canChat(env, user.id, other),
       env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, other).first()
     ]);
-    const rows = await env.DB.prepare('SELECT id, sender_id, text, image, reply_to, kind, ref, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT ?').bind(cid, LAST).all();
+    const rows = await env.DB.prepare('SELECT id, sender_id, text, image, reply_to, kind, ref, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT ?').bind(cid, c[meClr] || 0, LAST).all();
     const rx = await env.DB.prepare('SELECT message_id, user_id, emoji FROM msg_reactions WHERE message_id IN (SELECT id FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT ?)').bind(cid, LAST).all();
     const byId = new Map(rows.results.map((x) => [x.id, x]));
     const cards = new Map(), pcards = new Map();
@@ -238,6 +240,13 @@ export async function chatApi(req, env, user, p, m, h) {
       await env.DB.prepare('UPDATE messages SET text = ?, image = NULL, deleted_at = ? WHERE id = ?').bind('', Date.now(), mid).run();
       return json({ ok: true });
     }
+  }
+
+  /* excluir conversa só para mim: some da minha lista; a outra pessoa continua vendo */
+  if (sub === 'clear' && m === 'POST') {
+    const now = Date.now();
+    await env.DB.prepare(`UPDATE convs SET ${meClr} = ?, ${meCol} = ? WHERE id = ?`).bind(now, now, cid).run();
+    return json({ ok: true });
   }
 
   if (sub === 'mute') {

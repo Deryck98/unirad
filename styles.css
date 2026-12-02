@@ -1189,3 +1189,6 @@ button.mention{display:inline;padding:0;border:0;background:none;font:inherit}
 .pstats.rede button:active{background:rgba(120,130,150,.14)}
 html[data-theme=dark] .pstats.rede{background:rgba(255,255,255,.07)}
 html[data-theme=dark] .pstats.rede>*,html[data-theme=dark] .pstats.rede b{color:#fff}
+
+.chrow{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.chhint{margin:0;padding:8px 14px;text-align:center;border-bottom:1px solid var(--line)}

@@ -53,6 +53,7 @@ const api = {
   chatOpen(id, peek) { return call('GET', `/chats/${id}${peek ? '?peek=1' : ''}`); },
   chatSend(id, body) { return call('POST', `/chats/${id}/messages`, typeof body === 'string' ? { text: body } : body); },
   reportUser(id, reason) { return call('POST', `/users/${id}/report`, { reason }); },
+  chatClear(id) { return call('POST', `/chats/${id}/clear`); },
   chatMute(id, on) { return call(on ? 'POST' : 'DELETE', `/chats/${id}/mute`); },
   chatReact(id, mid, emoji) { return call('POST', `/chats/${id}/messages/${mid}/react`, { emoji }); },
   chatEdit(id, mid, text) { return call('PATCH', `/chats/${id}/messages/${mid}`, { text }); },
