@@ -1794,7 +1794,7 @@ function toast(msg, soft) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.className = soft ? 'soft' : ''; }, 3500);
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.className = soft ? 'soft' : ''; }, soft ? 2500 : 3500);
 }
 
 function bindSignup() {
