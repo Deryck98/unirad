@@ -1254,3 +1254,4 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 .nrow{align-items:flex-start}.nbody{flex:1;display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;min-width:0;cursor:default}button.nbody{cursor:pointer}.nbody .ntxt{flex:1;min-width:0}button.nic.nfoto{border:0;padding:0;cursor:pointer}
 
 .npost{display:block;opacity:.85;font-style:italic}
+.newsprev{display:block;width:100%;border-radius:12px;margin:10px 0;border:1px solid var(--line2)}
