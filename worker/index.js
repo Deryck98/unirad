@@ -1680,7 +1680,8 @@ async function handle(req, env, ctx) {
       if (p === '/api/follow-requests' && m === 'GET') {
         const rq = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' ORDER BY f.created_at DESC LIMIT 100").bind(user.id).all();
         const fl = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' ORDER BY f.created_at DESC LIMIT 200").bind(user.id).all();
-        return json({ requests: rq.results, followers: fl.results });
+        const fg = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND f.status = 'ok' ORDER BY f.created_at DESC LIMIT 300").bind(user.id).all();
+        return json({ requests: rq.results, followers: fl.results, following: fg.results });
       }
       const frm = p.match(/^\/api\/follow-requests\/([0-9a-f-]{36})$/);
       if (frm && m === 'POST') {

@@ -1125,7 +1125,7 @@ function screenProfile() {
       ${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api ? badgesHtml(u.badges) : ''}
-      ${api && u.posts !== undefined ? `<div class="pstats rede"><div><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></div><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><div><b>${u.following | 0}</b><span>seguindo</span></div></div>` : ''}
+      ${api && u.posts !== undefined ? `<div class="pstats rede"><div><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></div><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${u.following | 0}</b><span>seguindo</span></button></div>` : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
     </section>
     ${api ? myPostsSection() : ''}
@@ -1140,7 +1140,8 @@ function screenProfile() {
       ${pushSupported() ? `<label class="lrow"><span>Avisos no celular<small class="muted">${standalone() || !isIOS() ? 'Receba avisos mesmo com o app fechado.' : 'No iPhone, instale o app na tela inicial primeiro.'}</small></span><input type="checkbox" class="sw" data-action="toggle-push" ${ui.pushOn ? 'checked' : ''}></label>` : ''}
       ${api ? `<button class="lrow" data-action="open-fb"><span>Reportar problema ou sugestão</span>${ic('chev', 18)}</button>` : ''}
       ${api ? `<button class="lrow" data-action="open-saved"><span>Posts salvos</span>${ic('chev', 18)}</button>` : ''}
-      <button class="lrow" data-action="open-followers"><span>Seguidores e pedidos${u.pending ? `<b class="badge">${u.pending}</b>` : ''}</span>${ic('chev', 18)}</button>` : ''}
+      <button class="lrow" data-action="open-people"><span>Pessoas no UniRad</span>${ic('chev', 18)}</button>
+      <button class="lrow" data-action="open-followers"><span>Seguidores e seguindo${u.pending ? `<b class="badge">${u.pending}</b>` : ''}</span>${ic('chev', 18)}</button>` : ''}
       <a class="lrow" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(INVITE())}"><span>Convidar pelo WhatsApp</span>${ic('chev', 18)}</a>
       ${row('copy-link', 'Copiar link de convite')}
       ${standalone() ? '' : row('install', 'Instalar app')}
@@ -1554,10 +1555,12 @@ function modalFollowers() {
   const d = ui.fol;
   const row = (r, btns) => `<div class="frow">${avatar(r.name, r.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button>${btns}</div>`;
   if (!d) return sheet('Seguidores e pedidos', '<p class="muted small">Carregando…</p>');
-  return sheet('Seguidores e pedidos', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
+  return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
     ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || '<p class="muted small">Nenhum pedido no momento.</p>'}
     <h4 class="usec">Seguidores (${d.followers.length})</h4>
-    ${d.followers.map((r) => row(r, `<button class="btn out sm" data-action="req" data-act="remove" data-id="${r.id}">Remover</button>`)).join('') || emptyState('users', 'Ninguém segue você ainda', 'Publique e comente para os colegas encontrarem você.')}`);
+    ${d.followers.map((r) => row(r, `<button class="btn out sm" data-action="req" data-act="remove" data-id="${r.id}">Remover</button>`)).join('') || emptyState('users', 'Ninguém segue você ainda', 'Publique e comente para os colegas encontrarem você.')}
+    <h4 class="usec" id="folFollowing">Seguindo (${(d.following || []).length})</h4>
+    ${(d.following || []).map((r) => row(r, `<button class="btn out sm" data-action="fol-unfollow" data-id="${r.id}">Deixar de seguir</button>`)).join('') || '<p class="muted small">Você ainda não segue ninguém. Toque em "Pessoas no UniRad" para encontrar colegas.</p>'}`);
 }
 
 const MESES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -2384,6 +2387,8 @@ document.addEventListener('click', async (ev) => {
       try { const r = await Store.savePost(id); fp.saved = !!r.saved; toast(r.saved ? 'Post salvo.' : 'Removido dos salvos.'); ui.bookmarks = null; render(); } catch (e) { fp.saved = was; render(); toast(e.message); }
       return;
     }
+    if (a === 'open-following') { ui.fol = null; openModal('followers'); try { ui.fol = await Store.requests(); } catch (e) { toast(e.message); } if (ui.modal === 'followers') { render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); } return; }
+    if (a === 'fol-unfollow') { const id = el.dataset.id; if (!ui.fol) return; const prev = ui.fol.following; ui.fol.following = prev.filter((x) => x.id !== id); if (ui.user && ui.user.following) ui.user.following -= 1; render(); try { await Store.follow(id); } catch (e) { ui.fol.following = prev; render(); toast(e.message); } return; }
     if (a === 'open-followers') { ui.fol = null; openModal('followers'); try { ui.fol = await Store.requests(); } catch (e) { toast(e.message); } if (ui.modal === 'followers') render(); return; }
     if (a === 'req') {
       const id = el.dataset.id, act = el.dataset.act;
