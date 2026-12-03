@@ -76,7 +76,7 @@ export function textFor(type, actor, n = 1) {
   switch (type) {
     case 'like': return n > 1 ? `${n} pessoas deram raio no seu post` : 'Alguém deu raio no seu post';
     case 'clike': return n > 1 ? `${n} pessoas deram raio no seu comentário` : 'Alguém deu raio no seu comentário';
-    case 'comment': return `${who} comentou no seu post`;
+    case 'comment': return n > 1 ? `${who} e mais ${n - 1} ${n > 2 ? 'pessoas comentaram' : 'pessoa comentou'} no seu post` : `${who} comentou no seu post`;
     case 'reply': return `${who} respondeu seu comentário`;
     case 'mention': return `${who} mencionou você`;
     case 'follow': return `${who} começou a seguir você`;
@@ -101,18 +101,24 @@ export function textFor(type, actor, n = 1) {
 export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '' }) {
   if (!to || to === actorId) return;
   const now = Date.now();
+  let skipInsert = false;
   if (type === 'like' || type === 'clike' || type === 'placenew' || type === 'repost' || type === 'zapstory') {
     const ex = await env.DB.prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND ref = ? AND read = 0').bind(to, type, ref).first();
     if (ex) { await env.DB.prepare('UPDATE notifications SET n = n + 1, created_at = ? WHERE id = ?').bind(now, ex.id).run(); return; }
   }
-  if (type !== 'dm') {
+  if (type === 'comment') {
+    /* vários comentários no mesmo post, ainda não lidos, viram um aviso só: "Maria e mais 2 comentaram" */
+    const ex = await env.DB.prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND ref = ? AND read = 0').bind(to, type, ref).first();
+    if (ex) { await env.DB.prepare('UPDATE notifications SET n = n + 1, snippet = ?, actor_id = ?, actor_name = ?, created_at = ? WHERE id = ?').bind(String(snippet).slice(0, 100), actorId, actorName, now, ex.id).run(); skipInsert = true; }
+  }
+  if (type !== 'dm' && !skipInsert) {
     await env.DB.prepare('INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 0)')
-      .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, type === 'notice' || type === 'welcome' ? 300 : 80), now).run();
+      .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, type === 'notice' || type === 'welcome' ? 300 : 100), now).run();
   }
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
-    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' ? String(snippet).slice(0, 140) : textFor(type, actorName), url: '/?go=' + encodeURIComponent(goFor(type, actorId, ref)) };
+    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: '/?go=' + encodeURIComponent(goFor(type, actorId, ref)) };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

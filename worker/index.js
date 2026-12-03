@@ -1649,7 +1649,11 @@ async function handle(req, env, ctx) {
         const cpost = new Map();
         if (cids.length) { try { const cr = await env.DB.prepare(`SELECT id, post_id FROM comments WHERE id IN (${cids.map(() => '?').join(',')})`).bind(...cids).all(); for (const c of cr.results) cpost.set(c.id, c.post_id); } catch { /* sem destino: o aviso só informa */ } }
         for (const r of rows.results) if (r.type === 'clike') r.ref = cpost.get(r.ref) || null;
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: ANON_NOTIF.includes(r.type) ? null : r.actor_id, actorName: ANON_NOTIF.includes(r.type) ? null : r.uname || r.actor_name || null, actorAvatar: ANON_NOTIF.includes(r.type) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
+        /* em qual post foi: trecho do post nos avisos de comentário, resposta e menção */
+        const pids = [...new Set(rows.results.filter((r) => ['comment', 'reply', 'mention'].includes(r.type) && r.ref).map((r) => r.ref))];
+        const ptext = new Map();
+        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); } catch { /* sem trecho: o aviso continua igual */ } }
+        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: ANON_NOTIF.includes(r.type) ? null : r.actor_id, actorName: ANON_NOTIF.includes(r.type) ? null : r.uname || r.actor_name || null, actorAvatar: ANON_NOTIF.includes(r.type) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();
