@@ -1644,7 +1644,12 @@ async function handle(req, env, ctx) {
         const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first()).n;
         if (url.searchParams.get('count')) return json({ unread, dms: await unreadDms(env, user.id).catch(() => 0) });
         const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? ORDER BY n.created_at DESC LIMIT 40').bind(user.id).all();
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: ANON_NOTIF.includes(r.type) ? null : r.actor_id, actorName: ANON_NOTIF.includes(r.type) ? null : r.uname || r.actor_name || null, actorAvatar: ANON_NOTIF.includes(r.type) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
+        /* raio no comentário: o aviso guarda o id do comentário; achamos o post dele para o toque abrir lá */
+        const cids = rows.results.filter((r) => r.type === 'clike' && r.ref).map((r) => r.ref);
+        const cpost = new Map();
+        if (cids.length) { try { const cr = await env.DB.prepare(`SELECT id, post_id FROM comments WHERE id IN (${cids.map(() => '?').join(',')})`).bind(...cids).all(); for (const c of cr.results) cpost.set(c.id, c.post_id); } catch { /* sem destino: o aviso só informa */ } }
+        for (const r of rows.results) if (r.type === 'clike') r.ref = cpost.get(r.ref) || null;
+        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: ANON_NOTIF.includes(r.type) ? null : r.actor_id, actorName: ANON_NOTIF.includes(r.type) ? null : r.uname || r.actor_name || null, actorAvatar: ANON_NOTIF.includes(r.type) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();
@@ -1770,7 +1775,9 @@ async function handle(req, env, ctx) {
           if (!p) throw new HttpError(404, 'Esta publicação não está mais disponível.');
           if (p.community_id && !(await commRole(env, p.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
           if (p.priv && p.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, p.user_id).first())) throw new HttpError(403, 'Esta publicação é de um perfil privado.');
-          return json({ post: { id: p.id, cat: p.cat, author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll } });
+          const cm = await env.DB.prepare(`SELECT c.id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes, EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked FROM comments c WHERE c.post_id = ? AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} ORDER BY c.created_at ASC`).bind(user.id, id).all().catch(() => ({ results: [] }));
+          const comments = cm.results.map((c) => ({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked }));
+          return json({ post: { id: p.id, cat: p.cat, author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll, comments } });
         }
         if (action === 'save' && m === 'POST') {
           if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');

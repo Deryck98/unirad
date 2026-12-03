@@ -111,7 +111,7 @@ function pollHtml(p) {
   }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'}${voted ? ' · toque na sua escolha para tirar o voto' : ' · escolha uma opção'}</div></div>`;
 }
 
-const findPost = (fn) => (ui.posts || []).find(fn) || (ui.myPosts || []).find(fn) || (ui.mySaved || []).find(fn) || (ui.commPosts || []).find(fn);
+const findPost = (fn) => (ui.posts || []).find(fn) || (ui.myPosts || []).find(fn) || (ui.mySaved || []).find(fn) || (ui.commPosts || []).find(fn) || (ui.viewed ? [ui.viewed] : []).find(fn);
 const obadge = () => `<span class="ochk" title="Conta oficial do UniRad">Oficial</span>`;
 const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>` : '');
 function postCard(p) {
@@ -1448,8 +1448,8 @@ function modalNotifs() {
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle('<p class="muted small">Carregando…</p>');
-  const POSTREF = ['mention', 'like', 'repost', 'comment', 'reply'];
-  const row = (n) => { const act = n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
+  const POSTREF = ['mention', 'like', 'repost'], CMTREF = ['clike', 'comment', 'reply'];
+  const row = (n) => { const act = n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : CMTREF.includes(n.type) && n.ref ? `data-action="notif-cmt" data-id="${n.ref}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
     return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' || n.type === 'welcome' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`; };
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
   const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - D ? 'Ontem' : t >= t0 - 7 * D ? 'Últimos 7 dias' : 'Antes');
@@ -1786,7 +1786,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew') return (ui.stk || []).pop() || null; return (ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost ? 'comments' : null; }
+function backModal() { if (ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -2266,6 +2266,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
     if (a === 'st-reply') return stReply();
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, name: c.g.name, text: `Status de ${c.g.name} no UniRad: “${storySnip(c.s)}”` }); }
+    if (a === 'notif-cmt') { try { const r = await Store.viewPost(el.dataset.id); ui.viewed = { ...r.post, likes: 0, rx: {}, liked: false, saved: false, mine: false, mentions: [] }; ui.cpost = r.post.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {}; openOver('comments'); } catch (e) { toast(e.message); } return; }
     if (a === 'st-post') { try { const r = await Store.viewPost(el.dataset.id); ui.srPost = r.post; openOver('srpost'); } catch (e) { toast(e.message); } return; }
     if (a === 'st-zap') { const s = storyList()[ui.sv.g].stories[ui.sv.i]; s.zapped = !s.zapped; el.classList.toggle('on', s.zapped); try { const r = await Store.zapStory(s.id); s.zapped = r.zapped; el.classList.toggle('on', s.zapped); } catch (e) { s.zapped = !s.zapped; el.classList.toggle('on', s.zapped); toast(e.message); } return; }
     if (a === 'st-views') {
@@ -2603,7 +2604,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'new-poll') { ui.postComm = null; ui.postCat = 'enquete'; ui.photoBlob = null; return openModal('post'); }
     if (a === 'edit-profile') return openModal('editprofile');
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; openModal('menu'); } return; }
+    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine, text: c.text }; openModal('menu'); } return; }
     if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return refresh({ quiet: true }); }
     if (a === 'prof-tab') { ui.profTab = el.dataset.v; return render(); }
@@ -2639,7 +2640,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'open-comments') {
       ui.cpost = el.dataset.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {};
-      openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
+      if (ui.modal) openOver('comments'); else openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
     }
     if (a === 'reply') {
       ui.replyTo = { id: el.dataset.id, name: el.dataset.name };
@@ -2851,8 +2852,14 @@ document.addEventListener('submit', async (ev) => {
       btn.disabled = true;
       try { await Store.addComment(p.id, t, ui.cAnon, parent); maybeAskPush(); } finally { btn.disabled = false; }
       inp.value = ''; if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
-      const r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat });
-      const np = r.posts.find((x) => x.id === p.id); if (np) p.comments = np.comments;
+      /* recarrega os comentários da lista de onde o post veio: comunidade ou feed; senão mostra o comentário na hora */
+      let np = null;
+      try {
+        const r = ui.commId && (ui.commPosts || []).includes(p) ? await Store.communityPosts(ui.commId) : await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat });
+        np = r.posts.find((x) => x.id === p.id);
+      } catch { /* cai no comentário local */ }
+      if (np) { p.comments = np.comments; }
+      else p.comments = [...p.comments, { id: 'tmp' + Date.now(), authorId: ui.cAnon ? null : ui.user.id, author: ui.cAnon ? 'Profissional anônimo' : ui.user.name, text: t, t: Date.now(), mine: false, parent, avatar: ui.cAnon ? null : ui.user.avatar || null, likes: 0, liked: false }];
       updateComments();
       const l = document.getElementById('clist'); if (l) l.scrollTop = l.scrollHeight;
       inp.focus(); return;
