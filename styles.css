@@ -1239,7 +1239,8 @@ html[data-theme=dark] .chtip{background:#2b2410;color:#f3dc9a;border-color:#6b55
 .top.topc .tl{gap:0}.top .tth{opacity:.85}
 .top .tth{display:inline-flex;align-items:center;gap:3px;width:auto;padding:0 6px}.top .tthl{font-size:10px;font-weight:700;letter-spacing:.2px;line-height:1;opacity:.9;text-transform:lowercase}
 .hpf{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
-.ochk{display:inline-flex;align-items:center;margin-left:6px;padding:1px 7px;border-radius:9px;background:#f5b301;color:#0b1f3a;font-size:11px;font-weight:700;vertical-align:middle}
+.ochk{display:inline-flex;align-items:center;margin-left:4px;padding:0;border:0;background:none;vertical-align:-4px;cursor:pointer}
+.pmeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .avofc{display:inline-flex;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--navy);align-items:center;justify-content:center}
 html[data-theme=dark] .anonbox{background:var(--soft)}
 html[data-theme=dark] .anonbox b{color:var(--text)}
