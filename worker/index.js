@@ -1,4 +1,5 @@
 import { notify, textFor, getVapid } from './notify.js';
+import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { chatApi, unreadDms } from './chat.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
@@ -1007,6 +1008,8 @@ async function rateLimitSimple(env, name, max, win) {
 async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
   const now = Date.now(), n1 = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
+  if (p === '/api/admin/pergunta-do-dia' && m === 'GET') return json(await proximaPergunta(env));
+  if (p === '/api/admin/pergunta-do-dia' && m === 'POST') { const r = await postarPerguntaDoDia(env, { force: true }); return json({ ...r, next: await proximaPergunta(env) }); }
   if (p === '/api/admin/overview' && m === 'GET') {
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
     const rows = (await env.DB.prepare('SELECT CAST((? - created_at) / ? AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE created_at > ? GROUP BY d').bind(now, DAY, now - days * DAY).all()).results;
@@ -1308,7 +1311,7 @@ function secure(res) {
 /* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
 const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(runBackup(env)); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : runBackup(env)); },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
 async function handle(req, env, ctx) {

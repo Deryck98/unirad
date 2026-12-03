@@ -38,6 +38,8 @@ const api = {
   userPosts(id, shared) { return call('GET', `/posts?author=${encodeURIComponent(id)}${shared ? '&shared=1' : ''}`); },
   adminBackup() { return call('GET', '/admin/backup'); },
   adminBackupNow() { return call('POST', '/admin/backup'); },
+  adminPergunta() { return call('GET', '/admin/pergunta-do-dia'); },
+  adminPerguntaPostar() { return call('POST', '/admin/pergunta-do-dia'); },
   adminOverview(days) { return call('GET', '/admin/overview' + (days ? '?days=' + days : '')); },
   sendFeedback(kind, text) { return call('POST', '/feedback', { kind, text }); },
   adminFeedback() { return call('GET', '/admin/feedback'); },
