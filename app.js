@@ -1261,12 +1261,14 @@ function chatMsgsHtml() {
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
   for (const m of t.msgs) {
     const d = dayLabel(m.t); if (d !== day) { out += `<div class="chday"><span>${d}</span></div>`; day = d; }
-    if (m.deleted) { out += `<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`; continue; }
+    const nx = t.msgs[t.msgs.indexOf(m) + 1], lastOfRun = !nx || nx.mine !== m.mine || dayLabel(nx.t) !== d;
+    const wrapOt = (h) => m.mine ? h : `<div class="brow">${lastOfRun && t.other.id ? `<button type="button" class="bav" data-action="view-user" data-id="${t.other.id}" aria-label="Ver perfil de ${esc(fname(t.other.name))}">${avatar(t.other.name, t.other.avatar, 'sm')}</button>` : '<span class="bav"></span>'}${h}</div>`;
+    if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
     const pc = m.post ? (m.post.gone ? '<div class="pcard gone"><i>Publicação indisponível</i></div>' : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}">${m.post.image ? `<img src="${imgUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b><em>${m.post.poll ? 'Votar na enquete' : 'Ver publicação'}</em></span></button>`) : '';
     const cd = m.card ? (m.card.gone ? '<div class="pcard gone"><i>Perfil indisponível</i></div>' : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small><em>Ver perfil</em></span></button>`) : '';
-    out += `<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`;
+    out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
     if (m.reactions && m.reactions.length) out += `<div class="rx ${m.mine ? 'me' : 'ot'}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
   }
   return out;

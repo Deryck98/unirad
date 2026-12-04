@@ -1256,3 +1256,9 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 
 .npost{display:block;opacity:.85;font-style:italic}
 .newsprev{display:block;width:100%;border-radius:12px;margin:10px 0;border:1px solid var(--line2)}
+
+.brow{display:flex;align-items:flex-end;gap:6px;align-self:flex-start;max-width:100%}
+.brow .bub.ot{max-width:calc(100% - 38px)}
+.bav{flex:none;width:30px;height:30px;padding:0;border:0;background:none;display:block}
+.bav .avatar{width:30px;height:30px}
+.rx.ot{margin-left:46px}
