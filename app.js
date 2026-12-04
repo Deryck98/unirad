@@ -2992,6 +2992,19 @@ setInterval(() => {
   if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat();
   else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
 }, 4000);
+/* ao voltar para o app depois de um tempo, atualiza tudo (feed, avisos, conversa aberta) */
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!hiddenAt || !ui.user || Store.mode !== 'api') return;
+  const away = Date.now() - hiddenAt; hiddenAt = 0;
+  if (away < 120000) return;
+  try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
+  pollUnread();
+  if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat(true);
+  else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
+  else if (!ui.modal) refresh({ quiet: true });
+});
 let admT = null;
 document.addEventListener('input', (ev) => {
   if (ev.target.id !== 'admq' || !ui.adm) return;
