@@ -13,7 +13,9 @@ async function call(method, path, body) {
       body: body ? JSON.stringify(body) : undefined
     });
   } catch {
-    throw new ApiError('Sem conexão. Verifique a internet e tente de novo.');
+    const off = new ApiError('Sem conexão. Verifique a internet e tente de novo.');
+    off.offline = true;
+    throw off;
   }
   let data = null;
   try { data = await res.json(); } catch { /* sem corpo */ }

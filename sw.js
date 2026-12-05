@@ -1,4 +1,4 @@
-const CACHE = 'unirad-v135';
+const CACHE = 'unirad-v136';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'emblem.js', 'store.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 self.addEventListener('install', (e) => {
@@ -7,9 +7,10 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/* Rede primeiro (pega atualização), cache se estiver offline. */
+/* Rede primeiro (pega atualização), cache se estiver offline. A API e as fotos NUNCA entram no cache (dados pessoais). */
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).pathname.startsWith('/api/')) return;
   e.respondWith(
     fetch(e.request).then((r) => {
       const copy = r.clone();
