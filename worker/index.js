@@ -916,7 +916,8 @@ async function listStories(env, user) {
   const rows = await env.DB.prepare(
     `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id,
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
-       (SELECT CASE WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
+       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
+       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
        (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views,
        (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1) AS zaps,
@@ -936,7 +937,10 @@ async function listStories(env, user) {
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
     const st = { id: r.id, text: r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen || isMine, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
-    if (r.post_id && r.p_author) st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null };
+    if (r.post_id && r.p_author) {
+      let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
+      st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll };
+    }
     if (isMine) { st.views = r.views; st.zaps = r.zaps; mine.stories.push(st); }
     if (r.anon) { if (!isMine) anon.stories.push(st); continue; }
     if (isMine) continue;
