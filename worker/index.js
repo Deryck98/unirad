@@ -235,7 +235,7 @@ async function sendResetEmail(env, to, link) {
       headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, 'content-type': 'application/json' },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
-        from: env.MAIL_FROM || 'UniRad <nao-responda@acaovendas.app.br>',
+        from: env.MAIL_FROM || 'UniRad <nao-responda@unirad.app.br>',
         to: [to], subject: 'Crie uma nova senha — UniRad',
         text: `Você pediu uma nova senha para sua conta no UniRad.\n\nAbra este link: ${link}\n\nO link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.`,
         html: resetEmailHtml(link)
