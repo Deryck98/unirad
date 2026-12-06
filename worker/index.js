@@ -143,7 +143,7 @@ async function signup(req, env) {
   if (dupe) {
     /* não diz se foi o e-mail ou o CRTR, nem confirma de quem é a conta; tentativas repetidas ficam mais lentas */
     if (!(await pwAllow(env, 'sud:' + sip, 5, 3600000))) throw new HttpError(429, 'Muitas tentativas de cadastro. Tente de novo mais tarde.');
-    throw new HttpError(409, 'Não foi possível criar a conta com esses dados. Se você já tem cadastro, toque em Entrar ou em "Esqueci minha senha". Se acha que alguém está usando o seu CRTR, fale com a equipe do UniRad.');
+    throw new HttpError(409, 'Não foi possível criar a conta com esses dados. Se você já tem cadastro, use Entrar ou "Esqueci minha senha". Se acha que alguém usa o seu CRTR, fale com a equipe do UniRad.');
   }
 
   const id = crypto.randomUUID();
