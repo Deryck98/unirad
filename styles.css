@@ -1311,3 +1311,31 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 .cacts button{position:relative}.cacts button::after{content:"";position:absolute;inset:-8px -6px}
 .canon{position:relative}.canon::after{content:"";position:absolute;inset:-9px -2px}
 .cm .cmore{position:relative}.cm .cmore::after{content:"";position:absolute;inset:-6px}
+/* tela de post aberto */
+.overlay.pvov{background:var(--bg);align-items:stretch;justify-content:center}
+.pvpage{width:100%;max-width:680px;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--text)}
+.pvhead{flex:none;display:flex;align-items:center;gap:4px;padding:calc(6px + env(safe-area-inset-top)) 8px 6px;background:var(--card);border-bottom:1px solid var(--line)}
+.pvhead b{font-size:17px}
+.pvbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pvpost .post{margin:6px 0 0;border-radius:0}
+.pvcm{background:var(--card);margin-top:6px;padding:4px 12px 12px;min-height:120px}
+.pvcm .ctitle{text-align:left;padding:8px 0 4px}
+.pvcm .clist{max-height:none;overflow:visible}
+.pvpage .cform{flex:none;background:var(--card);border-top:1px solid var(--line);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+.pverr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:60px 28px;color:var(--muted)}
+.pverr b{font-size:18px;color:var(--text)}.pverr p{margin:0;font-size:15px;line-height:1.4}.pverr .btn{width:auto;padding:0 22px}
+.pvload{background:var(--card);margin-top:6px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.pvload i{display:block;height:14px;border-radius:6px;background:var(--soft);animation:shim 1.2s ease-in-out infinite}.pvload i:first-child{width:55%;height:18px}.pvload i:last-child{width:70%}
+@keyframes pvin{from{transform:translateX(100%)}to{transform:none}}
+.overlay.pvov.enter .pvpage{animation:pvin .22s cubic-bezier(.2,.8,.3,1)}
+@media (prefers-reduced-motion: reduce){.overlay.pvov.enter .pvpage{animation:none}}
+/* cartões do chat: setinha só no toque */
+.pcard{position:relative;transition:transform .1s ease,filter .1s ease;-webkit-user-select:none;user-select:none}
+.pcard .pgo{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:3px;height:30px;padding:0 10px 0 12px;border-radius:999px;background:rgba(11,31,58,.88);color:#fff;font-style:normal;font-weight:700;font-size:13px;opacity:0;transform:translateY(4px) scale(.92);transition:opacity .12s ease,transform .12s ease;pointer-events:none}
+.pcard:not(.postc) .pgo{top:50%;bottom:auto;transform:translateY(-50%) scale(.92)}
+.pcard:active,.pcard.go{transform:scale(.97);filter:brightness(.94)}
+.pcard:active .pgo,.pcard.go .pgo{opacity:1;transform:none}
+.pcard:not(.postc):active .pgo,.pcard:not(.postc).go .pgo{transform:translateY(-50%)}
+.pcard.gone{gap:8px;color:var(--muted);font-size:13px}.pcard.gone i{font-style:normal}
+.pcard small .ochk{display:inline-flex;vertical-align:-3px;margin-left:3px}
+@media (prefers-reduced-motion: reduce){.pcard,.pcard .pgo{transition:none}}

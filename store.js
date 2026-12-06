@@ -153,6 +153,8 @@ const api = {
   report(id) { return call('POST', `/posts/${id}/report`); },
   reportComment(id) { return call('POST', `/comments/${id}/report`); },
   viewPost(id) { return call('GET', `/posts/${id}/view`); },
+  /* post completo (mesmo formato do feed), para a tela de post aberto */
+  async post(id) { const r = await call('GET', `/posts?one=${encodeURIComponent(id)}`); return r.posts[0]; },
   savePost(id) { return call('POST', `/posts/${id}/save`); },
   saved() { return call('GET', '/saved'); },
   suggestions() { return call('GET', '/suggestions'); },
@@ -220,6 +222,7 @@ const demo = {
   async report(id) { L.report(id); },
   async reportComment() {},
   async viewPost() { throw new Error('Indisponível.'); },
+  async post() { throw new Error('Indisponível.'); },
   async savePost() { return { saved: false }; },
   async saved() { return { posts: [] }; },
   async suggestions() { return { people: [] }; },
