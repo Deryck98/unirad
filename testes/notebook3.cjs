@@ -44,23 +44,24 @@ const n = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].filter
     await clk(p, `.chrow[data-id="${cb.d.id}"]`); await p.waitForTimeout(1200);
     check(await vis(p, '.chat2 .chrow') && await vis(p, '#chmsgs'), `${L}: a conversa abre à direita e a lista continua à esquerda`);
     check(await p.evaluate((id) => !!document.querySelector(`.chrow.cur[data-id="${id}"]`), cb.d.id), `${L}: a conversa aberta fica marcada na lista`);
-    check(await p.evaluate(() => /Bruno Duas Colunas/.test(document.querySelector('.chat .chh').innerText)), `${L}: cabeçalho com o nome da pessoa`);
+    check(await p.evaluate(() => /Bruno Duas Colunas/.test(((document.querySelector('.chat .chh') || {}).innerText || ''))), `${L}: cabeçalho com o nome da pessoa`);
     check(await vis(p, '.chat .chvp'), `${L}: botão "Ver perfil" no cabeçalho`);
     // troca para Carla sem empilhar
     await clk(p, `.chrow[data-id="${cc.d.id}"]`); await p.waitForTimeout(1200);
-    check(await p.evaluate(() => /Carla Duas Colunas/.test(document.querySelector('.chat .chh').innerText)), `${L}: clicar em outra conversa troca a da direita`);
+    check(await p.evaluate(() => /Carla Duas Colunas/.test(((document.querySelector('.chat .chh') || {}).innerText || ''))), `${L}: clicar em outra conversa troca a da direita`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(500);
     check(await vis(p, '.chempty') && await vis(p, '.chat2 .chrow'), `${L}: Esc fecha a conversa e volta à lista (não volta para a anterior)`);
     await clk(p, `.chrow[data-id="${cb.d.id}"]`); await p.waitForTimeout(1200);
     // Enter envia; Shift+Enter quebra linha
     const txt = 'Enviado com Enter ' + w + ' ' + st;
-    await p.click('#chin'); await p.keyboard.type('linha 1'); await p.keyboard.press('Shift+Enter'); await p.keyboard.type('linha 2');
-    check(await p.evaluate(() => document.getElementById('chin').value === 'linha 1\nlinha 2'), `${L}: Shift+Enter quebra a linha sem enviar`);
-    await p.fill('#chin', txt); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
-    check(await p.evaluate((t) => document.getElementById('chmsgs').innerText.includes(t) && document.getElementById('chin').value === '', txt), `${L}: Enter envia a mensagem`);
+    await p.click('#chin', { timeout: 3000 }).catch(() => {}); await p.keyboard.type('linha 1'); await p.keyboard.press('Shift+Enter'); await p.keyboard.type('linha 2');
+    check(await p.evaluate(() => (document.getElementById('chin') || {}).value === 'linha 1\nlinha 2'), `${L}: Shift+Enter quebra a linha sem enviar`);
+    await p.fill('#chin', txt, { timeout: 3000 }).catch(() => {}); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
+    check(await p.evaluate((t) => ((document.getElementById('chmsgs') || {}).innerText || '').includes(t) && (document.getElementById('chin') || {}).value === '', txt), `${L}: Enter envia a mensagem`);
     await p.waitForFunction((t) => (document.getElementById('chlist') || {}).innerText.includes(t), txt, { timeout: 15000 }).catch(() => {});
-    check(await p.evaluate((t) => document.getElementById('chlist').innerText.includes(t), txt), `${L}: a lista à esquerda mostra a última mensagem`);
+    check(await p.evaluate((t) => ((document.getElementById('chlist') || {}).innerText || '').includes(t), txt), `${L}: a lista à esquerda mostra a última mensagem`);
     // passar o mouse: Responder e ⋯
+    try {
     const bub = p.locator('.chmsgs .bub.ot[data-action=chat-bub]').first();
     await bub.hover(); await p.waitForTimeout(300);
     check(await vis(p, '.bubtools [data-bt="reply"]') && await vis(p, '.bubtools [data-bt="menu"]'), `${L}: passar o mouse na mensagem mostra "Responder" e "⋯"`);
@@ -82,6 +83,7 @@ const n = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].filter
     await p.locator(`.chrow[data-id="${cc.d.id}"]`).click({ button: 'right' }); await p.waitForTimeout(500);
     check(await p.evaluate(() => /Silenciar|Reativar/.test((document.querySelector('.overlay .sheet') || {}).innerText || '')) && await vis(p, '.chat2 .chrow'), `${L}: botão direito numa conversa da lista abre excluir/silenciar`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    } catch (e) { check(false, `${L}: parte do mouse e do botão direito não pôde rodar`, e.message.split('\n')[0]); }
     await clk(p, '.chat .chvp'); await p.waitForTimeout(1200);
     check(await p.evaluate(() => /Bruno Duas Colunas/.test((document.querySelector('.overlay') || {}).innerText || '')), `${L}: "Ver perfil" abre o perfil da pessoa`);
     await ctx.close();
@@ -91,10 +93,10 @@ const n = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].filter
   for (const dev of ['iPhone SE', 'iPhone 13', 'Pixel 7']) {
     const { ctx, p } = await entrar(br, devices[dev], ea);
     await clk(p, '.top [data-action="open-inbox"]'); await p.waitForTimeout(900);
-    check(!(await p.$('.chat2')) && await n(p, '.chatfs') === 1 && await p.evaluate(() => /Segure uma conversa/.test(document.querySelector('.chhint').innerText)), `${dev}: Mensagens como antes (só a lista, mesma dica)`);
+    check(!(await p.$('.chat2')) && await n(p, '.chatfs') === 1 && await p.evaluate(() => /Segure uma conversa/.test(((document.querySelector('.chhint') || {}).innerText || ''))), `${dev}: Mensagens como antes (só a lista, mesma dica)`);
     await clk(p, `.chrow[data-id="${cb.d.id}"]`); await p.waitForTimeout(1200);
     check(await n(p, '.chatfs') === 1 && !(await vis(p, '.chrow')) && !(await p.$('.chvp')), `${dev}: a conversa abre sozinha na tela, como antes`);
-    check(await p.evaluate(() => document.getElementById('chin').placeholder === 'Escreva uma mensagem...' || !/Enter envia/.test(document.getElementById('chin').placeholder)), `${dev}: campo de mensagem sem a dica de teclado`);
+    check(await p.evaluate(() => (document.getElementById('chin') || {}).placeholder === 'Escreva uma mensagem...' || !/Enter envia/.test((document.getElementById('chin') || {}).placeholder)), `${dev}: campo de mensagem sem a dica de teclado`);
     await ctx.close();
   }
   await br.close();

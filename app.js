@@ -1466,7 +1466,8 @@ function chatRowsHtml() {
   const c = chatState();
   if (!c.list) return '<p class="muted small center pad8">Carregando…</p>';
   if (!c.list.length) return emptyState('send', 'Nenhuma conversa ainda', 'Toque no lápis para conversar com um colega que você segue.', 'chat-new', 'Nova conversa');
-  return '<p class="muted small chhint">Segure uma conversa para excluir ou silenciar.</p>' + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(avatar(x.other.name, x.other.avatar, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${vbadge(x.other.verified)}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
+  const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
+  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(avatar(x.other.name, x.other.avatar, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${vbadge(x.other.verified)}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
@@ -1494,6 +1495,7 @@ const chatTipSeen = () => { try { return !!localStorage.getItem(CHTIP); } catch 
 const chatTipDone = () => { try { localStorage.setItem(CHTIP, '1'); } catch { /* ignorado */ } };
 function chatTipHtml() {
   if (chatTipSeen()) return '';
+  if (wide()) return `<div class="chtip" role="note"><span class="chtic">${ic('send', 18)}</span><span class="chtt"><b>Dicas do chat</b><small><u>Passe o mouse</u> numa mensagem: aparecem “Responder” e “⋯”.<br><u>Botão direito</u> abre o menu: reagir, copiar, editar ou apagar.<br><u>Enter</u> envia; <u>Shift+Enter</u> quebra a linha.</small></span><button class="ghost" data-action="chat-tip-x" aria-label="Fechar dica">${ic('x', 18)}</button></div>`;
   return `<div class="chtip" role="note"><span class="chtic">${ic('send', 18)}</span><span class="chtt"><b>Dicas do chat</b><small><u>Toque</u> numa mensagem para reagir, copiar, editar ou apagar.<br><u>Dois toques</u> dão um raio ⚡.<br><u>Arraste</u> para o lado para responder aquela mensagem.</small></span><button class="ghost" data-action="chat-tip-x" aria-label="Fechar dica">${ic('x', 18)}</button></div>`;
 }
 function chatMsgsHtml() {
@@ -1574,7 +1576,7 @@ function modalChat() {
   const t = chatState().cur;
   return `<div class="chatfs chat" role="dialog" aria-label="Conversa com ${esc(t.other.name)}"><header class="chh"><button class="ghost" data-action="chat-back" aria-label="Voltar">${ic('back', 24)}</button>
     <button class="chwho" data-action="chat-profile" data-id="${t.other.id}">${presAv(avatar(t.other.name, t.other.avatar, 'sm'), t.other.presence)}<span class="chwt"><b>${esc(t.other.name)}${vbadge(t.other.verified)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span></button>
-    <button class="ghost" data-action="chat-conv-menu" aria-label="Mais opções">${ic('dots', 22)}</button></header>
+    ${wide() ? `<button class="btn out sm chvp" data-action="chat-profile" data-id="${t.other.id}">Ver perfil</button>` : ''}<button class="ghost" data-action="chat-conv-menu" aria-label="Mais opções">${ic('dots', 22)}</button></header>
     <div class="chbody chmsgs" id="chmsgs">${chatMsgsHtml()}</div><div class="chfoot" id="chfoot">${chatComposerHtml()}</div></div>`;
 }
 function rowMenuSheet() {
@@ -1599,7 +1601,7 @@ function chatScrollEnd() { const e = document.getElementById('chmsgs'); if (e) e
 function chatAfterRender() {
   if (ui.modal !== 'chat' && ui.modal !== 'cmenu') return;
   const c = chatState(), inp = document.getElementById('chin');
-  if (inp) { inp.value = c.draft || ''; chatGrow(inp); }
+  if (inp) { inp.value = c.draft || ''; chatGrow(inp); if (wide()) inp.placeholder = 'Escreva uma mensagem… (Enter envia)'; }
   chatScrollEnd();
 }
 function chatGrow(inp) { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 120) + 'px'; }
@@ -1633,7 +1635,7 @@ async function openChat(id, other) {
   const c = chatState();
   c.cur = { id, other: other || { id: '', name: 'Conversa', avatar: '', verified: false }, msgs: null, canSend: true, why: '', blockedByMe: false, otherRead: 0, editMin: 15 };
   c.draft = ''; c.saved = ''; c.editing = null; c.menu = null; c.reply = null;
-  openOver('chat');
+  if (wide() && ui.modal === 'chat') render(); else openOver('chat');
   try {
     const r = await Store.chatOpen(id);
     if (!ui.chat.cur || ui.chat.cur.id !== id) return;
@@ -1646,7 +1648,7 @@ async function refreshDmCount() { try { const r = await Store.chats(); if (ui.us
 async function loadInbox() {
   const c = chatState();
   try { const r = await Store.chats(); c.list = r.chats; if (ui.user) { ui.user.dms = r.unread; } } catch (e) { c.list = c.list || []; toast(e.message); }
-  if (ui.modal === 'inbox' && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
+  if ((ui.modal === 'inbox' || (wide() && ui.modal === 'chat')) && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
   updateDmBadge();
 }
 /* cada leitura da conversa ganha um número; só a mais recente atualiza a tela (resposta antiga atrasada é ignorada) */
@@ -2272,7 +2274,7 @@ window.addEventListener('pointerup', armExit, true);
   document.addEventListener('pointermove', (e) => { if (tm && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) stop(); }, true);
   ['pointerup', 'pointercancel', 'scroll'].forEach((t) => document.addEventListener(t, stop, true));
   document.addEventListener('click', (e) => { if (Date.now() - (ui.lpAt || 0) < 700) { e.stopPropagation(); e.preventDefault(); } }, true);
-  document.addEventListener('contextmenu', (e) => { const row = e.target.closest && e.target.closest('.chrow[data-action=chat-open]'); if (!row || ui.modal !== 'inbox') return; e.preventDefault(); stop(); open(row); }, true);
+  document.addEventListener('contextmenu', (e) => { const row = e.target.closest && e.target.closest('.chrow[data-action=chat-open]'); if (!row || !(ui.modal === 'inbox' || (wide() && ui.modal === 'chat'))) return; e.preventDefault(); stop(); open(row); }, true);
 })();
 
 function render() {
@@ -2287,7 +2289,8 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  const modal = ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  if (twoCol()) modal = chat2Html();
   $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>${modal}`;
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
@@ -3421,12 +3424,12 @@ document.addEventListener('keydown', (ev) => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.bub[role=button]')) { ev.preventDefault(); ev.target.click(); }
 });
 /* vigia: se este ciclo ficou mais de 15 s sem rodar (app congelado), trata como volta ao app */
-let chatTick = Date.now();
+let chatTick = Date.now(), chatTick2 = 0;
 setInterval(() => {
   const now = Date.now(), gap = now - chatTick > 15000; chatTick = now;
   if (!ui.user || document.hidden || Store.mode !== 'api') return;
   if (gap) { chatOnResume(); return; }
-  if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat();
+  if (ui.modal === 'chat' || ui.modal === 'cmenu') { pollChat(); if (wide() && ui.modal === 'chat' && (chatTick2 = (chatTick2 + 1) % 3) === 0) loadInbox(); }
   else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
 }, 4000);
 /* ao voltar para o app depois de um tempo, atualiza tudo (feed, avisos, conversa aberta) */
@@ -3614,3 +3617,58 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('scroll', (ev) => { const t = ev.target; if (t && t.classList && (t.classList.contains('stbar') || t.classList.contains('sgrow'))) carUpd(t); }, true);
 window.addEventListener('resize', () => { for (const sc of document.querySelectorAll('.stbar, .sgrow')) carUpd(sc); });
+/* ---- computador (1024 px ou mais): mensagens em duas colunas (lista à esquerda, conversa à direita) ---- */
+function twoCol() {
+  if (!wide() || !ui.user) return false;
+  const m = ui.modal, top = (ui.stk || [])[(ui.stk || []).length - 1];
+  return m === 'inbox' || m === 'chat' || m === 'cmenu' || (m === 'rowmenu' && (top === 'inbox' || top === 'chat'));
+}
+function chat2Html() {
+  const c = chatState(), m = ui.modal, top = (ui.stk || [])[(ui.stk || []).length - 1];
+  if (!c.list) setTimeout(() => loadInbox(), 0);
+  const showChat = c.cur && (m === 'chat' || m === 'cmenu' || (m === 'rowmenu' && top === 'chat'));
+  const pane = showChat ? modalChat() : `<div class="chatfs chempty" role="note">${ic('send', 40)}<b>Suas mensagens</b><span class="muted">Escolha uma conversa na lista ao lado ou comece uma nova.</span><button class="btn sm" data-action="chat-new">Nova conversa</button></div>`;
+  return `<div class="chat2">${modalInbox()}${pane}</div>${m === 'cmenu' ? cmenuSheet() : m === 'rowmenu' ? rowMenuSheet() : ''}`;
+}
+/* passar o mouse numa mensagem: "Responder" e "⋯" */
+function chatReplyTo(id) {
+  const c = chatState(), m = c.cur && (c.cur.msgs || []).find((x) => x.id === id); if (!m || !c.cur.canSend) return;
+  c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : m.post ? '📰 Publicação' : m.story ? '⚡ Status' : '') };
+  const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; chatGrow(i); i.focus(); } }
+}
+(function bubTools() {
+  const mouse = () => wide() && window.matchMedia('(hover:hover) and (pointer:fine)').matches;
+  let bar = null, cur = null;
+  const hide = () => { if (bar) bar.hidden = true; cur = null; };
+  const place = (b) => {
+    if (!bar) { bar = document.createElement('div'); bar.className = 'bubtools'; document.body.appendChild(bar); }
+    const c = chatState(), can = c.cur && c.cur.canSend;
+    bar.innerHTML = `${can ? '<button type="button" data-bt="reply">Responder</button>' : ''}<button type="button" data-bt="menu" aria-label="Mais opções da mensagem">⋯</button>`;
+    bar.dataset.id = b.dataset.id; bar.hidden = false; cur = b;
+    const r = b.getBoundingClientRect(), w = bar.offsetWidth, me = b.classList.contains('me');
+    bar.style.top = Math.max(4, r.top + r.height / 2 - bar.offsetHeight / 2) + 'px';
+    bar.style.left = (me ? r.left - w - 8 : r.right + 8) + 'px';
+  };
+  document.addEventListener('mouseover', (e) => {
+    if (!mouse() || ui.modal !== 'chat') return;
+    if (bar && bar.contains(e.target)) return;
+    const b = e.target.closest && e.target.closest('.chmsgs .bub[data-action=chat-bub]');
+    if (b) { if (b !== cur) place(b); return; }
+    /* entre a mensagem e os botões: não esconde */
+    if (cur && bar && !bar.hidden) {
+      const r1 = cur.getBoundingClientRect(), r2 = bar.getBoundingClientRect();
+      const L = Math.min(r1.left, r2.left) - 12, R = Math.max(r1.right, r2.right) + 12, T = Math.min(r1.top, r2.top) - 6, B = Math.max(r1.bottom, r2.bottom) + 6;
+      if (e.clientX >= L && e.clientX <= R && e.clientY >= T && e.clientY <= B) return;
+    }
+    hide();
+  });
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('.bubtools [data-bt]'); if (!t) return;
+    e.stopPropagation(); const id = bar.dataset.id; hide();
+    if (t.dataset.bt === 'reply') chatReplyTo(id);
+    else { chatState().menu = { kind: 'msg', id }; openOver('cmenu'); }
+  }, true);
+  document.addEventListener('scroll', hide, true);
+  window.addEventListener('resize', hide);
+  new MutationObserver(() => { if (cur && !document.body.contains(cur)) hide(); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+})();
