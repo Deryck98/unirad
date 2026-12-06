@@ -1279,9 +1279,53 @@ function chatMsgsHtml() {
     const pc = m.post ? (m.post.gone ? '<div class="pcard gone"><i>Publicação indisponível</i></div>' : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}">${m.post.image ? `<img src="${imgUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b><em>${m.post.poll ? 'Votar na enquete' : 'Ver publicação'}</em></span></button>`) : '';
     const cd = m.card ? (m.card.gone ? '<div class="pcard gone"><i>Perfil indisponível</i></div>' : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small><em>Ver perfil</em></span></button>`) : '';
     out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
-    if (m.reactions && m.reactions.length) out += `<div class="rx ${m.mine ? 'me' : 'ot'}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
+    out += rxRowHtml(m);
   }
   return out;
+}
+function rxRowHtml(m) {
+  if (!m.reactions || !m.reactions.length) return '';
+  return `<div class="rx ${m.mine ? 'me' : 'ot'}" data-mid="${esc(m.id)}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}" data-e="${esc(r.e)}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
+}
+/* troca só a linha de reações de uma mensagem; anima a reação nova (se pedido) */
+function patchMsgRx(m, popE) {
+  const box = document.getElementById('chmsgs');
+  const bub = box && box.querySelector(`[data-action="chat-bub"][data-id="${CSS.escape(m.id)}"]`);
+  if (!bub) return chatPaint();
+  const wrap = bub.closest('.brow') || bub;
+  const old = wrap.nextElementSibling && wrap.nextElementSibling.matches('.rx[data-mid]') ? wrap.nextElementSibling : null;
+  const html = rxRowHtml(m);
+  let row = null;
+  if (!html) { if (old) old.remove(); }
+  else { const tmp = document.createElement('div'); tmp.innerHTML = html; row = tmp.firstElementChild; if (old) old.replaceWith(row); else wrap.after(row); }
+  if (row && popE && !reduceMotion()) { const sp = [...row.querySelectorAll('span[data-e]')].find((x) => x.dataset.e === popE); if (sp) sp.classList.add('rxchip'); }
+  return row;
+}
+/* fecha o menu da mensagem sem redesenhar a conversa (o voltar do celular continua certo) */
+function closeCmenuQuiet() {
+  if (ui.modal !== 'cmenu') return closeModal();
+  ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); ui.prevModal = ui.modal;
+  if (ui.modal !== 'chat') return render();
+  const ov = document.getElementById('gsheet'); const o = ov && ov.closest('.overlay');
+  if (!o) return render();
+  if (reduceMotion()) { o.remove(); return; }
+  o.classList.add('closing'); o.style.pointerEvents = 'none'; setTimeout(() => o.remove(), 180);
+}
+/* ⚡ grande por cima da bolha (dois toques) */
+function bubBurst(bub) {
+  if (reduceMotion() || !bub) return;
+  const b = document.createElement('span'); b.className = 'bburst'; b.setAttribute('aria-hidden', 'true');
+  b.innerHTML = '<svg width="64" height="64" viewBox="0 0 24 24"><path d="M13 3v7h6l-8 11v-7H5z" fill="#f5b301" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  bub.appendChild(b);
+  let fin = false; const end = () => { if (fin) return; fin = true; b.remove(); };
+  b.addEventListener('animationend', end); setTimeout(end, 800);
+}
+/* para onde o emoji voa: embaixo da bolha (lado de quem enviou) */
+function rxTargetRect(m) {
+  const box = document.getElementById('chmsgs');
+  const bub = box && box.querySelector(`[data-action="chat-bub"][data-id="${CSS.escape(m.id)}"]`); if (!bub) return null;
+  const r = bub.getBoundingClientRect(), x = m.mine ? r.right - 22 : r.left + 14;
+  return { left: x - 13, top: r.bottom + 2, width: 26, height: 26 };
 }
 function chatComposerHtml() {
   const c = chatState(), t = c.cur;
@@ -1329,15 +1373,23 @@ function chatPaint({ keepBottom = true } = {}) {
 }
 const chatSig = (r) => `${r.otherRead}|${r.canSend}|${r.messages.map((m) => `${m.id}${m.edited ? 'e' : ''}${m.deleted ? 'd' : ''}${(m.reactions || []).map((x) => x.e + x.n).join('')}${m.myReaction || ''}`).join(',')}`;
 /* reage na hora na tela; se o servidor recusar, volta como estava */
-async function reactNow(cid, m, e) {
+async function reactNow(cid, m, e, opt = {}) {
   const same = m.myReaction === e;
   const before = { reactions: m.reactions, myReaction: m.myReaction };
   const rs = (m.reactions || []).map((r) => ({ ...r }));
   const mine = rs.find((r) => r.e === m.myReaction); if (mine) mine.n -= 1;
   if (!same) { const r = rs.find((x) => x.e === e); if (r) r.n += 1; else rs.push({ e, n: 1 }); }
   m.reactions = rs.filter((r) => r.n > 0); m.myReaction = same ? '' : e;
-  chatPaint();
-  try { await Store.chatReact(cid, m.id, same ? '' : e); } catch (er) { m.reactions = before.reactions; m.myReaction = before.myReaction; chatPaint(); toast(er.message); }
+  let failed = false;
+  const anim = !same && !reduceMotion();
+  const to = anim && opt.from ? rxTargetRect(m) : null;
+  if (to) flyEmoji(opt.from, e, { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, failed ? '' : (m.myReaction === e ? e : '')));
+  else if (anim && opt.burst) setTimeout(() => patchMsgRx(m, failed ? '' : e), 160);
+  else patchMsgRx(m, anim ? e : '');
+  try {
+    await Store.chatReact(cid, m.id, same ? '' : e);
+    const t = chatState().cur; if (t && t.id === cid) t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: t.msgs });
+  } catch (er) { failed = true; m.reactions = before.reactions; m.myReaction = before.myReaction; patchMsgRx(m, ''); toast(er.message); }
 }
 async function openChat(id, other) {
   const c = chatState();
@@ -1359,11 +1411,30 @@ async function loadInbox() {
   if (ui.modal === 'inbox' && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
   updateDmBadge();
 }
+/* cada leitura da conversa ganha um número; só a mais recente atualiza a tela (resposta antiga atrasada é ignorada) */
+let chatSeq = 0, chatOkAt = 0;
+const CHAT_TIMEOUT = 8000;
+/* junta a lista do servidor com mensagens minhas ainda enviando (sem duplicar as que o servidor já tem) */
+function chatMergePending(t, list) {
+  const pend = (t.msgs || []).filter((m) => m.pending);
+  if (!pend.length) return list;
+  /* uma mensagem nova minha no servidor (que eu ainda não tinha) "consome" uma pendente de mesmo texto */
+  const known = new Set(t.msgs.filter((m) => !m.pending).map((m) => m.id));
+  const fresh = list.filter((m) => m.mine && !m.deleted && !known.has(m.id));
+  const keep = pend.filter((p) => { const i = fresh.findIndex((m) => m.text === p.text); if (i < 0) return true; fresh.splice(i, 1); return false; });
+  return keep.length ? list.concat(keep) : list;
+}
 async function pollChat(force) {
   const c = chatState(), t = c.cur; if (!t || !t.msgs) return;
+  const my = ++chatSeq;
   try {
-    const r = await Store.chatOpen(t.id);
+    let r;
+    try { r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT); }
+    catch (e) { if (!force || my !== chatSeq) throw e; r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT); } /* volta ao app: tenta de novo na hora */
+    if (my !== chatSeq) return;
     if (!ui.chat.cur || ui.chat.cur.id !== t.id) return;
+    chatOkAt = Date.now();
+    r.messages = chatMergePending(t, r.messages);
     const sig = chatSig(r);
     if (force || sig !== t.sig || (r.canSend !== t.canSend)) {
       const wasLocked = !t.canSend;
@@ -1383,8 +1454,9 @@ async function chatSendImage(file) {
     const key = await Store.upload(blob);
     await Store.chatSend(t.id, { image: key, replyTo });
     c.reply = null;
+    const my = ++chatSeq;
     const r = await Store.chatOpen(t.id, true);
-    if (ui.chat.cur && ui.chat.cur.id === t.id) { Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) i.value = c.draft || ''; } }
+    if (my === chatSeq && ui.chat.cur && ui.chat.cur.id === t.id) { Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) i.value = c.draft || ''; } }
   } catch (e) { toast(e.message); }
 }
 async function chatSendNow() {
@@ -1405,14 +1477,18 @@ async function chatSendNow() {
   c.reply = null; const ft = document.getElementById('chfoot'); if (ft) ft.innerHTML = chatComposerHtml();
   t.msgs.push(tmp); c.draft = ''; if (inp) { inp.value = ''; chatGrow(inp); inp.focus(); }
   chatPaint(); chatScrollEnd();
-  try {
-    await Store.chatSend(t.id, { text, replyTo });
-    const r = await Store.chatOpen(t.id, true);
-    if (ui.chat.cur && ui.chat.cur.id === t.id) { Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); }
-  } catch (e) {
+  try { await Store.chatSend(t.id, { text, replyTo }); }
+  catch (e) {
     t.msgs = t.msgs.filter((x) => x.id !== tmp.id); c.draft = text; c.reply = tmp.reply; { const f2 = document.getElementById('chfoot'); if (f2) f2.innerHTML = chatComposerHtml(); } const inp2 = document.getElementById('chin'); if (inp2) { inp2.value = text; chatGrow(inp2); } if (false && inp) { inp.value = text; chatGrow(inp); }
-    chatPaint(); toast(e.message);
+    chatPaint(); toast(e.message); return;
   }
+  /* enviada: deixa de ser "enviando"; se a leitura seguinte falhar, NÃO devolve o texto (evita mandar de novo) */
+  tmp.pending = false;
+  try {
+    const my = ++chatSeq;
+    const r = await Store.chatOpen(t.id, true, CHAT_TIMEOUT);
+    if (my === chatSeq && ui.chat.cur && ui.chat.cur.id === t.id) { r.messages = chatMergePending(t, r.messages); Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); }
+  } catch { chatPaint(); /* o próximo ciclo traz a lista do servidor */ }
 }
 
 const shareBtn = (u) => `<button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}">${ic('share', 16)}<span class="lbl"> Compartilhar</span></button>`;
@@ -2552,9 +2628,11 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'cm-more') { const c = chatState(); if (c.menu) c.menu.more = true; return render(); }
     if (a === 'cm-react') {
-      const c = chatState(), mid = c.menu.id, e = el.dataset.e, m = c.cur.msgs.find((x) => x.id === mid); closeModal(); if (!m) return;
+      const c = chatState(), mid = c.menu.id, e = el.dataset.e, m = c.cur.msgs.find((x) => x.id === mid);
+      const from = el.getBoundingClientRect();
+      closeCmenuQuiet(); if (!m) return;
       if (m.myReaction !== e) rxUsed(e);
-      return reactNow(c.cur.id, m, e);
+      return reactNow(c.cur.id, m, e, { from });
     }
     if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) { ui.srPost = m.post; ui.srPost.author = m.post.author; openOver('srpost'); } return; }
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
@@ -2578,7 +2656,7 @@ document.addEventListener('click', async (ev) => {
       if (ui.dtId === id && now - ui.dtAt < 320) {
         clearTimeout(ui.dtT); ui.dtId = null; chatTipDone();
         const m = c.cur && c.cur.msgs.find((x) => x.id === id);
-        if (m && c.cur.canSend && m.myReaction !== '⚡') { rxUsed('⚡'); reactNow(c.cur.id, m, '⚡'); }
+        if (m && c.cur.canSend && m.myReaction !== '⚡') { rxUsed('⚡'); bubBurst(el); reactNow(c.cur.id, m, '⚡', { burst: true }); }
         return;
       }
       ui.dtId = id; ui.dtAt = now; clearTimeout(ui.dtT);
@@ -2772,7 +2850,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v137').map((k) => caches.delete(k))); const c = await caches.open('unirad-v137'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v138').map((k) => caches.delete(k))); const c = await caches.open('unirad-v138'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {
@@ -3064,15 +3142,32 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'chin' && ev.key === 'Enter' && !ev.shiftKey && window.matchMedia('(hover:hover) and (pointer:fine)').matches) { ev.preventDefault(); chatSendNow(); }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.bub[role=button]')) { ev.preventDefault(); ev.target.click(); }
 });
+/* vigia: se este ciclo ficou mais de 15 s sem rodar (app congelado), trata como volta ao app */
+let chatTick = Date.now();
 setInterval(() => {
+  const now = Date.now(), gap = now - chatTick > 15000; chatTick = now;
   if (!ui.user || document.hidden || Store.mode !== 'api') return;
+  if (gap) { chatOnResume(); return; }
   if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat();
   else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
 }, 4000);
 /* ao voltar para o app depois de um tempo, atualiza tudo (feed, avisos, conversa aberta) */
+/* conversa aberta: atualiza na hora a cada volta ao app, por qualquer sinal (alguns celulares não avisam todos) */
+let resumeAt = 0;
+function chatOnResume() {
+  if (!ui.user || document.hidden || Store.mode !== 'api') return;
+  const now = Date.now(); if (now - resumeAt < 1000) return; resumeAt = now;
+  if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat(true);
+  else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
+}
+window.addEventListener('pageshow', chatOnResume);
+window.addEventListener('focus', chatOnResume);
+window.addEventListener('online', chatOnResume);
+document.addEventListener('resume', chatOnResume);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
+  chatOnResume();
   if (!hiddenAt || !ui.user || Store.mode !== 'api') return;
   const away = Date.now() - hiddenAt; hiddenAt = 0;
   if (away < 120000) return;
