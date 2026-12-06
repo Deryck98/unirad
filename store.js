@@ -3,22 +3,27 @@ import { CONFIG, LocalStore as L } from './data.js';
 
 export class ApiError extends Error {}
 
-async function call(method, path, body) {
-  let res;
+async function call(method, path, body, timeout) {
+  let res, tm = null;
+  const ctl = timeout && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (ctl) tm = setTimeout(() => ctl.abort(), timeout);
   try {
     res = await fetch('/api' + path, {
       method,
       credentials: 'same-origin',
       headers: body ? { 'content-type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined
+      body: body ? JSON.stringify(body) : undefined,
+      signal: ctl ? ctl.signal : undefined
     });
   } catch {
+    clearTimeout(tm);
     const off = new ApiError('Sem conexão. Verifique a internet e tente de novo.');
     off.offline = true;
     throw off;
   }
   let data = null;
   try { data = await res.json(); } catch { /* sem corpo */ }
+  clearTimeout(tm);
   if (!res.ok) throw new ApiError((data && data.error) || 'Algo deu errado. Tente de novo.');
   return data;
 }
@@ -61,7 +66,8 @@ const api = {
   chats() { return call('GET', '/chats'); },
   chatPeople() { return call('GET', '/chats/people'); },
   chatWith(userId) { return call('POST', '/chats', { userId }); },
-  chatOpen(id, peek) { return call('GET', `/chats/${id}${peek ? '?peek=1' : ''}`); },
+  /* só leitura: pode ter tempo limite (nunca usado em envio, para não duplicar mensagem) */
+  chatOpen(id, peek, timeout) { return call('GET', `/chats/${id}${peek ? '?peek=1' : ''}`, undefined, timeout); },
   chatSend(id, body) { return call('POST', `/chats/${id}/messages`, typeof body === 'string' ? { text: body } : body); },
   reportUser(id, reason) { return call('POST', `/users/${id}/report`, { reason }); },
   chatClear(id) { return call('POST', `/chats/${id}/clear`); },
