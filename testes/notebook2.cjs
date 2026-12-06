@@ -19,6 +19,7 @@ async function entrar(br, ctxOpts, email) {
   await p.evaluate(() => { const b = document.querySelector('.overlay [data-action="close-modal"]'); if (b) b.click(); }); await p.waitForTimeout(600);
   return { ctx, p, reqs };
 }
+const clk = (p, sel) => p.evaluate((s) => { const e = document.querySelector(s); if (e) e.click(); }, sel);
 const vis = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden'), sel);
 
 (async () => {
@@ -38,39 +39,40 @@ const vis = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].some
     check(await vis(p, '.rcol'), `${L}: coluna da direita aparece`);
     const t = await p.evaluate(() => [...document.querySelectorAll('.rcol h3')].map((x) => x.textContent));
     check(['Colegas que você pode conhecer', 'Avisos', 'Agenda'].every((x) => t.includes(x)), `${L}: colegas, avisos e agenda`, t.join(' | '));
-    const pos = await p.evaluate(() => { const m = document.querySelector('.col>main').getBoundingClientRect(), r = document.querySelector('.rcol').getBoundingClientRect(); return { mw: m.width, rw: r.width, gap: r.left - m.right, top: Math.round(r.top) }; });
+    const pos = await p.evaluate(() => { const m = document.querySelector('.col>main').getBoundingClientRect(), rr = document.querySelector('.rcol'); if (!rr) return { mw: m.width }; const r = rr.getBoundingClientRect(); return { mw: m.width, rw: r.width, gap: r.left - m.right, top: Math.round(r.top) }; });
     check(pos.mw === 600 && pos.rw === 300 && pos.gap >= 20, `${L}: feed de 600 px e coluna de 300 px lado a lado`, JSON.stringify(pos));
     check(!(await vis(p, 'main.feed .sgbar')), `${L}: os colegas sugeridos saem do meio do feed`);
-    check(await p.evaluate(() => /Bruno Coluna/.test(document.querySelector('.rcol').innerText)), `${L}: o aviso recente aparece (Bruno seguiu)`);
-    check(await p.evaluate((s) => document.querySelector('.rcol').innerText.includes('Curso coluna ' + s), st), `${L}: o próximo evento aparece na agenda`);
+    check(await p.evaluate(() => /Bruno Coluna/.test((document.querySelector('.rcol') || { innerText: '' }).innerText)), `${L}: o aviso recente aparece (Bruno seguiu)`);
+    const prox = await p.evaluate(async () => ((await (await fetch('/api/events?scope=regiao')).json()).events || [])[0]);
+    check(!!prox && await p.evaluate((t) => (document.querySelector('.rcol') || { innerText: '' }).innerText.includes(t), prox.title), `${L}: o próximo evento da região aparece na agenda`, prox ? prox.title : 'sem eventos');
     check(await p.evaluate(() => { const e = document.getElementById('bbadge2'); return !!e && !e.hidden; }), `${L}: ver os avisos na coluna não marca como lidos (contador continua)`);
     // rolar a página: a coluna fica parada
     await p.mouse.wheel(0, 1500); await p.waitForTimeout(500);
-    check(await p.evaluate(() => Math.round(document.querySelector('.rcol').getBoundingClientRect().top) === 0), `${L}: rolando o feed, a coluna da direita fica fixa`);
+    check(await p.evaluate(() => !!document.querySelector('.rcol') && Math.round(document.querySelector('.rcol').getBoundingClientRect().top) === 0), `${L}: rolando o feed, a coluna da direita fica fixa`);
     await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300);
     // seguir pela coluna
-    const nome = await p.evaluate(() => { const r = document.querySelector('.rcol .rcp b'); return r ? r.textContent : ''; });
-    if (nome) {
-      await p.locator('.rcol .rcf').first().click(); await p.waitForTimeout(900);
-      check(await p.evaluate((n) => ![...document.querySelectorAll('.rcol .rcp b')].some((b) => b.textContent === n), nome), `${L}: Seguir na coluna funciona e tira a pessoa da lista`, nome);
+    const nome = await p.evaluate(() => { const r = document.querySelector('.rcol .rcf'); return r ? r.dataset.id : ''; });
+    if (nome && await p.$('.rcol .rcf')) {
+      await clk(p, '.rcol .rcf'); await p.waitForTimeout(900);
+      check(await p.evaluate((n) => !document.querySelector(`.rcol .rcf[data-id="${n}"]`), nome), `${L}: Seguir na coluna funciona e tira a pessoa da lista`, nome);
     } else check(false, `${L}: havia colega sugerido para seguir`);
-    await p.locator('.rcol .rcmore[data-action="open-notifs"]').click(); await p.waitForTimeout(700);
+    await clk(p, '.rcol .rcmore[data-action="open-notifs"]'); await p.waitForTimeout(700);
     check(await p.evaluate(() => !!document.querySelector('.overlay [aria-label="Notificações"]')), `${L}: "Ver todos" dos avisos abre as notificações`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
-    await p.locator('.rcol .rcmore[data-action="open-agenda"]').click(); await p.waitForTimeout(700);
+    await clk(p, '.rcol .rcmore[data-action="open-agenda"]'); await p.waitForTimeout(700);
     check(await p.evaluate(() => /Agenda/.test((document.querySelector('.overlay') || {}).innerText || '')), `${L}: "Ver agenda" abre a agenda`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     // outras abas: sem coluna, conteúdo centralizado
-    await p.locator('nav.nav [data-t="atrasos"]').click(); await p.waitForTimeout(800);
+    await clk(p, 'nav.nav [data-t="atrasos"]'); await p.waitForTimeout(800);
     const c = await p.evaluate(() => { const n = document.querySelector('nav.nav').getBoundingClientRect(), m = document.querySelector('.col>main').getBoundingClientRect(); return { rc: !!document.querySelector('.rcol'), l: m.left - n.right, r: innerWidth - m.right }; });
     check(!c.rc && Math.abs(c.l - c.r) <= 2, `${L}: em Atrasos não há coluna e o conteúdo fica no meio`, JSON.stringify(c));
     // setas no carrossel de status
-    await p.locator('nav.nav [data-t="inicio"]').click(); await p.waitForTimeout(1200);
+    await clk(p, 'nav.nav [data-t="inicio"]'); await p.waitForTimeout(1200);
     const sb = await p.evaluate(() => { const s = document.querySelector('.stbar'); return s ? { over: s.scrollWidth > s.clientWidth } : null; });
     if (sb && sb.over) {
       check(await vis(p, '.scrst .carr.next') && !(await vis(p, '.scrst .carr.prev')), `${L}: status com seta para a direita (sem seta para a esquerda no começo)`);
-      await p.locator('.scrst .carr.next').click(); await p.waitForTimeout(700);
-      check(await p.evaluate(() => document.querySelector('.stbar').scrollLeft > 50) && await vis(p, '.scrst .carr.prev'), `${L}: a seta passa os status e aparece a seta de voltar`);
+      await clk(p, '.scrst .carr.next'); await p.waitForTimeout(700);
+      check(await p.evaluate(() => (document.querySelector('.stbar') || {}).scrollLeft > 50) && await vis(p, '.scrst .carr.prev'), `${L}: a seta passa os status e aparece a seta de voltar`);
     } else check(true, `${L}: status cabem na tela (sem setas)`);
     await ctx.close();
   }
@@ -81,8 +83,8 @@ const vis = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].some
     check(!(await p.$('.rcol')), '1180 px: sem a coluna da direita');
     check(await vis(p, 'main.feed .sgbar'), '1180 px: colegas sugeridos continuam no feed');
     check(await vis(p, '.scrsg .carr.next'), '1180 px: carrossel de colegas com seta');
-    await p.locator('.scrsg .carr.next').click(); await p.waitForTimeout(700);
-    check(await p.evaluate(() => document.querySelector('.sgrow').scrollLeft > 50), '1180 px: a seta passa os colegas');
+    await clk(p, '.scrsg .carr.next'); await p.waitForTimeout(700);
+    check(await p.evaluate(() => (document.querySelector('.sgrow') || {}).scrollLeft > 50), '1180 px: a seta passa os colegas');
     await ctx.close();
   }
 

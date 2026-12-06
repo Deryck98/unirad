@@ -1426,3 +1426,50 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
   .ghost:hover{opacity:.8}
   [data-action]{cursor:pointer}
 }
+
+/* ===== computador, PR 2: setas nos carrosséis (1024 px ou mais) e coluna da direita (1280 px ou mais) =====
+   As setas e a coluna só são criadas pelo app em tela larga; no celular não existem. */
+@media (min-width:1024px){
+  .scrw{position:relative}
+  .scrw .carr{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:38px;height:38px;border-radius:50%;background:var(--card);color:var(--text);border:1px solid var(--line2);box-shadow:0 2px 8px rgba(10,20,40,.18);display:flex;align-items:center;justify-content:center}
+  .scrw .carr[hidden]{display:none}
+  .scrw .carr.prev{left:6px}.scrw .carr.next{right:6px}
+  .scrw .carr.prev svg{transform:rotate(180deg)}
+  .scrw.scrst .carr{top:calc(50% - 8px)}
+  .scrw.scrsg .carr{top:calc(50% - 4px)}
+}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .scrw .carr:hover{background:var(--soft)}
+}
+@media (min-width:1280px){
+  .col{flex-direction:row;justify-content:center;align-items:flex-start;gap:28px;padding:0 24px}
+  .col>main{flex:0 0 600px;margin:0;min-width:0}
+  /* colegas sugeridos saem do meio do feed e vão para a coluna da direita */
+  .col>main.feed .sgbar{display:none}
+  .rcol{flex:0 0 300px;position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:18px 0 24px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin}
+  .rcard{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);padding:14px 16px}
+  .rcard h3{margin:0 0 6px;font-size:16px;color:var(--text)}
+  .rcp{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .rcpu{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;color:var(--text)}
+  .rcpu .avatar{width:40px;height:40px;flex:none}
+  .rcpu span{display:flex;flex-direction:column;min-width:0}
+  .rcpu b,.rcpu small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rcpu b{font-size:14px}.rcpu small{font-size:12.5px}
+  .rcf{flex:none;min-height:34px;padding:0 14px;border-radius:999px;background:var(--gold);color:#14213a;font-weight:700;font-size:13px}
+  .rcn,.rce{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:8px 0;color:var(--text);font-size:14px;line-height:1.35;border-bottom:1px solid var(--line)}
+  .rcn{display:block}
+  .rcn.new span{font-weight:700}
+  .rce{align-items:center}
+  .rce span{display:flex;flex-direction:column;min-width:0}
+  .rce small{font-size:12.5px}
+  .rced{flex:none;width:44px;height:48px;border-radius:10px;background:var(--soft);align-items:center;justify-content:center;font-size:11px;text-transform:uppercase;color:var(--muted)}
+  .rced b{font-size:18px;line-height:1;color:var(--text)}
+  .rcmore{margin-top:8px;color:var(--blue);font-weight:600;font-size:14px;padding:4px 0}
+  .rcfoot{margin:0 6px;font-size:13px;color:var(--muted)}
+  .rcfoot button{color:var(--muted);font-size:13px;padding:2px 0}
+  html[data-theme=dark] .rcmore{color:#8fb8ff}
+}
+@media (min-width:1280px) and (hover:hover) and (pointer:fine){
+  .rcn:hover,.rce:hover,.rcpu:hover b{color:var(--blue)}
+  .rcfoot button:hover{text-decoration:underline}
+}

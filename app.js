@@ -876,7 +876,7 @@ async function loadSugg() {
 }
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
-  try { ui.stories = await Store.stories(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) nb.scrollLeft = sc; } else render(); } } catch { /* sem status */ }
+  try { ui.stories = await Store.stories(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); } } else render(); } } catch { /* sem status */ }
 }
 
 /* ---- Início fluido: volta onde estava, novidades em silêncio, rolagem infinita e post novo no topo ---- */
@@ -2288,13 +2288,14 @@ function render() {
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
   const modal = ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
-  $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}</div></div>${modal}`;
+  $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>${modal}`;
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
   if (ui.modal !== 'snew') stopCam();
   bindModal();
   chatAfterRender();
   setupMore();
+  setupArrows();
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -2303,6 +2304,7 @@ async function refresh({ quiet = false } = {}) {
   if (!ui.user) return;
   const seq = ++ui.seq;
   if (!quiet) { ui.stats = null; if (ui.tab === 'inicio') { ui.posts = null; hideFresh(); } render(); }
+  if (!quiet && ui.tab === 'inicio' && ui.side) loadSide(true);
   const scope = scopeOf(ui.view);
   try {
     if (ui.tab === 'inicio') {
@@ -3128,7 +3130,7 @@ async function clearLocalData() {
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {
-  ui.user = null; ui.screen = 'welcome'; ui.regionPick = null; ui.regionQuery = ''; ui.modal = null; ui.tab = 'inicio'; ui.view = 'mine'; ui.stats = null; ui.posts = null;
+  ui.user = null; ui.screen = 'welcome'; ui.regionPick = null; ui.regionQuery = ''; ui.modal = null; ui.tab = 'inicio'; ui.view = 'mine'; ui.stats = null; ui.posts = null; ui.side = null;
 }
 
 document.addEventListener('change', async (ev) => {
@@ -3562,3 +3564,53 @@ document.addEventListener('keydown', (ev) => {
     if (el) el.focus({ preventScroll: true });
   }, 60);
 });
+/* ---- computador (1280 px ou mais): coluna da direita com colegas, avisos recentes e agenda ---- */
+const wide2 = () => !!(window.matchMedia && window.matchMedia('(min-width:1280px)').matches);
+if (window.matchMedia) window.matchMedia('(min-width:1280px)').addEventListener('change', () => { if (ui.user && ui.tab === 'inicio') render(); });
+async function loadSide(force) {
+  if (Store.mode !== 'api' || !ui.user || !wide2()) return;
+  if (ui.side && !force) return;
+  ui.side = ui.side || { notifs: null, events: null };
+  const [n, e] = await Promise.allSettled([Store.notifs(), Store.events('regiao')]);
+  ui.side = { notifs: n.status === 'fulfilled' ? n.value.items || [] : [], events: e.status === 'fulfilled' ? e.value.events || [] : [] };
+  const old = document.querySelector('.rcol'); if (old) old.outerHTML = rightCol();
+}
+function rightCol() {
+  if (Store.mode !== 'api' || !ui.user) return '';
+  if (!ui.side) setTimeout(() => loadSide(), 0);
+  const sd = ui.side || {}, wait = '<p class="muted small">Carregando…</p>';
+  const ppl = sgList().slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b>${esc(p.name)}${vbadge(p.verified)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
+  const nts = !sd.notifs ? wait : sd.notifs.length ? sd.notifs.slice(0, 3).map((n) => `<button class="rcn ${n.read ? '' : 'new'}" data-action="open-notifs"><span>${esc(n.text)}</span><small class="muted"> · ${ago(n.t)}</small></button>`).join('') : '<p class="muted small">Nenhum aviso ainda.</p>';
+  const evs = !sd.events ? wait : sd.events.length ? sd.events.slice(0, 2).map((e) => { const d = evDate(e.date); return `<button class="rce" data-action="open-agenda"><span class="rced"><b>${d.dia}</b>${d.mes}</span><span><b>${esc(e.title)}</b><small class="muted">${d.sem}${e.time ? ', ' + esc(e.time) : ''}${e.place ? ' · ' + esc(e.place) : ''}</small></span></button>`; }).join('') : '<p class="muted small">Nenhum evento na sua região.</p>';
+  return `<aside class="rcol" aria-label="Coluna lateral">
+    ${ppl ? `<section class="rcard"><h3>Colegas que você pode conhecer</h3>${ppl}<button class="rcmore" data-action="open-people">Ver todos</button></section>` : ''}
+    <section class="rcard"><h3>Avisos</h3>${nts}<button class="rcmore" data-action="open-notifs">Ver todos</button></section>
+    <section class="rcard"><h3>Agenda</h3>${evs}<button class="rcmore" data-action="open-agenda">Ver agenda</button></section>
+    <p class="rcfoot"><button data-action="show-terms">Regras</button> · <button data-action="show-terms">Privacidade</button> · <button data-action="open-fb">Contato</button></p>
+  </aside>`;
+}
+/* ---- computador (1024 px ou mais): setas nos carrosséis de status e de colegas ---- */
+function carUpd(sc) {
+  const w = sc && sc.parentElement; if (!w || !w.classList.contains('scrw')) return;
+  const pv = w.querySelector('.carr.prev'), nx = w.querySelector('.carr.next');
+  if (pv) pv.hidden = sc.scrollLeft <= 2;
+  if (nx) nx.hidden = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2;
+}
+function setupArrows() {
+  if (!wide()) return;
+  for (const sc of document.querySelectorAll('.stbar, .sgrow')) {
+    if (!sc.parentElement.classList.contains('scrw')) {
+      const w = document.createElement('div'); w.className = 'scrw ' + (sc.classList.contains('stbar') ? 'scrst' : 'scrsg');
+      sc.replaceWith(w); w.appendChild(sc);
+      w.insertAdjacentHTML('beforeend', `<button class="carr prev" aria-label="Ver anteriores" hidden>${ic('chev', 20)}</button><button class="carr next" aria-label="Ver mais" hidden>${ic('chev', 20)}</button>`);
+    }
+    carUpd(sc);
+  }
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('.carr'); if (!b) return;
+  const sc = b.parentElement.querySelector('.stbar, .sgrow'); if (!sc) return;
+  sc.scrollBy({ left: (b.classList.contains('next') ? 1 : -1) * Math.round(sc.clientWidth * 0.8), behavior: reduceMotion() ? 'auto' : 'smooth' });
+});
+document.addEventListener('scroll', (ev) => { const t = ev.target; if (t && t.classList && (t.classList.contains('stbar') || t.classList.contains('sgrow'))) carUpd(t); }, true);
+window.addEventListener('resize', () => { for (const sc of document.querySelectorAll('.stbar, .sgrow')) carUpd(sc); });
