@@ -122,9 +122,9 @@ export async function chatApi(req, env, user, p, m, h) {
       cards.set(x.ref, u ? { id: u.id, name: u.name, avatar: u.is_private ? '' : u.avatar || '', verified: !!u.verified, role: u.role || '' } : null);
     }
     for (const x of rows.results) if (x.kind === 'post' && !x.deleted_at && x.ref && !pcards.has(x.ref) && pcards.size < 20) {
-      const po = await env.DB.prepare('SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(x.ref).first();
-      const ok = po && (!po.is_private || po.user_id === user.id || po.user_id === x.sender_id);
-      pcards.set(x.ref, ok ? { id: po.id, cat: po.cat, author: po.anon ? 'Anônimo' : po.name, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: po.poll ? await pollOf(env, po.id, po.poll, user.id) : null, t: po.created_at } : null);
+      const po = await env.DB.prepare('SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(x.ref).first();
+      const ok = po && (po.official || !po.is_private || po.user_id === user.id || po.user_id === x.sender_id);
+      pcards.set(x.ref, ok ? { id: po.id, cat: po.cat, author: po.official ? 'UniRad' : po.anon ? 'Anônimo' : po.name, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: po.poll ? await pollOf(env, po.id, po.poll, user.id) : null, t: po.created_at } : null);
     }
     const now = Date.now();
     if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();
@@ -168,10 +168,10 @@ export async function chatApi(req, env, user, p, m, h) {
     }
     if (kind === 'post') {
       if (!ID_RE.test(ref)) throw bad('Publicação inválida.');
-      const po = await env.DB.prepare('SELECT p.user_id, p.community_id, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
+      const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
       if (!po) throw bad('Esta publicação não está mais disponível.');
       if (po.community_id) throw bad('Posts de comunidade não podem ser enviados fora dela.');
-      if (po.is_private && po.user_id !== user.id) throw bad('Publicações de perfil privado não podem ser enviadas.');
+      if (po.is_private && !po.official && po.user_id !== user.id) throw bad('Publicações de perfil privado não podem ser enviadas.');
     }
     if (image) {
       const own = await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(image, user.id).first();
