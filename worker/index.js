@@ -483,7 +483,7 @@ async function listPosts(url, env, user) {
     if (!/^[0-9a-f-]{36}$/.test(cid)) throw bad('Comunidade inválida.');
     if (!(await env.DB.prepare('SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ?').bind(cid, user.id).first())) throw new HttpError(403, 'Entre na comunidade para ver as publicações.');
     sc = { sql: 'p.community_id = ?', args: [cid] };
-  } else sc = scopeClause(scopeQ);
+  } else { sc = scopeClause(scopeQ); sc.vis = true; }
   const cat = url.searchParams.get('cat') || 'tudo';
   let catSql = '';
   const args = [user.id, ...sc.args];
@@ -504,8 +504,9 @@ async function listPosts(url, env, user) {
       UNION ALL SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ? AND status = 'ok')${catSql} AND (${visibleSql})`;
     iargs = [...args.slice(1), user.id, ...args.slice(1 + sc.args.length), user.id, user.id];
   } else {
-    inner = `SELECT ${baseCols}, NULL AS shared_by, p.created_at AS sort_at FROM posts p WHERE ${sc.sql}${catSql}`;
-    iargs = args.slice(1);
+    /* feeds Brasil e Região: post de perfil privado só para quem segue (o próprio autor sempre vê) */
+    inner = `SELECT ${baseCols}, NULL AS shared_by, p.created_at AS sort_at FROM posts p WHERE ${sc.sql}${catSql}${sc.vis ? ` AND (${visibleSql})` : ''}`;
+    iargs = sc.vis ? [...args.slice(1), user.id, user.id] : args.slice(1);
   }
   let beforeSql = '';
   const oargs = [user.id, user.id, user.id];
@@ -881,17 +882,23 @@ async function createPost(req, env, user) {
   return json({ id }, 201);
 }
 
-async function postExists(env, id) {
-  return !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ?').bind(id).first());
+/* A pessoa pode ver (e portanto interagir com) este post? Mesmas regras de abrir o post:
+   comunidade só para membros; perfil privado só para quem segue (post do UniRad e o próprio autor sempre). */
+async function seePost(env, user, id) {
+  const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, u.is_private FROM posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(id).first();
+  if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+  if (po.community_id && !(await commRole(env, po.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
+  if (po.is_private && !po.official && po.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first())) throw new HttpError(403, 'Siga o perfil para interagir com esta publicação.');
+  return po;
 }
 
 const REACTIONS = ['raio', 'apoio', 'util', 'revolta'];
 async function toggleLike(env, user, id, req) {
-  if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
   let rx = 'raio';
   try { const b = await req.json(); if (b && REACTIONS.includes(b.reaction)) rx = b.reaction; } catch { /* sem corpo = raio */ }
   const cur = await env.DB.prepare('SELECT reaction FROM likes WHERE post_id = ? AND user_id = ?').bind(id, user.id).first();
   if (cur && cur.reaction === rx) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, user.id).run(); return json({ ok: true }); }
+  await seePost(env, user, id); /* tirar o próprio raio sempre pode; dar ou trocar, só quem vê o post */
   if (cur) { await env.DB.prepare('UPDATE likes SET reaction = ? WHERE post_id = ? AND user_id = ?').bind(rx, id, user.id).run(); return json({ ok: true }); }
   await env.DB.prepare('INSERT INTO likes (post_id, user_id, reaction) VALUES (?, ?, ?)').bind(id, user.id, rx).run();
   const po = await env.DB.prepare('SELECT user_id, text, official FROM posts WHERE id = ?').bind(id).first();
@@ -1237,6 +1244,7 @@ async function votePoll(req, env, user, id) {
   const opt = Number(b.opt);
   if (!Number.isInteger(opt) || opt < 0 || opt >= JSON.parse(row.poll).length) throw bad('Opção inválida.');
   const cur = await env.DB.prepare('SELECT opt FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, user.id).first();
+  if (!(cur && cur.opt === opt)) await seePost(env, user, id); /* desfazer o próprio voto sempre pode */
   if (cur && cur.opt === opt) await env.DB.prepare('DELETE FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, user.id).run();
   else if (cur) await env.DB.prepare('UPDATE poll_votes SET opt = ? WHERE post_id = ? AND user_id = ?').bind(opt, id, user.id).run();
   else await env.DB.prepare('INSERT INTO poll_votes (post_id, user_id, opt) VALUES (?, ?, ?)').bind(id, user.id, opt).run();
@@ -1253,7 +1261,7 @@ async function addComment(req, env, user, id) {
     if (ex && ex.user_id === user.id) return json({ ok: true, id: cid, t: ex.created_at, dup: true }, 200);
     if (ex) cid = null;
   }
-  if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
+  await seePost(env, user, id);
   await rateLimit(env, 'comments', user.id, 60, DAY);
   const anon = b.anon === false ? 0 : 1;
   let parent = null;
@@ -1281,7 +1289,7 @@ async function addComment(req, env, user, id) {
 }
 
 async function reportPost(env, user, id) {
-  if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
+  await seePost(env, user, id);
   await env.DB.prepare('INSERT OR IGNORE INTO reports (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now()).run();
   return json({ ok: true });
 }
@@ -1768,8 +1776,9 @@ async function handle(req, env, ctx) {
 
       const crm = p.match(/^\/api\/comments\/([0-9a-f-]{36})\/report$/);
       if (crm && m === 'POST') {
-        const co = await env.DB.prepare('SELECT user_id FROM comments WHERE id = ?').bind(crm[1]).first();
+        const co = await env.DB.prepare('SELECT user_id, post_id FROM comments WHERE id = ?').bind(crm[1]).first();
         if (!co) throw new HttpError(404, 'Comentário não encontrado.');
+        await seePost(env, user, co.post_id);
         if (co.user_id === user.id) throw bad('Você não pode denunciar o próprio comentário.');
         await env.DB.prepare('INSERT OR IGNORE INTO comment_reports (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(crm[1], user.id, Date.now()).run();
         return json({ ok: true });
@@ -1804,10 +1813,11 @@ async function handle(req, env, ctx) {
       const cmm = p.match(/^\/api\/comments\/([0-9a-f-]{36})$/);
       const clm = p.match(/^\/api\/comments\/([0-9a-f-]{36})\/like$/);
       if (clm && m === 'POST') {
-        const ex = await env.DB.prepare('SELECT 1 AS x FROM comments WHERE id = ?').bind(clm[1]).first();
+        const ex = await env.DB.prepare('SELECT post_id FROM comments WHERE id = ?').bind(clm[1]).first();
         if (!ex) throw new HttpError(404, 'Comentário não encontrado.');
         const del = await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], user.id).run();
         if (!del.meta.changes) {
+          await seePost(env, user, ex.post_id); /* tirar o raio sempre pode; dar, só quem vê o post */
           await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id) VALUES (?, ?)').bind(clm[1], user.id).run();
           const co = await env.DB.prepare('SELECT user_id, text FROM comments WHERE id = ?').bind(clm[1]).first();
           if (co) await notify(env, { to: co.user_id, type: 'clike', actorId: user.id, ref: clm[1], snippet: co.text });
@@ -1859,9 +1869,9 @@ async function handle(req, env, ctx) {
           return json({ post: { id: p.id, cat: p.cat, author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll, comments } });
         }
         if (action === 'save' && m === 'POST') {
-          if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
           const del = await env.DB.prepare('DELETE FROM saves WHERE user_id = ? AND post_id = ?').bind(user.id, id).run();
-          if (del.meta.changes) return json({ saved: false });
+          if (del.meta.changes) return json({ saved: false }); /* tirar dos salvos sempre pode */
+          await seePost(env, user, id);
           const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM saves WHERE user_id = ?').bind(user.id).first()).n;
           if (n >= 200) throw bad('Você chegou a 200 posts salvos. Remova alguns para salvar mais.');
           await env.DB.prepare('INSERT OR IGNORE INTO saves (user_id, post_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, Date.now()).run();
