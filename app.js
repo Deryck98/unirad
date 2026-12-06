@@ -251,10 +251,11 @@ function modalInvite() {
 }
 function modalSharePost() {
   const p = ui.sharePost; if (!p) return '';
-  const txt = `UniRad: ${String(p.text).slice(0, 140)}${p.text.length > 140 ? '…' : ''}\n${location.origin}`;
+  const url = `${location.origin}/?post=${p.id}`;
+  const txt = `UniRad: ${String(p.text || '').slice(0, 140)}${String(p.text || '').length > 140 ? '…' : ''}\n${url}`;
   return sheet('Compartilhar', `${Store.mode === 'api' ? `<button class="shrow" data-action="post-to-chat"><span class="shic">${ic('send', 20)}</span><span><b>Enviar no chat</b><small class="muted">Para um colega, em conversa privada</small></span></button>` : ''}${Store.mode === 'api' ? `<button class="shrow" data-action="post-to-status"><span class="shic">${ic('bolt', 20)}</span><span><b>Compartilhar no meu status</b><small class="muted">Fica 24 horas no seu status</small></span></button>` : ''}${!p.mine && Store.mode === 'api' ? `<button class="shrow" data-action="repost" data-id="${p.id}"><span class="shic gold">${ic('repeat', 20)}</span><span><b>${p.reposted ? 'Compartilhado no UniRad' : 'Compartilhar no UniRad'}</b><small class="muted">${p.reposted ? 'Toque para desfazer' : 'Aparece no feed de quem segue você'}</small></span></button>` : ''}
     <a class="shrow" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(txt)}" data-action="close-modal"><span class="shic">${ic('share', 20)}</span><span><b>Enviar por WhatsApp</b></span></a>
-    <button class="shrow" data-action="copy-link" data-url="${esc(location.origin)}"><span class="shic">${ic('copy', 20)}</span><span><b>Copiar link do app</b></span></button>`);
+    <button class="shrow" data-action="copy-link" data-url="${esc(url)}"><span class="shic">${ic('copy', 20)}</span><span><b>Copiar link da publicação</b><small class="muted">Quem tem conta no UniRad abre direto nela</small></span></button>`);
 }
 /* ---------- Painel do fundador ---------- */
 const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['avi', 'Mais']];
@@ -2295,8 +2296,11 @@ async function refresh({ quiet = false } = {}) {
   }
   render();
   openPendingUser();
+  openPendingPost();
   openPendingGo();
 }
+/* link de publicação compartilhado (?post=ID): abre a publicação depois de entrar */
+function openPendingPost() { const id = ui.pendingPost; if (!id || !ui.user) return; ui.pendingPost = null; openPost(id); }
 
 /* link de perfil compartilhado: abre o perfil depois de entrar */
 /* destino vindo de uma notificação (?go=chat:ID | user:ID | avisos) */
@@ -2723,7 +2727,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'open-link') { ui.linkUrl = el.dataset.url; return openOver('link'); }
     if (a === 'link-opened') { return closeModal(); }
     if (a === 'copy-link') {
-      const u = el.dataset.url;
+      const u = el.dataset.url || location.origin;
       try { await navigator.clipboard.writeText(u); } catch { const t = document.createElement('textarea'); t.value = u; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* ignorado */ } t.remove(); }
       toast('Link copiado'); return;
     }
@@ -2800,7 +2804,7 @@ document.addEventListener('click', async (ev) => {
       try { await Store.vote(el.dataset.id, i); } catch (e) { toast(e.message); }
       return refresh({ quiet: true });
     }
-    if (a === 'copy-link') { try { await navigator.clipboard.writeText(location.origin); toast('Link copiado.'); } catch { toast(location.origin); } return; }
+    if (a === 'copy-link') { const u = el.dataset.url || location.origin; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
     if (a === 'open-calc') return openModal('calc');
     if (a === 'calc-mode') { ui.calc.mode = el.dataset.v; return render(); }
@@ -3082,7 +3086,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v141').map((k) => caches.delete(k))); const c = await caches.open('unirad-v141'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v142').map((k) => caches.delete(k))); const c = await caches.open('unirad-v142'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {
@@ -3313,6 +3317,7 @@ function showSplash() {
   Store = await connect();
   let rt = null;
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36})$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const pp = new URLSearchParams(location.search).get('post'); if (pp) { if (/^[0-9a-f-]{36}$/.test(pp)) ui.pendingPost = pp; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const g = new URLSearchParams(location.search).get('go'); if (g) { ui.pendingGo = g; history.replaceState(null, '', location.pathname); } } catch { /* ignorado */ }
   try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
