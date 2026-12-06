@@ -19,7 +19,7 @@ button{cursor:pointer;border:0;background:none}
 .nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom));z-index:10}
 .nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;min-height:52px;color:var(--muted);font-size:12px}
 .nav button.on{color:var(--blue);font-weight:600}
-@media(min-width:900px){
+@media(min-width:1024px){
   .nav{top:0;bottom:0;right:auto;width:200px;grid-template-columns:1fr;align-content:start;padding:90px 10px 10px;border-top:0;border-right:1px solid var(--line)}
   .nav button{flex-direction:row;gap:10px;font-size:15px;justify-content:flex-start;padding:10px 14px;border-radius:12px}
   .nav button.on{background:var(--soft)}
@@ -97,7 +97,7 @@ textarea{resize:vertical}
 /* modal */
 .overlay{position:fixed;inset:0;background:rgba(10,20,40,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
-@media(min-width:900px){.overlay{align-items:center}.sheet{border-radius:18px}}
+@media(min-width:1024px){.overlay{align-items:center}.sheet{border-radius:18px}}
 
 /* ---------- emblema animado (abertura) ---------- */
 .emblem{display:block;max-width:100%;height:auto;overflow:visible}
@@ -226,7 +226,7 @@ body.dark-welcome main.pad .crtrbox{color:var(--text)}
 body.dark-welcome main.pad .crtrbox span{color:var(--blue)}
 .nav .navplus{width:52px;height:52px;min-height:52px;margin:-20px auto 0;padding:0;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(31,111,235,.4);border:3px solid #fff;flex-direction:row}
 .nav .navplus:active{transform:scale(.95)}
-@media (min-width:900px){.nav .navplus{margin:8px 0;width:100%;height:46px;border-radius:12px;border:0;box-shadow:none;order:-1}}
+@media (min-width:1024px){.nav .navplus{margin:8px 0;width:100%;height:46px;border-radius:12px;border:0;box-shadow:none;order:-1}}
 
 /* ===== visual moderno (estilo Instagram/X) ===== */
 body:not(.dark-welcome){background:var(--card)}
@@ -284,7 +284,7 @@ img.avatar{display:block}
 .overlay.zoom{align-items:center;background:rgba(0,0,0,.92)}
 .overlay.zoom img{max-width:100%;max-height:100%;object-fit:contain}
 .zclose{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;color:#fff;width:44px;height:44px;display:flex;align-items:center;justify-content:center}
-@media(min-width:900px){.top{position:sticky}.col{margin-left:200px}.feed{max-width:640px;margin:0 auto}}
+@media(min-width:1024px){.top{position:sticky}.col{margin-left:200px}.feed{max-width:640px;margin:0 auto}}
 button.opt.res{width:100%;text-align:left}
 .act.pop svg{animation:pop .28s ease}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
@@ -984,7 +984,7 @@ html[data-theme=dark] .empty .emic{color:var(--gold)}
 
 /* chat privado */
 .chatfs{position:fixed;inset:0;z-index:45;background:var(--bg);display:flex;flex-direction:column;max-width:640px;margin:0 auto;height:100dvh}
-@media(min-width:900px){.chatfs{left:200px;right:0;max-width:640px;border-left:1px solid var(--line);border-right:1px solid var(--line)}}
+@media(min-width:1024px){.chatfs{left:200px;right:0;max-width:640px;border-left:1px solid var(--line);border-right:1px solid var(--line)}}
 .chh{display:flex;align-items:center;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;background:var(--card);border-bottom:1px solid var(--line);min-height:56px}
 .chh>b{flex:1;font-size:17px;text-align:center}
 .chh .ghost{width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--text)}
@@ -1366,3 +1366,63 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 .stcard.stgone{pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px;text-align:center}
 .stcard.stgone p{margin:0;font-weight:600}
 @media (prefers-reduced-motion: reduce){.stvp,.stcw.cta .stvp,.stcard{transition:none}}
+
+/* ===== computador e notebook (1024 px ou mais) =====
+   Tudo daqui para baixo só vale em tela larga. No celular e no tablet em pé nada muda:
+   os itens .dk do menu ficam escondidos e as regras abaixo não se aplicam. */
+.nav .dk,.nav .dkl{display:none}
+@media (min-width:1024px){
+  :root{--sbw:244px}
+  /* menu lateral fixo, com ícone e nome */
+  .nav{width:var(--sbw);display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:22px 14px 14px;overflow-y:auto}
+  .nav .dk{display:flex}
+  .nav button{flex-direction:row;justify-content:flex-start;gap:14px;min-height:48px;padding:10px 14px;border-radius:12px;font-size:16px;color:var(--text)}
+  .nav button span{display:inline}
+  .nav button.on{background:var(--soft);color:var(--text);font-weight:700}
+  .nav button.on svg{animation:none}
+  .nav:has(.dk.on) [data-t].on{background:none;font-weight:inherit} /* janela do menu aberta: só ela fica marcada */
+  .nav .navbrand{order:0;gap:10px;margin-bottom:12px;min-height:44px}
+  .nav .navbrand .brand{font-family:"UniBrand",Georgia,serif;font-weight:800;font-size:24px;color:var(--navy)}
+  .nav .navbrand .emblem{border-radius:50%;background:var(--card);flex:none}
+  .nav [data-t=inicio]{order:1}
+  .nav [data-action=open-search]{order:2}
+  .nav [data-t=atrasos]{order:3}
+  .nav [data-t=direitos]{order:4}
+  .nav [data-action=open-inbox]{order:5}
+  .nav [data-action=open-notifs]{order:6}
+  .nav [data-t=perfil]{order:7}
+  .nav [data-action=open-admin]{order:8}
+  .nav .navplus{order:9;width:100%;height:48px;min-height:48px;margin:14px 0 0;border-radius:999px;justify-content:center;gap:8px;font-weight:700;font-size:16px;color:var(--navy)}
+  .nav .navplus svg{width:22px;height:22px}
+  .nav .navplus .dkl{display:inline}
+  .nav .navme{order:10;margin-top:auto;gap:10px;color:var(--text);font-size:14px;text-align:left}
+  .nav .navme .avatar{width:36px;height:36px;flex:none}
+  .nav .navme span{display:flex;flex-direction:column;min-width:0}
+  .nav .navme b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav .navme small{color:var(--muted);font-size:13px}
+  .nbadge{margin-left:auto;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:var(--gold);color:#14213a;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+  .nbadge[hidden]{display:none}
+  html[data-theme=dark] .nav .navbrand .brand{color:#fff}
+  html[data-theme=dark] .nav button.on{color:#fff}
+  /* a barra de cima sai: busca, avisos, mensagens e tema estão no menu */
+  .col>.top{display:none}
+  /* coluna central de 600 px */
+  .col{margin-left:var(--sbw);max-width:none}
+  .col>main{max-width:600px;margin:0 auto}
+  .feed{max-width:600px}
+  /* conversa aberta alinhada à coluna central */
+  .chatfs{left:var(--sbw);right:0;margin:0 auto;max-width:640px}
+  /* foco do teclado sempre visível, em dourado */
+  :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  .nav button:focus-visible{outline-offset:-3px}
+}
+/* efeitos de mouse: só em tela larga com mouse (tablet de toque não recebe) */
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .nav button:not(.navplus):hover{background:var(--soft)}
+  .nav .navplus:hover,.btn:hover{filter:brightness(1.06)}
+  .pill:hover,.chip2:hover{filter:brightness(1.04)}
+  .act:hover{color:var(--blue)}
+  .lrow:hover,.chrow:hover,.srp:hover{background:var(--soft)}
+  .ghost:hover{opacity:.8}
+  [data-action]{cursor:pointer}
+}
