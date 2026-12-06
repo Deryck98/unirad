@@ -1473,3 +1473,31 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
   .rcn:hover,.rce:hover,.rcpu:hover b{color:var(--blue)}
   .rcfoot button:hover{text-decoration:underline}
 }
+
+/* ===== computador, PR 3: mensagens em duas colunas (1024 px ou mais) =====
+   O app só monta .chat2 em tela larga; no celular a lista e a conversa continuam em telas separadas. */
+@media (min-width:1024px){
+  .chat2{position:fixed;top:0;bottom:0;left:var(--sbw);right:0;z-index:45;display:flex;justify-content:center;background:var(--soft)}
+  .chat2>.chatfs{position:relative;inset:auto;margin:0;height:100dvh;max-width:none;left:auto;right:auto;border:0;background:var(--bg)}
+  .chat2>.chatfs:first-child{flex:0 0 340px;min-width:0;width:340px;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--card)}
+  .chat2>.chatfs:nth-child(2){flex:0 1 620px;min-width:0;border-right:1px solid var(--line)}
+  .chat2 .chat .chh>[data-action=chat-back]{display:none}
+  .chat2 .chat .chh{padding-left:16px}
+  .chat2 .chat .chwho{flex:1;justify-content:flex-start}
+  .chat2 .chvp{flex:none;min-height:34px;padding:0 14px;margin-right:2px}
+  .chat2 .chrow.cur{background:var(--soft)}
+  .chat2 .chrow.cur b{color:var(--text)}
+  .chempty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;color:var(--text)}
+  .chempty>svg{color:var(--muted)}
+  .chempty b{font-size:20px}
+  .chempty .muted{max-width:300px}
+  .chempty .btn{margin-top:6px}
+  .bubtools{position:fixed;z-index:60;display:flex;gap:4px;padding:3px;border-radius:999px;background:var(--card);border:1px solid var(--line2);box-shadow:0 4px 14px rgba(10,20,40,.18)}
+  .bubtools[hidden]{display:none}
+  .bubtools button{min-height:30px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--text)}
+  .bubtools button[data-bt=menu]{padding:0 10px;font-size:16px;line-height:1}
+}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .bubtools button:hover{background:var(--soft)}
+  .chat2 .chrow:hover{background:var(--soft)}
+}
