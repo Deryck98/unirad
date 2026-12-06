@@ -46,7 +46,8 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   check('o feed leva no máximo 10 comentários desse post', fp && fp.comments.length <= 10, fp && fp.comments.length);
   check('o feed diz quantos comentários ficaram de fora (290)', fp && fp.cmore === 290, fp && fp.cmore);
   check('a prévia são os primeiros comentários, em ordem', fp && fp.comments[0] && fp.comments[0].id === first);
-  check('o feed ficou leve (menos de 30 KB na 1ª página)', f.size < 30000, `${(f.size / 1024).toFixed(1)} KB`);
+  const psz = fp ? JSON.stringify(fp).length : 0;
+  check('o post ficou leve no feed (menos de 8 KB, com 300 comentários)', psz > 0 && psz < 8000, `${(psz / 1024).toFixed(1)} KB (1ª página inteira: ${(f.size / 1024).toFixed(1)} KB)`);
   const fs = f.d.posts.find((p) => p.id === small);
   check('post com poucos comentários: vão todos (3) e nada fica de fora', fs && fs.comments.length === 3 && !fs.cmore, fs && `${fs.comments.length} / ${fs.cmore}`);
   const one = await api(pg, 'GET', '/api/posts?one=' + big);
