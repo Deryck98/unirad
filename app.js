@@ -168,7 +168,7 @@ function postCard(p) {
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-label="Reagir">${rxIcon(p)}<span>${p.likes || ''}</span>${rxSummary(p)}</button>
-        <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="Comentários">${ic('msg', 20)}<span>${p.comments.length || ''}</span></button>
+        <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="Comentários">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
         ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-label="Compartilhar">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
       </div>
     </div>
@@ -416,7 +416,37 @@ function updateComments(p0) {
   if (!p) return;
   if (l) l.innerHTML = commentsList(p);
   const cs = document.querySelector(`.act[data-action="open-comments"][data-id="${p.id}"] span`);
-  if (cs) cs.textContent = p.comments.length || '';
+  if (cs) cs.textContent = cTotal(p) || '';
+}
+/* o feed traz só os primeiros comentários de cada post; cmore = quantos ficaram no servidor */
+const cTotal = (p) => p.comments.length + (p.cmore || 0);
+/* busca os comentários que não vieram no feed e acrescenta embaixo: o que já está na tela não muda nem pisca.
+   Começa já no toque do botão, antes de a janela abrir. */
+function loadAllComments(p) {
+  if (!p || !(p.cmore > 0) || Store.mode !== 'api') return null;
+  if (p.cload) return p.cload;
+  p.cload = Store.post(p.id).then((np) => {
+    const have = new Set(np.comments.map((c) => c.id));
+    const local = p.comments.filter((c) => c.local && !have.has(c.id)); /* escritos aqui e ainda não vistos pelo servidor */
+    const l = ui.cpost === p.id ? document.getElementById('clist') : null;
+    const atEnd = l && l.scrollTop > 0 && l.scrollTop + l.clientHeight >= l.scrollHeight - 4;
+    p.comments = np.comments.concat(local); p.cmore = 0;
+    updateComments(p);
+    if (atEnd) l.scrollTop = l.scrollHeight;
+  }).catch((e) => {
+    if (ui.cpost === p.id && ui.modal === 'comments') toast(e.offline ? 'Sem internet. Não deu para carregar todos os comentários.' : 'Não deu para carregar todos os comentários. Feche e abra de novo.');
+  }).finally(() => { p.cload = null; });
+  return p.cload;
+}
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('[data-action="open-comments"]');
+  if (b && !wide()) loadAllComments(findPost((x) => x.id === b.dataset.id));
+}, { passive: true });
+/* post novo do servidor (só com os primeiros comentários) sobre um que já tem todos carregados: se nada mudou, fica com todos */
+function keepComments(op, np) {
+  if ((op.comments || []).some((c) => c.pending || c.fail)) return { comments: op.comments, cmore: op.cmore };
+  if (np.cmore > 0 && !(op.cmore > 0) && op.comments.length === cTotal(np)) return { comments: op.comments, cmore: 0 };
+  return {};
 }
 
 function composer() {
@@ -918,8 +948,7 @@ function putPost(np) {
     done.add(p);
     /* campos que dependem de onde o post aparece (compartilhado por alguém, fixado no perfil) ficam como estão */
     const keep = { t: p.t, sharedBy: p.sharedBy, pinned: p.pinned };
-    if ((p.comments || []).some((c) => c.pending || c.fail)) keep.comments = p.comments;
-    Object.assign(p, np, keep);
+    Object.assign(p, np, keep, keepComments(p, np));
   }
   paintPost(np.id);
 }
@@ -948,8 +977,10 @@ async function checkFresh() {
   /* números e reações dos posts que já estão na tela (curtidas feitas em outra aba, por exemplo) */
   r.posts.forEach((np) => {
     const op = have.get(np.id);
-    if (!op || JSON.stringify(op) === JSON.stringify(np) || op.comments.some((c) => c.pending || c.fail)) return;
-    Object.assign(op, np);
+    if (!op || op.comments.some((c) => c.pending || c.fail)) return;
+    const nx = { ...op, ...np, ...keepComments(op, np) };
+    if (JSON.stringify(nx) === JSON.stringify(op)) return;
+    Object.assign(op, nx);
     const el = !ui.modal && cardEl(op.id); if (el) el.outerHTML = postCard(op);
   });
   const top = ui.posts.length ? ui.posts[0].t : 0;
@@ -3129,6 +3160,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'open-comments' && wide() && Store.mode === 'api') { await openPost(el.dataset.id); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments') {
       ui.cpost = el.dataset.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {};
+      loadAllComments(findPost((x) => x.id === el.dataset.id));
       if (ui.modal) openOver('comments'); else openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
     }
     if (a === 'reply') {
@@ -3364,7 +3396,7 @@ document.addEventListener('submit', async (ev) => {
       const p = findPost((x) => x.id === f.dataset.id); if (!p) return;
       const parent = ui.replyTo ? ui.replyTo.id : null;
       /* aparece na hora (clarinho) e fica normal quando o servidor confirma; o id do aparelho evita duplicar */
-      const c = { id: newId(), authorId: ui.cAnon ? null : ui.user.id, author: ui.cAnon ? 'Profissional anônimo' : ui.user.name, text: t, t: Date.now(), mine: true, parent, avatar: ui.cAnon ? null : ui.user.avatar || null, likes: 0, liked: false, anon: ui.cAnon, pending: true };
+      const c = { local: true, id: newId(), authorId: ui.cAnon ? null : ui.user.id, author: ui.cAnon ? 'Profissional anônimo' : ui.user.name, text: t, t: Date.now(), mine: true, parent, avatar: ui.cAnon ? null : ui.user.avatar || null, likes: 0, liked: false, anon: ui.cAnon, pending: true };
       p.comments = [...p.comments, c];
       inp.value = ''; if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
       updateComments();
