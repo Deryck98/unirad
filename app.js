@@ -128,7 +128,7 @@ function postCard(p) {
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}">${CATS[p.cat]}</span>` : ''}
       <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
-      ${p.image ? `<button class="pimgwrap" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img class="pimg" src="${imgUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>` : ''}
+      ${p.image ? `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img class="pimg" src="${imgUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>` : ''}
       ${pollHtml(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
       <div class="actions">
@@ -1643,10 +1643,62 @@ const RX = [['raio', '⚡', 'Raio'], ['apoio', '🤝', 'Apoio'], ['util', '💡'
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
 const rxIcon = (p) => (p.liked && p.myRx && p.myRx !== 'raio') ? `<span class="rxem">${rxEmoji(p.myRx)}</span>` : ic('bolt', 21);
 const rxSummary = (p) => { const k = Object.keys(p.rx || {}).filter((x) => p.rx[x] > 0 && x !== 'raio'); return k.length ? `<span class="rxs">${k.map(rxEmoji).join('')}</span>` : ''; };
-let rxHold = null, rxBlock = 0;
+let rxHold = null, rxBlock = 0, rxBtn = null;
 function closeRx() { const o = document.getElementById('rxpick'); if (o) o.remove(); }
+/* ---- curtir sem redesenhar a tela + animações curtas ---- */
+const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const likeBtns = (id) => document.querySelectorAll(`.act[data-action="like"][data-id="${CSS.escape(id)}"]`);
+/* troca só o(s) botão(ões) de raio do post; anima só ao curtir */
+function patchLike(p, anim) {
+  const bs = likeBtns(p.id);
+  if (!bs.length) return render();
+  const go = anim && !reduceMotion();
+  bs.forEach((b) => {
+    b.classList.toggle('liked', !!p.liked);
+    b.innerHTML = `${rxIcon(p)}<span>${p.likes || ''}</span>${rxSummary(p)}`;
+    b.classList.remove('rxpop');
+    if (go) { void b.offsetWidth; b.classList.add('rxpop'); }
+  });
+}
+/* o emoji escolhido voa do menu até o botão */
+function flyEmoji(from, emoji, to, done) {
+  const t = (to.querySelector('svg, .rxem') || to).getBoundingClientRect();
+  const f = document.createElement('span'); f.className = 'rxfly'; f.textContent = emoji; f.setAttribute('aria-hidden', 'true');
+  const fx = from.left + from.width / 2, fy = from.top + from.height / 2 - 6;
+  f.style.left = (fx - 13) + 'px'; f.style.top = (fy - 13) + 'px';
+  f.style.setProperty('--dx', (t.left + t.width / 2 - fx) + 'px'); f.style.setProperty('--dy', (t.top + t.height / 2 - fy) + 'px');
+  document.body.appendChild(f);
+  let fin = false; const end = () => { if (fin) return; fin = true; f.remove(); done(); };
+  f.addEventListener('animationend', end); setTimeout(end, 650);
+}
+/* raio grande no centro da foto (dois toques) */
+function bigBolt(wrap) {
+  if (reduceMotion()) return;
+  const old = wrap.querySelector('.bigbolt'); if (old) old.remove();
+  const b = document.createElement('span'); b.className = 'bigbolt'; b.setAttribute('aria-hidden', 'true');
+  b.innerHTML = '<svg width="110" height="110" viewBox="0 0 24 24"><path d="M13 3v7h6l-8 11v-7H5z" fill="#f5b301" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  wrap.appendChild(b);
+  let fin = false; const end = () => { if (fin) return; fin = true; b.remove(); };
+  b.addEventListener('animationend', end); setTimeout(end, 900);
+}
+/* reage a um post: atualiza na hora, anima só ao curtir, desfaz sem animação se o servidor falhar */
+async function reactPost(p, r, fly) {
+  if (ui.rxBusy) return;
+  const prev = { liked: p.liked, likes: p.likes, myRx: p.myRx, rx: { ...(p.rx || {}) } };
+  p.rx = p.rx || {};
+  if (p.liked && p.myRx) p.rx[p.myRx] = Math.max(0, (p.rx[p.myRx] || 1) - 1);
+  if (p.liked && p.myRx === r) { p.liked = false; p.myRx = null; p.likes = Math.max(0, p.likes - 1); }
+  else { if (!p.liked) p.likes += 1; p.liked = true; p.myRx = r; p.rx[r] = (p.rx[r] || 0) + 1; }
+  let failed = false;
+  const to = fly && p.liked && !reduceMotion() ? ((rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0]) : null;
+  if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, p.liked && !failed));
+  else patchLike(p, p.liked);
+  ui.rxBusy = true;
+  try { await Store.toggleLike(p.id, r); if (p.liked) maybeAskPush(); } catch (e) { failed = true; Object.assign(p, prev); patchLike(p, false); toast(e.message); } finally { ui.rxBusy = false; }
+}
+let dblT = 0, dblId = null;
 function openRx(btn) {
-  closeRx(); const r = btn.getBoundingClientRect();
+  closeRx(); rxBtn = btn; const r = btn.getBoundingClientRect();
   const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'rxpick'; d.setAttribute('role', 'menu');
   d.innerHTML = RX.map((x) => `<button type="button" data-action="rx-pick" data-r="${x[0]}" data-id="${btn.dataset.id}" aria-label="${x[2]}"><span>${x[1]}</span><small>${x[2]}</small></button>`).join('');
   document.body.appendChild(d);
@@ -2654,24 +2706,30 @@ document.addEventListener('click', async (ev) => {
     if (a === 'new-photo') { ui.postComm = null; ui.postCat = 'geral'; ui.photoBlob = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
+    if (a === 'zoom' && el.dataset.pid) {
+      /* foto do post: dois toques curtem (só curtem, nunca descurtem); um toque abre a foto */
+      const pid = el.dataset.pid, src = el.dataset.src;
+      if (dblT && dblId === pid) {
+        clearTimeout(dblT); dblT = 0; dblId = null;
+        bigBolt(el);
+        const p = findPost((x) => x.id === pid);
+        if (p && !p.liked) return reactPost(p, 'raio');
+        return;
+      }
+      clearTimeout(dblT); dblId = pid;
+      dblT = setTimeout(() => { dblT = 0; dblId = null; ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
+      return;
+    }
     if (a === 'zoom') { ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }
     if (a === 'change-avatar') { document.getElementById('avatarIn').click(); return; }
     if (a === 'remove-avatar') { await Store.saveProfile({ avatar: '' }); ui.user.avatar = ''; return render(); }
     if (a === 'ask-delete') return openModal('delete');
     if (a === 'rx-pick' || a === 'like') {
       if (a === 'like' && Date.now() < rxBlock) return;
+      const fly = a === 'rx-pick' ? { rect: el.getBoundingClientRect(), emoji: rxEmoji(el.dataset.r) } : null;
       closeRx();
       const p = findPost((x) => x.id === el.dataset.id); if (!p) return;
-      if (ui.rxBusy) return;
-      const r = a === 'rx-pick' ? el.dataset.r : (p.myRx || 'raio');
-      const prev = { liked: p.liked, likes: p.likes, myRx: p.myRx, rx: { ...(p.rx || {}) } };
-      p.rx = p.rx || {};
-      if (p.liked && p.myRx) p.rx[p.myRx] = Math.max(0, (p.rx[p.myRx] || 1) - 1);
-      if (p.liked && p.myRx === r) { p.liked = false; p.myRx = null; p.likes = Math.max(0, p.likes - 1); }
-      else { if (!p.liked) p.likes += 1; p.liked = true; p.myRx = r; p.rx[r] = (p.rx[r] || 0) + 1; }
-      render(); ui.rxBusy = true;
-      try { await Store.toggleLike(p.id, r); if (p.liked) maybeAskPush(); } catch (e) { Object.assign(p, prev); render(); toast(e.message); } finally { ui.rxBusy = false; }
-      return;
+      return reactPost(p, a === 'rx-pick' ? el.dataset.r : (p.myRx || 'raio'), fly);
     }
     if (a === 'open-comments') {
       ui.cpost = el.dataset.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {};
@@ -2714,7 +2772,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v136').map((k) => caches.delete(k))); const c = await caches.open('unirad-v136'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v137').map((k) => caches.delete(k))); const c = await caches.open('unirad-v137'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {

@@ -1262,3 +1262,16 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 .bav{flex:none;width:30px;height:30px;padding:0;border:0;background:none;display:block}
 .bav .avatar{width:30px;height:30px}
 .rx.ot{margin-left:46px}
+
+/* curtir: animações curtas, só transform/opacity; desligadas em "reduzir movimento" */
+.actions .act{position:relative}
+.act.rxpop>svg:first-child,.act.rxpop>.rxem{animation:rxpop .3s ease-out}
+.act.rxpop::after{content:'';position:absolute;left:-1px;top:50%;width:34px;height:34px;margin-top:-17px;border-radius:50%;background:radial-gradient(circle,rgba(245,179,1,.55),rgba(245,179,1,0) 70%);opacity:0;pointer-events:none;animation:rxglow .32s ease-out}
+@keyframes rxpop{0%{transform:scale(1)}35%{transform:scale(1.35)}70%{transform:scale(.92)}100%{transform:scale(1)}}
+@keyframes rxglow{0%{opacity:.85;transform:scale(.4)}100%{opacity:0;transform:scale(1.9)}}
+.rxfly{position:fixed;z-index:310;font-size:26px;line-height:1;pointer-events:none;animation:rxfly .42s cubic-bezier(.3,.7,.4,1) forwards}
+@keyframes rxfly{0%{transform:translate(0,0) scale(1.3)}60%{transform:translate(calc(var(--dx) * .6),calc(var(--dy) * .6 - 24px)) scale(1.5)}100%{transform:translate(var(--dx),var(--dy)) scale(.75)}}
+.pimgwrap{position:relative;touch-action:manipulation}
+.bigbolt{position:absolute;left:50%;top:50%;width:110px;height:110px;margin:-55px 0 0 -55px;pointer-events:none;filter:drop-shadow(0 6px 18px rgba(0,0,0,.35));animation:bigbolt .7s ease-out forwards}
+@keyframes bigbolt{0%{opacity:0;transform:scale(.2)}25%{opacity:1;transform:scale(1.15)}45%{transform:scale(.95)}60%{transform:scale(1)}85%{opacity:1}100%{opacity:0;transform:scale(1.05)}}
+@media (prefers-reduced-motion:reduce){.act.rxpop>svg:first-child,.act.rxpop>.rxem,.rxfly,.bigbolt{animation:none!important}.act.rxpop::after,.rxfly,.bigbolt{display:none}}
