@@ -3321,7 +3321,7 @@ document.addEventListener('submit', async (ev) => {
       await clearLocalData(); resetSession(); toast('Conta apagada.');
       return render();
     }
-  } catch (e) { err(e.message); toast(e.message); }
+  } catch (e) { err(e.message); if (!/^(signup1?|login|reset)$/.test(kind)) toast(e.message); } /* telas de entrada: só o texto vermelho, o balão cobria o botão */
 });
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!ui.user) render(); });
