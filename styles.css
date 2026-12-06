@@ -1532,3 +1532,40 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
   .zarr:hover{background:rgba(255,255,255,.26)}
   .pvx:hover{background:var(--soft)}
 }
+/* ---- computador (1024 px ou mais): janelas como caixas no meio da tela, painel do fundador largo, perfil, status com teclado ---- */
+@media (min-width:1024px){
+  .overlay:not(.pvov):not(.zoom):not(.stv){padding:32px}
+  .overlay>.sheet{max-height:min(86vh,880px);border:1px solid var(--line2);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.35)}
+  .overlay>.sheet>.grab{display:none}
+  .overlay.enter>.sheet{animation:pvpop .18s ease-out}
+  .psheet .cover{border-radius:16px 16px 0 0}
+  .overlay>.sheet:has(.uhero){max-width:640px}
+  /* painel do fundador */
+  .overlay>.sheet.adm2{max-width:min(1000px,100%);padding:20px 24px 24px}
+  .adm2 .agrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .a2col{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;align-items:start;margin-bottom:10px}
+  .a2col .acard{margin:0}
+  .acols{columns:2;column-gap:10px}
+  .acols .acard{break-inside:avoid}
+  .authead,.aurow.tbl{display:grid;grid-template-columns:32px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 112px;gap:12px;align-items:center}
+  .authead{padding:10px 0;border-bottom:1px solid var(--line2);font-size:12px;color:var(--muted);font-weight:600}
+  .aurow.tbl{font-size:14px}
+  .aurow.tbl .atag{justify-self:start}
+  /* campo de comentário da janela do post: o texto não fica cortado pelo botão "anônimo" */
+  .pvwin .cinput>.avatar{display:none}
+  .pvwin .cfield input{font-size:15px}
+  /* status: moldura no meio, setas ao lado */
+  html .overlay.stv{background:rgba(0,0,0,.94);align-items:center}
+  html .overlay.zoom.zwide{background:rgba(0,0,0,.92)}
+  .stv .stwrap{height:min(92vh,880px);width:auto;aspect-ratio:9/16;max-width:520px;border-radius:14px}
+  .starr{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;z-index:4}
+  .starr.prev{right:calc(50% + min(46vh,440px) * 9 / 16 + 24px)}
+  .starr.next{left:calc(50% + min(46vh,440px) * 9 / 16 + 24px)}
+  .starr.next svg{transform:scaleX(-1)}
+  .stv .kbhint{z-index:4}
+}
+@media (min-width:1024px) and (prefers-reduced-motion: reduce){.overlay.enter>.sheet{animation:none}}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .starr:hover{background:rgba(255,255,255,.26)}
+  .aurow.tbl:hover{background:var(--soft)}
+}
