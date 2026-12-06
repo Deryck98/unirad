@@ -37,7 +37,7 @@ const aberto = (p) => p.evaluate(() => !!document.querySelector('.overlay, .chat
     const menu = await p.evaluate(() => [...document.querySelectorAll('nav.nav button')].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 0).map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
     const quer = ['Início', 'Buscar', 'Atrasos', 'Direitos', 'Mensagens', 'Avisos', 'Perfil', 'Publicar'];
     check(quer.every((q) => menu.some((m) => m.startsWith(q))), `${L}: menu lateral com nome em cada item`, menu.join(' | '));
-    const pos = await p.evaluate(() => { const n = document.querySelector('nav.nav').getBoundingClientRect(), m = document.querySelector('.col>main').getBoundingClientRect(); return { nw: n.width, nh: n.height, mw: m.width, ml: m.left, mr: innerWidth - m.right, sb: n.right }; });
+    const pos = await p.evaluate(() => { const n = document.querySelector('nav.nav').getBoundingClientRect(), m = document.querySelector('.col>main').getBoundingClientRect(), r = document.querySelector('.rcol'); /* com a coluna da direita (PR 2), o conjunto feed + coluna fica no meio */ const right = r ? r.getBoundingClientRect().right : m.right; return { nw: n.width, nh: n.height, mw: m.width, ml: m.left, mr: innerWidth - right, sb: n.right }; });
     check(pos.nw === 244 && pos.nh >= h - 1, `${L}: menu fixo à esquerda, de 244 px, na altura toda`, `${pos.nw}x${pos.nh}`);
     check(pos.mw <= 600 && Math.abs((pos.ml - pos.sb) - pos.mr) <= 2, `${L}: conteúdo numa coluna de até 600 px, centralizada`, `largura ${pos.mw}`);
     check(await p.evaluate(() => getComputedStyle(document.querySelector('.col>.top')).display === 'none'), `${L}: sem a barra de cima (busca, avisos, mensagens e tema estão no menu)`);
