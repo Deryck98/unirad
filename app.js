@@ -355,6 +355,7 @@ const commentForm = (p) => `<form class="cform" data-form="comment" data-id="${p
 /* ---- tela única de post aberto (chat, status, busca, salvos, avisos e links) ---- */
 function modalPview() {
   const v = ui.pview; if (!v) return '';
+  if (wide()) return pvWin();
   const p = v.post;
   let body;
   if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
@@ -2291,6 +2292,7 @@ function render() {
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
   let modal = ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
+  if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>${modal}`;
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
@@ -3072,11 +3074,11 @@ document.addEventListener('click', async (ev) => {
         if (p && !p.liked) return reactPost(p, 'raio');
         return;
       }
-      clearTimeout(dblT); dblId = pid;
+      clearTimeout(dblT); dblId = pid; ui.zoomSeq = zoomSeq(el);
       dblT = setTimeout(() => { dblT = 0; dblId = null; ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
       return;
     }
-    if (a === 'zoom') { ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }
+    if (a === 'zoom') { ui.zoomSeq = zoomSeq(el); ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }
     if (a === 'change-avatar') { document.getElementById('avatarIn').click(); return; }
     if (a === 'remove-avatar') { await Store.saveProfile({ avatar: '' }); ui.user.avatar = ''; return render(); }
     if (a === 'ask-delete') return openModal('delete');
@@ -3088,6 +3090,7 @@ document.addEventListener('click', async (ev) => {
       return reactPost(p, a === 'rx-pick' ? el.dataset.r : (p.myRx || 'raio'), fly);
     }
     if (a === 'open-comments' && ui.modal === 'pview' && ui.pview && ui.pview.id === el.dataset.id) { const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
+    if (a === 'open-comments' && wide() && Store.mode === 'api') { await openPost(el.dataset.id); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments') {
       ui.cpost = el.dataset.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {};
       if (ui.modal) openOver('comments'); else openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
@@ -3672,3 +3675,43 @@ function chatReplyTo(id) {
   window.addEventListener('resize', hide);
   new MutationObserver(() => { if (cur && !document.body.contains(cur)) hide(); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 })();
+/* ---- computador (1024 px ou mais): post aberto numa janela (foto à esquerda, comentários à direita) ---- */
+const kbdHint = (arrows) => `<div class="kbhint" aria-hidden="true"><span class="kbd">Esc</span> fecha · clique fora fecha${arrows ? ' · <span class="kbd">←</span> <span class="kbd">→</span> próxima foto' : ''}</div>`;
+function pvWin() {
+  const v = ui.pview, p = v.post, pic = !!(p && !v.err && p.image);
+  let body;
+  if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
+  else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
+  else body = `<div class="pvpost">${postCard(p)}</div><section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`;
+  const src = pic ? imgUrl(p.image) : '';
+  return `<div class="overlay pvov pvwin" data-action="close-modal">${kbdHint(false)}<div class="pvpage${pic ? ' pvpic' : ''}" role="dialog" aria-label="Publicação" data-stop="1">
+    ${pic ? `<div class="pvph"><button class="pvimg" data-action="zoom" data-src="${esc(src)}" aria-label="Ampliar foto"><img src="${src}" alt="Foto da publicação"></button></div>` : ''}
+    <div class="pvside"><div class="pvhead"><b>Publicação</b><button class="ghost pvx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
+    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err ? commentForm(p) : ''}</div></div></div>`;
+}
+/* foto ampliada: setas (na tela e no teclado) passam para a foto anterior ou a próxima da mesma lista */
+function zoomSeq(el) {
+  if (!wide() || !el || !el.matches('.pimgwrap,.pgi')) return null;
+  const scope = el.closest('.overlay') || el.closest('.col') || document;
+  const l = [...new Set([...scope.querySelectorAll('.pimgwrap[data-src],.pgi[data-src]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.dataset.src))];
+  return l.length > 1 ? l : null;
+}
+function zoom2Html() {
+  const l = ui.zoomSeq && ui.zoomSeq.includes(ui.zoomSrc) ? ui.zoomSeq : null, i = l ? l.indexOf(ui.zoomSrc) : 0;
+  const arr = l ? `<button class="zarr prev" data-action="zoom-step" data-d="-1" aria-label="Foto anterior"${i ? '' : ' hidden'}>${ic('back', 26)}</button><button class="zarr next" data-action="zoom-step" data-d="1" aria-label="Próxima foto"${i < l.length - 1 ? '' : ' hidden'}>${ic('back', 26)}</button>` : '';
+  return `<div class="overlay zoom zwide" data-action="close-modal">${kbdHint(!!l)}<img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${arr}${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>`;
+}
+function zoomStep(d) {
+  const l = ui.zoomSeq; if (ui.modal !== 'zoom' || !l) return;
+  const j = l.indexOf(ui.zoomSrc) + d; if (j < 0 || j >= l.length) return;
+  ui.zoomSrc = l[j];
+  const ov = document.querySelector('.overlay.zoom'); if (!ov) return;
+  ov.querySelector('img').src = ui.zoomSrc;
+  const pv = ov.querySelector('.zarr.prev'), nx = ov.querySelector('.zarr.next');
+  if (pv) pv.hidden = j === 0; if (nx) nx.hidden = j === l.length - 1;
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-action="zoom-step"]'); if (b && wide()) { ev.stopPropagation(); zoomStep(Number(b.dataset.d)); } }, true);
+document.addEventListener('keydown', (ev) => {
+  if (ui.modal !== 'zoom' || !wide() || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return;
+  ev.preventDefault(); zoomStep(ev.key === 'ArrowLeft' ? -1 : 1);
+});

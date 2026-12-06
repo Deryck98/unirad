@@ -1501,3 +1501,34 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
   .bubtools button:hover{background:var(--soft)}
   .chat2 .chrow:hover{background:var(--soft)}
 }
+/* ---- computador (1024 px ou mais): post aberto numa janela; foto ampliada com setas ---- */
+@media (min-width:1024px){
+  .overlay.pvov.pvwin{background:rgba(3,7,16,.72);align-items:center;justify-content:center;padding:56px 32px 32px}
+  .pvwin .pvpage{width:600px;max-width:100%;height:auto;max-height:min(86vh,860px);border-radius:16px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);cursor:auto}
+  .pvwin .pvpage.pvpic{width:min(1100px,100%);height:min(86vh,760px);flex-direction:row}
+  .pvside{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+  .pvpic .pvside{flex:0 0 400px;width:400px;border-left:1px solid var(--line)}
+  .pvph{flex:1 1 auto;min-width:0;background:#000;display:flex}
+  .pvimg{flex:1;display:flex;align-items:center;justify-content:center;cursor:zoom-in;padding:0}
+  .pvimg img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+  .pvwin .pvhead{justify-content:space-between;padding:8px 8px 8px 16px}
+  .pvwin .pvbody{min-height:0}
+  .pvwin .pvpage .cform{padding-bottom:8px}
+  .pvpic .pvpost .pimgwrap{display:none}
+  .pvwin.overlay.pvov.enter .pvpage{animation:pvpop .18s ease-out}
+  @keyframes pvpop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+  .kbhint{position:absolute;top:16px;right:24px;color:rgba(255,255,255,.85);font-size:13px;pointer-events:none}
+  .kbhint .kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid rgba(255,255,255,.45);border-radius:5px;font-size:12px;text-align:center;margin:0 1px}
+  .overlay.zoom.zwide{padding:64px 100px 40px}
+  .zwide .kbhint{right:80px;top:22px}
+  .zarr{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center}
+  .zarr[hidden]{display:none}
+  .zarr.prev{left:24px}
+  .zarr.next{right:24px}
+  .zarr.next svg{transform:scaleX(-1)}
+}
+@media (min-width:1024px) and (prefers-reduced-motion: reduce){.pvwin.overlay.pvov.enter .pvpage{animation:none}}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .zarr:hover{background:rgba(255,255,255,.26)}
+  .pvx:hover{background:var(--soft)}
+}
