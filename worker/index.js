@@ -22,6 +22,7 @@ const KEY_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const THUMB_MAX = 600 * 1024;
 const REGION_MAX = 19;
 const HIDE_AFTER_REPORTS = 3;
+const FEED_COMMENTS = 10; /* comentários de cada post que vão junto no feed; o resto vem quando abre os comentários */
 const MIN_FOR_HOSPITAL = 3;
 
 class HttpError extends Error {
@@ -580,6 +581,7 @@ async function listPosts(url, env, user) {
   const posts = rows.results.slice(0, PAGE);
   if (oneQ && !posts.length) throw new HttpError(404, 'Esta publicação não está disponível.');
   const byId = new Map(posts.map((p) => [p.id, []]));
+  const ncBy = new Map();
   const rxBy = new Map(), myRx = new Map();
   if (posts.length) {
     const ids = posts.map((p) => p.id);
@@ -588,12 +590,18 @@ async function listPosts(url, env, user) {
     for (const r of rxr.results) { if (!rxBy.has(r.post_id)) rxBy.set(r.post_id, {}); rxBy.get(r.post_id)[r.reaction] = r.n; }
     const mine = await env.DB.prepare(`SELECT post_id, reaction FROM likes WHERE user_id = ? AND post_id IN (${qs})`).bind(user.id, ...ids).all().catch(() => ({ results: [] }));
     for (const r of mine.results) myRx.set(r.post_id, r.reaction);
+    /* no feed vão só os primeiros comentários de cada post (o app busca o resto ao abrir os comentários);
+       um post aberto pelo link (one) leva todos. nc = total visível do post. */
+    const cmax = oneQ ? 1e9 : FEED_COMMENTS;
     const cm = await env.DB.prepare(
-      `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar,
+      `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
         EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
-       FROM comments c WHERE c.post_id IN (${ids.map(() => '?').join(',')}) AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} AND (c.anon = 1 OR ${NOBLK('c.user_id')}) ORDER BY c.created_at ASC`
-    ).bind(user.id, ...ids, user.id, user.id).all();
+       FROM (SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.post_id ORDER BY c.created_at, c.id) AS rn, COUNT(*) OVER (PARTITION BY c.post_id) AS nc
+         FROM comments c WHERE c.post_id IN (${ids.map(() => '?').join(',')}) AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} AND (c.anon = 1 OR ${NOBLK('c.user_id')})) c
+       WHERE c.rn <= ? ORDER BY c.created_at ASC, c.id ASC`
+    ).bind(user.id, ...ids, user.id, user.id, cmax).all();
+    for (const c of cm.results) ncBy.set(c.post_id, c.nc);
     for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
@@ -623,7 +631,7 @@ async function listPosts(url, env, user) {
       author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && !!p.verified, official: !!p.official, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
