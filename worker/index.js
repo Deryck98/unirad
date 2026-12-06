@@ -1017,6 +1017,7 @@ async function toggleLike(env, user, id, req) {
 }
 
 const STORY_TTL = DAY;
+const STORY_MAX = 200; /* status que vão de uma vez para a barra */
 const STORY_BGS = 48;
 
 async function dropExpiredStories(env) {
@@ -1040,14 +1041,21 @@ async function listStories(env, user) {
        (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1) AS zaps,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS seen,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ? AND v.zap = 1) AS zapped
-     FROM stories s
-     WHERE s.created_at > ? AND (
-       s.user_id = ?
-       OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok')
-       OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)))
-       AND (s.anon = 1 OR ${NOBLK('s.user_id')})
-     ORDER BY s.created_at ASC LIMIT 200`
-  ).bind(user.id, user.id, since, user.id, user.id, user.region, user.id, user.id).all();
+     FROM (
+       /* até STORY_MAX status: primeiro os meus, depois os de quem eu sigo, depois os da região; em cada grupo, os mais novos.
+          Antes eram os 200 mais antigos, e os mais novos (até de quem eu sigo) sumiam quando havia mais de 200. */
+       SELECT s.*, CASE WHEN s.user_id = ? THEN 0
+         WHEN s.anon = 0 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok') THEN 1 ELSE 2 END AS pri
+       FROM stories s
+       WHERE s.created_at > ? AND (
+         s.user_id = ?
+         OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok')
+         OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)))
+         AND (s.anon = 1 OR ${NOBLK('s.user_id')})
+       ORDER BY pri ASC, s.created_at DESC LIMIT ${STORY_MAX}
+     ) s
+     ORDER BY s.created_at ASC`
+  ).bind(user.id, user.id, user.id, user.id, since, user.id, user.id, user.region, user.id, user.id).all();
   const rel = await env.DB.prepare("SELECT follower_id, followee_id FROM follows WHERE status = 'ok' AND (follower_id = ?1 OR followee_id = ?1)").bind(user.id).all();
   const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
