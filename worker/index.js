@@ -330,6 +330,9 @@ async function deleteAccount(req, env, user) {
       env.DB.prepare('UPDATE posts SET user_id = ? WHERE user_id = ? AND official = 1').bind(heir.id, id)
     ]);
   }
+  /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
+  await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
+  await keepReportedPosts(env, 'SELECT id FROM posts WHERE user_id = ?', [id], 'Apagada junto com a conta do autor');
   const ups = await env.DB.prepare('SELECT key FROM uploads WHERE user_id = ?').bind(id).all();
   const allKeys = ups.results.flatMap((r) => [r.key, 't/' + r.key]); /* a foto e a miniatura */
   for (let i = 0; i < allKeys.length; i += 500) await env.PHOTOS.delete(allKeys.slice(i, i + 500));
@@ -368,7 +371,9 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM messages WHERE conv_id IN (SELECT id FROM convs WHERE user_a = ? OR user_b = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM convs WHERE user_a = ? OR user_b = ?').bind(id, id),
     env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? OR blocked_id = ?').bind(id, id),
-    env.DB.prepare('DELETE FROM msg_reports WHERE reporter_id = ? OR reported_id = ?').bind(id, id),
+    /* denúncias de chat e perfil ficam: contra ela, como prova; feitas por ela, sem o nome de quem denunciou */
+    env.DB.prepare("UPDATE msg_reports SET reporter_id = 'removida:' || id WHERE reporter_id = ?").bind(id),
+    env.DB.prepare('DELETE FROM comment_reports WHERE user_id = ? OR comment_id IN (SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?))').bind(id, id, id),
     env.DB.prepare('DELETE FROM notifications WHERE user_id = ? OR actor_id = ?').bind(id, id),
     env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM place_rates WHERE user_id = ?').bind(id),
@@ -774,9 +779,37 @@ function postPurge(env, idsSql, ...a) {
     env.DB.prepare(`UPDATE stories SET text = '' WHERE post_id IN ${P}`).bind(...a),
     env.DB.prepare(`UPDATE users SET pinned_post_id = NULL WHERE pinned_post_id IN ${P}`).bind(...a),
     env.DB.prepare(`DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
+    env.DB.prepare(`DELETE FROM comment_reports WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
     env.DB.prepare(`DELETE FROM comments WHERE post_id IN ${P}`).bind(...a),
     ...['likes', 'reposts', 'poll_votes', 'saves', 'post_tags', 'post_mentions'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE post_id IN ${P}`).bind(...a)),
   ];
+}
+/* Denúncias guardadas (lista do painel): ficam até 180 dias e depois somem sozinhas (rotina diária). */
+const REPORT_KEEP_DAYS = 180;
+const cut = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const reportRow = (env, kind, refId, first, reported, text, handled) => env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at, handled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+  .bind(crypto.randomUUID(), `${kind}:${refId}`, '', first || 'removida:' + refId, reported || '', cut(text, 2400), Date.now(), handled ? 1 : 0);
+const whoWrote = (anon, name) => (anon ? `Profissional anônimo (conta: ${name || 'removida'})` : name || 'Conta removida');
+/* Post denunciado que vai sumir: antes de apagar, o texto vai para a lista de denúncias do painel. */
+async function keepReportedPosts(env, idsSql, args, how, handled = false) {
+  const rs = await env.DB.prepare(`SELECT p.id, p.user_id, p.anon, p.text, p.image, p.mod_ok, (SELECT name FROM users u WHERE u.id = p.user_id) AS uname,
+      (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) AS n, (SELECT r.user_id FROM reports r WHERE r.post_id = p.id ORDER BY r.created_at LIMIT 1) AS first
+    FROM posts p WHERE p.id IN (${idsSql}) AND p.official = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)`).bind(...args).all();
+  if (!rs.results.length) return;
+  await env.DB.batch(rs.results.map((x) => reportRow(env, 'post', x.id, x.first, x.user_id,
+    `[Denúncia de publicação — ${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}]\n[${how}]\nAutor: ${whoWrote(x.anon, x.uname)}\n${x.image ? '[A publicação tinha uma foto]\n' : ''}Texto: ${x.text}`, handled || x.mod_ok)));
+}
+/* Comentário denunciado que vai sumir: o mesmo, com o trecho do post onde estava. */
+async function keepReportedComments(env, idsSql, args, how, handled = false) {
+  const rs = await env.DB.prepare(`SELECT c.id, c.user_id, c.anon, c.text, (SELECT name FROM users u WHERE u.id = c.user_id) AS uname, (SELECT text FROM posts p WHERE p.id = c.post_id) AS ptext,
+      (SELECT COUNT(*) FROM comment_reports r WHERE r.comment_id = c.id) AS n, (SELECT r.user_id FROM comment_reports r WHERE r.comment_id = c.id ORDER BY r.created_at LIMIT 1) AS first
+    FROM comments c WHERE c.id IN (${idsSql}) AND EXISTS (SELECT 1 FROM comment_reports r WHERE r.comment_id = c.id)`).bind(...args).all();
+  if (!rs.results.length) return;
+  await env.DB.batch(rs.results.map((x) => reportRow(env, 'comentario', x.id, x.first, x.user_id,
+    `[Denúncia de comentário — ${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}]\n[${how}]\nAutor: ${whoWrote(x.anon, x.uname)}\nNo post: ${cut(String(x.ptext || '').replace(/\s+/g, ' '), 120)}\nComentário: ${x.text}`, handled)));
+}
+async function purgeOldReports(env) {
+  await env.DB.prepare('DELETE FROM msg_reports WHERE created_at < ?').bind(Date.now() - REPORT_KEEP_DAYS * DAY).run();
 }
 /* a foto ainda é usada em outro lugar? (a mesma chave pode ter ido em outra mensagem, post, status ou perfil) */
 async function imageInUse(env, key) {
@@ -784,6 +817,8 @@ async function imageInUse(env, key) {
 }
 
 async function removeCommunity(env, id) {
+  await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)', [id], 'Apagado junto com a comunidade');
+  await keepReportedPosts(env, 'SELECT id FROM posts WHERE community_id = ?', [id], 'Apagada junto com a comunidade');
   const posts = await env.DB.prepare('SELECT id, image FROM posts WHERE community_id = ?').bind(id).all();
   for (const po of posts.results) await dropImage(env, po.image);
   await env.DB.batch([
@@ -1100,6 +1135,8 @@ async function runBackup(env) {
 async function removePost(env, id) {
   const p = await env.DB.prepare('SELECT image FROM posts WHERE id = ?').bind(id).first();
   if (!p) return;
+  await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id = ?', [id], 'Removido junto com a publicação pelo administrador', true);
+  await keepReportedPosts(env, 'SELECT ?', [id], 'Removida pelo administrador', true);
   await dropImage(env, p.image);
   await env.DB.batch([
     ...postPurge(env, 'SELECT ?', id),
@@ -1348,6 +1385,9 @@ async function deletePost(env, user, id) {
     if (any && any.community_id && (await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ? AND role = 'admin'").bind(any.community_id, user.id).first())) own = any;
   }
   if (!own) throw new HttpError(404, 'Publicação não encontrada.');
+  const byAuthor = !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first());
+  await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id = ?', [id], 'Apagado junto com a publicação');
+  await keepReportedPosts(env, 'SELECT ?', [id], byAuthor ? 'Apagada pelo autor' : 'Apagada pela administração da comunidade');
   await dropImage(env, own.image);
   await env.DB.batch([
     ...postPurge(env, 'SELECT ?', id),
@@ -1432,7 +1472,7 @@ const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : runBackup(env)); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : Promise.allSettled([runBackup(env), purgeOldReports(env)])); },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
 async function handle(req, env, ctx) {
@@ -1898,8 +1938,10 @@ async function handle(req, env, ctx) {
       if (cmm && m === 'DELETE') {
         const own = await env.DB.prepare('SELECT id FROM comments WHERE id = ? AND user_id = ?').bind(cmm[1], user.id).first();
         if (!own) throw new HttpError(404, 'Comentário não encontrado.');
+        await keepReportedComments(env, 'SELECT id FROM comments WHERE id = ? OR parent_id = ?', [own.id, own.id], 'Apagado pelo autor');
         await env.DB.batch([
           env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? OR comment_id IN (SELECT id FROM comments WHERE parent_id = ?)').bind(own.id, own.id),
+          env.DB.prepare('DELETE FROM comment_reports WHERE comment_id = ? OR comment_id IN (SELECT id FROM comments WHERE parent_id = ?)').bind(own.id, own.id),
           env.DB.prepare('DELETE FROM comments WHERE id = ? OR parent_id = ?').bind(own.id, own.id),
         ]);
         return json({ ok: true });

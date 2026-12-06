@@ -435,11 +435,11 @@ const TERMS = `<ul class="rules">
   <li><b>Relate fatos, sem ofensa:</b> diga o que aconteceu (ex.: "salário de outubro atrasado"). Não xingue nem acuse sem prova.</li>
   <li><b>Documentos:</b> se mostrar contracheque ou comprovante, cubra dados que não sejam seus.</li>
   <li><b>Seu número do CRTR, e-mail e senha</b> ficam em sigilo e não aparecem para ninguém. Em posts anônimos, nem o seu nome aparece para os colegas.</li>
-  <li><b>Anonimato entre os membros:</b> o sistema guarda internamente quem escreveu, só para conter abusos e permitir que você apague o que postou. Isso não é mostrado a ninguém na rede.</li>
+  <li><b>Anonimato entre os membros:</b> o sistema guarda internamente quem escreveu, só para conter abusos e permitir que você apague o que postou. Isso não é mostrado a ninguém na rede. Se um post ou comentário anônimo for denunciado, o administrador do UniRad pode ver quem escreveu, só para analisar a denúncia.</li>
   <li><b>Fotos e prints:</b> nada de imagens de pacientes, exames ou documentos de terceiros. Cubra nomes, CPF e dados pessoais antes de enviar.</li>
-  <li>Posts denunciados por várias pessoas são ocultados.</li>
+  <li><b>Denúncias:</b> posts denunciados por várias pessoas são ocultados até a análise. O que foi denunciado (post, comentário, mensagem ou perfil) fica guardado para o administrador por até 180 dias, mesmo que seja apagado ou que a conta seja excluída, e depois é apagado sozinho. Se você apagar sua conta, as denúncias que você fez continuam, mas sem o seu nome.</li>
   <li><b>Mensagens privadas:</b> só você e a outra pessoa leem. O UniRad não lê conversas por rotina. Se alguém denunciar uma mensagem, o fundador passa a ver essa mensagem e as anteriores da conversa para analisar. As regras de sigilo e de nada de dados de pacientes valem também no chat.</li>
-  <li>Você pode apagar sua conta e seus dados quando quiser, no Perfil.</li>
+  <li>Você pode apagar sua conta e seus dados quando quiser, no Perfil. Só o que foi denunciado fica guardado, pelo prazo de até 180 dias explicado acima.</li>
   <li>O UniRad é um espaço de união da categoria e não substitui orientação de advogado ou do CRTR.</li></ul>`;
 
 const loadingBox = '<div class="skel" role="status" aria-label="Carregando">' + [0, 1, 2].map(() => '<div class="sk"><i></i><div><b></b><b class="w90"></b><b class="w70"></b></div></div>').join('') + '</div>';
