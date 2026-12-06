@@ -146,7 +146,7 @@ const api = {
   kickMember(id, uid) { return call('DELETE', `/communities/${id}/members/${uid}`); },
   communityPosts(id) { return call('GET', `/posts?scope=brasil&cat=tudo&community=${id}`); },
   toggleLike(id, reaction) { return call('POST', `/posts/${id}/like`, reaction ? { reaction } : undefined); },
-  addComment(id, text, anon, parent) { return call('POST', `/posts/${id}/comments`, { text, anon, parent: parent || undefined }); },
+  addComment(id, text, anon, parent, cid) { return call('POST', `/posts/${id}/comments`, { text, anon, parent: parent || undefined, cid }); },
   likeComment(id) { return call('POST', `/comments/${id}/like`); },
   report(id) { return call('POST', `/posts/${id}/report`); },
   reportComment(id) { return call('POST', `/comments/${id}/report`); },

@@ -1287,3 +1287,15 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 .overlay.closing{background:transparent!important;transition:background .18s}
 .overlay.closing .sheet{transform:translateY(100%);transition:transform .18s ease-in}
 @media (prefers-reduced-motion:reduce){.rx span.rxchip,.bburst{animation:none!important}.bburst{display:none}.overlay.closing .sheet{transition:none}}
+/* Início fluido: post novo, novidades, rolagem infinita e comentário enviando */
+.pimg{height:auto}
+@keyframes pnew{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+.post.pnew{animation:pnew .35s ease-out}
+@keyframes fpin{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+.freshpill{position:fixed;left:50%;top:calc(88px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:6px;height:38px;padding:0 16px;border:0;border-radius:999px;background:var(--blue,#1a4fb0);color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(11,31,58,.3);animation:fpin .25s ease-out;cursor:pointer}
+.feedmore{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 12px 26px;text-align:center}
+.feedmore .btn{width:auto;padding:0 22px}
+.fmspin{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--line,#d5dbe5);border-top-color:var(--blue,#1a4fb0);animation:spin .8s linear infinite}
+.cmt.pend{opacity:.55}
+.cretry{padding:4px 0 0;border:0;background:none;color:#c0392b;font:600 13px system-ui,sans-serif;cursor:pointer}
+@media (prefers-reduced-motion: reduce){.post.pnew,.freshpill{animation:none}.fmspin{animation-duration:2.4s}}
