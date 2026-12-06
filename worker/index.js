@@ -456,8 +456,17 @@ async function listSaved(env, user) {
 async function listPosts(url, env, user) {
   const scopeQ = url.searchParams.get('scope') || 'brasil';
   const authorQ = url.searchParams.get('author') || '';
+  const oneQ = url.searchParams.get('one') || '';
   let sc, pin = null;
-  if (authorQ) {
+  if (oneQ) {
+    /* um post só (post aberto: chat, status, busca, salvos, avisos e links), no mesmo formato do feed */
+    if (!/^[0-9a-f-]{36}$/.test(oneQ)) throw bad('Publicação inválida.');
+    const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(oneQ).first();
+    if (!po) throw new HttpError(404, 'Esta publicação foi apagada pelo autor.');
+    if (po.community_id && !(await commRole(env, po.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
+    if (po.is_private && !po.official && po.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first())) throw new HttpError(403, 'Siga o perfil para ver esta publicação.');
+    sc = { sql: 'p.id = ?', args: [oneQ] };
+  } else if (authorQ) {
     if (!/^[0-9a-f-]{36}$/.test(authorQ)) throw bad('Perfil inválido.');
     if (authorQ !== user.id) {
       const t = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(authorQ).first();
@@ -513,6 +522,7 @@ async function listPosts(url, env, user) {
   ).bind(...oargs.slice(0, 3), ...iargs, ...oargs.slice(3), ...(pin && !before ? [pin] : [])).all();
   const more = rows.results.length > PAGE;
   const posts = rows.results.slice(0, PAGE);
+  if (oneQ && !posts.length) throw new HttpError(404, 'Esta publicação não está disponível.');
   const byId = new Map(posts.map((p) => [p.id, []]));
   const rxBy = new Map(), myRx = new Map();
   if (posts.length) {
@@ -543,7 +553,7 @@ async function listPosts(url, env, user) {
       }
     }
   }
-  const ann = before || authorQ ? null : await env.DB.prepare('SELECT text, created_at FROM announcements WHERE active = 1 ORDER BY created_at DESC LIMIT 1').first();
+  const ann = before || authorQ || oneQ ? null : await env.DB.prepare('SELECT text, created_at FROM announcements WHERE active = 1 ORDER BY created_at DESC LIMIT 1').first();
   const menBy = new Map();
   if (posts.length) {
     const q = posts.map(() => '?').join(',');
