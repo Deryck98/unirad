@@ -364,6 +364,16 @@ function catEmpty() {
   if (ui.cat === 'cursos') return emptyState('book', 'Nenhum curso por aqui', 'Indique um curso ou treinamento que vale a pena.', 'new-post', 'Indicar curso');
   return emptyState('msg', 'Nada por aqui ainda', 'Seja o primeiro a publicar nesta região.', 'new-post', 'Publicar agora');
 }
+function screenBootFail() {
+  const off = ui.bootFail === 'offline';
+  return `<main class="welcome">
+    <div class="wlogo">${emblem({ size: 96, text: false })}</div>
+    <h1>UniRad</h1>
+    <p class="lead">${off ? 'Sem internet' : 'Estamos com um problema'}</p>
+    <p class="muted center">${off ? 'Sem internet. Conecte para ver as publicações.' : 'O UniRad está com problema no momento. Tente de novo em instantes.'}</p>
+    <button class="btn big" data-action="boot-retry">Tentar de novo</button>
+  </main>`;
+}
 function screenWelcome() {
   return `<main class="welcome">
     <div class="wlogo">${emblem({ size: 128, text: false })}</div>
@@ -1889,7 +1899,7 @@ function render() {
   document.body.classList.toggle('dark-welcome', !ui.user);
   document.body.classList.toggle('noscroll', ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
-    $app.innerHTML = ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : screenWelcome();
+    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : screenWelcome();
     bindSignup();
     return;
   }
@@ -2409,6 +2419,7 @@ document.addEventListener('click', async (ev) => {
       const inp = el.parentElement.querySelector('input'); const show = inp.type === 'password';
       inp.type = show ? 'text' : 'password'; el.innerHTML = ic(show ? 'eyeoff' : 'eye', 22); el.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha'); return;
     }
+    if (a === 'boot-retry') { location.reload(); return; }
     if (a === 'go-signup') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
     if (a === 'signup-back') { history.back(); return; }
     if (a === 'inst-hide') { try { localStorage.setItem('unirad_inst_hide', String(Date.now() + 7 * 86400000)); } catch { /* ignorado */ } return render(); }
@@ -2938,7 +2949,8 @@ function showSplash() {
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36})$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const g = new URLSearchParams(location.search).get('go'); if (g) { ui.pendingGo = g; history.replaceState(null, '', location.pathname); } } catch { /* ignorado */ }
   try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
-  try { ui.user = await Store.init(); } catch { ui.user = null; }
+  try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
+  if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
   if (ui.user) { await refresh(); initPush(); } else render();
 })();
