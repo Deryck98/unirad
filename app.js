@@ -903,6 +903,42 @@ function backHome() {
   window.scrollTo(0, 0); refresh();
 }
 const cardEl = (id) => document.querySelector(`main.feed article.post[data-pid="${CSS.escape(id)}"]`);
+/* Um post mudou (voto, edição, denúncia, apagado): troca só ele nas listas e redesenha só o cartão dele.
+   O feed não volta para a 1ª página, não encolhe e a tela não pula. */
+const postHolders = () => [ui.posts, ui.myPosts, ui.mySaved, ui.commPosts, ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.viewed ? [ui.viewed] : null, ui.srPost ? [ui.srPost] : null];
+function paintPost(id) {
+  if (ui.modal || ui.tab !== 'inicio') return render();
+  const p = (ui.posts || []).find((x) => x.id === id), el = cardEl(id);
+  if (p && el) el.outerHTML = postCard(p);
+}
+function putPost(np) {
+  const done = new Set();
+  for (const l of postHolders()) for (const p of l || []) {
+    if (p.id !== np.id || done.has(p)) continue;
+    done.add(p);
+    /* campos que dependem de onde o post aparece (compartilhado por alguém, fixado no perfil) ficam como estão */
+    const keep = { t: p.t, sharedBy: p.sharedBy, pinned: p.pinned };
+    if ((p.comments || []).some((c) => c.pending || c.fail)) keep.comments = p.comments;
+    Object.assign(p, np, keep);
+  }
+  paintPost(np.id);
+}
+function dropPost(id) {
+  for (const k of ['posts', 'myPosts', 'mySaved', 'commPosts', 'fresh']) if (ui[k]) ui[k] = ui[k].filter((p) => p.id !== id);
+  const el = !ui.modal && ui.tab === 'inicio' && cardEl(id);
+  if (el) el.remove(); else render();
+}
+/* busca de novo só este post no servidor; se não estiver mais disponível (apagado, escondido por denúncias), sai da tela */
+const syncSeq = {};
+async function syncPost(id) {
+  if (Store.mode !== 'api' || !id) return;
+  const my = syncSeq[id] = (syncSeq[id] || 0) + 1;
+  let np;
+  try { np = await Store.post(id); } catch (e) { if (my === syncSeq[id] && (e.status === 403 || e.status === 404)) dropPost(id); return; }
+  if (my !== syncSeq[id]) return;
+  if (np) putPost(np); else dropPost(id);
+}
+const postOfComment = (cid) => findPost((p) => (p.comments || []).some((c) => c.id === cid));
 async function checkFresh() {
   if (Store.mode !== 'api' || !ui.posts) return;
   const k = homeKey(), seq = ui.seq;
@@ -2730,12 +2766,12 @@ document.addEventListener('click', async (ev) => {
     if (a === 'adm-keep') { try { await Store.adminKeep(el.dataset.id); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast('Post mantido.'); } catch (e) { toast(e.message); } return; }
     if (a === 'adm-odel') {
       if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para confirmar'; return; }
-      try { await Store.adminDelete(el.dataset.id, false); if (ui.adm.ct) ui.adm.ct.official = (ui.adm.ct.official || []).filter((x) => x.id !== el.dataset.id); render(); toast('Publicação do UniRad apagada.'); refresh({ quiet: true }); } catch (e) { toast(e.message); }
+      try { await Store.adminDelete(el.dataset.id, false); if (ui.adm.ct) ui.adm.ct.official = (ui.adm.ct.official || []).filter((x) => x.id !== el.dataset.id); render(); toast('Publicação do UniRad apagada.'); dropPost(el.dataset.id); } catch (e) { toast(e.message); }
       return;
     }
     if (a === 'adm-del') {
       if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para confirmar'; return; }
-      try { await Store.adminDelete(el.dataset.id, !!el.dataset.suspend); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast(el.dataset.suspend ? 'Apagado e autor suspenso.' : 'Post apagado.'); refresh({ quiet: true }); } catch (e) { toast(e.message); }
+      try { await Store.adminDelete(el.dataset.id, !!el.dataset.suspend); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast(el.dataset.suspend ? 'Apagado e autor suspenso.' : 'Post apagado.'); dropPost(el.dataset.id); } catch (e) { toast(e.message); }
       return;
     }
     if (a === 'adm-notice') { ui.adm.notice = ui.adm.notice === el.dataset.id || !el.dataset.id ? null : el.dataset.id; render(); const t = document.getElementById('admnt'); if (t) t.focus(); return; }
@@ -2848,7 +2884,7 @@ document.addEventListener('click', async (ev) => {
       }
       render();
       try { await Store.vote(el.dataset.id, i); } catch (e) { toast(e.message); }
-      return refresh({ quiet: true });
+      return syncPost(el.dataset.id);
     }
     if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
@@ -3047,18 +3083,17 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine, text: c.text }; openModal('menu'); } return; }
-    if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return refresh({ quiet: true }); }
+    if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return ui.tab === 'inicio' ? render() : refresh({ quiet: true }); }
     if (a === 'prof-tab') { ui.profTab = el.dataset.v; return render(); }
     if (a === 'utab') { ui.uTab = el.dataset.v; return render(); }
     if (a === 'menu-edit') { const m = ui.menu; ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
-    if (a === 'menu-report') { const m = ui.menu; closeModal(); if (confirm(m.kind === 'comment' ? 'Denunciar este comentário por ofensa ou dados de paciente?' : 'Denunciar esta publicação por ofensa ou dados de paciente?')) { await (m.kind === 'comment' ? Store.reportComment(m.id) : Store.report(m.id)); toast('Denúncia enviada. Obrigado.'); refresh({ quiet: true }); } return; }
+    if (a === 'menu-report') { const m = ui.menu; closeModal(); if (confirm(m.kind === 'comment' ? 'Denunciar este comentário por ofensa ou dados de paciente?' : 'Denunciar esta publicação por ofensa ou dados de paciente?')) { const cp = m.kind === 'comment' ? postOfComment(m.id) : null; await (m.kind === 'comment' ? Store.reportComment(m.id) : Store.report(m.id)); toast('Denúncia enviada. Obrigado.'); syncPost(cp ? cp.id : m.kind === 'comment' ? null : m.id); } return; }
     if (a === 'menu-delete') {
       const m = ui.menu; closeModal();
       if (confirm(m.kind === 'comment' ? 'Apagar seu comentário?' : m.admin ? 'Apagar esta publicação como administrador?' : 'Apagar sua publicação?')) {
         await (m.kind === 'comment' ? Store.deleteComment(m.id) : Store.deletePost(m.id));
         if (m.kind === 'comment') { const cp = findPost((x) => x.id === ui.cpost); if (cp) { cp.comments = cp.comments.filter((c) => c.id !== m.id); updateComments(cp); } }
-        else if (ui.modal === 'pview' && ui.pview && ui.pview.id === m.id) { closeModal(); toast('Publicação apagada.'); }
-        refresh({ quiet: true });
+        else { if (ui.modal === 'pview' && ui.pview && ui.pview.id === m.id) { closeModal(); toast('Publicação apagada.'); } dropPost(m.id); }
       }
       return;
     }
@@ -3125,8 +3160,8 @@ document.addEventListener('click', async (ev) => {
       ci.value = before + v.slice(pos); ci.setSelectionRange(before.length, before.length);
       document.getElementById('mlist').hidden = true; ci.focus(); return;
     }
-    if (a === 'report') { if (confirm('Denunciar esta publicação por ofensa ou dados de paciente?')) { await Store.report(el.dataset.id); toast('Denúncia enviada. Obrigado.'); refresh({ quiet: true }); } return; }
-    if (a === 'delete-post') { if (confirm('Apagar sua publicação?')) { await Store.deletePost(el.dataset.id); refresh({ quiet: true }); } return; }
+    if (a === 'report') { if (confirm('Denunciar esta publicação por ofensa ou dados de paciente?')) { await Store.report(el.dataset.id); toast('Denúncia enviada. Obrigado.'); syncPost(el.dataset.id); } return; }
+    if (a === 'delete-post') { if (confirm('Apagar sua publicação?')) { await Store.deletePost(el.dataset.id); dropPost(el.dataset.id); } return; }
     if (a === 'logout') { await Store.logout(); await clearLocalData(); resetSession(); return render(); }
   } catch (e) { toast(e.message); }
 });
@@ -3295,7 +3330,10 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { await Store.saveProfile(p); } finally { busy(f, false); }
       Object.assign(ui.user, p); toast('Perfil salvo.'); if (ui.modal === 'editprofile') closeModal();
-      return refresh({ quiet: true });
+      if (ui.tab !== 'inicio') return refresh({ quiet: true });
+      /* no Início: só troca o nome nos meus posts que já estão na tela (o feed fica onde está) */
+      for (const l of postHolders()) for (const x of l || []) if (x.authorId && x.authorId === ui.user.id) x.author = p.name;
+      return render();
     }
     if (kind === 'news') {
       const cap = String(d.get('cap') || '').trim(), sr = String(d.get('src') || '').trim();
@@ -3317,8 +3355,9 @@ document.addEventListener('submit', async (ev) => {
       const t = String(d.get('text') || '').trim();
       if (t.length < 3) return err('Escreva algo na publicação.');
       busy(f, true);
+      const cp = f.dataset.type === 'comment' ? postOfComment(f.dataset.id) : null;
       try { await (f.dataset.type === 'comment' ? Store.editComment(f.dataset.id, t) : Store.editPost(f.dataset.id, t)); } finally { busy(f, false); }
-      closeModal(); toast('Editado.'); return refresh({ quiet: true });
+      closeModal(); toast('Editado.'); return syncPost(cp ? cp.id : f.dataset.type === 'comment' ? null : f.dataset.id);
     }
     if (kind === 'comment') {
       const inp = document.getElementById('cin'), t = inp.value.trim(); if (!t) return;
@@ -3460,7 +3499,10 @@ document.addEventListener('visibilitychange', () => {
   pollUnread();
   if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat(true);
   else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
-  else if (!ui.modal) refresh({ quiet: true });
+  else if (!ui.modal) {
+    /* no Início com o feed carregado: atualiza os números dos posts do topo e avisa "novas publicações", sem recarregar o feed */
+    if (ui.tab === 'inicio' && ui.posts && ui.homeK === homeKey()) checkFresh(); else refresh({ quiet: true });
+  }
 });
 let admT = null;
 document.addEventListener('input', (ev) => {

@@ -33,8 +33,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const aDel = await post(pg, `post para apagar ${stamp}`);
   const bRep = await post(Bo.p, `post para denunciar ${stamp}`);
   const bCom = await post(Bo.p, `post com comentário ${stamp}`);
+  const cHide = await post(Ca.p, `post que some com 3 denúncias ${stamp}`);
   const aCid = (await api(pg, 'POST', `/api/posts/${bCom}/comments`, { text: `comentário da Ana ${stamp}`, anon: false })).d.id;
   for (let i = 0; i < 17; i++) for (const x of [Bo, Ca, Du]) await post(x.p, `post ${x.u.name} ${i} ${stamp}`);
+  await api(Bo.p, 'POST', `/api/posts/${cHide}/report`); await api(Du.p, 'POST', `/api/posts/${cHide}/report`); /* já tem 2 denúncias; a da Ana é a 3ª */
 
   await pg.goto(B + '/'); await pg.waitForSelector('nav.nav'); await sleep(1200);
   await pg.evaluate(() => { const b = document.querySelector('.overlay [data-action="close-modal"]'); if (b) b.click(); });
@@ -47,7 +49,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('rolou até os posts antigos (mais de 40 posts carregados)', (await has(aPoll)) && (await count()) > 40, await count());
 
   /* põe o post no meio da tela e devolve onde ele está */
-  const center = async (id) => { await pg.evaluate((id) => document.querySelector(`main.feed article.post[data-pid="${id}"]`).scrollIntoView({ block: 'center' }), id); await sleep(400); };
+  const center = async (id) => { for (let i = 0; i < 30 && !(await has(id)); i++) { await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await sleep(500); } await pg.evaluate((id) => document.querySelector(`main.feed article.post[data-pid="${id}"]`).scrollIntoView({ block: 'center' }), id); await sleep(400); };
   const where = (id) => pg.evaluate((id) => { const el = document.querySelector(`main.feed article.post[data-pid="${id}"]`); return { n: document.querySelectorAll('main.feed article.post').length, y: Math.round(scrollY), top: el ? Math.round(el.getBoundingClientRect().top) : null }; }, id);
   const stays = (nome, a, b, dn = 0) => {
     check(`${nome}: o feed não encolhe`, b.n === a.n + dn, `${a.n} → ${b.n}`);
@@ -61,7 +63,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   stays('votar', a, await where(aPoll));
   const pv = await api(pg, 'GET', '/api/posts?one=' + aPoll);
   check('o voto foi gravado no servidor', pv.d && pv.d.posts[0].poll.voted === 0, pv.d && JSON.stringify(pv.d.posts[0].poll.voted));
-  check('a enquete na tela mostra o voto', await pg.$eval(`main.feed article.post[data-pid="${aPoll}"]`, (el) => /1 voto|100\s?%/.test(el.textContent)));
+  check('a enquete na tela mostra o voto', await pg.$eval(`main.feed article.post[data-pid="${aPoll}"]`, (el) => /1 voto|100\s?%/.test(el.textContent)).catch(() => false));
 
   console.log('--- 2) editar um post lá embaixo');
   await center(aEdit); a = await where(aEdit);
@@ -76,7 +78,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await pg.click(`[data-action="menu-comment"][data-id="${aCid}"]`); await pg.waitForSelector('[data-action="menu-edit"]'); await pg.click('[data-action="menu-edit"]');
   await pg.waitForSelector('form[data-form="edit"] textarea');
   await pg.fill('form[data-form="edit"] textarea', `comentário editado ${stamp}`); await pg.click('form[data-form="edit"] [type="submit"]'); await sleep(2500);
-  await pg.evaluate(() => { const b = document.querySelector('.overlay [data-action="close-modal"]'); if (b) b.click(); }); await sleep(600);
+  await pg.evaluate(() => { const o = document.getElementById('cov'); if (o) o.click(); }); await sleep(800); /* fecha os comentários tocando fora */
   stays('editar comentário', a, await where(bCom));
   const pc = await api(pg, 'GET', '/api/posts?one=' + bCom);
   check('o comentário editado foi gravado', JSON.stringify(pc.d).includes('comentário editado ' + stamp));
@@ -93,9 +95,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await menu(bRep, 'menu-report'); await sleep(2500);
   stays('denunciar', a, await where(bRep));
 
+  console.log('--- 5b) a 3ª denúncia esconde o post: só ele sai da tela');
+  await center(cHide); const hideNext = await pg.evaluate((id) => { let n = document.querySelector(`main.feed article.post[data-pid="${id}"]`).nextElementSibling; while (n && !(n.matches && n.matches('article.post'))) n = n.nextElementSibling; return n ? n.dataset.pid : null; }, cHide);
+  a = await where(hideNext);
+  await menu(cHide, 'menu-report'); await sleep(2500);
+  let h = await where(hideNext);
+  check('denúncia que esconde: o post sai da tela', !(await has(cHide)));
+  check('denúncia que esconde: só ele sai (o feed não encolhe)', h.n === a.n - 1, `${a.n} → ${h.n}`);
+  check('denúncia que esconde: o post de baixo continua por perto (a tela não pula)', h.top !== null && Math.abs(a.top - h.top) < 700, `topo ${a.top} → ${h.top}`);
+
   console.log('--- 6) apagar meu post lá embaixo (o de baixo dele fica no lugar)');
+  await center(aDel);
   const nextId = await pg.evaluate((id) => { const el = document.querySelector(`main.feed article.post[data-pid="${id}"]`); let n = el.nextElementSibling; while (n && !(n.matches && n.matches('article.post'))) n = n.nextElementSibling; return n ? n.dataset.pid : null; }, aDel);
-  await center(aDel); const delH = await pg.$eval(`main.feed article.post[data-pid="${aDel}"]`, (el) => el.getBoundingClientRect().height + parseFloat(getComputedStyle(el).marginBottom || 0));
+  const delH = await pg.$eval(`main.feed article.post[data-pid="${aDel}"]`, (el) => el.getBoundingClientRect().height + parseFloat(getComputedStyle(el).marginBottom || 0));
   a = await where(nextId);
   await menu(aDel, 'menu-delete'); await sleep(2500);
   const b = await where(nextId);

@@ -24,7 +24,7 @@ async function call(method, path, body, timeout) {
   let data = null;
   try { data = await res.json(); } catch { /* sem corpo */ }
   clearTimeout(tm);
-  if (!res.ok) throw new ApiError((data && data.error) || 'Algo deu errado. Tente de novo.');
+  if (!res.ok) { const e = new ApiError((data && data.error) || 'Algo deu errado. Tente de novo.'); e.status = res.status; throw e; }
   return data;
 }
 
