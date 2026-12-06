@@ -17,7 +17,9 @@ const ago = (t) => {
   if (h < 24) return `há ${h} h`;
   return `há ${Math.floor(h / 24)} d`;
 };
-const logo = (s = 36) => emblem({ size: s, text: false });
+/* o símbolo leva ids internos; guardar um por lugar (k) deixa o desenho igual a cada redesenho, sem repetir ids na tela */
+const logoMemo = new Map();
+const logo = (s = 36, k = '') => { const key = s + '|' + k; let v = logoMemo.get(key); if (!v) { if (logoMemo.size > 500) logoMemo.clear(); v = emblem({ size: s, text: false }); logoMemo.set(key, v); } return v; };
 const ICONS = {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
@@ -149,9 +151,10 @@ async function uploadPostPhoto(blob) {
   }
   return key;
 }
+const cardHtmlLast = new Map(); /* último desenho de cada cartão (para trocar só ele) */
 function postCard(p) {
-  return `<article class="post" data-pid="${esc(p.id)}">
-    <div class="pcol">${p.official ? `<span class="avofc">${logo(40)}</span>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
+  const html = `<article class="post" data-pid="${esc(p.id)}">
+    <div class="pcol">${p.official ? `<span class="avofc">${logo(40, p.id)}</span>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
       <div class="phead">
@@ -173,6 +176,8 @@ function postCard(p) {
       </div>
     </div>
   </article>`;
+  cardHtmlLast.set(p.id, html);
+  return html;
 }
 
 function menuSheet() {
@@ -938,8 +943,21 @@ const cardEl = (id) => document.querySelector(`main.feed article.post[data-pid="
 const postHolders = () => [ui.posts, ui.myPosts, ui.mySaved, ui.commPosts, ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.viewed ? [ui.viewed] : null, ui.srPost ? [ui.srPost] : null];
 function paintPost(id) {
   if (ui.modal || ui.tab !== 'inicio') return render();
-  const p = (ui.posts || []).find((x) => x.id === id), el = cardEl(id);
-  if (p && el) el.outerHTML = postCard(p);
+  const p = (ui.posts || []).find((x) => x.id === id);
+  if (p) patchCard(p);
+}
+/* troca só o que mudou num cartão do feed e mantém o registro do último desenho em dia
+   (assim o próximo redesenho não precisa comparar o feed inteiro) */
+function patchCard(p) {
+  const el = cardEl(p.id); if (!el) return false;
+  if (shellMO.takeRecords().length) shellHtmlLast = null;
+  const old = cardHtmlLast.get(p.id), html = postCard(p);
+  const t = document.createElement('template'); t.innerHTML = html;
+  patchNode(el, t.content.firstElementChild);
+  shellMO.takeRecords();
+  if (shellHtmlLast && old && shellHtmlLast.indexOf(old) >= 0 && shellHtmlLast.indexOf(old) === shellHtmlLast.lastIndexOf(old)) shellHtmlLast = shellHtmlLast.replace(old, () => html);
+  else shellHtmlLast = null;
+  return true;
 }
 function putPost(np) {
   const done = new Set();
@@ -1847,7 +1865,7 @@ function modalUser() {
   <h4 class="usec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce'].includes(n.type) ? `<span class="nic nlogo">${logo(34)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce'].includes(n.type) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 function modalNotifs() {
   const d = ui.notifs;
@@ -2346,6 +2364,51 @@ window.addEventListener('pointerup', armExit, true);
   document.addEventListener('contextmenu', (e) => { const row = e.target.closest && e.target.closest('.chrow[data-action=chat-open]'); if (!row || !(ui.modal === 'inbox' || (wide() && ui.modal === 'chat'))) return; e.preventDefault(); stop(); open(row); }, true);
 })();
 
+/* Redesenho econômico: compara a tela nova com a que está aparecendo e troca só os pedaços diferentes
+   (um post, um contador...). Abrir e fechar comentários ou salvar um post não refaz o feed inteiro:
+   os outros posts, as fotos já carregadas e a rolagem ficam como estão. */
+const morphKey = (n) => (n.nodeType === 1 ? n.getAttribute('data-pid') || n.id || null : null);
+const MORPH_FORM = /^(INPUT|TEXTAREA|SELECT)$/;
+function syncAttrs(a, b) {
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+  for (const at of b.attributes) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+}
+function patchNode(a, b) {
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  /* campos de formulário: se mudou qualquer coisa (até o que foi digitado), troca o campo, como antes */
+  if (MORPH_FORM.test(a.nodeName)) { if (!a.isEqualNode(b) || a.value !== b.value || a.checked !== b.checked) a.replaceWith(b); return; }
+  if (a.isEqualNode(b)) return;
+  if (a.nodeName !== b.nodeName || a.namespaceURI !== b.namespaceURI || a.namespaceURI === 'http://www.w3.org/2000/svg') { a.replaceWith(b); return; }
+  syncAttrs(a, b);
+  patchKids(a, b);
+}
+function patchKids(pa, pb) {
+  const byKey = new Map();
+  for (let n = pa.firstChild; n; n = n.nextSibling) { const k = morphKey(n); if (k && !byKey.has(k)) byKey.set(k, n); }
+  let cur = pa.firstChild;
+  for (const b of [...pb.childNodes]) {
+    /* nó com chave repetida ou já usada não vai servir: sai agora (evita mover todos os seguintes) */
+    while (cur && morphKey(cur) && byKey.get(morphKey(cur)) !== cur) { const nx = cur.nextSibling; cur.remove(); cur = nx; }
+    const k = morphKey(b);
+    let a = null;
+    if (k) {
+      const m = byKey.get(k);
+      if (m && m.nodeName === b.nodeName) {
+        a = m; byKey.delete(k);
+        /* sobras sem chave antes dele (ex.: um espaço em branco que só existe na tela atual) saem, em vez de mover todos os seguintes */
+        while (cur && cur !== m && !morphKey(cur)) { const nx = cur.nextSibling; cur.remove(); cur = nx; }
+      }
+    }
+    else if (cur && !morphKey(cur) && cur.nodeType === b.nodeType && cur.nodeName === b.nodeName) a = cur;
+    if (!a) { pa.insertBefore(b, cur); continue; }
+    if (a === cur) cur = cur.nextSibling; else pa.insertBefore(a, cur);
+    patchNode(a, b);
+  }
+  while (cur) { const nx = cur.nextSibling; cur.remove(); cur = nx; }
+}
+/* qualquer mudança feita direto na tela de fundo (fora do render) obriga a comparar de novo no próximo desenho */
+let shellHtmlLast = null;
+const shellMO = new MutationObserver(() => { shellHtmlLast = null; });
 function render() {
   if (ui.svOne && ui.modal !== 'story' && !(ui.stk || []).includes('story')) ui.svOne = null;
   if (!ui.user) ui.guard = 0;
@@ -2361,7 +2424,24 @@ function render() {
   let modal = ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
-  $app.innerHTML = `<div class="shell">${nav()}<div class="col">${header()}${body}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>${modal}`;
+  const shellHtml = `<div class="shell">${nav()}<div class="col">${header()}${body}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>`;
+  const shell = $app.firstElementChild;
+  if (shell && shell.classList.contains('shell')) {
+    /* a tela de fundo (menu, feed...) só troca o que mudou; as janelas abertas são refeitas como antes.
+       Se nada nela mudou desde o último desenho (nem por fora, ex.: um cartão trocado direto), não mexe em nada. */
+    if (shellMO.takeRecords().length) shellHtmlLast = null;
+    if (shellHtml !== shellHtmlLast) {
+      const t = document.createElement('template'); t.innerHTML = shellHtml;
+      patchNode(shell, t.content.firstElementChild);
+      shellMO.takeRecords();
+    }
+    while (shell.nextSibling) shell.nextSibling.remove();
+    if (modal) shell.insertAdjacentHTML('afterend', modal);
+  } else {
+    $app.innerHTML = shellHtml + modal;
+    shellMO.disconnect(); const sh = $app.firstElementChild; if (sh) shellMO.observe(sh, { childList: true, subtree: true, attributes: true, characterData: true });
+  }
+  shellHtmlLast = shellHtml;
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
   if (ui.modal !== 'snew') stopCam();
@@ -2865,8 +2945,14 @@ document.addEventListener('click', async (ev) => {
     if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(e.message); } return; }
     if (a === 'save-post') {
       const id = el.dataset.id, fp = findPost((x) => x.id === id); if (!fp) return;
-      const was = !!fp.saved; fp.saved = !was; render();
-      try { const r = await Store.savePost(id); fp.saved = !!r.saved; toast(r.saved ? 'Post salvo.' : 'Removido dos salvos.'); ui.bookmarks = null; render(); } catch (e) { fp.saved = was; render(); toast(e.message); }
+      /* marca em todas as listas onde o post aparece; o redesenho troca só o botão dele */
+      const setSaved = (v) => {
+        for (const l of postHolders()) for (const x of l || []) if (x.id === id) x.saved = v;
+        const fp2 = !ui.modal && ui.tab === 'inicio' && (ui.posts || []).find((x) => x.id === id);
+        if (!(fp2 && patchCard(fp2))) render();
+      };
+      const was = !!fp.saved; setSaved(!was);
+      try { const r = await Store.savePost(id); if (!!r.saved !== !was) setSaved(!!r.saved); toast(r.saved ? 'Post salvo.' : 'Removido dos salvos.'); ui.bookmarks = null; } catch (e) { setSaved(was); toast(e.message); }
       return;
     }
     if (a === 'ofc-info') { toast('Conta oficial do UniRad: publicações da equipe fundadora.'); return; }
