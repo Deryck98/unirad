@@ -141,7 +141,7 @@ export async function chatApi(req, env, user, p, m, h) {
         FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id = ?`).bind(user.id, x.ref).first();
       if (!so || so.anon || so.created_at < Date.now() - STORY_TTL) { scards.set(x.ref, { gone: true, why: 'expired' }); continue; }
       const fol = so.is_private && so.user_id !== user.id ? !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, so.user_id).first()) : true;
-      scards.set(x.ref, !fol ? { gone: true, why: 'sprivate' } : { id: so.id, userId: so.user_id, name: so.name, avatar: so.avatar || '', text: String(so.text || '').slice(0, 300), bg: so.bg, image: so.image || '', t: so.created_at, zapped: !!so.zapped, postId: so.post_id || null, post: so.post_id && so.p_author ? { author: so.p_author, text: String(so.p_text || '').slice(0, 400), image: so.p_image || null } : null });
+      scards.set(x.ref, !fol ? { gone: true, why: 'sprivate' } : { id: so.id, userId: so.user_id, name: so.name, avatar: so.avatar || '', text: so.post_id && !so.p_author ? '' : String(so.text || '').slice(0, 300), bg: so.bg, image: so.image || '', t: so.created_at, zapped: !!so.zapped, postId: so.post_id || null, post: so.post_id && so.p_author ? { author: so.p_author, text: String(so.p_text || '').slice(0, 400), image: so.p_image || null } : null });
     }
     const now = Date.now();
     if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();
@@ -266,6 +266,8 @@ export async function chatApi(req, env, user, p, m, h) {
     }
     if (m === 'DELETE') {
       await env.DB.prepare('UPDATE messages SET text = ?, image = NULL, deleted_at = ? WHERE id = ?').bind('', Date.now(), mid).run();
+      /* a foto da mensagem apagada sai do armazenamento, se for de quem apagou e não estiver em uso em outro lugar */
+      if (msg.image && h.dropOwnImage) { try { await h.dropOwnImage(msg.image, user.id); } catch { /* foto fica; a mensagem já sumiu */ } }
       return json({ ok: true });
     }
   }
