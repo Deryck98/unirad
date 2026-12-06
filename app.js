@@ -2090,9 +2090,14 @@ function bigBolt(wrap) {
   b.addEventListener('animationend', end); setTimeout(end, 900);
 }
 /* reage a um post: atualiza na hora, anima só ao curtir, desfaz sem animação se o servidor falhar */
+/* raios: cada post tem a sua fila. O botão muda na hora; os pedidos do mesmo post vão em ordem e os de posts
+   diferentes não esperam uns pelos outros. Se o servidor recusar, o post volta ao último estado confirmado. */
+const rxQ = new Map();
 async function reactPost(p, r, fly) {
-  if (ui.rxBusy) return;
-  const prev = { liked: p.liked, likes: p.likes, myRx: p.myRx, rx: { ...(p.rx || {}) } };
+  let q = rxQ.get(p.id);
+  if (!q) { q = { chain: Promise.resolve(), n: 0, base: null, dead: false }; rxQ.set(p.id, q); }
+  if (!q.n) { q.base = { liked: p.liked, likes: p.likes, myRx: p.myRx, rx: { ...(p.rx || {}) } }; q.dead = false; }
+  q.n++;
   p.rx = p.rx || {};
   if (p.liked && p.myRx) p.rx[p.myRx] = Math.max(0, (p.rx[p.myRx] || 1) - 1);
   if (p.liked && p.myRx === r) { p.liked = false; p.myRx = null; p.likes = Math.max(0, p.likes - 1); }
@@ -2101,8 +2106,14 @@ async function reactPost(p, r, fly) {
   const to = fly && p.liked && !reduceMotion() ? ((rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0]) : null;
   if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, p.liked && !failed));
   else patchLike(p, p.liked);
-  ui.rxBusy = true;
-  try { await Store.toggleLike(p.id, r); if (p.liked) maybeAskPush(); } catch (e) { failed = true; Object.assign(p, prev); patchLike(p, false); toast(e.message); } finally { ui.rxBusy = false; }
+  const after = { liked: p.liked, likes: p.likes, myRx: p.myRx, rx: { ...p.rx } };
+  const back = () => { Object.assign(p, q.base, { rx: { ...q.base.rx } }); patchLike(p, false); };
+  q.chain = q.chain.then(async () => {
+    if (q.dead) { failed = true; return back(); } /* um pedido anterior deste post foi recusado: este não vai */
+    try { await Store.toggleLike(p.id, r); q.base = after; if (p.liked) maybeAskPush(); }
+    catch (e) { q.dead = true; failed = true; back(); toast(e.message); }
+  }).finally(() => { if (--q.n === 0) rxQ.delete(p.id); });
+  return q.chain;
 }
 let dblT = 0, dblId = null;
 function openRx(btn) {
