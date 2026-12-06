@@ -98,8 +98,10 @@ export function textFor(type, actor, n = 1) {
 }
 
 /* Cria o aviso. Raios iguais ainda não lidos viram um só ("4 pessoas deram raio"). */
-export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '' }) {
-  if (!to || to === actorId) return;
+export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '', by = actorId }) {
+  if (!to || to === actorId || to === by) return;
+  /* bloqueio nos dois sentidos: não avisa (by = quem fez de verdade, mesmo quando o aviso é anônimo) */
+  if (by && (await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(to, by, by, to).first())) return;
   const now = Date.now();
   let skipInsert = false;
   if (type === 'like' || type === 'clike' || type === 'placenew' || type === 'repost' || type === 'zapstory') {

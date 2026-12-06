@@ -99,6 +99,14 @@ function scopeClause(scope) {
   return { sql: 'p.community_id IS NULL AND p.region = ?', args: [r] };
 }
 
+/* Bloqueio: quem bloqueou e quem foi bloqueado não se veem. `col` é a coluna do outro usuário; liga com (eu, eu).
+   Conteúdo anônimo e do UniRad não é filtrado: esconder revelaria quem é o autor anônimo. */
+const NOBLK = (col) => `NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ? AND k.blocked_id = ${col}) OR (k.blocker_id = ${col} AND k.blocked_id = ?))`;
+async function blockedPair(env, a, b) {
+  if (!a || !b || a === b) return false;
+  return !!(await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(a, b, b, a).first());
+}
+
 /* ---------- rotas ---------- */
 /* nomes que só a marca usa: ninguém se cadastra nem se renomeia assim */
 const RESERVED_NAMES = ['unirad', 'equipe unirad'];
@@ -419,15 +427,16 @@ async function searchAll(url, env, user) {
        WHERE p.community_id IS NULL AND t.tag = ? AND (p.scope = 'brasil' OR p.region = ?)
          AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports rr WHERE rr.post_id = p.id) < ${HIDE_AFTER_REPORTS})
          AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
+         AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
        ORDER BY p.created_at DESC LIMIT 30`
-    ).bind(tg, user.region, user.id, user.id).all();
+    ).bind(tg, user.region, user.id, user.id, user.id, user.id).all();
     return json({ people: [], posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at })) });
   }
   const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
   const type = url.searchParams.get('type') || 'tudo';
   const out = { people: [], posts: [] };
   if (type === 'tudo' || type === 'pessoas') {
-    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') ORDER BY verified DESC, name LIMIT 12`).bind(like, like).all();
+    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
     out.people = r.results.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }));
   }
   if (type !== 'pessoas') {
@@ -437,8 +446,9 @@ async function searchAll(url, env, user) {
        WHERE p.community_id IS NULL AND p.text LIKE ? ESCAPE '\\' AND (p.scope = 'brasil' OR p.region = ?)${cat ? ' AND p.cat = ?' : ''}
          AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})
          AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
+         AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
        ORDER BY p.created_at DESC LIMIT 15`
-    ).bind(...[like, user.region, ...(cat ? [cat] : []), user.id, user.id]).all();
+    ).bind(...[like, user.region, ...(cat ? [cat] : []), user.id, user.id, user.id, user.id]).all();
     out.posts = r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at }));
   }
   return json(out);
@@ -449,8 +459,9 @@ async function listSaved(env, user) {
     `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.place, p.salary, p.image, p.poll, p.created_at FROM saves s JOIN posts p ON p.id = s.post_id
      WHERE s.user_id = ?
        AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
+       AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
      ORDER BY s.created_at DESC LIMIT 200`
-  ).bind(user.id, user.id, user.id).all();
+  ).bind(user.id, user.id, user.id, user.id, user.id).all();
   return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
 }
 
@@ -519,9 +530,10 @@ async function listPosts(url, env, user) {
       EXISTS (SELECT 1 FROM reposts rp WHERE rp.post_id = p.id AND rp.user_id = ?) AS reposted,
       EXISTS (SELECT 1 FROM saves sv WHERE sv.post_id = p.id AND sv.user_id = ?) AS saved
      FROM (${inner}) p
-     WHERE (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})${beforeSql}
+     WHERE (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})
+       AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')}) AND (p.shared_by IS NULL OR ${NOBLK('p.shared_by')})${beforeSql}
      ORDER BY ${pin && !before ? '(p.id = ?) DESC, ' : ''}p.sort_at DESC LIMIT ${PAGE + 1}`
-  ).bind(...oargs.slice(0, 3), ...iargs, ...oargs.slice(3), ...(pin && !before ? [pin] : [])).all();
+  ).bind(...oargs.slice(0, 3), ...iargs, user.id, user.id, user.id, user.id, ...oargs.slice(3), ...(pin && !before ? [pin] : [])).all();
   const more = rows.results.length > PAGE;
   const posts = rows.results.slice(0, PAGE);
   if (oneQ && !posts.length) throw new HttpError(404, 'Esta publicação não está disponível.');
@@ -538,8 +550,8 @@ async function listPosts(url, env, user) {
       `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
         EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
-       FROM comments c WHERE c.post_id IN (${ids.map(() => '?').join(',')}) AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} ORDER BY c.created_at ASC`
-    ).bind(user.id, ...ids).all();
+       FROM comments c WHERE c.post_id IN (${ids.map(() => '?').join(',')}) AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} AND (c.anon = 1 OR ${NOBLK('c.user_id')}) ORDER BY c.created_at ASC`
+    ).bind(user.id, ...ids, user.id, user.id).all();
     for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
@@ -559,7 +571,7 @@ async function listPosts(url, env, user) {
   const menBy = new Map();
   if (posts.length) {
     const q = posts.map(() => '?').join(',');
-    const mr = await env.DB.prepare(`SELECT pm.post_id, u.id, u.name FROM post_mentions pm JOIN users u ON u.id = pm.user_id WHERE pm.post_id IN (${q})`).bind(...posts.map((p) => p.id)).all().catch(() => ({ results: [] }));
+    const mr = await env.DB.prepare(`SELECT pm.post_id, u.id, u.name FROM post_mentions pm JOIN users u ON u.id = pm.user_id WHERE pm.post_id IN (${q}) AND ${NOBLK('u.id')}`).bind(...posts.map((p) => p.id), user.id, user.id).all().catch(() => ({ results: [] }));
     for (const x of mr.results) { if (!menBy.has(x.post_id)) menBy.set(x.post_id, []); menBy.get(x.post_id).push({ id: x.id, name: x.name }); }
   }
   return json({
@@ -682,6 +694,7 @@ async function saveMentions(env, user, id, text, list, actorName, official = fal
   for (const uid of ids) {
     const u = await env.DB.prepare('SELECT id, name FROM users WHERE id = ? AND suspended = 0').bind(uid).first();
     if (!u || !low.includes('@' + String(u.name).toLowerCase())) continue;
+    if (await blockedPair(env, user.id, u.id)) continue; /* bloqueio: não menciona nem avisa */
     const ins = await env.DB.prepare('INSERT OR IGNORE INTO post_mentions (post_id, user_id) VALUES (?, ?)').bind(id, u.id).run().catch(() => null);
     if (ins && ins.meta && ins.meta.changes) await notify(env, { to: u.id, type: 'mention', actorId: official ? null : user.id, actorName, ref: id, snippet: text });
   }
@@ -885,10 +898,11 @@ async function createPost(req, env, user) {
 /* A pessoa pode ver (e portanto interagir com) este post? Mesmas regras de abrir o post:
    comunidade só para membros; perfil privado só para quem segue (post do UniRad e o próprio autor sempre). */
 async function seePost(env, user, id) {
-  const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, u.is_private FROM posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(id).first();
+  const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, p.anon, u.is_private FROM posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(id).first();
   if (!po) throw new HttpError(404, 'Publicação não encontrada.');
   if (po.community_id && !(await commRole(env, po.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
   if (po.is_private && !po.official && po.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first())) throw new HttpError(403, 'Siga o perfil para interagir com esta publicação.');
+  if (!po.anon && !po.official && (await blockedPair(env, user.id, po.user_id))) throw new HttpError(404, 'Publicação não encontrada.');
   return po;
 }
 
@@ -902,7 +916,7 @@ async function toggleLike(env, user, id, req) {
   if (cur) { await env.DB.prepare('UPDATE likes SET reaction = ? WHERE post_id = ? AND user_id = ?').bind(rx, id, user.id).run(); return json({ ok: true }); }
   await env.DB.prepare('INSERT INTO likes (post_id, user_id, reaction) VALUES (?, ?, ?)').bind(id, user.id, rx).run();
   const po = await env.DB.prepare('SELECT user_id, text, official FROM posts WHERE id = ?').bind(id).first();
-  if (po && !po.official) await notify(env, { to: po.user_id, type: 'like', actorId: user.id, ref: id, snippet: po.text });
+  if (po && !po.official) await notify(env, { to: po.user_id, type: 'like', actorId: user.id, ref: id, snippet: po.text, by: user.id });
   return json({ ok: true });
 }
 
@@ -935,8 +949,9 @@ async function listStories(env, user) {
        s.user_id = ?
        OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok')
        OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)))
+       AND (s.anon = 1 OR ${NOBLK('s.user_id')})
      ORDER BY s.created_at ASC LIMIT 200`
-  ).bind(user.id, user.id, since, user.id, user.id, user.region).all();
+  ).bind(user.id, user.id, since, user.id, user.id, user.region, user.id, user.id).all();
   const rel = await env.DB.prepare("SELECT follower_id, followee_id FROM follows WHERE status = 'ok' AND (follower_id = ?1 OR followee_id = ?1)").bind(user.id).all();
   const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
@@ -1003,10 +1018,11 @@ async function storyAction(env, user, id, action, m) {
   }
   if (action === 'views' && m === 'GET') {
     if (st.user_id !== user.id) throw new HttpError(403, 'Só quem publicou vê isso.');
-    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id WHERE v.story_id = ? ORDER BY v.created_at DESC LIMIT 100').bind(id).all();
+    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id WHERE v.story_id = ? AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
     return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, t: x.t })) });
   }
   if (st.user_id === user.id) return json({ ok: true });
+  if (!st.anon && (await blockedPair(env, user.id, st.user_id))) throw new HttpError(404, 'Este status não está mais disponível.');
   if (action === 'view' && m === 'POST') {
     await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0)').bind(id, user.id, Date.now()).run();
     return json({ ok: true });
@@ -1016,7 +1032,7 @@ async function storyAction(env, user, id, action, m) {
     const on = !(cur && cur.zap);
     if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(on ? 1 : 0, id, user.id).run();
     else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), on ? 1 : 0).run();
-    if (on) await notify(env, { to: st.user_id, type: 'zapstory', ref: id, snippet: 'status' });
+    if (on) await notify(env, { to: st.user_id, type: 'zapstory', ref: id, snippet: 'status', by: user.id });
     return json({ zapped: on });
   }
   throw new HttpError(404, 'Não encontrado.');
@@ -1228,10 +1244,11 @@ async function toggleRepost(env, user, id) {
   if (!del.meta.changes) {
     const au = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(po.user_id).first();
     if (au && au.is_private && !po.official) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ser compartilhada.');
+    await seePost(env, user, id);
     await rateLimit(env, 'reposts', user.id, 30, DAY);
     await env.DB.prepare('INSERT INTO reposts (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now()).run();
     reposted = true;
-    if (!po.official) await notify(env, { to: po.user_id, type: 'repost', ref: id, snippet: po.text });
+    if (!po.official) await notify(env, { to: po.user_id, type: 'repost', ref: id, snippet: po.text, by: user.id });
   }
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM reposts WHERE post_id = ?').bind(id).first()).n;
   return json({ reposted, reposts: n });
@@ -1266,8 +1283,8 @@ async function addComment(req, env, user, id) {
   const anon = b.anon === false ? 0 : 1;
   let parent = null;
   if (b.parent) {
-    const pr = await env.DB.prepare('SELECT id, parent_id FROM comments WHERE id = ? AND post_id = ?').bind(String(b.parent), id).first();
-    if (!pr) throw new HttpError(404, 'Comentário não encontrado.');
+    const pr = await env.DB.prepare('SELECT id, parent_id, user_id, anon FROM comments WHERE id = ? AND post_id = ?').bind(String(b.parent), id).first();
+    if (!pr || (!pr.anon && (await blockedPair(env, user.id, pr.user_id)))) throw new HttpError(404, 'Comentário não encontrado.');
     parent = pr.parent_id || pr.id;
   }
   const cId = cid || crypto.randomUUID(), cT = Date.now();
@@ -1275,7 +1292,7 @@ async function addComment(req, env, user, id) {
     .bind(cId, id, user.id, anon, anon ? null : user.name, text, cT, parent).run();
   const actorName = anon ? null : user.name;
   const done = new Set([user.id]);
-  const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId: anon ? null : user.id, actorName, ref: id, snippet }); };
+  const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId: anon ? null : user.id, actorName, ref: id, snippet, by: user.id }); };
   const po0 = await env.DB.prepare('SELECT user_id, text, official FROM posts WHERE id = ?').bind(id).first();
   const po = po0 && !po0.official ? po0 : null; /* post do UniRad: não avisa nem menciona a pessoa que administra */
   if (parent) { const pc = await env.DB.prepare('SELECT user_id FROM comments WHERE id = ?').bind(parent).first(); if (pc) await send(pc.user_id, 'reply', text); }
@@ -1385,6 +1402,8 @@ function secure(res) {
 }
 /* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
 const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
+/* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
+const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : runBackup(env)); },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -1420,7 +1439,7 @@ async function handle(req, env, ctx) {
           env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND official = 0').bind(user.id).first(),
           env.DB.prepare('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.official = 0').bind(user.id).first(),
           env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'pending'").bind(user.id).first(),
-          env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first(),
+          env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications n WHERE n.user_id = ? AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
         return json({ user: { ...publicUser(user), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'").bind(user.id).first()).n, pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
@@ -1491,6 +1510,8 @@ async function handle(req, env, ctx) {
         if (um[1] === user.id) throw bad('Você não pode seguir a si mesmo.');
         const t = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(um[1]).first();
         if (!t) throw new HttpError(404, 'Perfil não encontrado.');
+        const del0 = await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first();
+        if (!del0 && (await blockedPair(env, user.id, um[1]))) throw new HttpError(404, 'Perfil não encontrado.'); /* deixar de seguir sempre pode */
         const del = await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).run();
         if (!del.meta.changes) {
           const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?').bind(user.id).first()).n;
@@ -1504,7 +1525,7 @@ async function handle(req, env, ctx) {
       }
       if (um && !um[2] && m === 'GET') {
         const u = await env.DB.prepare('SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, created_at FROM users WHERE id = ?').bind(um[1]).first();
-        if (!u) throw new HttpError(404, 'Perfil não encontrado.');
+        if (!u || (await blockedPair(env, user.id, um[1]))) throw new HttpError(404, 'Perfil não encontrado.');
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const me = um[1] === user.id;
         const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first())?.status || 'none';
@@ -1723,9 +1744,9 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p === '/api/notifications' && m === 'GET') {
-        const unread = (await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first()).n;
+        const unread = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications n WHERE n.user_id = ? AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.id, user.id).first()).n;
         if (url.searchParams.get('count')) return json({ unread, dms: await unreadDms(env, user.id).catch(() => 0) });
-        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? ORDER BY n.created_at DESC LIMIT 40').bind(user.id).all();
+        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(user.id, user.id, user.id).all();
         /* raio no comentário: o aviso guarda o id do comentário; achamos o post dele para o toque abrir lá */
         const cids = rows.results.filter((r) => r.type === 'clike' && r.ref).map((r) => r.ref);
         const cpost = new Map();
@@ -1757,15 +1778,16 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p === '/api/follow-requests' && m === 'GET') {
-        const rq = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' ORDER BY f.created_at DESC LIMIT 100").bind(user.id).all();
-        const fl = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' ORDER BY f.created_at DESC LIMIT 200").bind(user.id).all();
-        const fg = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND f.status = 'ok' ORDER BY f.created_at DESC LIMIT 300").bind(user.id).all();
+        const rq = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 100").bind(user.id, user.id, user.id).all();
+        const fl = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 200").bind(user.id, user.id, user.id).all();
+        const fg = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 300").bind(user.id, user.id, user.id).all();
         return json({ requests: rq.results, followers: fl.results, following: fg.results });
       }
       const frm = p.match(/^\/api\/follow-requests\/([0-9a-f-]{36})$/);
       if (frm && m === 'POST') {
         const act = (await readJson(req)).action;
         if (act === 'approve') {
+          if (await blockedPair(env, user.id, frm[1])) throw new HttpError(404, 'Pedido não encontrado.');
           const r = await env.DB.prepare("UPDATE follows SET status = 'ok' WHERE follower_id = ? AND followee_id = ? AND status = 'pending'").bind(frm[1], user.id).run();
           if (r.meta.changes) await notify(env, { to: frm[1], type: 'approved', actorId: user.id, actorName: user.name });
         }
@@ -1813,14 +1835,15 @@ async function handle(req, env, ctx) {
       const cmm = p.match(/^\/api\/comments\/([0-9a-f-]{36})$/);
       const clm = p.match(/^\/api\/comments\/([0-9a-f-]{36})\/like$/);
       if (clm && m === 'POST') {
-        const ex = await env.DB.prepare('SELECT post_id FROM comments WHERE id = ?').bind(clm[1]).first();
+        const ex = await env.DB.prepare('SELECT post_id, user_id, anon FROM comments WHERE id = ?').bind(clm[1]).first();
         if (!ex) throw new HttpError(404, 'Comentário não encontrado.');
         const del = await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], user.id).run();
         if (!del.meta.changes) {
           await seePost(env, user, ex.post_id); /* tirar o raio sempre pode; dar, só quem vê o post */
+          if (!ex.anon && (await blockedPair(env, user.id, ex.user_id))) throw new HttpError(404, 'Comentário não encontrado.');
           await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id) VALUES (?, ?)').bind(clm[1], user.id).run();
           const co = await env.DB.prepare('SELECT user_id, text FROM comments WHERE id = ?').bind(clm[1]).first();
-          if (co) await notify(env, { to: co.user_id, type: 'clike', actorId: user.id, ref: clm[1], snippet: co.text });
+          if (co) await notify(env, { to: co.user_id, type: 'clike', actorId: user.id, ref: clm[1], snippet: co.text, by: user.id });
         }
         return json({ ok: true });
       }
@@ -1861,10 +1884,10 @@ async function handle(req, env, ctx) {
         }
         if (action === 'view' && m === 'GET') {
           const p = await env.DB.prepare(`SELECT p.id, p.cat, p.anon, p.official, p.author_name, p.user_id, p.text, p.place, p.salary, p.image, p.poll, p.created_at, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?`).bind(id).first();
-          if (!p) throw new HttpError(404, 'Esta publicação não está mais disponível.');
+          if (!p || (!p.anon && !p.official && (await blockedPair(env, user.id, p.user_id)))) throw new HttpError(404, 'Esta publicação não está mais disponível.');
           if (p.community_id && !(await commRole(env, p.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
           if (p.priv && !p.official && p.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, p.user_id).first())) throw new HttpError(403, 'Esta publicação é de um perfil privado.');
-          const cm = await env.DB.prepare(`SELECT c.id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes, EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked FROM comments c WHERE c.post_id = ? AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} ORDER BY c.created_at ASC`).bind(user.id, id).all().catch(() => ({ results: [] }));
+          const cm = await env.DB.prepare(`SELECT c.id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes, EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked FROM comments c WHERE c.post_id = ? AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} AND (c.anon = 1 OR ${NOBLK('c.user_id')}) ORDER BY c.created_at ASC`).bind(user.id, id, user.id, user.id).all().catch(() => ({ results: [] }));
           const comments = cm.results.map((c) => ({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked }));
           return json({ post: { id: p.id, cat: p.cat, author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll, comments } });
         }
