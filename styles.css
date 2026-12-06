@@ -1351,3 +1351,18 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 .upres{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;color:var(--muted)}
 .upres .prdot{position:static;width:10px;height:10px;border:0}
 html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot{background:#5b6780}html[data-theme=dark] .prdot.on{background:#22c55e}
+/* status com publicação: balão "Veja o post ›" só depois do toque no cartão (como no Instagram) */
+.stcard{pointer-events:auto}
+.sthit{position:absolute;inset:0;z-index:1;border:0;padding:0;background:transparent;border-radius:28px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sthit:focus-visible{outline:3px solid #f5b301;outline-offset:3px}
+.stcard:has(.sthit:active){transform:scale(.98)}
+.stcard{transition:transform .12s}
+.stvp{z-index:2;opacity:0;visibility:hidden;transform:translateX(-50%) translateY(6px) scale(.92);transition:opacity .16s,transform .16s,visibility 0s .16s}
+.stcw.cta .stvp{opacity:1;visibility:visible;transform:translateX(-50%) translateY(0) scale(1);transition:opacity .16s,transform .16s,visibility 0s}
+.stvp:focus-visible{outline:3px solid #f5b301;outline-offset:2px}
+.stpoll{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.stpoll small{display:flex;align-items:center;gap:5px;font-size:12px;opacity:.8;font-weight:600}
+.stpoll i{font-style:normal;display:block;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);font-weight:600;font-size:15px}
+.stcard.stgone{pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px;text-align:center}
+.stcard.stgone p{margin:0;font-weight:600}
+@media (prefers-reduced-motion: reduce){.stvp,.stcw.cta .stvp,.stcard{transition:none}}

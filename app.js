@@ -608,7 +608,10 @@ function modalStory() {
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span><button class="stzap ${s.zapped ? 'on' : ''}" data-action="st-zap" aria-label="Reagir com raio">${ic('bolt', 22)}</button>`
     : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem…" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div><button class="stzap ${s.zapped ? 'on' : ''}" data-action="st-zap" aria-label="Reagir com raio">${ic('bolt', 22)}</button><button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
   const pc = s.post;
-  const postBtn = !s.postId ? '' : pc ? `<div class="stcw"><div class="stcard">${pc.image ? `<img src="${imgUrl(pc.image)}" alt="" decoding="async">` : ''}<div class="stcb"><div class="stca">${avatar(pc.author, null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}</div><button class="stvp" data-action="st-post" data-id="${s.postId}">Veja o post ${ic('chev', 14)}</button></div></div>` : `<button class="stpost" data-action="st-post" data-id="${s.postId}">Ver publicação</button>`;
+  /* publicação no status: como no Instagram, o 1º toque no cartão mostra "Veja o post ›" (e pausa); o 2º, no balão, abre */
+  const pollH = pc && pc.poll && pc.poll.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${pc.poll.map((o) => `<i>${esc(o)}</i>`).join('')}</div>` : '';
+  const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard"><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${pc.image ? `<img src="${thumbUrl(pc.image)}" alt="" decoding="async">` : ''}<div class="stcb"><div class="stca">${avatar(pc.author, null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div><button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
+    : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
   const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div><b>Quem viu</b>${!sv.viewers ? '<p class="muted small">Carregando…</p>' : sv.viewers.map((v) => `<div class="stv-row">${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}"><div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
@@ -619,7 +622,7 @@ function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
   if (!s.mine && !s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); Store.viewStory(s.id).catch(() => {}); }
-  sv.del = false;
+  sv.del = false; sv.cta = false; clearTimeout(sv.ctaT);
   if (first) return;
   const ov = document.getElementById('stv'); if (!ov) return render();
   ov.outerHTML = modalStory(); bindStory();
@@ -646,6 +649,16 @@ async function stReply() {
   try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { text: `↩ Respondeu ao seu status: “${storySnip(c.s)}”\n${msg}` }); inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(e.message); }
   inp.disabled = false;
 }
+/* mostra/esconde o balão "Veja o post ›"; enquanto aparece, o status fica pausado; some sozinho em 4 s */
+function stCta(on) {
+  const sv = ui.sv; if (!sv) return;
+  sv.cta = !!on; clearTimeout(sv.ctaT);
+  const ov = document.getElementById('stv'), w = ov && ov.querySelector('.stcw');
+  if (w) { w.classList.toggle('cta', !!on); const h = w.querySelector('.sthit'), b = w.querySelector('.stvp'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false'); if (b) b.tabIndex = on ? 0 : -1; }
+  if (!ov) return;
+  if (on) { ov.classList.add('paused'); sv.ctaT = setTimeout(() => { if (ui.sv === sv && ui.modal === 'story') stCta(false); }, 4000); }
+  else if (!sv.panel && !(document.activeElement && document.activeElement.id === 'strin')) ov.classList.remove('paused');
+}
 function bindStory() {
   const z = document.getElementById('stzone'), ov = document.getElementById('stv'); if (!z || !ov) return;
   const cur = ov.querySelector('[data-cur]');
@@ -660,9 +673,11 @@ function bindStory() {
   const sp = ov.querySelector('.stpanel');
   if (sp) bindSwipeDown(sp, () => { if (!ui.sv) return; ui.sv.panel = false; const o = document.getElementById('stv'); if (o) { o.outerHTML = modalStory(); bindStory(); } }, 'button');
   let t0 = 0, x0 = 0, y0 = 0;
-  z.addEventListener('pointerdown', (e) => { t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); });
+  let swallow = false;
+  z.addEventListener('pointerdown', (e) => { swallow = !!(ui.sv && ui.sv.cta); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); });
   const up = (e) => {
-    if (!t0) return; const held = Date.now() - t0, dx = e.clientX - x0, dy = e.clientY - y0; t0 = 0;
+    if (!t0) return;
+    if (swallow) { swallow = false; t0 = 0; stCta(false); return; } /* toque fora do cartão com o balão aberto: só fecha o balão */ const held = Date.now() - t0, dx = e.clientX - x0, dy = e.clientY - y0; t0 = 0;
     if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused');
     if (dy > 40 && Math.abs(dy) > Math.abs(dx)) return;
     if (held < 350 && Math.abs(dx) < 14 && Math.abs(dy) < 14) { if (x0 < window.innerWidth * 0.33) stPrev(); else stNext(); }
@@ -2656,7 +2671,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
     if (a === 'notif-cmt') return openPost(el.dataset.id);
-    if (a === 'st-post') return openPost(el.dataset.id);
+    if (a === 'st-card') return stCta(!(ui.sv && ui.sv.cta));
+    if (a === 'st-post') { if (ui.sv) { ui.sv.cta = false; clearTimeout(ui.sv.ctaT); } return openPost(el.dataset.id); }
     if (a === 'pv-retry') { if (ui.pview) { ui.pview.err = null; render(); loadPview(); } return; }
     if (a === 'st-zap') { const s = storyList()[ui.sv.g].stories[ui.sv.i]; s.zapped = !s.zapped; el.classList.toggle('on', s.zapped); try { const r = await Store.zapStory(s.id); s.zapped = r.zapped; el.classList.toggle('on', s.zapped); } catch (e) { s.zapped = !s.zapped; el.classList.toggle('on', s.zapped); toast(e.message); } return; }
     if (a === 'st-views') {
@@ -3096,7 +3112,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v143').map((k) => caches.delete(k))); const c = await caches.open('unirad-v143'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v144').map((k) => caches.delete(k))); const c = await caches.open('unirad-v144'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {
@@ -3507,3 +3523,6 @@ document.addEventListener('change', async (ev) => {
   const t = ev.target; if (!t || t.id !== 'newsIn' || !t.files[0]) return;
   try { ui.newsBlob = await processImage(t.files[0], 1600, 0.88); const im = document.getElementById('newsPrev'); if (ui.newsUrl) URL.revokeObjectURL(ui.newsUrl); ui.newsUrl = URL.createObjectURL(ui.newsBlob); im.src = ui.newsUrl; im.hidden = false; } catch (e) { toast(e.message); }
 });
+
+/* Esc fecha o balão "Veja o post ›" do status */
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.modal === 'story' && ui.sv && ui.sv.cta) { e.preventDefault(); stCta(false); } });
