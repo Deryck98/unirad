@@ -34,3 +34,15 @@ export function presenceFromRow(viewer, t, needFollow = false) {
 export const PRESENCE_COLS = `u.show_presence, u.last_seen, u.is_private, u.suspended,
   EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = u.id AND f.status = 'ok') AS fol,
   EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ?1 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?1)) AS bl`;
+
+/* A coluna users.show_presence chega por migração manual (painel da Cloudflare, D1 › Console).
+   Até lá o app funciona igual, só sem presença. Depois de achar a coluna, guarda; enquanto não acha, confere a cada 60 s. */
+let hasCol = false, checkedAt = 0;
+export async function presenceReady(env) {
+  if (hasCol) return true;
+  const now = Date.now();
+  if (now - checkedAt < 60000) return false;
+  checkedAt = now;
+  try { await env.DB.prepare('SELECT show_presence FROM users LIMIT 1').first(); hasCol = true; } catch { hasCol = false; }
+  return hasCol;
+}

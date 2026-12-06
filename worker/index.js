@@ -1,4 +1,4 @@
-import { presenceFor, SEEN_EVERY } from './presence.js';
+import { presenceFor, presenceReady, SEEN_EVERY } from './presence.js';
 import { notify, textFor, getVapid } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { chatApi, unreadDms } from './chat.js';
@@ -73,12 +73,12 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    'SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert, u.show_presence FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0'
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
   if (row && Date.now() - row.last_seen > SEEN_EVERY) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
   return row || null;
 }
-const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, presence: !!u.show_presence });
+const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, presence: !!u.show_presence, presenceReady: 'show_presence' in u });
 
 async function readJson(req) {
   const ct = req.headers.get('content-type') || '';
@@ -1411,7 +1411,7 @@ async function handle(req, env, ctx) {
           env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').bind(user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'").bind(user.id).first()).n, pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
+        return json({ user: { ...publicUser(user), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'").bind(user.id).first()).n, pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
 
@@ -1421,6 +1421,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
         if (typeof b.anon === 'boolean') await env.DB.prepare('UPDATE users SET anon_default = ? WHERE id = ?').bind(b.anon ? 1 : 0, user.id).run();
+        if (typeof b.presence === 'boolean' && !(await presenceReady(env))) throw bad('O status de presença ainda não está disponível.');
         if (typeof b.presence === 'boolean') await env.DB.prepare('UPDATE users SET show_presence = ? WHERE id = ?').bind(b.presence ? 1 : 0, user.id).run();
         if (typeof b.jobAlert === 'boolean') await env.DB.prepare('UPDATE users SET job_alert = ? WHERE id = ?').bind(b.jobAlert ? 1 : 0, user.id).run();
         if (typeof b.private === 'boolean') {
