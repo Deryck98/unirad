@@ -1,11 +1,20 @@
 name = "unirad"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
+# mantém as variáveis já cadastradas no painel da Cloudflare (ex.: MAIL_FROM) ao publicar
+keep_vars = true
 
 [assets]
 directory = "."
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/p/*"]
+# "/" e "/index.html" passam pelo servidor para o endereço antigo (workers.dev) redirecionar ao domínio novo
+run_worker_first = ["/api/*", "/p/*", "/", "/index.html"]
+
+[vars]
+# endereço oficial: links de senha, prévia de perfil, notificações e redirecionamento do endereço antigo
+APP_URL = "https://unirad.app.br"
+# até esta data a API ainda responde no endereço antigo (workers.dev); depois, avisa para abrir o domínio novo
+OLD_API_UNTIL = "2027-01-15"
 
 [[d1_databases]]
 binding = "DB"

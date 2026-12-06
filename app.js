@@ -93,7 +93,9 @@ function viewSwitch(follow = false) {
 const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const isAnon = (n) => n === 'Profissional anônimo';
 const imgUrl = (k) => `/api/img/${encodeURIComponent(k)}`;
-const INVITE = () => `Estou no UniRad, a rede dos técnicos e tecnólogos em radiologia, por piso, jornada e salário em dia. Entre com seu CRTR: ${location.origin}`;
+/* links compartilhados sempre com o endereço oficial (também para quem ainda abre pelo endereço antigo); no computador de testes, o local */
+const SITE = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname) ? location.origin : 'https://unirad.app.br';
+const INVITE = () => `Estou no UniRad, a rede dos técnicos e tecnólogos em radiologia, por piso, jornada e salário em dia. Entre com seu CRTR: ${SITE}`;
 const hue = (n) => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) % 997; return h % 6; };
 /* status de presença: o servidor só manda quando as duas pessoas ligaram e a regra de privacidade permite */
 const presTxt = (p) => (!p ? '' : p.on ? 'Online agora' : p.min !== undefined ? `Ativo há ${Math.max(5, p.min)} min` : `Ativo há ${p.h} h`);
@@ -250,11 +252,11 @@ function modalInvite() {
   return sheet('Convidar colegas', `<div class="invcard"><img src="icons/og-square2.png" alt="UniRad" width="84" height="84"><div><b>Quanto mais colegas, mais força.</b><p>Chame quem trabalha com você. Só entra quem tem CRTR.</p></div></div>
     <a class="btn wa big" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(INVITE())}">${ic('share', 20)} Enviar no WhatsApp</a>
     <button class="btn out" data-action="invite-share">Outras opções</button>
-    <button class="btn out" data-action="copy-link" data-url="${esc(location.origin)}">${ic('copy', 18)} Copiar link</button>`);
+    <button class="btn out" data-action="copy-link" data-url="${esc(SITE)}">${ic('copy', 18)} Copiar link</button>`);
 }
 function modalSharePost() {
   const p = ui.sharePost; if (!p) return '';
-  const url = `${location.origin}/?post=${p.id}`;
+  const url = `${SITE}/?post=${p.id}`;
   const txt = `UniRad: ${String(p.text || '').slice(0, 140)}${String(p.text || '').length > 140 ? '…' : ''}\n${url}`;
   return sheet('Compartilhar', `${Store.mode === 'api' ? `<button class="shrow" data-action="post-to-chat"><span class="shic">${ic('send', 20)}</span><span><b>Enviar no chat</b><small class="muted">Para um colega, em conversa privada</small></span></button>` : ''}${Store.mode === 'api' ? `<button class="shrow" data-action="post-to-status"><span class="shic">${ic('bolt', 20)}</span><span><b>Compartilhar no meu status</b><small class="muted">Fica 24 horas no seu status</small></span></button>` : ''}${!p.mine && Store.mode === 'api' ? `<button class="shrow" data-action="repost" data-id="${p.id}"><span class="shic gold">${ic('repeat', 20)}</span><span><b>${p.reposted ? 'Compartilhado no UniRad' : 'Compartilhar no UniRad'}</b><small class="muted">${p.reposted ? 'Toque para desfazer' : 'Aparece no feed de quem segue você'}</small></span></button>` : ''}
     <a class="shrow" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(txt)}" data-action="close-modal"><span class="shic">${ic('share', 20)}</span><span><b>Enviar por WhatsApp</b></span></a>
@@ -1290,7 +1292,7 @@ function modalCalc() {
        <label>Horas por semana<input id="calcH" inputmode="numeric" maxlength="2" placeholder="Ex.: 24" value="${esc(c.h)}" autocomplete="off"></label>`;
   return sheet('Calculadora do piso', `<p class="muted small">Veja se o que você recebe bate com a lei.</p>${tabs}${form}
     <div id="calcOut">${calcOutHtml()}</div>
-    <a class="btn wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent('Faça a conta do seu piso no UniRad: ' + location.origin)}">${ic('share', 18)} Chamar colegas no WhatsApp</a>`);
+    <a class="btn wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent('Faça a conta do seu piso no UniRad: ' + SITE)}">${ic('share', 18)} Chamar colegas no WhatsApp</a>`);
 }
 const RIGHTS = [
   ['Jornada de trabalho', 'A Lei 7.394/1985 prevê jornada de 24 horas semanais para os profissionais das técnicas radiológicas. Se o seu contrato é diferente, anote horários e guarde comprovantes.'],
@@ -2348,7 +2350,7 @@ async function openPendingUser() {
     Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
   } catch { toast('Não foi possível abrir esse perfil.'); }
 }
-const profileLink = (id) => `${location.origin}/p/${id}`;
+const profileLink = (id) => `${SITE}/p/${id}`;
 async function shareProfile(id, name, mine) {
   if (Store.mode === 'api') {
     return openShareTo({ kind: 'profile', id, name, mine: !!mine });
@@ -2753,7 +2755,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'open-link') { ui.linkUrl = el.dataset.url; return openOver('link'); }
     if (a === 'link-opened') { return closeModal(); }
     if (a === 'copy-link') {
-      const u = el.dataset.url || location.origin;
+      const u = el.dataset.url || SITE;
       try { await navigator.clipboard.writeText(u); } catch { const t = document.createElement('textarea'); t.value = u; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* ignorado */ } t.remove(); }
       toast('Link copiado'); return;
     }
@@ -2830,7 +2832,7 @@ document.addEventListener('click', async (ev) => {
       try { await Store.vote(el.dataset.id, i); } catch (e) { toast(e.message); }
       return refresh({ quiet: true });
     }
-    if (a === 'copy-link') { const u = el.dataset.url || location.origin; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
+    if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
     if (a === 'open-calc') return openModal('calc');
     if (a === 'calc-mode') { ui.calc.mode = el.dataset.v; return render(); }
@@ -2977,11 +2979,11 @@ document.addEventListener('click', async (ev) => {
     if (a === 'share-profile') return shareProfile(el.dataset.id, el.dataset.name, !!el.dataset.mine);
     if (a === 'invite-share') {
       if (navigator.share) { try { await navigator.share({ title: 'UniRad', text: INVITE() }); } catch { /* cancelado */ } return; }
-      try { await navigator.clipboard.writeText(INVITE()); toast('Convite copiado. Cole no WhatsApp.'); } catch { toast(location.origin); }
+      try { await navigator.clipboard.writeText(INVITE()); toast('Convite copiado. Cole no WhatsApp.'); } catch { toast(SITE); }
       return;
     }
     if (a === 'share') {
-      const data = { title: 'UniRad', text: 'UniRad: a força da radiologia unida. Entre com seu CRTR.', url: location.origin };
+      const data = { title: 'UniRad', text: 'UniRad: a força da radiologia unida. Entre com seu CRTR.', url: SITE };
       if (navigator.share) { try { await navigator.share(data); } catch { /* cancelado */ } return; }
       try { await navigator.clipboard.writeText(data.url); toast('Link copiado.'); } catch { toast(data.url); }
       return;
