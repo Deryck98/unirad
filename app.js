@@ -119,6 +119,28 @@ const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-labe
 const imgDims = new Map();
 document.addEventListener('load', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('pimg') && t.naturalWidth) imgDims.set(t.getAttribute('src'), [t.naturalWidth, t.naturalHeight]); }, true);
 const imgWH = (src) => { const d = imgDims.get(src); return d ? ` width="${d[0]}" height="${d[1]}"` : ''; };
+/* fotos novas trazem as medidas no nome (ex. …_1080x1350.jpg) e têm miniatura (?t=1); as antigas seguem como antes */
+const keyWH = (k) => { const m = /_(\d{2,5})x(\d{2,5})\.[a-z]+$/.exec(k || ''); return m ? [Number(m[1]), Number(m[2])] : null; };
+const thumbUrl = (k) => (keyWH(k) ? imgUrl(k) + '?t=1' : imgUrl(k));
+function postImg(p) {
+  const src = imgUrl(p.image), d = keyWH(p.image);
+  if (!d) return `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${src}"${imgWH(src)} alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
+  const r = Math.min(1.91, Math.max(0.8, d[0] / d[1])); /* como no Instagram: entre 4:5 e 1,91:1; a foto aberta fica inteira */
+  return `<button class="pimgwrap fix" style="aspect-ratio:${r.toFixed(3)}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
+}
+/* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
+const THUMB_W = 1080;
+async function uploadPostPhoto(blob) {
+  const w = blob._w, h = blob._h;
+  const key = await Store.upload(blob, w && h ? { w, h } : {});
+  if (w && h && (w > THUMB_W || blob.size > 260000)) {
+    try {
+      const t = await processImage(blob, Math.round(Math.min(w, THUMB_W) * Math.max(w, h) / w), 0.74);
+      if (t.size < blob.size) await Store.upload(t, { thumb: key });
+    } catch { /* sem miniatura: o feed usa a foto normal */ }
+  }
+  return key;
+}
 function postCard(p) {
   return `<article class="post" data-pid="${esc(p.id)}">
     <div class="pcol">${p.official ? `<span class="avofc">${logo(40)}</span>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
@@ -133,7 +155,7 @@ function postCard(p) {
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}">${CATS[p.cat]}</span>` : ''}
       <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
-      ${p.image ? `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img class="pimg" src="${imgUrl(p.image)}"${imgWH(imgUrl(p.image))} alt="Foto da publicação" loading="lazy" decoding="async"></button>` : ''}
+      ${p.image ? postImg(p) : ''}
       ${pollHtml(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
       <div class="actions">
@@ -1252,7 +1274,7 @@ async function loadMyPosts() {
     if (!ui.myPosts) { ui.myPosts = (await Store.userPosts(id)).posts; if (ui.tab === 'perfil') render(); }
   } catch { ui.myPosts = []; if (ui.tab === 'perfil') render(); }
 }
-const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img src="${imgUrl(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
+const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
 const ptabs = (cur, act) => `<div class="segtabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
 function myPostsSection() {
@@ -2301,7 +2323,7 @@ async function processImage(file, max, q) {
     const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(bmp, 0, 0, c.width, c.height);
     for (let qq = q; qq >= 0.5; qq -= 0.1) {
       const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', qq));
-      if (blob && blob.size <= 1400000) return blob;
+      if (blob && blob.size <= 1400000) { blob._w = c.width; blob._h = c.height; return blob; }
     }
     scale *= 0.75;
   }
@@ -2994,7 +3016,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v140').map((k) => caches.delete(k))); const c = await caches.open('unirad-v140'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v141').map((k) => caches.delete(k))); const c = await caches.open('unirad-v141'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {
@@ -3134,7 +3156,7 @@ document.addEventListener('submit', async (ev) => {
       let res;
       try {
         /* a foto sobe uma vez só; tentar de novo reaproveita a foto e o id (não duplica) */
-        if (ui.photoBlob && !ui.photoKey) ui.photoKey = await Store.upload(ui.photoBlob);
+        if (ui.photoBlob && !ui.photoKey) ui.photoKey = await uploadPostPhoto(ui.photoBlob);
         const image = ui.photoBlob ? ui.photoKey : null;
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
         res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
@@ -3161,7 +3183,7 @@ document.addEventListener('submit', async (ev) => {
       if (cap.length < 10) return err('Escreva a descrição da notícia.');
       if (sr.length < 3) return err('Informe a fonte. Notícia sem fonte não sai.');
       busy(f, true);
-      try { const image = await Store.upload(ui.newsBlob); await Store.addPost({ cat: 'geral', scope: 'brasil', anon: false, official: true, image, text: `📰 ${cap}\n\nFonte: ${sr}` }); } finally { busy(f, false); }
+      try { const image = await uploadPostPhoto(ui.newsBlob); await Store.addPost({ cat: 'geral', scope: 'brasil', anon: false, official: true, image, text: `📰 ${cap}\n\nFonte: ${sr}` }); } finally { busy(f, false); }
       ui.newsBlob = null; closeModal(); toast('Notícia publicada.'); return refresh({ quiet: true });
     }
     if (kind === 'announce') {

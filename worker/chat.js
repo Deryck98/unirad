@@ -8,7 +8,7 @@ const SEND_PER_MIN = 20;
 const LAST = 150;             // mensagens carregadas por conversa
 /* qualquer emoji único (com variações, tom de pele, bandeira); nada de texto */
 const EMOJI_RE = /^(?:\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
-const IMG_RE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
+const IMG_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const ID_RE = /^[0-9a-f-]{36}$/;
 
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);

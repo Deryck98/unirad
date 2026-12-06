@@ -122,9 +122,11 @@ const api = {
   stats(scope) { return call('GET', '/stats?scope=' + encodeURIComponent(scope)); },
   posts({ scope, cat, before }) { return call('GET', `/posts?scope=${encodeURIComponent(scope)}&cat=${cat || 'tudo'}${before ? '&before=' + before : ''}`); },
   vote(id, opt) { return call('POST', `/posts/${id}/vote`, { opt }); },
-  async upload(blob) {
+  /* opts.w/opts.h: medidas no nome da foto (feed reserva o espaço); opts.thumb: miniatura da foto com esse nome */
+  async upload(blob, opts = {}) {
     let res;
-    try { res = await fetch('/api/upload', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob }); }
+    const q = opts.thumb ? '?thumb=' + encodeURIComponent(opts.thumb) : opts.w && opts.h ? `?w=${opts.w}&h=${opts.h}` : '';
+    try { res = await fetch('/api/upload' + q, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob }); }
     catch { throw new Error('Sem conexão. Verifique a internet e tente de novo.'); }
     let data = null; try { data = await res.json(); } catch { /* sem corpo */ }
     if (!res.ok) throw new Error((data && data.error) || 'Não consegui enviar a foto.');
