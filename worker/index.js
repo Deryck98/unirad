@@ -1,3 +1,4 @@
+import { presenceFor, SEEN_EVERY } from './presence.js';
 import { notify, textFor, getVapid } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { chatApi, unreadDms } from './chat.js';
@@ -72,12 +73,12 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    'SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0'
+    'SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert, u.show_presence FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0'
   ).bind(await sha256(token), Date.now()).first();
-  if (row && Date.now() - row.last_seen > 3600000) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
+  if (row && Date.now() - row.last_seen > SEEN_EVERY) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
   return row || null;
 }
-const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified });
+const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, presence: !!u.show_presence });
 
 async function readJson(req) {
   const ct = req.headers.get('content-type') || '';
@@ -1420,6 +1421,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
         if (typeof b.anon === 'boolean') await env.DB.prepare('UPDATE users SET anon_default = ? WHERE id = ?').bind(b.anon ? 1 : 0, user.id).run();
+        if (typeof b.presence === 'boolean') await env.DB.prepare('UPDATE users SET show_presence = ? WHERE id = ?').bind(b.presence ? 1 : 0, user.id).run();
         if (typeof b.jobAlert === 'boolean') await env.DB.prepare('UPDATE users SET job_alert = ? WHERE id = ?').bind(b.jobAlert ? 1 : 0, user.id).run();
         if (typeof b.private === 'boolean') {
           await env.DB.prepare('UPDATE users SET is_private = ? WHERE id = ?').bind(b.private ? 1 : 0, user.id).run();
@@ -1501,7 +1503,8 @@ async function handle(req, env, ctx) {
           q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'", um[1]),
           q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0 AND p.official = 0', um[1])
         ]);
-        return json({ user: { ...base, restricted: false, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }) } });
+        const presence = me ? null : await presenceFor(env, user, um[1], true);
+        return json({ user: { ...base, restricted: false, presence, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }) } });
       }
       if (p === '/api/places' && m === 'GET') {
         const sc = url.searchParams.get('scope') || 'brasil';

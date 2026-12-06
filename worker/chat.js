@@ -1,5 +1,6 @@
 /* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
 import { notify } from './notify.js';
+import { presenceFor, presenceFromRow, PRESENCE_COLS } from './presence.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
 const MAX_TEXT = 1000;
@@ -65,13 +66,14 @@ export async function chatApi(req, env, user, p, m, h) {
     const out = [];
     for (const r of rows.results) {
       const [o, last, unr, bl] = await Promise.all([
-        env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE id = ?').bind(r.oid).first(),
+        (user.show_presence ? env.DB.prepare(`SELECT u.id, u.name, u.avatar, u.verified, ${PRESENCE_COLS} FROM users u WHERE u.id = ?2`).bind(user.id, r.oid) : env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE id = ?').bind(r.oid)).first(),
         env.DB.prepare('SELECT sender_id, text, image, kind, created_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1').bind(r.id, r.myclear).first(),
         env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE conv_id = ? AND sender_id != ? AND deleted_at IS NULL AND created_at > ? AND created_at > ?').bind(r.id, user.id, r.myread, r.myclear).first(),
         env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, r.oid).first()
       ]);
       if (!o) continue;
-      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : (last.text || (last.image ? '📷 Foto' : last.kind === 'profile' ? '👤 Perfil compartilhado' : last.kind === 'post' ? '📰 Publicação' : last.kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl, muted: !!r.muted });
+      const pres = presenceFromRow(user, o);
+      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, presence: pres }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : (last.text || (last.image ? '📷 Foto' : last.kind === 'profile' ? '👤 Perfil compartilhado' : last.kind === 'post' ? '📰 Publicação' : last.kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl, muted: !!r.muted });
     }
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
@@ -145,7 +147,7 @@ export async function chatApi(req, env, user, p, m, h) {
     if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();
     const fresh = await env.DB.prepare(`SELECT ${otherCol} AS r FROM convs WHERE id = ?`).bind(cid).first();
     return json({
-      other: o ? { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified } : { id: other, name: 'Conta removida', avatar: '', verified: false },
+      other: o ? { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, presence: await presenceFor(env, user, o.id) } : { id: other, name: 'Conta removida', avatar: '', verified: false },
       canSend: !why, muted: !!c[meMute], why: why || '', blockedByMe: !!blockedByMe, otherRead: fresh ? fresh.r : 0, editMin: EDIT_MIN,
       messages: rows.results.reverse().map((x) => {
         const r = x.reply_to && byId.get(x.reply_to);
