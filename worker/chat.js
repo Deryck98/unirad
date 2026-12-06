@@ -283,7 +283,14 @@ export async function chatApi(req, env, user, p, m, h) {
 
   /* bloquear / desbloquear */
   if (sub === 'block') {
-    if (m === 'POST') { await env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(user.id, other, Date.now()).run(); return json({ ok: true }); }
+    if (m === 'POST') {
+      /* bloquear desfaz o seguir nos dois sentidos (inclusive pedidos pendentes). Desbloquear NÃO refaz: quem quiser segue de novo. */
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(user.id, other, Date.now()),
+        env.DB.prepare('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)').bind(user.id, other, other, user.id),
+      ]);
+      return json({ ok: true });
+    }
     if (m === 'DELETE') { await env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, other).run(); return json({ ok: true }); }
   }
   return null;
