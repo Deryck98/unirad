@@ -114,6 +114,8 @@ function pollHtml(p) {
 /* o feed fica guardado ao trocar de aba: fora do Início, procura primeiro nas listas da tela atual */
 const findPost = (fn) => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.viewed ? [ui.viewed] : null]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); for (const l of ls) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
 const obadge = () => `<button type="button" class="ochk" data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+/* selo oficial sem botão (para dentro de cartões que já são botões) */
+const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>` : '');
 /* guarda o tamanho das fotos já vistas: ao voltar ao Início a tela não pula */
 const imgDims = new Map();
@@ -354,6 +356,12 @@ function modalPview() {
   return `<div class="overlay pvov"><div class="pvpage" role="dialog" aria-label="Publicação" data-stop="1">
     <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>
     <div class="pvbody" id="pvbody">${body}</div>${p && !v.err ? commentForm(p) : ''}</div></div>`;
+}
+/* cartão do chat: ao tocar, afunda e mostra a setinha por um instante; depois abre */
+function cardGo(el) {
+  if (!el || !el.classList || reduceMotion()) return Promise.resolve();
+  el.classList.add('go');
+  return new Promise((r) => setTimeout(() => { el.classList.remove('go'); r(); }, 200));
 }
 async function openPost(id) {
   if (!id || !ui.user) return;
@@ -1473,8 +1481,11 @@ function chatMsgsHtml() {
     if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
-    const pc = m.post ? (m.post.gone ? '<div class="pcard gone"><i>Publicação indisponível</i></div>' : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}">${m.post.image ? `<img src="${imgUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b><em>${m.post.poll ? 'Votar na enquete' : 'Ver publicação'}</em></span></button>`) : '';
-    const cd = m.card ? (m.card.gone ? '<div class="pcard gone"><i>Perfil indisponível</i></div>' : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small><em>Ver perfil</em></span></button>`) : '';
+    const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : 'Esta publicação foi apagada pelo autor.');
+    const goneCard = (w) => `<div class="pcard gone">${ic(w === 'private' ? 'lock' : 'eyeoff', 18)}<i>${goneTxt(w)}</i></div>`;
+    const pgo = (t) => `<i class="pgo" aria-hidden="true">${t}${ic('chev', 14)}</i>`;
+    const pc = m.post ? (m.post.gone ? goneCard(m.post.why) : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}" aria-label="Abrir publicação de ${esc(m.post.author)}">${m.post.image ? `<img src="${thumbUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(m.post.poll ? 'Enquete' : CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}${m.post.official ? obadgeS() : ''}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b></span>${pgo('Ver publicação')}</button>`) : '';
+    const cd = m.card ? (m.card.gone ? goneCard(m.card.why || 'unavailable') : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}" aria-label="Abrir perfil de ${esc(m.card.name)}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small></span>${pgo('Ver perfil')}</button>`) : '';
     out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
     out += rxRowHtml(m);
   }
@@ -2838,7 +2849,7 @@ document.addEventListener('click', async (ev) => {
       if (m.myReaction !== e) rxUsed(e);
       return reactNow(c.cur.id, m, e, { from });
     }
-    if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) openPost(m.post.id); return; }
+    if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) { await cardGo(el); openPost(m.post.id); } return; }
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
@@ -2870,6 +2881,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-conv-menu') { chatState().menu = { kind: 'conv' }; return openOver('cmenu'); }
     if (a === 'chat-profile') {
       const id = el.dataset.id || (chatState().cur && chatState().cur.other.id); if (!id) return;
+      if (el.classList.contains('pcard')) await cardGo(el);
       const u = await Store.getUser(id); if (!u) return;
       ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); }
       openOver('user');

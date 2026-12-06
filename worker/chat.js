@@ -119,12 +119,14 @@ export async function chatApi(req, env, user, p, m, h) {
     const cards = new Map(), pcards = new Map();
     for (const x of rows.results) if (x.kind === 'profile' && !x.deleted_at && x.ref && !cards.has(x.ref) && cards.size < 20) {
       const u = await env.DB.prepare('SELECT id, name, avatar, verified, role, is_private FROM users WHERE id = ? AND suspended = 0').bind(x.ref).first();
-      cards.set(x.ref, u ? { id: u.id, name: u.name, avatar: u.is_private ? '' : u.avatar || '', verified: !!u.verified, role: u.role || '' } : null);
+      cards.set(x.ref, u ? { id: u.id, name: u.name, avatar: u.is_private ? '' : u.avatar || '', verified: !!u.verified, role: u.role || '' } : { gone: true, why: 'unavailable' });
     }
     for (const x of rows.results) if (x.kind === 'post' && !x.deleted_at && x.ref && !pcards.has(x.ref) && pcards.size < 20) {
       const po = await env.DB.prepare('SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(x.ref).first();
-      const ok = po && (po.official || !po.is_private || po.user_id === user.id || po.user_id === x.sender_id);
-      pcards.set(x.ref, ok ? { id: po.id, cat: po.cat, author: po.official ? 'UniRad' : po.anon ? 'Anônimo' : po.name, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: po.poll ? await pollOf(env, po.id, po.poll, user.id) : null, t: po.created_at } : null);
+      /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
+      const fol = po && po.is_private && !po.official && po.user_id !== user.id ? !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first()) : true;
+      pcards.set(x.ref, !po ? { gone: true, why: 'deleted' } : !fol ? { gone: true, why: 'private' }
+        : { id: po.id, cat: po.cat, author: po.official ? 'UniRad' : po.anon ? 'Profissional anônimo' : po.name, official: !!po.official, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: po.poll ? await pollOf(env, po.id, po.poll, user.id) : null, t: po.created_at });
     }
     const now = Date.now();
     if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();
@@ -141,8 +143,8 @@ export async function chatApi(req, env, user, p, m, h) {
           id: x.id, mine: x.sender_id === user.id, text: x.deleted_at ? '' : x.text, image: x.deleted_at ? '' : x.image || '',
           t: x.created_at, edited: !!x.edited_at, deleted: !!x.deleted_at,
           reply: x.reply_to && !x.deleted_at ? (r && !r.deleted_at ? { id: r.id, mine: r.sender_id === user.id, text: (r.text || (r.image ? '📷 Foto' : r.kind === 'profile' ? '👤 Perfil' : r.kind === 'post' ? '📰 Publicação' : '')).slice(0, 90) } : { id: x.reply_to, gone: true }) : null,
-          card: !x.deleted_at && x.kind === 'profile' ? (cards.get(x.ref) || { gone: true }) : null,
-          post: !x.deleted_at && x.kind === 'post' ? (pcards.get(x.ref) || { gone: true }) : null,
+          card: !x.deleted_at && x.kind === 'profile' ? (cards.get(x.ref) || { gone: true, why: 'unavailable' }) : null,
+          post: !x.deleted_at && x.kind === 'post' ? (pcards.get(x.ref) || { gone: true, why: 'deleted' }) : null,
           reactions: x.deleted_at ? [] : Object.entries(counts).map(([e, n]) => ({ e, n })), myReaction: mine ? mine.emoji : ''
         };
       })
