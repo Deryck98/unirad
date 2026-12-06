@@ -95,6 +95,9 @@ const isAnon = (n) => n === 'Profissional anônimo';
 const imgUrl = (k) => `/api/img/${encodeURIComponent(k)}`;
 const INVITE = () => `Estou no UniRad, a rede dos técnicos e tecnólogos em radiologia, por piso, jornada e salário em dia. Entre com seu CRTR: ${location.origin}`;
 const hue = (n) => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) % 997; return h % 6; };
+/* status de presença: o servidor só manda quando as duas pessoas ligaram e a regra de privacidade permite */
+const presTxt = (p) => (!p ? '' : p.on ? 'Online agora' : p.min !== undefined ? `Ativo há ${Math.max(5, p.min)} min` : `Ativo há ${p.h} h`);
+const presAv = (html, p) => (p ? `<span class="prw">${html}<i class="prdot ${p.on ? 'on' : ''}" aria-hidden="true"></i></span>` : html);
 const avatar = (n, key, cls = '') => (isAnon(n) ? `<div class="avatar ${cls}">${ic('user', 18)}</div>` : key ? `<img class="avatar ${cls}" src="${imgUrl(key)}" alt="" loading="lazy" decoding="async">` : `<div class="avatar ini av${hue(n)} ${cls}">${esc(initials(n))}</div>`);
 
 const avBtn = (n, key, uid, cls = '') => (uid && !isAnon(n) && Store.mode === 'api' ? `<button class="avbtn" data-action="avatar-tap" data-id="${uid}" data-src="${key ? esc(imgUrl(key)) : ''}" aria-label="${key ? 'Ampliar foto de ' : 'Ver perfil de '}${esc(n)}">${avatar(n, key, cls)}</button>` : avatar(n, key, cls));
@@ -1355,6 +1358,7 @@ function screenProfile() {
     <div class="list">
       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
+      ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Quem conversa com você e quem segue você vê "Online agora" ou "Ativo há…". Desligado, você também não vê o dos outros. Nunca aparece em nada anônimo.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso quando sair vaga nova na sua região.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
       <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
@@ -1445,7 +1449,7 @@ function chatRowsHtml() {
   const c = chatState();
   if (!c.list) return '<p class="muted small center pad8">Carregando…</p>';
   if (!c.list.length) return emptyState('send', 'Nenhuma conversa ainda', 'Toque no lápis para conversar com um colega que você segue.', 'chat-new', 'Nova conversa');
-  return '<p class="muted small chhint">Segure uma conversa para excluir ou silenciar.</p>' + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${avatar(x.other.name, x.other.avatar, '')}<span class="chtx"><b>${esc(x.other.name)}${vbadge(x.other.verified)}</b><small class="muted">${x.blocked ? 'Você bloqueou esta pessoa' : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
+  return '<p class="muted small chhint">Segure uma conversa para excluir ou silenciar.</p>' + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(avatar(x.other.name, x.other.avatar, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${vbadge(x.other.verified)}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
@@ -1552,7 +1556,7 @@ function chatComposerHtml() {
 function modalChat() {
   const t = chatState().cur;
   return `<div class="chatfs chat" role="dialog" aria-label="Conversa com ${esc(t.other.name)}"><header class="chh"><button class="ghost" data-action="chat-back" aria-label="Voltar">${ic('back', 24)}</button>
-    <button class="chwho" data-action="chat-profile" data-id="${t.other.id}">${avatar(t.other.name, t.other.avatar, 'sm')}<b>${esc(t.other.name)}${vbadge(t.other.verified)}</b></button>
+    <button class="chwho" data-action="chat-profile" data-id="${t.other.id}">${presAv(avatar(t.other.name, t.other.avatar, 'sm'), t.other.presence)}<span class="chwt"><b>${esc(t.other.name)}${vbadge(t.other.verified)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span></button>
     <button class="ghost" data-action="chat-conv-menu" aria-label="Mais opções">${ic('dots', 22)}</button></header>
     <div class="chbody chmsgs" id="chmsgs">${chatMsgsHtml()}</div><div class="chfoot" id="chfoot">${chatComposerHtml()}</div></div>`;
 }
@@ -1652,6 +1656,11 @@ async function pollChat(force) {
     if (!ui.chat.cur || ui.chat.cur.id !== t.id) return;
     chatOkAt = Date.now();
     r.messages = chatMergePending(t, r.messages);
+    if (r.other && JSON.stringify(r.other.presence || null) !== JSON.stringify(t.other.presence || null)) {
+      t.other.presence = r.other.presence || null;
+      const wh = document.querySelector('.chat .chwho');
+      if (wh && ui.modal === 'chat') wh.innerHTML = `${presAv(avatar(t.other.name, t.other.avatar, 'sm'), t.other.presence)}<span class="chwt"><b>${esc(t.other.name)}${vbadge(t.other.verified)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span>`;
+    }
     const sig = chatSig(r);
     if (force || sig !== t.sig || (r.canSend !== t.canSend)) {
       const wasLocked = !t.canSend;
@@ -1739,7 +1748,8 @@ function modalUser() {
   const list = ui.userPosts === null ? '<p class="muted small">Carregando…</p>' : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
     ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
-  return sheet(u.name, `<div class="uhero"><div class="pcover cv${(u.cover | 0)}"></div>${big}${who}
+  const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
+  return sheet(u.name, `<div class="uhero"><div class="pcover cv${(u.cover | 0)}"></div>${big}${who}${pres}
     ${u.bio ? `<div class="ubio">${esc(u.bio)}</div>` : ''}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
     <div class="ustats"><div><b>${u.posts}</b><span>posts</span></div><div><b id="ufollowers">${u.followers}</b><span>seguidores</span></div><div><b>${u.following}</b><span>seguindo</span></div></div>
     ${badgesHtml(u.badges)}${followBtn(u)}
@@ -3086,7 +3096,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v142').map((k) => caches.delete(k))); const c = await caches.open('unirad-v142'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v143').map((k) => caches.delete(k))); const c = await caches.open('unirad-v143'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {
@@ -3107,6 +3117,9 @@ document.addEventListener('change', async (ev) => {
   }
   if (el.dataset.action === 'toggle-push') {
     if (el.checked) { if (!(await enablePush())) el.checked = false; } else await disablePush();
+  }
+  if (el.dataset.action === 'toggle-presence') {
+    try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } toast(el.checked ? 'Pronto: quem conversa com você ou segue você vê quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(e.message); }
   }
   if (el.dataset.action === 'toggle-jobalert') {
     try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(e.message); }

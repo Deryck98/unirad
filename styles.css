@@ -1339,3 +1339,15 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 .pcard.gone{gap:8px;color:var(--muted);font-size:13px}.pcard.gone i{font-style:normal}
 .pcard small .ochk{display:inline-flex;vertical-align:-3px;margin-left:3px}
 @media (prefers-reduced-motion: reduce){.pcard,.pcard .pgo{transition:none}}
+/* status de presença */
+.prw{position:relative;display:inline-flex;flex:none}
+.prdot{position:absolute;right:-1px;bottom:-1px;width:14px;height:14px;border-radius:50%;background:#8a94a6;border:3px solid var(--card);box-sizing:border-box}
+.prdot.on{background:#1fa155}
+.chwho .prdot{width:12px;height:12px;border-width:2px}
+.chwt{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.chwt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.chwt small{font-size:12px;color:var(--muted)}.chwt small:empty{display:none}
+.pron{color:#1b7f4b!important;font-weight:600}
+.upres{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;color:var(--muted)}
+.upres .prdot{position:static;width:10px;height:10px;border:0}
+html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot{background:#5b6780}html[data-theme=dark] .prdot.on{background:#22c55e}

@@ -91,6 +91,7 @@ const api = {
   repost(id) { return call('POST', `/posts/${id}/repost`); },
   setPrivate(v) { return call('PATCH', '/me', { private: v }); },
   setJobAlert(v) { return call('PATCH', '/me', { jobAlert: v }); },
+  setPresence(v) { return call('PATCH', '/me', { presence: v }); },
   requests() { return call('GET', '/follow-requests'); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
   notifs() { return call('GET', '/notifications'); },
@@ -195,6 +196,7 @@ const demo = {
   async readNotifs() {},
   async setPrivate() {},
   async setJobAlert() {},
+  async setPresence() {},
   async requests() { return { requests: [], followers: [] }; },
   async answerRequest() {},
   async stats(scope) {
