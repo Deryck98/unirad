@@ -19,6 +19,7 @@ const ago = (t) => {
 };
 const logo = (s = 36) => emblem({ size: s, text: false });
 const ICONS = {
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   repeat: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
@@ -1458,9 +1459,8 @@ const dayLabel = (t) => {
 };
 const chatState = () => (ui.chat = ui.chat || { list: null, people: null, view: 'list', q: '', cur: null, draft: '', saved: '', editing: null, menu: null, reply: null });
 function updateDmBadge() {
-  const b = document.getElementById('dmbadge'); if (!b) return;
   const n = (ui.user && ui.user.dms) || 0;
-  b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || '');
+  for (const id of ['dmbadge', 'dmbadge2']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
 }
 function chatRowsHtml() {
   const c = chatState();
@@ -1793,9 +1793,8 @@ function modalNotifs() {
   return ntitle(`${banner}${body || emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.')}`);
 }
 function updateBell() {
-  const b = document.getElementById('bbadge'); if (!b) return;
   const n = (ui.user && ui.user.unread) || 0;
-  b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || '');
+  for (const id of ['bbadge', 'bbadge2']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
 }
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const pushSupported = () => Store.mode === 'api' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -2175,7 +2174,18 @@ function modalDeleteAccount() {
 /* ---------- render ---------- */
 function nav() {
   const t = (k, i, l) => `<button class="${ui.tab === k ? 'on' : ''}" data-action="tab" data-t="${k}" aria-label="${l}">${ic(i, 26)}<span>${l}</span></button>`;
-  return `<nav class="nav">${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos')}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}</button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil')}</nav>`;
+  /* itens .dk: só aparecem no computador (1024 px ou mais); no celular ficam escondidos */
+  const api = Store.mode === 'api', u = ui.user || {};
+  const dk = (a, i, l, extra = '', on = false) => `<button class="dk${on ? ' on' : ''}" data-action="${a}" aria-label="${l}">${ic(i, 26)}<span>${l}</span>${extra}</button>`;
+  const badge = (id, n) => `<b class="nbadge" id="${id}" ${n ? '' : 'hidden'}>${n > 9 ? '9+' : n || ''}</b>`;
+  const desk = `<button class="dk navbrand" data-action="go-home" aria-label="Ir para o início">${logo(30)}<b class="brand">UniRad</b></button>`
+    + (api ? dk('open-search', 'search', 'Buscar', '', ui.modal === 'search') : '')
+    + (api ? dk('open-inbox', 'send', 'Mensagens', badge('dmbadge2', u.dms), ui.modal === 'inbox' || ui.modal === 'chat') : '')
+    + (api ? dk('open-notifs', 'bolt', 'Avisos', badge('bbadge2', u.unread), ui.modal === 'notifs') : '')
+    + (api && u.admin ? dk('open-admin', 'chart', 'Painel do fundador', '', ui.modal === 'admin') : '');
+  const thName = ({ claro: 'claro', escuro: 'escuro', auto: 'automático' })[getTheme()] || 'automático';
+  const me = `<button class="dk navme" data-action="quick-theme" aria-label="Aparência: ${thName}. Toque para trocar">${avatar(u.name || '', u.avatar)}<span><b>${esc(u.name || '')}</b><small>Tema: ${thName}</small></span></button>`;
+  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos')}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil')}${me}</nav>`;
 }
 function header() {
   const api = Store.mode === 'api';
@@ -3528,3 +3538,27 @@ document.addEventListener('change', async (ev) => {
 
 /* Esc fecha o balão "Veja o post ›" do status */
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.modal === 'story' && ui.sv && ui.sv.cta) { e.preventDefault(); stCta(false); } });
+/* ---- computador (1024 px ou mais): Esc fecha a janela aberta e o foco volta ao botão que a abriu ---- */
+const wide = () => !!(window.matchMedia && window.matchMedia('(min-width:1024px)').matches);
+const opener = { sel: null };
+document.addEventListener('click', (ev) => {
+  if (!wide() || ui.modal || ui.rootModal) return;
+  const el = ev.target.closest('[data-action]'); if (!el) return;
+  const at = (k) => (el.dataset[k] ? `[data-${k}="${CSS.escape(el.dataset[k])}"]` : '');
+  opener.sel = `[data-action="${CSS.escape(el.dataset.action)}"]${at('id')}${at('t')}`;
+}, true);
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || ev.defaultPrevented || !wide()) return;
+  if (!ui.modal && !ui.rootModal) return;
+  /* digitando: o primeiro Esc só sai do campo (não perde o que foi escrito) */
+  const t = ev.target;
+  if (t && t.matches && t.matches('input,textarea,select,[contenteditable="true"]') && (t.value || t.textContent)) { t.blur(); return; }
+  ev.preventDefault();
+  const was = ui.modal;
+  history.back(); /* o mesmo caminho do botão voltar */
+  setTimeout(() => {
+    if (ui.modal || ui.rootModal || !opener.sel || was === ui.modal) return;
+    const el = document.querySelector(`.nav ${opener.sel}`) || document.querySelector(opener.sel);
+    if (el) el.focus({ preventScroll: true });
+  }, 60);
+});
