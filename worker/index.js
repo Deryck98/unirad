@@ -137,11 +137,15 @@ async function signup(req, env) {
   if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
   if (password.length < 8 || password.length > 100) throw bad('A senha precisa ter de 8 a 100 caracteres.');
 
-  const dupe = await env.DB.prepare('SELECT email, crtr FROM users WHERE email = ? OR (region = ? AND crtr = ?)').bind(email, region, crtr).first();
-  if (dupe) throw new HttpError(409, dupe.email === email ? 'Esse e-mail já tem cadastro. Use Entrar.' : 'Esse CRTR já está cadastrado nessa região. Se for o seu, use Entrar.');
-
   const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
-  const hash = await hashPassword(password, salt);
+  const hash = await hashPassword(password, salt); /* antes da checagem: a resposta leva o mesmo tempo, exista a conta ou não */
+  const dupe = await env.DB.prepare('SELECT email, crtr FROM users WHERE email = ? OR (region = ? AND crtr = ?)').bind(email, region, crtr).first();
+  if (dupe) {
+    /* não diz se foi o e-mail ou o CRTR, nem confirma de quem é a conta; tentativas repetidas ficam mais lentas */
+    if (!(await pwAllow(env, 'sud:' + sip, 5, 3600000))) throw new HttpError(429, 'Muitas tentativas de cadastro. Tente de novo mais tarde.');
+    throw new HttpError(409, 'Não foi possível criar a conta com esses dados. Se você já tem cadastro, use Entrar ou "Esqueci minha senha". Se acha que alguém usa o seu CRTR, fale com a equipe do UniRad.');
+  }
+
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()).run();
@@ -219,6 +223,20 @@ async function pwAllow(env, key, max, win) {
   if (r.n >= max) return false;
   await env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind(key, now).run();
   return true;
+}
+/* Limite por pessoa contado em envios/ações (registro em pw_log): apagar o que fez não devolve o limite.
+   Números pensados para uso normal: quem usa direito não chega perto. */
+const LIMITS = {
+  up: [30, DAY, 'Você já enviou 30 fotos hoje. Tente de novo amanhã.'],
+  lk: [300, 3600000, 'Muitos raios em pouco tempo. Espere alguns minutos e tente de novo.'],
+  vt: [60, 3600000, 'Muitos votos em pouco tempo. Espere alguns minutos e tente de novo.'],
+  sv: [100, 3600000, 'Você salvou e tirou muitos posts em pouco tempo. Espere alguns minutos.'],
+  fw: [100, 3600000, 'Você seguiu e deixou de seguir muitas pessoas em pouco tempo. Espere um pouco.'],
+  fwd: [400, DAY, 'Você chegou ao limite de seguir pessoas por hoje. Tente de novo amanhã.'],
+};
+async function limit(env, kind, userId) {
+  const [max, win, msg] = LIMITS[kind];
+  if (!(await pwAllow(env, `${kind}:${userId}`, max, win))) throw new HttpError(429, msg);
 }
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function resetEmailHtml(link) {
@@ -660,7 +678,7 @@ async function upload(req, env, user, url) {
   if (!buf.byteLength || buf.byteLength > MAX_IMG) throw new HttpError(413, 'Foto muito grande. Tente outra.');
   const kind = sniff(new Uint8Array(buf.slice(0, 16)));
   if (!kind) throw bad('Envie uma imagem JPG, PNG ou WEBP.');
-  await rateLimit(env, 'uploads', user.id, 30, DAY);
+  await limit(env, 'up', user.id); /* conta envios, não fotos que ainda existem */
   const w = Number(url.searchParams.get('w')), h = Number(url.searchParams.get('h'));
   const dims = Number.isInteger(w) && Number.isInteger(h) && w >= 10 && h >= 10 && w <= 20000 && h <= 20000 ? `_${w}x${h}` : '';
   const key = `${crypto.randomUUID()}${dims}.${kind[1]}`;
@@ -977,6 +995,7 @@ async function seePost(env, user, id) {
 
 const REACTIONS = ['raio', 'apoio', 'util', 'revolta'];
 async function toggleLike(env, user, id, req) {
+  await limit(env, 'lk', user.id);
   let rx = 'raio';
   try { const b = await req.json(); if (b && REACTIONS.includes(b.reaction)) rx = b.reaction; } catch { /* sem corpo = raio */ }
   const cur = await env.DB.prepare('SELECT reaction FROM likes WHERE post_id = ? AND user_id = ?').bind(id, user.id).first();
@@ -1246,8 +1265,9 @@ async function adminApi(req, env, user, p, m, url) {
   }
   const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
   if (rl && m === 'POST') {
-    const t = await env.DB.prepare('SELECT id, suspended FROM users WHERE id = ?').bind(rl[1]).first();
+    const t = await env.DB.prepare('SELECT id, suspended, is_admin FROM users WHERE id = ?').bind(rl[1]).first();
     if (!t) throw new HttpError(404, 'Usuário não encontrado.');
+    if (t.is_admin) throw new HttpError(403, 'Não dá para gerar link de senha para um administrador. Cada administrador usa "Esqueci minha senha".');
     if (t.suspended) throw bad('Conta suspensa. Reative antes de gerar o link.');
     const token = await newResetToken(env, t.id);
     return json({ link: `${appUrl(env, req)}/?reset=${token}`, minutes: PW_MIN });
@@ -1322,6 +1342,7 @@ async function toggleRepost(env, user, id) {
 }
 
 async function votePoll(req, env, user, id) {
+  await limit(env, 'vt', user.id);
   const b = await readJson(req);
   const row = await env.DB.prepare('SELECT poll FROM posts WHERE id = ?').bind(id).first();
   if (!row || !row.poll) throw new HttpError(404, 'Enquete não encontrada.');
@@ -1586,6 +1607,7 @@ async function handle(req, env, ctx) {
       const um = p.match(/^\/api\/users\/([0-9a-f-]{36})(\/follow)?$/);
       if (um && um[2] && m === 'POST') {
         if (um[1] === user.id) throw bad('Você não pode seguir a si mesmo.');
+        await limit(env, 'fw', user.id); await limit(env, 'fwd', user.id);
         const t = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(um[1]).first();
         if (!t) throw new HttpError(404, 'Perfil não encontrado.');
         const del0 = await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first();
@@ -1918,6 +1940,7 @@ async function handle(req, env, ctx) {
       if (clm && m === 'POST') {
         const ex = await env.DB.prepare('SELECT post_id, user_id, anon FROM comments WHERE id = ?').bind(clm[1]).first();
         if (!ex) throw new HttpError(404, 'Comentário não encontrado.');
+        await limit(env, 'lk', user.id);
         const del = await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], user.id).run();
         if (!del.meta.changes) {
           await seePost(env, user, ex.post_id); /* tirar o raio sempre pode; dar, só quem vê o post */
@@ -1975,6 +1998,7 @@ async function handle(req, env, ctx) {
           return json({ post: { id: p.id, cat: p.cat, author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll, comments } });
         }
         if (action === 'save' && m === 'POST') {
+          await limit(env, 'sv', user.id);
           const del = await env.DB.prepare('DELETE FROM saves WHERE user_id = ? AND post_id = ?').bind(user.id, id).run();
           if (del.meta.changes) return json({ saved: false }); /* tirar dos salvos sempre pode */
           await seePost(env, user, id);
