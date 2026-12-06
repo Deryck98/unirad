@@ -301,7 +301,7 @@ button.opt.res{width:100%;text-align:left}
 .post .more{color:#6b7690}
 
 /* raio = curtir */
-.actions .act.liked{color:#b8860b}
+.actions .act.liked{color:#8f6700}html[data-theme=dark] .actions .act.liked{color:#b8860b}
 .actions .act.liked svg{fill:#f5b301;stroke:#c98f00}
 .csheet{display:flex;flex-direction:column;padding:0;height:88%;max-height:100%;overflow:hidden}
 .ctitle{text-align:center;font-weight:700;font-size:15px;padding:0 0 10px;border-bottom:1px solid var(--line)}

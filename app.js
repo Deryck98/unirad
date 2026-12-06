@@ -114,7 +114,7 @@ function pollHtml(p) {
   return `<div class="poll">${pl.options.map((o, i) => {
     const pct = pl.total ? Math.round((o.n / pl.total) * 100) : 0;
     return voted
-      ? `<button class="opt res ${pl.voted === i ? 'mine' : ''}" data-action="vote" data-id="${p.id}" data-i="${i}" aria-label="${pl.voted === i ? 'Remover meu voto' : 'Votar'}"><span>${esc(o.t)}</span><b>${pct}%</b></button>`
+      ? `<button class="opt res ${pl.voted === i ? 'mine' : ''}" data-action="vote" data-id="${p.id}" data-i="${i}" aria-pressed="${pl.voted === i}" aria-label="${esc(o.t)}, ${pct}%${pl.voted === i ? ', seu voto. Toque para tirar o voto' : '. Toque para mudar seu voto para esta opção'}"><span>${esc(o.t)}</span><b>${pct}%</b></button>`
       : `<button class="opt" data-action="vote" data-id="${p.id}" data-i="${i}">${esc(o.t)}</button>`;
   }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'}${voted ? ' · toque na sua escolha para tirar o voto' : ' · escolha uma opção'}</div></div>`;
 }
@@ -170,9 +170,9 @@ function postCard(p) {
       ${pollHtml(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
       <div class="actions">
-        <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-label="Reagir">${rxIcon(p)}<span>${p.likes || ''}</span>${rxSummary(p)}</button>
-        <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="Comentários">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
-        ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-label="Compartilhar">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
+        <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}<span>${p.likes || ''}</span>${rxSummary(p)}</button>
+        <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
+        ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-pressed="${!!p.reposted}" aria-label="${shLabel(p)}">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
       </div>
     </div>
   </article>`;
@@ -420,8 +420,10 @@ function updateComments(p0) {
   const p = p0 || findPost((x) => x.id === ui.cpost), l = p && ui.cpost === p.id ? document.getElementById('clist') : null;
   if (!p) return;
   if (l) l.innerHTML = commentsList(p);
-  const cs = document.querySelector(`.act[data-action="open-comments"][data-id="${p.id}"] span`);
-  if (cs) cs.textContent = cTotal(p) || '';
+  document.querySelectorAll(`.act[data-action="open-comments"][data-id="${CSS.escape(p.id)}"]`).forEach((b) => {
+    const cs = b.querySelector('span'); if (cs) cs.textContent = cTotal(p) || '';
+    b.setAttribute('aria-label', cmLabel(p));
+  });
 }
 /* o feed traz só os primeiros comentários de cada post; cmore = quantos ficaram no servidor */
 const cTotal = (p) => p.comments.length + (p.cmore || 0);
@@ -2049,6 +2051,11 @@ const CCOL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', 
 const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="background:${CCOL[c.color % 8]}">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</div>`;
 const RX = [['raio', '⚡', 'Raio'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
+/* leitor de tela: diz se está marcado e a contagem (o número na tela não é lido sozinho) */
+const nLabel = (n, um, varios) => (n ? `${n} ${n === 1 ? um : varios}` : `nenhum${um === 'reação' ? 'a' : ''} ${um}`);
+function likeLabel(p) { const r = p.liked ? (RX.find((x) => x[0] === p.myRx) || RX[0])[2] : ''; return `${r ? `Sua reação: ${r}` : 'Reagir'}, ${nLabel(p.likes || 0, 'reação', 'reações')}`; }
+function cmLabel(p) { return `Comentários, ${nLabel(cTotal(p), 'comentário', 'comentários')}`; }
+function shLabel(p) { return `${p.reposted ? 'Compartilhado por você' : 'Compartilhar'}, ${nLabel(p.reposts || 0, 'compartilhamento', 'compartilhamentos')}`; }
 const rxIcon = (p) => (p.liked && p.myRx && p.myRx !== 'raio') ? `<span class="rxem">${rxEmoji(p.myRx)}</span>` : ic('bolt', 21);
 const rxSummary = (p) => { const k = Object.keys(p.rx || {}).filter((x) => p.rx[x] > 0 && x !== 'raio'); return k.length ? `<span class="rxs">${k.map(rxEmoji).join('')}</span>` : ''; };
 let rxHold = null, rxBlock = 0, rxBtn = null;
@@ -2063,6 +2070,7 @@ function patchLike(p, anim) {
   const go = anim && !reduceMotion();
   bs.forEach((b) => {
     b.classList.toggle('liked', !!p.liked);
+    b.setAttribute('aria-pressed', String(!!p.liked)); b.setAttribute('aria-label', likeLabel(p));
     b.innerHTML = `${rxIcon(p)}<span>${p.likes || ''}</span>${rxSummary(p)}`;
     b.classList.remove('rxpop');
     if (go) { void b.offsetWidth; b.classList.add('rxpop'); }
