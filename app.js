@@ -111,11 +111,16 @@ function pollHtml(p) {
   }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'}${voted ? ' · toque na sua escolha para tirar o voto' : ' · escolha uma opção'}</div></div>`;
 }
 
-const findPost = (fn) => (ui.posts || []).find(fn) || (ui.myPosts || []).find(fn) || (ui.mySaved || []).find(fn) || (ui.commPosts || []).find(fn) || (ui.viewed ? [ui.viewed] : []).find(fn);
+/* o feed fica guardado ao trocar de aba: fora do Início, procura primeiro nas listas da tela atual */
+const findPost = (fn) => { const ls = [ui.myPosts, ui.mySaved, ui.commPosts, ui.viewed ? [ui.viewed] : null]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); for (const l of ls) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
 const obadge = () => `<button type="button" class="ochk" data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>` : '');
+/* guarda o tamanho das fotos já vistas: ao voltar ao Início a tela não pula */
+const imgDims = new Map();
+document.addEventListener('load', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('pimg') && t.naturalWidth) imgDims.set(t.getAttribute('src'), [t.naturalWidth, t.naturalHeight]); }, true);
+const imgWH = (src) => { const d = imgDims.get(src); return d ? ` width="${d[0]}" height="${d[1]}"` : ''; };
 function postCard(p) {
-  return `<article class="post">
+  return `<article class="post" data-pid="${esc(p.id)}">
     <div class="pcol">${p.official ? `<span class="avofc">${logo(40)}</span>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
@@ -128,7 +133,7 @@ function postCard(p) {
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}">${CATS[p.cat]}</span>` : ''}
       <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
-      ${p.image ? `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img class="pimg" src="${imgUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>` : ''}
+      ${p.image ? `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img class="pimg" src="${imgUrl(p.image)}"${imgWH(imgUrl(p.image))} alt="Foto da publicação" loading="lazy" decoding="async"></button>` : ''}
       ${pollHtml(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
       <div class="actions">
@@ -295,6 +300,12 @@ function commentsList(p) {
   const reps = (id) => p.comments.filter((c) => c.parent === id);
   const one = (c, isRep) => {
     const rs = isRep ? [] : reps(c.id);
+    if (c.pending || c.fail) return `<div class="cmt ${isRep ? 'rep' : ''} ${c.pending ? 'pend' : 'cfailed'}">
+      ${avatar(c.author, c.avatar, isRep ? 'sm' : '')}
+      <div class="cbody"><div class="cmeta"><b>${esc(c.author)}</b> <span class="muted">· ${c.pending ? 'enviando…' : 'agora'}</span></div>
+        <div class="ctext">${mentionHtml(c.text, names)}</div>
+        ${c.fail ? `<button class="cretry" data-action="c-retry" data-id="${esc(c.id)}">Não enviado · Tentar de novo</button>` : ''}</div>
+    </div>`;
     return `<div class="cmt ${isRep ? 'rep' : ''}">
       ${avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b></button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${ago(c.t)}</span></div>
@@ -318,10 +329,10 @@ function modalComments() {
         <div class="cfield"><input name="t" id="cin" maxlength="300" placeholder="Adicione um comentário…" autocomplete="off" enterkeyhint="send"><button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button></div>
         <button class="csend" type="submit">Enviar</button></div></form></div></div>`;
 }
-function updateComments() {
-  const p = findPost((x) => x.id === ui.cpost), l = document.getElementById('clist');
-  if (!p || !l) return;
-  l.innerHTML = commentsList(p);
+function updateComments(p0) {
+  const p = p0 || findPost((x) => x.id === ui.cpost), l = p && ui.cpost === p.id ? document.getElementById('clist') : null;
+  if (!p) return;
+  if (l) l.innerHTML = commentsList(p);
   const cs = document.querySelector(`.act[data-action="open-comments"][data-id="${p.id}"] span`);
   if (cs) cs.textContent = p.comments.length || '';
 }
@@ -773,6 +784,132 @@ async function loadStories() {
   try { ui.stories = await Store.stories(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) nb.scrollLeft = sc; } else render(); } } catch { /* sem status */ }
 }
 
+/* ---- Início fluido: volta onde estava, novidades em silêncio, rolagem infinita e post novo no topo ---- */
+const newId = () => {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+const homeKey = () => ui.view + '|' + ui.cat;
+const HOME_TTL = 30 * 60000;
+function leaveHome() { if (ui.tab === 'inicio') { ui.homeY = window.scrollY; ui.homeAt = Date.now(); } hideFresh(); }
+/* volta ao Início sem esqueleto, no mesmo ponto; busca novidades sem mexer na tela */
+function backHome() {
+  ui.tab = 'inicio';
+  if (ui.homeView) { ui.view = ui.homeView; ui.homeView = null; }
+  if (ui.posts && ui.homeK === homeKey() && Date.now() - (ui.homeAt || 0) < HOME_TTL) {
+    render(); window.scrollTo(0, ui.homeY || 0);
+    checkFresh();
+    return;
+  }
+  window.scrollTo(0, 0); refresh();
+}
+const cardEl = (id) => document.querySelector(`main.feed article.post[data-pid="${CSS.escape(id)}"]`);
+async function checkFresh() {
+  if (Store.mode !== 'api' || !ui.posts) return;
+  const k = homeKey(), seq = ui.seq;
+  let r; try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat }); } catch { return; }
+  if (ui.tab !== 'inicio' || homeKey() !== k || seq !== ui.seq || !ui.posts) return;
+  const have = new Map(ui.posts.map((p) => [p.id, p]));
+  /* números e reações dos posts que já estão na tela (curtidas feitas em outra aba, por exemplo) */
+  r.posts.forEach((np) => {
+    const op = have.get(np.id);
+    if (!op || JSON.stringify(op) === JSON.stringify(np) || op.comments.some((c) => c.pending || c.fail)) return;
+    Object.assign(op, np);
+    const el = !ui.modal && cardEl(op.id); if (el) el.outerHTML = postCard(op);
+  });
+  const top = ui.posts.length ? ui.posts[0].t : 0;
+  ui.fresh = r.posts.filter((np) => !have.has(np.id) && np.t > top);
+  showFresh();
+}
+function hideFresh() { const b = document.getElementById('freshpill'); if (b) b.remove(); }
+function showFresh() {
+  hideFresh();
+  const n = (ui.fresh || []).length; if (!n || ui.tab !== 'inicio') return;
+  const b = document.createElement('button'); b.id = 'freshpill'; b.type = 'button'; b.className = 'freshpill';
+  b.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>${n === 1 ? '1 nova publicação' : n + ' novas publicações'}`;
+  b.addEventListener('click', freshShow);
+  document.body.appendChild(b);
+}
+function freshShow() {
+  const f = ui.fresh || []; ui.fresh = []; hideFresh();
+  if (f.length) prependPosts(f);
+  window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
+}
+/* põe posts no topo do feed sem redesenhar a tela */
+function prependPosts(list) {
+  const ids = new Set(list.map((p) => p.id));
+  ui.posts = list.concat((ui.posts || []).filter((p) => !ids.has(p.id)));
+  if (ui.tab !== 'inicio' || ui.modal) return render();
+  ids.forEach((id) => { const el = cardEl(id); if (el) el.remove(); });
+  const first = document.querySelector('main.feed article.post');
+  if (!first) return render();
+  first.insertAdjacentHTML('beforebegin', list.map(postCard).join(''));
+  if (!reduceMotion()) list.forEach((p) => { const el = cardEl(p.id); if (el) el.classList.add('pnew'); });
+}
+/* depois de publicar: o post entra no topo, sem esqueleto; se não couber no filtro atual, recarrega como antes */
+async function afterPublish(id, k0) {
+  if (!id || ui.tab !== 'inicio' || !ui.posts || homeKey() !== k0 || Store.mode !== 'api') { ui.trend = undefined; if (ui.tab !== 'inicio') ui.homeK = null; return refresh(); }
+  render(); /* fecha a janela de publicar sem tocar no feed já carregado */
+  const seq = ++ui.seq;
+  let r; try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat }); } catch { r = null; }
+  if (seq !== ui.seq || ui.tab !== 'inicio' || homeKey() !== k0) return;
+  const np = r && r.posts.find((x) => x.id === id);
+  if (!np) { ui.trend = undefined; return refresh(); }
+  const have = new Set(ui.posts.map((p) => p.id)), top = ui.posts.length ? ui.posts[0].t : 0;
+  const add = r.posts.filter((x) => !have.has(x.id) && (x.t > top || x.id === id));
+  ui.fresh = (ui.fresh || []).filter((x) => !add.some((a) => a.id === x.id)); hideFresh();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  prependPosts(add);
+}
+/* rolagem infinita: carrega mais perto do fim; se falhar, mostra "Tentar de novo" e não fica repetindo */
+let moreObs = null;
+function moreHtml() {
+  if (!ui.posts || (!ui.more && !ui.moreFail)) return '';
+  return `<div class="feedmore" id="feedmore">${ui.moreFail ? '<span class="muted small">Não foi possível carregar mais publicações.</span><button class="btn out" data-action="load-more">Tentar de novo</button>' : '<span class="fmspin" role="status" aria-label="Carregando mais publicações"></span>'}</div>`;
+}
+function setupMore() {
+  if (moreObs) { moreObs.disconnect(); moreObs = null; }
+  const el = document.getElementById('feedmore');
+  if (!el || ui.moreFail || ui.tab !== 'inicio') return;
+  if (!('IntersectionObserver' in window)) { el.innerHTML = '<button class="btn out" data-action="load-more">Ver mais publicações</button>'; return; }
+  moreObs = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: '0px 0px 800px 0px' });
+  moreObs.observe(el);
+}
+function paintMore() { const el = document.getElementById('feedmore'); if (el) { el.outerHTML = moreHtml(); } setupMore(); }
+async function loadMore() {
+  if (ui.moreBusy || !ui.more || !ui.posts || ui.tab !== 'inicio') return;
+  ui.moreBusy = true;
+  const k = homeKey(), seq = ui.seq, last = ui.posts[ui.posts.length - 1];
+  let r;
+  try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat, before: last && last.t }); }
+  catch { ui.moreBusy = false; if (homeKey() === k && seq === ui.seq) { ui.moreFail = true; paintMore(); } return; }
+  ui.moreBusy = false;
+  if (homeKey() !== k || seq !== ui.seq || !ui.posts) return;
+  const have = new Set(ui.posts.map((p) => p.id));
+  const add = r.posts.filter((p) => !have.has(p.id));
+  ui.posts = ui.posts.concat(add); ui.more = !!r.more && add.length > 0; ui.moreFail = false;
+  const el = document.getElementById('feedmore');
+  if (!el || ui.tab !== 'inicio') return;
+  el.insertAdjacentHTML('beforebegin', add.map(postCard).join(''));
+  paintMore();
+}
+/* envia o comentário em segundo plano; reenviar usa o mesmo id */
+async function sendComment(p, c) {
+  c.pending = true; c.fail = false; updateComments(p);
+  try {
+    const r = await Store.addComment(p.id, c.text, c.anon, c.parent, c.id);
+    c.pending = false; if (r && r.t) c.t = r.t;
+    maybeAskPush();
+  } catch (e) {
+    c.pending = false; c.fail = true;
+    if (!/conex|internet/i.test(e.message || '')) toast(e.message);
+    else if (ui.cpost !== p.id || ui.modal !== 'comments') toast('Comentário não enviado. Abra os comentários para tentar de novo.');
+  }
+  updateComments(p);
+}
+
 function screenHome() {
   return `<main class="feed">
     ${storyBar()}
@@ -782,7 +919,7 @@ function screenHome() {
     ${viewSwitch(Store.mode === 'api')}
     ${composer()}
     ${!ui.posts ? loadingBox : ui.posts.map(postCard).join('') || (ui.view === 'seguindo' ? emptyState('users', 'Você ainda não segue ninguém', 'Toque no nome de um colega e escolha Seguir para ver as publicações dele aqui.', 'open-search', 'Buscar colegas') : catEmpty())}
-    ${ui.more ? '<button class="btn out" data-action="load-more">Ver mais publicações</button>' : ''}
+    ${moreHtml()}
   </main>`;
 }
 
@@ -1959,7 +2096,7 @@ window.addEventListener('popstate', () => {
     else return;
     return render();
   }
-  if (ui.tab !== 'inicio') { ui.tab = 'inicio'; window.scrollTo(0, 0); refresh(); return; }
+  if (ui.tab !== 'inicio') { leaveHome(); backHome(); return; }
   /* já rolou o feed: o 1º "voltar" só leva ao topo, sem aviso */
   if (window.scrollY > 60) { window.scrollTo({ top: 0, behavior: 'smooth' }); ui.guard = 0; clearTimeout(ui.rearm); ui.rearm = setTimeout(armExit, 700); return; }
   /* na tela inicial: o 1º "voltar" só avisa; o 2º sai de verdade (não há mais nada para voltar) */
@@ -2040,6 +2177,7 @@ function render() {
   if (ui.modal !== 'snew') stopCam();
   bindModal();
   chatAfterRender();
+  setupMore();
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -2047,13 +2185,13 @@ async function refresh({ quiet = false } = {}) {
   if (ui.modal === 'comm' && ui.commId) loadComm(true);
   if (!ui.user) return;
   const seq = ++ui.seq;
-  if (!quiet) { ui.stats = null; ui.posts = null; render(); }
+  if (!quiet) { ui.stats = null; if (ui.tab === 'inicio') { ui.posts = null; hideFresh(); } render(); }
   const scope = scopeOf(ui.view);
   try {
     if (ui.tab === 'inicio') {
       const posts = await Store.posts({ scope, cat: ui.cat });
       if (seq !== ui.seq) return;
-      ui.posts = posts.posts; ui.more = posts.more; if (posts.announcement !== undefined) ui.announcement = posts.announcement;
+      ui.posts = posts.posts; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey(); if (posts.announcement !== undefined) ui.announcement = posts.announcement;
       if (!quiet || !ui.stories) loadStories();
       if (!ui.sugg) loadSugg();
       if (ui.trend === undefined) loadTrend();
@@ -2736,20 +2874,20 @@ document.addEventListener('click', async (ev) => {
       try { await navigator.clipboard.writeText(data.url); toast('Link copiado.'); } catch { toast(data.url); }
       return;
     }
-    if (a === 'load-more') {
-      const last = ui.posts[ui.posts.length - 1];
-      const r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat, before: last && last.t });
-      ui.posts = ui.posts.concat(r.posts); ui.more = r.more; return render();
-    }
+    if (a === 'load-more') { ui.moreFail = false; paintMore(); return loadMore(); }
+    if (a === 'c-retry') { const p = findPost((x) => x.id === ui.cpost); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) sendComment(p, c); return; }
     if (a === 'go-login') { ui.screen = 'login'; pushH(); return render(); }
     if (a === 'go-forgot') { const em = document.querySelector('form[data-form=login] input[name=email]'); ui.forgotEmail = em ? em.value.trim() : ''; ui.forgotSent = false; ui.screen = 'forgot'; pushH(); return render(); }
     if (a === 'go-welcome') { history.back(); return; }
     if (a === 'pick-region') { ui.regionPick = Number(el.dataset.id); document.getElementById('picked').innerHTML = pickedHtml(); document.getElementById('reglist').innerHTML = regionListHtml(); return; }
     if (a === 'go-home') { if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
     if (a === 'tab') {
-      const t = el.dataset.t; if (t === ui.tab) { window.scrollTo(0, 0); return; }
+      const t = el.dataset.t;
+      if (t === ui.tab) { if (t === 'inicio' && (ui.fresh || []).length) return freshShow(); window.scrollTo(0, 0); return; }
       if (ui.tab === 'inicio') pushH(); else if (t === 'inicio') popSilently();
-      if (t === 'atrasos' && ui.view === 'seguindo') ui.view = 'mine';
+      leaveHome();
+      if (t === 'inicio') return backHome();
+      if (t === 'atrasos' && ui.view === 'seguindo') { ui.homeView = 'seguindo'; ui.view = 'mine'; }
       ui.tab = t; window.scrollTo(0, 0); return refresh();
     }
     if (a === 'view') { ui.view = el.dataset.v; return refresh(); }
@@ -2768,11 +2906,11 @@ document.addEventListener('click', async (ev) => {
     if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return loadComm(); }
     if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(e.message); } ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
-    if (a === 'comm-post') { ui.postCat = 'geral'; ui.photoBlob = null; ui.postComm = ui.commId; return openOver('post'); }
+    if (a === 'comm-post') { ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.postComm = ui.commId; return openOver('post'); }
     if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
     if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade?')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); render(); return; }
-    if (a === 'new-post') { ui.postComm = null; ui.postCat = 'geral'; ui.photoBlob = null; return openModal('post'); }
-    if (a === 'new-poll') { ui.postComm = null; ui.postCat = 'enquete'; ui.photoBlob = null; return openModal('post'); }
+    if (a === 'new-post') { ui.postComm = null; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
+    if (a === 'new-poll') { ui.postComm = null; ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
     if (a === 'edit-profile') return openModal('editprofile');
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
@@ -2787,7 +2925,7 @@ document.addEventListener('click', async (ev) => {
       if (confirm(m.kind === 'comment' ? 'Apagar seu comentário?' : m.admin ? 'Apagar esta publicação como administrador?' : 'Apagar sua publicação?')) { await (m.kind === 'comment' ? Store.deleteComment(m.id) : Store.deletePost(m.id)); refresh({ quiet: true }); }
       return;
     }
-    if (a === 'new-photo') { ui.postComm = null; ui.postCat = 'geral'; ui.photoBlob = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
+    if (a === 'new-photo') { ui.postComm = null; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
     if (a === 'zoom' && el.dataset.pid) {
@@ -2856,7 +2994,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v139').map((k) => caches.delete(k))); const c = await caches.open('unirad-v139'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v140').map((k) => caches.delete(k))); const c = await caches.open('unirad-v140'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
 }
 function resetSession() {
@@ -2993,16 +3131,20 @@ document.addEventListener('submit', async (ev) => {
       const poll = cat === 'enquete' ? [1, 2, 3, 4].map((n) => String(d.get('poll' + n) || '').trim()).filter(Boolean) : null;
       if (cat === 'enquete' && poll.length < 2) return err('A enquete precisa de pelo menos 2 opções.');
       busy(f, true);
+      let res;
       try {
-        const image = ui.photoBlob ? await Store.upload(ui.photoBlob) : null;
-        ui.photoBlob = null;
-        await Store.addPost({ community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
-        ui.pmen = []; ui.trend = undefined;
+        /* a foto sobe uma vez só; tentar de novo reaproveita a foto e o id (não duplica) */
+        if (ui.photoBlob && !ui.photoKey) ui.photoKey = await Store.upload(ui.photoBlob);
+        const image = ui.photoBlob ? ui.photoKey : null;
+        if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
+        res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+        ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
       } finally { busy(f, false); }
       if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
       if (ui.modal) { ui.modal = null; popSilently(); }
+      const k0 = homeKey();
       ui.cat = 'tudo'; ui.view = ui.view === 'brasil' || /^\d+$/.test(String(ui.view)) ? ui.view : 'mine';
-      return refresh();
+      return afterPublish(res && res.id, k0);
     }
     if (kind === 'profile') {
       const dn = String(d.get('dname') || '').trim().replace(/\s+/g, ' ');
@@ -3039,21 +3181,15 @@ document.addEventListener('submit', async (ev) => {
     if (kind === 'comment') {
       const inp = document.getElementById('cin'), t = inp.value.trim(); if (!t) return;
       const p = findPost((x) => x.id === f.dataset.id); if (!p) return;
-      const parent = ui.replyTo ? ui.replyTo.id : null, btn = f.querySelector('.csend');
-      btn.disabled = true;
-      try { await Store.addComment(p.id, t, ui.cAnon, parent); maybeAskPush(); } finally { btn.disabled = false; }
+      const parent = ui.replyTo ? ui.replyTo.id : null;
+      /* aparece na hora (clarinho) e fica normal quando o servidor confirma; o id do aparelho evita duplicar */
+      const c = { id: newId(), authorId: ui.cAnon ? null : ui.user.id, author: ui.cAnon ? 'Profissional anônimo' : ui.user.name, text: t, t: Date.now(), mine: true, parent, avatar: ui.cAnon ? null : ui.user.avatar || null, likes: 0, liked: false, anon: ui.cAnon, pending: true };
+      p.comments = [...p.comments, c];
       inp.value = ''; if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
-      /* recarrega os comentários da lista de onde o post veio: comunidade ou feed; senão mostra o comentário na hora */
-      let np = null;
-      try {
-        const r = ui.commId && (ui.commPosts || []).includes(p) ? await Store.communityPosts(ui.commId) : await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat });
-        np = r.posts.find((x) => x.id === p.id);
-      } catch { /* cai no comentário local */ }
-      if (np) { p.comments = np.comments; }
-      else p.comments = [...p.comments, { id: 'tmp' + Date.now(), authorId: ui.cAnon ? null : ui.user.id, author: ui.cAnon ? 'Profissional anônimo' : ui.user.name, text: t, t: Date.now(), mine: false, parent, avatar: ui.cAnon ? null : ui.user.avatar || null, likes: 0, liked: false }];
       updateComments();
       const l = document.getElementById('clist'); if (l) l.scrollTop = l.scrollHeight;
-      inp.focus(); return;
+      sendComment(p, c);
+
     }
     if (kind === 'delete') {
       busy(f, true);

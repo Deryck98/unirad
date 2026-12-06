@@ -798,8 +798,16 @@ async function trending(env, user) {
   return json({ tags: r.results.map((x) => ({ tag: x.tag, n: x.n })) });
 }
 
+/* id criado no aparelho: reenviar (internet lenta ou caiu) não duplica a publicação nem o comentário */
+const cidOf = (b) => { const c = String((b && b.cid) || ''); return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c) ? c.toLowerCase() : null; };
 async function createPost(req, env, user) {
   const b = await readJson(req);
+  let cid = cidOf(b);
+  if (cid) {
+    const ex = await env.DB.prepare('SELECT user_id FROM posts WHERE id = ?').bind(cid).first();
+    if (ex && ex.user_id === user.id) return json({ id: cid, dup: true }, 200);
+    if (ex) cid = null;
+  }
   const cat = str(b.cat, 10);
   const scope = b.scope === 'brasil' ? 'brasil' : 'regiao';
   const text = str(b.text, 800);
@@ -818,7 +826,7 @@ async function createPost(req, env, user) {
   const official = b.official === true;
   if (official && !user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica como UniRad.');
   const anon = official ? 0 : cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
-  const id = crypto.randomUUID();
+  const id = cid || crypto.randomUUID();
   let community = null;
   if (b.community && !official) {
     community = String(b.community);
@@ -1204,6 +1212,12 @@ async function addComment(req, env, user, id) {
   const b = await readJson(req);
   const text = str(b.text, 300);
   if (!text) throw bad('Escreva um comentário.');
+  let cid = cidOf(b);
+  if (cid) {
+    const ex = await env.DB.prepare('SELECT user_id, created_at FROM comments WHERE id = ?').bind(cid).first();
+    if (ex && ex.user_id === user.id) return json({ ok: true, id: cid, t: ex.created_at, dup: true }, 200);
+    if (ex) cid = null;
+  }
   if (!(await postExists(env, id))) throw new HttpError(404, 'Publicação não encontrada.');
   await rateLimit(env, 'comments', user.id, 60, DAY);
   const anon = b.anon === false ? 0 : 1;
@@ -1213,8 +1227,9 @@ async function addComment(req, env, user, id) {
     if (!pr) throw new HttpError(404, 'Comentário não encontrado.');
     parent = pr.parent_id || pr.id;
   }
+  const cId = cid || crypto.randomUUID(), cT = Date.now();
   await env.DB.prepare('INSERT INTO comments (id, post_id, user_id, anon, author_name, text, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), id, user.id, anon, anon ? null : user.name, text, Date.now(), parent).run();
+    .bind(cId, id, user.id, anon, anon ? null : user.name, text, cT, parent).run();
   const actorName = anon ? null : user.name;
   const done = new Set([user.id]);
   const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId: anon ? null : user.id, actorName, ref: id, snippet }); };
@@ -1227,7 +1242,7 @@ async function addComment(req, env, user, id) {
   if (po) { const au = await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(po.user_id).first(); if (au) cands.push(au); }
   for (const c of cands) if (c.id && c.name && low.includes('@' + c.name.toLowerCase())) await send(c.id, 'mention', text);
   if (po) await send(po.user_id, 'comment', text);
-  return json({ ok: true }, 201);
+  return json({ ok: true, id: cId, t: cT }, 201);
 }
 
 async function reportPost(env, user, id) {
