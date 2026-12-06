@@ -358,6 +358,12 @@ function modalPview() {
     <div class="pvbody" id="pvbody">${body}</div>${p && !v.err ? commentForm(p) : ''}</div></div>`;
 }
 /* cartão do chat: ao tocar, afunda e mostra a setinha por um instante; depois abre */
+/* status recebido no chat: abre só aquele status, em tela cheia */
+function openStoryCard(st) {
+  const mine = st.userId === ui.user.id;
+  ui.svOne = { userId: st.userId, name: st.name, avatar: st.avatar || null, anon: false, mine, chat: true, stories: [{ id: st.id, text: st.text, bg: st.bg, image: st.image || null, t: st.t, seen: true, zapped: !!st.zapped, mine, anon: false, postId: st.postId || null, post: st.post || null, views: 0, zaps: 0 }] };
+  ui.sv = { g: 0, i: 0 }; showStory(true); openOver('story');
+}
 function cardGo(el) {
   if (!el || !el.classList || reduceMotion()) return Promise.resolve();
   el.classList.add('go');
@@ -579,7 +585,7 @@ function shortcuts() {
 }
 
 /* ---------- Status (24 h) ---------- */
-const storyList = () => { const st = ui.stories; if (!st) return []; return (st.mine.stories.length ? [st.mine] : []).concat(st.groups); };
+const storyList = () => { if (ui.svOne) return [ui.svOne]; const st = ui.stories; if (!st) return []; return (st.mine.stories.length ? [st.mine] : []).concat(st.groups); };
 function storyBar() {
   if (Store.mode !== 'api' || !ui.user) return '';
   const st = ui.stories, mine = st ? st.mine : { stories: [] }, off = mine.stories.length ? 1 : 0;
@@ -1481,12 +1487,14 @@ function chatMsgsHtml() {
     if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
-    const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : 'Esta publicação foi apagada pelo autor.');
-    const goneCard = (w) => `<div class="pcard gone">${ic(w === 'private' ? 'lock' : 'eyeoff', 18)}<i>${goneTxt(w)}</i></div>`;
+    const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'sprivate' ? 'Siga o perfil para ver este status.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : 'Esta publicação foi apagada pelo autor.');
+    const goneCard = (w) => `<div class="pcard gone">${ic(w === 'private' || w === 'sprivate' ? 'lock' : 'eyeoff', 18)}<i>${goneTxt(w)}</i></div>`;
     const pgo = (t) => `<i class="pgo" aria-hidden="true">${t}${ic('chev', 14)}</i>`;
     const pc = m.post ? (m.post.gone ? goneCard(m.post.why) : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}" aria-label="Abrir publicação de ${esc(m.post.author)}">${m.post.image ? `<img src="${thumbUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(m.post.poll ? 'Enquete' : CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}${m.post.official ? obadgeS() : ''}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b></span>${pgo('Ver publicação')}</button>`) : '';
     const cd = m.card ? (m.card.gone ? goneCard(m.card.why || 'unavailable') : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}" aria-label="Abrir perfil de ${esc(m.card.name)}">${avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${vbadge(m.card.verified)}</b><small>${esc(m.card.role)}</small></span>${pgo('Ver perfil')}</button>`) : '';
-    out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
+    const so = m.story;
+    const sc = so ? (so.gone ? goneCard(so.why) : `<button class="pcard postc stc" data-action="chat-story" data-id="${m.id}" aria-label="Abrir status de ${esc(so.name)}">${so.image ? `<img src="${imgUrl(so.image)}" alt="" loading="lazy">` : ''}<span><small>Status · ${esc(so.name)} · ${ago(so.t)}</small><b class="ptx">${esc(so.post ? so.post.text.slice(0, 120) : so.text.slice(0, 120) || 'Foto')}</b></span>${pgo('Ver status')}</button>`) : '';
+    out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${sc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
     out += rxRowHtml(m);
   }
   return out;
@@ -2150,7 +2158,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -2199,7 +2207,7 @@ window.addEventListener('pointerup', armExit, true);
     if (!ok) return;
     const c = chatState(), t = c.cur, m = t && t.msgs.find((x) => x.id === id); if (!m || !t.canSend) return;
     try { navigator.vibrate && navigator.vibrate(12); } catch { /* ignorado */ }
-    c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : m.post ? '📰 Publicação' : '') };
+    c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : m.post ? '📰 Publicação' : m.story ? '⚡ Status' : '') };
     const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; i.focus(); } }
   };
   document.addEventListener('pointerup', end, true);
@@ -2230,6 +2238,7 @@ window.addEventListener('pointerup', armExit, true);
 })();
 
 function render() {
+  if (ui.svOne && ui.modal !== 'story' && !(ui.stk || []).includes('story')) ui.svOne = null;
   if (!ui.user) ui.guard = 0;
   else if (ui.pre > 0 && !ui.modal) { const n = ui.pre; ui.pre = 0; ui.skipPop = 1; history.go(-n); } /* limpa as telas de entrada/cadastro do histórico */
   document.body.classList.toggle('dark-welcome', !ui.user);
@@ -2630,7 +2639,8 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
     if (a === 'st-reply') return stReply();
-    if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, name: c.g.name, text: `Status de ${c.g.name} no UniRad: “${storySnip(c.s)}”` }); }
+    if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
+    if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
     if (a === 'notif-cmt') return openPost(el.dataset.id);
     if (a === 'st-post') return openPost(el.dataset.id);
     if (a === 'pv-retry') { if (ui.pview) { ui.pview.err = null; render(); loadPview(); } return; }
@@ -2829,7 +2839,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-reply-cancel') { const c = chatState(); c.reply = null; const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; chatGrow(i); } } return; }
     if (a === 'cm-reply') {
       const c = chatState(), m = c.cur.msgs.find((x) => x.id === c.menu.id); closeModal(); if (!m) return;
-      c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : m.post ? '📰 Publicação' : '') };
+      c.reply = { id: m.id, mine: m.mine, text: m.text || (m.image ? '📷 Foto' : m.card ? '👤 Perfil' : m.post ? '📰 Publicação' : m.story ? '⚡ Status' : '') };
       const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; i.focus(); } }
       return;
     }
@@ -2859,7 +2869,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
     if (a === 'shareto-send') {
       const sh = ui.shareTo; if (!sh) return;
-      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'story' ? { text: sh.text } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
+      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
       if (sh.kind === 'post') ui.stk = [];
       return closeModal();
     }
