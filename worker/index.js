@@ -182,7 +182,19 @@ async function login(req, env) {
 
 /* ---------- recuperação de senha ---------- */
 const PW_MIN = 120;
-const appUrl = (env, req) => String(env.APP_URL || new URL(req.url).origin).replace(/\/$/, '');
+/* Endereço oficial (APP_URL = https://unirad.app.br). No computador de testes (localhost) fica o endereço local. */
+const isLocal = (url) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname);
+const siteUrl = (env, url) => (isLocal(url) ? url.origin : String(env.APP_URL || url.origin).replace(/\/$/, ''));
+const appUrl = (env, req) => siteUrl(env, new URL(req.url));
+/* Endereço antigo: só o principal (unirad.<conta>.workers.dev). Prévias de versão (xxxx-unirad.<conta>.workers.dev),
+   o domínio novo e o localhost ficam de fora. */
+const isOldHost = (url) => /^unirad\.[a-z0-9-]+\.workers\.dev$/i.test(url.hostname);
+/* "página" = o navegador abrindo um endereço (não um arquivo do app, uma foto ou o service worker) */
+const isPageRequest = (req) => {
+  const mode = req.headers.get('sec-fetch-mode');
+  if (mode) return mode === 'navigate';
+  return (req.headers.get('accept') || '').includes('text/html');
+};
 async function newResetToken(env, userId) {
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
   const now = Date.now();
@@ -1381,13 +1393,14 @@ async function profilePage(req, env, url, id) {
   // só o nome e a função aparecem no cartão; perfil privado não mostra foto
   const title = u ? `${u.name} no UniRad` : 'UniRad';
   const desc = u ? `${u.role || 'Profissional da radiologia'}. Veja o perfil no UniRad, a rede da radiologia.` : 'A força da radiologia unida';
-  const img = u && u.avatar && !u.is_private ? `${url.origin}/p/${id}/foto` : `${url.origin}/icons/og-square2.png`;
+  const site = siteUrl(env, url);
+  const img = u && u.avatar && !u.is_private ? `${site}/p/${id}/foto` : `${site}/icons/og-square2.png`;
   const rw = new HTMLRewriter()
     .on('head', { element(e) { e.prepend('<base href="/">', { html: true }); } })
     .on('title', { element(e) { e.setInnerContent(title); } })
     .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
     .on('meta[property="og:description"]', { element(e) { e.setAttribute('content', desc); } })
-    .on('meta[property="og:url"]', { element(e) { e.setAttribute('content', `${url.origin}/p/${id}`); } })
+    .on('meta[property="og:url"]', { element(e) { e.setAttribute('content', `${site}/p/${id}`); } })
     .on('meta[property="og:image"]', { element(e) { e.setAttribute('content', img); } })
     .on('meta[property="og:image:width"]', { element(e) { e.remove(); } })
     .on('meta[property="og:image:height"]', { element(e) { e.remove(); } });
@@ -1425,10 +1438,20 @@ export default {
 async function handle(req, env, ctx) {
   {
     const url = new URL(req.url);
+    /* endereço antigo: páginas vão para o mesmo caminho no domínio novo (permanente);
+       a API continua funcionando até OLD_API_UNTIL, para o app instalado antigo não quebrar no meio de uma ação */
+    if (isOldHost(url) && env.APP_URL) {
+      const site = siteUrl(env, url);
+      if (!url.pathname.startsWith('/api/')) {
+        if ((req.method === 'GET' || req.method === 'HEAD') && isPageRequest(req)) return new Response(null, { status: 301, headers: { location: site + url.pathname + url.search, 'cache-control': 'public, max-age=86400' } });
+      } else if (env.OLD_API_UNTIL && Date.now() > Date.parse(env.OLD_API_UNTIL)) {
+        return json({ error: `O UniRad mudou de endereço. Abra ${site} e entre de novo.` }, 410);
+      }
+    }
     const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36})(\/foto)?$/);
     if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    env = Object.assign(Object.create(env), { ctx, origin: url.origin });
+    env = Object.assign(Object.create(env), { ctx, origin: siteUrl(env, url) }); /* identificação das notificações */
     try {
       const { pathname: p } = url;
       const m = req.method;
