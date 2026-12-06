@@ -326,7 +326,7 @@ async function deleteAccount(req, env, user) {
     if (adm) continue;
     const nx = await env.DB.prepare('SELECT user_id FROM community_members WHERE community_id = ? AND user_id != ? ORDER BY created_at LIMIT 1').bind(c.community_id, id).first();
     if (nx) await env.DB.batch([env.DB.prepare("UPDATE community_members SET role = 'admin' WHERE community_id = ? AND user_id = ?").bind(c.community_id, nx.user_id), env.DB.prepare('UPDATE communities SET owner_id = ? WHERE id = ?').bind(nx.user_id, c.community_id)]);
-    else await env.DB.batch([env.DB.prepare('DELETE FROM posts WHERE community_id = ?').bind(c.community_id), env.DB.prepare('DELETE FROM communities WHERE id = ?').bind(c.community_id)]);
+    else await removeCommunity(env, c.community_id);
   }
   await env.DB.batch([
     env.DB.prepare('DELETE FROM community_members WHERE user_id = ?').bind(id),
@@ -334,6 +334,13 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM events WHERE user_id = ?').bind(id)
   ]);
   await env.DB.batch([
+    ...postPurge(env, 'SELECT id FROM posts WHERE user_id = ?', id),
+    env.DB.prepare("UPDATE notifications SET snippet = '' WHERE type = 'clike' AND ref IN (SELECT id FROM comments WHERE user_id = ?)").bind(id),
+    env.DB.prepare('DELETE FROM saves WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM post_mentions WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM msg_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE conv_id IN (SELECT id FROM convs WHERE user_a = ? OR user_b = ?))').bind(id, id, id),
+    env.DB.prepare('DELETE FROM pw_resets WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM feedback WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM uploads WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM comment_likes WHERE user_id = ? OR comment_id IN (SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?))').bind(id, id, id),
     env.DB.prepare('DELETE FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
@@ -744,17 +751,32 @@ async function eventRoutes(req, env, user, p, m) {
   }
   return null;
 }
+/* Tudo que pertence a um conjunto de posts que vai sumir (idsSql devolve os ids; a = parâmetros dele).
+   Avisos e status de OUTRAS pessoas não são apagados: só perdem o trecho do texto apagado.
+   Denúncias ficam de fora (cada chamada mantém a regra que já tinha). */
+function postPurge(env, idsSql, ...a) {
+  const P = `(${idsSql})`;
+  return [
+    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('like', 'repost', 'mention', 'comment', 'reply') AND ref IN ${P}`).bind(...a),
+    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type = 'clike' AND ref IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
+    env.DB.prepare(`UPDATE stories SET text = '' WHERE post_id IN ${P}`).bind(...a),
+    env.DB.prepare(`UPDATE users SET pinned_post_id = NULL WHERE pinned_post_id IN ${P}`).bind(...a),
+    env.DB.prepare(`DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
+    env.DB.prepare(`DELETE FROM comments WHERE post_id IN ${P}`).bind(...a),
+    ...['likes', 'reposts', 'poll_votes', 'saves', 'post_tags', 'post_mentions'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE post_id IN ${P}`).bind(...a)),
+  ];
+}
+/* a foto ainda é usada em outro lugar? (a mesma chave pode ter ido em outra mensagem, post, status ou perfil) */
+async function imageInUse(env, key) {
+  return !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE image = ?1 UNION ALL SELECT 1 FROM messages WHERE image = ?1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM stories WHERE image = ?1 UNION ALL SELECT 1 FROM users WHERE avatar = ?1 LIMIT 1').bind(key).first());
+}
+
 async function removeCommunity(env, id) {
   const posts = await env.DB.prepare('SELECT id, image FROM posts WHERE community_id = ?').bind(id).all();
   for (const po of posts.results) await dropImage(env, po.image);
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?))').bind(id),
-    env.DB.prepare('DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-    env.DB.prepare('DELETE FROM likes WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
+    ...postPurge(env, 'SELECT id FROM posts WHERE community_id = ?', id),
     env.DB.prepare('DELETE FROM reports WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-    env.DB.prepare('DELETE FROM saves WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-    env.DB.prepare('DELETE FROM post_tags WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
-    env.DB.prepare('DELETE FROM post_mentions WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
     env.DB.prepare('DELETE FROM posts WHERE community_id = ?').bind(id),
     env.DB.prepare('DELETE FROM community_members WHERE community_id = ?').bind(id),
     env.DB.prepare('DELETE FROM communities WHERE id = ?').bind(id)
@@ -958,7 +980,7 @@ async function listStories(env, user) {
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
-    const st = { id: r.id, text: r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen || isMine, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen || isMine, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll };
@@ -1068,12 +1090,8 @@ async function removePost(env, id) {
   if (!p) return;
   await dropImage(env, p.image);
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id = ?)').bind(id),
-    env.DB.prepare('DELETE FROM comments WHERE post_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM likes WHERE post_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM reposts WHERE post_id = ?').bind(id),
+    ...postPurge(env, 'SELECT ?', id),
     env.DB.prepare('DELETE FROM reports WHERE post_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM poll_votes WHERE post_id = ?').bind(id),
     env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id)
   ]);
 }
@@ -1320,12 +1338,8 @@ async function deletePost(env, user, id) {
   if (!own) throw new HttpError(404, 'Publicação não encontrada.');
   await dropImage(env, own.image);
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id = ?)').bind(id),
-    env.DB.prepare('DELETE FROM comments WHERE post_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM likes WHERE post_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM reposts WHERE post_id = ?').bind(id),
+    ...postPurge(env, 'SELECT ?', id),
     env.DB.prepare('DELETE FROM reports WHERE post_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM poll_votes WHERE post_id = ?').bind(id),
     env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id)
   ]);
   return json({ ok: true });
@@ -1446,7 +1460,8 @@ async function handle(req, env, ctx) {
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
 
-      const chatRes = await chatApi(req, env, user, p, m, { json, bad, readJson, str, HttpError });
+      const chatRes = await chatApi(req, env, user, p, m, { json, bad, readJson, str, HttpError,
+        dropOwnImage: async (key, uid) => { if ((await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(key, uid).first()) && !(await imageInUse(env, key))) await dropImage(env, key); } });
       if (chatRes) return chatRes;
 
       if (p === '/api/me' && m === 'PATCH') {
@@ -1753,9 +1768,12 @@ async function handle(req, env, ctx) {
         if (cids.length) { try { const cr = await env.DB.prepare(`SELECT id, post_id FROM comments WHERE id IN (${cids.map(() => '?').join(',')})`).bind(...cids).all(); for (const c of cr.results) cpost.set(c.id, c.post_id); } catch { /* sem destino: o aviso só informa */ } }
         for (const r of rows.results) if (r.type === 'clike') r.ref = cpost.get(r.ref) || null;
         /* em qual post foi: trecho do post nos avisos de comentário, resposta e menção */
-        const pids = [...new Set(rows.results.filter((r) => ['comment', 'reply', 'mention'].includes(r.type) && r.ref).map((r) => r.ref))];
-        const ptext = new Map();
-        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); } catch { /* sem trecho: o aviso continua igual */ } }
+        const PTYPES = ['comment', 'reply', 'mention', 'like', 'repost'];
+        const pids = [...new Set(rows.results.filter((r) => PTYPES.includes(r.type) && r.ref).map((r) => r.ref))];
+        const ptext = new Map(); let pok = !pids.length;
+        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
+        /* post ou comentário já apagado: o aviso fica, mas sem o trecho do texto apagado (vale também para avisos antigos) */
+        for (const r of rows.results) if (pok && ((PTYPES.includes(r.type) && r.ref && !ptext.has(r.ref)) || (r.type === 'clike' && !r.ref))) r.snippet = '';
         return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: ANON_NOTIF.includes(r.type) ? null : r.actor_id, actorName: ANON_NOTIF.includes(r.type) ? null : r.uname || r.actor_name || null, actorAvatar: ANON_NOTIF.includes(r.type) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
