@@ -1935,7 +1935,7 @@ async function refresh({ quiet = false } = {}) {
     if (/Entre para continuar/.test(e.message)) { ui.user = null; ui.screen = 'login'; return render(); }
     ui.stats = ui.stats || { members: 0, national: 0, delays: { total: 0, avgDays: 0, top: [] } };
     ui.posts = ui.posts || [];
-    toast(e.message);
+    toast(e.offline ? 'Sem internet. Conecte para ver as publicações.' : e.message);
   }
   render();
   openPendingUser();
@@ -2697,10 +2697,15 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'report') { if (confirm('Denunciar esta publicação por ofensa ou dados de paciente?')) { await Store.report(el.dataset.id); toast('Denúncia enviada. Obrigado.'); refresh({ quiet: true }); } return; }
     if (a === 'delete-post') { if (confirm('Apagar sua publicação?')) { await Store.deletePost(el.dataset.id); refresh({ quiet: true }); } return; }
-    if (a === 'logout') { await Store.logout(); resetSession(); return render(); }
+    if (a === 'logout') { await Store.logout(); await clearLocalData(); resetSession(); return render(); }
   } catch (e) { toast(e.message); }
 });
 
+/* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
+async function clearLocalData() {
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v136').map((k) => caches.delete(k))); const c = await caches.open('unirad-v136'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+  try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
+}
 function resetSession() {
   ui.user = null; ui.screen = 'welcome'; ui.regionPick = null; ui.regionQuery = ''; ui.modal = null; ui.tab = 'inicio'; ui.view = 'mine'; ui.stats = null; ui.posts = null;
 }
@@ -2901,7 +2906,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { await Store.deleteAccount(String(d.get('password') || '')); }
       finally { busy(f, false); }
-      resetSession(); toast('Conta apagada.');
+      await clearLocalData(); resetSession(); toast('Conta apagada.');
       return render();
     }
   } catch (e) { err(e.message); toast(e.message); }
