@@ -25,7 +25,13 @@ async function call(method, path, body) {
 
 const api = {
   mode: 'api',
-  async init() { const r = preMe ? await preMe : await call('GET', '/me'); preMe = null; return r.user; },
+  async init() {
+    const f = bootFail; bootFail = null;
+    const r = preMe ? await preMe : await call('GET', '/me'); preMe = null;
+    if (f) throw bootError(f);
+    if (r.fail) throw bootError(r.fail);
+    return r.user;
+  },
   async signup(d) { return (await call('POST', '/signup', d)).user; }, /* d inclui website (isca) e fill (ms de preenchimento) */
   async login(email, password) { return (await call('POST', '/login', { email, password })).user; },
   async requestPassword(email) { await call('POST', '/password/request', { email }); },
@@ -221,13 +227,22 @@ const demo = {
 };
 
 let preMe = null;
+let bootFail = null; /* 'offline' (sem rede) ou 'server' (servidor com erro) na abertura do app */
+function bootError(kind) {
+  const e = new ApiError(kind === 'offline' ? 'Sem internet. Conecte para ver as publicações.' : 'O UniRad está com problema no momento. Tente de novo em instantes.');
+  e.kind = kind;
+  return e;
+}
 export async function connect() {
   /* pede /me e /health ao mesmo tempo (uma ida só ao servidor) */
-  preMe = fetch('/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { user: null })).catch(() => ({ user: null }));
-  try {
-    const r = await fetch('/api/health', { cache: 'no-store' });
-    if (r.ok && (await r.json()).ok) return api;
-  } catch { /* sem servidor */ }
-  preMe = null;
-  return demo;
+  bootFail = null;
+  preMe = fetch('/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : r.status >= 500 ? { fail: 'server' } : { user: null })).catch(() => ({ fail: 'offline' }));
+  let r;
+  try { r = await fetch('/api/health', { cache: 'no-store' }); } catch { bootFail = 'offline'; return api; }
+  /* só 404 significa "hospedagem sem servidor": aí vale o modo demonstração */
+  if (r.status === 404) { preMe = null; return demo; }
+  let ok = false;
+  if (r.ok) { try { ok = !!(await r.json()).ok; } catch { /* corpo inválido */ } }
+  if (!ok) bootFail = 'server';
+  return api;
 }
