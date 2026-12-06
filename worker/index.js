@@ -16,7 +16,9 @@ const KINDS = ['hospital', 'upa', 'clinica', 'outro'];
 const MIN_RATES = 3;
 const PAGE = 20;
 const MAX_IMG = 1500000;
-const KEY_RE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
+/* foto: id + (opcional) medidas no nome, ex. 0b1c…_1080x1350.jpg; a miniatura do feed fica em t/<nome> */
+const KEY_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
+const THUMB_MAX = 600 * 1024;
 const REGION_MAX = 19;
 const HIDE_AFTER_REPORTS = 3;
 const MIN_FOR_HOSPITAL = 3;
@@ -308,7 +310,8 @@ async function deleteAccount(req, env, user) {
     ]);
   }
   const ups = await env.DB.prepare('SELECT key FROM uploads WHERE user_id = ?').bind(id).all();
-  for (let i = 0; i < ups.results.length; i += 500) await env.PHOTOS.delete(ups.results.slice(i, i + 500).map((r) => r.key));
+  const allKeys = ups.results.flatMap((r) => [r.key, 't/' + r.key]); /* a foto e a miniatura */
+  for (let i = 0; i < allKeys.length; i += 500) await env.PHOTOS.delete(allKeys.slice(i, i + 500));
   for (const c of (await env.DB.prepare('SELECT community_id FROM community_members WHERE user_id = ?').bind(id).all()).results) {
     const adm = await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND role = 'admin' AND user_id != ?").bind(c.community_id, id).first();
     if (adm) continue;
@@ -600,7 +603,9 @@ function sniff(b) {
   return null;
 }
 
-async function upload(req, env, user) {
+async function upload(req, env, user, url) {
+  const thumbOf = url.searchParams.get('thumb');
+  if (thumbOf) return uploadThumb(req, env, user, thumbOf);
   const len = Number(req.headers.get('content-length') || 0);
   if (len > MAX_IMG) throw new HttpError(413, 'Foto muito grande. Tente outra.');
   const buf = await req.arrayBuffer();
@@ -608,15 +613,30 @@ async function upload(req, env, user) {
   const kind = sniff(new Uint8Array(buf.slice(0, 16)));
   if (!kind) throw bad('Envie uma imagem JPG, PNG ou WEBP.');
   await rateLimit(env, 'uploads', user.id, 30, DAY);
-  const key = `${crypto.randomUUID()}.${kind[1]}`;
+  const w = Number(url.searchParams.get('w')), h = Number(url.searchParams.get('h'));
+  const dims = Number.isInteger(w) && Number.isInteger(h) && w >= 10 && h >= 10 && w <= 20000 && h <= 20000 ? `_${w}x${h}` : '';
+  const key = `${crypto.randomUUID()}${dims}.${kind[1]}`;
   await env.PHOTOS.put(key, buf, { httpMetadata: { contentType: kind[0] } });
   await env.DB.prepare('INSERT INTO uploads (key, user_id, created_at) VALUES (?, ?, ?)').bind(key, user.id, Date.now()).run();
   return json({ key }, 201);
 }
 
-async function serveImage(env, key) {
+/* miniatura de uma foto sua (só fotos novas); se falhar, o feed usa a foto normal */
+async function uploadThumb(req, env, user, key) {
+  await ownUpload(env, user, key);
+  const len = Number(req.headers.get('content-length') || 0);
+  if (len > THUMB_MAX) throw new HttpError(413, 'Miniatura muito grande.');
+  const buf = await req.arrayBuffer();
+  if (!buf.byteLength || buf.byteLength > THUMB_MAX) throw new HttpError(413, 'Miniatura muito grande.');
+  const kind = sniff(new Uint8Array(buf.slice(0, 16)));
+  if (!kind) throw bad('Envie uma imagem JPG, PNG ou WEBP.');
+  await env.PHOTOS.put('t/' + key, buf, { httpMetadata: { contentType: kind[0] } });
+  return json({ ok: true }, 201);
+}
+
+async function serveImage(env, key, thumb) {
   if (!KEY_RE.test(key)) throw new HttpError(404, 'Não encontrado.');
-  const obj = await env.PHOTOS.get(key);
+  const obj = (thumb && (await env.PHOTOS.get('t/' + key))) || (await env.PHOTOS.get(key));
   if (!obj) throw new HttpError(404, 'Não encontrado.');
   return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
 }
@@ -629,7 +649,7 @@ async function ownUpload(env, user, key) {
 
 async function dropImage(env, key) {
   if (!key) return;
-  await env.PHOTOS.delete(key);
+  await env.PHOTOS.delete([key, 't/' + key]);
   await env.DB.prepare('DELETE FROM uploads WHERE key = ?').bind(key).run();
 }
 
@@ -1427,9 +1447,9 @@ async function handle(req, env, ctx) {
       if (p === '/api/posts' && m === 'GET') return await listPosts(url, env, user);
       if (p === '/api/posts' && m === 'POST') return await createPost(req, env, user);
       if (p === '/api/delays' && m === 'POST') return await createDelay(req, env, user);
-      if (p === '/api/upload' && m === 'POST') return await upload(req, env, user);
-      const im = p.match(/^\/api\/img\/([0-9a-f-]{36}\.[a-z]{3,4})$/);
-      if (im && m === 'GET') return await serveImage(env, im[1]);
+      if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);
+      const im = p.match(/^\/api\/img\/([0-9a-f-]{36}(?:_\d{2,5}x\d{2,5})?\.[a-z]{3,4})$/);
+      if (im && m === 'GET') return await serveImage(env, im[1], url.searchParams.get('t') === '1');
 
       const urp = p.match(/^\/api\/users\/([0-9a-f-]{36})\/report$/);
       if (urp && m === 'POST') {
