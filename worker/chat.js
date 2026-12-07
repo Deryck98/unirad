@@ -1,6 +1,6 @@
 /* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
 import { notify } from './notify.js';
-import { presenceFor, presenceFromRow, PRESENCE_COLS } from './presence.js';
+import { presenceFromRow, PRESENCE_COLS } from './presence.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
 const MAX_TEXT = 1000;
@@ -23,6 +23,12 @@ async function canChat(env, me, other) {
   const bl = await env.DB.prepare('SELECT blocker_id FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(me, other, other, me).first();
   if (bl) return bl.blocker_id === me ? 'Você bloqueou esta pessoa. Desbloqueie para conversar.' : 'Não é possível enviar mensagens para esta pessoa.';
   return null;
+}
+
+/* há bloqueio entre as duas pessoas, em qualquer sentido? (ninguém se bloqueia) */
+async function blockedWith(env, me, other) {
+  if (!other || me === other) return false;
+  return !!(await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(me, other, other, me).first());
 }
 
 async function myConv(env, user, id, h) {
@@ -54,27 +60,27 @@ export async function chatApi(req, env, user, p, m, h) {
   const { json, bad, readJson, str } = h;
   if (!p.startsWith('/api/chats')) return null;
 
-  /* lista de conversas */
+  /* lista de conversas: uma consulta só (antes eram 4 por conversa) */
   if (p === '/api/chats' && m === 'GET') {
+    const pres = user.show_presence ? `, ${PRESENCE_COLS}` : '';
     const rows = await env.DB.prepare(
-      `SELECT c.id, c.last_at, CASE WHEN c.user_a = ?1 THEN c.user_b ELSE c.user_a END AS oid,
+      `WITH cv AS (SELECT c.id, c.last_at, CASE WHEN c.user_a = ?1 THEN c.user_b ELSE c.user_a END AS oid,
          CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END AS myread, CASE WHEN c.user_a = ?1 THEN c.a_mute ELSE c.b_mute END AS muted,
          CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END AS myclear
        FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id AND x.created_at > (CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END))
-       ORDER BY c.last_at DESC LIMIT 60`
+       ORDER BY c.last_at DESC LIMIT 60)
+       SELECT cv.id AS cid, cv.last_at, cv.muted, u.id, u.name, u.avatar, u.verified${pres},
+         lm.sender_id AS l_sender, lm.text AS l_text, lm.image AS l_image, lm.kind AS l_kind, lm.created_at AS l_at, lm.deleted_at AS l_del,
+         (SELECT COUNT(*) FROM messages x WHERE x.conv_id = cv.id AND x.sender_id != ?1 AND x.deleted_at IS NULL AND x.created_at > cv.myread AND x.created_at > cv.myclear) AS unr,
+         EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = ?1 AND k.blocked_id = cv.oid) AS blk
+       FROM cv JOIN users u ON u.id = cv.oid
+       LEFT JOIN messages lm ON lm.id = (SELECT y.id FROM messages y WHERE y.conv_id = cv.id AND y.created_at > cv.myclear ORDER BY y.created_at DESC LIMIT 1)
+       ORDER BY cv.last_at DESC`
     ).bind(user.id).all();
-    const out = [];
-    for (const r of rows.results) {
-      const [o, last, unr, bl] = await Promise.all([
-        (user.show_presence ? env.DB.prepare(`SELECT u.id, u.name, u.avatar, u.verified, ${PRESENCE_COLS} FROM users u WHERE u.id = ?2`).bind(user.id, r.oid) : env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE id = ?').bind(r.oid)).first(),
-        env.DB.prepare('SELECT sender_id, text, image, kind, created_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1').bind(r.id, r.myclear).first(),
-        env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE conv_id = ? AND sender_id != ? AND deleted_at IS NULL AND created_at > ? AND created_at > ?').bind(r.id, user.id, r.myread, r.myclear).first(),
-        env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, r.oid).first()
-      ]);
-      if (!o) continue;
-      const pres = presenceFromRow(user, o);
-      out.push({ id: r.id, other: { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, presence: pres }, last: last ? { mine: last.sender_id === user.id, text: last.deleted_at ? '' : (last.text || (last.image ? '📷 Foto' : last.kind === 'profile' ? '👤 Perfil compartilhado' : last.kind === 'post' ? '📰 Publicação' : last.kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!last.deleted_at } : null, t: last ? last.created_at : r.last_at, unread: unr.n, blocked: !!bl, muted: !!r.muted });
-    }
+    const out = rows.results.map((r) => {
+      const has = r.l_at != null;
+      return { id: r.cid, other: { id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, presence: presenceFromRow(user, r) }, last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!r.l_del } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
+    });
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
 
@@ -109,47 +115,93 @@ export async function chatApi(req, env, user, p, m, h) {
   const [, cid, sub, mid, rep] = mm;
   const { c, other, meCol, otherCol, meMute, otherMute, meClr } = await myConv(env, user, cid, h);
 
-  /* abrir a conversa: devolve mensagens e marca como lida */
+  /* abrir a conversa: devolve mensagens e marca como lida.
+     ?v=carimbo: se nada mudou desde a última leitura, responde só o carimbo (sem mensagens).
+     ?before=id: mensagens mais antigas que essa (rolar para cima). */
   if (!sub && m === 'GET') {
-    const [o, why, blockedByMe] = await Promise.all([
-      env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE id = ? AND suspended = 0').bind(other).first(),
-      canChat(env, user.id, other),
-      env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, other).first()
+    const q = new URL(req.url).searchParams;
+    const clr = c[meClr] || 0;
+    const [o, st] = await Promise.all([
+      env.DB.prepare(`SELECT u.id, u.name, u.avatar, u.verified, u.suspended${user.show_presence ? `, ${PRESENCE_COLS}` : ''},
+          EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = ?1 AND k.blocked_id = u.id) AS bme,
+          EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = u.id AND k.blocked_id = ?1) AS bot
+        FROM users u WHERE u.id = ?2`).bind(user.id, other).first(),
+      /* carimbo: muda quando chega, é editada, apagada ou recebe reação qualquer mensagem visível */
+      env.DB.prepare(`SELECT COUNT(*) AS n, MAX(created_at) AS mc, MAX(edited_at) AS me, MAX(deleted_at) AS md, MAX(CASE WHEN sender_id != ?2 THEN created_at END) AS mo,
+          (SELECT COUNT(*) || '.' || IFNULL(MAX(r.created_at), 0) FROM msg_reactions r JOIN messages x ON x.id = r.message_id WHERE x.conv_id = ?1 AND x.created_at > ?3) AS rx
+        FROM messages WHERE conv_id = ?1 AND created_at > ?3`).bind(cid, user.id, clr).first()
     ]);
-    const rows = await env.DB.prepare('SELECT id, sender_id, text, image, reply_to, kind, ref, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT ?').bind(cid, c[meClr] || 0, LAST).all();
-    const rx = await env.DB.prepare('SELECT message_id, user_id, emoji FROM msg_reactions WHERE message_id IN (SELECT id FROM messages WHERE conv_id = ? ORDER BY created_at DESC LIMIT ?)').bind(cid, LAST).all();
-    const byId = new Map(rows.results.map((x) => [x.id, x]));
-    const cards = new Map(), pcards = new Map();
-    for (const x of rows.results) if (x.kind === 'profile' && !x.deleted_at && x.ref && !cards.has(x.ref) && cards.size < 20) {
-      const u = await env.DB.prepare('SELECT id, name, avatar, verified, role, is_private FROM users WHERE id = ? AND suspended = 0').bind(x.ref).first();
-      cards.set(x.ref, u ? { id: u.id, name: u.name, avatar: u.is_private ? '' : u.avatar || '', verified: !!u.verified, role: u.role || '' } : { gone: true, why: 'unavailable' });
+    const live = o && !o.suspended;
+    const why = user.id === other ? 'Você não pode conversar consigo mesmo.' : !live ? 'Esta pessoa não está disponível.'
+      : o.bme ? 'Você bloqueou esta pessoa. Desbloqueie para conversar.' : o.bot ? 'Não é possível enviar mensagens para esta pessoa.' : null;
+    const ver = [st.n, st.mc || 0, st.me || 0, st.md || 0, st.rx].join('.');
+    const beforeId = q.get('before') || '';
+    /* marca como lida até a última mensagem da outra pessoa (só escreve quando há algo novo) */
+    if (!beforeId && url_mark(req) && (st.mo || 0) > (c[meCol] || 0)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ? AND ${meCol} < ?`).bind(st.mo, cid, st.mo).run();
+    const head = {
+      other: live ? { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, presence: presenceFromRow(user, o) } : { id: other, name: 'Conta removida', avatar: '', verified: false },
+      canSend: !why, muted: !!c[meMute], why: why || '', blockedByMe: !!(o && o.bme), otherRead: c[otherCol] || 0, editMin: EDIT_MIN, v: ver
+    };
+    if (!beforeId && q.get('v') === ver) return json({ ...head, same: true });
+
+    let cut = '', cutArgs = [];
+    if (beforeId) {
+      if (!ID_RE.test(beforeId)) throw bad('Mensagem inválida.');
+      const bm = await env.DB.prepare('SELECT created_at FROM messages WHERE id = ? AND conv_id = ?').bind(beforeId, cid).first();
+      if (!bm) throw bad('Mensagem inválida.');
+      cut = ' AND (created_at < ? OR (created_at = ? AND id < ?))'; cutArgs = [bm.created_at, bm.created_at, beforeId];
     }
-    for (const x of rows.results) if (x.kind === 'post' && !x.deleted_at && x.ref && !pcards.has(x.ref) && pcards.size < 20) {
-      const po = await env.DB.prepare('SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(x.ref).first();
-      /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
-      const fol = po && po.is_private && !po.official && po.user_id !== user.id ? !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first()) : true;
-      pcards.set(x.ref, !po ? { gone: true, why: 'deleted' } : !fol ? { gone: true, why: 'private' }
-        : { id: po.id, cat: po.cat, author: po.official ? 'UniRad' : po.anon ? 'Profissional anônimo' : po.name, official: !!po.official, text: String(po.text || '').slice(0, 800), image: po.image || '', poll: po.poll ? await pollOf(env, po.id, po.poll, user.id) : null, t: po.created_at });
-    }
-    /* status enviado no chat: cartão enquanto estiver no ar; perfil privado só para quem segue */
-    const scards = new Map();
-    for (const x of rows.results) if (x.kind === 'story' && !x.deleted_at && x.ref && !scards.has(x.ref) && scards.size < 20) {
-      const so = await env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, u.name, u.avatar, u.is_private,
+    const got = await env.DB.prepare(`SELECT id, sender_id, text, image, reply_to, kind, ref, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ?${cut} ORDER BY created_at DESC, id DESC LIMIT ?`).bind(cid, clr, ...cutArgs, LAST + 1).all();
+    const more = got.results.length > LAST;
+    const rows = got.results.slice(0, LAST);
+    const ids = rows.map((x) => x.id);
+    const byId = new Map(rows.map((x) => [x.id, x]));
+    const miss = [...new Set(rows.filter((x) => x.reply_to && !x.deleted_at && !byId.has(x.reply_to)).map((x) => x.reply_to))];
+    const live1 = (x) => !x.deleted_at && x.ref;
+    const uniq = (k) => [...new Set(rows.filter((x) => x.kind === k && live1(x)).map((x) => x.ref))].slice(0, 30);
+    const pRefs = uniq('profile'), poRefs = uniq('post'), sRefs = uniq('story');
+    const J = JSON.stringify, IN = 'IN (SELECT value FROM json_each(?))';
+    const none = { results: [] };
+    const [rx, rep, pu, po, so] = await Promise.all([
+      ids.length ? env.DB.prepare(`SELECT message_id, user_id, emoji FROM msg_reactions WHERE message_id ${IN}`).bind(J(ids)).all() : none,
+      miss.length ? env.DB.prepare(`SELECT id, sender_id, text, image, kind, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? AND id ${IN}`).bind(cid, clr, J(miss)).all() : none,
+      pRefs.length ? env.DB.prepare(`SELECT id, name, avatar, verified, role, is_private FROM users WHERE suspended = 0 AND id ${IN}`).bind(J(pRefs)).all() : none,
+      poRefs.length ? env.DB.prepare(`SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id ${IN}`).bind(J(poRefs)).all() : none,
+      sRefs.length ? env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, u.name, u.avatar, u.is_private,
         (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
         (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
         EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ? AND v.zap = 1) AS zapped
-        FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id = ?`).bind(user.id, x.ref).first();
-      if (!so || so.anon || so.created_at < Date.now() - STORY_TTL) { scards.set(x.ref, { gone: true, why: 'expired' }); continue; }
-      const fol = so.is_private && so.user_id !== user.id ? !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, so.user_id).first()) : true;
-      scards.set(x.ref, !fol ? { gone: true, why: 'sprivate' } : { id: so.id, userId: so.user_id, name: so.name, avatar: so.avatar || '', text: so.post_id && !so.p_author ? '' : String(so.text || '').slice(0, 300), bg: so.bg, image: so.image || '', t: so.created_at, zapped: !!so.zapped, postId: so.post_id || null, post: so.post_id && so.p_author ? { author: so.p_author, text: String(so.p_text || '').slice(0, 400), image: so.p_image || null } : null });
+        FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id ${IN}`).bind(user.id, J(sRefs)).all() : none
+    ]);
+    for (const r of rep.results) byId.set(r.id, r);
+    /* bloqueio (nos dois sentidos) e "sigo?" de todos os autores dos cartões, de uma vez.
+       Post anônimo ou oficial não passa pelo bloqueio (não revela quem escreveu), igual ao feed. */
+    const people = [...new Set([...pu.results.map((u) => u.id), ...po.results.filter((x) => !x.anon && !x.official).map((x) => x.user_id), ...so.results.filter((x) => !x.anon).map((x) => x.user_id)])].filter((id) => id !== user.id);
+    const priv = [...new Set([...po.results.filter((x) => x.is_private && !x.official && x.user_id !== user.id).map((x) => x.user_id), ...so.results.filter((x) => x.is_private && x.user_id !== user.id).map((x) => x.user_id)])];
+    const [bk, fo] = await Promise.all([
+      people.length ? env.DB.prepare(`SELECT blocker_id, blocked_id FROM blocks WHERE (blocker_id = ?1 AND blocked_id IN (SELECT value FROM json_each(?2))) OR (blocked_id = ?1 AND blocker_id IN (SELECT value FROM json_each(?2)))`).bind(user.id, J(people)).all() : none,
+      priv.length ? env.DB.prepare(`SELECT followee_id FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id ${IN}`).bind(user.id, J(priv)).all() : none
+    ]);
+    const blk = new Set(bk.results.map((b) => (b.blocker_id === user.id ? b.blocked_id : b.blocker_id)));
+    const fol = new Set(fo.results.map((f) => f.followee_id));
+    const cards = new Map(), pcards = new Map(), scards = new Map();
+    for (const u of pu.results) cards.set(u.id, blk.has(u.id) ? { gone: true, why: 'unavailable' } : { id: u.id, name: u.name, avatar: u.is_private ? '' : u.avatar || '', verified: !!u.verified, role: u.role || '' });
+    for (const x of po.results) {
+      /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
+      const ok = !(x.is_private && !x.official && x.user_id !== user.id) || fol.has(x.user_id);
+      pcards.set(x.id, !x.anon && !x.official && blk.has(x.user_id) ? { gone: true, why: 'blocked' } : !ok ? { gone: true, why: 'private' }
+        : { id: x.id, cat: x.cat, author: x.official ? 'UniRad' : x.anon ? 'Profissional anônimo' : x.name, official: !!x.official, text: String(x.text || '').slice(0, 800), image: x.image || '', poll: x.poll ? await pollOf(env, x.id, x.poll, user.id) : null, t: x.created_at });
     }
-    const now = Date.now();
-    if (url_mark(req)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(now, cid).run();
-    const fresh = await env.DB.prepare(`SELECT ${otherCol} AS r FROM convs WHERE id = ?`).bind(cid).first();
+    /* status enviado no chat: cartão enquanto estiver no ar; perfil privado só para quem segue */
+    for (const x of so.results) {
+      if (x.anon || x.created_at < Date.now() - STORY_TTL) { scards.set(x.id, { gone: true, why: 'expired' }); continue; }
+      if (blk.has(x.user_id)) { scards.set(x.id, { gone: true, why: 'blocked' }); continue; }
+      const ok = !(x.is_private && x.user_id !== user.id) || fol.has(x.user_id);
+      scards.set(x.id, !ok ? { gone: true, why: 'sprivate' } : { id: x.id, userId: x.user_id, name: x.name, avatar: x.avatar || '', text: x.post_id && !x.p_author ? '' : String(x.text || '').slice(0, 300), bg: x.bg, image: x.image || '', t: x.created_at, zapped: !!x.zapped, postId: x.post_id || null, post: x.post_id && x.p_author ? { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null } : null });
+    }
     return json({
-      other: o ? { id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, presence: await presenceFor(env, user, o.id) } : { id: other, name: 'Conta removida', avatar: '', verified: false },
-      canSend: !why, muted: !!c[meMute], why: why || '', blockedByMe: !!blockedByMe, otherRead: fresh ? fresh.r : 0, editMin: EDIT_MIN,
-      messages: rows.results.reverse().map((x) => {
+      ...head, more,
+      messages: rows.reverse().map((x) => {
         const r = x.reply_to && byId.get(x.reply_to);
         const mine = rx.results.find((y) => y.message_id === x.id && y.user_id === user.id);
         const counts = {};
@@ -182,14 +234,15 @@ export async function chatApi(req, env, user, p, m, h) {
     if (kind === 'profile') {
       if (!ID_RE.test(ref)) throw bad('Perfil inválido.');
       const pu = await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ? AND suspended = 0').bind(ref).first();
-      if (!pu) throw bad('Este perfil não está disponível.');
+      if (!pu || await blockedWith(env, user.id, ref)) throw bad('Este perfil não está disponível.');
     }
     if (kind === 'post') {
       if (!ID_RE.test(ref)) throw bad('Publicação inválida.');
-      const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
+      const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, p.anon, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
       if (!po) throw bad('Esta publicação não está mais disponível.');
       if (po.community_id) throw bad('Posts de comunidade não podem ser enviados fora dela.');
       if (po.is_private && !po.official && po.user_id !== user.id) throw bad('Publicações de perfil privado não podem ser enviadas.');
+      if (!po.anon && !po.official && await blockedWith(env, user.id, po.user_id)) throw bad('Esta publicação não está disponível.');
     }
     if (kind === 'story') {
       if (!ID_RE.test(ref)) throw bad('Status inválido.');
@@ -197,6 +250,7 @@ export async function chatApi(req, env, user, p, m, h) {
       if (!so || so.created_at < Date.now() - STORY_TTL) throw bad('Este status não está mais no ar.');
       if (so.anon) throw bad('Status anônimo não pode ser enviado.');
       if (so.is_private && so.user_id !== user.id) throw bad('Status de perfil privado não pode ser enviado.');
+      if (await blockedWith(env, user.id, so.user_id)) throw bad('Este status não está disponível.');
     }
     if (image) {
       const own = await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(image, user.id).first();
