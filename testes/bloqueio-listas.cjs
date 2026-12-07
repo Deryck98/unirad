@@ -30,6 +30,14 @@ const n = (q) => sql(q)[0].n;
   const vx = await api(V.pg, 'GET', '/api/users/' + X.u.id), xv = await api(X.pg, 'GET', '/api/users/' + V.u.id);
   check('quem bloqueou abre o perfil só com nome e o aviso, para desbloquear', vx.s === 200 && vx.d.user.blockedByMe === true && vx.d.user.posts === 0 && !vx.d.user.bio, vx.s);
   check('quem foi bloqueado continua sem achar o perfil', ref(xv), xv.s);
+  const bl = await api(V.pg, 'GET', '/api/blocks');
+  check('Ajustes › Pessoas bloqueadas lista quem eu bloqueei, com nome', bl.s === 200 && (bl.d.people || []).some((x) => x.id === X.u.id && x.name === 'Xavier Lista Teste'), bl.s);
+  const xbl = await api(X.pg, 'GET', '/api/blocks');
+  check('quem foi bloqueado não vê quem o bloqueou nessa lista', xbl.s === 200 && !has(xbl, V.u.id), xbl.s);
+  /* na tela: Ajustes › Pessoas bloqueadas tem a pessoa e o botão Desbloquear */
+  await V.pg.goto(B + '/'); await V.pg.waitForSelector('nav.nav', { timeout: 15000 }).catch(() => {}); await V.pg.waitForTimeout(1200);
+  const tela = await V.pg.evaluate(async () => { const tb = document.querySelector('nav [data-t="perfil"]'); if (tb) { tb.click(); await new Promise((r) => setTimeout(r, 1500)); } const b = document.querySelector('[data-action="open-blocked"]'); if (!b) return 'sem item'; b.click(); for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r, 200)); const t = document.querySelector('.sheet'); if (t && t.querySelector('[data-action="blk-unblock"]')) return t.innerText; } return 'sem botão'; });
+  check('na tela de Ajustes aparece "Pessoas bloqueadas" com nome e botão Desbloquear', tela.includes('Xavier Lista Teste') && tela.includes('Desbloquear'), tela.slice(0, 40));
   check('não dá para bloquear a si mesmo', (await api(V.pg, 'POST', `/api/users/${V.u.id}/block`)).s === 400);
 
   console.log('--- 2) listas de pessoas');

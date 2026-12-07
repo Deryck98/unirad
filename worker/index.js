@@ -1665,6 +1665,11 @@ async function handle(req, env, ctx) {
         await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), 'perfil:' + urp[1], '', user.id, urp[1], (`[Motivo: ${reason}]\n[Denúncia de perfil] ` + (t.name || '') + (t.role ? ' · ' + t.role : '') + (t.bio ? '\n' + t.bio : '')).slice(0, 700), Date.now()).run();
         return json({ ok: true });
       }
+      if (p === '/api/blocks' && m === 'GET') {
+        /* só quem EU bloqueei (quem me bloqueou não aparece) */
+        const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar FROM blocks k JOIN users u ON u.id = k.blocked_id WHERE k.blocker_id = ? ORDER BY k.created_at DESC LIMIT 500').bind(user.id).all();
+        return json({ people: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '' })) });
+      }
       const ubk = p.match(/^\/api\/users\/([0-9a-f-]{36})\/block$/);
       if (ubk && (m === 'POST' || m === 'DELETE')) {
         if (ubk[1] === user.id) throw bad('Você não pode bloquear a si mesmo.');
