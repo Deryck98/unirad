@@ -1003,6 +1003,7 @@ html[data-theme=dark] .empty .emic{color:var(--gold)}
 .chmeta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
 .chdot{background:var(--gold);color:var(--navy);font-style:normal;font-size:12px;font-weight:700;min-width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;padding:0 6px}
 .chmsgs{padding:12px 12px 8px;display:flex;flex-direction:column;gap:4px}
+.chmore{text-align:center;margin:6px 0 2px}.chmore button{background:var(--soft);color:var(--text);border:0;font-size:13px;font-weight:600;min-height:44px;padding:0 16px;border-radius:22px}.chmore button:disabled{color:var(--muted)}
 .chday{text-align:center;margin:10px 0 4px}.chday span{background:var(--soft);color:var(--muted);font-size:12px;padding:3px 10px;border-radius:10px}
 .chempty{margin:auto;padding:30px 10px}
 .bub{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;max-width:82%;padding:8px 12px 6px;border-radius:18px;font-size:16px;line-height:1.35;word-break:break-word;display:flex;flex-direction:column;gap:2px;text-align:left}
