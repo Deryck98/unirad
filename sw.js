@@ -7,17 +7,36 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/* Rede primeiro (pega atualização), cache se estiver offline. A API e as fotos NUNCA entram no cache (dados pessoais). */
+/* Rede primeiro (pega atualização), cache se estiver offline ou se a rede demorar demais.
+   A API e as fotos NUNCA entram no cache (dados pessoais). */
+const NET_WAIT = 3000; /* Wi-Fi ruim do hospital: depois de 3 s usa a cópia guardada; a rede continua e atualiza a cópia */
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  if (new URL(e.request.url).pathname.startsWith('/api/')) return;
-  e.respondWith(
-    fetch(e.request).then((r) => {
-      const copy = r.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copy));
-      return r;
-    }).catch(() => caches.match(e.request).then((m) => m || caches.match('index.html')))
-  );
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  const nav = req.mode === 'navigate';
+  /* página aberta por link (?go=..., ?post=...) usa a mesma cópia da página, sem criar uma por endereço */
+  const key = nav ? url.origin + url.pathname : req;
+  const net = fetch(req).then((r) => {
+    /* só guarda resposta boa (erro 404/500 não substitui a cópia que funciona) */
+    if (r.ok && r.type === 'basic') { const copy = r.clone(); return caches.open(CACHE).then((c) => c.put(key, copy)).then(() => r, () => r); }
+    return r;
+  });
+  e.waitUntil(net.then(() => {}, () => {}));
+  const saved = () => caches.match(key).then((m) => m || (nav ? caches.match('./').then((x) => x || caches.match('index.html')) : undefined));
+  e.respondWith((async () => {
+    let timer;
+    const slow = new Promise((ok) => { timer = setTimeout(ok, NET_WAIT, 'slow'); });
+    try {
+      const r = await Promise.race([net, slow]);
+      if (r !== 'slow') { clearTimeout(timer); if (r.status < 500) return r; return (await saved()) || r; }
+      return (await saved()) || (await net);
+    } catch {
+      clearTimeout(timer);
+      return (await saved()) || Response.error();
+    }
+  })());
 });
 
 /* Avisos no celular (Web Push) */
