@@ -163,10 +163,13 @@ async function signup(req, env) {
   }
 
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()).run();
-  /* quem se cadastra já começa seguindo a conta oficial (pode deixar de seguir) */
-  try { await env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(id, OFC, Date.now()).run(); } catch { /* opcional */ }
+  /* quem se cadastra já começa seguindo a conta oficial (pode deixar de seguir); vai no mesmo envio ao banco,
+     para o cadastro novo não demorar mais que o repetido (a demora não pode denunciar se o dado existe) */
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()),
+    env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(id, OFC, Date.now())
+  ]);
   /* avisa o(s) administrador(es) no sino e no celular; nunca derruba o cadastro */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newuser', actorId: id, actorName: name, ref: id }); } catch { /* aviso é opcional */ }
   /* boas-vindas guardadas no sino; nunca derruba o cadastro */
@@ -551,8 +554,7 @@ async function listPosts(url, env, user) {
     sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.official = 0 AND p.user_id = ?', args: [authorQ] };
     pin = (await env.DB.prepare('SELECT pinned_post_id FROM users WHERE id = ?').bind(authorQ).first())?.pinned_post_id || null;
   } else if (scopeQ === 'seguindo') {
-    /* "Seguindo" também traz as publicações oficiais para quem segue o UniRad */
-    sc = { sql: '((p.community_id IS NULL AND p.anon = 0 AND p.official = 0 AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ? AND status = \'ok\')) OR (p.official = 1 AND EXISTS (SELECT 1 FROM follows fo WHERE fo.follower_id = ? AND fo.followee_id = \'unirad\')))', args: [user.id, user.id] };
+    sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.official = 0 AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ? AND status = \'ok\')', args: [user.id] };
   } else if (url.searchParams.get('community')) {
     const cid = url.searchParams.get('community');
     if (!/^[0-9a-f-]{36}$/.test(cid)) throw bad('Comunidade inválida.');
