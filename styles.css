@@ -1604,3 +1604,13 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 /* celulares com menos de 390 px (iPhone SE, muitos Android de 360 px): 6 botões de 44 px não cabem na fila do post;
    o atalho dos Stories sai da fila e continua em Compartilhar → "Stories e outras redes" */
 @media (max-width:389px){.actions [data-action="share-out"]{display:none}}
+
+/* Etapa 7, lote B, item 6: no celular, os posts do feed vão de ponta a ponta, sem caixa
+   (separados por uma linha fina), como nas redes sociais; no PC continuam como cartões */
+@media (max-width:1023px){
+  main.feed{background:var(--card)}
+  main.feed .composer{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:10px 14px}
+  main.feed .post{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 14px 4px}
+  main.feed .fins{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 0 10px}
+  main.feed .pills,main.feed .vtabs{background:var(--card)}
+}
