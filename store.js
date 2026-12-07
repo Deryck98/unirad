@@ -67,7 +67,11 @@ const api = {
   chatPeople() { return call('GET', '/chats/people'); },
   chatWith(userId) { return call('POST', '/chats', { userId }); },
   /* só leitura: pode ter tempo limite (nunca usado em envio, para não duplicar mensagem) */
-  chatOpen(id, peek, timeout) { return call('GET', `/chats/${id}${peek ? '?peek=1' : ''}`, undefined, timeout); },
+  /* v: carimbo da última leitura (o servidor responde só "nada mudou" se for igual); before: id para buscar mensagens mais antigas */
+  chatOpen(id, peek, timeout, opt = {}) {
+    const q = new URLSearchParams(); if (peek) q.set('peek', '1'); if (opt.v) q.set('v', opt.v); if (opt.before) q.set('before', opt.before);
+    const qs = q.toString(); return call('GET', `/chats/${id}${qs ? '?' + qs : ''}`, undefined, timeout);
+  },
   chatSend(id, body) { return call('POST', `/chats/${id}/messages`, typeof body === 'string' ? { text: body } : body); },
   blocked() { return call('GET', '/blocks'); },
   blockUser(id, on) { return call(on ? 'POST' : 'DELETE', `/users/${id}/block`); },

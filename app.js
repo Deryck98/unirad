@@ -1592,7 +1592,7 @@ function chatMsgsHtml() {
   const t = ui.chat.cur;
   if (!t.msgs) return '<p class="muted small center pad8">Carregando…</p>';
   if (!t.msgs.length) return `<p class="muted small center chempty">Diga olá para ${esc(fname(t.other.name))} 👋</p>`;
-  let out = chatTipHtml(), day = '', lastMine = null;
+  let out = (t.more ? `<div class="chmore"><button type="button" data-action="chat-older"${t.olderBusy ? ' disabled' : ''}>${t.olderBusy ? 'Carregando…' : 'Ver mensagens anteriores'}</button></div>` : '') + chatTipHtml(), day = '', lastMine = null;
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
   for (const m of t.msgs) {
     const d = dayLabel(m.t); if (d !== day) { out += `<div class="chday"><span>${d}</span></div>`; day = d; }
@@ -1601,7 +1601,7 @@ function chatMsgsHtml() {
     if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
-    const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'sprivate' ? 'Siga o perfil para ver este status.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : 'Esta publicação foi apagada pelo autor.');
+    const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'sprivate' ? 'Siga o perfil para ver este status.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : w === 'blocked' ? 'Este conteúdo não está disponível.' : 'Esta publicação foi apagada pelo autor.');
     const goneCard = (w) => `<div class="pcard gone">${ic(w === 'private' || w === 'sprivate' ? 'lock' : 'eyeoff', 18)}<i>${goneTxt(w)}</i></div>`;
     const pgo = (t) => `<i class="pgo" aria-hidden="true">${t}${ic('chev', 14)}</i>`;
     const pc = m.post ? (m.post.gone ? goneCard(m.post.why) : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}" aria-label="Abrir publicação de ${esc(m.post.author)}">${m.post.image ? `<img src="${thumbUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(m.post.poll ? 'Enquete' : CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}${m.post.official ? obadgeS() : ''}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b></span>${pgo('Ver publicação')}</button>`) : '';
@@ -1729,7 +1729,7 @@ async function openChat(id, other) {
   try {
     const r = await Store.chatOpen(id);
     if (!ui.chat.cur || ui.chat.cur.id !== id) return;
-    c.cur = { id, other: r.other, muted: r.muted, msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, editMin: r.editMin, sig: chatSig({ ...r }) };
+    c.cur = { id, other: r.other, muted: r.muted, msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, editMin: r.editMin, sig: chatSig({ ...r }), v: r.v || '', more: !!r.more, old: [], polls: 0 };
     refreshDmCount();
     if (ui.modal === 'chat') { render(); }
   } catch (e) { toast(e.message); closeModal(); }
@@ -1759,11 +1759,24 @@ async function pollChat(force) {
   const my = ++chatSeq;
   try {
     let r;
-    try { r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT); }
-    catch (e) { if (!force || my !== chatSeq) throw e; r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT); } /* volta ao app: tenta de novo na hora */
+    /* pergunta só "mudou algo?" (carimbo); a cada ~1 min busca tudo, para atualizar cartões (status que expirou, votos) */
+    const full = force || !t.v || (t.polls = (t.polls || 0) + 1) % 15 === 0;
+    const opt = full ? {} : { v: t.v };
+    try { r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT, opt); }
+    catch (e) { if (!force || my !== chatSeq) throw e; r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT, opt); } /* volta ao app: tenta de novo na hora */
     if (my !== chatSeq) return;
     if (!ui.chat.cur || ui.chat.cur.id !== t.id) return;
     chatOkAt = Date.now();
+    t.v = r.v || '';
+    if (r.same) r.messages = (t.msgs || []).filter((m) => !m.pending);
+    else {
+      /* mensagens antigas já carregadas (rolando para cima) continuam na tela */
+      const first = r.messages[0], have = new Set(r.messages.map((m) => m.id));
+      const keep = first && r.more ? (t.old || []).filter((m) => !have.has(m.id) && m.t <= first.t) : [];
+      if (!r.more || !first) t.old = [];
+      t.more = keep.length ? t.more : !!r.more;
+      r.messages = keep.concat(r.messages);
+    }
     r.messages = chatMergePending(t, r.messages);
     if (r.other && JSON.stringify(r.other.presence || null) !== JSON.stringify(t.other.presence || null)) {
       t.other.presence = r.other.presence || null;
@@ -3113,6 +3126,23 @@ document.addEventListener('click', async (ev) => {
       if (m.myReaction !== e) rxUsed(e);
       return reactNow(c.cur.id, m, e, { from });
     }
+    if (a === 'chat-older') {
+      const c = chatState(), t = c.cur; if (!t || !t.msgs || t.olderBusy) return;
+      const first = t.msgs.find((m) => !m.pending); if (!first) return;
+      t.olderBusy = true; chatPaint({ keepBottom: false });
+      try {
+        const r = await Store.chatOpen(t.id, true, CHAT_TIMEOUT, { before: first.id });
+        if (chatState().cur !== t) return;
+        /* fica na mesma mensagem que estava lendo: mede onde ela está antes e corrige depois */
+        const box = document.getElementById('chmsgs'), sel = `[data-id="${first.id}"]`, a0 = box && box.querySelector(sel), y0 = a0 ? a0.getBoundingClientRect().top : 0;
+        const have = new Set(t.msgs.map((m) => m.id)), add = r.messages.filter((m) => !have.has(m.id));
+        t.old = add.concat(t.old || []); t.msgs = add.concat(t.msgs); t.more = !!r.more; t.olderBusy = false;
+        t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: t.msgs });
+        chatPaint({ keepBottom: false });
+        const a1 = box && box.querySelector(sel); if (a0 && a1) box.scrollTop += a1.getBoundingClientRect().top - y0;
+      } catch (e) { t.olderBusy = false; chatPaint({ keepBottom: false }); toast(e.message); }
+      return;
+    }
     if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) { await cardGo(el); openPost(m.post.id); } return; }
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
@@ -3684,7 +3714,7 @@ setInterval(() => {
   if (!ui.user || document.hidden || Store.mode !== 'api') return;
   if (gap) { chatOnResume(); return; }
   if (ui.modal === 'chat' || ui.modal === 'cmenu') { pollChat(); if (wide() && ui.modal === 'chat' && (chatTick2 = (chatTick2 + 1) % 3) === 0) loadInbox(); }
-  else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
+  else if (ui.modal === 'inbox' && chatState().view === 'list' && (chatTick2 = (chatTick2 + 1) % 3) === 0) loadInbox(); /* lista: a cada 12 s */
 }, 4000);
 /* ao voltar para o app depois de um tempo, atualiza tudo (feed, avisos, conversa aberta) */
 /* conversa aberta: atualiza na hora a cada volta ao app, por qualquer sinal (alguns celulares não avisam todos) */
