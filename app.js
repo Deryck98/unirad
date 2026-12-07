@@ -273,7 +273,7 @@ const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'
 function modalAdmin() {
   const A = ui.adm || (ui.adm = { tab: 'vis', f: 'pending', q: '' });
   const tabs = `<div class="utabs adm">${ADM_TABS.map(([k, l]) => `<button class="${A.tab === k ? 'on' : ''}" data-action="adm-tab" data-v="${k}">${l}${k === 'mod' && A.ov && A.ov.reports ? `<i class="cnt">${A.ov.reports}</i>` : ''}</button>`).join('')}</div>`;
-  const load = '<p class="muted small center pad8">Carregando…</p>';
+  const load = loadingBox;
   const stat = (t, v, s, c) => `<div class="astat"><div class="muted small">${t}</div><div class="av" ${c ? `style="color:${c}"` : ''}>${v}</div>${s ? `<div class="small ok">${s}</div>` : ''}</div>`;
   let body = '';
   if (A.tab === 'vis') {
@@ -298,16 +298,16 @@ function modalAdmin() {
       ${!us ? load : `<div class="acard flush" id="admlist">${wide() && us.length ? '<div class="authead" aria-hidden="true"><span></span><span>Nome</span><span>CRTR</span><span>Região</span><span>Visto</span><span>Situação</span></div>' : ''}${us.map((u) => `<button class="aurow ${A.sel === u.id ? 'sel' : ''}${wide() ? ' tbl' : ''}" data-action="adm-sel" data-id="${u.id}">${avatar(u.name, '', 'sm')}${wide() ? `<span class="aun"><b>${esc(u.name)}</b><small class="muted">cadastro ${ago(u.t)}</small></span><span>${esc(u.crtr)}</span><span>${esc(regionLabel(u.region).split(' · ')[0])}</span><span class="muted">${u.seen ? ago(u.seen) : '—'}</span>` : `<span class="aun"><b>${esc(u.name)}</b><small class="muted">CRTR ${esc(u.crtr)} · ${esc(regionLabel(u.region).split(' · ')[0])} · ${ago(u.t)}</small></span>`}<span class="atag ${u.suspended ? 'bad' : u.pw ? 'warn' : u.verified ? 'good' : 'warn'}">${u.suspended ? 'Suspenso' : u.pw ? 'Pediu senha' : u.verified ? 'Verificado' : 'Conferir'}</span></button>${A.sel === u.id ? `<div class="aact"><p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p><div class="arow gap8">${u.admin ? '<span class="muted small">Administrador</span>' : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button><button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
   } else {
     const bk = A.bk, fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-    const pq = A.pq, pqCard = `<div class="acard"><b>Pergunta do dia</b><p class="muted small" style="margin:4px 0 10px">Sai sozinha todo dia às 7h (Manaus), como enquete do UniRad. Próxima da fila:</p>${!pq ? '<p class="muted small">Carregando…</p>' : `<p class="small" style="margin:0 0 4px"><b>${esc(pq.text)}</b></p><p class="muted small" style="margin:0 0 10px">${pq.options.map(esc).join(' · ')}<br>Pergunta ${pq.index + 1} de ${pq.total}${pq.hoje ? ' · hoje já saiu uma' : ''}</p>`}<button class="btn out" data-action="adm-pq">Postar agora</button></div>`;
+    const pq = A.pq, pqCard = `<div class="acard"><b>Pergunta do dia</b><p class="muted small" style="margin:4px 0 10px">Sai sozinha todo dia às 7h (Manaus), como enquete do UniRad. Próxima da fila:</p>${!pq ? loadingBox : `<p class="small" style="margin:0 0 4px"><b>${esc(pq.text)}</b></p><p class="muted small" style="margin:0 0 10px">${pq.options.map(esc).join(' · ')}<br>Pergunta ${pq.index + 1} de ${pq.total}${pq.hoje ? ' · hoje já saiu uma' : ''}</p>`}<button class="btn out" data-action="adm-pq">Postar agora</button></div>`;
     const newsCard = `<div class="acard"><b>Notícia do dia</b><p class="muted small" style="margin:4px 0 10px">Você escreve e publica como UniRad, sempre com a fonte.</p><button class="btn" data-action="open-news">Escrever notícia</button></div>`;
-    const offCard = `<div class="acard"><b>Publicações do UniRad</b><p class="muted small" style="margin:4px 0 10px">Não contam no seu perfil nem geram avisos para você. Os números de cada uma ficam aqui.</p>${!A.ct ? '<p class="muted small">Carregando…</p>' : (A.ct.official || []).map((x) => `<div class="arow2"><span><b>${esc(x.text.slice(0, 90))}${x.text.length > 90 ? '…' : ''}</b><small class="muted"> ${ago(x.t)} · ⚡ ${x.likes} · 💬 ${x.comments} · ↻ ${x.reposts}</small></span><button class="btn out sm" data-action="adm-odel" data-id="${x.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma publicação do UniRad ainda.</p>'}</div>`;
+    const offCard = `<div class="acard"><b>Publicações do UniRad</b><p class="muted small" style="margin:4px 0 10px">Não contam no seu perfil nem geram avisos para você. Os números de cada uma ficam aqui.</p>${!A.ct ? loadingBox : (A.ct.official || []).map((x) => `<div class="arow2"><span><b>${esc(x.text.slice(0, 90))}${x.text.length > 90 ? '…' : ''}</b><small class="muted"> ${ago(x.t)} · ⚡ ${x.likes} · 💬 ${x.comments} · ↻ ${x.reposts}</small></span><button class="btn out sm" data-action="adm-odel" data-id="${x.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma publicação do UniRad ainda.</p>'}</div>`;
     body = pqCard + newsCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Aparecem no topo do feed de todos.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
       <div class="acard"><b>Backup do banco de dados</b><p class="muted small" style="margin:4px 0 10px">Uma cópia automática todo dia (guarda as últimas ${bk ? bk.keep : 14}). Fica no seu Cloudflare, sem senhas de sessão.</p>
-      ${!bk ? '<p class="muted small">Carregando…</p>' : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
+      ${!bk ? loadingBox : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
       <button class="btn out" data-action="adm-backup">Fazer backup agora</button></div>
-      <div class="acard"><b>Problemas e sugestões${A.fb && A.fb.length ? ` (${A.fb.length})` : ''}</b>${!A.fb ? '<p class="muted small">Carregando…</p>' : A.fb.map((f) => `<div class="arow2"><span><b>${f.kind === 'bug' ? 'Problema' : 'Sugestão'}</b> <small class="muted">de ${esc(f.who)} · ${ago(f.t)}</small><small style="white-space:pre-wrap">${esc(f.text)}</small></span><button class="btn out sm" data-action="adm-fbdone" data-id="${f.id}">Resolvido</button></div>`).join('') || '<p class="muted small">Nada pendente.</p>'}</div>
-      <div class="acard"><b>Comunidades</b>${!A.ct ? '<p class="muted small">Carregando…</p>' : A.ct.communities.map((c) => `<div class="arow2"><span><b>${esc(c.name)}</b><small class="muted"> ${c.members} membros · ${c.posts} posts · de ${esc(c.owner)}</small></span><button class="btn out sm" data-action="adm-delc" data-id="${c.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma comunidade criada.</p>'}</div>
-      <div class="acard"><b>Eventos da agenda</b>${!A.ct ? '<p class="muted small">Carregando…</p>' : A.ct.events.map((e) => `<div class="arow2"><span><b>${esc(e.title)}</b><small class="muted"> ${esc(e.kind)} · ${esc(e.date)} · de ${esc(e.author)}</small></span><button class="btn out sm" data-action="adm-dele" data-id="${e.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhum evento à vista.</p>'}</div>`;
+      <div class="acard"><b>Problemas e sugestões${A.fb && A.fb.length ? ` (${A.fb.length})` : ''}</b>${!A.fb ? loadingBox : A.fb.map((f) => `<div class="arow2"><span><b>${f.kind === 'bug' ? 'Problema' : 'Sugestão'}</b> <small class="muted">de ${esc(f.who)} · ${ago(f.t)}</small><small style="white-space:pre-wrap">${esc(f.text)}</small></span><button class="btn out sm" data-action="adm-fbdone" data-id="${f.id}">Resolvido</button></div>`).join('') || '<p class="muted small">Nada pendente.</p>'}</div>
+      <div class="acard"><b>Comunidades</b>${!A.ct ? loadingBox : A.ct.communities.map((c) => `<div class="arow2"><span><b>${esc(c.name)}</b><small class="muted"> ${c.members} membros · ${c.posts} posts · de ${esc(c.owner)}</small></span><button class="btn out sm" data-action="adm-delc" data-id="${c.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma comunidade criada.</p>'}</div>
+      <div class="acard"><b>Eventos da agenda</b>${!A.ct ? loadingBox : A.ct.events.map((e) => `<div class="arow2"><span><b>${esc(e.title)}</b><small class="muted"> ${esc(e.kind)} · ${esc(e.date)} · de ${esc(e.author)}</small></span><button class="btn out sm" data-action="adm-dele" data-id="${e.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhum evento à vista.</p>'}</div>`;
   }
   if (wide()) return sheet('Painel do fundador', `${tabs}${A.tab === 'avi' ? `<div class="acols">${body}</div>` : body}`).replace('class="sheet"', 'class="sheet adm2"');
   return sheet('Painel do fundador', `${tabs}${body}`);
@@ -654,7 +654,7 @@ function modalStory() {
   const pollH = pc && pc.poll && pc.poll.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${pc.poll.map((o) => `<i>${esc(o)}</i>`).join('')}</div>` : '';
   const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard"><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${pc.image ? `<img src="${thumbUrl(pc.image)}" alt="" decoding="async">` : ''}<div class="stcb"><div class="stca">${avatar(pc.author, null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div><button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
-  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div><b>Quem viu</b>${!sv.viewers ? '<p class="muted small">Carregando…</p>' : sv.viewers.map((v) => `<div class="stv-row">${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
+  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div><b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row">${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}"><div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stzone" id="stzone">${body}</div>
@@ -1221,7 +1221,7 @@ function alertBoxes(topics, metas) {
   return `${crit.length ? `<div class="critbox"><b>${crit.length} ${crit.length === 1 ? 'ponto crítico' : 'pontos críticos'}</b>${crit.map((m) => `<div>${esc(ct(m))}</div>`).join('')}</div>` : ''}${good.length ? `<div class="goodbox"><b>Pontos bons</b>${good.map((m) => `<div>${esc(gt(m))}</div>`).join('')}</div>` : ''}`;
 }
 function modalPlace() {
-  const d = ui.place; if (!d) return psheet('Local', '<p class="muted small" style="margin-top:50px">Carregando…</p>');
+  const d = ui.place; if (!d) return psheet('Local', loadingBox);
   const { place, topics } = d, tab = ui.ptab || 'resumo';
   const direct = PAYM.filter((m) => topics[m[0]] && topics[m[0]].visible);
   const body = tab === 'empresas'
@@ -1241,7 +1241,7 @@ function vinculoBar(v) {
   return `<div class="tp"><div class="tph"><span>Como os profissionais são contratados</span></div><div class="vbar">${VINC.map(([k]) => (v[k] ? `<i style="width:${v[k]}%;background:${cols[k]}"></i>` : '')).join('')}</div><div class="vleg muted small">${VINC.filter(([k]) => v[k]).map(([k, , s]) => `<span><i style="background:${cols[k]}"></i>${s} ${v[k]}%</span>`).join('')}</div></div>`;
 }
 function modalCompany() {
-  const d = ui.company; if (!d) return psheet('Empresa', '<p class="muted small" style="margin-top:50px">Carregando…</p>');
+  const d = ui.company; if (!d) return psheet('Empresa', loadingBox);
   const { company, topics } = d;
   return psheet(company.name, `<div class="prow2"><span class="sgl big av${hue(company.name)}">${esc(sigla(company.name))}</span>${ring(company.geral, 58)}</div>
     <h3 class="ptitle">${esc(company.name)}</h3><div class="muted small">Empresa terceirizada · atua em ${d.places.length} ${d.places.length === 1 ? 'local' : 'locais'} · ${company.raters} ${company.raters === 1 ? 'avaliação' : 'avaliações'}</div>
@@ -1271,7 +1271,7 @@ function modalPick() {
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" data-action="pick-go">Começar</button></div>`);
 }
 function modalRate() {
-  const rt = ui.rt; if (!rt || !rt.steps) return sheet('Avaliar', '<p class="muted small">Carregando…</p>');
+  const rt = ui.rt; if (!rt || !rt.steps) return sheet('Avaliar', loadingBox);
   const st = rt.steps[rt.i], n = rt.steps.length, m = st.m, v = (st.target === 'company' ? rt.mineC : rt.mineP)[m[0]];
   const opts = m[2] === 'yn'
     ? [[5, m[3][0], 'good'], [1, m[3][1], 'bad'], [3, m[3][2], 'mid']].map(([val, l, c]) => `<button type="button" class="ropt ${c} ${v === val ? 'on' : ''}" data-action="rstep" data-v="${val}">${l}</button>`).join('')
@@ -1307,7 +1307,7 @@ function conselhoSection() {
 }
 function modalCouncil() {
   const c = (ui.councils || []).find((x) => x.id === ui.councilSel);
-  if (!c) return psheet('Conselho', '<p class="muted small" style="margin-top:50px">Carregando…</p>');
+  if (!c) return psheet('Conselho', loadingBox);
   return psheet(councilName(c), `<div class="prow2"><span class="sgl big av${c.id === 'conter' ? 0 : 2}">${c.id === 'conter' ? 'CT' : 'CR'}</span>${ring(c.geral, 58)}</div>
     <h3 class="ptitle">${esc(councilName(c))}</h3><div class="muted small">${councilSub(c)} · ${c.raters} ${c.raters === 1 ? 'avaliação' : 'avaliações'}</div>
     <div class="row gap8" style="margin:12px 0"><button class="btn gold" style="flex:1" data-action="rate-council" data-id="${c.id}">Avaliar</button><button class="btn out" style="flex:1" data-action="open-demands">Cobranças</button></div>
@@ -1319,7 +1319,7 @@ function modalDemands() {
   const lbl = (d) => (d.body === 'conter' ? 'Para o CONTER' : 'Para o seu CRTR');
   return sheet('Cobranças ao conselho', `<p class="muted small">Cobre o órgão, nunca uma pessoa. Quanto mais colegas apoiam, mais forte fica o pedido. Ninguém vê quem apoiou.</p>
     <button class="btn gold" data-action="new-demand" style="margin-bottom:10px">Fazer uma cobrança</button>
-    ${!list ? '<p class="muted small">Carregando…</p>' : list.map((d) => `<div class="dcard"><div class="muted small">${lbl(d)} · ${ago(d.t)}</div><p>${esc(d.text)}</p><div class="row between"><span><b>${d.n}</b> ${d.n === 1 ? 'colega apoia' : 'colegas apoiam'}</span><span>${d.mine ? `<button class="linkbtn" data-action="del-demand" data-id="${d.id}">Apagar</button>` : ''}<button class="chip2 ${d.sup ? 'on' : ''}" data-action="support-demand" data-id="${d.id}">${d.sup ? 'Você apoia' : 'Eu também'}</button></span></div></div>`).join('') || '<p class="muted small">Nenhuma cobrança ainda. Seja o primeiro.</p>'}`);
+    ${!list ? loadingBox : list.map((d) => `<div class="dcard"><div class="muted small">${lbl(d)} · ${ago(d.t)}</div><p>${esc(d.text)}</p><div class="row between"><span><b>${d.n}</b> ${d.n === 1 ? 'colega apoia' : 'colegas apoiam'}</span><span>${d.mine ? `<button class="linkbtn" data-action="del-demand" data-id="${d.id}">Apagar</button>` : ''}<button class="chip2 ${d.sup ? 'on' : ''}" data-action="support-demand" data-id="${d.id}">${d.sup ? 'Você apoia' : 'Eu também'}</button></span></div></div>`).join('') || '<p class="muted small">Nenhuma cobrança ainda. Seja o primeiro.</p>'}`);
 }
 function modalDemandNew() {
   const dn = ui.dnew || { body: 'crtr', text: '' };
@@ -1444,7 +1444,7 @@ function myPostsSection() {
   if (!list) loadMyPosts();
   const ft = ui.profTab === 'fotos';
   return `<h4 class="usec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab')}
-    <div class="myposts">${!list ? '<p class="muted small center pad8">Carregando…</p>' : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || emptyState('msg', 'Nenhuma publicação ainda', 'Suas publicações abertas aparecem aqui.', 'new-post', 'Publicar agora')}</div>`;
+    <div class="myposts">${!list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || emptyState('msg', 'Nenhuma publicação ainda', 'Suas publicações abertas aparecem aqui.', 'new-post', 'Publicar agora')}</div>`;
 }
 function screenProfile() {
   const u = ui.user, api = Store.mode === 'api';
@@ -1554,14 +1554,14 @@ function updateDmBadge() {
 }
 function chatRowsHtml() {
   const c = chatState();
-  if (!c.list) return '<p class="muted small center pad8">Carregando…</p>';
+  if (!c.list) return loadingBox;
   if (!c.list.length) return emptyState('send', 'Nenhuma conversa ainda', 'Toque no lápis para conversar com um colega que você segue.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
   return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(avatar(x.other.name, x.other.avatar, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${vbadge(x.other.verified)}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
-  if (!c.people) return '<p class="muted small center pad8">Carregando…</p>';
+  if (!c.people) return loadingBox;
   const q = normQ(c.q || '');
   const list = c.people.filter((p) => !q || normQ(p.name).includes(q));
   if (!c.people.length) return emptyState('users', 'Ninguém por aqui ainda', 'Quando mais colegas entrarem, eles aparecem aqui para você conversar.');
@@ -1590,7 +1590,7 @@ function chatTipHtml() {
 }
 function chatMsgsHtml() {
   const t = ui.chat.cur;
-  if (!t.msgs) return '<p class="muted small center pad8">Carregando…</p>';
+  if (!t.msgs) return loadingBox;
   if (!t.msgs.length) return `<p class="muted small center chempty">Diga olá para ${esc(fname(t.other.name))} 👋</p>`;
   let out = (t.more ? `<div class="chmore"><button type="button" data-action="chat-older"${t.olderBusy ? ' disabled' : ''}>${t.olderBusy ? 'Carregando…' : 'Ver mensagens anteriores'}</button></div>` : '') + chatTipHtml(), day = '', lastMine = null;
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
@@ -1856,6 +1856,7 @@ function askReason() {
 }
 function modalUser() {
   const u = ui.viewUser;
+  if (u.loading) return sheet('Perfil', `<div class="skhero" role="status" aria-label="Carregando perfil"><i></i><b class="w50"></b><b class="w70"></b><b class="w90"></b></div>${loadingBox}`);
   const rep = Store.mode === 'api' && !u.me ? `<div class="urep"><button class="lnk danger" data-action="report-user" data-id="${u.id}">${ic('flag', 15)} Denunciar perfil</button><button class="lnk danger" data-action="block-user" data-id="${u.id}">${ic('lock', 15)} Bloquear</button></div>` : '';
   const blk = (t, v) => (v ? `<div class="ublk"><b>${t}</b><p>${esc(v).replace(/\n/g, '<br>')}</p></div>` : '');
   const big = u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${avatar(u.name, u.avatar, 'huge')}</button>` : avatar(u.name, '', 'huge');
@@ -1872,7 +1873,7 @@ function modalUser() {
   }
   const has = u.bio || u.trainings || u.experience;
   const uf = ui.uTab === 'fotos';
-  const list = ui.userPosts === null ? '<p class="muted small">Carregando…</p>' : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
+  const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
     ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
@@ -1892,7 +1893,7 @@ function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
-  if (!d) return ntitle('<p class="muted small">Carregando…</p>');
+  if (!d) return ntitle(loadingBox);
   const POSTREF = ['mention', 'like', 'repost'], CMTREF = ['clike', 'comment', 'reply'];
   const row = (n) => { const act = n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : CMTREF.includes(n.type) && n.ref ? `data-action="notif-cmt" data-id="${n.ref}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
     return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' || n.type === 'welcome' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}${n.post ? `<small class="muted npost">no post: “${esc(n.post)}”</small>` : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`; };
@@ -1983,19 +1984,19 @@ function modalNews() {
 }
 function modalSaved() {
   const l = ui.bookmarks;
-  if (!l) return sheet('Posts salvos', '<p class="muted small">Carregando…</p>');
+  if (!l) return sheet('Posts salvos', loadingBox);
   return sheet('Posts salvos', l.length ? l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${ago(p.t)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button><button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('') : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
 }
 function modalPeople() {
   const d = ui.ppl;
-  if (!d) return sheet('Pessoas no UniRad', '<p class="muted small">Carregando…</p>');
+  if (!d) return sheet('Pessoas no UniRad', loadingBox);
   const btn = (p) => p.state === 'ok' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Seguindo</button>` : p.state === 'pending' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Pedido enviado</button>` : `<button class="btn sm" data-action="ppl-follow" data-id="${p.id}">Seguir</button>`;
   return sheet('Pessoas no UniRad', `<p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${avatar(p.name, p.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${vbadge(p.verified)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
 }
 function modalFollowers() {
   const d = ui.fol;
   const row = (r, btns) => `<div class="frow">${avatar(r.name, r.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button>${btns}</div>`;
-  if (!d) return sheet('Seguidores e pedidos', '<p class="muted small">Carregando…</p>');
+  if (!d) return sheet('Seguidores e pedidos', loadingBox);
   return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
     ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || '<p class="muted small">Nenhum pedido no momento.</p>'}
     <h4 class="usec">Seguidores (${d.followers.length})</h4>
@@ -2006,7 +2007,7 @@ function modalFollowers() {
 
 function modalBlocked() {
   const d = ui.blk;
-  if (!d) return sheet('Pessoas bloqueadas', '<p class="muted small">Carregando…</p>');
+  if (!d) return sheet('Pessoas bloqueadas', loadingBox);
   return sheet('Pessoas bloqueadas', `<p class="muted small">Quem você bloqueou não vê suas publicações, comentários e mensagens, e você não vê as dessa pessoa. Ela não é avisada.</p>
     ${d.map((r) => `<div class="frow">${avatar(r.name, r.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button><button class="btn out sm" data-action="blk-unblock" data-id="${r.id}">Desbloquear</button></div>`).join('') || emptyState('lock', 'Ninguém bloqueado', 'Para bloquear alguém, abra o perfil da pessoa e toque em Bloquear.')}`);
 }
@@ -2183,11 +2184,11 @@ function modalOnb() {
     btn = 'Começar';
   } else if (s === 1) {
     const l = o.people;
-    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${!l ? '<p class="muted small">Carregando…</p>' : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avatar(p.name, p.avatar, 'sm')}<span class="fname">${esc(p.name)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
+    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${!l ? loadingBox : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avatar(p.name, p.avatar, 'sm')}<span class="fname">${esc(p.name)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
     btn = 'Continuar';
   } else if (s === 2) {
     const l = o.comms;
-    body = `<h3 class="onbt">Entre em comunidades</h3><p class="onbp">Grupos por assunto, para conversar com quem pensa igual.</p>${!l ? '<p class="muted small">Carregando…</p>' : l.length ? l.slice(0, 6).map((c) => `<div class="crow">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}</span></span><button class="btn ${o.joined.includes(c.id) ? 'out' : ''} sm" data-action="onb-join" data-id="${c.id}">${o.joined.includes(c.id) ? 'Dentro' : 'Entrar'}</button></div>`).join('') : '<p class="muted small">Ainda não existem comunidades. Você pode criar a primeira no atalho Comunidades.</p>'}`;
+    body = `<h3 class="onbt">Entre em comunidades</h3><p class="onbp">Grupos por assunto, para conversar com quem pensa igual.</p>${!l ? loadingBox : l.length ? l.slice(0, 6).map((c) => `<div class="crow">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}</span></span><button class="btn ${o.joined.includes(c.id) ? 'out' : ''} sm" data-action="onb-join" data-id="${c.id}">${o.joined.includes(c.id) ? 'Dentro' : 'Entrar'}</button></div>`).join('') : '<p class="muted small">Ainda não existem comunidades. Você pode criar a primeira no atalho Comunidades.</p>'}`;
     btn = 'Continuar';
   } else {
     const can = pushSupported() && !ui.pushOn && Notification.permission !== 'denied' && !(isIOS() && !standalone());
@@ -2211,7 +2212,7 @@ function modalComms() {
   const row = (c) => `<button class="crow" data-action="comm-open" data-id="${c.id}">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}${c.role === 'admin' ? ' · você administra' : ''}</span>${c.description ? `<span class="muted small cdesc">${esc(c.description)}</span>` : ''}</span>${ic('chev', 18)}</button>`;
   return sheet('Comunidades', `<button class="btn" data-action="comm-new" style="width:100%;margin-bottom:10px">${ic('plus', 18)} Criar comunidade</button>
     <input class="csearch" id="commQ" type="search" maxlength="40" placeholder="Buscar comunidade" value="${esc(ui.commQ || '')}" autocomplete="off">
-    ${!d ? '<p class="muted small">Carregando…</p>' : `${d.mine.length ? `<h4 class="usec">Minhas</h4>${d.mine.map(row).join('')}` : ''}
+    ${!d ? loadingBox : `${d.mine.length ? `<h4 class="usec">Minhas</h4>${d.mine.map(row).join('')}` : ''}
     <h4 class="usec">${ui.commQ ? 'Resultado' : 'Descobrir'}</h4>${d.others.map(row).join('') || '<p class="muted small">Nenhuma comunidade encontrada. Que tal criar a primeira?</p>'}
     ${d.more ? `<button class="btn out" data-action="comm-more"${ui.commBusy ? ' disabled' : ''}>${ui.commBusy ? 'Carregando…' : 'Ver mais comunidades'}</button>` : ''}`}`);
 }
@@ -2228,17 +2229,17 @@ function modalCommNew() {
 }
 function modalComm() {
   const c = ui.comm;
-  if (!c) return sheet('Comunidade', '<p class="muted small">Carregando…</p>');
+  if (!c) return sheet('Comunidade', loadingBox);
   const mem = !!c.role;
   const posts = ui.commPosts;
   return sheet(c.name, `<div class="chead">${cbadge(c, 1)}<div><div class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'} · criada por ${esc(c.owner || 'alguém')}</div>${c.description ? `<p class="cabout">${esc(c.description)}</p>` : ''}</div></div>
     <div class="row gap8" style="margin:10px 0">${mem ? `<button class="btn" style="flex:2" data-action="comm-post">${ic('plus', 18)} Publicar</button>${c.role === 'admin' ? `<button class="btn out" data-action="comm-members">Membros</button>` : ''}<button class="btn out" data-action="comm-leave">Sair</button>` : c.banned ? '' : `<button class="btn" style="flex:1" data-action="comm-join">Entrar na comunidade</button>`}</div>
     ${c.role === 'admin' ? `<button class="linkbtn danger small" data-action="comm-delete">Apagar comunidade</button>` : ''}
-    ${c.banned ? '<p class="muted small">Os administradores tiraram você desta comunidade.</p>' : !mem ? '<p class="muted small">Entre para ver e publicar. Qualquer pessoa pode entrar.</p>' : !posts ? '<p class="muted small">Carregando…</p>' : posts.length ? posts.map(postCard).join('') : emptyState('users', 'Nada por aqui ainda', 'Seja o primeiro a publicar.')}`);
+    ${c.banned ? '<p class="muted small">Os administradores tiraram você desta comunidade.</p>' : !mem ? '<p class="muted small">Entre para ver e publicar. Qualquer pessoa pode entrar.</p>' : !posts ? loadingBox : posts.length ? posts.map(postCard).join('') : emptyState('users', 'Nada por aqui ainda', 'Seja o primeiro a publicar.')}`);
 }
 function modalCommMembers() {
   const m = ui.commMem;
-  if (!m) return sheet('Membros', '<p class="muted small">Carregando…</p>');
+  if (!m) return sheet('Membros', loadingBox);
   const me = ui.user && ui.user.id, on = m.filter((x) => x.role !== 'banned'), ban = m.filter((x) => x.role === 'banned');
   const row = (x) => `<div class="frow">${avatar(x.name, x.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${x.id}">${esc(x.name)}</button>${x.role === 'admin' ? '<span class="tag">admin</span>' : x.role === 'banned' ? `<button class="btn out sm" data-action="comm-unban" data-id="${x.id}">Desbanir</button>` : x.id === me ? '' : `<button class="btn out sm" data-action="comm-manage" data-id="${x.id}">Gerenciar</button>`}</div>`;
   return sheet('Membros', on.map(row).join('') + (ban.length ? `<h4 class="usec">Banidos</h4><p class="muted small">Não conseguem entrar de novo até você desbanir.</p>${ban.map(row).join('')}` : ''));
@@ -2276,7 +2277,7 @@ function modalAgenda() {
     <div class="row gap8 evact"><button class="btn sm ${e.iam ? '' : 'out'}" data-action="ev-going" data-id="${e.id}">${e.iam ? '✓ Eu vou' : 'Eu vou'}${e.going ? ` · ${e.going}` : ''}</button>${e.mine ? `<button class="btn out sm" data-action="ev-del" data-id="${e.id}">Apagar</button>` : ''}</div></div></div>`; };
   return sheet('Agenda', `<button class="btn" data-action="ev-new" style="width:100%;margin-bottom:10px">${ic('plus', 18)} Divulgar evento ou curso</button>
     <div class="segtabs" role="group" aria-label="Onde">${[['regiao', 'Minha região'], ['brasil', 'Brasil todo']].map(([v, t]) => `<button class="${sc === v ? 'on' : ''}" data-action="ag-scope" data-v="${v}">${t}</button>`).join('')}</div>
-    ${!l ? '<p class="muted small">Carregando…</p>' : l.length ? l.map(card).join('') : emptyState('book', 'Nenhum evento à vista', 'Divulgue um curso, congresso ou palestra para os colegas.')}
+    ${!l ? loadingBox : l.length ? l.map(card).join('') : emptyState('book', 'Nenhum evento à vista', 'Divulgue um curso, congresso ou palestra para os colegas.')}
     ${l && ui.agMore ? `<button class="btn out" data-action="ag-more"${ui.agBusy ? ' disabled' : ''}>${ui.agBusy ? 'Carregando…' : 'Ver mais eventos'}</button>` : ''}`);
 }
 function modalFeedback() {
@@ -2589,7 +2590,7 @@ async function openShareTo(o) {
 }
 function shareToList() {
   const p = ui.shareTo && ui.shareTo.people;
-  if (!p) return '<p class="muted small center pad8">Carregando…</p>';
+  if (!p) return loadingBox;
   if (!p.length) return '<p class="muted small center pad8">Você ainda não tem colegas para conversar. Siga alguém e peça que sigam você de volta.</p>';
   return p.map((x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${vbadge(x.verified)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`).join('');
 }
@@ -2751,8 +2752,13 @@ document.addEventListener('click', async (ev) => {
     if (a === 'show-terms') { ev.preventDefault(); if (!ui.user) { openRootModal(sheet('Regras do UniRad', TERMS)); return; } return openModal('terms'); }
     if (a === 'view-user' || a === 'avatar-tap') {
       const id = el.dataset.id;
-      const u = await Store.getUser(id); if (!u) return;
-      ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
+      /* abre na hora com o esqueleto do perfil; os dados entram quando chegam */
+      ui.viewUser = { id, loading: true }; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
+      let u = null;
+      try { u = await Store.getUser(id); } catch (e) { toast(e.message); }
+      if (!ui.viewUser || ui.viewUser.id !== id || ui.modal !== 'user') return;
+      if (!u) { closeModal(); return; }
+      ui.viewUser = u; render();
       if (u.restricted) return;
       Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
       return;
@@ -3868,7 +3874,7 @@ async function loadSide(force) {
 function rightCol() {
   if (Store.mode !== 'api' || !ui.user) return '';
   if (!ui.side) setTimeout(() => loadSide(), 0);
-  const sd = ui.side || {}, wait = '<p class="muted small">Carregando…</p>';
+  const sd = ui.side || {}, wait = loadingBox;
   const ppl = sgList().slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b>${esc(p.name)}${vbadge(p.verified)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
   const nts = !sd.notifs ? wait : sd.notifs.length ? sd.notifs.slice(0, 3).map((n) => `<button class="rcn ${n.read ? '' : 'new'}" data-action="open-notifs"><span>${esc(n.text)}</span><small class="muted"> · ${ago(n.t)}</small></button>`).join('') : '<p class="muted small">Nenhum aviso ainda.</p>';
   const evs = !sd.events ? wait : sd.events.length ? sd.events.slice(0, 2).map((e) => { const d = evDate(e.date); return `<button class="rce" data-action="open-agenda"><span class="rced"><b>${d.dia}</b>${d.mes}</span><span><b>${esc(e.title)}</b><small class="muted">${d.sem}${e.time ? ', ' + esc(e.time) : ''}${e.place ? ' · ' + esc(e.place) : ''}</small></span></button>`; }).join('') : '<p class="muted small">Nenhum evento na sua região.</p>';
