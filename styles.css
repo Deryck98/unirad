@@ -1111,7 +1111,7 @@ button.mention{display:inline;padding:0;border:0;background:none;font:inherit}
 .trlab{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--muted,#5b6b82)}
 .trrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
 .trrow::-webkit-scrollbar{display:none}
-.htag.big{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-l);background:var(--card);border:1px solid var(--line);font-size:14px}
+.htag.big{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:var(--r-l);background:var(--card);border:1px solid var(--line);font-size:14px}
 .htag.big small{font-size:11px;font-weight:700;opacity:.65}
 .pml{margin:-4px 0 8px;border:1px solid var(--line);border-radius:var(--r)}
 .mrow small{font-weight:400}
@@ -1451,7 +1451,7 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
   .col{flex-direction:row;justify-content:center;align-items:flex-start;gap:28px;padding:0 24px}
   .col>main{flex:0 0 600px;margin:0;min-width:0}
   /* colegas sugeridos saem do meio do feed e vão para a coluna da direita */
-  .col>main.feed .sgbar{display:none}
+  .col>main.feed .sgbar,.col>main.feed .fins:has(.sgbar){display:none}
   .rcol{flex:0 0 300px;position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:18px 0 24px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin}
   .rcard{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);padding:14px 16px}
   .rcard h3{margin:0 0 6px;font-size:16px;color:var(--text)}
@@ -1579,6 +1579,12 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 .urep{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 18px;margin:18px auto 6px}
 .urep .lnk{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .ulock svg{flex:none}
+
+/* cartões no meio do feed ("Em alta", "Colegas que você pode conhecer"): mesmo formato de um post */
+.fins{margin:0 12px 10px;padding:12px 0 8px;background:var(--card);border:1px solid var(--line2);border-radius:16px}
+.fins .trbar{padding:0 14px;flex-direction:column;align-items:flex-start;gap:8px}
+.fins .trrow{width:100%;padding-bottom:2px}
+.fins .sgbar{margin:0}
 /* compartilhar fora do UniRad (Stories e outras redes) */
 .sobox{display:flex;flex-direction:column;gap:12px}
 .soimg{display:block;width:auto;max-width:100%;max-height:min(40vh,440px);margin:0 auto;border-radius:14px;border:1px solid var(--line);aspect-ratio:9/16;object-fit:contain;background:var(--navy)}
