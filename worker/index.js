@@ -2048,7 +2048,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
-      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote|save|view|pin))?$/);
+      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|repost|comments|report|vote|save|pin))?$/);
       if (pm) {
         const [, id, action] = pm;
         if (!action && m === 'DELETE') return await deletePost(env, user, id);
@@ -2062,15 +2062,6 @@ async function handle(req, env, ctx) {
           if (!inComm || !inComm.c) await saveTags(env, id, text, Date.now());
           if (inComm) await saveMentions(env, user, id, text, b.mentions, inComm.official ? 'UniRad' : inComm.anon ? null : user.name, !!inComm.official, true);
           return json({ ok: true });
-        }
-        if (action === 'view' && m === 'GET') {
-          const p = await env.DB.prepare(`SELECT p.id, p.cat, p.anon, p.official, p.author_name, p.user_id, p.text, p.place, p.salary, p.image, p.poll, p.created_at, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?`).bind(id).first();
-          if (!p || (!p.anon && !p.official && (await blockedPair(env, user.id, p.user_id)))) throw new HttpError(404, 'Esta publicação não está mais disponível.');
-          if (p.community_id && !(await commRole(env, p.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
-          if (p.priv && !p.official && p.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, p.user_id).first())) throw new HttpError(403, 'Esta publicação é de um perfil privado.');
-          const cm = await env.DB.prepare(`SELECT c.id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes, EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked FROM comments c WHERE c.post_id = ? AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} AND (c.anon = 1 OR ${NOBLK('c.user_id')}) ORDER BY c.created_at ASC`).bind(user.id, id, user.id, user.id).all().catch(() => ({ results: [] }));
-          const comments = cm.results.map((c) => ({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked }));
-          return json({ post: { id: p.id, cat: p.cat, author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll, comments } });
         }
         if (action === 'save' && m === 'POST') {
           await limit(env, 'sv', user.id);
