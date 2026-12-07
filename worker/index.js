@@ -1,6 +1,7 @@
 import { presenceFor, presenceReady, SEEN_EVERY } from './presence.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
+import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
@@ -1314,6 +1315,41 @@ async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
   const now = Date.now(), n1 = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
   if (p === '/api/admin/pergunta-do-dia' && m === 'GET') return json(await proximaPergunta(env));
+  /* posts oficiais programados (agenda) */
+  if (p === '/api/admin/agenda' && m === 'GET') return json({ itens: await listarAgenda(env) });
+  if ((p === '/api/admin/agenda' || p === '/api/admin/agenda/conferir') && m === 'POST') {
+    const r = conferirLista((await readJson(req)).csv, now);
+    if (p.endsWith('/conferir')) return json(r);
+    if (r.erros.length) return json({ error: 'A lista tem erros. Corrija e cole de novo.', erros: r.erros }, 400);
+    if (!r.itens.length) throw bad('A lista está vazia.');
+    return json({ itens: await guardarLista(env, r.itens, user.id) }, 201);
+  }
+  const ag = p.match(/^\/api\/admin\/agenda\/([0-9a-f-]{36})(\/imagem|\/publicar)?$/);
+  if (ag) {
+    const it = await lerItem(env, ag[1]);
+    if (!it) throw new HttpError(404, 'Item não encontrado.');
+    if (!ag[2] && m === 'DELETE') {
+      if (it.status !== 'done' && it.image && !(await imageInUse(env, it.image))) await dropImage(env, it.image);
+      await apagarItem(env, it.id); return json({ ok: true });
+    }
+    if (ag[2] === '/imagem' && m === 'PUT') {
+      if (it.status === 'done') throw bad('Este post já foi publicado.');
+      const buf = await req.arrayBuffer();
+      if (!buf.byteLength || buf.byteLength > MAX_IMG) throw new HttpError(413, 'Imagem muito grande.');
+      const kind = sniff(new Uint8Array(buf.slice(0, 16)));
+      if (!kind) throw bad('Envie uma imagem PNG, JPG ou WEBP.');
+      const key = `${crypto.randomUUID()}_1080x1080.${kind[1]}`;
+      await env.PHOTOS.put(key, buf, { httpMetadata: { contentType: kind[0] } });
+      await env.DB.prepare('INSERT INTO uploads (key, user_id, created_at) VALUES (?, ?, ?)').bind(key, user.id, now).run();
+      if (it.image && !(await imageInUse(env, it.image))) await dropImage(env, it.image);
+      await salvarItem(env, { ...it, image: key }); return json({ key });
+    }
+    if (ag[2] === '/publicar' && m === 'POST') {
+      if (it.status === 'done') throw bad('Este post já foi publicado.');
+      const r = await publicarAgenda(env, { id: it.id, aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) });
+      return json({ ...r, item: await lerItem(env, it.id) });
+    }
+  }
   if (p === '/api/admin/pergunta-do-dia' && m === 'POST') { const r = await postarPerguntaDoDia(env, { force: true }); return json({ ...r, next: await proximaPergunta(env) }); }
   if (p === '/api/admin/overview' && m === 'GET') {
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
@@ -1684,7 +1720,10 @@ const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)])); },
+  async scheduled(event, env, ctx) {
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); return; } /* posts programados */
+    ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
+  },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
 async function handle(req, env, ctx) {

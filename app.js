@@ -404,7 +404,7 @@ function screenPubPost() {
   </main>`;
 }
 /* ---------- Painel do fundador ---------- */
-const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['avi', 'Mais']];
+const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['agd', 'Agenda'], ['avi', 'Mais']];
 function modalAdmin() {
   const A = ui.adm || (ui.adm = { tab: 'vis', f: 'pending', q: '' });
   const tabs = `<div class="utabs adm">${ADM_TABS.map(([k, l]) => `<button class="${A.tab === k ? 'on' : ''}" data-action="adm-tab" data-v="${k}">${l}${k === 'mod' && A.ov && A.ov.reports ? `<i class="cnt">${A.ov.reports}</i>` : ''}</button>`).join('')}</div>`;
@@ -431,6 +431,8 @@ function modalAdmin() {
     const us = A.us;
     body = `<input class="asearch" id="admq" type="search" placeholder="Buscar nome, CRTR ou e-mail…" value="${esc(A.q)}" autocomplete="off"><div class="chips">${fl.map(([v, l]) => `<button type="button" class="chip2 ${A.f === v ? 'on' : ''}" data-action="adm-f" data-v="${v}">${l}</button>`).join('')}</div>
       ${!us ? load : `<div class="acard flush" id="admlist">${wide() && us.length ? '<div class="authead" aria-hidden="true"><span></span><span>Nome</span><span>CRTR</span><span>Região</span><span>Visto</span><span>Situação</span></div>' : ''}${us.map((u) => `<button class="aurow ${A.sel === u.id ? 'sel' : ''}${wide() ? ' tbl' : ''}" data-action="adm-sel" data-id="${u.id}">${avatar(u.name, '', 'sm')}${wide() ? `<span class="aun"><b>${esc(u.name)}</b><small class="muted">cadastro ${ago(u.t)}</small></span><span>${esc(u.crtr)}</span><span>${esc(regionLabel(u.region).split(' · ')[0])}</span><span class="muted">${u.seen ? ago(u.seen) : '—'}</span>` : `<span class="aun"><b>${esc(u.name)}</b><small class="muted">CRTR ${esc(u.crtr)} · ${esc(regionLabel(u.region).split(' · ')[0])} · ${ago(u.t)}</small></span>`}<span class="atag ${u.suspended ? 'bad' : u.pw ? 'warn' : u.verified ? 'good' : 'warn'}">${u.suspended ? 'Suspenso' : u.pw ? 'Pediu senha' : u.verified ? 'Verificado' : 'Conferir'}</span></button>${A.sel === u.id ? `<div class="aact"><p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p><div class="arow gap8">${u.admin ? '<span class="muted small">Administrador</span>' : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button><button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
+  } else if (A.tab === 'agd') {
+    body = agendaPanel(A);
   } else {
     const bk = A.bk, fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     const pq = A.pq, pqCard = `<div class="acard"><b>Pergunta do dia</b><p class="muted small" style="margin:4px 0 10px">Sai sozinha todo dia às 7h (Manaus), como enquete do UniRad. Próxima da fila:</p>${!pq ? loadingBox : `<p class="small" style="margin:0 0 4px"><b>${esc(pq.text)}</b></p><p class="muted small" style="margin:0 0 10px">${pq.options.map(esc).join(' · ')}<br>Pergunta ${pq.index + 1} de ${pq.total}${pq.hoje ? ' · hoje já saiu uma' : ''}</p>`}<button class="btn out" data-action="adm-pq">Postar agora</button></div>`;
@@ -447,12 +449,32 @@ function modalAdmin() {
   if (wide()) return sheet('Painel do fundador', `${tabs}${A.tab === 'avi' ? `<div class="acols">${body}</div>` : body}`).replace('class="sheet"', 'class="sheet adm2"');
   return sheet('Painel do fundador', `${tabs}${body}`);
 }
+/* ---------- Agenda: posts oficiais programados ---------- */
+const AGD_TIPO = { dica: 'Dica', curiosidade: 'Curiosidade', direitos: 'Direitos', colega: 'Colega da semana', leve: 'Leve', convite: 'Convite', enquete: 'Enquete', texto: 'Só texto' };
+const AGD_EX = 'data,horario,tipo,titulo,texto,opcoes,fonte\n08/12/2026,09:00,dica,Proteção|radiológica|em 3 passos,"Tempo, distância e blindagem. Qual você mais lembra aos colegas?",,\n09/12/2026,09:00,curiosidade,Os raios X nasceram em|1895,Röntgen descobriu os raios X em 8 de novembro.,,\n10/12/2026,18:30,enquete,Você usa dosímetro?,,Sempre|Às vezes|Nunca,';
+function agendaPanel(A) {
+  const st = { pending: ['warn', 'Agendado'], sending: ['warn', 'Publicando'], done: ['good', 'Publicado'], error: ['bad', 'Erro'] };
+  const ck = A.agdChk;
+  const prev = !ck ? '' : ck.erros.length
+    ? `<div class="acard agderr" role="alert"><b>A lista tem ${ck.erros.length} ${ck.erros.length > 1 ? 'erros' : 'erro'}. Nada foi agendado.</b>${ck.erros.map((e) => `<p class="small">${e.linha ? `Linha ${e.linha}: ` : ''}${esc(e.erro)}</p>`).join('')}</div>`
+    : `<div class="acard"><b>${ck.itens.length} ${ck.itens.length > 1 ? 'posts conferidos' : 'post conferido'}</b><p class="muted small" style="margin:4px 0 10px">Veja como cada um vai sair. As imagens são feitas agora e guardadas junto.</p><div class="agdprev">${ck.itens.map((it, i) => `<div class="agdit">${it.imagem ? `<img alt="Prévia da imagem" ${ck.urls && ck.urls[i] ? `src="${ck.urls[i]}"` : 'class="sk"'}>` : '<span class="agdni">Sem imagem</span>'}<span><b>${esc(it.data)} ${esc(it.horario)} · ${esc(AGD_TIPO[it.tipo])}</b><small class="muted">${esc((it.titulo || it.texto).replace(/\|/g, ' ').slice(0, 90))}</small></span></div>`).join('')}</div>
+      <button class="btn full" data-action="adm-agd-save"${A.agdBusy ? ' disabled' : ''}>${A.agdBusy ? esc(A.agdBusy) : `Agendar ${ck.itens.length} ${ck.itens.length > 1 ? 'posts' : 'post'}`}</button></div>`;
+  const list = !A.agd ? loadingBox : A.agd.length ? A.agd.map((it) => { const [c, l] = st[it.status] || st.pending; const open = it.status === 'pending' || it.status === 'error';
+    return `<div class="agdit">${it.image ? `<img alt="" src="${imgUrl(it.image)}" loading="lazy">` : `<span class="agdni">${it.imagem ? 'Imagem pendente' : 'Sem imagem'}</span>`}<span><b>${esc(it.data)} ${esc(it.horario)} · ${esc(AGD_TIPO[it.tipo] || it.tipo)}</b><small class="muted">${esc((it.titulo || it.texto).replace(/\|/g, ' ').slice(0, 90))}</small>${it.err ? `<small class="danger">${esc(it.err)}</small>` : ''}<span class="atag ${c}">${l}</span>${open ? `<span class="agdbt">${it.imagem && !it.image ? `<button class="btn out sm" data-action="adm-agd-img" data-id="${it.id}">Gerar imagem</button>` : ''}<button class="btn out sm" data-action="adm-agd-pub" data-id="${it.id}">Publicar agora</button><button class="btn out sm danger" data-action="adm-agd-del" data-id="${it.id}">Apagar</button></span>` : ''}</span></div>`; }).join('') : '<p class="muted small">Nenhum post programado.</p>';
+  return `<div class="acard"><b>Posts programados</b><p class="muted small" style="margin:4px 0 8px">Cole a lista (do Excel ou Planilhas) com as colunas <b>data, horario, tipo, titulo, texto, opcoes, fonte</b>. O horário é o de Manaus. O UniRad publica sozinho, como conta oficial, e avisa quem segue.</p>
+    <details class="udet"><summary>Como preencher</summary><p class="small">Tipo: dica, curiosidade, direitos, colega, leve, convite, enquete ou texto. Em branco, usa o modelo do dia: terça dica, quarta curiosidade, quinta direitos, sexta colega, sábado leve, domingo convite (segunda sai só com texto).</p><p class="small">No título, a barra <b>|</b> marca o destaque da imagem: <i>Os raios X nasceram em|1895</i>. No tipo leve, a barra no texto separa as duas falas: <i>Vai doer?|É só ficar parado.</i></p><p class="small">Enquete: de 2 a 4 opções separadas por | (sem imagem).</p><pre class="agdex">${esc(AGD_EX)}</pre></details>
+    <label class="small" for="admcsv"><b>Lista</b></label><textarea id="admcsv" rows="6" spellcheck="false" placeholder="data,horario,tipo,titulo,texto,opcoes,fonte" style="width:100%;font-size:16px;font-family:ui-monospace,monospace">${esc(A.agdCsv || '')}</textarea>
+    <button class="btn out full" style="margin-top:8px" data-action="adm-agd-check">Conferir lista</button></div>${prev}
+    <div class="acard"><b>Na fila e publicados</b>${list}</div>`;
+}
+async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); return cartaz(it); }
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   try {
     if (tab === 'vis') A.ov = await Store.adminOverview(A.days || 7);
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; }
+    else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; }
   } catch (e) { toast(e.message); }
   if (ui.modal === 'admin') render();
@@ -3093,6 +3115,35 @@ document.addEventListener('click', async (ev) => {
     if (a === 'adm-days') { ui.adm.days = Number(el.dataset.v); ui.adm.ov = null; render(); admLoad('vis'); return; }
     if (a === 'adm-delc') { if (!confirm('Apagar esta comunidade e todos os posts dela?')) return; await Store.adminDelCommunity(el.dataset.id); ui.adm.ct.communities = ui.adm.ct.communities.filter((x) => x.id !== el.dataset.id); render(); return; }
     if (a === 'adm-dele') { if (!confirm('Apagar este evento?')) return; await Store.adminDelEvent(el.dataset.id); ui.adm.ct.events = ui.adm.ct.events.filter((x) => x.id !== el.dataset.id); render(); return; }
+    if (a === 'adm-agd-check') {
+      const A = ui.adm, csv = (document.getElementById('admcsv') || {}).value || ''; A.agdCsv = csv;
+      if (!csv.trim()) { toast('Cole a lista primeiro.'); return; }
+      try { A.agdChk = await Store.adminAgendaCheck(csv); } catch (e) { toast(e.message); return; }
+      render();
+      const ck = A.agdChk; ck.blobs = []; ck.urls = [];
+      for (let i = 0; i < ck.itens.length; i++) { if (!ck.itens[i].imagem || A.agdChk !== ck) continue; try { const b = await agdImagem(ck.itens[i]); ck.blobs[i] = b; ck.urls[i] = URL.createObjectURL(b); } catch { /* sem prévia */ } if (ui.modal === 'admin') render(); }
+      return;
+    }
+    if (a === 'adm-agd-save') {
+      const A = ui.adm, ck = A.agdChk; if (!ck || ck.erros.length || A.agdBusy) return;
+      A.agdBusy = 'Agendando…'; render();
+      try {
+        const r = await Store.adminAgendaSave(A.agdCsv);
+        let n = 0, falhas = 0; const comImg = r.itens.filter((x) => x.imagem);
+        for (const it of r.itens) {
+          if (!it.imagem) continue;
+          A.agdBusy = `Guardando imagens ${++n} de ${comImg.length}…`; if (ui.modal === 'admin') render();
+          const i = r.itens.indexOf(it);
+          try { await Store.adminAgendaImg(it.id, (ck.blobs && ck.blobs[i]) || (await agdImagem(it))); } catch { falhas++; }
+        }
+        A.agdChk = null; A.agdCsv = '';
+        toast(`${r.itens.length} ${r.itens.length > 1 ? 'posts agendados' : 'post agendado'}.${falhas ? ` ${falhas} sem imagem: toque em "Gerar imagem".` : ''}`);
+      } catch (e) { toast(e.message); }
+      A.agdBusy = null; admLoad('agd'); return;
+    }
+    if (a === 'adm-agd-img') { const it = (ui.adm.agd || []).find((x) => x.id === el.dataset.id); if (!it) return; try { await Store.adminAgendaImg(it.id, await agdImagem(it)); toast('Imagem guardada.'); } catch (e) { toast(e.message); } admLoad('agd'); return; }
+    if (a === 'adm-agd-pub') { if (!confirm('Publicar este post agora, como UniRad?')) return; try { const r = await Store.adminAgendaPub(el.dataset.id); toast(r.publicados ? 'Publicado.' : 'Não foi publicado. Tente de novo.'); } catch (e) { toast(e.message); } admLoad('agd'); refresh({ quiet: true }); return; }
+    if (a === 'adm-agd-del') { if (!confirm('Apagar este post programado?')) return; try { await Store.adminAgendaDel(el.dataset.id); } catch (e) { toast(e.message); } admLoad('agd'); return; }
     if (a === 'adm-tab') { ui.adm.tab = el.dataset.v; render(); admLoad(el.dataset.v); return; }
     if (a === 'adm-pq') { el.disabled = true; try { await Store.adminPerguntaPostar(); toast('Pergunta publicada no feed.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
     if (a === 'adm-backup') { el.disabled = true; el.textContent = 'Fazendo backup…'; try { await Store.adminBackupNow(); toast('Backup feito.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
