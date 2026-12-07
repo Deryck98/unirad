@@ -2004,6 +2004,7 @@ async function handle(req, env, ctx) {
           if (!inComm || !inComm.c) await saveTags(env, id, text, Date.now());
           return json({ ok: true });
         }
+        /* rota antiga do post aberto: o app atual usa ?one=. Fica só para apps antigos ainda em cache; pode sair numa etapa futura. */
         if (action === 'view' && m === 'GET') {
           const p = await env.DB.prepare(`SELECT p.id, p.cat, p.anon, p.official, p.author_name, p.user_id, p.text, p.place, p.salary, p.image, p.poll, p.created_at, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?`).bind(id).first();
           if (!p || (!p.anon && !p.official && (await blockedPair(env, user.id, p.user_id)))) throw new HttpError(404, 'Esta publicação não está mais disponível.');

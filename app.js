@@ -120,7 +120,7 @@ function pollHtml(p) {
 }
 
 /* o feed fica guardado ao trocar de aba: fora do Início, procura primeiro nas listas da tela atual */
-const findPost = (fn) => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.viewed ? [ui.viewed] : null]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); for (const l of ls) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
+const findPost = (fn) => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); for (const l of ls) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
 const obadge = () => `<button type="button" class="ochk" data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 /* selo oficial sem botão (para dentro de cartões que já são botões) */
 const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
@@ -942,7 +942,7 @@ function backHome() {
 const cardEl = (id) => document.querySelector(`main.feed article.post[data-pid="${CSS.escape(id)}"]`);
 /* Um post mudou (voto, edição, denúncia, apagado): troca só ele nas listas e redesenha só o cartão dele.
    O feed não volta para a 1ª página, não encolhe e a tela não pula. */
-const postHolders = () => [ui.posts, ui.myPosts, ui.mySaved, ui.commPosts, ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.viewed ? [ui.viewed] : null, ui.srPost ? [ui.srPost] : null];
+const postHolders = () => [ui.posts, ui.myPosts, ui.mySaved, ui.commPosts, ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.srPost ? [ui.srPost] : null];
 function paintPost(id) {
   if (ui.modal || ui.tab !== 'inicio') return render();
   const p = (ui.posts || []).find((x) => x.id === id);
