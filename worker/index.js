@@ -1,5 +1,5 @@
 import { presenceFor, presenceReady, SEEN_EVERY } from './presence.js';
-import { notify, textFor, getVapid } from './notify.js';
+import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { chatApi, unreadDms } from './chat.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
@@ -110,6 +110,21 @@ async function blockedPair(env, a, b) {
 
 /* ---------- rotas ---------- */
 /* nomes que só a marca usa: ninguém se cadastra nem se renomeia assim */
+/* Conta oficial do UniRad: não é uma linha em users. As publicações oficiais ficam em posts com official = 1;
+   quem segue a conta oficial tem uma linha em follows com followee_id = 'unirad'. */
+const OFC = 'unirad';
+const OFC_BIO = 'Conta oficial do UniRad. Novidades do app, avisos importantes e notícias da radiologia.';
+async function notifyOfficial(env, postId, text, by) {
+  /* quem segue recebe 1 aviso; várias publicações seguidas, ainda não lidas, viram um aviso só (sem novo alerta no celular) */
+  const now = Date.now(), snip = String(text || '').slice(0, 100);
+  const fresh = await env.DB.prepare("SELECT f.follower_id AS id FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.follower_id != ? AND u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = f.follower_id AND n.type = 'official' AND n.read = 0)").bind(OFC, by).all();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE notifications SET n = n + 1, ref = ?, snippet = ?, created_at = ? WHERE type = 'official' AND read = 0 AND user_id IN (SELECT follower_id FROM follows WHERE followee_id = ? AND follower_id != ?)").bind(postId, snip, now, OFC, by),
+    env.DB.prepare("INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), f.follower_id, 'official', NULL, 'UniRad', ?, ?, 1, ?, 0 FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.follower_id != ? AND u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = f.follower_id AND n.type = 'official' AND n.read = 0)").bind(postId, snip, now, OFC, by)
+  ]);
+  const ids = fresh.results.map((r) => r.id);
+  if (ids.length) { const job = pushMany(env, ids, 'official', snip); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }
+}
 /* Nomes que imitam a conta oficial ficam bloqueados no cadastro e na troca de nome:
    UniRad (também "Uni Rad", "U.N.I.R.A.D", letras parecidas de outros alfabetos), Oficial, Suporte e Admin. */
 const LOOKALIKE = { 'а': 'a', 'е': 'e', 'і': 'i', 'ї': 'i', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'ı': 'i', 'ο': 'o', 'ι': 'i', 'α': 'a', 'ν': 'v', 'ρ': 'p', 'κ': 'k', 'ⅰ': 'i' };
@@ -156,8 +171,13 @@ async function signup(req, env) {
   }
 
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()).run();
+  /* quem se cadastra já começa seguindo a conta oficial (pode deixar de seguir); vai no mesmo envio ao banco,
+     para o cadastro novo não demorar mais que o repetido (a demora não pode denunciar se o dado existe) */
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()),
+    env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(id, OFC, Date.now())
+  ]);
   /* avisa o(s) administrador(es) no sino e no celular; nunca derruba o cadastro */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newuser', actorId: id, actorName: name, ref: id }); } catch { /* aviso é opcional */ }
   /* boas-vindas guardadas no sino; nunca derruba o cadastro */
@@ -530,6 +550,8 @@ async function listPosts(url, env, user) {
     if (po.community_id && !(await commRole(env, po.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
     if (po.is_private && !po.official && po.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first())) throw new HttpError(403, 'Siga o perfil para ver esta publicação.');
     sc = { sql: 'p.id = ?', args: [oneQ] };
+  } else if (authorQ === OFC) {
+    sc = { sql: 'p.official = 1', args: [] };
   } else if (authorQ) {
     if (!/^[0-9a-f-]{36}$/.test(authorQ)) throw bad('Perfil inválido.');
     if (authorQ !== user.id) {
@@ -558,7 +580,7 @@ async function listPosts(url, env, user) {
      para nada pular nem repetir na virada de página. Só o tempo (app antigo ainda em cache) continua funcionando. */
   const bRaw = String(url.searchParams.get('before') || ''), bCut = bRaw.indexOf('~');
   const before = Number(bCut >= 0 ? bRaw.slice(0, bCut) : bRaw) || 0, beforeKey = bCut >= 0 ? bRaw.slice(bCut + 1, bCut + 120) : null;
-  const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ;
+  const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ && authorQ !== OFC;
   const visibleSql = "p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
   const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official';
   let inner, iargs;
@@ -1075,6 +1097,7 @@ async function createPost(req, env, user) {
   const nowT = Date.now();
   if (!community) await saveTags(env, id, text, nowT);
   await saveMentions(env, user, id, text, b.mentions, official ? 'UniRad' : anon ? null : user.name, official);
+  if (official) { try { await notifyOfficial(env, id, text, user.id); } catch { /* aviso é opcional */ } }
   if (cat === 'vagas') {
     const job = (async () => {
       const rs = await env.DB.prepare('SELECT id FROM users WHERE job_alert = 1 AND region = ? AND suspended = 0 AND id != ? LIMIT 300').bind(user.region, user.id).all().catch(() => ({ results: [] }));
@@ -1725,7 +1748,7 @@ async function handle(req, env, ctx) {
           env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications n WHERE n.user_id = ? AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'").bind(user.id).first()).n, pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
+        return json({ user: { ...publicUser(user), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
 
@@ -1806,6 +1829,22 @@ async function handle(req, env, ctx) {
         ]);
         return json({ ok: true });
       }
+      /* perfil da conta oficial (não é uma linha em users) */
+      if (p === '/api/users/unirad/follow' && m === 'POST') {
+        await limit(env, 'fw', user.id); await limit(env, 'fwd', user.id);
+        const del = await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).run();
+        if (!del.meta.changes) await env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(user.id, OFC, Date.now()).run();
+        return json({ ok: true, following: !del.meta.changes });
+      }
+      if (p === '/api/users/unirad' && m === 'GET') {
+        const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
+        const [posts, followers, mine] = await Promise.all([
+          q('SELECT COUNT(*) AS n FROM posts WHERE official = 1'),
+          q("SELECT COUNT(*) AS n FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND u.suspended = 0", OFC),
+          env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()
+        ]);
+        return json({ user: { id: OFC, official: true, me: false, name: 'UniRad', role: 'Conta oficial', region: 0, avatar: '', private: false, state: mine ? 'ok' : 'none', restricted: false, cover: 0, workplace: '', bio: OFC_BIO, trainings: '', experience: '', posts, followers, following: 0, badges: [] } });
+      }
       const um = p.match(/^\/api\/users\/([0-9a-f-]{36})(\/follow)?$/);
       if (um && um[2] && m === 'POST') {
         if (um[1] === user.id) throw bad('Você não pode seguir a si mesmo.');
@@ -1816,7 +1855,7 @@ async function handle(req, env, ctx) {
         if (!del0 && (await blockedPair(env, user.id, um[1]))) throw new HttpError(404, 'Perfil não encontrado.'); /* deixar de seguir sempre pode */
         const del = await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).run();
         if (!del.meta.changes) {
-          const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?').bind(user.id).first()).n;
+          const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND followee_id != 'unirad'").bind(user.id).first()).n;
           if (n >= 2000) throw bad('Limite de perfis seguidos atingido.');
           await env.DB.prepare('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, ?)').bind(user.id, um[1], Date.now(), t.is_private ? 'pending' : 'ok').run();
           /* se a pessoa já me segue, é "seguiu de volta" */
@@ -1842,7 +1881,7 @@ async function handle(req, env, ctx) {
           /* mesmos posts da lista do perfil: sem anônimos, oficiais e de comunidade */
           q('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND anon = 0 AND official = 0 AND community_id IS NULL', um[1]),
           q("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'", um[1]),
-          q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'", um[1]),
+          q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'", um[1]),
           q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0 AND p.official = 0 AND p.community_id IS NULL', um[1])
         ]);
         const presence = me ? null : await presenceFor(env, user, um[1], true);
@@ -2070,7 +2109,7 @@ async function handle(req, env, ctx) {
         /* menção feita pelo próprio post anônimo nunca mostra quem escreveu (vale também para avisos antigos).
            Menção feita num comentário com nome, dentro desse post, continua mostrando quem comentou. */
         const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.get(r.ref) === r.actor_id);
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
+        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();

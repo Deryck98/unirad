@@ -155,11 +155,11 @@ async function uploadPostPhoto(blob) {
 const cardHtmlLast = new Map(); /* último desenho de cada cartão (para trocar só ele) */
 function postCard(p) {
   const html = `<article class="post" data-pid="${esc(p.id)}">
-    <div class="pcol">${p.official ? `<span class="avofc">${logo(40, p.id)}</span>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
+    <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
       <div class="phead">
-        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : esc(p.author)}${p.official ? obadge() : vbadge(p.authorVerified)}</span>
+        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : vbadge(p.authorVerified)}</span>
           <div class="pmeta muted small">${p.official ? '' : `${esc(regionLabel(p.region).split(' · ')[0])} · `}${ago(p.t)}${p.edited ? ' · editado' : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
@@ -1231,10 +1231,17 @@ async function sendComment(p, c) {
 
 /* topo do feed enxuto: "Em alta" entra depois do 3º post e "Colegas que você pode conhecer" depois do 6º
    (com menos posts, no fim da lista), em vez de empurrar o primeiro post para baixo */
+/* sugestão discreta para quem já tinha conta e ainda não segue o UniRad (some ao seguir ou dispensar) */
+const OFC_SG_KEY = 'unirad_ofc_sg';
+function ofcSuggest() {
+  if (Store.mode !== 'api' || !ui.user || ui.user.ofc !== false || ui.user.admin) return '';
+  try { if (localStorage.getItem(OFC_SG_KEY)) return ''; } catch { /* ignorado */ }
+  return `<section class="ofcsg" aria-label="Sugestão: seguir o UniRad"><button class="ofcsgp" data-action="view-user" data-id="unirad"><span class="avofc">${logo(40, 'sg')}</span><span><b>UniRad${obadgeS()}</b><small class="muted">Siga a conta oficial para receber as novidades do app.</small></span></button><button class="btn small" data-action="ofc-follow">Seguir</button><button class="ghost ofcsgx" data-action="ofc-sg-hide" aria-label="Dispensar sugestão">${ic('x', 16)}</button></section>`;
+}
 function feedCards(posts) {
   if (!posts.length) return '';
-  const tr = trendBar(), sg = suggestBar(), at = (n) => Math.min(n, posts.length) - 1;
-  return posts.map((p, i) => postCard(p) + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
+  const tr = trendBar(), sg = suggestBar(), of = ofcSuggest(), at = (n) => Math.min(n, posts.length) - 1;
+  return posts.map((p, i) => postCard(p) + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
 }
 function screenHome() {
   return `<main class="feed">
@@ -2012,8 +2019,21 @@ function modalUser() {
       <div class="ulock">${ic('lock', 18)} Este perfil é privado. ${u.state === 'pending' ? 'Seu pedido está esperando resposta.' : 'Peça para seguir para ver as publicações.'}</div>
       ${followBtn(u)}</div>${rep}`);
   }
-  const has = u.bio || u.trainings || u.experience;
   const uf = ui.uTab === 'fotos';
+  if (u.official) {
+    /* conta oficial do UniRad: marca do app, selo verde, sem conversa nem denúncia */
+    const ol = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
+      ? ui.userPosts.map((p) => `<button class="upost" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
+      : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
+    return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig"><span class="avofc huge">${logo(96, 'perfil')}</span><div class="ustats"><div><b>${u.posts}</b><span>posts</span></div><div><b id="ufollowers">${u.followers}</b><span>seguidores</span></div></div></div>
+      <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
+      <div class="ubio">${esc(u.bio)}</div>
+      <div class="prow"><button class="btn ${u.state === 'ok' ? 'out' : ''}" id="ufollow" data-action="follow" data-id="unirad">${u.state === 'ok' ? 'Seguindo' : 'Seguir'}</button></div>
+      <p class="muted small ofchint">${u.state === 'ok' ? 'Você recebe um aviso quando o UniRad publicar algo novo.' : 'Siga para receber um aviso quando o UniRad publicar algo novo.'}</p>
+    </div>
+    <h4 class="usec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${ol}</div>`);
+  }
+  const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
     ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
@@ -2027,14 +2047,14 @@ function modalUser() {
   <h4 class="usec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce'].includes(n.type) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce', 'official'].includes(n.type) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
-  const POSTREF = ['mention', 'like', 'repost'], CMTREF = ['clike', 'comment', 'reply'];
+  const POSTREF = ['mention', 'like', 'repost', 'official'], CMTREF = ['clike', 'comment', 'reply'];
   const row = (n) => { const act = n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : CMTREF.includes(n.type) && n.ref ? `data-action="notif-cmt" data-id="${n.ref}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
     return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' || n.type === 'welcome' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}${n.post ? `<small class="muted npost">no post: “${esc(n.post)}”</small>` : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`; };
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
@@ -2926,6 +2946,7 @@ document.addEventListener('click', async (ev) => {
       if (prev.state === 'ok') u.followers -= 1; if (next === 'ok') u.followers += 1;
       u.state = next; render();
       try { await Store.follow(u.id); maybeAskPush(); } catch (e) { u.state = prev.state; u.followers = prev.followers; render(); toast(e.message); return; }
+      if (u.official && ui.user) ui.user.ofc = next === 'ok';
       if (ui.tab === 'inicio' && ui.view === 'seguindo') refresh({ quiet: true });
       return;
     }
@@ -3169,6 +3190,8 @@ document.addEventListener('click', async (ev) => {
       try { const r = await Store.savePost(id); if (!!r.saved !== !was) setSaved(!!r.saved); toast(r.saved ? 'Post salvo.' : 'Removido dos salvos.'); ui.bookmarks = null; } catch (e) { setSaved(was); toast(e.message); }
       return;
     }
+    if (a === 'ofc-sg-hide') { try { localStorage.setItem(OFC_SG_KEY, String(Date.now())); } catch { /* ignorado */ } return render(); }
+    if (a === 'ofc-follow') { if (!ui.user) return; ui.user.ofc = true; render(); try { await Store.follow('unirad'); toast('Pronto! Você segue o UniRad.'); maybeAskPush(); } catch (e) { ui.user.ofc = false; render(); toast(e.message); } return; }
     if (a === 'ofc-info') { toast('Conta oficial do UniRad: publicações da equipe fundadora.'); return; }
     if (a === 'open-following') { ui.fol = null; openModal('followers'); try { ui.fol = await Store.requests(); } catch (e) { toast(e.message); } if (ui.modal === 'followers') { render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); } return; }
     if (a === 'fol-unfollow') { const id = el.dataset.id; if (!ui.fol) return; const prev = ui.fol.following; ui.fol.following = prev.filter((x) => x.id !== id); if (ui.user && ui.user.following) ui.user.following -= 1; render(); try { await Store.follow(id); } catch (e) { ui.fol.following = prev; render(); toast(e.message); } return; }
