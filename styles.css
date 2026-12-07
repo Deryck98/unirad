@@ -1668,3 +1668,20 @@ button.upost{display:block;width:100%;text-align:left;font-family:inherit;color:
 .ofcsg .btn.small{flex:none;min-height:44px}
 .ofcsgx{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center}
 .ofcsg .avofc{flex:none}
+/* painel: posts programados (agenda) */
+.agdit{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.agdit:first-child{border-top:0}
+.agdit img,.agdni{flex:none;width:84px;height:84px;border-radius:var(--r-s);object-fit:cover;background:var(--soft)}
+.agdit img.sk{animation:agdsk 1.2s ease-in-out infinite alternate}
+@keyframes agdsk{from{opacity:.5}to{opacity:1}}
+.agdit small.danger{color:var(--red)}
+@media (prefers-reduced-motion:reduce){.agdit img.sk{animation:none}}
+.agdni{display:flex;align-items:center;justify-content:center;text-align:center;font-size:var(--fs1);color:var(--muted);padding:6px}
+.agdit>span:last-child{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.agdit small{font-size:var(--fs2)}
+.agdbt{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.agdbt .btn{min-height:44px}
+.agdprev{margin-bottom:10px}
+.agderr{border-color:var(--red)}
+.agderr p{margin:6px 0 0;color:var(--red)}
+.agdex{white-space:pre-wrap;word-break:break-word;font-size:var(--fs1);background:var(--soft);padding:8px;border-radius:var(--r-s);margin:6px 0 0}

@@ -53,6 +53,17 @@ const api = {
   adminBackup() { return call('GET', '/admin/backup'); },
   adminBackupNow() { return call('POST', '/admin/backup'); },
   adminPergunta() { return call('GET', '/admin/pergunta-do-dia'); },
+  adminAgenda() { return call('GET', '/admin/agenda'); },
+  adminAgendaCheck(csv) { return call('POST', '/admin/agenda/conferir', { csv }); },
+  adminAgendaSave(csv) { return call('POST', '/admin/agenda', { csv }); },
+  adminAgendaDel(id) { return call('DELETE', `/admin/agenda/${id}`); },
+  adminAgendaPub(id) { return call('POST', `/admin/agenda/${id}/publicar`); },
+  async adminAgendaImg(id, blob) {
+    const r = await fetch(`/api/admin/agenda/${id}/imagem`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': blob.type || 'image/png' }, body: blob });
+    let d = null; try { d = await r.json(); } catch { /* sem corpo */ }
+    if (!r.ok) throw new ApiError((d && d.error) || 'Não deu para enviar a imagem.');
+    return d;
+  },
   adminPerguntaPostar() { return call('POST', '/admin/pergunta-do-dia'); },
   adminOverview(days) { return call('GET', '/admin/overview' + (days ? '?days=' + days : '')); },
   sendFeedback(kind, text) { return call('POST', '/feedback', { kind, text }); },
