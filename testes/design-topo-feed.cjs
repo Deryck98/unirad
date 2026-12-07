@@ -31,10 +31,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const tabs = [...f.querySelectorAll('button, select')].find((e) => /Minha região/.test(e.textContent));
       const idx = (el) => posts.filter((p) => before(p, el)).length; /* quantos posts vêm antes */
       return { n: posts.length, tr: !!tr, trAfter: tr ? idx(tr) : -1, trCard: !!(tr && tr.closest('.fins')), sg: !!sg, sgAfter: sg ? idx(sg) : -1,
-        tabsFirst: before(tabs, pills), top: posts[0] ? Math.round(posts[0].getBoundingClientRect().top) : 9999, vh: innerHeight };
+        tabsFirst: before(tabs, pills), tagH: tr ? Math.min(...[...tr.querySelectorAll('.htag')].map((b) => b.getBoundingClientRect().height)) : 0, top: posts[0] ? Math.round(posts[0].getBoundingClientRect().top) : 9999, vh: innerHeight };
     });
     check(`${dn}: o feed tem posts e "Em alta" aparece`, r.n >= 4 && r.tr, `posts ${r.n}, em alta ${r.tr}`);
     check(`${dn}: "Em alta" vem depois do 3º post, como um cartão do feed`, r.trAfter === 3 && r.trCard, `posts antes: ${r.trAfter}, cartão: ${r.trCard}`);
+    check(`${dn}: as hashtags de "Em alta" têm pelo menos 44 px de altura (fácil de tocar)`, r.tagH >= 44, `${Math.round(r.tagH)} px`);
     check(`${dn}: nenhum bloco extra acima do primeiro post`, !r.sg || r.sgAfter >= 1, `sugestões depois de ${r.sgAfter} posts`);
     check(`${dn}: as abas (Minha região...) ficam logo abaixo do Status, antes dos atalhos`, r.tabsFirst);
     check(`${dn}: o primeiro post começa nos 60% de cima da tela`, r.top <= r.vh * 0.6, `${r.top} px de ${r.vh}`);

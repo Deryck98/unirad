@@ -1111,7 +1111,7 @@ button.mention{display:inline;padding:0;border:0;background:none;font:inherit}
 .trlab{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--muted,#5b6b82)}
 .trrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
 .trrow::-webkit-scrollbar{display:none}
-.htag.big{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-l);background:var(--card);border:1px solid var(--line);font-size:14px}
+.htag.big{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:var(--r-l);background:var(--card);border:1px solid var(--line);font-size:14px}
 .htag.big small{font-size:11px;font-weight:700;opacity:.65}
 .pml{margin:-4px 0 8px;border:1px solid var(--line);border-radius:var(--r)}
 .mrow small{font-weight:400}
