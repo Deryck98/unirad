@@ -1102,16 +1102,28 @@ const STORY_TTL = DAY;
 const STORY_MAX = 200; /* status que vão de uma vez para a barra */
 const STORY_BGS = 48;
 
-async function dropExpiredStories(env) {
-  const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT 30').bind(Date.now() - STORY_TTL).all();
+/* apaga status vencidos (e a foto); devolve quantos apagou */
+async function dropExpiredStories(env, max = 30) {
+  const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
     await dropImage(env, r.image);
     await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
   }
+  return old.results.length;
 }
-
-async function listStories(env, user) {
-  await dropExpiredStories(env);
+/* varredura completa, no horário agendado do servidor (até 2.000 por noite) */
+async function dropAllExpiredStories(env) {
+  for (let i = 0; i < 40; i++) if ((await dropExpiredStories(env, 50)) < 50) break;
+}
+/* quem abre a barra de status não espera a limpeza: ela roda depois da resposta, no máximo a cada 5 min por servidor */
+let storyCleanAt = 0;
+async function listStories(env, user, ctx) {
+  const now = Date.now();
+  if (now - storyCleanAt > 5 * 60000) {
+    storyCleanAt = now;
+    const job = dropExpiredStories(env).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+  }
   const since = Date.now() - STORY_TTL;
   const rows = await env.DB.prepare(
     `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id,
@@ -1596,7 +1608,7 @@ const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : Promise.allSettled([runBackup(env), purgeOldReports(env)])); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)])); },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
 async function handle(req, env, ctx) {
@@ -2077,7 +2089,7 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p.startsWith('/api/admin/')) return await adminApi(req, env, user, p, m, url);
-      if (p === '/api/stories' && m === 'GET') return await listStories(env, user);
+      if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx);
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
