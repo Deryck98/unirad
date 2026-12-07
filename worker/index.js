@@ -126,8 +126,16 @@ async function notifyOfficial(env, postId, text, by) {
   const ids = fresh.results.map((r) => r.id);
   if (ids.length) { const job = pushMany(env, ids, 'official', snip); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }
 }
-const RESERVED_NAMES = ['unirad', 'equipe unirad'];
-const isReservedName = (n) => RESERVED_NAMES.includes(String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim());
+/* Nomes que imitam a conta oficial ficam bloqueados no cadastro e na troca de nome:
+   UniRad (também "Uni Rad", "U.N.I.R.A.D", letras parecidas de outros alfabetos), Oficial, Suporte e Admin. */
+const LOOKALIKE = { 'а': 'a', 'е': 'e', 'і': 'i', 'ї': 'i', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'ı': 'i', 'ο': 'o', 'ι': 'i', 'α': 'a', 'ν': 'v', 'ρ': 'p', 'κ': 'k', 'ⅰ': 'i' };
+const RESERVED_PARTS = ['unirad', 'oficial', 'official', 'suporte', 'support'];
+const isReservedName = (n) => {
+  const t = String(n).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/./gu, (c) => LOOKALIKE[c] || c);
+  const words = t.split(/[^a-z]+/).filter(Boolean), flat = words.join('');
+  return RESERVED_PARTS.some((w) => flat.includes(w) || flat.replace(/l/g, 'i').includes(w)) || words.some((w) => w.startsWith('admin'));
+};
+const RESERVED_MSG = 'Este nome não pode ser usado porque parece com a conta oficial do UniRad (UniRad, Oficial, Suporte, Admin). Use o seu nome.';
 async function signup(req, env) {
   const b = await readJson(req);
   const name = str(b.name, 80);
@@ -144,7 +152,7 @@ async function signup(req, env) {
   if (!(await pwAllow(env, 'su:' + sip, 15, 3600000))) throw new HttpError(429, 'Muitos cadastros deste aparelho/rede. Tente de novo mais tarde.');
   if (name.length < 5) throw bad('Digite seu nome completo.');
   if (/\d/.test(name)) throw bad('Digite seu nome completo, sem números (não pedimos CPF).');
-  if (isReservedName(name)) throw bad('Este nome é reservado. Digite seu nome completo.');
+  if (isReservedName(name)) throw bad(RESERVED_MSG);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Digite um e-mail válido.');
   if (!ROLES.includes(role)) throw bad('Escolha sua função.');
   const m = /^(\d{3,6})([TNA])$/.exec(crtrRaw);
@@ -1808,7 +1816,7 @@ async function handle(req, env, ctx) {
           const nm = str(b.name, 40);
           if (nm.length < 2) throw bad('Digite um nome com pelo menos 2 letras.');
           if (/\d/.test(nm)) throw bad('O nome não pode ter números.');
-          if (isReservedName(nm)) throw bad('Este nome é reservado.');
+          if (nm !== user.name && isReservedName(nm)) throw bad(RESERVED_MSG); /* quem já tinha o nome antes da regra continua salvando o perfil */
           await env.DB.batch([
             env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(nm, user.id),
             env.DB.prepare('UPDATE posts SET author_name = ? WHERE user_id = ?').bind(nm, user.id),
