@@ -278,9 +278,11 @@ function modalShareOut() {
   const body = s.err ? `<p class="muted">${esc(s.err)}</p>`
     : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Gerando imagem…</p>'
     : `<img class="soimg" src="${s.src}" alt="Imagem da publicação para compartilhar">
-      <p class="sotip">${ic('bolt', 16)}<span>No Instagram, cole o link no sticker <b>"Link"</b> do Story. Ele já fica copiado ao compartilhar.</span></p>
-      ${s.canFiles ? `<button class="btn big" data-action="so-share">${ic('out', 20)} Compartilhar</button>` : ''}
-      <div class="row gap8"><a class="btn ${s.canFiles ? 'out' : ''}" href="${s.src}" download="unirad-publicacao.png" data-action="so-dl">${ic('download', 18)} Baixar imagem</a><button class="btn out" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 18)} Copiar link</button></div>`;
+      ${s.copied ? `<p class="sotip ok">${ic('check', 16)}<span><b>Link copiado!</b> No Instagram, toque no adesivo, escolha <b>Link</b> e cole.</span></p>`
+        : `<p class="sotip">${ic('bolt', 16)}<span>No Instagram, toque no adesivo, escolha <b>Link</b> e cole o link do post.</span></p>`}
+      ${s.copyFail ? `<button class="btn big socopy" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 20)} Copiar link</button>` : ''}
+      ${s.canFiles ? `<button class="btn big ${s.copyFail ? 'out' : ''}" data-action="so-share">${ic('out', 20)} Compartilhar</button>` : ''}
+      <div class="row gap8"><a class="btn ${s.canFiles || s.copyFail ? 'out' : ''}" href="${s.src}" download="unirad-publicacao.png" data-action="so-dl">${ic('download', 18)} Baixar imagem</a>${s.copyFail ? '' : `<button class="btn out" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 18)} Copiar link</button>`}</div>`;
   return sheet('Compartilhar', `<div class="sobox">${body}</div>`);
 }
 const loadImgSoft = (src) => new Promise((res) => { if (!src) return res(null); const im = new Image(); const t = setTimeout(() => res(null), 8000); im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); }; im.src = src; });
@@ -356,15 +358,30 @@ async function storyImage(d, dark) {
   x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1714, 120, 8);
   return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
 }
+/* copia o link /s/ID no próprio toque (o navegador só deixa copiar logo depois de um toque) e avisa por 5 s;
+   sem permissão para copiar, a folha mostra "Copiar link" em destaque */
+const SO_TIP = 'Link copiado! No Instagram, toque no adesivo, escolha Link e cole.';
+function soCopy(s) {
+  const done = (ok) => { s.copied = ok; s.copyFail = !ok; if (ok) soNote(SO_TIP); if (ui.shareOut === s && ui.modal === 'shareout') render(); };
+  try { if (!navigator.clipboard || !navigator.clipboard.writeText) return done(false); navigator.clipboard.writeText(s.url).then(() => done(true), () => done(false)); } catch { done(false); }
+}
+function soNote(msg) {
+  let n = document.getElementById('sonote');
+  if (!n) { n = document.createElement('div'); n.id = 'sonote'; n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite'); document.body.appendChild(n); }
+  n.innerHTML = `${ic('check', 20)}<span>${esc(msg)}</span>`; n.className = ''; void n.offsetWidth; n.className = 'show';
+  clearTimeout(soNote.h); soNote.h = setTimeout(() => { n.className = ''; }, 5000);
+}
 async function openShareOut(id, swap) {
-  ui.shareOut = { id };
+  const p = findPost((x) => x.id === id);
+  ui.shareOut = { id, url: `${SITE}/s/${id}` };
+  if (p && p.pub && !p.anon) soCopy(ui.shareOut); /* privacidade: só post público e não anônimo (o servidor confere de novo) */
   if (swap) { ui.modal = 'shareout'; render(); } else openOver('shareout'); /* vindo da folha "Compartilhar": troca no lugar dela */
   const s = ui.shareOut;
   try {
     const r = await Store.pubPost(id);
     const blob = await storyImage(r.post, document.documentElement.dataset.theme === 'dark');
     if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
-    s.url = r.url; s.file = new File([blob], 'unirad-publicacao.png', { type: 'image/png' });
+    s.file = new File([blob], 'unirad-publicacao.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = e.message || 'Esta publicação não pode ser compartilhada.'; }
@@ -3117,6 +3134,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'copy-link') {
       const u = el.dataset.url || SITE;
       try { await navigator.clipboard.writeText(u); } catch { const t = document.createElement('textarea'); t.value = u; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* ignorado */ } t.remove(); }
+      const so = ui.modal === 'shareout' && ui.shareOut;
+      if (so) { so.copied = true; so.copyFail = false; soNote(SO_TIP); render(); return; }
       toast('Link copiado'); return;
     }
     if (a === 'union') { try { await Store.toggleUnion(); ui.union = await Store.union(); render(); } catch (e) { toast(e.message); } return; }
