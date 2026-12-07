@@ -1503,7 +1503,7 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 /* ---- computador (1024 px ou mais): post aberto numa janela; foto ampliada com setas ---- */
 @media (min-width:1024px){
   .overlay.pvov.pvwin{background:rgba(3,7,16,.72);align-items:center;justify-content:center;padding:56px 32px 32px}
-  .pvwin .pvpage{width:600px;max-width:100%;height:auto;max-height:min(86vh,860px);border-radius:var(--r);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);cursor:auto}
+  .pvwin .pvpage{width:600px;max-width:100%;height:auto;max-height:min(86vh,860px);border-radius:var(--r-l);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);cursor:auto}
   .pvwin .pvpage.pvpic{width:min(1100px,100%);height:min(86vh,760px);flex-direction:row}
   .pvside{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
   .pvpic .pvside{flex:0 0 400px;width:400px;border-left:1px solid var(--line)}
@@ -1534,7 +1534,7 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 /* ---- computador (1024 px ou mais): janelas como caixas no meio da tela, painel do fundador largo, perfil, status com teclado ---- */
 @media (min-width:1024px){
   .overlay:not(.pvov):not(.zoom):not(.stv){padding:32px}
-  .overlay>.sheet{max-height:min(86vh,880px);border:1px solid var(--line2);border-radius:var(--r);box-shadow:0 24px 64px rgba(0,0,0,.35)}
+  .overlay>.sheet{max-height:min(86vh,880px);border:1px solid var(--line2);border-radius:var(--r-l);box-shadow:0 24px 64px rgba(0,0,0,.35)}
   .overlay>.sheet>.grab{display:none}
   .overlay.enter>.sheet{animation:pvpop .18s ease-out}
   .psheet .cover{border-radius:var(--r) var(--r) 0 0}
