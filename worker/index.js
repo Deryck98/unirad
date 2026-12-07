@@ -750,12 +750,18 @@ async function canSeePost(env, uid, po) {
   if (po.is_private && !po.official && po.user_id !== uid && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(uid, po.user_id).first())) return false;
   return true;
 }
-/* "@Nome" digitado sem escolher da lista (a edição não tem a lista): acha a pessoa pelo nome completo, só se o nome for único */
+/* "@Nome" digitado sem escolher da lista (a edição não tem a lista): acha a pessoa pelo nome completo, só se o nome for único.
+   Busca pelo nome exato que vem depois do "@" (cada ponto onde uma palavra termina é um nome possível), e não pelas
+   primeiras pessoas que começam com o primeiro nome: com muitos homônimos, a pessoa certa ficava de fora. */
 async function mentionsByName(env, user, text) {
   const low = text.toLowerCase(), out = [], seen = new Set();
-  const words = [...text.matchAll(/@([\p{L}'’-]{2,})/gu)].map((m) => m[1]).filter((w) => !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())).slice(0, 5);
-  for (const w of words) {
-    const rs = await env.DB.prepare("SELECT id, name FROM users WHERE suspended = 0 AND id != ? AND name LIKE ? ESCAPE '\\' LIMIT 50").bind(user.id, w.replace(/[\\%_]/g, '\\$&') + '%').all().catch(() => ({ results: [] }));
+  const ats = [...text.matchAll(/@([\p{L}'’-]{2,})/gu)].filter((m) => !seen.has(m[1].toLowerCase()) && seen.add(m[1].toLowerCase())).slice(0, 5);
+  for (const m of ats) {
+    const rest = text.slice(m.index + 1, m.index + 81), cand = new Set();
+    for (let i = m[1].length; i <= rest.length && cand.size < 40; i++) if (i === rest.length || !/[\p{L}\p{N}]/u.test(rest[i])) cand.add(rest.slice(0, i).trim());
+    const list = [...cand].filter(Boolean);
+    if (!list.length) continue;
+    const rs = await env.DB.prepare(`SELECT id, name FROM users WHERE suspended = 0 AND id != ? AND name COLLATE NOCASE IN (${list.map(() => '?').join(',')}) LIMIT 50`).bind(user.id, ...list).all().catch(() => ({ results: [] }));
     const hit = rs.results.filter((u) => low.includes('@' + String(u.name).toLowerCase()));
     if (!hit.length) continue;
     /* "@Ana Souza" não marca também quem se chama só "Ana": fica o nome mais longo; nome repetido por duas pessoas não marca ninguém */
