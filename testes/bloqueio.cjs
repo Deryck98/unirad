@@ -1,7 +1,7 @@
 /* PR B: bloqueio. Roda igual antes e depois da correção.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/bloqueio.cjs */
 const { chromium } = require('playwright');
-const B = 'http://127.0.0.1:8787';
+const B = process.env.B || 'http://127.0.0.1:8787';
 let ok = 0, fail = 0; const check = (n, c, i = '') => { c ? ok++ : fail++; console.log((c ? 'OK   ' : 'FALHA') + ' ' + n + (i !== '' ? '  — ' + i : '')); };
 /* cadastro de teste: o CRTR é sorteado; se por acaso já existir no banco local (409), sorteia de novo. Qualquer outro erro para o teste com aviso claro. */
 const su = async (f) => { for (let i = 0; i < 5; i++) { const r = await f(); if (r.s === 201) return r; if (r.s !== 409) throw new Error(`cadastro de teste falhou (${r.s}): ${JSON.stringify(r.d || r.body || '')}`); } throw new Error('cadastro de teste falhou: CRTR repetido 5 vezes'); };
@@ -44,7 +44,8 @@ const su = async (f) => { for (let i = 0; i < 5; i++) { const r = await f(); if 
   console.log('--- 1) busca e perfil');
   check('busca de pessoas: um não acha o outro', !has(await api(V.pg, 'GET', '/api/search?q=Xavier%20Bloqueado&type=pessoas'), X.u.id) && !has(await api(X.pg, 'GET', '/api/search?q=Vera%20Bloqueia&type=pessoas'), V.u.id));
   check('busca de posts: um não acha o post do outro', !has(await api(V.pg, 'GET', '/api/search?q=' + encodeURIComponent('post do Xavier ' + stamp)), xPost) && !has(await api(X.pg, 'GET', '/api/search?q=' + encodeURIComponent('post da Vera ' + stamp)), vPost));
-  check('perfil: um não abre o do outro', ref(xpr) && ref(await api(X.pg, 'GET', '/api/users/' + V.u.id)), `${xpr.s}`);
+  /* quem bloqueou vê só nome e o botão Desbloquear (sem bio nem posts); quem foi bloqueado não acha o perfil */
+  check('perfil: um não abre o do outro', (ref(xpr) || (xpr.s === 200 && xpr.d.user.blockedByMe && !xpr.d.user.bio && !xpr.d.user.posts)) && ref(await api(X.pg, 'GET', '/api/users/' + V.u.id)), `${xpr.s}`);
   check('lista de posts do perfil vem vazia', !(await feedIds(V.pg, 'author=' + X.u.id)).includes(xPost) && !(await feedIds(X.pg, 'author=' + V.u.id)).includes(vPost));
   console.log('--- 1) comentários, menções, status, avisos');
   const wv = await api(V.pg, 'GET', `/api/posts?one=${wPost}`), wx = await api(X.pg, 'GET', `/api/posts?one=${wPost}`);
