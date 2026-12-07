@@ -69,6 +69,7 @@ const api = {
   /* só leitura: pode ter tempo limite (nunca usado em envio, para não duplicar mensagem) */
   chatOpen(id, peek, timeout) { return call('GET', `/chats/${id}${peek ? '?peek=1' : ''}`, undefined, timeout); },
   chatSend(id, body) { return call('POST', `/chats/${id}/messages`, typeof body === 'string' ? { text: body } : body); },
+  blockUser(id, on) { return call(on ? 'POST' : 'DELETE', `/users/${id}/block`); },
   reportUser(id, reason) { return call('POST', `/users/${id}/report`, { reason }); },
   chatClear(id) { return call('POST', `/chats/${id}/clear`); },
   chatMute(id, on) { return call(on ? 'POST' : 'DELETE', `/chats/${id}/mute`); },

@@ -290,7 +290,7 @@ function modalAdmin() {
     }
   } else if (A.tab === 'mod') {
     const r = A.rep;
-    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p class="muted small" style="margin:6px 0 0">${esc(x.reporter)} já fez ${x.rtot} denúncia${x.rtot > 1 ? 's' : ''} · ${esc(x.reported)} já foi denunciado ${x.dtot}x por ${x.dppl} pessoa${x.dppl > 1 ? 's' : ''}</p><p style="margin:8px 0 12px;white-space:pre-line">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 1500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button><button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button></div></div>`).join('')}` : ''}`;
+    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p class="muted small" style="margin:6px 0 0">${esc(x.reporter)} já fez ${x.rtot} denúncia${x.rtot > 1 ? 's' : ''} · ${esc(x.reported)} já foi denunciado ${x.dtot}x por ${x.dppl} pessoa${x.dppl > 1 ? 's' : ''}</p><p style="margin:8px 0 12px;white-space:pre-line">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 1500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button>${x.gone ? '<span class="muted small">Conta já apagada</span>' : `<button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button>`}</div></div>`).join('')}` : ''}`;
   } else if (A.tab === 'usr') {
     const fl = [['pending', 'A conferir'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
     const us = A.us;
@@ -1842,10 +1842,15 @@ function askReason() {
 }
 function modalUser() {
   const u = ui.viewUser;
-  const rep = Store.mode === 'api' && !u.me ? `<button class="lnk danger" style="display:block;margin:18px auto 6px" data-action="report-user" data-id="${u.id}">${ic('flag', 15)} Denunciar perfil</button>` : '';
+  const rep = Store.mode === 'api' && !u.me ? `<div class="urep"><button class="lnk danger" data-action="report-user" data-id="${u.id}">${ic('flag', 15)} Denunciar perfil</button><button class="lnk danger" data-action="block-user" data-id="${u.id}">${ic('lock', 15)} Bloquear</button></div>` : '';
   const blk = (t, v) => (v ? `<div class="ublk"><b>${t}</b><p>${esc(v).replace(/\n/g, '<br>')}</p></div>` : '');
   const big = u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${avatar(u.name, u.avatar, 'huge')}</button>` : avatar(u.name, '', 'huge');
   const who = `<div class="muted small">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
+  if (u.blockedByMe) {
+    return sheet(u.name, `<div class="uhero">${avatar(u.name, u.avatar, 'huge')}${who}
+      <div class="ulock">${ic('lock', 18)} Você bloqueou esta pessoa. Vocês não veem as publicações, comentários e mensagens um do outro.</div>
+      <div class="prow"><button class="btn out" data-action="unblock-user" data-id="${u.id}">Desbloquear</button></div></div>`);
+  }
   if (u.restricted) {
     return sheet(u.name, `<div class="uhero">${big}${who}
       <div class="ulock">${ic('lock', 18)} Este perfil é privado. ${u.state === 'pending' ? 'Seu pedido está esperando resposta.' : 'Peça para seguir para ver as publicações.'}</div>
@@ -3140,6 +3145,16 @@ document.addEventListener('click', async (ev) => {
       const why = await askReason(); if (!why) return;
       try { await Store.chatReport(c.cur.id, mid, why); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
       return;
+    }
+    if (a === 'block-user' || a === 'unblock-user') {
+      const u = ui.viewUser, on = a === 'block-user'; if (!u || u.id !== el.dataset.id) return;
+      if (on && !confirm(`Bloquear ${u.name}? Vocês deixam de se seguir e de ver as publicações, comentários e mensagens um do outro.`)) return;
+      try { await Store.blockUser(u.id, on); } catch (e) { toast(e.message); return; }
+      toast(on ? 'Pessoa bloqueada.' : 'Pessoa desbloqueada.');
+      const nu = await Store.getUser(u.id).catch(() => null); if (!nu || !ui.viewUser || ui.viewUser.id !== u.id) return;
+      ui.viewUser = nu; ui.userPosts = nu.restricted ? [] : null; if (ui.modal === 'user') render();
+      if (!nu.restricted) Store.userPosts(u.id).then((r) => { if (ui.viewUser && ui.viewUser.id === u.id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+      refresh({ quiet: true }); return;
     }
     if (a === 'report-user') {
       const why = await askReason(); if (!why) return;
