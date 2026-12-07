@@ -30,11 +30,15 @@ function rules(css) {
   check('app.js não usa mais ui.viewed', !/ui\.viewed/.test(app));
   check('store.js não tem mais viewPost (nunca era chamado)', !/viewPost/.test(store));
   check('o app não chama a rota antiga /view de post', !/\/posts\/\$\{[^}]+\}\/view/.test(app + store));
+  const wk = fs.readFileSync(R + '/worker/index.js', 'utf8');
+  check('o servidor não tem mais a rota /view de post (busca de comentários repetida)', !/action === 'view' && m === 'GET'/.test(wk) && !/\|save\|view\|pin\)/.test(wk));
 
   console.log('\n— CSS sem regras repetidas —');
   const rs = rules(fs.readFileSync(R + '/styles.css', 'utf8'));
   const seen = new Map(); for (const r of rs) seen.set(r, (seen.get(r) || 0) + 1);
   const dup = [...seen].filter(([, n]) => n > 1).map(([r]) => r);
+  const top = (sel) => rs.filter((r) => r.startsWith(sel + '{')).length;
+  check('a barra de ações (.actions) tem um bloco só, em vez de 5 espalhados', top('.actions') === 1 && top('.actions .act') === 1 && top('.actions .act.liked') === 1, `.actions ${top('.actions')} · .actions .act ${top('.actions .act')} · .liked ${top('.actions .act.liked')}`);
   check('nenhuma regra idêntica aparece duas vezes', dup.length === 0, dup.length ? dup.slice(0, 4).join('  |  ') : '0');
 
   console.log('\n— o visual continua igual —');
