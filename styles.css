@@ -1644,3 +1644,12 @@ html[data-theme=dark] .phero.ig .pig .pstats.rede{background:none}
 /* telas de até 340 px (iPhone SE): com a letra mínima de 12 px, o texto "auto" ao lado do botão de tema
    empurrava a barra de cima para fora da tela; o ícone e o nome para leitor de tela continuam */
 @media (max-width:340px){.top .tthl{display:none}}
+/* aviso "Link copiado!" do compartilhamento nos Stories: no topo, acima das janelas, letra de 16 px, some em 5 s */
+#sonote{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-12px);z-index:95;width:max-content;max-width:min(92vw,440px);display:flex;align-items:flex-start;gap:10px;padding:12px 16px;border-radius:var(--r);background:#0b1f3a;color:#fff;font-size:var(--fs3);font-weight:600;line-height:1.4;box-shadow:0 10px 30px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+#sonote.show{opacity:1;transform:translate(-50%,0)}
+#sonote svg{flex:none;color:var(--gold);margin-top:1px}
+html[data-theme=dark] #sonote{background:#f4f6fb;color:#0b1f3a;border:1px solid rgba(0,0,0,.08)}
+html[data-theme=dark] #sonote svg{color:#15803d}
+.sotip.ok{background:#e8f6ee;color:#14532d}.sotip.ok svg{color:#15803d}
+html[data-theme=dark] .sotip.ok{background:rgba(34,197,94,.14);color:#bbf7d0}html[data-theme=dark] .sotip.ok svg{color:#4ade80}
+@media (prefers-reduced-motion:reduce){#sonote{transition:none}}
