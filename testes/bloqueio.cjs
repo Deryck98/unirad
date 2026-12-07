@@ -47,7 +47,7 @@ const su = async (f) => { for (let i = 0; i < 5; i++) { const r = await f(); if 
   check('perfil: um não abre o do outro', ref(xpr) && ref(await api(X.pg, 'GET', '/api/users/' + V.u.id)), `${xpr.s}`);
   check('lista de posts do perfil vem vazia', !(await feedIds(V.pg, 'author=' + X.u.id)).includes(xPost) && !(await feedIds(X.pg, 'author=' + V.u.id)).includes(vPost));
   console.log('--- 1) comentários, menções, status, avisos');
-  const wv = await api(V.pg, 'GET', `/api/posts/${wPost}/view`), wx = await api(X.pg, 'GET', `/api/posts/${wPost}/view`);
+  const wv = await api(V.pg, 'GET', `/api/posts?one=${wPost}`), wx = await api(X.pg, 'GET', `/api/posts?one=${wPost}`);
   check('Vera não vê o comentário do Xavier no post de outra pessoa', !has(wv, 'comentário do Xavier') && has(wv, 'comentário da Vera'));
   check('Xavier não vê o comentário da Vera', !has(wx, 'comentário da Vera') && has(wx, 'comentário do Xavier'));
   const wf = await api(V.pg, 'GET', '/api/posts?one=' + wPost);
@@ -67,7 +67,7 @@ const su = async (f) => { for (let i = 0; i < 5; i++) { const r = await f(); if 
   r = await api(X.pg, 'POST', `/api/posts/${vPoll}/vote`, { opt: 0 }); check('Xavier não vota na enquete da Vera', ref(r), r.s);
   r = await api(X.pg, 'POST', `/api/posts/${vPost}/repost`); check('Xavier não compartilha o post da Vera', ref(r), r.s);
   r = await api(V.pg, 'POST', `/api/posts/${xPost}/like`); check('Vera não dá raio no post do Xavier', ref(r), r.s);
-  r = await api(W.pg, 'GET', `/api/posts/${wPost}/view`);
+  r = await api(W.pg, 'GET', `/api/posts?one=${wPost}`);
   check('terceiro (Wagner) continua vendo os dois comentários', has(r, 'comentário do Xavier') && has(r, 'comentário da Vera'));
   const wb = await feedIds(W.pg, 'scope=brasil');
   check('terceiro continua vendo os posts dos dois', wb.includes(xPost) && wb.includes(vPost));
