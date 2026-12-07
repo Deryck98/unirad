@@ -63,6 +63,11 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   const na = await notifs(M3, pa);
   check('post anônimo editado: Olga é avisada', na.length === 1, na.length);
   check('post anônimo: o aviso não mostra quem escreveu', na.length === 1 && !na[0].actorId && !na[0].actorName && !na[0].actorAvatar, JSON.stringify(na[0] && { id: na[0].actorId, n: na[0].actorName }));
+  /* comentário COM nome dentro do post anônimo: o aviso continua mostrando quem comentou */
+  await api(M3.pg, 'POST', `/api/posts/${pa}/comments`, { text: 'Estou acompanhando.', anon: false });
+  await api(M1.pg, 'POST', `/api/posts/${pa}/comments`, { text: `Concordo com @${M3.name}`, anon: false });
+  const nc = (await notifs(M3, pa)).filter((n) => n.actorId === M1.u.id);
+  check('comentário com nome num post anônimo: o aviso mostra quem comentou (Marina)', nc.length === 1 && nc[0].actorName === M1.name, JSON.stringify((await notifs(M3, pa)).map((n) => n.actorName)));
   const pa2 = (await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: true, text: `Outra anônima @${M4.name} ${stamp}`, mentions: [{ id: M4.u.id }] })).d.id;
   const na2 = await notifs(M4, pa2);
   check('post anônimo criado já marcando: o aviso também não mostra quem escreveu', na2.length === 1 && !na2[0].actorId && !na2[0].actorName, JSON.stringify(na2[0] && { id: na2[0].actorId, n: na2[0].actorName }));

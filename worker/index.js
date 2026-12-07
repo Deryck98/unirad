@@ -1914,12 +1914,13 @@ async function handle(req, env, ctx) {
         /* em qual post foi: trecho do post nos avisos de comentário, resposta e menção */
         const PTYPES = ['comment', 'reply', 'mention', 'like', 'repost'];
         const pids = [...new Set(rows.results.filter((r) => PTYPES.includes(r.type) && r.ref).map((r) => r.ref))];
-        const ptext = new Map(), panon = new Set(); let pok = !pids.length;
-        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text, anon, official FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) { ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); if (x.anon || x.official) panon.add(x.id); } pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
+        const ptext = new Map(), panon = new Map(); let pok = !pids.length;
+        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text, anon, official, user_id FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) { ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); if (x.anon && !x.official) panon.set(x.id, x.user_id); } pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
         /* post ou comentário já apagado: o aviso fica, mas sem o trecho do texto apagado (vale também para avisos antigos) */
         for (const r of rows.results) if (pok && ((PTYPES.includes(r.type) && r.ref && !ptext.has(r.ref)) || (r.type === 'clike' && !r.ref))) r.snippet = '';
-        /* menção em post anônimo ou oficial nunca mostra quem escreveu (vale também para avisos antigos) */
-        const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.has(r.ref));
+        /* menção feita pelo próprio post anônimo nunca mostra quem escreveu (vale também para avisos antigos).
+           Menção feita num comentário com nome, dentro desse post, continua mostrando quem comentou. */
+        const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.get(r.ref) === r.actor_id);
         return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
