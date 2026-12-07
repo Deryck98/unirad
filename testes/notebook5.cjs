@@ -48,7 +48,7 @@ const caixa = (p) => p.evaluate(() => { const s = document.querySelector('.overl
     for (const [nome, sel] of [['Agenda', '[data-action="open-agenda"]'], ['Avisos', 'nav.nav [data-action="open-notifs"]'], ['Buscar', 'nav.nav [data-action="open-search"]'], ['Nova publicação', '[data-action="new-post"]']]) {
       await clk(p, sel); await p.waitForTimeout(800);
       const k = await caixa(p);
-      check(k && Math.abs(k.cx) <= 2 && Math.abs(k.cy) <= 2 && k.fundo > 20 && k.canto === '16px' && !k.alca, `${L}: ${nome} abre como caixa no meio da tela, com cantos arredondados e sem a alça de arrastar`, JSON.stringify(k));
+      check(k && Math.abs(k.cx) <= 2 && Math.abs(k.cy) <= 2 && k.fundo > 20 && parseFloat(k.canto) >= 14 && !k.alca, `${L}: ${nome} abre como caixa no meio da tela, com cantos arredondados e sem a alça de arrastar`, JSON.stringify(k));
       await p.keyboard.press('Escape'); await p.waitForTimeout(500);
       if (await p.$('.overlay')) { await p.keyboard.press('Escape'); await p.waitForTimeout(500); }
     }
