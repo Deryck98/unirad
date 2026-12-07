@@ -51,6 +51,7 @@ const ICONS = {
   eyeoff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
   thumb: '<path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+  out: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
   poll: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
   up: '<polyline points="18 15 12 9 6 15"/>',
@@ -172,7 +173,7 @@ function postCard(p) {
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}<span>${p.likes || ''}</span>${rxSummary(p)}</button>
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
-        ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-pressed="${!!p.reposted}" aria-label="${shLabel(p)}">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
+        ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-pressed="${!!p.reposted}" aria-label="${shLabel(p)}">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}${p.pub ? `<button class="act" data-action="share-out" data-id="${p.id}" aria-label="Compartilhar nos Stories e em outras redes">${ic('out', 20)}</button>` : ''}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
       </div>
     </div>
   </article>`;
@@ -262,11 +263,128 @@ function modalInvite() {
 }
 function modalSharePost() {
   const p = ui.sharePost; if (!p) return '';
-  const url = `${SITE}/?post=${p.id}`;
+  const url = `${SITE}/s/${p.id}`;
   const txt = `UniRad: ${String(p.text || '').slice(0, 140)}${String(p.text || '').length > 140 ? '…' : ''}\n${url}`;
   return sheet('Compartilhar', `${Store.mode === 'api' ? `<button class="shrow" data-action="post-to-chat"><span class="shic">${ic('send', 20)}</span><span><b>Enviar no chat</b><small class="muted">Para um colega, em conversa privada</small></span></button>` : ''}${Store.mode === 'api' ? `<button class="shrow" data-action="post-to-status"><span class="shic">${ic('bolt', 20)}</span><span><b>Compartilhar no meu status</b><small class="muted">Fica 24 horas no seu status</small></span></button>` : ''}${!p.mine && Store.mode === 'api' ? `<button class="shrow" data-action="repost" data-id="${p.id}"><span class="shic gold">${ic('repeat', 20)}</span><span><b>${p.reposted ? 'Compartilhado no UniRad' : 'Compartilhar no UniRad'}</b><small class="muted">${p.reposted ? 'Toque para desfazer' : 'Aparece no feed de quem segue você'}</small></span></button>` : ''}
+    ${p.pub ? `<button class="shrow" data-action="share-out" data-id="${p.id}"><span class="shic">${ic('out', 20)}</span><span><b>Stories e outras redes</b><small class="muted">Instagram, WhatsApp, X… com imagem e link</small></span></button>
     <a class="shrow" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(txt)}" data-action="close-modal"><span class="shic">${ic('share', 20)}</span><span><b>Enviar por WhatsApp</b></span></a>
-    <button class="shrow" data-action="copy-link" data-url="${esc(url)}"><span class="shic">${ic('copy', 20)}</span><span><b>Copiar link da publicação</b><small class="muted">Quem tem conta no UniRad abre direto nela</small></span></button>`);
+    <button class="shrow" data-action="copy-link" data-url="${esc(url)}"><span class="shic">${ic('copy', 20)}</span><span><b>Copiar link da publicação</b><small class="muted">Abre a publicação, mesmo para quem não tem conta</small></span></button>` : ''}`);
+}
+/* ---------- compartilhar fora do UniRad: imagem vertical (Stories) + link ----------
+   O servidor confere de novo se a publicação pode sair (aberta, não anônima, sem perfil privado, sem comunidade, sem bloqueio)
+   e só então a imagem é feita, com o texto, o nome e a foto que ele devolve. */
+function modalShareOut() {
+  const s = ui.shareOut; if (!s) return '';
+  const body = s.err ? `<p class="muted">${esc(s.err)}</p>`
+    : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Gerando imagem…</p>'
+    : `<img class="soimg" src="${s.src}" alt="Imagem da publicação para compartilhar">
+      <p class="sotip">${ic('bolt', 16)}<span>No Instagram, cole o link no sticker <b>"Link"</b> do Story. Ele já fica copiado ao compartilhar.</span></p>
+      ${s.canFiles ? `<button class="btn big" data-action="so-share">${ic('out', 20)} Compartilhar</button>` : ''}
+      <div class="row gap8"><a class="btn ${s.canFiles ? 'out' : ''}" href="${s.src}" download="unirad-publicacao.png" data-action="so-dl">${ic('download', 18)} Baixar imagem</a><button class="btn out" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 18)} Copiar link</button></div>`;
+  return sheet('Compartilhar', `<div class="sobox">${body}</div>`);
+}
+const loadImgSoft = (src) => new Promise((res) => { if (!src) return res(null); const im = new Image(); const t = setTimeout(() => res(null), 8000); im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); }; im.src = src; });
+function wrapLines(x, text, maxW) {
+  const out = [];
+  for (const para of String(text).replace(/\r/g, '').split('\n')) {
+    if (!para.trim()) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
+    let line = '';
+    for (let w of para.split(/\s+/).filter(Boolean)) {
+      while (x.measureText(w).width > maxW) { let k = w.length - 1; while (k > 1 && x.measureText(w.slice(0, k)).width > maxW) k--; if (line) { out.push(line); line = ''; } out.push(w.slice(0, k)); w = w.slice(k); }
+      const t = line ? line + ' ' + w : w;
+      if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+    }
+    if (line) out.push(line);
+  }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out;
+}
+function rrect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+async function storyImage(d, dark) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', link: '#7aadff', line: '#27324a' }
+    : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', link: '#1f6feb', line: '#e3e8f0' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const emb = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false }));
+  const [em, av, ph] = await Promise.all([loadImgSoft(emb), d.avatar ? loadImgSoft(`/s/${d.id}/autor`) : null, d.image ? loadImgSoft(`/s/${d.id}/foto`) : null]);
+  /* fundo azul da marca */
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  /* topo: emblema + UniRad (fora da faixa que o Instagram cobre) */
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 310, 84, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, W / 2 - 80, 310 - 80, 160, 160);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 476);
+  /* cartão */
+  const CX = 72, CW = W - 144, P = 60, IW = CW - 2 * P;
+  x.textAlign = 'left'; x.font = `400 46px ${SANS}`;
+  /* o cartão cabe sempre entre o título e o rodapé (530 a 1560): o texto corta e a foto encolhe se precisar */
+  const LH = 64, all = wrapLines(x, d.text, IW), TOP = 530, BOT = 1560, pollH = d.poll ? 84 : 0;
+  const avail = BOT - TOP - (2 * P + 112 + 44);
+  let maxL = Math.floor((avail - pollH) / LH); if (ph) maxL = Math.min(4, maxL);
+  const cut = all.length > maxL; if (cut) maxL -= 1;
+  let lines = all.slice(0, maxL);
+  if (cut) { let l = lines[lines.length - 1]; while (l && x.measureText(l + '…').width > IW) l = l.slice(0, -1); lines[lines.length - 1] = l.replace(/\s+$/, '') + '…'; }
+  const phH = ph ? Math.max(200, Math.min(Math.round(IW * ph.height / ph.width), avail - pollH - (lines.length + (cut ? 1 : 0)) * LH - 36)) : 0;
+  const ch = P + 112 + 44 + lines.length * LH + (cut ? LH : 0) + (d.poll ? 84 : 0) + (ph ? 36 + phH : 0) + P;
+  const CY = Math.max(TOP, Math.round(TOP + (BOT - TOP - ch) / 2));
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, ch, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  /* autor */
+  const ax = CX + P, ay = CY + P;
+  x.save(); x.beginPath(); x.arc(ax + 56, ay + 56, 56, 0, Math.PI * 2); x.clip();
+  if (d.official && em) { x.fillStyle = '#fff'; x.fillRect(ax, ay, 112, 112); x.drawImage(em, ax + 6, ay + 6, 100, 100); }
+  else if (av) { const s = Math.min(av.width, av.height); x.drawImage(av, (av.width - s) / 2, (av.height - s) / 2, s, s, ax, ay, 112, 112); }
+  else { x.fillStyle = ['#16407a', '#5b3bb0', '#0f6e7a', '#1f7a45', '#7a2a74', '#a35a0a'][hue(d.author)]; x.fillRect(ax, ay, 112, 112); x.fillStyle = '#fff'; x.font = `700 44px ${SANS}`; x.textAlign = 'center'; x.fillText(initials(d.author), ax + 56, ay + 72); x.textAlign = 'left'; }
+  x.restore();
+  x.fillStyle = C.text; x.font = `700 44px ${SANS}`;
+  let nm = d.author; while (nm.length > 3 && x.measureText(nm).width > IW - 200) nm = nm.slice(0, -2);
+  if (nm !== d.author) nm = nm.replace(/\s+$/, '') + '…';
+  x.fillText(nm, ax + 140, ay + 50);
+  const nw = x.measureText(nm).width;
+  if (d.official || d.verified) { const bx = ax + 140 + nw + 30, by = ay + 36; x.fillStyle = d.official ? '#1fa85a' : '#1f6feb'; x.beginPath(); x.arc(bx, by, 20, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(bx - 9, by + 1); x.lineTo(bx - 2, by + 8); x.lineTo(bx + 10, by - 7); x.stroke(); }
+  x.fillStyle = C.muted; x.font = `400 34px ${SANS}`; x.fillText(d.official ? 'Publicação oficial' : 'Publicou no UniRad', ax + 140, ay + 100);
+  /* texto */
+  let y = ay + 112 + 44 + 46;
+  x.fillStyle = C.text; x.font = `400 46px ${SANS}`;
+  for (const l of lines) { x.fillText(l, ax, y); y += LH; }
+  if (cut) { x.fillStyle = C.link; x.font = `600 40px ${SANS}`; x.fillText('Continue lendo no UniRad', ax, y); y += LH; }
+  if (d.poll) { const py = y - 30; rrect(x, ax, py, 520, 66, 33); x.fillStyle = dark ? '#1f2a42' : '#eef2f8'; x.fill(); x.fillStyle = C.link; x.font = `600 34px ${SANS}`; x.fillText('Enquete: vote no UniRad', ax + 32, py + 45); y += 84; }
+  if (ph) { const py = y - 46 + 36; x.save(); rrect(x, ax, py, IW, phH, 28); x.clip(); const r = Math.max(IW / ph.width, phH / ph.height), sw = IW / r, sh = phH / r; x.drawImage(ph, (ph.width - sw) / 2, (ph.height - sh) / 2, sw, sh, ax, py, IW, phH); x.restore(); }
+  /* rodapé: endereço */
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Veja e participe em', W / 2, 1610);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1684);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1714, 120, 8);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+}
+async function openShareOut(id, swap) {
+  ui.shareOut = { id };
+  if (swap) { ui.modal = 'shareout'; render(); } else openOver('shareout'); /* vindo da folha "Compartilhar": troca no lugar dela */
+  const s = ui.shareOut;
+  try {
+    const r = await Store.pubPost(id);
+    const blob = await storyImage(r.post, document.documentElement.dataset.theme === 'dark');
+    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.url = r.url; s.file = new File([blob], 'unirad-publicacao.png', { type: 'image/png' });
+    s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Esta publicação não pode ser compartilhada.'; }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* página pública do post (/s/ID) para quem ainda não tem conta */
+function screenPubPost() {
+  const v = ui.pubView || {};
+  const d = v.post;
+  const card = !d ? `<div class="pubcard"><p class="muted center">${v.err ? 'Esta publicação não está disponível.' : 'Carregando…'}</p></div>`
+    : `<article class="pubcard"><div class="pubhead">${d.official ? `<span class="avofc">${logo(44)}</span>` : d.avatar ? `<img class="avatar" src="/s/${d.id}/autor" alt="">` : `<div class="avatar ini av${hue(d.author)}">${esc(initials(d.author))}</div>`}<div><b>${esc(d.author)}</b>${d.official ? obadgeS() : vbadge(d.verified)}<div class="muted small">${ago(d.t)}</div></div></div>
+      <p class="body">${esc(d.text)}</p>${d.image ? `<img class="pubimg" src="/s/${d.id}/foto" alt="Foto da publicação">` : ''}${d.poll ? '<p class="muted small">Enquete: entre para ver e votar.</p>' : ''}</article>`;
+  return `<main class="welcome pubpage">
+    <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
+    ${card}
+    <p class="lead">Faça parte da rede da radiologia</p>
+    <p class="muted center">Crie sua conta com seu CRTR para comentar, reagir e ver mais publicações como esta.</p>
+    <button class="btn big" data-action="go-signup">Criar conta no UniRad</button>
+    <button class="btn out" data-action="go-login">Já tenho conta</button>
+  </main>`;
 }
 /* ---------- Painel do fundador ---------- */
 const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['avi', 'Mais']];
@@ -2351,7 +2469,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && ui.postComm)) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -2482,12 +2600,12 @@ function render() {
   document.body.classList.toggle('dark-welcome', !ui.user);
   document.body.classList.toggle('noscroll', ui.modal === 'pview' || ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
-    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : screenWelcome();
+    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubView ? screenPubPost() : screenWelcome();
     bindSignup();
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'announce' ? modalAnnounce() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   const shellHtml = `<div class="shell">${nav()}<div class="col">${header()}${body}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>`;
@@ -2978,6 +3096,14 @@ document.addEventListener('click', async (ev) => {
       if (el.dataset.on === '1' && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para suspender'; return; }
       try { await Store.adminSuspend(el.dataset.id, el.dataset.on === '1'); ui.adm.sel = null; admLoad('usr'); toast(el.dataset.on === '1' ? 'Usuário suspenso.' : 'Usuário reativado.'); } catch (e) { toast(e.message); } return;
     }
+    if (a === 'share-out') return openShareOut(el.dataset.id, ui.modal === 'sharepost');
+    if (a === 'so-share') {
+      const s = ui.shareOut; if (!s || !s.file) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(s.url).catch(() => {}); /* para colar no sticker "Link" */
+      try { await navigator.share({ files: [s.file], text: s.url }); } catch { /* cancelado */ }
+      return;
+    }
+    if (a === 'so-dl') { toast('Imagem salva. O link está em "Copiar link".'); return; }
     if (a === 'share-post') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openModal('sharepost'); }
     if (a === 'repost') {
       const p = ui.sharePost; if (!p) return;
@@ -3661,13 +3787,16 @@ function showSplash() {
   Store = await connect();
   let rt = null;
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36})$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const sm = location.pathname.match(/^\/s\/([0-9a-f-]{36})$/); if (sm) { ui.pendingPost = sm[1]; ui.pubView = { id: sm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const pp = new URLSearchParams(location.search).get('post'); if (pp) { if (/^[0-9a-f-]{36}$/.test(pp)) ui.pendingPost = pp; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const g = new URLSearchParams(location.search).get('go'); if (g) { ui.pendingGo = g; history.replaceState(null, '', location.pathname); } } catch { /* ignorado */ }
   try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { await refresh(); initPush(); } else render();
+  if (ui.user) { ui.pubView = null; await refresh(); initPush(); return; }
+  if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
+  render();
 })();
 
 /* menções em posts: digitar @ busca pessoas */
