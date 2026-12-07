@@ -1094,15 +1094,22 @@ async function sendComment(p, c) {
   updateComments(p);
 }
 
+/* topo do feed enxuto: "Em alta" entra depois do 3º post e "Colegas que você pode conhecer" depois do 6º
+   (com menos posts, no fim da lista), em vez de empurrar o primeiro post para baixo */
+function feedCards(posts) {
+  if (!posts.length) return '';
+  const tr = trendBar(), sg = suggestBar(), at = (n) => Math.min(n, posts.length) - 1;
+  return posts.map((p, i) => postCard(p) + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
+}
 function screenHome() {
   return `<main class="feed">
     ${storyBar()}
     ${ui.announcement ? `<div class="annc"><div class="anh">${ic('flag', 14)} Aviso do UniRad · ${ago(ui.announcement.t)}</div><div>${richText(ui.announcement.text)}</div></div>` : ''}
-    ${installBar()}${trendBar()}${suggestBar()}
-    ${shortcuts()}
+    ${installBar()}
     ${viewSwitch(Store.mode === 'api')}
+    ${shortcuts()}
     ${composer()}
-    ${!ui.posts ? loadingBox : ui.posts.map(postCard).join('') || (ui.view === 'seguindo' ? emptyState('users', 'Você ainda não segue ninguém', 'Toque no nome de um colega e escolha Seguir para ver as publicações dele aqui.', 'open-search', 'Buscar colegas') : catEmpty())}
+    ${!ui.posts ? loadingBox : feedCards(ui.posts) || (ui.view === 'seguindo' ? emptyState('users', 'Você ainda não segue ninguém', 'Toque no nome de um colega e escolha Seguir para ver as publicações dele aqui.', 'open-search', 'Buscar colegas') : catEmpty())}
     ${moreHtml()}
   </main>`;
 }
