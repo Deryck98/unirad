@@ -2209,7 +2209,7 @@ async function startOnb() {
 function modalComms() {
   const d = ui.comms;
   const row = (c) => `<button class="crow" data-action="comm-open" data-id="${c.id}">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}${c.role === 'admin' ? ' · você administra' : ''}</span>${c.description ? `<span class="muted small cdesc">${esc(c.description)}</span>` : ''}</span>${ic('chev', 18)}</button>`;
-  return sheet('Comunidades', `<button class="btn" data-action="comm-new" style="width:100%;margin-bottom:10px">${ic('plus', 18)} Criar comunidade</button>
+  return sheet('Comunidades', `<div class="shact"><button class="btn sm" data-action="comm-new">${ic('plus', 16)} Criar comunidade</button></div>
     <input class="csearch" id="commQ" type="search" maxlength="40" placeholder="Buscar comunidade" value="${esc(ui.commQ || '')}" autocomplete="off">
     ${!d ? '<p class="muted small">Carregando…</p>' : `${d.mine.length ? `<h4 class="usec">Minhas</h4>${d.mine.map(row).join('')}` : ''}
     <h4 class="usec">${ui.commQ ? 'Resultado' : 'Descobrir'}</h4>${d.others.map(row).join('') || '<p class="muted small">Nenhuma comunidade encontrada. Que tal criar a primeira?</p>'}
@@ -2232,8 +2232,8 @@ function modalComm() {
   const mem = !!c.role;
   const posts = ui.commPosts;
   return sheet(c.name, `<div class="chead">${cbadge(c, 1)}<div><div class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'} · criada por ${esc(c.owner || 'alguém')}</div>${c.description ? `<p class="cabout">${esc(c.description)}</p>` : ''}</div></div>
-    <div class="row gap8" style="margin:10px 0">${mem ? `<button class="btn" style="flex:2" data-action="comm-post">${ic('plus', 18)} Publicar</button>${c.role === 'admin' ? `<button class="btn out" data-action="comm-members">Membros</button>` : ''}<button class="btn out" data-action="comm-leave">Sair</button>` : c.banned ? '' : `<button class="btn" style="flex:1" data-action="comm-join">Entrar na comunidade</button>`}</div>
-    ${c.role === 'admin' ? `<button class="linkbtn danger small" data-action="comm-delete">Apagar comunidade</button>` : ''}
+    <div class="row gap8" style="margin:10px 0">${mem ? `<button class="btn" style="flex:2" data-action="comm-post">${ic('plus', 18)} Publicar</button>${c.role === 'admin' ? `<button class="btn out" data-action="comm-members">Membros</button>` : ''}<button class="btn out" data-action="comm-leave">Sair</button>${c.role === 'admin' ? `<button class="btn out cmore" data-action="comm-menu" aria-label="Mais opções da comunidade" aria-expanded="${!!ui.commMenu}">${ic('dots', 20)}</button>` : ''}` : c.banned ? '' : `<button class="btn" style="flex:1" data-action="comm-join">Entrar na comunidade</button>`}</div>
+    ${c.role === 'admin' && ui.commMenu ? `<div class="cmenu2"><button class="shrow danger" data-action="comm-delete"><span class="shic">${ic('trash', 20)}</span><span><b>Apagar comunidade</b><small class="muted">Apaga a comunidade e as publicações dela</small></span></button></div>` : ''}
     ${c.banned ? '<p class="muted small">Os administradores tiraram você desta comunidade.</p>' : !mem ? '<p class="muted small">Entre para ver e publicar. Qualquer pessoa pode entrar.</p>' : !posts ? '<p class="muted small">Carregando…</p>' : posts.length ? posts.map(postCard).join('') : emptyState('users', 'Nada por aqui ainda', 'Seja o primeiro a publicar.')}`);
 }
 function modalCommMembers() {
@@ -2270,11 +2270,11 @@ function modalAgenda() {
   const card = (e) => { const d = evDate(e.date); return `<div class="evcard"><div class="evdate"><b>${d.dia}</b><span>${d.mes}</span><small>${d.sem}</small></div><div class="evbody">
     <span class="chip c-cursos evk">${esc(e.kind)}</span><div class="evt">${esc(e.title)}</div>
     <div class="muted small">${e.time ? esc(e.time) + ' · ' : ''}${esc(e.place || 'Local a combinar')}</div>
-    ${e.place ? (/^https?:\/\//i.test(e.place) ? `<a class="btn out sm evmap" href="${esc(e.place)}" target="_blank" rel="noopener noreferrer">${ic('link', 16)} Abrir link</a>` : `<a class="btn out sm evmap" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place)}" target="_blank" rel="noopener noreferrer">${ic('pin', 16)} Abrir no Google Maps</a>`) : ''}
+    ${e.place ? (/^https?:\/\//i.test(e.place) ? `<a class="evmap" href="${esc(e.place)}" target="_blank" rel="noopener noreferrer">${ic('link', 15)} Abrir link</a>` : `<a class="evmap" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place)}" target="_blank" rel="noopener noreferrer" aria-label="Ver ${esc(e.place)} no mapa">${ic('pin', 15)} Ver no mapa</a>`) : ''}
     ${e.description ? `<div class="small evdesc">${esc(e.description)}</div>` : ''}
     <div class="muted small">por ${esc(e.author)}${e.scope === 'brasil' ? ' · Brasil todo' : ''}</div>
-    <div class="row gap8 evact"><button class="btn sm ${e.iam ? '' : 'out'}" data-action="ev-going" data-id="${e.id}">${e.iam ? '✓ Eu vou' : 'Eu vou'}${e.going ? ` · ${e.going}` : ''}</button>${e.mine ? `<button class="btn out sm" data-action="ev-del" data-id="${e.id}">Apagar</button>` : ''}</div></div></div>`; };
-  return sheet('Agenda', `<button class="btn" data-action="ev-new" style="width:100%;margin-bottom:10px">${ic('plus', 18)} Divulgar evento ou curso</button>
+    <div class="row gap8 evact"><button class="btn sm ${e.iam ? 'out' : ''}" data-action="ev-going" data-id="${e.id}" aria-pressed="${!!e.iam}">${e.iam ? '✓ Eu vou' : 'Eu vou'}${e.going ? ` · ${e.going}` : ''}</button>${e.mine ? `<button class="btn out sm" data-action="ev-del" data-id="${e.id}">Apagar</button>` : ''}</div></div></div>`; };
+  return sheet('Agenda', `<div class="shact"><button class="btn sm" data-action="ev-new">${ic('plus', 16)} Divulgar evento ou curso</button></div>
     <div class="segtabs" role="group" aria-label="Onde">${[['regiao', 'Minha região'], ['brasil', 'Brasil todo']].map(([v, t]) => `<button class="${sc === v ? 'on' : ''}" data-action="ag-scope" data-v="${v}">${t}</button>`).join('')}</div>
     ${!l ? '<p class="muted small">Carregando…</p>' : l.length ? l.map(card).join('') : emptyState('book', 'Nenhum evento à vista', 'Divulgue um curso, congresso ou palestra para os colegas.')}
     ${l && ui.agMore ? `<button class="btn out" data-action="ag-more"${ui.agBusy ? ' disabled' : ''}>${ui.agBusy ? 'Carregando…' : 'Ver mais eventos'}</button>` : ''}`);
@@ -3308,11 +3308,12 @@ document.addEventListener('click', async (ev) => {
     if (a === 'ev-going') { const r = await Store.goingEvent(el.dataset.id); const e = (ui.agenda || []).find((x) => x.id === el.dataset.id); if (e) { e.iam = r.iam; e.going = r.going; render(); } return; }
     if (a === 'ev-del') { if (!confirm('Apagar este evento?')) return; await Store.deleteEvent(el.dataset.id); loadAgenda(); return; }
     if (a === 'open-comms') { ui.comms = null; ui.commQ = ''; openModal('comms'); loadComms(); return; }
-    if (a === 'comm-open') { ui.commId = el.dataset.id; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
+    if (a === 'comm-open') { ui.commId = el.dataset.id; ui.commMenu = false; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
     if (a === 'comm-new') { ui.commColor = 0; return openOver('commnew'); }
     if (a === 'comm-color') { ui.commColor = Number(el.dataset.i); el.parentElement.querySelectorAll('.ccol').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return loadComm(); }
     if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(e.message); } ui.comms = null; closeModal(); loadComms(); return; }
+    if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
     if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
     if (a === 'comm-post') { ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.postComm = ui.commId; return openOver('post'); }
     if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
