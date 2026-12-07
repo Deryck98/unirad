@@ -974,7 +974,7 @@ async function communityRoutes(req, env, user, url, p, m) {
   }
   if (act === 'members' && !target && m === 'GET') {
     if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra vê a lista de membros.');
-    const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar, cm.role FROM community_members cm JOIN users u ON u.id = cm.user_id WHERE cm.community_id = ? ORDER BY cm.role, cm.created_at LIMIT 200').bind(id).all();
+    const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar, cm.role FROM community_members cm JOIN users u ON u.id = cm.user_id WHERE cm.community_id = ? AND ' + NOBLK('u.id') + ' ORDER BY cm.role, cm.created_at LIMIT 200').bind(id, user.id, user.id).all();
     return json({ members: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '', role: x.role })) });
   }
   /* banir (não volta tocando em Entrar), desbanir e promover a administrador: só quem administra */
@@ -1102,16 +1102,28 @@ const STORY_TTL = DAY;
 const STORY_MAX = 200; /* status que vão de uma vez para a barra */
 const STORY_BGS = 48;
 
-async function dropExpiredStories(env) {
-  const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT 30').bind(Date.now() - STORY_TTL).all();
+/* apaga status vencidos (e a foto); devolve quantos apagou */
+async function dropExpiredStories(env, max = 30) {
+  const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
     await dropImage(env, r.image);
     await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
   }
+  return old.results.length;
 }
-
-async function listStories(env, user) {
-  await dropExpiredStories(env);
+/* varredura completa, no horário agendado do servidor (até 2.000 por noite) */
+async function dropAllExpiredStories(env) {
+  for (let i = 0; i < 40; i++) if ((await dropExpiredStories(env, 50)) < 50) break;
+}
+/* quem abre a barra de status não espera a limpeza: ela roda depois da resposta, no máximo a cada 5 min por servidor */
+let storyCleanAt = 0;
+async function listStories(env, user, ctx) {
+  const now = Date.now();
+  if (now - storyCleanAt > 5 * 60000) {
+    storyCleanAt = now;
+    const job = dropExpiredStories(env).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+  }
   const since = Date.now() - STORY_TTL;
   const rows = await env.DB.prepare(
     `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id,
@@ -1298,22 +1310,24 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/msg-reports' && m === 'GET') {
     const r = await env.DB.prepare(
       `SELECT mr.id, mr.text_snapshot, mr.created_at, mr.reported_id, (SELECT name FROM users u WHERE u.id = mr.reported_id) AS rname, (SELECT name FROM users u WHERE u.id = mr.reporter_id) AS pname,
-        (SELECT suspended FROM users u WHERE u.id = mr.reported_id) AS suspended,
+        (SELECT suspended FROM users u WHERE u.id = mr.reported_id) AS suspended, EXISTS (SELECT 1 FROM users u WHERE u.id = mr.reported_id) AS alive,
         (SELECT COUNT(*) FROM msg_reports z WHERE z.reporter_id = mr.reporter_id) AS rtot,
         (SELECT COUNT(*) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dtot,
         (SELECT COUNT(DISTINCT z.reporter_id) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dppl
        FROM msg_reports mr WHERE mr.handled = 0 ORDER BY mr.created_at DESC LIMIT 50`
     ).all().catch(() => ({ results: [] }));
-    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended, rtot: x.rtot, dtot: x.dtot, dppl: x.dppl })) });
+    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended, gone: !x.alive, rtot: x.rtot, dtot: x.dtot, dppl: x.dppl })) });
   }
   const mrm = p.match(/^\/api\/admin\/msg-reports\/([0-9a-f-]{36})\/(dismiss|suspend)$/);
   if (mrm && m === 'POST') {
     const mr = await env.DB.prepare('SELECT reported_id FROM msg_reports WHERE id = ?').bind(mrm[1]).first();
     if (!mr) throw new HttpError(404, 'Denúncia não encontrada.');
-    if (mrm[2] === 'suspend') await setSuspended(env, user, mr.reported_id, true);
+    /* conta denunciada já apagada: não há quem suspender; a denúncia só é encerrada (antes dava erro e ficava presa) */
+    const gone = !(await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(mr.reported_id).first());
+    if (mrm[2] === 'suspend' && !gone) await setSuspended(env, user, mr.reported_id, true);
     await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE reported_id = ? AND handled = 0 AND text_snapshot = (SELECT text_snapshot FROM msg_reports WHERE id = ?)').bind(mr.reported_id, mrm[1]).run();
     await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE id = ?').bind(mrm[1]).run();
-    return json({ ok: true });
+    return json({ ok: true, gone });
   }
   if (p === '/api/admin/feedback' && m === 'GET') {
     const r = await env.DB.prepare('SELECT f.id, f.kind, f.text, f.created_at, (SELECT name FROM users u WHERE u.id = f.user_id) AS who FROM feedback f WHERE f.done = 0 ORDER BY f.created_at DESC LIMIT 50').all();
@@ -1596,7 +1610,7 @@ const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : Promise.allSettled([runBackup(env), purgeOldReports(env)])); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === '0 11 * * *' ? postarPerguntaDoDia(env).catch(() => {}) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)])); },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
 async function handle(req, env, ctx) {
@@ -1707,6 +1721,23 @@ async function handle(req, env, ctx) {
         await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), 'perfil:' + urp[1], '', user.id, urp[1], (`[Motivo: ${reason}]\n[Denúncia de perfil] ` + (t.name || '') + (t.role ? ' · ' + t.role : '') + (t.bio ? '\n' + t.bio : '')).slice(0, 700), Date.now()).run();
         return json({ ok: true });
       }
+      if (p === '/api/blocks' && m === 'GET') {
+        /* só quem EU bloqueei (quem me bloqueou não aparece) */
+        const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar FROM blocks k JOIN users u ON u.id = k.blocked_id WHERE k.blocker_id = ? ORDER BY k.created_at DESC LIMIT 500').bind(user.id).all();
+        return json({ people: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '' })) });
+      }
+      const ubk = p.match(/^\/api\/users\/([0-9a-f-]{36})\/block$/);
+      if (ubk && (m === 'POST' || m === 'DELETE')) {
+        if (ubk[1] === user.id) throw bad('Você não pode bloquear a si mesmo.');
+        if (m === 'DELETE') { await env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, ubk[1]).run(); return json({ ok: true }); }
+        if (!(await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(ubk[1]).first())) throw new HttpError(404, 'Perfil não encontrado.');
+        /* igual ao bloquear da conversa: desfaz o seguir nos dois sentidos (inclusive pedidos pendentes) */
+        await env.DB.batch([
+          env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(user.id, ubk[1], Date.now()),
+          env.DB.prepare('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)').bind(user.id, ubk[1], ubk[1], user.id),
+        ]);
+        return json({ ok: true });
+      }
       const um = p.match(/^\/api\/users\/([0-9a-f-]{36})(\/follow)?$/);
       if (um && um[2] && m === 'POST') {
         if (um[1] === user.id) throw bad('Você não pode seguir a si mesmo.');
@@ -1728,7 +1759,12 @@ async function handle(req, env, ctx) {
       }
       if (um && !um[2] && m === 'GET') {
         const u = await env.DB.prepare('SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, created_at FROM users WHERE id = ?').bind(um[1]).first();
-        if (!u || (await blockedPair(env, user.id, um[1]))) throw new HttpError(404, 'Perfil não encontrado.');
+        if (!u) throw new HttpError(404, 'Perfil não encontrado.');
+        if (await blockedPair(env, user.id, um[1])) {
+          /* quem bloqueou vê só nome e foto, para poder desbloquear; quem foi bloqueado continua sem achar o perfil */
+          if (!(await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, um[1]).first())) throw new HttpError(404, 'Perfil não encontrado.');
+          return json({ user: { id: um[1], me: false, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: 'none', blockedByMe: true, restricted: true, bio: '', trainings: '', experience: '', posts: 0, followers: 0, following: 0 } });
+        }
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const me = um[1] === user.id;
         const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first())?.status || 'none';
@@ -2077,7 +2113,7 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p.startsWith('/api/admin/')) return await adminApi(req, env, user, p, m, url);
-      if (p === '/api/stories' && m === 'GET') return await listStories(env, user);
+      if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx);
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
