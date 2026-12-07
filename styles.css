@@ -1614,3 +1614,27 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
   main.feed .fins{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 0 10px}
   main.feed .pills,main.feed .vtabs{background:var(--card)}
 }
+
+/* Etapa 7, lote B, item 9: perfil no estilo das redes sociais: foto à esquerda (sobre a faixa de capa)
+   e números à direita, logo abaixo da capa; nome, cargo, bio e selos alinhados à esquerda */
+.pig{display:flex;align-items:flex-start;gap:14px;width:100%;position:relative}
+.pig>.avwrap,.pig>.pav,.pig>.avatar{flex:none;margin-left:6px}
+.phero.ig{text-align:left}
+.phero.ig .pig{margin-top:-46px}
+.phero.ig .pig>.avwrap{margin-top:0}
+.phero.ig .pig .pstats.rede{flex:1;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:6px;margin:52px 0 0;padding:6px 0;background:none}
+.phero.ig .pig .pstats.rede>*+*::before{display:none}
+html[data-theme=dark] .phero.ig .pig .pstats.rede{background:none}
+.phero.ig .pname{margin-top:8px}
+.uhero.ig{align-items:stretch;text-align:left}
+.uhero.ig .pig .ustats{flex:1;justify-content:space-around;gap:8px;margin:44px 0 0}
+.pig .pstats.rede>*,.uhero.ig .ustats>div{min-width:0}
+.uhero.ig .ustats>div{flex:1}
+.uhero.ig .ubio{text-align:left}
+.phero.ig .pchips,.uhero.ig .pchips,.phero.ig .bdgs,.uhero.ig .bdgs{justify-content:flex-start}
+@media (max-width:380px){
+  .pig{gap:10px}
+  .pig .avatar.xl,.pig .avatar.huge{width:68px;height:68px;font-size:24px}
+  .pig .pstats.rede span,.uhero.ig .ustats span{font-size:12px}
+  .pig .pstats.rede b,.uhero.ig .ustats b{font-size:18px}
+}
