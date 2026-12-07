@@ -545,7 +545,10 @@ async function listPosts(url, env, user) {
     if (!CATS.includes(cat)) throw bad('Categoria inválida.');
     catSql = ' AND p.cat = ?'; args.push(cat);
   }
-  const before = Number(url.searchParams.get('before')) || 0;
+  /* cursor da rolagem: "tempo~chave". A chave (id do post + quem compartilhou) desempata posts do mesmo milissegundo,
+     para nada pular nem repetir na virada de página. Só o tempo (app antigo ainda em cache) continua funcionando. */
+  const bRaw = String(url.searchParams.get('before') || ''), bCut = bRaw.indexOf('~');
+  const before = Number(bCut >= 0 ? bRaw.slice(0, bCut) : bRaw) || 0, beforeKey = bCut >= 0 ? bRaw.slice(bCut + 1, bCut + 120) : null;
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ;
   const visibleSql = "p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
   const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official';
@@ -564,7 +567,9 @@ async function listPosts(url, env, user) {
   }
   let beforeSql = '';
   const oargs = [user.id, user.id, user.id];
-  if (before) { beforeSql = ' AND p.sort_at < ?'; oargs.push(before); }
+  const CK = "(p.id || '|' || COALESCE(p.shared_by, ''))";
+  if (before && beforeKey !== null) { beforeSql = ` AND p.sort_at <= ? AND (p.sort_at < ? OR ${CK} < ?)`; oargs.push(before, before, beforeKey); }
+  else if (before) { beforeSql = ' AND p.sort_at < ?'; oargs.push(before); }
   const rows = await env.DB.prepare(
     `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT verified FROM users u WHERE u.id = p.user_id) AS verified, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
@@ -575,7 +580,7 @@ async function listPosts(url, env, user) {
      FROM (${inner}) p
      WHERE (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})
        AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')}) AND (p.shared_by IS NULL OR ${NOBLK('p.shared_by')})${beforeSql}
-     ORDER BY ${pin && !before ? '(p.id = ?) DESC, ' : ''}p.sort_at DESC LIMIT ${PAGE + 1}`
+     ORDER BY ${pin && !before ? '(p.id = ?) DESC, ' : ''}p.sort_at DESC, ${CK} DESC LIMIT ${PAGE + 1}`
   ).bind(...oargs.slice(0, 3), ...iargs, user.id, user.id, user.id, user.id, ...oargs.slice(3), ...(pin && !before ? [pin] : [])).all();
   const more = rows.results.length > PAGE;
   const posts = rows.results.slice(0, PAGE);
@@ -629,7 +634,7 @@ async function listPosts(url, env, user) {
     posts: posts.map((p) => ({
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
       author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && !!p.verified, official: !!p.official, image: p.image || null,
-      text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at,
+      text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
@@ -738,15 +743,53 @@ async function saveTags(env, id, text, t) {
   const stmts = [env.DB.prepare('DELETE FROM post_tags WHERE post_id = ?').bind(id), ...tags.map((g) => env.DB.prepare('INSERT OR IGNORE INTO post_tags (post_id, tag, created_at) VALUES (?, ?, ?)').bind(id, g, t))];
   await env.DB.batch(stmts).catch(() => {});
 }
-async function saveMentions(env, user, id, text, list, actorName, official = false) {
-  const ids = [...new Set((Array.isArray(list) ? list : []).map((x) => String(x && x.id ? x.id : x)).filter((x) => /^[0-9a-f-]{36}$/.test(x) && x !== user.id))].slice(0, 5);
-  const low = text.toLowerCase();
+/* quem pode abrir o post: membro da comunidade; perfil privado, só quem segue */
+async function canSeePost(env, uid, po) {
+  if (po.community_id && !(await commRole(env, po.community_id, uid))) return false;
+  if (po.is_private && !po.official && po.user_id !== uid && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(uid, po.user_id).first())) return false;
+  return true;
+}
+/* "@Nome" digitado sem escolher da lista (a edição não tem a lista): acha a pessoa pelo nome completo, só se o nome for único */
+async function mentionsByName(env, user, text) {
+  const low = text.toLowerCase(), out = [], seen = new Set();
+  const words = [...text.matchAll(/@([\p{L}'’-]{2,})/gu)].map((m) => m[1]).filter((w) => !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())).slice(0, 5);
+  for (const w of words) {
+    const rs = await env.DB.prepare("SELECT id, name FROM users WHERE suspended = 0 AND id != ? AND name LIKE ? ESCAPE '\\' LIMIT 50").bind(user.id, w.replace(/[\\%_]/g, '\\$&') + '%').all().catch(() => ({ results: [] }));
+    const hit = rs.results.filter((u) => low.includes('@' + String(u.name).toLowerCase()));
+    if (!hit.length) continue;
+    /* "@Ana Souza" não marca também quem se chama só "Ana": fica o nome mais longo; nome repetido por duas pessoas não marca ninguém */
+    const len = Math.max(...hit.map((u) => u.name.length)), top = hit.filter((u) => u.name.length === len);
+    if (new Set(top.map((u) => u.name.toLowerCase())).size === 1 && top.length === 1) out.push(top[0].id);
+  }
+  return out;
+}
+/* salva as menções do post e avisa quem foi marcado agora (uma vez só por post).
+   edit = true: quem saiu do texto perde o link; quem já estava não é avisado de novo. */
+async function saveMentions(env, user, id, text, list, actorName, official = false, edit = false) {
+  let ids = (Array.isArray(list) ? list : []).map((x) => String(x && x.id ? x.id : x));
+  if (edit) {
+    const cur = await env.DB.prepare('SELECT user_id FROM post_mentions WHERE post_id = ?').bind(id).all();
+    ids = [...cur.results.map((r) => r.user_id), ...ids, ...(await mentionsByName(env, user, text))];
+  }
+  ids = [...new Set(ids.filter((x) => /^[0-9a-f-]{36}$/.test(x) && x !== user.id))].slice(0, 5);
+  const low = text.toLowerCase(), keep = [];
+  const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, p.anon, u.is_private FROM posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(id).first();
   for (const uid of ids) {
     const u = await env.DB.prepare('SELECT id, name FROM users WHERE id = ? AND suspended = 0').bind(uid).first();
     if (!u || !low.includes('@' + String(u.name).toLowerCase())) continue;
     if (await blockedPair(env, user.id, u.id)) continue; /* bloqueio: não menciona nem avisa */
+    keep.push(u.id);
     const ins = await env.DB.prepare('INSERT OR IGNORE INTO post_mentions (post_id, user_id) VALUES (?, ?)').bind(id, u.id).run().catch(() => null);
-    if (ins && ins.meta && ins.meta.changes) await notify(env, { to: u.id, type: 'mention', actorId: official ? null : user.id, actorName, ref: id, snippet: text });
+    if (!(ins && ins.meta && ins.meta.changes)) continue;
+    /* privacidade: só avisa quem consegue abrir o post; quem já foi avisado deste post (marcado, tirado e marcado de novo) não recebe outro */
+    if (po && !(await canSeePost(env, u.id, po))) continue;
+    if (await env.DB.prepare("SELECT 1 AS x FROM notifications WHERE user_id = ? AND type = 'mention' AND ref = ?").bind(u.id, id).first()) continue;
+    /* anonimato: post anônimo ou oficial não leva quem escreveu no aviso (by só serve para respeitar bloqueio) */
+    await notify(env, { to: u.id, type: 'mention', actorId: official || (po && po.anon) ? null : user.id, actorName, ref: id, snippet: text, by: user.id });
+  }
+  if (edit) {
+    const out = (await env.DB.prepare('SELECT user_id FROM post_mentions WHERE post_id = ?').bind(id).all()).results.map((r) => r.user_id).filter((x) => !keep.includes(x));
+    if (out.length) await env.DB.prepare(`DELETE FROM post_mentions WHERE post_id = ? AND user_id IN (${out.map(() => '?').join(',')})`).bind(id, ...out).run();
   }
 }
 const EVENT_KINDS = ['Curso', 'Congresso', 'Palestra', 'Evento'];
@@ -1871,11 +1914,14 @@ async function handle(req, env, ctx) {
         /* em qual post foi: trecho do post nos avisos de comentário, resposta e menção */
         const PTYPES = ['comment', 'reply', 'mention', 'like', 'repost'];
         const pids = [...new Set(rows.results.filter((r) => PTYPES.includes(r.type) && r.ref).map((r) => r.ref))];
-        const ptext = new Map(); let pok = !pids.length;
-        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
+        const ptext = new Map(), panon = new Map(); let pok = !pids.length;
+        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text, anon, official, user_id FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) { ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); if (x.anon && !x.official) panon.set(x.id, x.user_id); } pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
         /* post ou comentário já apagado: o aviso fica, mas sem o trecho do texto apagado (vale também para avisos antigos) */
         for (const r of rows.results) if (pok && ((PTYPES.includes(r.type) && r.ref && !ptext.has(r.ref)) || (r.type === 'clike' && !r.ref))) r.snippet = '';
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: ANON_NOTIF.includes(r.type) ? null : r.actor_id, actorName: ANON_NOTIF.includes(r.type) ? null : r.uname || r.actor_name || null, actorAvatar: ANON_NOTIF.includes(r.type) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
+        /* menção feita pelo próprio post anônimo nunca mostra quem escreveu (vale também para avisos antigos).
+           Menção feita num comentário com nome, dentro desse post, continua mostrando quem comentou. */
+        const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.get(r.ref) === r.actor_id);
+        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();
@@ -2000,8 +2046,9 @@ async function handle(req, env, ctx) {
           if (text.length < 3) throw bad('Escreva algo na publicação.');
           const r = await env.DB.prepare('UPDATE posts SET text = ?, edited_at = ? WHERE id = ? AND user_id = ?').bind(text, Date.now(), id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
-          const inComm = await env.DB.prepare('SELECT community_id AS c FROM posts WHERE id = ?').bind(id).first();
+          const inComm = await env.DB.prepare('SELECT community_id AS c, anon, official FROM posts WHERE id = ?').bind(id).first();
           if (!inComm || !inComm.c) await saveTags(env, id, text, Date.now());
+          if (inComm) await saveMentions(env, user, id, text, b.mentions, inComm.official ? 'UniRad' : inComm.anon ? null : user.name, !!inComm.official, true);
           return json({ ok: true });
         }
         if (action === 'save' && m === 'POST') {

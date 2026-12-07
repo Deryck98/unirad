@@ -1067,7 +1067,7 @@ async function loadMore() {
   ui.moreBusy = true;
   const k = homeKey(), seq = ui.seq, last = ui.posts[ui.posts.length - 1];
   let r;
-  try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat, before: last && last.t }); }
+  try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat, before: last && (last.ck ? `${last.t}~${last.ck}` : last.t) }); }
   catch { ui.moreBusy = false; if (homeKey() === k && seq === ui.seq) { ui.moreFail = true; paintMore(); } return; }
   ui.moreBusy = false;
   if (homeKey() !== k || seq !== ui.seq || !ui.posts) return;
