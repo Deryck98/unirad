@@ -12,7 +12,7 @@ const n = (q) => sql(q)[0].n;
   const br = await chromium.launch(); const stamp = Date.now();
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
   const mk = async (name) => { const c = await br.newContext(); const pg = await c.newPage(); await pg.goto(B + '/api/health'); const u = (await su(() => api(pg, 'POST', '/api/signup', { name, email: name.replace(/\s/g, '').toLowerCase() + stamp + '@ex.com', crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }))).d.user; return { pg, u }; };
-  const Adm = await mk('Admin Denuncia Teste'); sql(`UPDATE users SET is_admin = 1 WHERE id = '${Adm.u.id}'`);
+  const Adm = await mk('Fundadora Denuncia Teste'); sql(`UPDATE users SET is_admin = 1 WHERE id = '${Adm.u.id}'`);
   const pend = async () => JSON.stringify((await api(Adm.pg, 'GET', '/api/admin/msg-reports')).d || {});
   const A = await mk('Ana Denuncia Teste'), Bo = await mk('Bruno Denunciado Teste'), C = await mk('Clara Denuncia Teste'), D = await mk('Davi Perfil Teste'), E = await mk('Edu Autor Teste');
 

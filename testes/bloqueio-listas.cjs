@@ -15,7 +15,7 @@ const n = (q) => sql(q)[0].n;
   const has = (r, s) => JSON.stringify((r && r.d) || {}).includes(s);
   const ref = (r) => r.s === 403 || r.s === 404;
   const V = await mk('Vera Lista Teste'), X = await mk('Xavier Lista Teste'), W = await mk('Wagner Lista Teste');
-  const Adm = await mk('Admin Lista Teste'); sql(`UPDATE users SET is_admin = 1 WHERE id = '${Adm.u.id}'`);
+  const Adm = await mk('Fundadora Lista Teste'); sql(`UPDATE users SET is_admin = 1 WHERE id = '${Adm.u.id}'`);
 
   console.log('--- 1) botão Bloquear no perfil');
   await api(V.pg, 'POST', `/api/users/${X.u.id}/follow`); await api(X.pg, 'POST', `/api/users/${V.u.id}/follow`);
