@@ -356,8 +356,8 @@ function commentsList(p) {
 const commentForm = (p) => `<form class="cform" data-form="comment" data-id="${p.id}" novalidate>
       <div class="replybar" id="replybar" hidden></div>
       <div class="cinput">${avatar(ui.user.name, ui.user.avatar, 'sm')}
-        <div class="cfield"><input name="t" id="cin" maxlength="300" placeholder="Adicione um comentário…" autocomplete="off" enterkeyhint="send"><button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button></div>
-        <button class="csend" type="submit">Enviar</button></div></form>`;
+        <div class="cfield"><input name="t" id="cin" maxlength="300" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send"><button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button></div>
+        <button class="csend" type="submit" aria-label="Enviar comentário">${ic('send', 22)}</button></div></form>`;
 /* ---- tela única de post aberto (chat, status, busca, salvos, avisos e links) ---- */
 function modalPview() {
   const v = ui.pview; if (!v) return '';
