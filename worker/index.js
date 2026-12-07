@@ -234,6 +234,7 @@ const LIMITS = {
   sv: [100, 3600000, 'Você salvou e tirou muitos posts em pouco tempo. Espere alguns minutos.'],
   fw: [100, 3600000, 'Você seguiu e deixou de seguir muitas pessoas em pouco tempo. Espere um pouco.'],
   fwd: [400, DAY, 'Você chegou ao limite de seguir pessoas por hoje. Tente de novo amanhã.'],
+  ev: [60, 3600000, 'Você marcou e desmarcou "Vou" muitas vezes em pouco tempo. Espere um pouco.'],
 };
 async function limit(env, kind, userId) {
   const [max, win, msg] = LIMITS[kind];
@@ -355,10 +356,10 @@ async function deleteAccount(req, env, user) {
   const ups = await env.DB.prepare('SELECT key FROM uploads WHERE user_id = ?').bind(id).all();
   const allKeys = ups.results.flatMap((r) => [r.key, 't/' + r.key]); /* a foto e a miniatura */
   for (let i = 0; i < allKeys.length; i += 500) await env.PHOTOS.delete(allKeys.slice(i, i + 500));
-  for (const c of (await env.DB.prepare('SELECT community_id FROM community_members WHERE user_id = ?').bind(id).all()).results) {
+  for (const c of (await env.DB.prepare("SELECT community_id FROM community_members WHERE user_id = ? AND role != 'banned'").bind(id).all()).results) {
     const adm = await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND role = 'admin' AND user_id != ?").bind(c.community_id, id).first();
     if (adm) continue;
-    const nx = await env.DB.prepare('SELECT user_id FROM community_members WHERE community_id = ? AND user_id != ? ORDER BY created_at LIMIT 1').bind(c.community_id, id).first();
+    const nx = await env.DB.prepare("SELECT user_id FROM community_members WHERE community_id = ? AND user_id != ? AND role = 'member' ORDER BY created_at LIMIT 1").bind(c.community_id, id).first();
     if (nx) await env.DB.batch([env.DB.prepare("UPDATE community_members SET role = 'admin' WHERE community_id = ? AND user_id = ?").bind(c.community_id, nx.user_id), env.DB.prepare('UPDATE communities SET owner_id = ? WHERE id = ?').bind(nx.user_id, c.community_id)]);
     else await removeCommunity(env, c.community_id);
   }
@@ -535,7 +536,7 @@ async function listPosts(url, env, user) {
   } else if (url.searchParams.get('community')) {
     const cid = url.searchParams.get('community');
     if (!/^[0-9a-f-]{36}$/.test(cid)) throw bad('Comunidade inválida.');
-    if (!(await env.DB.prepare('SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ?').bind(cid, user.id).first())) throw new HttpError(403, 'Entre na comunidade para ver as publicações.');
+    if (!(await commRole(env, cid, user.id))) throw new HttpError(403, 'Entre na comunidade para ver as publicações.');
     sc = { sql: 'p.community_id = ?', args: [cid] };
   } else { sc = scopeClause(scopeQ); sc.vis = true; }
   const cat = url.searchParams.get('cat') || 'tudo';
@@ -797,10 +798,12 @@ const todayManaus = () => new Date(Date.now() - 4 * 3600e3).toISOString().slice(
 async function listEvents(url, env, user) {
   const sc = url.searchParams.get('scope') === 'brasil' ? 'brasil' : 'regiao';
   const where = sc === 'brasil' ? "e.scope = 'brasil'" : 'e.region = ?';
+  const skip = Math.max(0, Math.min(5000, Number(url.searchParams.get('skip')) | 0)); /* "Ver mais": de 60 em 60 */
   const r = await env.DB.prepare(`SELECT e.id, e.user_id, e.title, e.kind, e.date, e.time, e.place, e.description, e.scope, e.region, (SELECT name FROM users u WHERE u.id = e.user_id) AS author, (SELECT COUNT(*) FROM event_going g WHERE g.event_id = e.id) AS going, EXISTS (SELECT 1 FROM event_going g WHERE g.event_id = e.id AND g.user_id = ?) AS iam
     FROM events e WHERE ${where} AND e.date >= ? AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ? AND k.blocked_id = e.user_id) OR (k.blocker_id = e.user_id AND k.blocked_id = ?))
-    ORDER BY e.date, e.time LIMIT 60`).bind(...[user.id, ...(sc === 'brasil' ? [] : [user.region]), todayManaus(), user.id, user.id]).all();
-  return json({ events: r.results.map((e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, time: e.time, place: e.place, description: e.description, scope: e.scope, region: e.region, author: e.author || 'Profissional', mine: e.user_id === user.id, going: e.going, iam: !!e.iam })) });
+    ORDER BY e.date, e.time, e.id LIMIT ? OFFSET ?`).bind(...[user.id, ...(sc === 'brasil' ? [] : [user.region]), todayManaus(), user.id, user.id, 61, skip]).all();
+  const more = r.results.length > 60; r.results = r.results.slice(0, 60);
+  return json({ more, events: r.results.map((e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, time: e.time, place: e.place, description: e.description, scope: e.scope, region: e.region, author: e.author || 'Profissional', mine: e.user_id === user.id, going: e.going, iam: !!e.iam })) });
 }
 async function createEvent(req, env, user) {
   const b = await readJson(req);
@@ -824,6 +827,9 @@ async function eventRoutes(req, env, user, p, m) {
   const ev = await env.DB.prepare('SELECT user_id FROM events WHERE id = ?').bind(id).first();
   if (!ev) throw new HttpError(404, 'Evento não encontrado.');
   if (act === 'going' && m === 'POST') {
+    /* evento de quem tem bloqueio com você não aparece na agenda; o "Vou" também não passa */
+    if (ev.user_id !== user.id && (await blockedPair(env, user.id, ev.user_id))) throw new HttpError(404, 'Evento não encontrado.');
+    await limit(env, 'ev', user.id);
     const del = await env.DB.prepare('DELETE FROM event_going WHERE event_id = ? AND user_id = ?').bind(id, user.id).run();
     let iam = false;
     if (!del.meta.changes) { await env.DB.prepare('INSERT INTO event_going (event_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now()).run(); iam = true; }
@@ -899,17 +905,26 @@ async function removeCommunity(env, id) {
   ]);
 }
 const commKey = (s) => tagKey(String(s).trim().replace(/\s+/g, ' '));
+/* papel na comunidade: 'admin', 'member' ou null. Quem foi banido fica com a linha 'banned' (para não voltar tocando em Entrar), mas conta como fora. */
 async function commRole(env, cid, uid) {
   const r = await env.DB.prepare('SELECT role FROM community_members WHERE community_id = ? AND user_id = ?').bind(cid, uid).first();
-  return r ? r.role : null;
+  return r && r.role !== 'banned' ? r.role : null;
 }
+async function commBanned(env, cid, uid) {
+  return !!(await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ? AND role = 'banned'").bind(cid, uid).first());
+}
+const COMM_PAGE = 60;
 async function listCommunities(url, env, user) {
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 40);
+  const skip = Math.max(0, Math.min(5000, Number(url.searchParams.get('skip')) | 0));
   const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
-  const cols = `c.id, c.name, c.description, c.color, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id) AS members, (SELECT role FROM community_members m WHERE m.community_id = c.id AND m.user_id = ?) AS role`;
-  const r = await env.DB.prepare(`SELECT ${cols} FROM communities c WHERE (? = '' OR c.name LIKE ? ESCAPE '\\') ORDER BY members DESC, c.created_at DESC LIMIT 60`).bind(user.id, q, like).all();
-  const out = r.results.map((c) => ({ id: c.id, name: c.name, description: c.description, color: c.color, members: c.members, role: c.role || null }));
-  return json({ mine: out.filter((c) => c.role), others: out.filter((c) => !c.role) });
+  const cols = `c.id, c.name, c.description, c.color, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id AND m.role != 'banned') AS members, (SELECT role FROM community_members m WHERE m.community_id = c.id AND m.user_id = ?1) AS role`;
+  const filt = `(?2 = '' OR c.name LIKE ?3 ESCAPE '\\')`;
+  const map = (c) => ({ id: c.id, name: c.name, description: c.description, color: c.color, members: c.members, role: c.role === 'banned' ? null : c.role || null });
+  /* as minhas vêm todas na primeira página; as outras, de 60 em 60 ("Ver mais") */
+  const mine = skip ? { results: [] } : await env.DB.prepare(`SELECT ${cols} FROM communities c JOIN community_members me ON me.community_id = c.id AND me.user_id = ?1 AND me.role != 'banned' WHERE ${filt} ORDER BY members DESC, c.created_at DESC LIMIT 200`).bind(user.id, q, like).all();
+  const oth = await env.DB.prepare(`SELECT ${cols} FROM communities c WHERE ${filt} AND NOT EXISTS (SELECT 1 FROM community_members me WHERE me.community_id = c.id AND me.user_id = ?1 AND me.role != 'banned') ORDER BY members DESC, c.created_at DESC, c.id LIMIT ?4 OFFSET ?5`).bind(user.id, q, like, COMM_PAGE + 1, skip).all();
+  return json({ mine: mine.results.map(map), others: oth.results.slice(0, COMM_PAGE).map(map), more: oth.results.length > COMM_PAGE });
 }
 async function createCommunity(req, env, user) {
   const b = await readJson(req);
@@ -928,14 +943,15 @@ async function createCommunity(req, env, user) {
   return json({ id }, 201);
 }
 async function communityInfo(env, user, id) {
-  const c = await env.DB.prepare('SELECT c.id, c.name, c.description, c.color, c.owner_id, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id) AS members, (SELECT name FROM users u WHERE u.id = c.owner_id) AS owner FROM communities c WHERE c.id = ?').bind(id).first();
+  const c = await env.DB.prepare("SELECT c.id, c.name, c.description, c.color, c.owner_id, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id AND m.role != 'banned') AS members, (SELECT name FROM users u WHERE u.id = c.owner_id) AS owner FROM communities c WHERE c.id = ?").bind(id).first();
   if (!c) throw new HttpError(404, 'Comunidade não encontrada.');
-  return { id: c.id, name: c.name, description: c.description, color: c.color, members: c.members, owner: c.owner || '', role: await commRole(env, id, user.id) };
+  const role = await commRole(env, id, user.id);
+  return { id: c.id, name: c.name, description: c.description, color: c.color, members: c.members, owner: c.owner || '', role, banned: !role && (await commBanned(env, id, user.id)) };
 }
 async function communityRoutes(req, env, user, url, p, m) {
-  const mm = p.match(/^\/api\/communities\/([0-9a-f-]{36})(?:\/(join|leave|members)(?:\/([0-9a-f-]{36}))?)?$/);
+  const mm = p.match(/^\/api\/communities\/([0-9a-f-]{36})(?:\/(join|leave|members)(?:\/([0-9a-f-]{36})(?:\/(ban|admin))?)?)?$/);
   if (!mm) return null;
-  const [, id, act, target] = mm;
+  const [, id, act, target, op] = mm;
   if (!act && m === 'GET') return json({ community: await communityInfo(env, user, id) });
   if (!act && m === 'DELETE') {
     if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra pode apagar a comunidade.');
@@ -944,6 +960,7 @@ async function communityRoutes(req, env, user, url, p, m) {
   }
   if (act === 'join' && m === 'POST') {
     await communityInfo(env, user, id);
+    if (await commBanned(env, id, user.id)) throw new HttpError(403, 'Os administradores tiraram você desta comunidade. Não é possível entrar de novo.');
     await env.DB.prepare("INSERT OR IGNORE INTO community_members (community_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)").bind(id, user.id, Date.now()).run();
     return json({ ok: true });
   }
@@ -952,7 +969,7 @@ async function communityRoutes(req, env, user, url, p, m) {
       const other = await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND role = 'admin' AND user_id != ?").bind(id, user.id).first();
       if (!other) throw bad('Você é o único administrador. Apague a comunidade para sair.');
     }
-    await env.DB.prepare('DELETE FROM community_members WHERE community_id = ? AND user_id = ?').bind(id, user.id).run();
+    await env.DB.prepare("DELETE FROM community_members WHERE community_id = ? AND user_id = ? AND role != 'banned'").bind(id, user.id).run();
     return json({ ok: true });
   }
   if (act === 'members' && !target && m === 'GET') {
@@ -960,10 +977,32 @@ async function communityRoutes(req, env, user, url, p, m) {
     const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar, cm.role FROM community_members cm JOIN users u ON u.id = cm.user_id WHERE cm.community_id = ? ORDER BY cm.role, cm.created_at LIMIT 200').bind(id).all();
     return json({ members: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '', role: x.role })) });
   }
+  /* banir (não volta tocando em Entrar), desbanir e promover a administrador: só quem administra */
+  if (act === 'members' && target && op) {
+    if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra pode fazer isso.');
+    if (target === user.id) throw bad('Não dá para fazer isso com você mesmo.');
+    const cur = await env.DB.prepare('SELECT role FROM community_members WHERE community_id = ? AND user_id = ?').bind(id, target).first();
+    if (op === 'ban' && m === 'POST') {
+      if (cur && cur.role === 'admin') throw bad('Não dá para banir um administrador.');
+      if (!(await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(target).first())) throw new HttpError(404, 'Pessoa não encontrada.');
+      await env.DB.prepare("INSERT INTO community_members (community_id, user_id, role, created_at) VALUES (?, ?, 'banned', ?) ON CONFLICT (community_id, user_id) DO UPDATE SET role = 'banned' WHERE role != 'admin'").bind(id, target, Date.now()).run();
+      return json({ ok: true });
+    }
+    if (op === 'ban' && m === 'DELETE') {
+      await env.DB.prepare("DELETE FROM community_members WHERE community_id = ? AND user_id = ? AND role = 'banned'").bind(id, target).run();
+      return json({ ok: true });
+    }
+    if (op === 'admin' && m === 'POST') {
+      if (!cur || cur.role !== 'member') throw bad('Só dá para promover quem é membro da comunidade.');
+      await env.DB.prepare("UPDATE community_members SET role = 'admin' WHERE community_id = ? AND user_id = ? AND role = 'member'").bind(id, target).run();
+      return json({ ok: true });
+    }
+    return null;
+  }
   if (act === 'members' && target && m === 'DELETE') {
     if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra pode remover membros.');
     if (target === user.id) throw bad('Para sair, use o botão Sair.');
-    await env.DB.prepare("DELETE FROM community_members WHERE community_id = ? AND user_id = ? AND role != 'admin'").bind(id, target).run();
+    await env.DB.prepare("DELETE FROM community_members WHERE community_id = ? AND user_id = ? AND role = 'member'").bind(id, target).run();
     return json({ ok: true });
   }
   return null;
@@ -1014,7 +1053,7 @@ async function createPost(req, env, user) {
   if (b.community && !official) {
     community = String(b.community);
     if (!/^[0-9a-f-]{36}$/.test(community) || cat !== 'geral') throw bad('Comunidade inválida.');
-    if (!(await env.DB.prepare('SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ?').bind(community, user.id).first())) throw new HttpError(403, 'Entre na comunidade para publicar.');
+    if (!(await commRole(env, community, user.id))) throw new HttpError(403, 'Entre na comunidade para publicar.');
   }
   await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, user.id, cat, scope, user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
@@ -1283,7 +1322,7 @@ async function adminApi(req, env, user, p, m, url) {
   const afb = p.match(/^\/api\/admin\/feedback\/([0-9a-f-]{36})\/done$/);
   if (afb && m === 'POST') { await env.DB.prepare('UPDATE feedback SET done = 1 WHERE id = ?').bind(afb[1]).run(); return json({ ok: true }); }
   if (p === '/api/admin/content' && m === 'GET') {
-    const cs = await env.DB.prepare('SELECT c.id, c.name, c.description, c.created_at, (SELECT name FROM users u WHERE u.id = c.owner_id) AS owner, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id) AS members, (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts FROM communities c ORDER BY c.created_at DESC LIMIT 50').all();
+    const cs = await env.DB.prepare("SELECT c.id, c.name, c.description, c.created_at, (SELECT name FROM users u WHERE u.id = c.owner_id) AS owner, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id AND m.role != 'banned') AS members, (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts FROM communities c ORDER BY c.created_at DESC LIMIT 50").all();
     const es = await env.DB.prepare('SELECT e.id, e.title, e.kind, e.date, e.place, e.scope, (SELECT name FROM users u WHERE u.id = e.user_id) AS author FROM events e WHERE e.date >= ? ORDER BY e.created_at DESC LIMIT 50').bind(todayManaus()).all();
     const of = await env.DB.prepare(`SELECT p.id, p.cat, p.text, p.created_at, (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comments, (SELECT COUNT(*) FROM reposts r WHERE r.post_id = p.id) AS reposts FROM posts p WHERE p.official = 1 ORDER BY p.created_at DESC LIMIT 50`).all();
     return json({ official: of.results.map((x) => ({ id: x.id, cat: x.cat, text: String(x.text || '').slice(0, 160), t: x.created_at, likes: x.likes, comments: x.comments, reposts: x.reposts })), communities: cs.results.map((c) => ({ id: c.id, name: c.name, description: c.description, t: c.created_at, owner: c.owner || 'Conta removida', members: c.members, posts: c.posts })), events: es.results.map((e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, place: e.place, scope: e.scope, author: e.author || 'Conta removida' })) });
@@ -1319,8 +1358,13 @@ async function adminApi(req, env, user, p, m, url) {
     const where = [], args = [];
     if (f === 'pending') where.push('verified = 0 AND suspended = 0 AND is_admin = 0'); else if (f === 'suspended') where.push('suspended = 1'); else if (f === 'senha') where.push('pw_requested_at IS NOT NULL');
     if (q) { where.push("(LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?)"); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(l, l, l); }
-    const r = await env.DB.prepare(`SELECT id, name, crtr, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC LIMIT 50`).bind(...args).all();
-    return json({ users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null })) });
+    /* de 50 em 50: "before" é o cadastro (data~id) do último da página anterior */
+    const cnt = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`).bind(...args).first();
+    const bf = String(url.searchParams.get('before') || '').match(/^(\d{1,15})~([0-9a-f-]{36})$/);
+    if (bf) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); args.push(Number(bf[1]), Number(bf[1]), bf[2]); }
+    const r = await env.DB.prepare(`SELECT id, name, crtr, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
+    const more = r.results.length > 50; r.results = r.results.slice(0, 50);
+    return json({ total: cnt.n, more, users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null })) });
   }
   const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
   if (rl && m === 'POST') {
@@ -1691,10 +1735,11 @@ async function handle(req, env, ctx) {
         const base = { id: um[1], me, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st };
         if (u.is_private && !me && st !== 'ok') return json({ user: { ...base, restricted: true, bio: '', trainings: '', experience: '', posts: 0, followers: 0, following: 0 } });
         const [posts, followers, following, bolts] = await Promise.all([
-          q('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND anon = 0 AND official = 0', um[1]),
+          /* mesmos posts da lista do perfil: sem anônimos, oficiais e de comunidade */
+          q('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND anon = 0 AND official = 0 AND community_id IS NULL', um[1]),
           q("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'", um[1]),
           q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok'", um[1]),
-          q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0 AND p.official = 0', um[1])
+          q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0 AND p.official = 0 AND p.community_id IS NULL', um[1])
         ]);
         const presence = me ? null : await presenceFor(env, user, um[1], true);
         return json({ user: { ...base, restricted: false, presence, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }) } });
