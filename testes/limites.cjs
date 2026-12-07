@@ -57,9 +57,19 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   check('CRTR repetido: não diz que o CRTR existe', dCrtr.s === 409 && !/CRTR já/i.test(dCrtr.d.error), dCrtr.d && dCrtr.d.error);
   check('as duas respostas são idênticas (não dá para saber qual dado existe)', dEmail.d.error === dCrtr.d.error);
   check('a mensagem ainda orienta quem errou (Entrar / Esqueci minha senha)', /Entrar/.test(dEmail.d.error) && /Esqueci minha senha/.test(dEmail.d.error));
-  const okNew = await api(xp, 'POST', '/api/signup', body('Ze Novo Teste', { email: `zenovo${stamp}@ex.com` }));
-  const dup2 = await api(xp, 'POST', '/api/signup', body('Xis Tentativa Teste', { email: `outro2${stamp}@ex.com`, crtr: bc }));
-  check('tempo de resposta parecido com cadastro novo (não denuncia pela demora)', dup2.ms > okNew.ms * 0.5, `repetido ${dup2.ms.toFixed(0)} ms, novo ${okNew.ms.toFixed(0)} ms`);
+  /* tempo: uma medida só às vezes cai num pico do computador e o teste falhava sem motivo.
+     Mede 3 vezes cada um (alternando) e compara as medianas. O limite de cadastros é zerado antes de cada par,
+     e no fim volta ao mesmo número de tentativas de antes, para o passo seguinte (429) continuar igual. */
+  const med = (a) => a.slice().sort((x, y) => x - y)[1];
+  const tNew = [], tDup = [];
+  for (let i = 0; i < 3; i++) {
+    sql("DELETE FROM pw_log WHERE k LIKE 'su%'");
+    tNew.push((await api(xp, 'POST', '/api/signup', body('Ze Novo Teste', { email: `zenovo${i}x${stamp}@ex.com` }))).ms);
+    tDup.push((await api(xp, 'POST', '/api/signup', body('Xis Tentativa Teste', { email: `outro2${i}x${stamp}@ex.com`, crtr: bc }))).ms);
+  }
+  check('tempo de resposta parecido com cadastro novo (não denuncia pela demora)', med(tDup) > med(tNew) * 0.5, `repetido ${med(tDup).toFixed(0)} ms, novo ${med(tNew).toFixed(0)} ms (medianas de 3)`);
+  sql("DELETE FROM pw_log WHERE k LIKE 'su%'");
+  for (let i = 0; i < 4; i++) await api(xp, 'POST', '/api/signup', body('Xis Tentativa Teste', { email: `prep${i}x${stamp}@ex.com`, crtr: bc }));
   let last; for (let i = 0; i < 5; i++) last = await api(xp, 'POST', '/api/signup', body('Xis Tentativa Teste', { email: `tent${i}${stamp}@ex.com`, crtr: bc }));
   check('muitas tentativas com dados repetidos: fica mais lento (espera)', last.s === 429, last.s);
   console.log(`\n${ok} OK, ${fail} falhas`); await br.close();
