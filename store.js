@@ -121,7 +121,7 @@ const api = {
   watch(kind, id) { return call('POST', '/watch', { kind, id }); },
   follow(id) { return call('POST', `/users/${id}/follow`); },
   stats(scope) { return call('GET', '/stats?scope=' + encodeURIComponent(scope)); },
-  posts({ scope, cat, before }) { return call('GET', `/posts?scope=${encodeURIComponent(scope)}&cat=${cat || 'tudo'}${before ? '&before=' + before : ''}`); },
+  posts({ scope, cat, before }) { return call('GET', `/posts?scope=${encodeURIComponent(scope)}&cat=${cat || 'tudo'}${before ? '&before=' + encodeURIComponent(before) : ''}`); },
   vote(id, opt) { return call('POST', `/posts/${id}/vote`, { opt }); },
   /* opts.w/opts.h: medidas no nome da foto (feed reserva o espaço); opts.thumb: miniatura da foto com esse nome */
   async upload(blob, opts = {}) {
