@@ -16,7 +16,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   const fill = (k, n) => { const now = Date.now(); for (let i = 0; i < n; i += 100) sql(`INSERT INTO pw_log (k, t) VALUES ${Array.from({ length: Math.min(100, n - i) }, (_, j) => `('${k}', ${now - 1000 - i - j})`).join(',')}`); };
 
   console.log('--- 5) limite de fotos conta envios (apagar não devolve)');
-  const A = await mk('Ana Limite Teste'), Bo = await mk('Bruno Limite Teste'), Ad = await mk('Admin Limite Teste'), Ad2 = await mk('Outro Admin Teste');
+  const A = await mk('Ana Limite Teste'), Bo = await mk('Bruno Limite Teste'), Ad = await mk('Fundadora Limite Teste'), Ad2 = await mk('Outra Fundadora Teste');
   const keys = []; for (let i = 0; i < 30; i++) keys.push(await photo(A.pg));
   check('30 fotos no dia: todas aceitas', keys.every((k) => k.s === 201), keys.filter((k) => k.s !== 201).length + ' recusadas');
   const pid = (await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, text: `post com foto ${stamp}`, image: keys[0].key })).d.id;
