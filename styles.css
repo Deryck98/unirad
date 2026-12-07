@@ -129,10 +129,10 @@ textarea{resize:vertical}
 @keyframes eFade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.emblem.anim *{animation:none!important}}
 
-.splash{position:fixed;inset:0;z-index:100;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .45s ease}
+.splash{position:fixed;inset:0;z-index:100;background:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .45s ease}
 .splash.out{opacity:0;pointer-events:none}
-.splash .sname{font-size:30px;font-weight:700;color:#0b1f3a;opacity:0;animation:eFade 0.36s ease 2.04s both}
-.splash .stag{font-size:15px;color:#5f6b80;opacity:0;animation:eFade 0.36s ease 2.22s both;margin-top:-8px}
+.splash .sname{font-size:30px;font-weight:700;color:#fff;opacity:0;animation:eFade 0.36s ease 2.04s both}
+.splash .stag{font-size:15px;color:#b8c4d9;opacity:0;animation:eFade 0.36s ease 2.22s both;margin-top:-8px}
 .top .emblem{border-radius:50%;background:var(--card);flex:none}
 
 .top b,.splash .sname,.welcome h1{font-family:"UniBrand",Georgia,serif;font-weight:800}
@@ -354,6 +354,8 @@ body.hh .vtabs{top:0}
 .sk b{display:block;height:11px;border-radius:var(--r-s);background:var(--soft);margin:0 0 10px;width:45%}
 .sk b.w90{width:92%}.sk b.w70{width:70%}
 .sk i,.sk b{animation:shim 1.2s ease-in-out infinite}
+.skhero{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 0 10px}.skhero i{width:96px;height:96px;border-radius:50%;background:var(--soft)}.skhero b{display:block;height:12px;border-radius:999px;background:var(--soft);width:60%}.skhero b.w50{width:45%;height:16px}.skhero b.w70{width:70%}.skhero b.w90{width:85%}
+.skhero i,.skhero b{animation:shim 1.2s ease-in-out infinite}
 @keyframes shim{0%,100%{opacity:1}50%{opacity:.45}}
 .ptr{position:fixed;top:calc(56px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-50px);opacity:0;z-index:20;width:36px;height:36px;border-radius:50%;background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;pointer-events:none}
 .ptr{width:40px;height:40px;background:none;box-shadow:none;--ptr-a:#8794ab;--ptr-b:#0d2240}
