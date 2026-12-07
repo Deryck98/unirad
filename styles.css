@@ -1653,3 +1653,18 @@ html[data-theme=dark] #sonote svg{color:#15803d}
 .sotip.ok{background:#e8f6ee;color:#14532d}.sotip.ok svg{color:#15803d}
 html[data-theme=dark] .sotip.ok{background:rgba(34,197,94,.14);color:#bbf7d0}html[data-theme=dark] .sotip.ok svg{color:#4ade80}
 @media (prefers-reduced-motion:reduce){#sonote{transition:none}}
+/* conta oficial do UniRad: perfil, foto clicável nos posts e sugestão discreta no feed */
+button.avofc{border:0;padding:0;cursor:pointer}
+.avofc.huge{width:96px;height:96px;flex:none}
+.pig .avofc.huge{width:68px;height:68px}
+.pig .avofc.huge svg{width:100%;height:100%}
+.ofcp .pname{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:var(--fs5)}
+.ofcp .ofchint{margin:8px 0 0}
+button.upost{display:block;width:100%;text-align:left;font-family:inherit;color:inherit;cursor:pointer}
+.ofcsg{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+.ofcsgp{display:flex;align-items:center;gap:10px;flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+.ofcsgp b{display:flex;align-items:center;gap:4px}
+.ofcsgp small{display:block;font-size:var(--fs2);line-height:1.35}
+.ofcsg .btn.small{flex:none;min-height:44px}
+.ofcsgx{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center}
+.ofcsg .avofc{flex:none}
