@@ -43,11 +43,20 @@ function rules(css) {
 
   console.log('\n— o visual continua igual —');
   const br = await chromium.launch();
-  const ctx = await br.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' }); const pg = await ctx.newPage();
-  await pg.goto(B + '/'); await pg.waitForSelector('[data-action="go-signup"]');
-  const st = (sel, props) => pg.evaluate(([sel, props]) => { const e = document.querySelector(sel); if (!e) return null; const c = getComputedStyle(e); return props.map((p) => c[p]).join(' / '); }, [sel, props]);
-  const w = await st('.welcome .btn.out', ['backgroundColor', 'color', 'borderTopColor', 'borderTopWidth']);
-  check('tela de boas-vindas: botão contornado igual (transparente, letra clara, borda clara)', w === 'rgba(0, 0, 0, 0) / rgb(238, 243, 255) / rgba(255, 255, 255, 0.5) / 1px', String(w));
+  /* o botão contornado da entrada fica sobre o fundo azul-marinho nos dois temas: transparente, letra clara e borda branca
+     meio transparente. Confere o que importa (claro sobre o escuro) em vez de um tom exato, que o PR de contraste ajustou. */
+  for (const tema of ['claro', 'escuro']) {
+    const ctx = await br.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' });
+    await ctx.addInitScript((t) => localStorage.setItem('unirad-tema', t), tema);
+    const pg = await ctx.newPage();
+    await pg.goto(B + '/'); await pg.waitForSelector('[data-action="go-signup"]');
+    const w = await pg.evaluate(() => { const c = getComputedStyle(document.querySelector('.welcome .btn.out')); return { bg: c.backgroundColor, color: c.color, border: c.borderTopColor, bw: c.borderTopWidth }; });
+    const nums = (x) => (x.match(/[\d.]+/g) || []).map(Number);
+    const [cr, cg, cb] = nums(w.color), [br2, bg2, bb2, ba = 1] = nums(w.border);
+    const ok = w.bg === 'rgba(0, 0, 0, 0)' && Math.min(cr, cg, cb) >= 230 && Math.min(br2, bg2, bb2) >= 230 && ba >= 0.35 && ba <= 0.65 && w.bw === '1px';
+    check(`tela de boas-vindas (tema ${tema}): botão contornado transparente, letra clara e borda clara`, ok, `${w.bg} / ${w.color} / ${w.border} / ${w.bw}`);
+    await ctx.close();
+  }
   await br.close();
 
   console.log(`\n${ok} OK, ${fail} falhas`);
