@@ -47,8 +47,8 @@ const su = async (f) => { for (let i = 0; i < 5; i++) { const r = await f(); if 
   r = await api(V.pg, 'POST', `/api/posts/${pid}/report`); check('denúncia recusada', ref(r), r.s);
   r = await api(V.pg, 'POST', `/api/comments/${pcm}/like`); check('raio em comentário recusado', ref(r), r.s);
   r = await api(V.pg, 'POST', `/api/comments/${pcm}/report`); check('denúncia de comentário recusada', ref(r), r.s);
-  const cdet = await api(P.pg, 'GET', `/api/posts/${pid}/view`);
-  check('nada do intruso ficou gravado', !JSON.stringify(cdet.d).includes('oi intruso'));
+  const cdet = await api(P.pg, 'GET', `/api/posts?one=${pid}`);
+  check('nada do intruso ficou gravado', cdet.s === 200 && !JSON.stringify(cdet.d).includes('oi intruso'), cdet.s);
   /* comunidade */
   const cm = await api(P.pg, 'POST', '/api/communities', { name: 'Grupo Teste ' + String(stamp).slice(-5).replace(/\d/g, (d) => 'abcdefghij'[d]), description: 'teste', color: 1 });
   if (cm.s === 201) {
