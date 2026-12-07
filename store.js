@@ -48,6 +48,7 @@ const api = {
   async setAnon(anon) { await call('PATCH', '/me', { anon }); },
   saveProfile(p) { return call('PATCH', '/me', p); },
   async getUser(id) { return (await call('GET', '/users/' + id)).user; },
+  pubPost(id) { return call('GET', '/pub/post/' + encodeURIComponent(id)); },
   userPosts(id, shared) { return call('GET', `/posts?author=${encodeURIComponent(id)}${shared ? '&shared=1' : ''}`); },
   adminBackup() { return call('GET', '/admin/backup'); },
   adminBackupNow() { return call('POST', '/admin/backup'); },

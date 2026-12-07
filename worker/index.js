@@ -572,7 +572,7 @@ async function listPosts(url, env, user) {
   if (before && beforeKey !== null) { beforeSql = ` AND p.sort_at <= ? AND (p.sort_at < ? OR ${CK} < ?)`; oargs.push(before, before, beforeKey); }
   else if (before) { beforeSql = ' AND p.sort_at < ?'; oargs.push(before); }
   const rows = await env.DB.prepare(
-    `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT verified FROM users u WHERE u.id = p.user_id) AS verified, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name,
+    `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT verified FROM users u WHERE u.id = p.user_id) AS verified, (SELECT is_private FROM users u WHERE u.id = p.user_id) AS apriv, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
       EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
       (SELECT COUNT(*) FROM reposts rp WHERE rp.post_id = p.id) AS reposts,
@@ -637,7 +637,7 @@ async function listPosts(url, env, user) {
       author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && !!p.verified, official: !!p.official, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
@@ -1599,6 +1599,51 @@ async function profilePhoto(env, id) {
   return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
 }
 
+/* ---------- compartilhar publicação fora do UniRad (Stories, WhatsApp, X...) ----------
+   Só publicação aberta: não anônima, fora de comunidade, autor sem perfil privado e não suspenso, não oculta por denúncias.
+   Com sessão, também não vale entre quem tem bloqueio. Fora disso, nem imagem nem link: a resposta é sempre "indisponível". */
+async function sharePostRow(env, id, viewer) {
+  if (!PROFILE_ID.test(id)) return null;
+  const po = await env.DB.prepare(
+    `SELECT p.id, p.text, p.image, p.official, p.anon, p.community_id, p.user_id, p.created_at, p.mod_ok, p.poll, u.name, u.avatar, u.is_private, u.suspended, u.verified,
+      (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) AS nrep
+     FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?`
+  ).bind(id).first();
+  if (!po || po.anon || po.community_id || po.suspended) return null;
+  if (!po.official && po.is_private) return null;
+  if (!po.mod_ok && po.nrep >= HIDE_AFTER_REPORTS) return null;
+  if (viewer && !po.official && (await blockedPair(env, viewer.id, po.user_id))) return null;
+  return po;
+}
+const pubPost = (po) => ({ id: po.id, text: String(po.text), author: po.official ? 'UniRad' : po.name, official: !!po.official, verified: !po.official && !!po.verified, avatar: !po.official && !!po.avatar, image: !!po.image, poll: !!po.poll, t: po.created_at });
+async function postSharePage(req, env, url, id) {
+  const po = await sharePostRow(env, id, await currentUser(req, env).catch(() => null));
+  const idx = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
+  const site = siteUrl(env, url);
+  const snip = po ? String(po.text).replace(/\s+/g, ' ').trim() : '';
+  const title = po ? `${po.official ? 'UniRad' : po.name} no UniRad` : 'UniRad';
+  const desc = po ? (snip.length > 150 ? snip.slice(0, 149) + '…' : snip) : 'A força da radiologia unida';
+  const img = po && po.image ? `${site}/s/${id}/foto` : po && po.avatar && !po.official ? `${site}/s/${id}/autor` : `${site}/icons/og-square2.png`;
+  const rw = new HTMLRewriter()
+    .on('head', { element(e) { e.prepend('<base href="/">', { html: true }); } })
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
+    .on('meta[property="og:description"]', { element(e) { e.setAttribute('content', desc); } })
+    .on('meta[property="og:url"]', { element(e) { e.setAttribute('content', `${site}/s/${id}`); } })
+    .on('meta[property="og:image"]', { element(e) { e.setAttribute('content', img); } })
+    .on('meta[property="og:image:width"]', { element(e) { e.remove(); } })
+    .on('meta[property="og:image:height"]', { element(e) { e.remove(); } });
+  return rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }));
+}
+async function postSharePhoto(req, env, id, which) {
+  const po = await sharePostRow(env, id, await currentUser(req, env).catch(() => null));
+  const key = !po ? '' : which === 'foto' ? po.image : po.official ? '' : po.avatar;
+  if (!key || !KEY_RE.test(key)) return new Response('Não encontrado', { status: 404 });
+  const obj = (which === 'foto' && (await env.PHOTOS.get('t/' + key))) || (await env.PHOTOS.get(key));
+  if (!obj) return new Response('Não encontrado', { status: 404 });
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+}
+
 /* ---------- entrada ---------- */
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 function secure(res) {
@@ -1634,6 +1679,8 @@ async function handle(req, env, ctx) {
     }
     const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36})(\/foto)?$/);
     if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
+    const sm = url.pathname.match(/^\/s\/([0-9a-f-]{36})(?:\/(foto|autor))?$/);
+    if (sm && req.method === 'GET') return sm[2] ? await postSharePhoto(req, env, sm[1], sm[2]) : await postSharePage(req, env, url, sm[1]);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     env = Object.assign(Object.create(env), { ctx, origin: siteUrl(env, url) }); /* identificação das notificações */
     try {
@@ -1653,6 +1700,13 @@ async function handle(req, env, ctx) {
       if (user && m !== 'GET') {
         if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM pw_log WHERE t < ?').bind(Date.now() - 2 * DAY).run().catch(() => {});
         if (!(await pwAllow(env, 'w:' + user.id, 150, 60000))) throw new HttpError(429, 'Muitas ações em pouco tempo. Aguarde um minuto.');
+      }
+      /* dados de uma publicação aberta para a página pública e para a imagem de compartilhar (sem conta também) */
+      const pub = p.match(/^\/api\/pub\/post\/([0-9a-f-]{36})$/);
+      if (pub && m === 'GET') {
+        const po = await sharePostRow(env, pub[1], user);
+        if (!po) throw new HttpError(404, 'Esta publicação não pode ser compartilhada.');
+        return json({ post: pubPost(po), url: `${siteUrl(env, url)}/s/${po.id}` }, 200, { 'cache-control': 'no-store' });
       }
       if (p === '/api/me' && m === 'GET') {
         if (!user) return json({ user: null });
