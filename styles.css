@@ -325,7 +325,7 @@ button.opt.res{width:100%;text-align:left}
 .cfield input{flex:1;min-width:0;border:0;background:transparent;outline:0;min-height:42px;font-size:16px}
 .canon{font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted);background:var(--card);flex:none}
 .canon.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-.csend{color:var(--link);font-weight:700;font-size:15px;min-height:42px;padding:0 4px}
+.csend{color:var(--link);font-weight:700;font-size:15px;min-height:44px;min-width:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none} /* enviar comentário: ícone, como no chat */
 .csend:disabled{opacity:.5}
 .mlist{border-top:1px solid var(--line);background:var(--card);padding:4px 10px}
 .mlist[hidden]{display:none}
