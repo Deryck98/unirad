@@ -103,6 +103,7 @@ const api = {
   stories() { return call('GET', '/stories'); },
   createStory(b) { return call('POST', '/stories', b); },
   viewStory(id) { return call('POST', `/stories/${id}/view`); },
+  async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },
   zapStory(id) { return call('POST', `/stories/${id}/zap`); },
   storyViews(id) { return call('GET', `/stories/${id}/views`); },
   deleteStory(id) { return call('DELETE', `/stories/${id}`); },

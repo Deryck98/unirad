@@ -125,6 +125,14 @@ const findPost = (fn) => { const ls = [ui.pview && ui.pview.post ? [ui.pview.pos
 const obadge = () => `<button type="button" class="ochk" data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 /* selo oficial sem botão (para dentro de cartões que já são botões) */
 const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+/* anel de status em volta da foto: 'new' (colorido) ou 'seen' (cinza); sem status, sem anel */
+const ringSm = (html, ring) => (ring ? `<span class="avring sm ${ring === 'seen' ? 'seen' : ''}" aria-hidden="true">${html}</span>` : html);
+/* foto grande do perfil: com anel, tocar abre o status e o toque longo amplia; sem anel, tocar amplia (como antes) */
+function bigAv(u, size) {
+  const img = avatar(u.name, u.avatar, size);
+  if (u.ring) return `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="${u.id}"${u.avatar ? ` data-src="${esc(imgUrl(u.avatar))}"` : ''} aria-label="Ver status de ${esc(u.name)}${u.avatar ? ' (toque longo amplia a foto)' : ''}">${img}</button>`;
+  return u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${img}</button>` : img;
+}
 const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>` : '');
 /* guarda o tamanho das fotos já vistas: ao voltar ao Início a tela não pula */
 const imgDims = new Map();
@@ -230,7 +238,7 @@ function srResults() {
   if (s.busy && !s.res) return '<p class="muted small center pad8">Buscando…</p>';
   const r = s.res || { people: [], posts: [] };
   if (!r.people.length && !r.posts.length) return emptyState('search', 'Nada encontrado', 'Tente outra palavra ou outro nome.');
-  const ppl = r.people.length ? `<div class="srh">Pessoas</div>${r.people.map((u) => `<button class="srp" data-action="view-user" data-id="${u.id}">${avatar(u.name, u.avatar, 'sm')}<span><b>${esc(u.name)}${vbadge(u.verified)}</b><small class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}${u.workplace ? ' · ' + esc(u.workplace) : ''}</small></span></button>`).join('')}` : '';
+  const ppl = r.people.length ? `<div class="srh">Pessoas</div>${r.people.map((u) => `<button class="srp" data-action="view-user" data-id="${u.id}">${ringSm(avatar(u.name, u.avatar, 'sm'), u.ring)}<span><b>${esc(u.name)}${vbadge(u.verified)}</b><small class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}${u.workplace ? ' · ' + esc(u.workplace) : ''}</small></span></button>`).join('')}` : '';
   const pst = r.posts.length ? `<div class="srh">Posts</div>${r.posts.map((p) => `<button class="srpost" data-action="sr-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${ago(p.t)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>`).join('')}` : '';
   return ppl + pst;
 }
@@ -1622,7 +1630,7 @@ function screenProfile() {
   const row = (act, label, cls = '') => `<button class="lrow ${cls}" data-action="${act}"><span>${label}</span>${ic('chev', 18)}</button>`;
   return `<main class="prof">
     <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>
-      <div class="pig"><div class="avwrap">${u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${avatar(u.name, u.avatar, 'xl')}</button>` : avatar(u.name, u.avatar, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><div><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></div><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${u.following | 0}</b><span>seguindo</span></button></div>` : ''}</div>
+      <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: api && ui.stories && ui.stories.mine && ui.stories.mine.stories.length ? 'new' : null }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><div><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></div><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${u.following | 0}</b><span>seguindo</span></button></div>` : ''}</div>
       <h2 class="pname">${esc(u.name)}${vbadge(u.verified)}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
       ${u.bio ? `<p class="pbio">${esc(u.bio)}</p>` : ''}
@@ -2027,9 +2035,10 @@ function askReason() {
 function modalUser() {
   const u = ui.viewUser;
   if (u.loading) return sheet('Perfil', `<div class="skhero" role="status" aria-label="Carregando perfil"><i></i><b class="w50"></b><b class="w70"></b><b class="w90"></b></div>${loadingBox}`);
-  const rep = Store.mode === 'api' && !u.me ? `<div class="urep"><button class="lnk danger" data-action="report-user" data-id="${u.id}">${ic('flag', 15)} Denunciar perfil</button><button class="lnk danger" data-action="block-user" data-id="${u.id}">${ic('lock', 15)} Bloquear</button></div>` : '';
+  const rep = Store.mode === 'api' && !u.me ? `<div class="urep">${u.ring && u.avatar ? `<button class="lnk" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}">${ic('search', 15)} Ampliar foto</button>` : ''}<button class="lnk danger" data-action="report-user" data-id="${u.id}">${ic('flag', 15)} Denunciar perfil</button><button class="lnk danger" data-action="block-user" data-id="${u.id}">${ic('lock', 15)} Bloquear</button></div>` : '';
   const blk = (t, v) => (v ? `<div class="ublk"><b>${t}</b><p>${esc(v).replace(/\n/g, '<br>')}</p></div>` : '');
-  const big = u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${avatar(u.name, u.avatar, 'huge')}</button>` : avatar(u.name, '', 'huge');
+  if (ui.ringG && ui.ringG.uid === u.id && u.ring && ui.ringG.g.stories.every((x) => x.seen)) u.ring = 'seen'; /* voltou do status: anel fica cinza */
+  const big = bigAv(u, 'huge');
   const who = `<div class="muted small">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
   if (u.blockedByMe) {
     return sheet(u.name, `<div class="uhero">${avatar(u.name, u.avatar, 'huge')}${who}
@@ -2173,11 +2182,11 @@ function modalPeople() {
   const d = ui.ppl;
   if (!d) return sheet('Pessoas no UniRad', loadingBox);
   const btn = (p) => p.state === 'ok' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Seguindo</button>` : p.state === 'pending' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Pedido enviado</button>` : `<button class="btn sm" data-action="ppl-follow" data-id="${p.id}">Seguir</button>`;
-  return sheet('Pessoas no UniRad', `<p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${avatar(p.name, p.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${vbadge(p.verified)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
+  return sheet('Pessoas no UniRad', `<p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avatar(p.name, p.avatar, 'sm'), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${vbadge(p.verified)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
 }
 function modalFollowers() {
   const d = ui.fol;
-  const row = (r, btns) => `<div class="frow">${avatar(r.name, r.avatar, 'sm')}<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button>${btns}</div>`;
+  const row = (r, btns) => `<div class="frow">${ringSm(avatar(r.name, r.avatar, 'sm'), r.ring)}<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button>${btns}</div>`;
   if (!d) return sheet('Seguidores e pedidos', loadingBox);
   return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
     ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || '<p class="muted small">Nenhum pedido no momento.</p>'}
@@ -2932,6 +2941,15 @@ document.addEventListener('click', async (ev) => {
     if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; ui.modal = 'user'; render(); if (u.restricted) return; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'open-guide') { return ui.modal ? openOver('guide') : openModal('guide'); }
     if (a === 'show-terms') { ev.preventDefault(); if (!ui.user) { openRootModal(sheet('Regras do UniRad', TERMS)); return; } return openModal('terms'); }
+    if (a === 'ring-open') {
+      if (ringLong.fired) { ringLong.fired = false; return; } /* foi toque longo: já ampliou */
+      const id = el.dataset.id;
+      if (id === ui.user.id) { const st = ui.stories; if (st && st.mine && st.mine.stories.length) { ui.svOne = null; ui.sv = { g: 0, i: 0 }; showStory(true); return ui.modal ? openOver('story') : openModal('story'); } }
+      let g = null; try { g = await Store.userStories(id); } catch (e) { toast(e.message); return; }
+      if (!g || !g.stories.length) { toast('Este status já saiu do ar.'); if (ui.viewUser && ui.viewUser.id === id) { ui.viewUser.ring = null; render(); } return; }
+      ui.svOne = g; ui.ringG = { uid: id, g }; const k = g.stories.findIndex((x) => !x.seen); ui.sv = { g: 0, i: k < 0 ? 0 : k };
+      showStory(true); return ui.modal ? openOver('story') : openModal('story');
+    }
     if (a === 'view-user' || a === 'avatar-tap') {
       const id = el.dataset.id;
       /* abre na hora com o esqueleto do perfil; os dados entram quando chegam */
@@ -4245,3 +4263,14 @@ document.addEventListener('keydown', (ev) => {
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); stPrev(); }
   else if (ev.key === ' ' || ev.code === 'Space') { ev.preventDefault(); const ov = document.getElementById('stv'); if (ov) ov.classList.toggle('paused'); }
 });
+
+/* toque longo na foto com anel de status: amplia a foto (o toque curto abre o status) */
+const ringLong = { t: 0, fired: false, x: 0, y: 0 };
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('[data-action="ring-open"][data-src]'); if (!b) return;
+  ringLong.fired = false; ringLong.x = e.clientX; ringLong.y = e.clientY; clearTimeout(ringLong.t);
+  ringLong.t = setTimeout(() => { ringLong.fired = true; ui.zoomSeq = null; ui.zoomSrc = b.dataset.src; ui.zoomUid = null; if (ui.modal) openOver('zoom'); else openModal('zoom'); }, 550);
+});
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => clearTimeout(ringLong.t));
+document.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - ringLong.x) + Math.abs(e.clientY - ringLong.y) > 12) clearTimeout(ringLong.t); });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-action="ring-open"]')) e.preventDefault(); });
