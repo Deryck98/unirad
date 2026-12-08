@@ -1166,7 +1166,7 @@ async function storyRings(env, user, only = null) {
   const r = await env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n, SUM(EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1)) AS vis
     FROM stories s JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE}${only ? ' AND s.user_id = ?4' : ''} GROUP BY s.user_id`).bind(...[user.id, Date.now() - STORY_TTL, user.region, ...(only ? [only] : [])]).all();
   const m = new Map();
-  for (const x of r.results) m.set(x.uid, x.uid === user.id || x.vis < x.n ? 'new' : 'seen');
+  for (const x of r.results) m.set(x.uid, x.vis < x.n ? 'new' : 'seen');
   return m;
 }
 const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key]) ? { ...x, ring: rings.get(x[key]) } : x));
@@ -1176,13 +1176,13 @@ async function userStories(env, user, uid) {
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
-      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1) AS zaps,
+      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.user_id != s.user_id) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND v.user_id != s.user_id) AS zaps,
       EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS seen, EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1 AND v.zap = 1) AS zapped
     FROM stories s JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid).all();
   if (!r.results.length) return null;
   const mine = uid === user.id;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen || mine, zapped: !!x.zapped, mine, anon: false, postId: x.post_id || null };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, mine, anon: false, postId: x.post_id || null };
     if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll }; }
     if (mine) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -1203,8 +1203,8 @@ async function listStories(env, user, ctx) {
        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
-       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views,
-       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1) AS zaps,
+       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.user_id != s.user_id) AS views,
+       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND v.user_id != s.user_id) AS zaps,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS seen,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ? AND v.zap = 1) AS zapped
      FROM (
@@ -1228,7 +1228,7 @@ async function listStories(env, user, ctx) {
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen || isMine, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll };
@@ -1288,10 +1288,14 @@ async function storyAction(env, user, id, action, m) {
   }
   if (action === 'views' && m === 'GET') {
     if (st.user_id !== user.id) throw new HttpError(403, 'Só quem publicou vê isso.');
-    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id WHERE v.story_id = ? AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
+    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id WHERE v.story_id = ? AND v.user_id != (SELECT user_id FROM stories WHERE id = v.story_id) AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
     return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, t: x.t })) });
   }
-  if (st.user_id === user.id) return json({ ok: true });
+  if (st.user_id === user.id) {
+    /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
+    if (action === 'view' && m === 'POST') await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0)').bind(id, user.id, Date.now()).run();
+    return json({ ok: true });
+  }
   if (!st.anon && (await blockedPair(env, user.id, st.user_id))) throw new HttpError(404, 'Este status não está mais disponível.');
   if (action === 'view' && m === 'POST') {
     await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0)').bind(id, user.id, Date.now()).run();
