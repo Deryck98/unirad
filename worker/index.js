@@ -1,4 +1,5 @@
 import { presenceFor, presenceReady, SEEN_EVERY } from './presence.js';
+import { linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
@@ -75,7 +76,7 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await linksReady(env)) ? ', u.links' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
   if (row && Date.now() - row.last_seen > SEEN_EVERY) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
   return row || null;
@@ -511,6 +512,9 @@ async function searchAll(url, env, user) {
   if (type === 'tudo' || type === 'pessoas') {
     const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
     out.people = r.results.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }));
+    /* a conta oficial também aparece na busca ("unirad", "uni rad", "oficial") */
+    const nq = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
+    if (nq.length >= 3 && ('unirad'.startsWith(nq) || nq.startsWith('unirad') || 'oficial'.startsWith(nq) || 'contaoficial'.includes(nq))) out.people.unshift({ id: OFC, name: 'UniRad', role: 'Conta oficial', region: 0, avatar: '', verified: false, official: true, workplace: '' });
     if (out.people.length) out.people = withRing(out.people, await storyRings(env, user));
   }
   if (type !== 'pessoas') {
@@ -785,6 +789,17 @@ async function canSeePost(env, uid, po) {
 /* "@Nome" digitado sem escolher da lista (a edição não tem a lista): acha a pessoa pelo nome completo, só se o nome for único.
    Busca pelo nome exato que vem depois do "@" (cada ponto onde uma palavra termina é um nome possível), e não pelas
    primeiras pessoas que começam com o primeiro nome: com muitos homônimos, a pessoa certa ficava de fora. */
+/* menções da bio: só nomes que existem e que eu posso ver (bloqueio nos dois sentidos); @UniRad abre a conta oficial */
+async function bioMents(env, user, bio, owner) {
+  const t = String(bio || ''); if (!t.includes('@')) return [];
+  const out = /@uni\s?rad\b/i.test(t) ? [{ id: OFC, name: 'UniRad' }] : [];
+  const ids = await mentionsByName(env, { id: owner }, t); /* o dono da bio não se marca; quem está olhando pode estar marcado */
+  if (ids.length) {
+    const rs = await env.DB.prepare(`SELECT id, name FROM users WHERE id IN (${ids.map(() => '?').join(',')}) AND ${NOBLK('id')}`).bind(...ids, user.id, user.id).all();
+    out.push(...rs.results.map((x) => ({ id: x.id, name: x.name })));
+  }
+  return out;
+}
 async function mentionsByName(env, user, text) {
   const low = text.toLowerCase(), out = [], seen = new Set();
   const ats = [...text.matchAll(/@([\p{L}'’-]{2,})/gu)].filter((m) => !seen.has(m[1].toLowerCase()) && seen.add(m[1].toLowerCase())).slice(0, 5);
@@ -1159,12 +1174,16 @@ let storyCleanAt = 0;
 /* Anel de status na foto: quem tem status ativo (com nome, nunca anônimo) que eu posso ver.
    Mesmas regras da barra de status: o meu, de quem eu sigo, ou da minha região se o perfil não for privado; sem bloqueio.
    Uma consulta só para a lista inteira: devolve Map(id -> 'new' | 'seen'); o meu conta sempre como 'new'. */
-const RING_WHERE = `s.anon = 0 AND s.created_at > ?2 AND u.suspended = 0
+/* status da conta oficial (user_id = 'unirad') aparecem para todos */
+const RING_WHERE = `s.anon = 0 AND s.created_at > ?2 AND (s.user_id = 'unirad' OR (u.suspended = 0
   AND (s.user_id = ?1 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = s.user_id AND f.status = 'ok') OR (s.region = ?3 AND u.is_private = 0))
-  AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = s.user_id) OR (k.blocker_id = s.user_id AND k.blocked_id = ?1))`;
+  AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = s.user_id) OR (k.blocker_id = s.user_id AND k.blocked_id = ?1))))`;
+/* quem conta como "viu": nunca o dono; nos status oficiais, nunca o fundador (é ele quem publica) */
+const VIEWER_OK = `v.user_id != s.user_id AND NOT (s.user_id = 'unirad' AND v.user_id IN (SELECT id FROM users WHERE is_admin = 1))`;
+const storyOwner = (user, uid) => uid === user.id || (uid === OFC && !!user.is_admin);
 async function storyRings(env, user, only = null) {
   const r = await env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n, SUM(EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1)) AS vis
-    FROM stories s JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE}${only ? ' AND s.user_id = ?4' : ''} GROUP BY s.user_id`).bind(...[user.id, Date.now() - STORY_TTL, user.region, ...(only ? [only] : [])]).all();
+    FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE}${only ? ' AND s.user_id = ?4' : ''} GROUP BY s.user_id`).bind(...[user.id, Date.now() - STORY_TTL, user.region, ...(only ? [only] : [])]).all();
   const m = new Map();
   for (const x of r.results) m.set(x.uid, x.vis < x.n ? 'new' : 'seen');
   return m;
@@ -1176,18 +1195,18 @@ async function userStories(env, user, uid) {
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
-      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.user_id != s.user_id) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND v.user_id != s.user_id) AS zaps,
+      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND ${VIEWER_OK}) AS zaps,
       EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS seen, EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1 AND v.zap = 1) AS zapped
-    FROM stories s JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid).all();
+    FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid).all();
   if (!r.results.length) return null;
-  const mine = uid === user.id;
+  const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, mine, anon: false, postId: x.post_id || null };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, mine: own, anon: false, postId: x.post_id || null };
     if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll }; }
-    if (mine) { st.views = x.views; st.zaps = x.zaps; }
+    if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
   });
-  return { userId: uid, name: r.results[0].name, avatar: r.results[0].avatar || null, anon: false, mine, stories, seen: stories.every((x) => x.seen) };
+  return { userId: uid, name: ofc ? 'UniRad' : r.results[0].name, avatar: ofc ? null : r.results[0].avatar || null, anon: false, mine, official: ofc, stories, seen: stories.every((x) => x.seen) };
 }
 async function listStories(env, user, ctx) {
   const now = Date.now();
@@ -1203,18 +1222,18 @@ async function listStories(env, user, ctx) {
        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
-       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.user_id != s.user_id) AS views,
-       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND v.user_id != s.user_id) AS zaps,
+       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views,
+       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND ${VIEWER_OK}) AS zaps,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS seen,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ? AND v.zap = 1) AS zapped
      FROM (
        /* até STORY_MAX status: primeiro os meus, depois os de quem eu sigo, depois os da região; em cada grupo, os mais novos.
           Antes eram os 200 mais antigos, e os mais novos (até de quem eu sigo) sumiam quando havia mais de 200. */
-       SELECT s.*, CASE WHEN s.user_id = ? THEN 0
+       SELECT s.*, CASE WHEN s.user_id = ? THEN 0 WHEN s.user_id = 'unirad' THEN 1
          WHEN s.anon = 0 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok') THEN 1 ELSE 2 END AS pri
        FROM stories s
        WHERE s.created_at > ? AND (
-         s.user_id = ?
+         s.user_id = ? OR s.user_id = 'unirad'
          OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok')
          OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)))
          AND (s.anon = 1 OR ${NOBLK('s.user_id')})
@@ -1237,7 +1256,8 @@ async function listStories(env, user, ctx) {
     if (r.anon) { if (!isMine) anon.stories.push(st); continue; }
     if (isMine) continue;
     let g = groups.get(r.user_id);
-    if (!g) { g = { userId: r.user_id, name: r.name || 'Profissional', avatar: r.avatar || null, anon: false, mine: false, chat: related.has(r.user_id), stories: [] }; groups.set(r.user_id, g); }
+    if (!g) { const ofc = r.user_id === OFC; g = { userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), stories: [] }; groups.set(r.user_id, g); }
+    if (r.user_id === OFC && user.is_admin) { st.mine = true; st.views = r.views; st.zaps = r.zaps; } /* o fundador vê quem viu e pode apagar */
     g.stories.push(st);
   }
   const list = [...groups.values()];
@@ -1268,12 +1288,16 @@ async function createStory(req, env, user) {
   let image = null;
   if (b.image) { image = str(b.image, 60); await ownUpload(env, user, image); }
   if (!image && text.length < 2) throw bad('Escreva algo ou escolha uma foto.');
-  const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND created_at > ?').bind(user.id, Date.now() - STORY_TTL).first()).n;
-  if (n >= 10) throw new HttpError(429, 'Você já publicou 10 status hoje. Aguarde um deles expirar.');
+  /* "Publicar como UniRad": só o fundador; nunca anônimo; aparece para todos */
+  const asOfc = !!b.asOfc;
+  if (asOfc && !user.is_admin) throw new HttpError(403, 'Só o fundador publica pela conta oficial.');
+  const owner = asOfc ? OFC : user.id;
+  const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND created_at > ?').bind(owner, Date.now() - STORY_TTL).first()).n;
+  if (n >= 10) throw new HttpError(429, asOfc ? 'O UniRad já publicou 10 status hoje. Aguarde um deles expirar.' : 'Você já publicou 10 status hoje. Aguarde um deles expirar.');
   await rateLimit(env, 'stories', user.id, 20, DAY);
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, user.id, text, bg, image, b.anon ? 1 : 0, user.region, Date.now(), postId).run();
+    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, Date.now(), postId).run();
   return json({ id }, 201);
 }
 
@@ -1281,17 +1305,17 @@ async function storyAction(env, user, id, action, m) {
   const st = await env.DB.prepare('SELECT user_id, anon, image, created_at FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
-    if (st.user_id !== user.id) throw new HttpError(403, 'Sem permissão.');
+    if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
     await dropImage(env, st.image);
     await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     return json({ ok: true });
   }
   if (action === 'views' && m === 'GET') {
-    if (st.user_id !== user.id) throw new HttpError(403, 'Só quem publicou vê isso.');
-    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id WHERE v.story_id = ? AND v.user_id != (SELECT user_id FROM stories WHERE id = v.story_id) AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
+    if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Só quem publicou vê isso.');
+    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
     return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, t: x.t })) });
   }
-  if (st.user_id === user.id) {
+  if (storyOwner(user, st.user_id)) {
     /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
     if (action === 'view' && m === 'POST') await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0)').bind(id, user.id, Date.now()).run();
     return json({ ok: true });
@@ -1306,7 +1330,7 @@ async function storyAction(env, user, id, action, m) {
     const on = !(cur && cur.zap);
     if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(on ? 1 : 0, id, user.id).run();
     else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), on ? 1 : 0).run();
-    if (on) await notify(env, { to: st.user_id, type: 'zapstory', ref: id, snippet: 'status', by: user.id });
+    if (on && st.user_id !== OFC) await notify(env, { to: st.user_id, type: 'zapstory', ref: id, snippet: 'status', by: user.id });
     return json({ zapped: on });
   }
   throw new HttpError(404, 'Não encontrado.');
@@ -1825,7 +1849,7 @@ async function handle(req, env, ctx) {
           env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications n WHERE n.user_id = ? AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
+        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
 
@@ -1865,7 +1889,13 @@ async function handle(req, env, ctx) {
         if ('workplace' in b) await env.DB.prepare('UPDATE users SET workplace = ? WHERE id = ?').bind(str(b.workplace, 80), user.id).run();
         if ('bio' in b || 'trainings' in b || 'experience' in b) {
           await env.DB.prepare('UPDATE users SET bio = ?, trainings = ?, experience = ? WHERE id = ?')
-            .bind(str(b.bio, 160), str(b.trainings, 500), str(b.experience, 500), user.id).run();
+            .bind(cleanBio(b.bio), str(b.trainings, 500), str(b.experience, 500), user.id).run();
+        }
+        if ('links' in b) {
+          if (!(await linksReady(env))) throw bad('Os links do perfil ainda não estão disponíveis.');
+          const c = cleanLinks(b.links); if (c.error) throw bad(c.error);
+          await env.DB.prepare('UPDATE users SET links = ? WHERE id = ?').bind(c.links.length ? JSON.stringify(c.links) : '', user.id).run();
+          return json({ ok: true, links: c.links });
         }
         return json({ ok: true });
       }
@@ -1920,7 +1950,15 @@ async function handle(req, env, ctx) {
           q("SELECT COUNT(*) AS n FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND u.suspended = 0", OFC),
           env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()
         ]);
-        return json({ user: { id: OFC, official: true, me: false, name: 'UniRad', role: 'Conta oficial', region: 0, avatar: '', private: false, state: mine ? 'ok' : 'none', restricted: false, cover: 0, workplace: '', bio: OFC_BIO, trainings: '', experience: '', posts, followers, following: 0, badges: [] } });
+        const op = await ofcProfile(env, OFC_BIO);
+        return json({ user: { id: OFC, official: true, me: false, canEdit: !!user.is_admin, name: 'UniRad', role: 'Conta oficial', region: 0, avatar: '', private: false, state: mine ? 'ok' : 'none', restricted: false, cover: 0, workplace: '', bio: op.bio, bioMents: await bioMents(env, user, op.bio, OFC), links: op.links, trainings: '', experience: '', posts, followers, following: 0, badges: [], ring: (await storyRings(env, user, OFC)).get(OFC) || null } });
+      }
+      if (p === '/api/admin/ofc-perfil' && m === 'PUT') {
+        if (!user.is_admin) throw new HttpError(403, 'Só o fundador edita a conta oficial.');
+        const b = await readJson(req); const c = cleanLinks(b.links || []); if (c.error) throw bad(c.error);
+        const bio = cleanBio(b.bio);
+        await saveOfcProfile(env, bio, c.links);
+        return json({ ok: true, bio, links: c.links });
       }
       const um = p.match(/^\/api\/users\/([0-9a-f-]{36})(\/follow)?$/);
       if (um && um[2] && m === 'POST') {
@@ -1942,7 +1980,7 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (um && !um[2] && m === 'GET') {
-        const u = await env.DB.prepare('SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, created_at FROM users WHERE id = ?').bind(um[1]).first();
+        const u = await env.DB.prepare(`SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, created_at${(await linksReady(env)) ? ', links' : ''} FROM users WHERE id = ?`).bind(um[1]).first();
         if (!u) throw new HttpError(404, 'Perfil não encontrado.');
         if (await blockedPair(env, user.id, um[1])) {
           /* quem bloqueou vê só nome e foto, para poder desbloquear; quem foi bloqueado continua sem achar o perfil */
@@ -1962,7 +2000,7 @@ async function handle(req, env, ctx) {
           q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0 AND p.official = 0 AND p.community_id IS NULL', um[1])
         ]);
         const presence = me ? null : await presenceFor(env, user, um[1], true);
-        return json({ user: { ...base, restricted: false, presence, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }) } });
+        return json({ user: { ...base, restricted: false, presence, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', bioMents: await bioMents(env, user, u.bio, um[1]), links: parseLinks(u.links), trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }) } });
       }
       if (p === '/api/places' && m === 'GET') {
         const sc = url.searchParams.get('scope') || 'brasil';
@@ -2299,7 +2337,7 @@ async function handle(req, env, ctx) {
       }
       if (p.startsWith('/api/admin/')) return await adminApi(req, env, user, p, m, url);
       if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx);
-      { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36})$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
+      { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);

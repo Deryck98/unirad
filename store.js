@@ -47,6 +47,7 @@ const api = {
   async deleteAccount(password) { await call('DELETE', '/me', { password }); },
   async setAnon(anon) { await call('PATCH', '/me', { anon }); },
   saveProfile(p) { return call('PATCH', '/me', p); },
+  saveOfcProfile(p) { return call('PUT', '/admin/ofc-perfil', p); },
   async getUser(id) { return (await call('GET', '/users/' + id)).user; },
   pubPost(id) { return call('GET', '/pub/post/' + encodeURIComponent(id)); },
   userPosts(id, shared) { return call('GET', `/posts?author=${encodeURIComponent(id)}${shared ? '&shared=1' : ''}`); },
