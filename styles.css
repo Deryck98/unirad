@@ -333,6 +333,13 @@ button.opt.res{width:100%;text-align:left}
 .csend:disabled{opacity:.5}
 .mlist{border-top:1px solid var(--line);background:var(--card);padding:4px 10px}
 .mlist[hidden]{display:none}
+.mlist{max-height:min(416px,42vh);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.mrow .mtx{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.mrow .mtx b,.mrow .mtx small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .mtx small{font-size:var(--fs2)}
+.mrow>.avatar,.mrow>.avofc{flex:none;width:36px;height:36px}
+.mrow{min-height:52px}
+.mlist.pml{max-height:min(234px,34vh);scroll-margin-bottom:104px}
 .mrow{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;text-align:left;font-weight:600;font-size:var(--fs3)}
 
 body.noscroll{overflow:hidden}
@@ -474,7 +481,9 @@ body:not(.dark-welcome){background:var(--soft)}
 .uhero{text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:2px 0 10px}
 .ubio{font-size:var(--fs3);color:var(--text)}
 .ustats{display:flex;justify-content:center;gap:30px;margin:2px 0}
-.ustats div{display:flex;flex-direction:column;align-items:center}
+.ustats>*{display:flex;flex-direction:column;align-items:center}
+.ustats>button{border:0;background:none;padding:2px 4px;font:inherit;color:inherit;cursor:pointer;border-radius:var(--r-s)}
+.ustats>button:active{background:rgba(120,130,150,.14)}
 .ustats b{font-size:var(--fs4);font-weight:700;color:var(--text)}
 .ustats span{font-size:var(--fs1);color:var(--muted)}
 .uhero .btn{width:100%;min-height:44px}
@@ -1254,7 +1263,8 @@ html[data-theme=dark] .chtip{background:#2b2410;color:#f3dc9a;border-color:#6b55
 .hpf{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
 .ochk{display:inline-flex;align-items:center;margin-left:4px;padding:0;border:0;background:none;vertical-align:-4px;cursor:pointer}
 .pmeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.avofc{display:inline-flex;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--navy);align-items:center;justify-content:center}
+.avofc{display:inline-flex;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--navy);align-items:center;justify-content:center;flex:none;position:relative}
+.avofc>svg{display:block;flex:none;width:80%;height:80%;margin:auto}
 html[data-theme=dark] .anonbox{background:var(--soft)}
 html[data-theme=dark] .anonbox b{color:var(--text)}
 .anonbox[hidden]{display:none}
@@ -1631,8 +1641,8 @@ html[data-theme=dark] .phero.ig .pig .pstats.rede{background:none}
 .phero.ig .pname{margin-top:8px}
 .uhero.ig{align-items:stretch;text-align:left}
 .uhero.ig .pig .ustats{flex:1;justify-content:space-around;gap:8px;margin:44px 0 0}
-.pig .pstats.rede>*,.uhero.ig .ustats>div{min-width:0}
-.uhero.ig .ustats>div{flex:1}
+.pig .pstats.rede>*,.uhero.ig .ustats>*{min-width:0}
+.uhero.ig .ustats>*{flex:1}
 .uhero.ig .ubio{text-align:left}
 .phero.ig .pchips,.uhero.ig .pchips,.phero.ig .bdgs,.uhero.ig .bdgs{justify-content:flex-start}
 @media (max-width:380px){
@@ -1657,7 +1667,6 @@ html[data-theme=dark] .sotip.ok{background:rgba(34,197,94,.14);color:#bbf7d0}htm
 button.avofc{border:0;padding:0;cursor:pointer}
 .avofc.huge{width:96px;height:96px;flex:none}
 .pig .avofc.huge{width:68px;height:68px}
-.pig .avofc.huge svg{width:100%;height:100%}
 .ofcp .pname{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:var(--fs5)}
 .ofcp .ofchint{margin:8px 0 0}
 button.upost{display:block;width:100%;text-align:left;font-family:inherit;color:inherit;cursor:pointer}
@@ -1725,12 +1734,15 @@ html[data-theme=dark] .lkok{color:#8fb8ff}
 /* conta oficial: logo dentro do anel, na barra de status e na busca */
 .avring>.avofc{border:4px solid var(--card);box-sizing:content-box}
 .stav .avofc{width:100%;height:100%;border:4px solid var(--card);box-sizing:border-box}
-.stav .avofc svg{width:100%;height:100%}
 .avofc.avsm{width:28px;height:28px}
-.avofc.avsm svg{width:100%;height:100%}
 .sthead .avofc,.stv .avofc{flex:none}
 /* compositor de status: o fundador escolhe publicar como ele ou como UniRad */
 .sn-who{display:flex;width:max-content;margin:0 auto 10px;background:rgba(255,255,255,.14);border-radius:999px;padding:3px}
 .sn-who button{border:0;background:none;color:#fff;font-weight:600;font-size:var(--fs2);padding:6px 18px;border-radius:var(--r-l);opacity:.85;min-height:32px}
 .sn-who button.on{background:#f5b301;color:#0b1f3a;font-weight:800;opacity:1}
 .sn-asofc .avofc{width:20px;height:20px}
+
+/* lista de seguidores/seguindo de um perfil */
+.ulrow{width:100%;text-align:left;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
+.ulrow .fname{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.ulrow .fname b,.ulrow .fname small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

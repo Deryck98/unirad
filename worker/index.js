@@ -532,6 +532,50 @@ async function searchAll(url, env, user) {
   return json(out);
 }
 
+/* sugestões de @menção: primeiro quem eu sigo (por interação recente, depois A–Z), depois outras contas da busca.
+   Respeita bloqueio nos dois sentidos, conta suspensa e perfil privado; nada anônimo entra na conta. */
+const foldTxt = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const OFC_SUG = { id: OFC, name: 'UniRad', role: 'Conta oficial', avatar: '', verified: false, official: true };
+async function mentionSuggest(url, env, user) {
+  const q = String(url.searchParams.get('q') || '').trim().slice(0, 40);
+  const nq = foldTxt(q);
+  const since = Date.now() - 30 * DAY;
+  const [fol, ofcF, msg, cMine, cTheirs, lk, sv] = await Promise.all([
+    env.DB.prepare(`SELECT u.id, u.name, u.role, u.avatar, u.verified FROM follows f JOIN users u ON u.id = f.followee_id
+      WHERE f.follower_id = ? AND f.status = 'ok' AND u.suspended = 0 AND u.id <> ? AND ${NOBLK('u.id')}`).bind(user.id, user.id, user.id, user.id).all(),
+    env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, OFC).first(),
+    env.DB.prepare(`SELECT CASE WHEN c.user_a = ? THEN c.user_b ELSE c.user_a END AS uid, COUNT(*) AS n FROM messages m JOIN convs c ON c.id = m.conv_id
+      WHERE (c.user_a = ? OR c.user_b = ?) AND m.created_at > ? AND m.deleted_at IS NULL GROUP BY uid`).bind(user.id, user.id, user.id, since).all(),
+    env.DB.prepare(`SELECT CASE WHEN p.official = 1 THEN '${OFC}' ELSE p.user_id END AS uid, COUNT(*) AS n FROM comments c JOIN posts p ON p.id = c.post_id
+      WHERE c.user_id = ? AND c.anon = 0 AND c.created_at > ? AND p.anon = 0 GROUP BY uid`).bind(user.id, since).all(),
+    env.DB.prepare(`SELECT c.user_id AS uid, COUNT(*) AS n FROM posts p JOIN comments c ON c.post_id = p.id
+      WHERE p.user_id = ? AND p.official = 0 AND p.anon = 0 AND c.anon = 0 AND c.created_at > ? GROUP BY c.user_id`).bind(user.id, since).all(),
+    env.DB.prepare(`SELECT CASE WHEN p.official = 1 THEN '${OFC}' ELSE p.user_id END AS uid, COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id
+      WHERE l.user_id = ? AND p.anon = 0 AND p.created_at > ? GROUP BY uid`).bind(user.id, since).all(),
+    env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n FROM story_views v JOIN stories s ON s.id = v.story_id
+      WHERE v.user_id = ? AND v.created_at > ? AND s.anon = 0 GROUP BY s.user_id`).bind(user.id, since).all()
+  ]);
+  const score = new Map();
+  const add = (rows, w) => { for (const r of rows.results || []) if (r.uid && r.uid !== user.id) score.set(r.uid, (score.get(r.uid) || 0) + r.n * w); };
+  add(msg, 3); add(cMine, 2); add(cTheirs, 2); add(lk, 1); add(sv, 1);
+  let mine = fol.results.map((u) => ({ id: u.id, name: u.name, role: u.role, avatar: u.avatar || '', verified: !!u.verified }));
+  if (ofcF) mine.push({ ...OFC_SUG });
+  if (nq) mine = mine.filter((u) => foldTxt(u.name).split(/\s+/).some((w) => w.startsWith(nq)) || foldTxt(u.name).startsWith(nq) || (u.official && 'oficial'.startsWith(nq)));
+  mine.forEach((u) => { u.f = 1; u.sc = score.get(u.id) || 0; });
+  mine.sort((a, b) => b.sc - a.sc || a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+  let others = [];
+  if (q) {
+    const qe = q.replace(/[\\%_]/g, (c) => '\\' + c);
+    const r = await env.DB.prepare(`SELECT id, name, role, avatar, verified FROM users WHERE suspended = 0 AND id <> ? AND (name LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\') AND is_private = 0
+      AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = users.id AND f.status = 'ok') AND ${NOBLK('users.id')} ORDER BY verified DESC, name LIMIT 20`)
+      .bind(user.id, qe + '%', '% ' + qe + '%', user.id, user.id, user.id).all();
+    others = r.results.map((u) => ({ id: u.id, name: u.name, role: u.role, avatar: u.avatar || '', verified: !!u.verified, f: 0 }));
+    if (!ofcF && ('unirad'.startsWith(nq.replace(/\s+/g, '')) || 'oficial'.startsWith(nq))) others.unshift({ ...OFC_SUG, f: 0 });
+  }
+  const people = mine.slice(0, 50).concat(others).map(({ sc, ...u }) => u);
+  return json({ people });
+}
+
 async function listSaved(env, user) {
   const r = await env.DB.prepare(
     `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.place, p.salary, p.image, p.poll, p.created_at FROM saves s JOIN posts p ON p.id = s.post_id
@@ -644,7 +688,9 @@ async function listPosts(url, env, user) {
        WHERE c.rn <= ? ORDER BY c.created_at ASC, c.id ASC`
     ).bind(user.id, ...ids, user.id, user.id, cmax).all();
     for (const c of cm.results) ncBy.set(c.post_id, c.nc);
-    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
+    const cMen = await textMents(env, user, cm.results.map((c) => c.text));
+    cm.results.forEach((c, i) => { c.men = cMen[i]; });
+    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
@@ -665,6 +711,7 @@ async function listPosts(url, env, user) {
     const q = posts.map(() => '?').join(',');
     const mr = await env.DB.prepare(`SELECT pm.post_id, u.id, u.name FROM post_mentions pm JOIN users u ON u.id = pm.user_id WHERE pm.post_id IN (${q}) AND ${NOBLK('u.id')}`).bind(...posts.map((p) => p.id), user.id, user.id).all().catch(() => ({ results: [] }));
     for (const x of mr.results) { if (!menBy.has(x.post_id)) menBy.set(x.post_id, []); menBy.get(x.post_id).push({ id: x.id, name: x.name }); }
+    for (const p of posts) if (OFC_AT.test(String(p.text || ''))) { if (!menBy.has(p.id)) menBy.set(p.id, []); menBy.get(p.id).push({ id: OFC, name: 'UniRad' }); }
   }
   return json({
     announcement: ann ? { text: ann.text, t: ann.created_at } : null,
@@ -816,6 +863,35 @@ async function mentionsByName(env, user, text) {
     if (new Set(top.map((u) => u.name.toLowerCase())).size === 1 && top.length === 1) out.push(top[0].id);
   }
   return out;
+}
+/* menções clicáveis em vários textos de uma vez (comentários): cada "@Nome" vira link para a pessoa
+   se o nome bater com uma conta só, ativa e sem bloqueio entre as duas; "@UniRad" leva à conta oficial.
+   Nome que não existe ou está bloqueado continua texto comum. */
+const OFC_AT = /@uni\s?rad(?![\p{L}\p{N}_])/iu;
+async function textMents(env, user, texts) {
+  const cands = texts.map((t) => {
+    const s = String(t || ''), out = new Set();
+    if (!s.includes('@')) return out;
+    for (const m of s.matchAll(/@([\p{L}'’-]{2,})/gu)) {
+      const ws = s.slice(m.index + 1, m.index + 81).split(/(?<=[\p{L}\p{N}'’-])(?=[^\p{L}\p{N}'’-])/u);
+      let acc = '';
+      for (let i = 0; i < ws.length && i < 8; i++) { acc += ws[i]; const c = acc.trim(); if (c && /[\p{L}\p{N}]$/u.test(c)) out.add(c); }
+      if (out.size > 60) break;
+    }
+    return out;
+  });
+  const all = [...new Set(cands.flatMap((c) => [...c]))];
+  const found = new Map();
+  for (let i = 0; i < all.length; i += 80) {
+    const part = all.slice(i, i + 80);
+    const rs = await env.DB.prepare(`SELECT id, name FROM users WHERE suspended = 0 AND name COLLATE NOCASE IN (${part.map(() => '?').join(',')}) AND ${NOBLK('id')} LIMIT 400`).bind(...part, user.id, user.id).all().catch(() => ({ results: [] }));
+    for (const u of rs.results) { const k = String(u.name).toLowerCase(); found.set(k, found.has(k) ? null : { id: u.id, name: u.name }); }
+  }
+  return texts.map((t, i) => {
+    const out = OFC_AT.test(String(t || '')) ? [{ id: OFC, name: 'UniRad' }] : [];
+    for (const k of cands[i]) { const u = found.get(k.toLowerCase()); if (u && !out.some((x) => x.id === u.id)) out.push(u); }
+    return out;
+  });
 }
 /* salva as menções do post e avisa quem foi marcado agora (uma vez só por post).
    edit = true: quem saiu do texto perde o link; quem já estava não é avisado de novo. */
@@ -1642,7 +1718,7 @@ async function addComment(req, env, user, id) {
   if (po) { const au = await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(po.user_id).first(); if (au) cands.push(au); }
   for (const c of cands) if (c.id && c.name && low.includes('@' + c.name.toLowerCase())) await send(c.id, 'mention', text);
   if (po) await send(po.user_id, 'comment', text);
-  return json({ ok: true, id: cId, t: cT }, 201);
+  return json({ ok: true, id: cId, t: cT, mentions: (await textMents(env, user, [text]))[0] }, 201);
 }
 
 async function reportPost(env, user, id) {
@@ -1701,10 +1777,10 @@ async function profileRow(env, id) {
   return env.DB.prepare('SELECT name, role, avatar, is_private FROM users WHERE id = ? AND suspended = 0').bind(id).first();
 }
 async function profilePage(req, env, url, id) {
-  const u = await profileRow(env, id);
+  const u = id === OFC ? { name: 'UniRad', role: 'Conta oficial', avatar: '', is_private: 0 } : await profileRow(env, id);
   const idx = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
   // só o nome e a função aparecem no cartão; perfil privado não mostra foto
-  const title = u ? `${u.name} no UniRad` : 'UniRad';
+  const title = id === OFC ? 'UniRad · Conta oficial' : u ? `${u.name} no UniRad` : 'UniRad';
   const desc = u ? `${u.role || 'Profissional da radiologia'}. Veja o perfil no UniRad, a rede da radiologia.` : 'A força da radiologia unida';
   const site = siteUrl(env, url);
   const img = u && u.avatar && !u.is_private ? `${site}/p/${id}/foto` : `${site}/icons/og-square2.png`;
@@ -1809,7 +1885,7 @@ async function handle(req, env, ctx) {
         return json({ error: `O UniRad mudou de endereço. Abra ${site} e entre de novo.` }, 410);
       }
     }
-    const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36})(\/foto)?$/);
+    const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)(\/foto)?$/);
     if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
     const sm = url.pathname.match(/^\/s\/([0-9a-f-]{36})(?:\/(foto|autor))?$/);
     if (sm && req.method === 'GET') return sm[2] ? await postSharePhoto(req, env, sm[1], sm[2]) : await postSharePage(req, env, url, sm[1]);
@@ -1959,6 +2035,25 @@ async function handle(req, env, ctx) {
         const bio = cleanBio(b.bio);
         await saveOfcProfile(env, bio, c.links);
         return json({ ok: true, bio, links: c.links });
+      }
+      /* listas de seguidores / seguindo de um perfil: público abre para todos; privado só para quem segue (e o dono);
+         quem está bloqueado (nos dois sentidos) não aparece, e o perfil de quem bloqueou você nem abre */
+      const ufl = p.match(/^\/api\/users\/([0-9a-f-]{36}|unirad)\/(followers|following)$/);
+      if (ufl && m === 'GET') {
+        const [, uid, kind] = ufl;
+        if (uid !== OFC) {
+          const t = await env.DB.prepare('SELECT is_private, suspended FROM users WHERE id = ?').bind(uid).first();
+          if (!t || t.suspended || (uid !== user.id && (await blockedPair(env, user.id, uid)))) throw new HttpError(404, 'Perfil não encontrado.');
+          if (t.is_private && uid !== user.id) {
+            const st = await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, uid).first();
+            if (!st) throw new HttpError(403, 'Este perfil é privado.');
+          }
+        }
+        const col = kind === 'followers' ? ['follower_id', 'followee_id'] : ['followee_id', 'follower_id'];
+        const r = uid === OFC && kind === 'following' ? { results: [] } : await env.DB.prepare(`SELECT u.id, u.name, u.role, u.avatar, u.verified FROM follows f JOIN users u ON u.id = f.${col[0]}
+          WHERE f.${col[1]} = ? AND f.status = 'ok' AND u.suspended = 0 AND ${NOBLK('u.id')} ORDER BY f.created_at DESC LIMIT 500`).bind(uid, user.id, user.id).all();
+        const rings = await storyRings(env, user);
+        return json({ people: withRing(r.results.map((u) => ({ id: u.id, name: u.name, role: u.role, avatar: u.avatar || '', verified: !!u.verified, me: u.id === user.id })), rings) });
       }
       const um = p.match(/^\/api\/users\/([0-9a-f-]{36})(\/follow)?$/);
       if (um && um[2] && m === 'POST') {
@@ -2286,6 +2381,7 @@ async function handle(req, env, ctx) {
         return json({ people: withRing(rows.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, state: u.st || 'none', isNew: Date.now() - u.created_at < 7 * 864e5 })), await storyRings(env, user)), more: rs.results.length > 30 });
       }
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
+      if (p === '/api/mention-suggest' && m === 'GET') return await mentionSuggest(url, env, user);
       if (p === '/api/trending' && m === 'GET') return await trending(env, user);
       if (p === '/api/events' && m === 'GET') return await listEvents(url, env, user);
       if (p === '/api/events' && m === 'POST') return await createEvent(req, env, user);

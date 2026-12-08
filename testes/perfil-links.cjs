@@ -1,7 +1,7 @@
 /* Perfil como no Instagram: bio rica, links (até 3), conta oficial como conta normal e status da conta oficial.
    - Bio: 160 caracteres, até 5 linhas, emojis e @menções clicáveis (só quem existe e eu posso ver; @UniRad abre a oficial).
    - Links: até 3; só http/https; normaliza ("site.com" vira "https://site.com/"); recusa javascript:, ftp:, usuário/senha e domínio sem ponto.
-     No perfil: ícone + título (ou domínio) e "e outros N", que abre a lista. Tocar abre o aviso "Você vai sair do UniRad" com rel="noopener noreferrer".
+     No perfil: ícone + endereço (domínio) do 1º link e "e outros N", que abre a lista. Tocar abre o aviso "Você vai sair do UniRad" com rel="noopener noreferrer".
      Perfil privado não mostra links a quem não segue; bloqueio esconde tudo.
    - Editar perfil: linha "Links" com a quantidade; tela "Adicionar link" com URL, Título e ✓; editar e remover.
    - Conta oficial: posts, seguidores e seguindo; bio e links (só o fundador edita); aparece na busca; "Fale com o UniRad"; sem bloquear e sem mensagem.
@@ -127,7 +127,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ph = await pb.evaluate(() => { const b = document.querySelector('.uhero .ubio'); const l = document.querySelector('.uhero .plinks'); return { br: b ? b.querySelectorAll('br').length : -1, men: b ? [...b.querySelectorAll('button.mention')].map((x) => x.dataset.id) : [], first: l ? l.querySelector('.plink').textContent : '', mais: l ? (l.querySelector('[data-action="links-list"]') || {}).textContent : '' }; });
   check('tela: bio com quebras de linha', ph.br === 3, String(ph.br));
   check('tela: @menções clicáveis', ph.men.includes(Bm.me.id) && ph.men.includes('unirad'), JSON.stringify(ph.men));
-  check('tela: link com título e "outros 2"', ph.first === 'Meu LinkedIn' && ph.mais === 'outros 2', `${ph.first} | ${ph.mais}`);
+  check('tela: endereço do 1º link (não o título) e "outros 2"', ph.first === 'linkedin.com' && ph.mais === 'outros 2', `${ph.first} | ${ph.mais}`);
   await pb.locator('.uhero .plinks [data-action="links-list"]').click(); await sleep(800);
   const lst = await pb.evaluate(() => [...document.querySelectorAll('.lkitem b')].map((x) => x.textContent));
   check('tela: "outros 2" abre a lista com os 3 (sem título mostra o domínio)', lst.length === 3 && lst[1] === 'instagram.com', JSON.stringify(lst));
@@ -137,7 +137,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await fecha(pb);
   /* perfil oficial na tela */
   await btn(pb, 'view-user', { id: 'unirad' }); await sleep(2000);
-  const oh = await pb.evaluate(() => ({ stats: document.querySelectorAll('.ofcp .ustats > div').length, fale: !!document.querySelector('.ofcp [data-action="open-fb"]'), msg: !!document.querySelector('.ofcp [data-action="dm-user"], .ofcp [data-action="chat-with"]'), blk: !!document.querySelector('[data-action="block-user"]'), zoom: !!document.querySelector('.ofcp .pig [data-action="zoom"], .ofcp .pig [data-action="ring-open"][data-src]'), links: !!document.querySelector('.ofcp .plinks') }));
+  const oh = await pb.evaluate(() => ({ stats: document.querySelectorAll('.ofcp .ustats > *').length, fale: !!document.querySelector('.ofcp [data-action="open-fb"]'), msg: !!document.querySelector('.ofcp [data-action="dm-user"], .ofcp [data-action="chat-with"]'), blk: !!document.querySelector('[data-action="block-user"]'), zoom: !!document.querySelector('.ofcp .pig [data-action="zoom"], .ofcp .pig [data-action="ring-open"][data-src]'), links: !!document.querySelector('.ofcp .plinks') }));
   check('tela oficial: 3 contadores (posts, seguidores, seguindo)', oh.stats === 3, String(oh.stats));
   check('tela oficial: "Fale com o UniRad", sem mensagem e sem bloquear', oh.fale && !oh.msg && !oh.blk, JSON.stringify(oh));
   check('tela oficial: foto ampliável e links', oh.zoom && oh.links, JSON.stringify(oh));

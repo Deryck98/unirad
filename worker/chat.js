@@ -185,6 +185,7 @@ export async function chatApi(req, env, user, p, m, h) {
     const blk = new Set(bk.results.map((b) => (b.blocker_id === user.id ? b.blocked_id : b.blocker_id)));
     const fol = new Set(fo.results.map((f) => f.followee_id));
     const cards = new Map(), pcards = new Map(), scards = new Map();
+    if (pRefs.includes('unirad')) cards.set('unirad', { id: 'unirad', name: 'UniRad', avatar: '', verified: false, official: true, role: 'Conta oficial' }); /* perfil da conta oficial compartilhado */
     for (const u of pu.results) cards.set(u.id, blk.has(u.id) ? { gone: true, why: 'unavailable' } : { id: u.id, name: u.name, avatar: u.is_private ? '' : u.avatar || '', verified: !!u.verified, role: u.role || '' });
     for (const x of po.results) {
       /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
@@ -232,9 +233,11 @@ export async function chatApi(req, env, user, p, m, h) {
     if (kind && kind !== 'profile' && kind !== 'post' && kind !== 'story') throw bad('Tipo de mensagem inválido.');
     if (image && !IMG_RE.test(image)) throw bad('Foto inválida.');
     if (kind === 'profile') {
-      if (!ID_RE.test(ref)) throw bad('Perfil inválido.');
-      const pu = await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ? AND suspended = 0').bind(ref).first();
-      if (!pu || await blockedWith(env, user.id, ref)) throw bad('Este perfil não está disponível.');
+      if (ref !== 'unirad') {
+        if (!ID_RE.test(ref)) throw bad('Perfil inválido.');
+        const pu = await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ? AND suspended = 0').bind(ref).first();
+        if (!pu || await blockedWith(env, user.id, ref)) throw bad('Este perfil não está disponível.');
+      }
     }
     if (kind === 'post') {
       if (!ID_RE.test(ref)) throw bad('Publicação inválida.');
