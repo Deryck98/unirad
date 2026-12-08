@@ -13,6 +13,7 @@ export const MODELOS = {
   direitos: { tag: 'SEUS DIREITOS', bg: ['#0b7d88', '#06365a'], exame: 'rm', destaque: 'grande', depois: 'pilula', bolha: 'esq', cta: 'Conte aí, sem citar o nome da empresa.' },
   colega: { tag: 'COMUNIDADE', bg: ['#e2307e', '#6c1470'], exame: 'tc', destaque: 'caixa', bolha: 'esq', cta: 'Quer aparecer? Conte sua história no UniRad.' },
   leve: { tag: 'PLANTÃO', bg: ['#ffd02a', '#ffb000'], exame: 'rm', destaque: 'caixa', bolha: 'esq', cta: 'Marque o colega que fala isso todo dia.', claro: true },
+  novidade: { tag: 'NOVIDADE DO UNIRAD', bg: ['#0f7a4a', '#06342a'], exame: 'rx', destaque: 'caixa', bolha: 'esq', cta: 'Novidade no app. Conte o que achou!' },
   convite: { tag: 'RESUMO DA SEMANA', bg: ['#2a6cf0', '#0b1f3a'], exame: 'rx', destaque: 'caixa', bolha: 'esq', cta: '' }
 };
 

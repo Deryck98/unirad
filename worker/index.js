@@ -11,7 +11,7 @@ const DAY = 86400000;
 const SESSION_DAYS = 30;
 const ROLES = ['Técnico em Radiologia', 'Tecnólogo em Radiologia'];
 const DELAY_TYPES = ['Salário atrasado', 'Pagamento abaixo do piso', 'Hora extra / plantão sem pagar', 'Adicional não pago', 'Outro'];
-const CATS = ['geral', 'vagas', 'cursos', 'enquete', 'aviso'];
+const CATS = ['geral', 'vagas', 'cursos', 'enquete', 'aviso', 'novidade']; /* novidade: só a conta oficial (Novidade do UniRad) */
 const TOPICS = { estrutura: 'scale', protecao: 'scale', dosimetro: 'scale', ambiente: 'scale', piso: 'yn', jornada: 'yn', pagamento: 'yn', desconto: 'yn', exigiu: 'yn', cresp: 'scale', cfisc: 'scale', cconta: 'scale', cdef: 'scale', couve: 'scale' };
 const COUNCIL = ['cresp', 'cfisc', 'cconta', 'cdef', 'couve'];
 const COMP_ONLY = ['desconto', 'exigiu', 'vinculo'];
@@ -1176,6 +1176,7 @@ async function createPost(req, env, user) {
   /* oficial: só o fundador publica como "UniRad" (sem nome nem foto pessoal) */
   const official = b.official === true;
   if (official && !user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica como UniRad.');
+  if (cat === 'novidade' && !official) throw bad('Escolha o tipo da publicação.');
   const anon = official ? 0 : cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
   const id = cid || crypto.randomUUID();
   let community = null;

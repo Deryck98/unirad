@@ -4,7 +4,7 @@
    cujo horário (de Manaus) já chegou. A imagem de cada item é desenhada no navegador do fundador quando ele agenda
    (modelos por tipo, em cartaz.js) e fica guardada como foto comum; sem imagem, o post sai só com texto. */
 
-export const TIPOS = ['dica', 'curiosidade', 'direitos', 'colega', 'leve', 'convite', 'enquete', 'texto'];
+export const TIPOS = ['dica', 'curiosidade', 'direitos', 'colega', 'leve', 'convite', 'enquete', 'texto', 'novidade'];
 /* tipo em branco: modelo do dia da semana (0 = domingo). Segunda não tem modelo: sai só com texto. */
 export const TIPO_DO_DIA = ['convite', 'texto', 'dica', 'curiosidade', 'direitos', 'colega', 'leve'];
 const MANAUS = 4 * 3600 * 1000; /* UTC-4, sem horário de verão */
@@ -53,6 +53,7 @@ export function conferirLista(csv, agora = Date.now()) {
     if (!titulo && !texto) { err('falta o título ou o texto.'); continue; }
     if (titulo.length > LIM.titulo) { err(`título com ${titulo.length} letras (máximo ${LIM.titulo}).`); continue; }
     if (texto.length > LIM.texto) { err(`texto com ${texto.length} letras (máximo ${LIM.texto}).`); continue; }
+    if (tipo === 'novidade' && fonte) { err('novidade do UniRad não leva fonte: deixe a coluna fonte vazia.'); continue; }
     if (fonte.length > LIM.fonte) { err(`fonte com ${fonte.length} letras (máximo ${LIM.fonte}).`); continue; }
     if (tipo === 'enquete' && (opcoes.length < 2 || opcoes.length > 4)) { err('enquete precisa de 2 a 4 opções separadas por | (ex.: Sim | Não).'); continue; }
     if (opcoes.some((o) => o.length > LIM.opcao)) { err(`cada opção pode ter até ${LIM.opcao} letras.`); continue; }
@@ -67,7 +68,7 @@ export function textoDoPost(it) {
   const t = it.titulo.replace(/\s*\|\s*/g, ' ').trim();
   if (it.tipo === 'enquete') return (t ? t + (it.texto ? '\n\n' + it.texto : '') : it.texto).slice(0, 800);
   const tx = it.tipo === 'leve' ? it.texto.split('|').map((x) => x.trim()).filter(Boolean).join('\n') : it.texto; /* leve: "|" separa as falas */
-  return [t, tx, it.fonte ? `Fonte: ${it.fonte}` : ''].filter(Boolean).join('\n\n').slice(0, 800);
+  return [t, tx, it.fonte && it.tipo !== 'novidade' ? `Fonte: ${it.fonte}` : ''].filter(Boolean).join('\n\n').slice(0, 800);
 }
 
 const KEY = 'agd:';
@@ -104,7 +105,7 @@ export async function publicarAgenda(env, { id = null, agora = Date.now(), aoPub
       const pid = crypto.randomUUID(), text = textoDoPost(it), poll = it.tipo === 'enquete' ? JSON.stringify(it.opcoes) : null;
       const img = it.image && (await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ?').bind(it.image).first()) ? it.image : null;
       await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL, NULL, ?, ?, ?, NULL, 1)')
-        .bind(pid, adm.id, poll ? 'enquete' : 'geral', 'brasil', adm.region, 'UniRad', text, Date.now(), poll, img).run();
+        .bind(pid, adm.id, poll ? 'enquete' : it.tipo === 'novidade' ? 'novidade' : 'geral', 'brasil', adm.region, 'UniRad', text, Date.now(), poll, img).run();
       await salvarItem(env, { ...it, status: 'done', postId: pid, posted: Date.now(), err: null });
       n++;
       if (aoPublicar) { try { await aoPublicar(pid, text, adm.id); } catch { /* aviso é opcional */ } }
