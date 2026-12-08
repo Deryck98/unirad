@@ -6,7 +6,7 @@
    3) Perfil oficial igual a um comum: emblema centralizado (80% do círculo) também na foto ampliada; "posts" rola até a grade;
       "seguidores" e "seguindo" abrem a lista (em qualquer perfil público; privado só para quem segue; sem bloqueados);
       botão Compartilhar, inclusive pela conversa e pelo link /p/unirad.
-   4) Links: no perfil aparece o ENDEREÇO do 1º link (sem https:// e www.), "e outros N" abre a lista com título e endereço.
+   4) Links: no perfil aparece o TÍTULO do 1º link (sem título, o endereço sem https:// e www.); "e outros N" abre a lista com título e endereço.
    Antes: falha. Depois: passa.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/perfil-correcoes.cjs */
 const { chromium, devices } = require('playwright');
@@ -194,26 +194,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await fecha(J.pg);
   } catch (e) { check('3) listas em perfis comuns: parou com erro', false, String(e.message).split('\n')[0]); await fecha(J.pg).catch(() => {}); await fecha(Ze.pg).catch(() => {}); }
 
-  /* ---------- 4) links: endereço no perfil ---------- */
+  /* ---------- 4) links: título (ou endereço) no perfil ---------- */
   try {
-  await api(J.pg, 'PATCH', '/api/me', { links: [{ url: 'https://www.unirad.app.br/sobre', title: 'Meu site' }, { url: 'linkedin.com/in/ju', title: 'LinkedIn' }] });
-  await btn(Ze.pg, 'view-user', { id: J.me.id }); await sleep(2500);
-  const lk = await Ze.pg.evaluate(() => [...document.querySelectorAll('.uhero .plinks .plink')].map((b) => b.textContent));
-  check('perfil mostra o endereço do 1º link (sem https:// e www.), não o título', lk[0] === 'unirad.app.br' && lk[1] === 'outros 1', JSON.stringify(lk));
+  const linha = async (pg, id) => { await btn(pg, 'view-user', { id }); await sleep(2300); const r = await pg.evaluate(() => [...document.querySelectorAll('.uhero .plinks .plink')].map((b) => b.textContent)); return r; };
+  await api(J.pg, 'PATCH', '/api/me', { links: [{ url: 'https://wa.me/5511999990000', title: 'WhatsApp' }, { url: 'https://www.unirad.app.br/sobre', title: '' }] });
+  const lk = await linha(Ze.pg, J.me.id);
+  check('com título: o perfil mostra o título do 1º link e "outros 1"', lk[0] === 'WhatsApp' && lk[1] === 'outros 1', JSON.stringify(lk));
   await Ze.pg.locator('.uhero .plinks [data-action="links-list"]').click(); await sleep(800);
   const ll = await Ze.pg.evaluate(() => [...document.querySelectorAll('.lkitem')].map((x) => x.querySelector('b').textContent + '|' + x.querySelector('small').textContent));
-  check('"e outros 1" abre a lista com título e endereço', ll[0] === 'Meu site|unirad.app.br/sobre' && ll[1] === 'LinkedIn|linkedin.com/in/ju', JSON.stringify(ll));
+  check('"e outros 1" abre a lista com título e endereço (sem título: o endereço)', ll[0] === 'WhatsApp|wa.me/5511999990000' && ll[1] === 'unirad.app.br|unirad.app.br/sobre', JSON.stringify(ll));
   await fecha(Ze.pg);
-  await btn(Ze.pg, 'view-user', { id: J.me.id }); await sleep(2200);
+  await linha(Ze.pg, J.me.id);
   await Ze.pg.locator('.uhero .plinks [data-action="open-link"]').click(); await sleep(800);
-  check('tocar no endereço abre o aviso "Você vai sair do UniRad"', await Ze.pg.evaluate(() => /sair do UniRad/i.test((document.querySelector('.sheet') || {}).textContent || '') && !!document.querySelector('a[data-action="link-opened"][href="https://www.unirad.app.br/sobre"]')));
+  check('tocar no link abre o aviso "Você vai sair do UniRad" com o site certo', await Ze.pg.evaluate(() => /sair do UniRad/i.test((document.querySelector('.sheet') || {}).textContent || '') && !!document.querySelector('a[data-action="link-opened"][href="https://wa.me/5511999990000"]')));
+  await fecha(Ze.pg);
+  await api(J.pg, 'PATCH', '/api/me', { links: [{ url: 'https://www.instagram.com/ju', title: '' }] });
+  const l1 = await linha(Ze.pg, J.me.id);
+  check('sem título: mostra o endereço (sem https:// e www.)', l1.length === 1 && l1[0] === 'instagram.com', JSON.stringify(l1));
   await fecha(Ze.pg);
   await api(J.pg, 'PATCH', '/api/me', { links: [{ url: 'https://instagram.com/ju', title: 'Insta' }] });
-  await btn(Ze.pg, 'view-user', { id: J.me.id }); await sleep(2200);
-  const l1 = await Ze.pg.evaluate(() => [...document.querySelectorAll('.uhero .plinks .plink')].map((b) => b.textContent));
-  check('só 1 link: só o endereço', l1.length === 1 && l1[0] === 'instagram.com', JSON.stringify(l1));
+  const l2 = await linha(Ze.pg, J.me.id);
+  check('só 1 link com título: só o título', l2.length === 1 && l2[0] === 'Insta', JSON.stringify(l2));
   await fecha(Ze.pg);
-  } catch (e) { check('4) links: endereço no perfil: parou com erro', false, String(e.message).split('\n')[0]); await fecha(J.pg).catch(() => {}); await fecha(Ze.pg).catch(() => {}); }
+  /* conta oficial: mesma regra (o fundador edita; aqui no banco local de teste) */
+  sql(`UPDATE users SET is_admin = 1 WHERE id = '${Ga.me.id}'`);
+  const sv = await api(Ga.pg, 'PUT', '/api/admin/ofc-perfil', { bio: 'Conta oficial do UniRad.', links: [{ url: 'https://wa.me/5511888880000', title: 'WhatsApp' }, { url: 'https://unirad.app.br', title: '' }] });
+  sql(`UPDATE users SET is_admin = 0 WHERE id = '${Ga.me.id}'`);
+  const lo = await linha(Ze.pg, 'unirad');
+  check('perfil oficial: título do 1º link e "outros 1"', sv.s === 200 && lo[0] === 'WhatsApp' && lo[1] === 'outros 1', JSON.stringify({ s: sv.s, lo }));
+  await fecha(Ze.pg);
+  } catch (e) { check('4) links: parou com erro', false, String(e.message).split('\n')[0]); await fecha(J.pg).catch(() => {}); await fecha(Ze.pg).catch(() => {}); }
 
   /* ---------- tela pequena, tema escuro ---------- */
   try {

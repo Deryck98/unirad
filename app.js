@@ -144,7 +144,7 @@ const linkLabel = (l) => l.title || linkHost(l.url);
 function linksLine(links, k) {
   if (!links || !links.length) return '';
   const f = links[0];
-  return `<div class="plinks">${ic('link', 15)}<button type="button" class="plink" data-action="open-link" data-url="${esc(f.url)}">${esc(linkHost(f.url))}</button>${links.length > 1 ? `<span class="plinke">e</span><button type="button" class="plink" data-action="links-list" data-k="${k}">outros ${links.length - 1}</button>` : ''}</div>`;
+  return `<div class="plinks">${ic('link', 15)}<button type="button" class="plink" data-action="open-link" data-url="${esc(f.url)}">${esc(linkLabel(f))}</button>${links.length > 1 ? `<span class="plinke">e</span><button type="button" class="plink" data-action="links-list" data-k="${k}">outros ${links.length - 1}</button>` : ''}</div>`;
 }
 /* normaliza como o servidor: só http/https, sem usuário/senha, com ponto no domínio */
 function normUrlC(raw) {
