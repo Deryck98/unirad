@@ -1237,8 +1237,8 @@ const STORY_BGS = 48;
 async function dropExpiredStories(env, max = 30) {
   const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
-    await dropImage(env, r.image);
     await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
+    if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
   }
   return old.results.length;
 }
@@ -1270,7 +1270,7 @@ const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key])
 async function userStories(env, user, uid) {
   const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, u.name, u.avatar,
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
-      (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
+      (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND ${VIEWER_OK}) AS zaps,
       EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS seen, EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1 AND v.zap = 1) AS zapped
@@ -1279,7 +1279,7 @@ async function userStories(env, user, uid) {
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
     const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, mine: own, anon: false, postId: x.post_id || null };
-    if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll }; }
+    if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
   });
@@ -1296,7 +1296,7 @@ async function listStories(env, user, ctx) {
   const rows = await env.DB.prepare(
     `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id,
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
-       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
+       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
        (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views,
@@ -1327,7 +1327,7 @@ async function listStories(env, user, ctx) {
     const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
-      st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll };
+      st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc };
     }
     if (isMine) { st.views = r.views; st.zaps = r.zaps; mine.stories.push(st); }
     if (r.anon) { if (!isMine) anon.stories.push(st); continue; }
@@ -1383,8 +1383,8 @@ async function storyAction(env, user, id, action, m) {
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
-    await dropImage(env, st.image);
     await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
+    if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
     return json({ ok: true });
   }
   if (action === 'views' && m === 'GET') {
