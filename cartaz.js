@@ -92,7 +92,7 @@ function blocos(m, it) {
   if (falas) { const curto = falas.every((f) => f.length <= 70); /* falas curtas: letra grande em negrito; longas: letra normal, largura toda */
     B.push({ k: 'bolha', t: falas[0], px: curto ? 54 : 42, lado: 'esq', bg: WHITE, fg: NAVY, bold: curto }); if (falas[1]) B.push({ k: 'bolha', t: falas[1], px: curto ? 54 : 42, lado: 'dir', bg: NAVY, fg: GOLD, bold: curto }); }
   else if (it.texto) B.push({ k: 'bolha', t: it.texto, px: 42, lado: m.bolha, bg: WHITE, fg: NAVY });
-  if (it.tipo === 'convite') B.push({ k: 'trx' }, { k: 'botao', t: 'Entre em unirad.app.br', px: 60 });
+  if (it.tipo === 'convite') B.push({ k: 'botao', t: 'Entre em unirad.app.br', px: 60 }); /* sem "T R X + colegas esperando": não eram pessoas reais */
   if (it.fonte) B.push({ k: 'fonte', t: `Fonte: ${it.fonte}`, px: 26, c: m.claro ? 'rgba(11,31,58,.75)' : 'rgba(255,255,255,.8)' });
   if (m.cta) B.push({ k: 'cta', t: m.cta, px: 38, c: m.claro ? NAVY : GOLD });
   return B;
@@ -106,7 +106,6 @@ function medir(x, b, s) {
   if (b.k === 'grande') { let f = 300 * s; x.font = font(800, f); const w = x.measureText(b.t).width; if (w > W) f *= W / w; b.f = f; return f * 0.86; }
   if (b.k === 'bolha') { x.font = font(b.bold ? 800 : 400, px); const bw = b.bold ? Math.min(W, Math.max(...b.t.split(/\s+/).map((w) => x.measureText(w).width)) + 72) : W; b.lines = wrap(x, b.t, (b.bold ? Math.max(bw, W * 0.55) : W) - 72); b.lh = px * 1.32; b.bw = b.bold ? Math.min(W * 0.62, Math.max(...b.lines.map((l) => x.measureText(l).width)) + 72) : W; return b.lines.length * b.lh + 64 + 24; }
   if (b.k === 'foto') { b.r = 150 * s; return b.r * 2 + (b.nome ? 70 * s : 0); }
-  if (b.k === 'trx') { b.r = 56 * s; return b.r * 2; }
   if (b.k === 'botao') { x.font = font(800, px); b.h = px * 2; return b.h; }
   return 0;
 }
@@ -134,10 +133,6 @@ function desenhar(x, b, y, m, s) {
     if (b.nome) { const ini = b.nome.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase(); x.fillStyle = WHITE; x.font = font(800, b.r * 0.8); x.fillText(ini, cx, cy + b.r * 0.28); x.font = font(800, 54 * s); x.fillText(b.nome, cx, cy + b.r + 64 * s); }
     else { x.fillStyle = WHITE; x.fillRect(cx - 12 * s, cy - 80 * s, 24 * s, 160 * s); x.fillRect(cx - 80 * s, cy - 12 * s, 160 * s, 24 * s); }
     x.textAlign = 'left'; return;
-  }
-  if (b.k === 'trx') {
-    [['T', '#00d6d6'], ['R', '#ff5ca8'], ['X', GOLD]].forEach(([t, c], i) => { const cx = L + b.r + 10 + i * b.r * 1.95, cy = y + b.r; x.beginPath(); x.arc(cx, cy, b.r, 0, Math.PI * 2); x.fillStyle = NAVY; x.fill(); x.beginPath(); x.arc(cx, cy, b.r - 6, 0, Math.PI * 2); x.fillStyle = c; x.fill(); x.fillStyle = NAVY; x.textAlign = 'center'; x.font = font(800, b.r * 1.05); x.fillText(t, cx, cy + b.r * 0.38); });
-    x.textAlign = 'left'; x.fillStyle = WHITE; x.font = font(700, 40 * s); x.fillText('+ colegas esperando', L + b.r * 6.6, y + b.r + 14 * s); return;
   }
   if (b.k === 'botao') { const forma = () => rr(x, L, y, W, b.h, b.h / 2); sombra(x, forma); forma(); x.fillStyle = GOLD; x.fill(); x.fillStyle = NAVY; x.textAlign = 'center'; x.font = font(800, px); x.fillText(b.t, 540, y + b.h / 2 + px * 0.35); x.textAlign = 'left'; }
 }

@@ -107,6 +107,17 @@ export async function publicarAgenda(env, { id = null, agora = Date.now(), aoPub
         .bind(pid, adm.id, poll ? 'enquete' : 'geral', 'brasil', adm.region, 'UniRad', text, Date.now(), poll, img).run();
       await salvarItem(env, { ...it, status: 'done', postId: pid, posted: Date.now(), err: null });
       n++;
+      /* o post com imagem também vira status oficial (o cartão do post, como "Compartilhar no status"); some em 24 h */
+      if (img) {
+        try {
+          const q = (await env.DB.prepare("SELECT COUNT(*) AS n FROM stories WHERE user_id = 'unirad' AND created_at > ?").bind(Date.now() - 86400000).first()).n;
+          if (q < 10) {
+            const corpo = text.replace(/\s+/g, ' ').trim(), who = ' — UniRad', room = 200 - who.length;
+            await env.DB.prepare("INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id) VALUES (?, 'unirad', ?, 0, NULL, 0, 0, ?, ?)")
+              .bind(crypto.randomUUID(), (corpo.length > room ? corpo.slice(0, room - 1).trimEnd() + '…' : corpo) + who, Date.now(), pid).run();
+          }
+        } catch { /* o status é extra: o post já saiu */ }
+      }
       if (aoPublicar) { try { await aoPublicar(pid, text, adm.id); } catch { /* aviso é opcional */ } }
     } catch (e) {
       await salvarItem(env, { ...it, status: 'error', err: String((e && e.message) || e).slice(0, 200) });
