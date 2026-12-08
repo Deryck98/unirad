@@ -1584,14 +1584,14 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 .ulock svg{flex:none}
 
 /* cartões no meio do feed ("Em alta", "Colegas que você pode conhecer"): mesmo formato de um post */
-.fins{margin:0 12px 10px;padding:12px 0 8px;background:var(--card);border:1px solid var(--line2);border-radius:16px}
+.fins{margin:0 12px 10px;padding:12px 0 8px;background:var(--card);border:1px solid var(--line2);border-radius:var(--r)}
 .fins .trbar{padding:0 14px;flex-direction:column;align-items:flex-start;gap:8px}
 .fins .trrow{width:100%;padding-bottom:2px}
 .fins .sgbar{margin:0}
 /* compartilhar fora do UniRad (Stories e outras redes) */
 .sobox{display:flex;flex-direction:column;gap:12px}
-.soimg{display:block;width:auto;max-width:100%;max-height:min(40vh,440px);margin:0 auto;border-radius:14px;border:1px solid var(--line);aspect-ratio:9/16;object-fit:contain;background:var(--navy)}
-.sotip{display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border-radius:12px;background:var(--soft);color:var(--text);font-size:var(--fs2);line-height:1.4}
+.soimg{display:block;width:auto;max-width:100%;max-height:min(40vh,440px);margin:0 auto;border-radius:var(--r);border:1px solid var(--line);aspect-ratio:9/16;object-fit:contain;background:var(--navy)}
+.sotip{display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border-radius:var(--r);background:var(--soft);color:var(--text);font-size:var(--fs2);line-height:1.4}
 .sotip svg{flex:none;margin-top:2px;color:#8f6700}html[data-theme=dark] .sotip svg{color:var(--gold)}
 .sobox .row .btn{flex:1;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
 .sobox .btn.big{display:inline-flex;align-items:center;justify-content:center;gap:8px}
@@ -1602,7 +1602,7 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 .pubcard{width:100%;max-width:440px;background:var(--card);color:var(--text);border-radius:var(--r);padding:16px;text-align:left;margin:4px 0 10px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .pubhead{display:flex;align-items:center;gap:10px}.pubhead b{font-size:var(--fs3)}
 .pubcard .body{white-space:pre-line;margin:12px 0 0;overflow-wrap:anywhere}
-.pubimg{display:block;width:100%;max-height:420px;object-fit:cover;border-radius:12px;margin-top:12px}
+.pubimg{display:block;width:100%;max-height:420px;object-fit:cover;border-radius:var(--r);margin-top:12px}
 .pubcard .muted{color:var(--muted)}
 /* celulares com menos de 390 px (iPhone SE, muitos Android de 360 px): 6 botões de 44 px não cabem na fila do post;
    o atalho dos Stories sai da fila e continua em Compartilhar → "Stories e outras redes" */
