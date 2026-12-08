@@ -1685,3 +1685,12 @@ button.upost{display:block;width:100%;text-align:left;font-family:inherit;color:
 .agderr{border-color:var(--red)}
 .agderr p{margin:6px 0 0;color:var(--red)}
 .agdex{white-space:pre-wrap;word-break:break-word;font-size:var(--fs1);background:var(--soft);padding:8px;border-radius:var(--r-s);margin:6px 0 0}
+/* anel de status na foto do perfil e nas listas */
+.avring{position:relative;display:inline-flex;border-radius:50%;padding:3px;background:linear-gradient(135deg,#f5b301,#ff8a00 55%,#e8590c);flex:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.avring.seen{background:#c5cddb}
+.avring>.avatar{border:3px solid var(--card)!important;box-shadow:none!important;box-sizing:border-box}
+.avring.sm{padding:2px}
+.avring.sm>.avatar{border-width:2px!important}
+.pav.avring{box-shadow:none;margin:0 auto;cursor:pointer}
+.pig>.avwrap>.pav.avring{margin:0}
+html[data-theme=dark] .avring.seen{background:var(--line2)}

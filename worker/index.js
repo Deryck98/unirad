@@ -511,6 +511,7 @@ async function searchAll(url, env, user) {
   if (type === 'tudo' || type === 'pessoas') {
     const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
     out.people = r.results.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }));
+    if (out.people.length) out.people = withRing(out.people, await storyRings(env, user));
   }
   if (type !== 'pessoas') {
     const cat = CATS.includes(type) ? type : '';
@@ -1155,6 +1156,39 @@ async function dropAllExpiredStories(env) {
 }
 /* quem abre a barra de status não espera a limpeza: ela roda depois da resposta, no máximo a cada 5 min por servidor */
 let storyCleanAt = 0;
+/* Anel de status na foto: quem tem status ativo (com nome, nunca anônimo) que eu posso ver.
+   Mesmas regras da barra de status: o meu, de quem eu sigo, ou da minha região se o perfil não for privado; sem bloqueio.
+   Uma consulta só para a lista inteira: devolve Map(id -> 'new' | 'seen'); o meu conta sempre como 'new'. */
+const RING_WHERE = `s.anon = 0 AND s.created_at > ?2 AND u.suspended = 0
+  AND (s.user_id = ?1 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = s.user_id AND f.status = 'ok') OR (s.region = ?3 AND u.is_private = 0))
+  AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = s.user_id) OR (k.blocker_id = s.user_id AND k.blocked_id = ?1))`;
+async function storyRings(env, user, only = null) {
+  const r = await env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n, SUM(EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1)) AS vis
+    FROM stories s JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE}${only ? ' AND s.user_id = ?4' : ''} GROUP BY s.user_id`).bind(...[user.id, Date.now() - STORY_TTL, user.region, ...(only ? [only] : [])]).all();
+  const m = new Map();
+  for (const x of r.results) m.set(x.uid, x.uid === user.id || x.vis < x.n ? 'new' : 'seen');
+  return m;
+}
+const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key]) ? { ...x, ring: rings.get(x[key]) } : x));
+/* status com nome de uma pessoa, para abrir pelo anel da foto (nunca traz status anônimo) */
+async function userStories(env, user, uid) {
+  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, u.name, u.avatar,
+      (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
+      (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
+      (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
+      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1) AS zaps,
+      EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS seen, EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1 AND v.zap = 1) AS zapped
+    FROM stories s JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid).all();
+  if (!r.results.length) return null;
+  const mine = uid === user.id;
+  const stories = r.results.map((x) => {
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen || mine, zapped: !!x.zapped, mine, anon: false, postId: x.post_id || null };
+    if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll }; }
+    if (mine) { st.views = x.views; st.zaps = x.zaps; }
+    return st;
+  });
+  return { userId: uid, name: r.results[0].name, avatar: r.results[0].avatar || null, anon: false, mine, stories, seen: stories.every((x) => x.seen) };
+}
 async function listStories(env, user, ctx) {
   const now = Date.now();
   if (now - storyCleanAt > 5 * 60000) {
@@ -1914,7 +1948,7 @@ async function handle(req, env, ctx) {
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const me = um[1] === user.id;
         const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first())?.status || 'none';
-        const base = { id: um[1], me, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st };
+        const base = { id: um[1], me, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st, ring: (await storyRings(env, user, um[1])).get(um[1]) || null };
         if (u.is_private && !me && st !== 'ok') return json({ user: { ...base, restricted: true, bio: '', trainings: '', experience: '', posts: 0, followers: 0, following: 0 } });
         const [posts, followers, following, bolts] = await Promise.all([
           /* mesmos posts da lista do perfil: sem anônimos, oficiais e de comunidade */
@@ -2173,7 +2207,8 @@ async function handle(req, env, ctx) {
         const rq = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 100").bind(user.id, user.id, user.id).all();
         const fl = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 200").bind(user.id, user.id, user.id).all();
         const fg = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 300").bind(user.id, user.id, user.id).all();
-        return json({ requests: rq.results, followers: fl.results, following: fg.results });
+        const rings = await storyRings(env, user);
+        return json({ requests: withRing(rq.results, rings), followers: withRing(fl.results, rings), following: withRing(fg.results, rings) });
       }
       const frm = p.match(/^\/api\/follow-requests\/([0-9a-f-]{36})$/);
       if (frm && m === 'POST') {
@@ -2206,7 +2241,7 @@ async function handle(req, env, ctx) {
             AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = u.id) OR (k.blocker_id = u.id AND k.blocked_id = ?1))
           ORDER BY u.created_at DESC LIMIT 31 OFFSET ?2`).bind(user.id, off).all();
         const rows = rs.results.slice(0, 30);
-        return json({ people: rows.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, state: u.st || 'none', isNew: Date.now() - u.created_at < 7 * 864e5 })), more: rs.results.length > 30 });
+        return json({ people: withRing(rows.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, state: u.st || 'none', isNew: Date.now() - u.created_at < 7 * 864e5 })), await storyRings(env, user)), more: rs.results.length > 30 });
       }
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
       if (p === '/api/trending' && m === 'GET') return await trending(env, user);
@@ -2260,6 +2295,7 @@ async function handle(req, env, ctx) {
       }
       if (p.startsWith('/api/admin/')) return await adminApi(req, env, user, p, m, url);
       if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx);
+      { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36})$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
