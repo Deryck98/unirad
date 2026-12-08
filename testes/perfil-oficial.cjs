@@ -45,7 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   /* aviso ao publicar */
   const p1 = (await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, official: true, text: `Novidade oficial um ${tag}` })).d.id;
   let nn = await notifs(N.pg);
-  check('quem segue recebe aviso quando o UniRad publica', nn.length === 1 && nn[0].ref === p1 && /UniRad/.test(nn[0].text), JSON.stringify(nn.map((x) => x.text)));
+  check('quem segue recebe aviso quando o UniRad publica', nn.length === 1 && nn[0].ref === p1 && nn[0].type === 'official' && /publicaç/.test(nn[0].text), JSON.stringify(nn.map((x) => x.text)));
   check('quem não segue não recebe aviso', (await notifs(O.pg)).length === 0);
   const p2 = (await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, official: true, text: `Novidade oficial dois ${tag}` })).d.id;
   nn = await notifs(N.pg);
@@ -104,7 +104,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   /* aviso na lista com a marca do UniRad e abrindo o post */
   await V.pg.goto(B + '/'); await sleep(3500);
   await V.pg.evaluate(() => { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }); await sleep(1500);
-  const row = await V.pg.evaluate(() => { const r = [...document.querySelectorAll('.nrow')].find((x) => /UniRad publicou/.test(x.textContent)); return r ? { logo: !!r.querySelector('.nlogo'), act: (r.querySelector('.nbody') || {}).dataset ? r.querySelector('.nbody').dataset.action : '' } : null; });
+  const row = await V.pg.evaluate(() => { const r = [...document.querySelectorAll('.nrow')].find((x) => /UniRad/.test((x.querySelector('.nofc') || {}).textContent || '') && /publicaç/.test(x.textContent)); return r ? { logo: !!r.querySelector('.nlogo') && !!r.querySelector('.nofc .ochk'), act: (r.querySelector('.nbody') || {}).dataset ? r.querySelector('.nbody').dataset.action : '' } : null; });
   check('aviso aparece na lista com a marca do UniRad e abre a publicação', !!row && row.logo && row.act === 'st-post', JSON.stringify(row));
 
   sql(`UPDATE users SET is_admin = 0 WHERE id = '${A.me.id}'`);

@@ -1749,3 +1749,9 @@ html[data-theme=dark] .lkok{color:#8fb8ff}
 .ulrow .fname{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 .ulrow .fname b,.ulrow .fname small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .avofc.sm{width:28px;height:28px}
+.nofc{display:inline-flex;align-items:center;gap:4px}
+.nofct{display:block;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nofct b{font-weight:700}
+@keyframes annflash{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 3px var(--gold)}}
+.annc.flash{animation:annflash 1.4s ease 2}
+@media (prefers-reduced-motion: reduce){.annc.flash{animation:none}}
