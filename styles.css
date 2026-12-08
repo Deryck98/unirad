@@ -537,6 +537,7 @@ body:not(.dark-welcome){background:var(--soft)}
 .unioncard{margin-top:14px;padding:14px;border:1px solid #f5b301;background:#fff8e6;border-radius:var(--r)}
 .unioncard b{color:#3b2c00}.unioncard p{font-size:var(--fs2);color:#5f4300;margin:4px 0 10px}
 .chip.c-aviso{background:#fff3cf;color:#7a5600}
+.chip.c-novidade{background:#e1ecff;color:#1c4fa8}
 
 /* avaliacoes: layout de rede social */
 .searchbar{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:46px;margin-bottom:10px;color:var(--muted)}
@@ -1279,6 +1280,7 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 
 .npost{display:block;opacity:.85;font-style:italic}
 .newsprev{display:block;width:100%;border-radius:var(--r);margin:10px 0;border:1px solid var(--line2)}
+.newsprev[hidden]{display:none}
 
 .brow{display:flex;align-items:flex-end;gap:6px;align-self:stretch;max-width:100%}
 /* 36px = foto (30) + espaço (6); a linha ocupa a largura do chat, então a bolha não fica mais estreita que o texto */

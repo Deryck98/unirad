@@ -98,7 +98,7 @@ const dia = (n) => { const d = new Date(Date.now() - 4 * 3600e3 + n * 86400e3); 
   const del = await api(A.pg, 'DELETE', `/api/admin/agenda/${sv2.id}`);
   check('"Apagar" tira da fila', del.s === 200 && !((await api(A.pg, 'GET', '/api/admin/agenda')).d.itens || []).some((x) => x.id === sv2.id));
 
-  /* 6. os 6 modelos cabem inteiros, com texto curto e com texto no limite */
+  /* 6. os 7 modelos cabem inteiros, com texto curto e com texto no limite */
   const fit = await A.pg.evaluate(async () => {
     const { desenharCartaz, MODELOS } = await import('/cartaz.js'); const out = [];
     const longo = 'Texto bem longo para conferir que a imagem encolhe a letra e não corta nada no fim da frase. '.repeat(7).slice(0, 600);
@@ -108,7 +108,7 @@ const dia = (n) => { const d = new Date(Date.now() - 4 * 3600e3 + n * 86400e3); 
     }
     return out;
   });
-  check('os 6 modelos existem e todos cabem inteiros (texto curto e no limite de 600 letras)', fit.length === 12 && fit.every((f) => f.cabe && f.w === 1080 && f.h === 1080), JSON.stringify(fit.filter((f) => !f.cabe)));
+  check('os 7 modelos existem (com novidade) e todos cabem inteiros (texto curto e no limite de 600 letras)', fit.length === 14 && fit.every((f) => f.cabe && f.w === 1080 && f.h === 1080), JSON.stringify(fit.filter((f) => !f.cabe)));
   check('texto longo deixa a letra menor, mas legível (escala de 0,4 ou mais)', fit.every((f) => f.escala >= 0.4), JSON.stringify(fit.map((f) => f.escala)));
 
   sql(`UPDATE users SET is_admin = 0 WHERE id = '${A.me.id}'`);

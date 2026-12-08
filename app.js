@@ -67,9 +67,9 @@ const ICONS = {
 };
 const emptyState = (icon, title, text, act = '', label = '') => `<div class="empty"><span class="emic">${ic(icon, 28)}</span><b>${title}</b><p>${text}</p>${act ? `<button class="btn out sm" data-action="${act}">${label}</button>` : ''}</div>`;
 const ic = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
-const CATS = { geral: 'Geral', vagas: 'Vagas', cursos: 'Cursos', enquete: 'Enquete', aviso: 'Aviso' };
+const CATS = { geral: 'Geral', vagas: 'Vagas', cursos: 'Cursos', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade' };
 
-const CAT_NAME = { geral: 'Geral', vagas: 'Vaga', cursos: 'Curso', enquete: 'Enquete', aviso: 'Aviso', direitos: 'Direitos' };
+const CAT_NAME = { geral: 'Geral', vagas: 'Vaga', cursos: 'Curso', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade', direitos: 'Direitos' };
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const scopeOf = (v) => (v === 'mine' ? ui.user.region : v === 'brasil' ? 'brasil' : v === 'seguindo' ? 'seguindo' : Number(v));
 const viewName = (v) => (v === 'seguindo' ? 'Seguindo' : v === 'mine' ? regionLabel(ui.user.region).split(' · ')[0] : v === 'brasil' ? 'Brasil todo' : regionLabel(v).split(' · ')[0]);
@@ -488,7 +488,7 @@ function modalAdmin() {
   return sheet('Painel do fundador', `${tabs}${body}`);
 }
 /* ---------- Agenda: posts oficiais programados ---------- */
-const AGD_TIPO = { dica: 'Dica', curiosidade: 'Curiosidade', direitos: 'Direitos', colega: 'Colega da semana', leve: 'Leve', convite: 'Convite', enquete: 'Enquete', texto: 'Só texto' };
+const AGD_TIPO = { dica: 'Dica', curiosidade: 'Curiosidade', direitos: 'Direitos', colega: 'Colega da semana', leve: 'Leve', convite: 'Convite', enquete: 'Enquete', texto: 'Só texto', novidade: 'Novidade do UniRad' };
 const AGD_EX = 'data,horario,tipo,titulo,texto,opcoes,fonte\n08/12/2026,09:00,dica,Proteção|radiológica|em 3 passos,"Tempo, distância e blindagem. Qual você mais lembra aos colegas?",,\n09/12/2026,09:00,curiosidade,Os raios X nasceram em|1895,Röntgen descobriu os raios X em 8 de novembro.,,\n10/12/2026,18:30,enquete,Você usa dosímetro?,,Sempre|Às vezes|Nunca,';
 function agendaPanel(A) {
   const st = { pending: ['warn', 'Agendado'], sending: ['warn', 'Publicando'], done: ['good', 'Publicado'], error: ['bad', 'Erro'] };
@@ -500,7 +500,7 @@ function agendaPanel(A) {
   const list = !A.agd ? loadingBox : A.agd.length ? A.agd.map((it) => { const [c, l] = st[it.status] || st.pending; const open = it.status === 'pending' || it.status === 'error';
     return `<div class="agdit">${it.image ? `<img alt="" src="${imgUrl(it.image)}" loading="lazy">` : `<span class="agdni">${it.imagem ? 'Imagem pendente' : 'Sem imagem'}</span>`}<span><b>${esc(it.data)} ${esc(it.horario)} · ${esc(AGD_TIPO[it.tipo] || it.tipo)}</b><small class="muted">${esc((it.titulo || it.texto).replace(/\|/g, ' ').slice(0, 90))}</small>${it.err ? `<small class="danger">${esc(it.err)}</small>` : ''}<span class="atag ${c}">${l}</span>${open ? `<span class="agdbt">${it.imagem && !it.image ? `<button class="btn out sm" data-action="adm-agd-img" data-id="${it.id}">Gerar imagem</button>` : ''}<button class="btn out sm" data-action="adm-agd-pub" data-id="${it.id}">Publicar agora</button><button class="btn out sm danger" data-action="adm-agd-del" data-id="${it.id}">Apagar</button></span>` : ''}</span></div>`; }).join('') : '<p class="muted small">Nenhum post programado.</p>';
   return `<div class="acard"><b>Posts programados</b><p class="muted small" style="margin:4px 0 8px">Cole a lista (do Excel ou Planilhas) com as colunas <b>data, horario, tipo, titulo, texto, opcoes, fonte</b>. O horário é o de Manaus. O UniRad publica sozinho, como conta oficial, e avisa quem segue.</p>
-    <details class="udet"><summary>Como preencher</summary><p class="small">Tipo: dica, curiosidade, direitos, colega, leve, convite, enquete ou texto. Em branco, usa o modelo do dia: terça dica, quarta curiosidade, quinta direitos, sexta colega, sábado leve, domingo convite (segunda sai só com texto).</p><p class="small">No título, a barra <b>|</b> marca o destaque da imagem: <i>Os raios X nasceram em|1895</i>. No tipo leve, a barra no texto separa as duas falas: <i>Vai doer?|É só ficar parado.</i></p><p class="small">Enquete: de 2 a 4 opções separadas por | (sem imagem).</p><pre class="agdex">${esc(AGD_EX)}</pre></details>
+    <details class="udet"><summary>Como preencher</summary><p class="small">Tipo: dica, curiosidade, direitos, colega, leve, convite, enquete, texto ou novidade (novidade do UniRad: aviso do próprio app, sem fonte). Em branco, usa o modelo do dia: terça dica, quarta curiosidade, quinta direitos, sexta colega, sábado leve, domingo convite (segunda sai só com texto).</p><p class="small">No título, a barra <b>|</b> marca o destaque da imagem: <i>Os raios X nasceram em|1895</i>. No tipo leve, a barra no texto separa as duas falas: <i>Vai doer?|É só ficar parado.</i></p><p class="small">Enquete: de 2 a 4 opções separadas por | (sem imagem).</p><pre class="agdex">${esc(AGD_EX)}</pre></details>
     <label class="small" for="admcsv"><b>Lista</b></label><textarea id="admcsv" rows="6" spellcheck="false" placeholder="data,horario,tipo,titulo,texto,opcoes,fonte" style="width:100%;font-size:16px;font-family:ui-monospace,monospace">${esc(A.agdCsv || '')}</textarea>
     <button class="btn out full" style="margin-top:8px" data-action="adm-agd-check">Conferir lista</button></div>${prev}
     <div class="acard"><b>Na fila e publicados</b>${list}</div>`;
@@ -2248,12 +2248,16 @@ function modalAnnounce() {
 }
 
 function modalNews() {
-  return sheet('Notícia do dia', `<form data-form="news" novalidate><p class="muted small">Escolha o print ou a foto da notícia, escreva a descrição e a fonte. Posta como UniRad oficial. Só publique o que conferiu.</p>
+  /* dois tipos: Notícia (com fonte, como sempre) e Novidade do UniRad (do próprio app: sem fonte, imagem opcional) */
+  const av = ui.newsKind === 'novidade';
+  return sheet(av ? 'Novidade do UniRad' : 'Notícia do dia', `<form data-form="news" data-kind="${av ? 'novidade' : 'news'}" novalidate>
+    <div class="chips" role="group" aria-label="Tipo de post oficial">${[['news', 'Notícia'], ['novidade', 'Novidade do UniRad']].map(([v, l]) => `<button type="button" class="chip2 ${(av ? 'novidade' : 'news') === v ? 'on' : ''}" data-action="news-kind" data-v="${v}" aria-pressed="${(av ? 'novidade' : 'news') === v}">${l}</button>`).join('')}</div>
+    <p class="muted small">${av ? 'Novidade ou aviso do próprio app (não é o aviso fixo do Início). Posta como UniRad oficial, com o selo verde. Não precisa de fonte; a imagem é opcional.' : 'Escolha o print ou a foto da notícia, escreva a descrição e a fonte. Posta como UniRad oficial. Só publique o que conferiu.'}</p>
     <input type="file" id="newsIn" accept="image/*" hidden>
-    <button type="button" class="btn out" data-action="news-pick" style="width:100%">${ic('camera', 18)} Escolher imagem da notícia</button>
-    <img id="newsPrev" class="newsprev" alt="Prévia da notícia" hidden>
-    <label>Descrição<textarea name="cap" rows="4" maxlength="600" required placeholder="Ex.: Conselho informou novo valor. Confira o que muda para a categoria."></textarea></label>
-    <label>Fonte<input name="src" maxlength="100" required placeholder="Ex.: Instagram do COFFITO, 02/12/2026"></label>
+    <button type="button" class="btn out" data-action="news-pick" style="width:100%">${ic('camera', 18)} ${av ? 'Adicionar imagem (opcional)' : 'Escolher imagem da notícia'}</button>
+    <img id="newsPrev" class="newsprev" alt="Prévia da imagem" ${ui.newsUrl && ui.newsBlob ? `src="${ui.newsUrl}"` : 'hidden'}>
+    <label>${av ? 'Texto da novidade' : 'Descrição'}<textarea name="cap" rows="4" maxlength="600" required placeholder="${av ? 'Ex.: Agora dá para mandar foto nas conversas. Toque na câmera ao lado da mensagem.' : 'Ex.: Conselho informou novo valor. Confira o que muda para a categoria.'}">${esc(ui.newsCap || '')}</textarea></label>
+    ${av ? '' : '<label>Fonte<input name="src" maxlength="100" required placeholder="Ex.: Instagram do COFFITO, 02/12/2026"></label>'}
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Publicar no UniRad</button></div></form>`);
 }
@@ -2908,10 +2912,12 @@ function bindSignup() {
   }
 }
 /* fotos: reduz e re-codifica no celular (isso remove dados EXIF) */
+const NOT_PHOTO = 'Esse arquivo não é uma foto. Vídeo ainda não é aceito.';
 async function processImage(file, max, q) {
+  if (file && file.type && !/^image\//.test(file.type)) throw new Error(NOT_PHOTO); /* vídeo, PDF etc.: antes saía um aviso em branco */
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+  catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(NOT_PHOTO)); i.src = URL.createObjectURL(file); }); }
   const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight;
   let scale = Math.min(1, max / Math.max(w0, h0));
   for (let round = 0; round < 3; round++) {
@@ -3359,7 +3365,8 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'union') { try { await Store.toggleUnion(); ui.union = await Store.union(); render(); } catch (e) { toast(e.message); } return; }
     if (a === 'open-announce') { openModal('announce'); return; }
-    if (a === 'open-news') { ui.newsBlob = null; if (ui.modal) openOver('news'); else openModal('news'); return; }
+    if (a === 'open-news') { ui.newsBlob = null; ui.newsKind = 'news'; ui.newsCap = ''; if (ui.modal) openOver('news'); else openModal('news'); return; }
+    if (a === 'news-kind') { const ta = document.querySelector('[data-form="news"] textarea[name="cap"]'); ui.newsCap = ta ? ta.value : ''; ui.newsKind = el.dataset.v === 'novidade' ? 'novidade' : 'news'; render(); return; }
     if (a === 'news-pick') { const fi = document.getElementById('newsIn'); if (fi) fi.click(); return; }
     if (a === 'remove-announce') { if (confirm('Remover o aviso atual?')) { await Store.removeAnnounce(); ui.announcement = null; closeModal(); toast('Aviso removido.'); refresh({ quiet: true }); } return; }
     if (a === 'open-notifs') {
@@ -3963,6 +3970,12 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'news') {
       const cap = String(d.get('cap') || '').trim(), sr = String(d.get('src') || '').trim();
+      if (f.dataset.kind === 'novidade') {
+        if (cap.length < 10) return err('Escreva o texto da novidade.');
+        busy(f, true);
+        try { const image = ui.newsBlob ? await uploadPostPhoto(ui.newsBlob) : null; await Store.addPost({ cat: 'novidade', scope: 'brasil', anon: false, official: true, image, text: cap }); } finally { busy(f, false); }
+        ui.newsBlob = null; ui.newsCap = ''; closeModal(); toast('Novidade publicada.'); return refresh({ quiet: true });
+      }
       if (!ui.newsBlob) return err('Escolha a imagem da notícia.');
       if (cap.length < 10) return err('Escreva a descrição da notícia.');
       if (sr.length < 3) return err('Informe a fonte. Notícia sem fonte não sai.');
