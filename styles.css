@@ -1694,3 +1694,43 @@ button.upost{display:block;width:100%;text-align:left;font-family:inherit;color:
 .pig>.avwrap>.pav.avring{margin:0}
 .stav.ring{padding:4px;background:conic-gradient(from 200deg,#F5E80A,#E8A317,#C23A8A,#8A2F9E,#2E5FBF,#1D9E75,#F5E80A)}
 .stav.ring .avatar{border-width:4px}
+/* perfil: bio com menções e links (como no Instagram) */
+button.mention{background:none;border:0;padding:0;font:inherit;cursor:pointer}
+.ubio,.pbio{white-space:normal;overflow-wrap:anywhere}
+.plinks{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:6px 0 0;font-size:var(--fs2);color:var(--link)}
+.plinks svg{flex:none;color:var(--link)}
+.plink{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--link);cursor:pointer;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plinke{color:var(--text)}
+html[data-theme=dark] .plinks,html[data-theme=dark] .plinks svg,html[data-theme=dark] .plink{color:#8fb8ff}
+.uhero.ig .plinks{justify-content:flex-start}
+.fcount{text-align:right}
+.lkrow{border:1px solid var(--line);border-radius:var(--r);margin:4px 0 10px;background:var(--card)}
+.lkrow>span:first-child{flex:1}
+.lkn{color:var(--muted)}
+.lklist{display:flex;flex-direction:column}
+.lkitem{display:flex;align-items:center;gap:12px;width:100%;padding:12px 2px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;color:var(--text);cursor:pointer}
+.lkitem>span{flex:1;min-width:0;display:flex;flex-direction:column}
+.lkitem b{font-weight:600;font-size:var(--fs3)}
+.lkitem small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lkitem>svg:first-child{flex:none;color:var(--link)}
+.lkadd{width:100%;margin:12px 0 8px}
+/* tela "Adicionar link": ocupa a tela toda, ✓ no canto superior direito */
+.lkpage{align-items:stretch}
+.lkscreen{position:fixed;inset:0;background:var(--card);color:var(--text);padding:0 16px calc(16px + env(safe-area-inset-bottom));overflow:auto}
+.lkhead{display:flex;align-items:center;justify-content:space-between;gap:8px;height:56px;margin:0 -8px 8px;padding-top:env(safe-area-inset-top)}
+.lkhead h3{flex:1;margin:0;font-size:var(--fs4);text-align:left}
+.lkok{color:var(--link)}
+html[data-theme=dark] .lkok{color:#8fb8ff}
+.lkdel{display:block;width:100%;margin:18px 0 0;background:none;border:0;color:var(--red);font-weight:600;font-size:var(--fs3);padding:12px;cursor:pointer}
+/* conta oficial: logo dentro do anel, na barra de status e na busca */
+.avring>.avofc{border:4px solid var(--card);box-sizing:content-box}
+.stav .avofc{width:100%;height:100%;border:4px solid var(--card);box-sizing:border-box}
+.stav .avofc svg{width:100%;height:100%}
+.avofc.avsm{width:28px;height:28px}
+.avofc.avsm svg{width:100%;height:100%}
+.sthead .avofc,.stv .avofc{flex:none}
+/* compositor de status: o fundador escolhe publicar como ele ou como UniRad */
+.sn-who{display:flex;width:max-content;margin:0 auto 10px;background:rgba(255,255,255,.14);border-radius:999px;padding:3px}
+.sn-who button{border:0;background:none;color:#fff;font-weight:600;font-size:var(--fs2);padding:6px 18px;border-radius:var(--r-l);opacity:.85;min-height:32px}
+.sn-who button.on{background:#f5b301;color:#0b1f3a;font-weight:800;opacity:1}
+.sn-asofc .avofc{width:20px;height:20px}
