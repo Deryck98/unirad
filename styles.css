@@ -274,7 +274,7 @@ body:not(.dark-welcome){background:var(--card)}
 .post .more{color:#8a94a8;min-width:36px;min-height:36px;display:flex;align-items:center;justify-content:center;margin:-6px -6px 0 0}
 .post .body{margin:2px 0 8px;font-size:var(--fs3);line-height:1.45;word-break:break-word}
 .post .chip{display:inline-block;margin:2px 0 4px;font-size:var(--fs1)}
-.pimgwrap{display:block;width:100%;padding:0;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--soft);margin:0 0 8px}
+.pimgwrap{display:block;width:100%;padding:0;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--soft);margin:6px 0 8px} /* a foto vem antes do texto (como no Instagram) */
 .pimg{display:block;width:100%;max-height:480px;object-fit:cover;background:var(--soft)}
 .avatar{overflow:hidden;object-fit:cover}
 img.avatar{display:block}

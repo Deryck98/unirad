@@ -203,8 +203,8 @@ function postCard(p) {
       </div>
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}">${CATS[p.cat]}</span>` : ''}
-      <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
       ${p.image ? postImg(p) : ''}
+      <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
       ${pollHtml(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
       <div class="actions">
