@@ -2162,15 +2162,17 @@ function modalUser() {
   <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce', 'official'].includes(n.type) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
-  const POSTREF = ['mention', 'like', 'repost', 'official'], CMTREF = ['clike', 'comment', 'reply'];
-  const row = (n) => { const act = n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : CMTREF.includes(n.type) && n.ref ? `data-action="notif-cmt" data-id="${n.ref}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
+  const POSTREF = ['mention', 'like', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
+  const row = (n) => { const act = n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : CMTREF.includes(n.type) && n.ref ? `data-action="notif-cmt" data-id="${n.ref}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
+    /* oficial: "UniRad" com o selo verde no título; embaixo o tipo e o texto */
+    if (OFCN.includes(n.type)) return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b class="nofc">UniRad${obadgeS()}</b><span class="nofct"><b>${esc(n.text)}</b>${n.snippet ? `: ${esc(n.snippet)}` : ''}</span><small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`;
     return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' || n.type === 'welcome' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}${n.post ? `<small class="muted npost">no post: “${esc(n.post)}”</small>` : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`; };
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
   const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - D ? 'Ontem' : t >= t0 - 7 * D ? 'Últimos 7 dias' : 'Antes');
@@ -2843,13 +2845,23 @@ async function refresh({ quiet = false } = {}) {
 function openPendingPost() { const id = ui.pendingPost; if (!id || !ui.user) return; ui.pendingPost = null; openPost(id); }
 
 /* link de perfil compartilhado: abre o perfil depois de entrar */
-/* destino vindo de uma notificação (?go=chat:ID | user:ID | avisos) */
+/* aviso fixo: volta ao Início, no topo, e destaca o aviso */
+async function goAviso() {
+  if (ui.modal) { closeModal(); await new Promise((r) => setTimeout(r, 250)); } /* fechar a lista usa o "voltar" do navegador, que devolve a rolagem antiga: espera e só depois sobe */
+  if (ui.tab !== 'inicio') { const t = document.querySelector('[data-action="tab"][data-t="inicio"]'); if (t) t.click(); await new Promise((r) => setTimeout(r, 400)); }
+  if (!ui.announcement) { toast('Este aviso já foi removido.'); return; }
+  window.scrollTo(0, 0);
+  setTimeout(() => { const e = document.querySelector('.annc'); if (e) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } }, 350);
+}
+/* destino vindo de uma notificação (?go=chat:ID | user:ID | avisos | aviso | post:ID) */
 async function openGo(go) {
   if (!go || !ui.user) return;
   const [k, id] = String(go).split(':');
   if (k === 'chat' && /^[0-9a-f-]{8,40}$/.test(id || '')) { await openChat(id); return; }
   if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
+  if (k === 'aviso') return goAviso();
+  if (k === 'post' && /^[0-9a-f-]{36}$/.test(id || '')) return openPost(id);
 }
 function openPendingGo() { const g = ui.pendingGo; if (!g || !ui.user) return; ui.pendingGo = null; openGo(g); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.go) openGo(e.data.go); });
@@ -3211,6 +3223,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
     if (a === 'notif-cmt') return openPost(el.dataset.id);
+    if (a === 'notif-aviso') return goAviso();
     if (a === 'st-card') return stCta(!(ui.sv && ui.sv.cta));
     if (a === 'st-post') { if (ui.sv) { ui.sv.cta = false; clearTimeout(ui.sv.ctaT); } return openPost(el.dataset.id); }
     if (a === 'pv-retry') { if (ui.pview) { ui.pview.err = null; render(); loadPview(); } return; }

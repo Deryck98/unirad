@@ -116,16 +116,31 @@ async function blockedPair(env, a, b) {
    quem segue a conta oficial tem uma linha em follows com followee_id = 'unirad'. */
 const OFC = 'unirad';
 const OFC_BIO = 'Conta oficial do UniRad. Novidades do app, avisos importantes e notícias da radiologia.';
+/* Notificação das publicações oficiais (sem push extra nem lista cheia):
+   - "Novidade do UniRad" vai para TODOS os usuários ativos (inclusive quem publicou, para conferir);
+   - os outros posts oficiais (notícia, posts programados) só para quem segue o UniRad;
+   - no máximo 1 notificação oficial por pessoa a cada 24 h: se já houve uma, ela é atualizada
+     ("O UniRad fez 2 novas publicações", volta a aparecer como nova) e não sai outro alerta no celular.
+     A Novidade tem prioridade: um post comum depois dela só soma na contagem (o toque continua abrindo a Novidade).
+   O aviso fixo do Início tem regra própria (sempre avisa todos). Status oficial não gera notificação. */
 async function notifyOfficial(env, postId, text, by) {
-  /* quem segue recebe 1 aviso; várias publicações seguidas, ainda não lidas, viram um aviso só (sem novo alerta no celular) */
-  const now = Date.now(), snip = String(text || '').slice(0, 100);
-  const fresh = await env.DB.prepare("SELECT f.follower_id AS id FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.follower_id != ? AND u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = f.follower_id AND n.type = 'official' AND n.read = 0)").bind(OFC, by).all();
+  const now = Date.now(), snip = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140), day = now - DAY;
+  const po = await env.DB.prepare('SELECT cat FROM posts WHERE id = ? AND official = 1').bind(postId).first();
+  if (!po) return;
+  const nov = po.cat === 'novidade', type = nov ? 'novidade' : 'official';
+  const WHO = nov ? 'SELECT u.id FROM users u WHERE u.suspended = 0'
+    : "SELECT f.follower_id FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = 'unirad' AND f.follower_id != ?1 AND u.suspended = 0";
+  /* o mesmo post nunca avisa duas vezes (ex.: publicar de novo pela agenda, editar o texto) */
+  if (await env.DB.prepare("SELECT 1 AS x FROM notifications WHERE type IN ('official', 'novidade') AND ref = ? LIMIT 1").bind(postId).first()) return;
+  const RECENT = "SELECT 1 FROM notifications n WHERE n.user_id = w.id AND n.type IN ('official', 'novidade') AND n.created_at > ?2";
+  const fresh = await env.DB.prepare(`SELECT w.id FROM (${WHO.replace('SELECT u.id', 'SELECT u.id AS id').replace('SELECT f.follower_id', 'SELECT f.follower_id AS id')}) w WHERE NOT EXISTS (${RECENT})`).bind(by, day).all();
   await env.DB.batch([
-    env.DB.prepare("UPDATE notifications SET n = n + 1, ref = ?, snippet = ?, created_at = ? WHERE type = 'official' AND read = 0 AND user_id IN (SELECT follower_id FROM follows WHERE followee_id = ? AND follower_id != ?)").bind(postId, snip, now, OFC, by),
-    env.DB.prepare("INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), f.follower_id, 'official', NULL, 'UniRad', ?, ?, 1, ?, 0 FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.follower_id != ? AND u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = f.follower_id AND n.type = 'official' AND n.read = 0)").bind(postId, snip, now, OFC, by)
+    /* quem já recebeu uma nas últimas 24 h: a mesma linha é atualizada (sem novo alerta no celular) */
+    env.DB.prepare(`UPDATE notifications SET n = n + 1, ref = CASE WHEN ?3 = 'novidade' OR type = 'official' THEN ?4 ELSE ref END, snippet = CASE WHEN ?3 = 'novidade' OR type = 'official' THEN ?5 ELSE snippet END, type = CASE WHEN ?3 = 'novidade' THEN 'novidade' ELSE type END, created_at = ?6, read = 0 WHERE type IN ('official', 'novidade') AND created_at > ?2 AND user_id IN (${WHO})`).bind(by, day, type, postId, snip, now),
+    env.DB.prepare(`INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), w.id, ?3, NULL, 'UniRad', ?4, ?5, 1, ?6, 0 FROM (${WHO.replace('SELECT u.id', 'SELECT u.id AS id').replace('SELECT f.follower_id', 'SELECT f.follower_id AS id')}) w WHERE NOT EXISTS (${RECENT})`).bind(by, day, type, postId, snip, now)
   ]);
   const ids = fresh.results.map((r) => r.id);
-  if (ids.length) { const job = pushMany(env, ids, 'official', snip); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }
+  if (ids.length) { const job = pushMany(env, ids, type, snip, `/?go=post:${postId}`); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }
 }
 /* Nomes que imitam a conta oficial ficam bloqueados no cadastro e na troca de nome:
    UniRad (também "Uni Rad", "U.N.I.R.A.D", letras parecidas de outros alfabetos), Oficial, Suporte e Admin. */
@@ -2225,8 +2240,13 @@ async function handle(req, env, ctx) {
         await env.DB.batch([
           env.DB.prepare('UPDATE announcements SET active = 0 WHERE active = 1'),
           env.DB.prepare('INSERT INTO announcements (id, text, created_at, active) VALUES (?, ?, ?, 1)').bind(id, text, now),
-          env.DB.prepare("INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), id, 'announce', NULL, NULL, ?, ?, 1, ?, 0 FROM users WHERE id != ?").bind(id, text.slice(0, 80), now, user.id)
+          /* aviso fixo: notificação para TODOS (inclusive quem publicou). Aviso anterior ainda não lido vira o novo (sem acumular). */
+          env.DB.prepare("UPDATE notifications SET ref = ?, snippet = ?, created_at = ?, n = 1 WHERE type = 'announce' AND read = 0").bind(id, text, now),
+          env.DB.prepare("INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), u.id, 'announce', NULL, 'UniRad', ?, ?, 1, ?, 0 FROM users u WHERE u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.type = 'announce' AND n.ref = ?)").bind(id, text, now, id)
         ]);
+        /* alerta no celular para quem ativou "Avisos no celular" (até 500 por aviso) */
+        const all = await env.DB.prepare('SELECT DISTINCT p.user_id AS id FROM push_subs p JOIN users u ON u.id = p.user_id WHERE u.suspended = 0').all();
+        if (all.results.length) { const job = pushMany(env, all.results.map((r) => r.id), 'announce', text, '/?go=aviso'); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }
         return json({ ok: true }, 201);
       }
       if (p === '/api/announcement' && m === 'DELETE') {
@@ -2320,7 +2340,7 @@ async function handle(req, env, ctx) {
         /* menção feita pelo próprio post anônimo nunca mostra quem escreveu (vale também para avisos antigos).
            Menção feita num comentário com nome, dentro desse post, continua mostrando quem comentou. */
         const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.get(r.ref) === r.actor_id);
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
+        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();

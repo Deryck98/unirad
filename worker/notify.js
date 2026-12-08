@@ -86,8 +86,9 @@ export function textFor(type, actor, n = 1) {
     case 'repost': return n > 1 ? `${n} pessoas compartilharam sua publicação` : 'Alguém compartilhou sua publicação';
     case 'vaga': return 'Nova vaga na sua região';
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
-    case 'official': return n > 1 ? `O UniRad fez ${n} novas publicações` : 'O UniRad publicou uma novidade';
-    case 'announce': return 'Novo aviso do UniRad';
+    case 'official': return n > 1 ? `O UniRad fez ${n} novas publicações` : 'Nova publicação';
+    case 'novidade': return n > 1 ? `O UniRad fez ${n} novas publicações` : 'Novidade';
+    case 'announce': return 'Aviso';
     case 'notice': return 'Aviso do UniRad para você';
     case 'welcome': return 'Bem-vindo ao UniRad 👋';
     case 'msgreact': return `${who} reagiu à sua mensagem`;
@@ -128,12 +129,12 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
 }
 
 /* alerta no celular para várias pessoas de uma vez (publicação da conta oficial); no máximo 500 por publicação */
-export async function pushMany(env, ids, type, snippet) {
+export async function pushMany(env, ids, type, snippet, url = '/?go=avisos') {
   const list = ids.slice(0, 500);
   for (let i = 0; i < list.length; i += 50) {
     const part = list.slice(i, i + 50);
     const subs = await env.DB.prepare(`SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id IN (${part.map(() => '?').join(',')})`).bind(...part).all();
-    const payload = { title: 'UniRad', body: snippet ? `${textFor(type)}: “${String(snippet).slice(0, 90)}”` : textFor(type), url: '/?go=avisos' };
+    const payload = { title: 'UniRad', body: snippet ? `${textFor(type)}: ${String(snippet).slice(0, 120)}` : textFor(type), url };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   }
 }
