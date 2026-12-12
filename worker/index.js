@@ -477,19 +477,30 @@ async function stats(url, env) {
   return json({ members, national, delays: { total, avgDays: avg ? Math.round(avg) : 0, top: top.results, recent: recent.results.map((r) => ({ type: r.type, days: r.days, month: r.from_month, months: r.months, t: r.t })) } });
 }
 
-async function suggestions(env, user) {
-  const me = await env.DB.prepare('SELECT workplace FROM users WHERE id = ?').bind(user.id).first();
-  const wp = String(me?.workplace || '').trim().toLowerCase();
-  const rs = await env.DB.prepare(`SELECT u.id, u.name, u.role, u.region, u.avatar, u.verified, u.workplace, u.is_private,
-      (SELECT COUNT(*) FROM follows a WHERE a.follower_id = ?1 AND a.status = 'ok' AND EXISTS (SELECT 1 FROM follows b WHERE b.follower_id = a.followee_id AND b.followee_id = u.id AND b.status = 'ok')) AS mut,
-      (SELECT x.name FROM follows a JOIN users x ON x.id = a.followee_id WHERE a.follower_id = ?1 AND a.status = 'ok' AND EXISTS (SELECT 1 FROM follows b WHERE b.follower_id = a.followee_id AND b.followee_id = u.id AND b.status = 'ok') LIMIT 1) AS mutname
-    FROM users u
+/* Sugestões de colegas. Os "em comum" (quantas pessoas que eu sigo seguem cada um, e o nome da primeira delas)
+   são calculados UMA vez, a partir de quem eu sigo (mf), e não mais uma vez por usuário do app: mesma lista e
+   mesma ordem de antes, lendo muito menos linhas. mutname = a de menor id entre as que eu sigo (a mesma que a
+   consulta antiga achava primeiro, pela ordem do índice de follows). Regras iguais: sem suspensos, sem a equipe,
+   sem quem eu já sigo (ou pedi para seguir) e sem bloqueio em nenhum dos dois sentidos. */
+const SUGG_SQL = `WITH mf AS (
+      SELECT b.followee_id AS uid, COUNT(*) AS mut, MIN(CASE WHEN x.id IS NOT NULL THEN a.followee_id END) AS first_id
+      FROM follows a JOIN follows b ON b.follower_id = a.followee_id AND b.status = 'ok'
+      LEFT JOIN users x ON x.id = a.followee_id
+      WHERE a.follower_id = ?1 AND a.status = 'ok'
+      GROUP BY b.followee_id
+    ), mn AS (SELECT mf.uid, mf.mut, x.name AS mutname FROM mf LEFT JOIN users x ON x.id = mf.first_id)
+    SELECT u.id, u.name, u.role, u.region, u.avatar, u.verified, u.workplace, u.is_private, COALESCE(mn.mut, 0) AS mut, mn.mutname
+    FROM users u LEFT JOIN mn ON mn.uid = u.id
     WHERE u.suspended = 0 AND u.id != ?1 AND u.is_admin = 0
       AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = u.id)
       AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = u.id) OR (k.blocker_id = u.id AND k.blocked_id = ?1))
     ORDER BY (CASE WHEN u.region = ?2 THEN 3 ELSE 0 END) + (CASE WHEN u.role = ?3 THEN 1 ELSE 0 END)
-      + (CASE WHEN ?4 != '' AND lower(trim(u.workplace)) = ?4 THEN 3 ELSE 0 END) + 2 * MIN(mut, 5) DESC, u.last_seen DESC
-    LIMIT 40`).bind(user.id, user.region, user.role, wp).all();
+      + (CASE WHEN ?4 != '' AND lower(trim(u.workplace)) = ?4 THEN 3 ELSE 0 END) + 2 * MIN(COALESCE(mn.mut, 0), 5) DESC, u.last_seen DESC
+    LIMIT 40`;
+async function suggestions(env, user) {
+  const me = await env.DB.prepare('SELECT workplace FROM users WHERE id = ?').bind(user.id).first();
+  const wp = String(me?.workplace || '').trim().toLowerCase();
+  const rs = await env.DB.prepare(SUGG_SQL).bind(user.id, user.region, user.role, wp).all();
   const out = [];
   for (const u of rs.results) {
     const same = wp && String(u.workplace || '').trim().toLowerCase() === wp;
