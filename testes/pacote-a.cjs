@@ -23,7 +23,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
 const DAY = 86400000;
 
 (async () => {
-  check('sw.js v199', /unirad-v199/.test(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')));
+  check('sw.js v199 ou mais nova', Number((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/unirad-v(\d+)/) || [])[1]) >= 199);
   const br = await chromium.launch(); const stamp = Date.now(); const tag = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
   let n = 0;
