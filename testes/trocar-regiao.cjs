@@ -33,7 +33,7 @@ const dmy = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10).split(
   if (migTxt) { try { sql('SELECT region_changed_at FROM users LIMIT 1'); } catch { execSync(`npx wrangler d1 execute unirad-db --local --file "${mig}"`, { cwd: ROOT, stdio: 'pipe' }); } }
 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  check('sw.js v198', /unirad-v198/.test(sw));
+  check('sw.js v198 ou mais novo', Number((sw.match(/unirad-v(\d+)/) || [])[1]) >= 198);
 
   const br = await chromium.launch(); const stamp = Date.now();
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });

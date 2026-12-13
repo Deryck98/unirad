@@ -1,6 +1,6 @@
 /* Notificações das publicações oficiais (pedido de 08/12/2026).
    1) Aviso fixo do Início: notificação para TODOS os usuários ativos, inclusive quem publicou; push para quem ativou;
-      tocar leva ao topo do Início e o aviso pisca com borda amarela. Aviso novo troca o anterior ainda não lido.
+      tocar leva ao topo do Início (sem faixa fixa desde o Pacote A, dez/2026). Aviso novo troca o anterior ainda não lido.
    2) Novidade do UniRad: notificação para todos (inclusive quem publicou) + push; tocar abre o post.
    3) Notícia e posts programados: só para quem segue o UniRad.
    4) No máximo 1 notificação oficial por pessoa a cada 24 h (o aviso fixo fica fora): a mesma linha é atualizada,
@@ -71,8 +71,9 @@ const b64u = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replac
     const row = await S.pg.evaluate(() => { const r = [...document.querySelectorAll('.nrow')].find((x) => x.textContent.includes('Segundo aviso')); return r ? { uni: !!r.querySelector('.nofc .ochk') && r.querySelector('.nofc').textContent.includes('UniRad'), btn: !!r.querySelector('[data-action="notif-aviso"]') } : null; });
     check('lista: "UniRad" com o selo verde e a linha do aviso é tocável', !!row && row.uni && row.btn, JSON.stringify(row));
     await S.pg.locator('[data-action="notif-aviso"]').first().tap(); await sleep(1200);
-    const fim = await S.pg.evaluate(() => { const a = document.querySelector('.annc'); return { modal: !!document.querySelector('#gsheet'), y: Math.round(window.scrollY), flash: !!(a && a.classList.contains('flash')), vis: !!a && a.getBoundingClientRect().top >= 0 && a.getBoundingClientRect().top < innerHeight }; });
-    check('tocar no aviso: fecha a lista, vai ao topo do Início e o aviso pisca', !fim.modal && fim.y < 5 && fim.flash && fim.vis, JSON.stringify(fim));
+    const fim = await S.pg.evaluate(() => ({ modal: !!document.querySelector('#gsheet'), y: Math.round(window.scrollY), faixa: !!document.querySelector('.annc'), inicio: !!document.querySelector('[data-action="tab"][data-t="inicio"].on') }));
+    /* Pacote A (dez/2026): não existe mais faixa fixa no topo; o texto do aviso antigo fica na própria notificação */
+    check('tocar no aviso antigo: fecha a lista e vai ao topo do Início, sem faixa fixa', !fim.modal && fim.y < 5 && !fim.faixa && fim.inicio, JSON.stringify(fim));
   } catch (e) { check('aviso fixo: parou com erro', false, String(e.message).split('\n')[0]); }
 
   /* ---------- 2 a 5. posts oficiais ---------- */

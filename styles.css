@@ -1838,3 +1838,13 @@ html[data-theme=dark] .nrst.ok{background:#173726}
 .trul{margin:0 0 4px;padding-left:20px;font-size:var(--fs2);line-height:1.5}
 .trlim{display:flex;gap:6px;align-items:flex-start;margin:10px 0;padding:8px 10px;border-radius:var(--r-s);background:var(--amberbg);color:var(--amber);font-size:var(--fs1);font-weight:600}
 .nrtr{display:block;margin:12px 0 0;padding:0;background:none;border:0;color:var(--link,var(--navy));font-weight:700;font-size:var(--fs2);text-decoration:underline;min-height:44px;text-align:left}
+
+/* Pacote A: Aviso do UniRad (post oficial) com o selo verde; ícone ativo da barra de baixo com a cor da marca (só no celular) */
+.chip.c-aviso.ofc{background:#e3f4ea;color:#14633a}
+html[data-theme=dark] .chip.c-aviso.ofc{background:#173726;color:#8fe0ad}
+@media (max-width:1023px){
+  .nav button.on{color:var(--navy)}
+  .nav button.on svg{background:var(--gold);color:var(--navy);border-radius:999px;padding:3px 14px;margin:-3px -14px;box-sizing:content-box}
+  html[data-theme=dark] .nav button.on{color:var(--gold)}
+  html[data-theme=dark] .nav button.on svg{background:none;color:var(--gold)}
+}
