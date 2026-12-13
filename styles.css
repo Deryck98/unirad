@@ -1890,3 +1890,10 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
   .nav .navatu small{color:var(--muted)}
   body.atu .nav .navatu{border-color:#1b7f4b;box-shadow:0 0 0 1px #1b7f4b inset}
 }
+
+/* Perfil do UniRad (aba Perfil com o modo ligado) */
+.ofcprof .ofcatl{margin-top:12px}
+.ofcprof .ofcatl .lrow span{display:flex;flex-direction:column;min-width:0;flex:1}
+.ofcprof .ofcatl .ntb{margin-right:6px}
+.ofcprof .atuoff span:first-child{color:var(--red);font-weight:600}
+.ofcprof .phero .pname{display:flex;align-items:center}
