@@ -116,6 +116,18 @@ async function blockedPair(env, a, b) {
 /* Conta oficial do UniRad: não é uma linha em users. As publicações oficiais ficam em posts com official = 1;
    quem segue a conta oficial tem uma linha em follows com followee_id = 'unirad'. */
 const OFC = 'unirad';
+/* Atuar como UniRad: o fundador liga o modo no app (fica só no aparelho); cada pedido leva o cabeçalho X-Atuar: unirad.
+   O servidor confere, a cada pedido, is_admin e a senha confirmada nas últimas 24 h: o cookie HttpOnly unirad_ofc
+   guarda um código cuja impressão fica em sessions com user_id 'ofc:<id>' (não serve para entrar no app). */
+const OFC_UNLOCK = DAY;
+async function actingOfc(req, env, user) {
+  if (req.headers.get('x-atuar') !== OFC) return false;
+  if (!user.is_admin) throw new HttpError(403, 'Só o fundador atua como UniRad.');
+  const t = getCookie(req, 'unirad_ofc');
+  const ok = t && (await env.DB.prepare('SELECT 1 AS x FROM sessions WHERE token_hash = ? AND user_id = ? AND expires_at > ?').bind(await sha256(t), 'ofc:' + user.id, Date.now()).first());
+  if (!ok) { const e = new HttpError(401, 'Confirme a sua senha para atuar como UniRad.'); e.ofc = true; throw e; }
+  return true;
+}
 const OFC_BIO = 'Conta oficial do UniRad. Novidades do app, avisos importantes e notícias da radiologia.';
 /* Notificação das publicações oficiais (sem push extra nem lista cheia):
    - "Novidade do UniRad" vai para TODOS os usuários ativos (inclusive quem publicou, para conferir);
@@ -367,7 +379,7 @@ async function passwordReset(req, env) {
   const hash = await hashPassword(password, salt);
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ?, pw_requested_at = NULL WHERE id = ?').bind(hash, salt, r.user_id),
-    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(r.user_id)
+    env.DB.prepare('DELETE FROM sessions WHERE user_id IN (?, ?)').bind(r.user_id, 'ofc:' + r.user_id) /* derruba também a confirmação de "atuar como UniRad" */
   ]);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(r.user_id).first();
   const rdays = sessionDays(u);
@@ -378,6 +390,8 @@ async function passwordReset(req, env) {
 async function logout(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+  const ofc = getCookie(req, 'unirad_ofc'); /* sair da conta também apaga a confirmação de "atuar como UniRad" deste aparelho */
+  if (ofc) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ? AND user_id LIKE 'ofc:%'").bind(await sha256(ofc)).run();
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
 }
 
@@ -723,7 +737,7 @@ async function listPosts(url, env, user) {
     for (const c of cm.results) ncBy.set(c.post_id, c.nc);
     const cMen = await textMents(env, user, cm.results.map((c) => c.text));
     cm.results.forEach((c, i) => { c.men = cMen[i]; });
-    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.author_name, text: c.text, t: c.created_at, mine: c.user_id === user.id, parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
+    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, text: c.text, t: c.created_at, mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
@@ -1719,18 +1733,19 @@ async function votePoll(req, env, user, id) {
 }
 
 async function addComment(req, env, user, id) {
+  const asOfc = await actingOfc(req, env, user);
   const b = await readJson(req);
   const text = str(b.text, 300);
   if (!text) throw bad('Escreva um comentário.');
   let cid = cidOf(b);
   if (cid) {
     const ex = await env.DB.prepare('SELECT user_id, created_at FROM comments WHERE id = ?').bind(cid).first();
-    if (ex && ex.user_id === user.id) return json({ ok: true, id: cid, t: ex.created_at, dup: true }, 200);
+    if (ex && ex.user_id === (asOfc ? OFC : user.id)) return json({ ok: true, id: cid, t: ex.created_at, dup: true }, 200);
     if (ex) cid = null;
   }
   await seePost(env, user, id);
   await rateLimit(env, 'comments', user.id, 60, DAY);
-  const anon = b.anon === false ? 0 : 1;
+  const anon = asOfc ? 0 : b.anon === false ? 0 : 1; /* como UniRad nunca é anônimo */
   let parent = null;
   if (b.parent) {
     const pr = await env.DB.prepare('SELECT id, parent_id, user_id, anon FROM comments WHERE id = ? AND post_id = ?').bind(String(b.parent), id).first();
@@ -1739,10 +1754,11 @@ async function addComment(req, env, user, id) {
   }
   const cId = cid || crypto.randomUUID(), cT = Date.now();
   await env.DB.prepare('INSERT INTO comments (id, post_id, user_id, anon, author_name, text, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(cId, id, user.id, anon, anon ? null : user.name, text, cT, parent).run();
-  const actorName = anon ? null : user.name;
-  const done = new Set([user.id]);
-  const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId: anon ? null : user.id, actorName, ref: id, snippet, by: user.id }); };
+    .bind(cId, id, asOfc ? OFC : user.id, anon, asOfc ? 'UniRad' : anon ? null : user.name, text, cT, parent).run();
+  /* como UniRad: o aviso sai em nome do UniRad, nunca com o nome, a foto ou o id de quem administra */
+  const actorName = asOfc ? 'UniRad' : anon ? null : user.name, actorId = asOfc ? OFC : anon ? null : user.id;
+  const done = new Set([user.id, ...(asOfc ? [OFC] : [])]);
+  const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId, actorName, ref: id, snippet, by: user.id }); };
   const po0 = await env.DB.prepare('SELECT user_id, text, official FROM posts WHERE id = ?').bind(id).first();
   const po = po0 && !po0.official ? po0 : null; /* post do UniRad: não avisa nem menciona a pessoa que administra */
   if (parent) { const pc = await env.DB.prepare('SELECT user_id FROM comments WHERE id = ?').bind(parent).first(); if (pc) await send(pc.user_id, 'reply', text); }
@@ -1752,6 +1768,7 @@ async function addComment(req, env, user, id) {
   if (po) { const au = await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(po.user_id).first(); if (au) cands.push(au); }
   for (const c of cands) if (c.id && c.name && low.includes('@' + c.name.toLowerCase())) await send(c.id, 'mention', text);
   if (po) await send(po.user_id, 'comment', text);
+  else if (po0 && po0.official) await send(OFC, 'comment', text); /* post do UniRad: vai para a caixa do UniRad (só o número no sininho, sem alerta no celular) */
   return json({ ok: true, id: cId, t: cT, mentions: (await textMents(env, user, [text]))[0] }, 201);
 }
 
@@ -1956,10 +1973,10 @@ async function handle(req, env, ctx) {
           env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND official = 0').bind(user.id).first(),
           env.DB.prepare('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.official = 0').bind(user.id).first(),
           env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'pending'").bind(user.id).first(),
-          env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications n WHERE n.user_id = ? AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.id, user.id).first(),
+          env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n, dms: await unreadDms(env, user.id).catch(() => 0) } });
+        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
 
@@ -2358,10 +2375,34 @@ async function handle(req, env, ctx) {
         if (!del.meta.changes) await env.DB.prepare('INSERT OR IGNORE INTO union_support (user_id, created_at) VALUES (?, ?)').bind(user.id, Date.now()).run();
         return json({ ok: true });
       }
+      if (p === '/api/ofc/unlock' && m === 'GET') {
+        if (!user.is_admin) throw new HttpError(403, 'Só o fundador atua como UniRad.');
+        const t = getCookie(req, 'unirad_ofc');
+        const r = t ? await env.DB.prepare('SELECT expires_at FROM sessions WHERE token_hash = ? AND user_id = ? AND expires_at > ?').bind(await sha256(t), 'ofc:' + user.id, Date.now()).first() : null;
+        return json({ unlocked: !!r, until: r ? r.expires_at : null });
+      }
+      if (p === '/api/ofc/unlock' && m === 'POST') {
+        if (!user.is_admin) throw new HttpError(403, 'Só o fundador atua como UniRad.');
+        if (!(await pwAllow(env, 'ofc:' + user.id, 5, 15 * 60000))) throw new HttpError(429, 'Muitas tentativas. Aguarde 15 minutos.');
+        const b = await readJson(req);
+        const row = await env.DB.prepare('SELECT pass_hash, pass_salt FROM users WHERE id = ?').bind(user.id).first();
+        if (!row || !timingSafeEqual(await hashPassword(String(b.password ?? ''), row.pass_salt), row.pass_hash)) throw new HttpError(401, 'Senha incorreta.');
+        const token = toHex(crypto.getRandomValues(new Uint8Array(32))), until = Date.now() + OFC_UNLOCK;
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind('ofc:' + user.id), /* no máximo uma linha por fundador */
+          env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), 'ofc:' + user.id, until)
+        ]);
+        return json({ unlocked: true, until }, 200, { 'set-cookie': `unirad_ofc=${token}; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=${OFC_UNLOCK / 1000}` });
+      }
       if (p === '/api/notifications' && m === 'GET') {
-        const unread = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications n WHERE n.user_id = ? AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.id, user.id).first()).n;
-        if (url.searchParams.get('count')) return json({ unread, dms: await unreadDms(env, user.id).catch(() => 0) });
-        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(user.id, user.id, user.id).all();
+        /* caixa do UniRad (?box=unirad): só para o fundador; mesma consulta, com o dono 'unirad' */
+        const box = url.searchParams.get('box') === OFC ? OFC : user.id;
+        if (box === OFC && !user.is_admin) throw new HttpError(403, 'Só o fundador vê a caixa do UniRad.');
+        /* uma consulta só: as minhas e (para o fundador) as do UniRad, pelo mesmo índice */
+        const un = await env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first();
+        const unread = un.n | 0, ofcUnread = un.o | 0;
+        if (url.searchParams.get('count')) return json({ unread, ofcUnread, dms: await unreadDms(env, user.id).catch(() => 0) });
+        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
         /* raio no comentário: o aviso guarda o id do comentário; achamos o post dele para o toque abrir lá */
         const cids = rows.results.filter((r) => r.type === 'clike' && r.ref).map((r) => r.ref);
         const cpost = new Map();
@@ -2377,10 +2418,18 @@ async function handle(req, env, ctx) {
         /* menção feita pelo próprio post anônimo nunca mostra quem escreveu (vale também para avisos antigos).
            Menção feita num comentário com nome, dentro desse post, continua mostrando quem comentou. */
         const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.get(r.ref) === r.actor_id);
-        return json({ unread, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
+        /* caixa do UniRad: também os últimos comentários nos posts do UniRad (inclusive os de antes da caixa existir),
+           lidos na hora, só quando o fundador abre esta aba; nada é gravado */
+        let older;
+        if (box === OFC) {
+          const oc = await env.DB.prepare("SELECT c.id, c.post_id, c.anon, c.author_name, c.user_id, c.text, c.created_at, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, substr(p.text, 1, 60) AS ptext FROM comments c JOIN posts p ON p.id = c.post_id WHERE p.official = 1 AND c.user_id != 'unirad' ORDER BY c.created_at DESC LIMIT 30").all();
+          older = oc.results.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: c.text, post: String(c.ptext || '').replace(/\s+/g, ' '), t: c.created_at }));
+        }
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
-        await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(user.id).run();
+        const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
+        await env.DB.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').bind(box).run();
         return json({ ok: true });
       }
       if (p === '/api/push/key' && m === 'GET') return json({ key: (await getVapid(env)).pub });
@@ -2472,14 +2521,16 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (cmm && m === 'PATCH') {
+        const asOfc = await actingOfc(req, env, user);
         const text = str((await readJson(req)).text, 300);
         if (!text) throw bad('Escreva um comentário.');
-        const r = await env.DB.prepare('UPDATE comments SET text = ? WHERE id = ? AND user_id = ?').bind(text, cmm[1], user.id).run();
+        const r = await env.DB.prepare('UPDATE comments SET text = ? WHERE id = ? AND user_id IN (?, ?)').bind(text, cmm[1], user.id, asOfc ? OFC : user.id).run();
         if (!r.meta.changes) throw new HttpError(404, 'Comentário não encontrado.');
         return json({ ok: true });
       }
       if (cmm && m === 'DELETE') {
-        const own = await env.DB.prepare('SELECT id FROM comments WHERE id = ? AND user_id = ?').bind(cmm[1], user.id).first();
+        const asOfc = await actingOfc(req, env, user);
+        const own = await env.DB.prepare('SELECT id FROM comments WHERE id = ? AND user_id IN (?, ?)').bind(cmm[1], user.id, asOfc ? OFC : user.id).first();
         if (!own) throw new HttpError(404, 'Comentário não encontrado.');
         await keepReportedComments(env, 'SELECT id FROM comments WHERE id = ? OR parent_id = ?', [own.id, own.id], 'Apagado pelo autor');
         await env.DB.batch([

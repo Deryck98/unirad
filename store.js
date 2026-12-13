@@ -2,6 +2,9 @@
 import { CONFIG, LocalStore as L } from './data.js';
 
 export class ApiError extends Error {}
+/* atuar como UniRad: cada pedido leva o cabeçalho; o servidor confere fundador + senha das últimas 24 h */
+let atuar = false;
+export const setAtuar = (v) => { atuar = !!v; };
 
 async function call(method, path, body, timeout) {
   let res, tm = null;
@@ -11,7 +14,7 @@ async function call(method, path, body, timeout) {
     res = await fetch('/api' + path, {
       method,
       credentials: 'same-origin',
-      headers: body ? { 'content-type': 'application/json' } : undefined,
+      headers: body || atuar ? { ...(body ? { 'content-type': 'application/json' } : {}), ...(atuar ? { 'x-atuar': 'unirad' } : {}) } : undefined,
       body: body ? JSON.stringify(body) : undefined,
       signal: ctl ? ctl.signal : undefined
     });
@@ -115,9 +118,11 @@ const api = {
   setPresence(v) { return call('PATCH', '/me', { presence: v }); },
   requests() { return call('GET', '/follow-requests'); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
-  notifs() { return call('GET', '/notifications'); },
+  notifs(box) { return call('GET', '/notifications' + (box === 'unirad' ? '?box=unirad' : '')); },
   unread() { return call('GET', '/notifications?count=1'); },
-  readNotifs() { return call('POST', '/notifications/read'); },
+  readNotifs(box) { return call('POST', '/notifications/read' + (box === 'unirad' ? '?box=unirad' : '')); },
+  ofcStatus() { return call('GET', '/ofc/unlock'); },
+  ofcUnlock(password) { return call('POST', '/ofc/unlock', { password }); },
   pushKey() { return call('GET', '/push/key'); },
   pushSub(sub) { return call('POST', '/push/subscribe', sub); },
   pushUnsub(endpoint) { return call('POST', '/push/unsubscribe', { endpoint }); },

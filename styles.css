@@ -1848,3 +1848,45 @@ html[data-theme=dark] .chip.c-aviso.ofc{background:#173726;color:#8fe0ad}
   html[data-theme=dark] .nav button.on{color:var(--gold)}
   html[data-theme=dark] .nav button.on svg{background:none;color:var(--gold)}
 }
+
+/* ===== atuar como UniRad (só o fundador) ===== */
+.atubar{position:sticky;top:calc(49px + env(safe-area-inset-top));z-index:4;display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px 4px 12px;background:#157a43;color:#fff;font-size:var(--fs2);transition:top .2s}
+.atubar .avofc{width:22px;height:22px;box-shadow:0 0 0 1.5px #fff}
+.atubar b{flex:1;font-weight:700}
+.atubar button{color:#fff;font-weight:700;border:1px solid rgba(255,255,255,.7);border-radius:999px;padding:3px 14px;min-height:28px}
+body.hh .atubar{top:0}
+body.atu .vtabs{top:calc(81px + env(safe-area-inset-top))}
+body.atu.hh .vtabs{top:32px}
+html[data-theme=dark] .atubar{background:#1d5c3a;color:#e3f8ea}
+html[data-theme=dark] .atubar button{color:#e3f8ea;border-color:rgba(227,248,234,.6)}
+.atusel{display:inline-flex;align-items:center;gap:4px;font:inherit;color:inherit;padding:0;background:none;border:0;cursor:pointer}
+.atusel svg:last-child{color:var(--muted)}
+.atulist{display:flex;flex-direction:column;gap:8px}
+.atuopt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--text)}
+.atuopt[aria-checked=true]{border-color:#1b7f4b;box-shadow:0 0 0 1px #1b7f4b inset}
+.atuopt>span:nth-child(2){flex:1;display:flex;flex-direction:column;min-width:0}
+.atuopt .avatar,.atuopt .avofc{width:40px;height:40px;flex:none}
+.atuck{width:24px;height:24px;border-radius:50%;border:2px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.atuck.on{background:#1b7f4b;border-color:#1b7f4b;color:#fff}
+.atunote{margin:12px 2px 0}
+.canon.cofc{background:#e3f4ea;color:#14633a;border-color:#b9e2c8}
+html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:#245c3c}
+.cmt>.avofc.cav{width:36px;height:36px}.cmt>.avofc.cav.sm{width:28px;height:28px}
+.cinput>.avofc.avsm{width:28px;height:28px}
+.ntabs{margin:6px 0 4px}.ntabs button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.ntb{background:var(--red);color:#fff;border-radius:999px;font-size:11px;min-width:18px;height:18px;line-height:18px;padding:0 5px}
+.nav .navatu{display:none}
+.atubar.d{display:none}
+.atubar.in{position:static}
+@media(min-width:1024px){
+  .atubar.d{display:flex}
+  .col>.atubar.m{display:none}
+  .atubar.d{top:0;border-radius:0 0 var(--r-s) var(--r-s);margin-bottom:6px}
+  body.atu .vtabs{top:32px}
+  .nav .navatu{display:flex;order:9;margin-top:auto;align-items:center;gap:10px;color:var(--text);font-size:var(--fs2);text-align:left;border:1px solid var(--line);border-radius:var(--r);padding:6px 8px}
+  .nav .navatu+.navme{margin-top:8px}
+  .nav .navatu>span:not(.avofc){display:flex;flex-direction:column;min-width:0;flex:1}
+  .nav .navatu .avofc,.nav .navatu .avatar{width:36px;height:36px;flex:none}
+  .nav .navatu small{color:var(--muted)}
+  body.atu .nav .navatu{border-color:#1b7f4b;box-shadow:0 0 0 1px #1b7f4b inset}
+}
