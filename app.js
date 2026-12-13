@@ -1704,7 +1704,8 @@ const NR_MED = 'https://www3.mte.gov.br/sistemas/mediador/';
 /* onde: de onde veio a conferência (ex.: "no Mediador (MTE)"), campo opcional conferido_onde em regioes.json */
 const NR_RODAPE = (d, onde) => `Informação orientativa, conferida ${onde ? `${onde} ` : ''}em ${d}. Confirme com seu sindicato ou CRTR. Não é orientação jurídica.`;
 const nrDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
-const nrSafe = (t) => (/R\$|\d+[.,]\d{2}\b|piso\s*20\d\d/i.test(String(t || '')) ? '' : String(t || ''));
+/* nenhum valor (R$), nenhum percentual e nenhum "piso 2026" no bloco: texto com isso não aparece */
+const nrSafe = (t) => (/R\$|%|\d+[.,]\d{2}\b|piso\s*20\d\d/i.test(String(t || '')) ? '' : String(t || ''));
 const NR_VER = 'em verificação';
 function nrStatus(l) {
   const fim = nrDate(l.vigencia_fim), hoje = new Date().toLocaleDateString('sv');
@@ -1721,7 +1722,8 @@ function nrConv(l) {
   return `<div class="nrconv"><span class="nrlab">Convenção coletiva</span><b>${esc(nrSafe(l.convencao))}</b>
     <span class="nrst ${k}">${esc(t)}</span>
     <p class="nrmeta">Vigência: ${ini && fim ? `${ini} a ${fim}` : fim ? `até ${fim}` : NR_VER}</p>
-    <p class="nrmeta">Registro no Mediador: ${nrReg(l) ? `<b class="nrreg">${esc(nrReg(l))}</b>` : NR_VER}</p></div>`;
+    <p class="nrmeta">Registro no Mediador: ${nrReg(l) ? `<b class="nrreg">${esc(nrReg(l))}</b>` : NR_VER}</p>
+    ${nrSafe(l.para_quem) ? `<p class="nrmeta">Para quem: ${esc(nrSafe(l.para_quem))}</p>` : ''}${nrSafe(l.onde_vale) ? `<p class="nrmeta">Onde vale: ${esc(nrSafe(l.onde_vale))}</p>` : ''}</div>`;
 }
 function nrEstado(uf, ls) {
   const sind = [...new Set(ls.map((l) => nrSafe(l.sindicato)).filter(Boolean))];
@@ -1759,7 +1761,7 @@ function nrBlock() {
     <div class="drlinks">${r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://conter.gov.br/">Achar o CRTR ${reg} no CONTER ${ic('link', 14)}</a>`}
       <a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://mpt.mp.br/">MPT ${ic('link', 14)}</a>
       <a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://www.gov.br/trabalho-e-emprego/pt-br">MTE ${ic('link', 14)}</a></div>
-    <p class="nrfoot">${esc(NR_RODAPE(conf, onde))}</p></div>`;
+    <p class="nrfoot">${esc(NR_RODAPE(conf, onde))}${nrSafe(r.rodape_extra) ? `<br>${esc(nrSafe(r.rodape_extra))}` : ''}</p></div>`;
 }
 async function nrLoad() {
   if (ui.nr && (ui.nr.status === 'ok' || ui.nr.status === 'loading')) return;

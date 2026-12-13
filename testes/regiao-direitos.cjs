@@ -36,7 +36,21 @@ if (J) {
   const ruins = (J.linhas || []).filter((l) => !(l.regiao >= 1 && l.regiao <= 19 && l.estado && SIT.includes(l.situacao) && iso(l.vigencia_inicio) && iso(l.vigencia_fim) && iso(l.conferido_em) && (!l.registro || /^[A-Z]{2,3}\d{5,6}\/\d{4}$/.test(l.registro))));
   check('cada linha com região, estado, situação válida, datas AAAA-MM-DD e registro no formato do Mediador', (J.linhas || []).length > 0 && ruins.length === 0, ruins.map((l) => l.regiao + l.estado).join(' '));
   const txt = JSON.stringify(J);
-  check('nenhum valor de piso no arquivo (R$, "piso 2026")', !/R\$|piso\s*20\d\d|\d+[.,]\d{2}\b/i.test(txt));
+  check('nenhum valor no arquivo (R$, %, "piso 2026")', !/R\$|%|piso\s*20\d\d|\d+[.,]\d{2}\b/i.test(txt), (txt.match(/R\$|%|piso\s*20\d\d/i) || [''])[0]);
+  /* dez/2026: convenções conferidas no Mediador em 13/12/2026 */
+  const MEDR = [2, 3, 5, 6, 8, 9, 10, 15, 16];
+  check('9 regiões conferidas no Mediador (MTE) em 13/12/2026 (PR, CE, SP, MG, BA, GO, RN, PE, RS)', MEDR.every((r) => J.linhas.some((l) => l.regiao === r && l.conferido_em === '2026-12-13' && l.conferido_onde === 'no Mediador (MTE)')));
+  const regs = (uf) => J.linhas.filter((l) => l.estado === uf).map((l) => l.registro).filter(Boolean).join(' ');
+  check('PR: 4 convenções (PR002283, PR001638, PR001351, PR001457), sem a PR003716/2025', regs('PR') === 'PR002283/2026 PR001638/2026 PR001351/2026 PR001457/2026');
+  check('CE: CE001267 e CE001450, sem o aditivo CE001382', regs('CE') === 'CE001267/2026 CE001450/2026' && !/CE001382/.test(txt));
+  check('SP: SP002434 e SP011286, sem a SP005202; capital/Campinas/Baixada "em verificação"', regs('SP') === 'SP002434/2026 SP011286/2025' && !/SP005202/.test(txt) && J.linhas.some((l) => l.estado === 'SP' && /Capital, Campinas e Baixada Santista: Não encontramos convenção registrada para a sua cidade\. Em verificação\./.test(l.nota)));
+  check('MG: MG000734 + hospitais e clínicas privadas "em verificação"', regs('MG') === 'MG000734/2026' && J.linhas.some((l) => l.estado === 'MG' && l.situacao === 'em verificação' && !l.registro));
+  check('BA: BA000841/2025 (sem a SINDHOSBA) + hospitais e clínicas privadas "em verificação"', regs('BA') === 'BA000841/2025' && !/SINDHOSBA/.test(txt) && J.linhas.some((l) => l.estado === 'BA' && l.situacao === 'em verificação' && !l.registro));
+  check('GO: GO000260 e SRT00126; 9ª com rodapé extra "Tocantins: em verificação."', regs('GO') === 'GO000260/2025 SRT00126/2025' && J.regioes[8].rodape_extra === 'Tocantins: em verificação.');
+  check('RN: RN000231 (sem a RN000014) + contratação direta "em verificação"', regs('RN') === 'RN000231/2026' && !/RN000014/.test(txt) && J.linhas.some((l) => l.estado === 'RN' && l.situacao === 'em verificação' && !l.registro));
+  check('PE: PE001394/2025, 01/09/2025 a 31/08/2026', regs('PE') === 'PE001394/2025' && J.linhas.some((l) => l.registro === 'PE001394/2025' && l.vigencia_inicio === '2025-09-01' && l.vigencia_fim === '2026-08-31'));
+  check('RS: sem número (sai a RS003360/2024; RS003908 e RS005527 não entram), só "em verificação"', regs('RS') === '' && !/RS00(3360|3908|5527)/.test(txt) && J.linhas.filter((l) => l.estado === 'RS').every((l) => l.situacao === 'em verificação'));
+  check('sem julgar terceirização/PJ (nada de "legal"/"ilegal")', !/\b(i?legal)\b/i.test(txt));
   check('nenhum link profundo do Mediador nem Pontotel', !/mediador\/\w|pontotel/i.test(txt));
   check('sites de CRTR só em https', J.regioes.every((r) => !r.crtr_site || /^https:\/\//.test(r.crtr_site)));
   check('7ª = AL e SE; 8ª = BA', J.regioes[6].estados === 'AL e SE' && J.regioes[7].estados === 'BA');
@@ -52,7 +66,7 @@ const dataJs = fs.readFileSync(path.join(ROOT, 'data.js'), 'utf8');
 check("data.js: 7ª Região = 'Alagoas e Sergipe'", /id: 7,\s+name: '7ª Região',\s+states: 'Alagoas e Sergipe'/.test(dataJs));
 check("data.js: 8ª Região = 'Bahia'", /id: 8,\s+name: '8ª Região',\s+states: 'Bahia' \}/.test(dataJs));
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.test(sw) && /'regioes\.json'/.test(sw));
+check('sw.js v197 e regioes.json no cache para uso sem internet', /unirad-v197/.test(sw) && /'regioes\.json'/.test(sw));
 
 (async () => {
   const br = await chromium.launch();
@@ -87,8 +101,10 @@ check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.
     check('Mediador: endereço geral, aba nova, noopener', med.length === 1 && med[0][0] === MED && med[0][1] === '_blank' && /noopener/.test(med[0][2]), JSON.stringify(med));
     check('rodapé "Informação orientativa, conferida ... em ..."', RODAPE.test(b));
     check('PR: "Vale para os municípios listados na convenção. Confira no Mediador."', b.includes('Vale para os municípios listados na convenção. Confira no Mediador.'));
-    check('PR: convenção "em verificação" não mostra o número do registro (PR001638/2026), só "em verificação"', !/PR001638/.test(b) && /SINTERPAR × SHESSMAR\s*Em verificação[\s\S]*Registro no Mediador: em verificação/.test(b), b.slice(b.indexOf('SHESSMAR'), b.indexOf('SHESSMAR') + 140).replace(/\n/g, ' | '));
-    check('PR: "Busque pelo número do registro" só com o confirmado', /Busque pelo número do registro: PR002283\/2026(\n|$)/.test(b));
+    check('PR: as 4 convenções aparecem, cada uma com "Onde vale"', (b.match(/SINTERPAR × (SINDIPAR|SHESSMAR)/g) || []).length === 4 && (b.match(/Onde vale:/g) || []).length === 4 && /Onde vale: Maringá, Sarandi/.test(b));
+    check('PR: PR001638/2026 confirmado volta a aparecer', /PR001638\/2026/.test(b));
+    if (0) check('PR: convenção "em verificação" não mostra o número do registro (PR001638/2026), só "em verificação"', !/PR001638/.test(b) && /SINTERPAR × SHESSMAR\s*Em verificação[\s\S]*Registro no Mediador: em verificação/.test(b), b.slice(b.indexOf('SHESSMAR'), b.indexOf('SHESSMAR') + 140).replace(/\n/g, ' | '));
+    check('PR: "Busque pelo número do registro" com os 4', /Busque pelo número do registro: PR002283\/2026, PR001638\/2026, PR001351\/2026, PR001457\/2026/.test(b));
     const card = await t.pg.locator('.unioncard.how').innerText().catch(() => '');
     check('"Como criar um sindicato": "Não encontramos sindicato registrado para a categoria no Amazonas"', /Não encontramos sindicato registrado para a categoria no Amazonas\./.test(card) && !/Hoje não há sindicato/.test(card));
     check('PR: rodapé "conferida no Mediador (MTE) em 13/12/2026"', /conferida no Mediador \(MTE\) em 13\/12\/2026\./.test(b));
@@ -99,13 +115,14 @@ check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.
     await t.c.close();
     /* São Paulo: encerrada */
     t = await abrir({ reg: 5 }); b = await t.bloco();
-    check('SP: rodapé continua "conferida em 12/12/2026" (sem Mediador)', /conferida em 12\/12\/2026\./.test(b));
+    check('SP: rodapé "conferida no Mediador (MTE) em 13/12/2026"', /conferida no Mediador \(MTE\) em 13\/12\/2026\./.test(b));
+    check('SP: capital, Campinas e Baixada Santista "em verificação"', /Não encontramos convenção registrada para a sua cidade\. Em verificação\./.test(b));
     check('SP: "Vigência encerrada em 30/11/2026, nova em verificação"', /Vigência encerrada em 30\/11\/2026, nova em verificação/.test(b), b.slice(0, 200));
     await t.c.close();
     /* data final já passou: vira encerrada sozinha, mesmo marcada "vigente" */
     t = await abrir({ reg: 10, rota: async (r) => { const res = await r.fetch(); const j = await res.json(); j.linhas = j.linhas.map((l) => (l.registro === 'PR002283/2026' ? { ...l, vigencia_inicio: '2024-01-01', vigencia_fim: '2025-01-31', situacao: 'vigente' } : l)); r.fulfill({ response: res, body: JSON.stringify(j) }); } });
     b = await t.bloco();
-    check('data final passada: mostra sozinho "Vigência encerrada ..., nova em verificação"', /Vigência encerrada em 31\/01\/2025, nova em verificação/.test(b) && !/Vigente/.test(b), b.slice(0, 200));
+    check('data final passada: mostra sozinho "Vigência encerrada ..., nova em verificação"', /SINTERPAR × SINDIPAR\s*Vigência encerrada em 31\/01\/2025, nova em verificação/.test(b), b.slice(0, 200));
     await t.c.close();
     /* Espírito Santo: em verificação, sem site do CRTR */
     t = await abrir({ reg: 13 }); b = await t.bloco();
@@ -131,16 +148,32 @@ check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.
     b = await t.bloco();
     check('sem região: ao escolher a 10ª, mostra o PR', /10ª Região/.test(b) && /SINTERPAR/.test(b));
     /* todas as 19 regiões: nenhum valor em reais, "piso 2026" nem 12x48; CE com o rodapé do Mediador */
-    const proib = []; let ce = '';
+    const proib = [], faltam = [], regVer = [], venc = [], rodape = []; let ce = '';
+    const hoje = new Date().toLocaleDateString('sv'), br = (d) => d.split('-').reverse().join('/');
     for (let r = 1; r <= 19; r++) {
       { await t.pg.reload(); await sleep(2500); if (!(await t.pg.locator('.drpage').count())) await t.pg.click('[data-action="tab"][data-t="direitos"]'); }
       const sl = t.pg.locator('.drpage select[data-action="nr-pick"]');
       try { await sl.waitFor({ timeout: 10000 }); } catch { await t.pg.screenshot({ path: require('os').tmpdir() + '/nr-debug.png' }); throw new Error(`lista não apareceu na região ${r}: ` + (await t.pg.locator('main').first().innerText()).slice(0, 120)); }
       await sl.selectOption(String(r)); await sleep(400);
       const tx = await t.bloco(); if (r === 2) ce = tx;
-      if (!new RegExp(`${r}ª Região`).test(tx) || /R\$|piso\s*20\d\d|12\s?x\s?48/i.test(tx)) proib.push(r);
+      if (!new RegExp(`${r}ª Região`).test(tx) || /R\$|%|piso\s*20\d\d|12\s?x\s?48/i.test(tx)) proib.push(r);
+      const ls = J.linhas.filter((l) => l.regiao === r);
+      for (const l of ls) {
+        if (l.convencao && !tx.includes(l.convencao)) faltam.push(`${r}:${l.convencao}`);
+        if (l.para_quem && !tx.includes('Para quem: ' + l.para_quem)) faltam.push(`${r}:para_quem`);
+        if (l.onde_vale && !tx.includes('Onde vale: ' + l.onde_vale)) faltam.push(`${r}:onde_vale`);
+        if (l.registro && l.situacao === 'em verificação' && tx.includes(l.registro)) regVer.push(l.registro);
+        if (l.vigencia_fim && l.vigencia_fim < hoje && !tx.includes(`Vigência encerrada em ${br(l.vigencia_fim)}, nova em verificação`)) venc.push(l.registro || l.convencao);
+      }
+      if (r === 9 && !/Tocantins: em verificação\./.test(tx)) rodape.push('9:Tocantins');
+      const med = ls.some((l) => l.conferido_onde);
+      if (med !== /conferida no Mediador \(MTE\) em 13\/12\/2026\./.test(tx) || (!med && !/conferida em 12\/12\/2026\./.test(tx))) rodape.push(r);
     }
-    check('19 regiões: nenhum valor em reais, "piso 2026" nem 12x48 no bloco', proib.length === 0, proib.join(','));
+    check('19 regiões: nenhum valor em reais, nenhum %, nem "piso 2026" nem 12x48 no bloco', proib.length === 0, proib.join(','));
+    check('19 regiões: estados com várias convenções mostram todas, com "Para quem" e "Onde vale"', faltam.length === 0, faltam.join(' | '));
+    check('19 regiões: nenhum número de registro em convenção "em verificação"', regVer.length === 0, regVer.join(' '));
+    check('19 regiões: vigência vencida aparece como "Vigência encerrada em ..., nova em verificação"', venc.length === 0, venc.join(' '));
+    check('19 regiões: rodapé "no Mediador (MTE) em 13/12/2026" só nas conferidas; demais "em 12/12/2026"', rodape.length === 0, rodape.join(','));
     check('CE: rodapé "conferida no Mediador (MTE) em 13/12/2026"', /conferida no Mediador \(MTE\) em 13\/12\/2026\./.test(ce));
     const regDb = execSync(`npx wrangler d1 execute unirad-db --local --json --command "SELECT region FROM users WHERE email = '${t.email}'"`, { cwd: ROOT, stdio: 'pipe' }).toString();
     check('sem região: a escolha não foi salva (perfil continua sem região)', /"region":\s*0/.test(regDb) && t.escritas.length === 0, regDb.replace(/\s+/g, ' ').slice(0, 120));
