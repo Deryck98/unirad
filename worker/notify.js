@@ -65,6 +65,8 @@ async function sendPush(env, sub, payload, origin) {
 }
 
 /* para onde a notificação leva quando a pessoa toca nela */
+/* link do aviso no celular. go: destino exato quando quem chama sabe (comentário: post:ID_DO_POST:ID_DO_COMENTÁRIO) */
+export const pushUrl = (type, actorId, ref, go) => '/?go=' + encodeURIComponent(go || goFor(type, actorId, ref));
 export function goFor(type, actorId, ref) {
   if ((type === 'dm' || type === 'msgreact') && ref) return `chat:${ref}`;
   if (['follow', 'followback', 'request', 'approved'].includes(type) && actorId) return `user:${actorId}`;
@@ -100,7 +102,7 @@ export function textFor(type, actor, n = 1) {
 }
 
 /* Cria o aviso. Raios iguais ainda não lidos viram um só ("4 pessoas deram raio"). */
-export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '', by = actorId }) {
+export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '', by = actorId, go = null }) {
   if (!to || to === actorId || to === by) return;
   /* bloqueio nos dois sentidos: não avisa (by = quem fez de verdade, mesmo quando o aviso é anônimo) */
   if (by && (await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(to, by, by, to).first())) return;
@@ -122,7 +124,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
-    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: '/?go=' + encodeURIComponent(goFor(type, actorId, ref)) };
+    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

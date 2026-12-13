@@ -1759,7 +1759,8 @@ async function addComment(req, env, user, id) {
   /* como UniRad: o aviso sai em nome do UniRad, nunca com o nome, a foto ou o id de quem administra */
   const actorName = asOfc ? 'UniRad' : anon ? null : user.name, actorId = asOfc ? OFC : anon ? null : user.id;
   const done = new Set([user.id, ...(asOfc ? [OFC] : [])]);
-  const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId, actorName, ref: id, snippet, by: user.id }); };
+  /* o aviso no celular abre o post já neste comentário (sem gravar nada a mais: o id vai só no link) */
+  const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId, actorName, ref: id, snippet, by: user.id, go: `post:${id}:${cId}` }); };
   const po0 = await env.DB.prepare('SELECT user_id, text, official FROM posts WHERE id = ?').bind(id).first();
   const po = po0 && !po0.official ? po0 : null; /* post do UniRad: não avisa nem menciona a pessoa que administra */
   if (parent) { const pc = await env.DB.prepare('SELECT user_id FROM comments WHERE id = ?').bind(parent).first(); if (pc) await send(pc.user_id, 'reply', text); }
@@ -2517,7 +2518,7 @@ async function handle(req, env, ctx) {
           if (!ex.anon && (await blockedPair(env, user.id, ex.user_id))) throw new HttpError(404, 'Comentário não encontrado.');
           await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id) VALUES (?, ?)').bind(clm[1], user.id).run();
           const co = await env.DB.prepare('SELECT user_id, text FROM comments WHERE id = ?').bind(clm[1]).first();
-          if (co) await notify(env, { to: co.user_id, type: 'clike', actorId: user.id, ref: clm[1], snippet: co.text, by: user.id });
+          if (co) await notify(env, { to: co.user_id, type: 'clike', actorId: user.id, ref: clm[1], snippet: co.text, by: user.id, go: `post:${ex.post_id}:${clm[1]}` });
         }
         return json({ ok: true });
       }
