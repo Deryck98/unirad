@@ -22,8 +22,8 @@ let ok = 0, fail = 0; const check = (n, c, i = '') => { c ? ok++ : fail++; conso
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command "${q}"`, { cwd: ROOT, stdio: 'pipe' });
 const MED = 'https://www3.mte.gov.br/sistemas/mediador/';
-const RODAPE = /Informação orientativa, conferida em \d{2}\/\d{2}\/\d{4}\. Confirme com seu sindicato ou CRTR\. Não é orientação jurídica\./;
-const AM = 'No Amazonas não há atualmente sindicato de técnicos em radiologia. Em caso de dúvida ou denúncia, procure o CRTR 19 ou o Ministério Público do Trabalho.';
+const RODAPE = /Informação orientativa, conferida (no Mediador \(MTE\) )?em \d{2}\/\d{2}\/\d{4}\. Confirme com seu sindicato ou CRTR\. Não é orientação jurídica\./;
+const AM = 'Não encontramos sindicato registrado para a categoria no Amazonas. Em caso de dúvida ou denúncia, procure o CRTR 19 ou o Ministério Público do Trabalho.';
 
 /* 1) arquivo de dados */
 let J = null;
@@ -40,6 +40,8 @@ if (J) {
   check('nenhum link profundo do Mediador nem Pontotel', !/mediador\/\w|pontotel/i.test(txt));
   check('sites de CRTR só em https', J.regioes.every((r) => !r.crtr_site || /^https:\/\//.test(r.crtr_site)));
   check('7ª = AL e SE; 8ª = BA', J.regioes[6].estados === 'AL e SE' && J.regioes[7].estados === 'BA');
+  check('PR e CE: conferidos no Mediador (MTE) em 13/12/2026', J.linhas.filter((l) => l.estado === 'PR' || l.estado === 'CE').every((l) => l.conferido_em === '2026-12-13' && l.conferido_onde === 'no Mediador (MTE)'));
+  check('AM: texto antigo "não há atualmente sindicato" saiu', !/não há atualmente sindicato/i.test(txt));
   check('AM: sem sindicato, com o texto aprovado', J.linhas.some((l) => l.estado === 'AM' && l.situacao === 'sem sindicato' && l.nota === AM));
   check('CRTR 19: diretoria provisória (Res. CONTER 28/2026)', /diretoria provisória até a eleição 2026\/2030 \(Res\. CONTER 28\/2026\)/i.test(J.regioes[18].crtr_nota));
   const sp = J.linhas.find((l) => l.sindicato === 'SINTTAR' && l.estado === 'SP');
@@ -83,7 +85,8 @@ check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.
     check('PR: registro PR002283/2026 escrito ao lado do Mediador', /PR002283\/2026/.test(b) && /Busque pelo número do registro/.test(b));
     const med = await t.pg.locator('.nrcard a', { hasText: 'Mediador' }).evaluateAll((as) => as.map((a) => [a.href, a.target, a.rel]));
     check('Mediador: endereço geral, aba nova, noopener', med.length === 1 && med[0][0] === MED && med[0][1] === '_blank' && /noopener/.test(med[0][2]), JSON.stringify(med));
-    check('rodapé "Informação orientativa, conferida em ..."', RODAPE.test(b));
+    check('rodapé "Informação orientativa, conferida ... em ..."', RODAPE.test(b));
+    check('PR: rodapé "conferida no Mediador (MTE) em 13/12/2026"', /conferida no Mediador \(MTE\) em 13\/12\/2026\./.test(b));
     check('quem tem região não vê lista para trocar de região', await campos(t.pg) === 0);
     check('nenhum valor de piso no bloco', !/R\$\s?\d|piso\s*20\d\d/i.test(b));
     check('sem estouro de largura no celular (PR)', await semEstouro(t.pg));
@@ -91,6 +94,7 @@ check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.
     await t.c.close();
     /* São Paulo: encerrada */
     t = await abrir({ reg: 5 }); b = await t.bloco();
+    check('SP: rodapé continua "conferida em 12/12/2026" (sem Mediador)', /conferida em 12\/12\/2026\./.test(b));
     check('SP: "Vigência encerrada em 30/11/2026, nova em verificação"', /Vigência encerrada em 30\/11\/2026, nova em verificação/.test(b), b.slice(0, 200));
     await t.c.close();
     /* data final já passou: vira encerrada sozinha, mesmo marcada "vigente" */
@@ -121,6 +125,18 @@ check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.
     await sel.selectOption('10'); await sleep(800);
     b = await t.bloco();
     check('sem região: ao escolher a 10ª, mostra o PR', /10ª Região/.test(b) && /SINTERPAR/.test(b));
+    /* todas as 19 regiões: nenhum valor em reais, "piso 2026" nem 12x48; CE com o rodapé do Mediador */
+    const proib = []; let ce = '';
+    for (let r = 1; r <= 19; r++) {
+      { await t.pg.reload(); await sleep(2500); if (!(await t.pg.locator('.drpage').count())) await t.pg.click('[data-action="tab"][data-t="direitos"]'); }
+      const sl = t.pg.locator('.drpage select[data-action="nr-pick"]');
+      try { await sl.waitFor({ timeout: 10000 }); } catch { await t.pg.screenshot({ path: require('os').tmpdir() + '/nr-debug.png' }); throw new Error(`lista não apareceu na região ${r}: ` + (await t.pg.locator('main').first().innerText()).slice(0, 120)); }
+      await sl.selectOption(String(r)); await sleep(400);
+      const tx = await t.bloco(); if (r === 2) ce = tx;
+      if (!new RegExp(`${r}ª Região`).test(tx) || /R\$|piso\s*20\d\d|12\s?x\s?48/i.test(tx)) proib.push(r);
+    }
+    check('19 regiões: nenhum valor em reais, "piso 2026" nem 12x48 no bloco', proib.length === 0, proib.join(','));
+    check('CE: rodapé "conferida no Mediador (MTE) em 13/12/2026"', /conferida no Mediador \(MTE\) em 13\/12\/2026\./.test(ce));
     const regDb = execSync(`npx wrangler d1 execute unirad-db --local --json --command "SELECT region FROM users WHERE email = '${t.email}'"`, { cwd: ROOT, stdio: 'pipe' }).toString();
     check('sem região: a escolha não foi salva (perfil continua sem região)', /"region":\s*0/.test(regDb) && t.escritas.length === 0, regDb.replace(/\s+/g, ' ').slice(0, 120));
     await t.c.close();

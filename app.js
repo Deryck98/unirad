@@ -1701,7 +1701,8 @@ function drCard(d) {
    Cada pessoa vê só a região do perfil; sem região, uma lista que não salva nada. Nunca mostra valor de piso (R$).
    Convenção com data final já passada aparece sozinha como "Vigência encerrada, nova em verificação". */
 const NR_MED = 'https://www3.mte.gov.br/sistemas/mediador/';
-const NR_RODAPE = (d) => `Informação orientativa, conferida em ${d}. Confirme com seu sindicato ou CRTR. Não é orientação jurídica.`;
+/* onde: de onde veio a conferência (ex.: "no Mediador (MTE)"), campo opcional conferido_onde em regioes.json */
+const NR_RODAPE = (d, onde) => `Informação orientativa, conferida ${onde ? `${onde} ` : ''}em ${d}. Confirme com seu sindicato ou CRTR. Não é orientação jurídica.`;
 const nrDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
 const nrSafe = (t) => (/R\$|\d+[.,]\d{2}\b|piso\s*20\d\d/i.test(String(t || '')) ? '' : String(t || ''));
 const NR_VER = 'em verificação';
@@ -1744,7 +1745,8 @@ function nrBlock() {
   const r = d.regioes.find((x) => x.regiao === reg) || { regiao: reg, estados: '', sede: '' };
   const ls = d.linhas.filter((l) => l.regiao === reg);
   const ufs = [...new Set(ls.map((l) => l.estado))];
-  const conf = nrDate(ls.map((l) => l.conferido_em).sort().pop() || d.conferido_em);
+  const ult = ls.slice().sort((x, y) => String(x.conferido_em).localeCompare(String(y.conferido_em))).pop() || {};
+  const conf = nrDate(ult.conferido_em || d.conferido_em), onde = nrSafe(ult.conferido_onde);
   const regs = ls.filter((l) => l.registro);
   return `${head}<div class="nrcard">
     <div class="nrtop"><span class="nrnum">${reg}ª Região</span><div><b>${esc(r.estados)}</b><small>CRTR ${reg} · sede em ${esc(r.sede || NR_VER)}</small></div></div>
@@ -1755,7 +1757,7 @@ function nrBlock() {
     <div class="drlinks">${r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://conter.gov.br/">Achar o CRTR ${reg} no CONTER ${ic('link', 14)}</a>`}
       <a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://mpt.mp.br/">MPT ${ic('link', 14)}</a>
       <a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://www.gov.br/trabalho-e-emprego/pt-br">MTE ${ic('link', 14)}</a></div>
-    <p class="nrfoot">${esc(NR_RODAPE(conf))}</p></div>`;
+    <p class="nrfoot">${esc(NR_RODAPE(conf, onde))}</p></div>`;
 }
 async function nrLoad() {
   if (ui.nr && (ui.nr.status === 'ok' || ui.nr.status === 'loading')) return;
