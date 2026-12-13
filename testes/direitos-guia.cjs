@@ -3,7 +3,8 @@
    1) resumo no topo (CONTER/CRTR e o que NÃO fazem, 24h, 40%, piso da convenção) e o botão "Onde denunciar";
    2) 10 cards com "O que é", "O que vale para você", fonte com link oficial e "Verificado em";
    3) os 4 exemplos do dia a dia e o aviso "depende da sua região";
-   4) "Onde denunciar": 7 canais, só links, aviso de que denunciar não paga, nenhum campo para digitar nada;
+   4) "Onde denunciar": 7 canais, só links, aviso de que denunciar não paga, nenhum campo para digitar nada
+      (a única exceção é a lista de região do bloco "Na sua região", só para quem não tem região: ver testes/regiao-direitos.cjs);
    5) regras do guia (seção 13): nenhum valor de piso (R$), nem "piso 2026", nem 40 dias de férias, nem 12x48,
       nem nomes de dirigentes; PLs "em tramitação, ainda não é lei"; férias por regime; adicionais não se somam;
    6) a entrada "Calculadora do piso" saiu da tela;
@@ -66,8 +67,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('Onde denunciar: 7 canais', await den.count() === 7, String(await den.count()));
     check('Onde denunciar: denunciar não paga o que é devido', /Denunciar fiscaliza e pune, mas não paga o que é devido/.test(full));
     check('Onde denunciar: UniRad não recebe denúncia nem dado pessoal', /A UniRad não recebe denúncias nem dados pessoais \(CRTR, CPF, holerite\)/.test(full));
+    /* único campo aceito: a lista de região do bloco "Na sua região", e só para quem não tem região (aqui a pessoa tem a 19ª) */
     const campos = await pg.locator('.drpage input, .drpage textarea, .drpage select, .drpage form').count();
-    check('nenhum campo para digitar dados na aba Direitos', campos === 0, String(campos));
+    const outros = await pg.locator('.drpage input, .drpage textarea, .drpage select:not([data-action="nr-pick"]), .drpage form').count();
+    check('nenhum campo para digitar dados na aba Direitos (só a lista de região, e só sem região)', outros === 0 && campos === 0, String(campos));
     const denLinks = await pg.locator('.drden a').evaluateAll((as) => as.map((a) => a.href));
     check('canais com link levam a sites oficiais (.gov.br / mpt.mp.br)', denLinks.length >= 4 && denLinks.every((h) => /^https:\/\/([\w.-]+\.)?(gov\.br|mp\.br)\//.test(h)), denLinks.join(' '));
     for (const ch of ['CRTR da sua região', 'CONTER', 'Vigilância Sanitária', 'MPT', 'MTE', 'Sindicato da categoria', 'Justiça do Trabalho']) check(`canal "${ch}"`, (await pg.locator('.drch').allInnerTexts()).includes(ch));
