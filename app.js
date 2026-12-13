@@ -134,7 +134,10 @@ function atuSet(on) {
   ui.asOfc = !!on; ui.ofcProf = null; ui.side = null; ui.ofcMsg = null; setAtuar(atuOn());
   try { if (on) sessionStorage.setItem(ATU_KEY, '1'); else sessionStorage.removeItem(ATU_KEY); } catch { /* ignorado */ }
 }
-const bellN = () => ((ui.user && ui.user.unread) || 0) + ((ui.user && ui.user.admin && ui.user.ofcUnread) || 0);
+/* sininho: com o modo ligado, só o número do UniRad; fora do modo, só o pessoal */
+const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user && ui.user.unread) || 0);
+const ATU_FOLLOW = new Set(['follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
+const ATU_PESSOAL = new Set(['repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
   const u = ui.user, on = atuOn();
@@ -563,7 +566,7 @@ function commentsList(p) {
         <div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>
         ${c.fail ? `<button class="cretry" data-action="c-retry" data-id="${esc(c.id)}">Não enviado · Tentar de novo</button>` : ''}</div>
     </div>`;
-    return `<div class="cmt ${isRep ? 'rep' : ''}">
+    return `<div class="cmt ${isRep ? 'rep' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${ago(c.t)}</span></div>
         <div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>
@@ -605,7 +608,7 @@ function cardGo(el) {
 }
 async function openPost(id) {
   if (!id || !ui.user) return;
-  ui.pview = { id, post: findPost((x) => x.id === id) || null, err: null, offline: false };
+  ui.pview = { id, post: findPost((x) => x.id === id) || null, err: null, offline: false, goto: ui.pvGoto || null }; ui.pvGoto = null;
   ui.cpost = id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {};
   if (ui.modal) openOver('pview'); else openModal('pview');
   await loadPview();
@@ -625,7 +628,26 @@ async function loadPview() {
     if (off && v.post) toast('Sem internet. Mostrando o que já estava carregado.');
     else { v.post = null; v.err = off ? 'Não deu para abrir a publicação. Confira a conexão e tente de novo.' : e.message || 'Esta publicação não está disponível.'; v.offline = off; }
   }
-  if (ui.modal === 'pview') render();
+  if (ui.modal === 'pview') { render(); if (v.goto && v.post) pvGoto(v); }
+}
+/* acha o comentário da notificação: pelo id (lista do UniRad) ou pelo texto, por quem escreveu e pela hora mais próxima.
+   Nada novo no servidor: o post aberto já traz todos os comentários. */
+function pvFind(p, g) {
+  if (g.cid) return p.comments.find((c) => c.id === g.cid) || null;
+  const snip = String(g.text || '').slice(0, 100); if (!snip) return null;
+  const ok = p.comments.filter((c) => !c.pending && !c.fail && String(c.text).slice(0, 100) === snip && (g.mine ? c.mine : !g.actorId || c.authorId === g.actorId));
+  if (!ok.length) return null;
+  return ok.reduce((a, c) => (Math.abs((c.t || 0) - (g.t || 0)) < Math.abs((a.t || 0) - (g.t || 0)) ? c : a));
+}
+function pvGoto(v) {
+  const g = v.goto; v.goto = null;
+  const c = pvFind(v.post, g); if (!c) return;
+  if (c.parent && !ui.rep[c.parent]) { ui.rep[c.parent] = true; updateComments(v.post); } /* resposta: abre a conversa do comentário */
+  requestAnimationFrame(() => {
+    const el = document.querySelector(`#pvbody .cmt[data-cid="${CSS.escape(c.id)}"]`); if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'auto' });
+    el.classList.add('chl'); setTimeout(() => el.classList.remove('chl'), 2200);
+  });
 }
 function modalComments() {
   const p = findPost((x) => x.id === ui.cpost);
@@ -900,7 +922,7 @@ window.addEventListener('resize', () => { const i = document.querySelector('.sti
 function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
-  if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); Store.viewStory(s.id).catch(() => {}); } /* o próprio status também: o anel fica cinza depois de visto */
+  if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); if (!atuOn() || g.official) Store.viewStory(s.id).catch(() => {}); } /* o próprio status também: o anel fica cinza depois de visto */
   sv.del = false; sv.cta = false; clearTimeout(sv.ctaT);
   if (first) return;
   const ov = document.getElementById('stv'); if (!ov) return render();
@@ -2452,7 +2474,7 @@ function modalNotifs() {
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
   const POSTREF = ['mention', 'like', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
-  const row = (n) => { const act = n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : CMTREF.includes(n.type) && n.ref ? `data-action="notif-cmt" data-id="${n.ref}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
+  const row = (n) => { const act = n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
     /* oficial: "UniRad" com o selo verde no título; embaixo o tipo e o texto */
     if (ui.nbox === 'unirad') n = { ...n, text: String(n.text).replace('no seu post', 'no post do UniRad').replace('seu comentário', 'o comentário do UniRad') };
     if (OFCN.includes(n.type)) return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b class="nofc">UniRad${obadgeS()}</b><span class="nofct"><b>${esc(n.text)}</b>${n.snippet ? `: ${esc(n.snippet)}` : ''}</span><small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`;
@@ -2465,7 +2487,7 @@ function modalNotifs() {
   const nb = (n) => (n ? `<b class="ntb">${n > 9 ? '9+' : n}</b>` : '');
   const tabs = adm ? `<div class="segtabs ntabs" role="tablist" aria-label="Caixa de notificações"><button role="tab" aria-selected="${box === 'eu'}" class="${box === 'eu' ? 'on' : ''}" data-action="nbox" data-v="eu">Você${nb(box === 'eu' ? 0 : ui.user.unread)}</button><button role="tab" aria-selected="${box === 'unirad'}" class="${box === 'unirad' ? 'on' : ''}" data-action="nbox" data-v="unirad">UniRad${obadgeS()}${nb(box === 'unirad' ? 0 : ui.user.ofcUnread)}</button></div>` : '';
   let old = '';
-  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => `<div class="nrow">${c.authorId ? `<button class="nic nfoto" data-action="view-user" data-id="${c.authorId}" aria-label="Ver perfil de ${esc(c.author)}">${avatar(c.author, c.avatar, 'sm')}</button>` : `<span class="nic">${ic('msg', 18)}</span>`}<button class="nbody" data-action="st-post" data-id="${c.postId}"><span class="ntxt"><b>${esc(c.author)} comentou</b><small class="muted">“${esc(c.text.slice(0, 100))}”</small>${c.post ? `<small class="muted npost">no post: “${esc(c.post)}”</small>` : ''}<small class="muted">${ago(c.t)}</small></span></button></div>`).join('');
+  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => `<div class="nrow">${c.authorId ? `<button class="nic nfoto" data-action="view-user" data-id="${c.authorId}" aria-label="Ver perfil de ${esc(c.author)}">${avatar(c.author, c.avatar, 'sm')}</button>` : `<span class="nic">${ic('msg', 18)}</span>`}<button class="nbody" data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"><span class="ntxt"><b>${esc(c.author)} comentou</b><small class="muted">“${esc(c.text.slice(0, 100))}”</small>${c.post ? `<small class="muted npost">no post: “${esc(c.post)}”</small>` : ''}<small class="muted">${ago(c.t)}</small></span></button></div>`).join('');
   const empty = box === 'unirad' ? emptyState('bolt', 'Nada na caixa do UniRad', 'Comentários nos posts do UniRad e respostas aos comentários do UniRad aparecem aqui.') : emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.');
   return ntitle(`${tabs}${banner}${body}${old}${body || old ? '' : empty}`);
 }
@@ -3327,6 +3349,9 @@ document.addEventListener('click', async (ev) => {
   if (!el) return;
   const a = el.dataset.action;
   try {
+    /* modo UniRad: seguir, repostar e as ações pessoais (Atrasos, Direitos, Comunidades, avaliar, Agenda) pedem para sair do modo; ler continua liberado */
+    if (atuOn() && ATU_FOLLOW.has(a)) { toast('Saia do modo para seguir.'); return; }
+    if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
       if (!ui.user) { closeRootModal(); return; }
@@ -3504,7 +3529,12 @@ document.addEventListener('click', async (ev) => {
     if (a === 'st-reply') { if (atuOn()) { toast('Você está atuando como UniRad. Saia do modo para responder pelas suas mensagens pessoais.'); return; } return stReply(); }
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
-    if (a === 'notif-cmt') return openPost(el.dataset.id);
+    if (a === 'notif-cmt') {
+      /* abre o post já no comentário da notificação (como no Instagram); se não achar, abre no topo, como antes */
+      const n = el.dataset.nid && ui.notifs ? (ui.notifs.items || []).find((x) => x.id === el.dataset.nid) : null;
+      ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' } : null;
+      return openPost(el.dataset.id);
+    }
     if (a === 'notif-aviso') return goAviso();
     if (a === 'st-card') return stCta(!(ui.sv && ui.sv.cta));
     if (a === 'st-post') { if (ui.sv) { ui.sv.cta = false; clearTimeout(ui.sv.ctaT); } return openPost(el.dataset.id); }
