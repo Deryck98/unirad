@@ -125,8 +125,6 @@ const api = {
   place(id) { return call('GET', '/places/' + id); },
   async createPlace(name, kind) { return (await call('POST', '/places', { name, kind })).id; },
   ratePlace(id, topic, value) { return call('PUT', `/places/${id}/rate`, { topic, value }); },
-  announce(text) { return call('POST', '/announcement', { text }); },
-  removeAnnounce() { return call('DELETE', '/announcement'); },
   councils() { return call('GET', '/councils'); },
   rateCouncil(id, topic, value) { return call('PUT', `/councils/${id}/rate`, { topic, value }); },
   demands() { return call('GET', '/demands'); },

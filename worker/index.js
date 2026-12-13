@@ -23,6 +23,7 @@ const MAX_IMG = 1500000;
 const KEY_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const THUMB_MAX = 600 * 1024;
 const REGION_MAX = 19;
+const AVISO_DIAS = 30; /* por quantos dias o Aviso do UniRad aparece no feed de cada região (no Brasil todo fica sempre) */
 const HIDE_AFTER_REPORTS = 3;
 const FEED_COMMENTS = 10; /* comentários de cada post que vão junto no feed; o resto vem quando abre os comentários */
 const MIN_FOR_HOSPITAL = 3;
@@ -99,7 +100,7 @@ function scopeClause(scope) {
   if (scope === 'brasil') return { sql: "p.community_id IS NULL AND p.scope = 'brasil'", args: [] };
   const r = Number(scope);
   if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.');
-  return { sql: 'p.community_id IS NULL AND p.region = ?', args: [r] };
+  return { sql: 'p.community_id IS NULL AND p.region = ?', args: [r], region: r };
 }
 
 /* Bloqueio: quem bloqueou e quem foi bloqueado não se veem. `col` é a coluna do outro usuário; liga com (eu, eu).
@@ -671,6 +672,12 @@ async function listPosts(url, env, user) {
     /* feeds Brasil e Região: post de perfil privado só para quem segue (o próprio autor sempre vê) */
     inner = `SELECT ${baseCols}, NULL AS shared_by, p.created_at AS sort_at FROM posts p WHERE ${sc.sql}${catSql}${sc.vis ? ` AND (${visibleSql})` : ''}`;
     iargs = sc.vis ? [...args.slice(1), user.id, user.id] : args.slice(1);
+    /* Aviso do UniRad (post oficial na categoria Aviso, guardado com região 0) aparece também no feed de cada região.
+       Lê só os avisos dos últimos 30 dias pelo índice de região: nenhuma varredura dos outros posts. */
+    if (sc.region) {
+      inner += ` UNION ALL SELECT ${baseCols}, NULL AS shared_by, p.created_at AS sort_at FROM posts p INDEXED BY idx_posts_region WHERE p.region = 0 AND p.created_at > ? AND p.official = 1 AND p.cat = 'aviso' AND p.community_id IS NULL${catSql}`;
+      iargs.push(Date.now() - AVISO_DIAS * DAY, ...(cat !== 'tudo' ? [cat] : []));
+    }
   }
   let beforeSql = '';
   const oargs = [user.id, user.id, user.id];
@@ -731,7 +738,6 @@ async function listPosts(url, env, user) {
       }
     }
   }
-  const ann = before || authorQ || oneQ ? null : await env.DB.prepare('SELECT text, created_at FROM announcements WHERE active = 1 ORDER BY created_at DESC LIMIT 1').first();
   const menBy = new Map();
   if (posts.length) {
     const q = posts.map(() => '?').join(',');
@@ -740,7 +746,6 @@ async function listPosts(url, env, user) {
     for (const p of posts) if (OFC_AT.test(String(p.text || ''))) { if (!menBy.has(p.id)) menBy.set(p.id, []); menBy.get(p.id).push({ id: OFC, name: 'UniRad' }); }
   }
   return json({
-    announcement: ann ? { text: ann.text, t: ann.created_at } : null,
     posts: posts.map((p) => ({
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
       author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && !!p.verified, official: !!p.official, image: p.image || null,
@@ -1204,6 +1209,8 @@ async function createPost(req, env, user) {
   if (official && !user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica como UniRad.');
   if (cat === 'novidade' && !official) throw bad('Escolha o tipo da publicação.');
   const anon = official ? 0 : cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
+  /* Aviso do UniRad: vale para o Brasil todo e para todas as regiões (região 0 = nenhuma região em especial) */
+  const ofcAviso = official && cat === 'aviso';
   const id = cid || crypto.randomUUID();
   let community = null;
   if (b.community && !official) {
@@ -1212,7 +1219,7 @@ async function createPost(req, env, user) {
     if (!(await commRole(env, community, user.id))) throw new HttpError(403, 'Entre na comunidade para publicar.');
   }
   await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, user.id, cat, scope, user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
+    .bind(id, user.id, cat, ofcAviso ? 'brasil' : scope, ofcAviso ? 0 : user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
       cat === 'vagas' ? str(b.place, 80) : null, cat === 'vagas' ? str(b.salary, 30) : null, Date.now(), poll, image, community, official ? 1 : 0).run();
   const nowT = Date.now();
   if (!community) await saveTags(env, id, text, nowT);
