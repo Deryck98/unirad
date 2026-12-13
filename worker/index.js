@@ -1,5 +1,5 @@
 import { presenceFor, presenceReady, SEEN_EVERY } from './presence.js';
-import { linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
+import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
@@ -76,7 +76,7 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await linksReady(env)) ? ', u.links' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
   if (row && Date.now() - row.last_seen > SEEN_EVERY) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
   return row || null;
@@ -1962,6 +1962,25 @@ async function handle(req, env, ctx) {
 
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
+        if ('region' in b) {
+          /* Trocar região: 1 gravação na linha do usuário, nenhuma linha nova. Sem pedir o CRTR de novo: só confere se ele já existe na região nova. */
+          const r = Number(b.region);
+          if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Escolha uma região de 1 a 19.');
+          if (r === Number(user.region)) throw bad(`Você já está na ${r}ª Região.`);
+          if (!(await regionReady(env))) throw new HttpError(503, 'A troca de região ainda não está disponível. Tente de novo mais tarde.');
+          const now = Date.now(), blk = regionBlock(user.region_changed_at, now);
+          if (blk) throw new HttpError(429, blk);
+          let res;
+          try {
+            res = await env.DB.prepare('UPDATE users SET region = ?, region_changed_at = ? WHERE id = ? AND (region_changed_at IS NULL OR region_changed_at <= ?)')
+              .bind(r, now, user.id, now - REGION_EVERY).run();
+          } catch (e) {
+            if (/UNIQUE/i.test(String(e && e.message))) throw new HttpError(409, `Já existe uma conta com o seu número de CRTR na ${r}ª Região. Confira se escolheu a região certa. Se a conta não é sua, fale com o UniRad em "Reportar problema ou sugestão".`);
+            throw e;
+          }
+          if (!res.meta || !res.meta.changes) throw new HttpError(429, 'Você trocou de região há pouco. A próxima troca fica liberada 30 dias depois da última.');
+          return json({ ok: true, region: r });
+        }
         if (typeof b.anon === 'boolean') await env.DB.prepare('UPDATE users SET anon_default = ? WHERE id = ?').bind(b.anon ? 1 : 0, user.id).run();
         if (typeof b.presence === 'boolean' && !(await presenceReady(env))) throw bad('O status de presença ainda não está disponível.');
         if (typeof b.presence === 'boolean') await env.DB.prepare('UPDATE users SET show_presence = ? WHERE id = ?').bind(b.presence ? 1 : 0, user.id).run();

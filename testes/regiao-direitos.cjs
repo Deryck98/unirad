@@ -66,7 +66,7 @@ const dataJs = fs.readFileSync(path.join(ROOT, 'data.js'), 'utf8');
 check("data.js: 7ª Região = 'Alagoas e Sergipe'", /id: 7,\s+name: '7ª Região',\s+states: 'Alagoas e Sergipe'/.test(dataJs));
 check("data.js: 8ª Região = 'Bahia'", /id: 8,\s+name: '8ª Região',\s+states: 'Bahia' \}/.test(dataJs));
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-check('sw.js v197 e regioes.json no cache para uso sem internet', /unirad-v197/.test(sw) && /'regioes\.json'/.test(sw));
+check('sw.js v197 ou mais novo e regioes.json no cache para uso sem internet', Number((sw.match(/unirad-v(\d+)/) || [])[1]) >= 197 && /'regioes\.json'/.test(sw));
 
 (async () => {
   const br = await chromium.launch();
