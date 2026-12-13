@@ -1897,3 +1897,13 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .ofcprof .ofcatl .ntb{margin-right:6px}
 .ofcprof .atuoff span:first-child{color:var(--red);font-weight:600}
 .ofcprof .phero .pname{display:flex;align-items:center}
+/* modo UniRad: mensagens do UniRad e caixa de publicar */
+.composer .avofc{flex:none}
+.omnote{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
+.omlist{display:flex;flex-direction:column}
+.omrow{display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.omrow:first-child{border-top:0}
+.omic{flex:none;width:34px;height:34px;border-radius:999px;display:grid;place-items:center;background:var(--soft);color:var(--link)}
+.omic.bug{color:var(--red)}
+.omtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.omtx small:last-child{white-space:pre-wrap;color:var(--text)}
