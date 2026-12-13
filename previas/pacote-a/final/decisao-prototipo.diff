@@ -1,0 +1,60 @@
+diff --git a/app.js b/app.js
+index 3157fcd..be4c71a 100644
+--- a/app.js
++++ b/app.js
+@@ -821,8 +821,10 @@ function screenSignup() {
+ }
+ 
+ const SHORTCUTS = [['tudo', 'users', 'Tudo'], ['vagas', 'briefcase', 'Vagas'], ['cursos', 'book', 'Cursos'], ['enquete', 'poll', 'Enquetes']];
++/* PRÉVIA (não é código de produção): variações das 3 decisões, ligadas por localStorage 'previa-pa' */
++const PV = (k) => { try { return (localStorage.getItem('previa-pa') || '').split(',').includes(k); } catch { return false; } };
+ function shortcuts() {
+-  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' && ui.user && ui.user.admin ? `<button type="button" class="pill comm fnd" data-action="open-admin">${ic('shield', 16)}<span>Painel</span></button>` : ''}${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button><button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" data-action="cat" data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
++  return `<div class="pills${PV('conv') && !PV('atalhos') ? ' pvfade' : ''}" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' && ui.user && ui.user.admin && !PV('atalhos') ? `<button type="button" class="pill comm fnd" data-action="open-admin">${ic('shield', 16)}<span>Painel</span></button>` : ''}${Store.mode === 'api' ? `${PV('atalhos') ? '' : PV('conv') ? `<button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar</span></button><button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button>` : `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button>`}<button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" data-action="cat" data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
+ }
+ 
+ /* ---------- Status (24 h) ---------- */
+@@ -1913,18 +1915,19 @@ function screenProfile() {
+     </section>
+     ${api ? myPostsSection() : ''}
+     <h4 class="usec" style="margin:18px 4px 6px">Configurações</h4>
++    ${api && PV('atalhos') ? `<div class="list pvatl">${u.admin ? `<button class="lrow" data-action="open-admin"><span class="pvic">${ic('shield', 18)}Painel do fundador</span>${ic('chev', 18)}</button>` : ''}<button class="lrow" data-action="open-people"><span class="pvic">${ic('users', 18)}Pessoas no UniRad</span>${ic('chev', 18)}</button><button class="lrow" data-action="invite"><span class="pvic">${ic('share', 18)}Convidar colegas</span>${ic('chev', 18)}</button></div>` : ''}
+     <div class="list">
+       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
+       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
+       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Quem conversa com você e quem segue você vê "Online agora" ou "Ativo há…". Desligado, você também não vê o dos outros. Nunca aparece em nada anônimo.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
+       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso quando sair vaga nova na sua região.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
+       <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
+-      ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
++      ${api && u.admin && !PV('atalhos') ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
+       ${api && u.admin ? `<button class="lrow" data-action="open-announce"><span>Publicar aviso do UniRad</span>${ic('chev', 18)}</button>` : ''}
+       ${pushSupported() ? `<label class="lrow"><span>Avisos no celular<small class="muted">${standalone() || !isIOS() ? 'Receba avisos mesmo com o app fechado.' : 'No iPhone, instale o app na tela inicial primeiro.'}</small></span><input type="checkbox" class="sw" data-action="toggle-push" ${ui.pushOn ? 'checked' : ''}></label>` : ''}
+       ${api ? `<button class="lrow" data-action="open-fb"><span>Reportar problema ou sugestão</span>${ic('chev', 18)}</button>` : ''}
+       ${api ? `<button class="lrow" data-action="open-saved"><span>Posts salvos</span>${ic('chev', 18)}</button>` : ''}
+-      <button class="lrow" data-action="open-people"><span>Pessoas no UniRad</span>${ic('chev', 18)}</button>
++      ${PV('atalhos') ? '' : `<button class="lrow" data-action="open-people"><span>Pessoas no UniRad</span>${ic('chev', 18)}</button>`}
+       <button class="lrow" data-action="open-followers"><span>Seguidores e seguindo${u.pending ? `<b class="badge">${u.pending}</b>` : ''}</span>${ic('chev', 18)}</button>
+       <button class="lrow" data-action="open-blocked"><span>Pessoas bloqueadas</span>${ic('chev', 18)}</button>` : ''}
+       <a class="lrow" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(INVITE())}"><span>Convidar pelo WhatsApp</span>${ic('chev', 18)}</a>
+@@ -2814,7 +2817,7 @@ function nav() {
+ }
+ function header() {
+   const api = Store.mode === 'api';
+-  return `<header class="top topc"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button><button class="ghost bell tth" data-action="quick-theme" aria-label="Aparência: ${({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' })[getTheme()] || 'Automático'}. Toque para trocar">${ic(({ claro: 'sun', escuro: 'moon', auto: 'auto' })[getTheme()] || 'auto', 20)}${getTheme() === 'auto' ? '<small class="tthl">auto</small>' : ''}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b></button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Notificações">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${ui.user.unread ? '' : 'hidden'}>${ui.user.unread > 9 ? '9+' : ui.user.unread || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
++  return `<header class="top topc"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>${PV('tema') ? '' : `<button class="ghost bell tth" data-action="quick-theme" aria-label="Aparência: ${({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' })[getTheme()] || 'Automático'}. Toque para trocar">${ic(({ claro: 'sun', escuro: 'moon', auto: 'auto' })[getTheme()] || 'auto', 20)}${getTheme() === 'auto' ? '<small class="tthl">auto</small>' : ''}</button>`}` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b></button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Notificações">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${ui.user.unread ? '' : 'hidden'}>${ui.user.unread > 9 ? '9+' : ui.user.unread || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
+ }
+ /* ---- botão voltar do celular: volta uma tela dentro do app ---- */
+ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pushState({ u: 1 }, ''); } catch { /* ignorado */ } };
+diff --git a/styles.css b/styles.css
+index ba01ef5..0dfee45 100644
+--- a/styles.css
++++ b/styles.css
+@@ -1848,3 +1848,8 @@ html[data-theme=dark] .chip.c-aviso.ofc{background:#173726;color:#8fe0ad}
+   html[data-theme=dark] .nav button.on{color:var(--gold)}
+   html[data-theme=dark] .nav button.on svg{background:none;color:var(--gold)}
+ }
++
++/* PRÉVIA decisões do Pacote A */
++.pills.pvfade{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
++.pvatl{margin-bottom:10px}
++.pvic{display:flex;align-items:center;gap:10px}
