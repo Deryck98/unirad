@@ -1715,8 +1715,8 @@ button.mention{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 html[data-theme=dark] .plinks,html[data-theme=dark] .plinks svg,html[data-theme=dark] .plink{color:#8fb8ff}
 .uhero.ig .plinks{justify-content:flex-start}
 .fcount{text-align:right}
-.lkrow{border:1px solid var(--line);border-radius:var(--r);margin:4px 0 10px;background:var(--card)}
-.lkrow>span:first-child{flex:1}
+.lkrow,.regrow{border:1px solid var(--line);border-radius:var(--r);margin:4px 0 10px;background:var(--card)}
+.lkrow>span:first-child,.regrow>span:first-child{flex:1}
 .lkn{color:var(--muted)}
 .lklist{display:flex;flex-direction:column}
 .lkitem{display:flex;align-items:center;gap:12px;width:100%;padding:12px 2px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;color:var(--text);cursor:pointer}

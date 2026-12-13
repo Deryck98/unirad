@@ -1814,7 +1814,7 @@ function profileForm(u) {
   return `<form data-form="profile" novalidate>
       <label>Nome que aparece no app <i class="req">*</i><input name="dname" maxlength="40" required placeholder="Ex.: Deryck Bento" value="${esc(u.name)}"></label>
       <p class="muted small" style="margin-top:-4px">Pode ser só o primeiro nome, um apelido ou como preferir. Troca também nas suas publicações antigas (as anônimas continuam anônimas).</p>
-      ${u.id && Store.mode === 'api' ? `<button type="button" class="lrow lkrow" data-action="tr-open"><span>Região do CRTR<small class="muted">${esc(trLabel(Number(u.region)))}</small></span><span class="lkn">Trocar</span>${ic('chev', 18)}</button>` : ''}
+      ${u.id && Store.mode === 'api' ? `<button type="button" class="lrow regrow" data-action="tr-open"><span>Região do CRTR<small class="muted">${esc(trLabel(Number(u.region)))}</small></span><span class="lkn">Trocar</span>${ic('chev', 18)}</button>` : ''}
       <p class="muted small">O resto é opcional. Só aparece para os outros membros quando você posta sem anonimato e alguém toca no seu nome. Seu CRTR, e-mail e senha nunca aparecem.</p>
       <label>Bio<textarea name="bio" rows="3" maxlength="160" placeholder="Ex.: Técnico em radiologia há 8 anos, em Manaus 🩻" data-count="bioN">${esc(u.bio || '')}</textarea></label><div id="bmlist" class="mlist pml" hidden></div>
       <p class="muted small fcount" style="margin-top:-4px">Emojis, quebras de linha e @menções. <span id="bioN">${[...(u.bio || '')].length}</span>/160</p>

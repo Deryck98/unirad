@@ -105,7 +105,7 @@ const dmy = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10).split(
     await pg.goto(B + '/'); await sleep(2500);
     await pg.click('[data-action="tab"][data-t="perfil"]'); await sleep(900);
     await pg.click('[data-action="edit-profile"]'); await sleep(700);
-    const row = await pg.$('.lkrow[data-action="tr-open"]');
+    const row = await pg.$('.regrow[data-action="tr-open"]');
     const rowTxt = row ? (await row.innerText()).replace(/\s+/g, ' ') : '';
     check(`${nome}: Editar perfil tem "Região do CRTR · 8ª Região · Bahia · Trocar"`, /Região do CRTR/.test(rowTxt) && /8ª Região · Bahia/.test(rowTxt) && /Trocar/.test(rowTxt), rowTxt);
     await pg.fill('input[name="dname"]', 'Caio Rascunho');
