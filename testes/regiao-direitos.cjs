@@ -86,6 +86,11 @@ check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.
     const med = await t.pg.locator('.nrcard a', { hasText: 'Mediador' }).evaluateAll((as) => as.map((a) => [a.href, a.target, a.rel]));
     check('Mediador: endereço geral, aba nova, noopener', med.length === 1 && med[0][0] === MED && med[0][1] === '_blank' && /noopener/.test(med[0][2]), JSON.stringify(med));
     check('rodapé "Informação orientativa, conferida ... em ..."', RODAPE.test(b));
+    check('PR: "Vale para os municípios listados na convenção. Confira no Mediador."', b.includes('Vale para os municípios listados na convenção. Confira no Mediador.'));
+    check('PR: convenção "em verificação" não mostra o número do registro (PR001638/2026), só "em verificação"', !/PR001638/.test(b) && /SINTERPAR × SHESSMAR\s*Em verificação[\s\S]*Registro no Mediador: em verificação/.test(b), b.slice(b.indexOf('SHESSMAR'), b.indexOf('SHESSMAR') + 140).replace(/\n/g, ' | '));
+    check('PR: "Busque pelo número do registro" só com o confirmado', /Busque pelo número do registro: PR002283\/2026(\n|$)/.test(b));
+    const card = await t.pg.locator('.unioncard.how').innerText().catch(() => '');
+    check('"Como criar um sindicato": "Não encontramos sindicato registrado para a categoria no Amazonas"', /Não encontramos sindicato registrado para a categoria no Amazonas\./.test(card) && !/Hoje não há sindicato/.test(card));
     check('PR: rodapé "conferida no Mediador (MTE) em 13/12/2026"', /conferida no Mediador \(MTE\) em 13\/12\/2026\./.test(b));
     check('quem tem região não vê lista para trocar de região', await campos(t.pg) === 0);
     check('nenhum valor de piso no bloco', !/R\$\s?\d|piso\s*20\d\d/i.test(b));

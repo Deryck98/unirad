@@ -1713,13 +1713,15 @@ function nrStatus(l) {
   if (l.situacao === 'vigente') return ['ok', 'Vigente'];
   return ['ver', 'Em verificação'];
 }
+/* registro só aparece em convenção confirmada: "em verificação" esconde o número (fica no regioes.json) */
+const nrReg = (l) => (l.registro && nrStatus(l)[0] !== 'ver' ? l.registro : '');
 function nrConv(l) {
   if (!l.convencao) return `<div class="nrconv"><span class="nrlab">Convenção coletiva</span><p class="nrver">${ic('eye', 14)} Em verificação</p></div>`;
   const [k, t] = nrStatus(l), ini = nrDate(l.vigencia_inicio), fim = nrDate(l.vigencia_fim);
   return `<div class="nrconv"><span class="nrlab">Convenção coletiva</span><b>${esc(nrSafe(l.convencao))}</b>
     <span class="nrst ${k}">${esc(t)}</span>
     <p class="nrmeta">Vigência: ${ini && fim ? `${ini} a ${fim}` : fim ? `até ${fim}` : NR_VER}</p>
-    <p class="nrmeta">Registro no Mediador: ${l.registro ? `<b class="nrreg">${esc(l.registro)}</b>` : NR_VER}</p></div>`;
+    <p class="nrmeta">Registro no Mediador: ${nrReg(l) ? `<b class="nrreg">${esc(nrReg(l))}</b>` : NR_VER}</p></div>`;
 }
 function nrEstado(uf, ls) {
   const sind = [...new Set(ls.map((l) => nrSafe(l.sindicato)).filter(Boolean))];
@@ -1747,12 +1749,12 @@ function nrBlock() {
   const ufs = [...new Set(ls.map((l) => l.estado))];
   const ult = ls.slice().sort((x, y) => String(x.conferido_em).localeCompare(String(y.conferido_em))).pop() || {};
   const conf = nrDate(ult.conferido_em || d.conferido_em), onde = nrSafe(ult.conferido_onde);
-  const regs = ls.filter((l) => l.registro);
+  const regs = ls.filter((l) => nrReg(l));
   return `${head}<div class="nrcard">
     <div class="nrtop"><span class="nrnum">${reg}ª Região</span><div><b>${esc(r.estados)}</b><small>CRTR ${reg} · sede em ${esc(r.sede || NR_VER)}</small></div></div>
     ${r.crtr_nota ? `<p class="nrnota">${esc(nrSafe(r.crtr_nota))}</p>` : ''}
     ${ufs.length ? ufs.map((u) => nrEstado(ufs.length > 1 || r.estados.includes(' e ') ? u : '', ls.filter((l) => l.estado === u))).join('') : nrEstado('', [])}
-    <div class="nrmed"><a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${NR_MED}">Consultar no Mediador (MTE) ${ic('link', 14)}</a><small>${regs.length ? `Busque pelo número do registro: ${regs.map((l) => `<b>${esc(l.registro)}</b>`).join(', ')}` : 'No Mediador você busca as convenções registradas no Ministério do Trabalho.'}</small></div>
+    <div class="nrmed"><a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${NR_MED}">Consultar no Mediador (MTE) ${ic('link', 14)}</a><small>${regs.length ? `Busque pelo número do registro: ${regs.map((l) => `<b>${esc(nrReg(l))}</b>`).join(', ')}` : 'No Mediador você busca as convenções registradas no Ministério do Trabalho.'}</small></div>
     <span class="nrlab">Canais</span>
     <div class="drlinks">${r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://conter.gov.br/">Achar o CRTR ${reg} no CONTER ${ic('link', 14)}</a>`}
       <a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://mpt.mp.br/">MPT ${ic('link', 14)}</a>
@@ -1792,7 +1794,7 @@ function screenRights() {
       <p class="small">${ui.union.mine ? 'Seu apoio já conta.' : 'Seu apoio conta.'} Ninguém vê seu nome.</p>
       <button class="btn ${ui.union.mine ? 'out' : 'gold'}" data-action="union">${ui.union.mine ? 'Apoiando (tocar para retirar)' : 'Quero apoiar'}</button></div>` : ''}
     <div class="unioncard how plain"><b>Como criar um sindicato</b>
-      <p>Hoje não há sindicato da radiologia no Amazonas. Estes são os passos, resumidos:</p>
+      <p>Não encontramos sindicato registrado para a categoria no Amazonas. Estes são os passos, resumidos:</p>
       <ol class="steps4">
         <li><span>1</span><div><b>Reunir a categoria.</b> Quanto mais gente apoiar, mais força. O contador acima ajuda.</div></li>
         <li><span>2</span><div><b>Assembleia de fundação.</b> Com aviso público no Diário Oficial da União e em jornal.</div></li>
