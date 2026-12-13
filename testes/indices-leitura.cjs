@@ -60,7 +60,9 @@ try {
     fs.writeFileSync(path.join(tmpMig, 'a.sql'), fs.readFileSync(path.join(ROOT, 'migrations', '0034_perfil_links.sql')));
     try { run(`execute unirad-db --file "${path.join(tmpMig, 'a.sql')}"`); } catch { /* já tinha a coluna */ }
   }
-  const antesPlan = Object.fromEntries([...ALVO, ...IGUAIS].map(([n, s]) => [n, plan(s)]));
+  /* se o banco local de testes já recebeu a 0035, a CÓPIA volta ao estado da produção de hoje (sem os 6 índices) */
+  for (const i of ['idx_notif_unread', 'idx_posts_user', 'idx_pw_log_t', 'idx_users_admin', 'idx_comments_user', 'idx_notif_ref']) run(`execute unirad-db --command "DROP INDEX IF EXISTS ${i}"`);
+  const antesPlan =Object.fromEntries([...ALVO, ...IGUAIS].map(([n, s]) => [n, plan(s)]));
   const antes = retrato();
   if (migs.length) run(`execute unirad-db --file "${path.join(ROOT, 'migrations', migs[0])}"`);
   const depois = retrato();
