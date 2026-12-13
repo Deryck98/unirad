@@ -1908,6 +1908,5 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .omtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .omtx small:last-child{white-space:pre-wrap;color:var(--text)}
 /* comentário aberto pela notificação: destaque rápido */
-.cmt.chl{background:var(--amberbg);border-radius:var(--r-s);box-shadow:0 0 0 6px var(--amberbg);animation:chlf 2.2s ease-out forwards}
-@keyframes chlf{0%,55%{background:var(--amberbg);box-shadow:0 0 0 6px var(--amberbg)}100%{background:transparent;box-shadow:0 0 0 6px transparent}}
-@media (prefers-reduced-motion:reduce){.cmt.chl{animation:none}}
+/* comentário aberto pela notificação: fica no topo da janela de comentários, com fundo suave */
+.cmt.cpin{background:var(--soft);border-radius:var(--r-s);box-shadow:0 0 0 6px var(--soft)}
