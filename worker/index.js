@@ -642,7 +642,8 @@ async function listPosts(url, env, user) {
     if (po.is_private && !po.official && po.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first())) throw new HttpError(403, 'Siga o perfil para ver esta publicação.');
     sc = { sql: 'p.id = ?', args: [oneQ] };
   } else if (authorQ === OFC) {
-    sc = { sql: 'p.official = 1', args: [] };
+    /* posts do UniRad: lidos pelo índice de autor (os posts oficiais ficam no id de quem administra), sem varrer a tabela */
+    sc = { sql: 'p.user_id IN (SELECT id FROM users WHERE is_admin = 1) AND p.official = 1', args: [], idx: 'idx_posts_user' };
   } else if (authorQ) {
     if (!/^[0-9a-f-]{36}$/.test(authorQ)) throw bad('Perfil inválido.');
     if (authorQ !== user.id) {
@@ -684,7 +685,7 @@ async function listPosts(url, env, user) {
     iargs = [...args.slice(1), user.id, ...args.slice(1 + sc.args.length), user.id, user.id];
   } else {
     /* feeds Brasil e Região: post de perfil privado só para quem segue (o próprio autor sempre vê) */
-    inner = `SELECT ${baseCols}, NULL AS shared_by, p.created_at AS sort_at FROM posts p WHERE ${sc.sql}${catSql}${sc.vis ? ` AND (${visibleSql})` : ''}`;
+    inner = `SELECT ${baseCols}, NULL AS shared_by, p.created_at AS sort_at FROM posts p${sc.idx ? ` INDEXED BY ${sc.idx}` : ''} WHERE ${sc.sql}${catSql}${sc.vis ? ` AND (${visibleSql})` : ''}`;
     iargs = sc.vis ? [...args.slice(1), user.id, user.id] : args.slice(1);
     /* Aviso do UniRad (post oficial na categoria Aviso, guardado com região 0) aparece também no feed de cada região.
        Lê só os avisos dos últimos 30 dias pelo índice de região: nenhuma varredura dos outros posts. */
@@ -2092,7 +2093,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/users/unirad' && m === 'GET') {
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const [posts, followers, mine] = await Promise.all([
-          q('SELECT COUNT(*) AS n FROM posts WHERE official = 1'),
+          q('SELECT COUNT(*) AS n FROM posts INDEXED BY idx_posts_user WHERE user_id IN (SELECT id FROM users WHERE is_admin = 1) AND official = 1'),
           q("SELECT COUNT(*) AS n FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND u.suspended = 0", OFC),
           env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()
         ]);

@@ -131,7 +131,7 @@ const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial d
 const ATU_KEY = 'unirad-atuar';
 const atuOn = () => !!(ui.asOfc && ui.user && ui.user.admin && Store && Store.mode === 'api');
 function atuSet(on) {
-  ui.asOfc = !!on; setAtuar(atuOn());
+  ui.asOfc = !!on; ui.ofcProf = null; setAtuar(atuOn());
   try { if (on) sessionStorage.setItem(ATU_KEY, '1'); else sessionStorage.removeItem(ATU_KEY); } catch { /* ignorado */ }
 }
 const bellN = () => ((ui.user && ui.user.unread) || 0) + ((ui.user && ui.user.admin && ui.user.ofcUnread) || 0);
@@ -1924,7 +1924,44 @@ function myPostsSection() {
   return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab')}
     <div class="myposts">${!list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || emptyState('msg', 'Nenhuma publicação ainda', 'Suas publicações abertas aparecem aqui.', 'new-post', 'Publicar agora')}</div>`;
 }
+/* ---- Perfil do UniRad: na aba Perfil enquanto o fundador atua como UniRad ---- */
+async function loadOfcProf(more) {
+  const o = ui.ofcProf || (ui.ofcProf = { u: null, posts: null, more: false, busy: false });
+  if (o.busy) return; o.busy = true;
+  try {
+    if (!more) { const [u, r] = await Promise.all([Store.getUser('unirad'), Store.userPosts('unirad')]); o.u = u; o.posts = r.posts; o.more = !!r.more; }
+    else { const last = o.posts[o.posts.length - 1]; const r = await Store.userPosts('unirad', false, last && (last.ck ? `${last.t}~${last.ck}` : last.t)); const have = new Set(o.posts.map((p) => p.id)); o.posts = o.posts.concat(r.posts.filter((p) => !have.has(p.id))); o.more = !!r.more; }
+  } catch (e) { if (!o.posts) o.posts = []; toast(e.message); }
+  o.busy = false; if (ui.tab === 'perfil' && ui.ofcProf === o) render();
+}
+function screenProfileOfc() {
+  const o = ui.ofcProf;
+  if (!o) { loadOfcProf(); return `<main class="prof">${loadingBox}</main>`; }
+  const u = o.u || { posts: 0, followers: 0, bio: '', links: [] };
+  const pic = `<span class="avofc huge">${logo(96, 'perfofc')}</span>`;
+  const n = (ui.user && ui.user.ofcUnread) || 0;
+  const stats = `<div class="pstats rede ofcst"><button type="button" data-action="u-posts"><b>${u.posts | 0}</b><span>${(u.posts | 0) === 1 ? 'post' : 'posts'}</span></button><button type="button" data-action="u-list" data-id="unirad" data-t="followers"><b>${u.followers | 0}</b><span>seguidores</span></button></div>`;
+  const list = o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : emptyState('msg', 'Nenhuma publicação do UniRad ainda', 'Os posts publicados como UniRad aparecem aqui.', 'open-announce', 'Publicar aviso');
+  return `<main class="prof ofcprof">
+    <section class="phero ig ofcp"><div class="pcover cv0"></div>
+      <div class="pig"><button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>${stats}</div>
+      <h2 class="pname"><button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: UniRad. Toque para trocar">UniRad${obadgeS()}${ic('chevd', 20)}</button></h2>
+      <div class="muted">Conta oficial</div>
+      ${u.bio ? `<p class="pbio">${bioHtml(u.bio, u.bioMents)}</p>` : ''}${linksLine(u.links, 'user')}
+      <div class="prow"><button class="btn" data-action="open-announce">${ic('plus', 16)} Publicar aviso</button><button class="btn out" data-action="ofc-edit">Editar perfil</button></div>
+    </section>
+    <div class="list ofcatl">
+      <button class="lrow" data-action="open-notifs"><span>Caixa do UniRad<small class="muted">Comentários nos posts do UniRad e respostas aos comentários do UniRad</small></span>${n ? `<b class="ntb">${n > 9 ? '9+' : n}</b>` : ''}${ic('chev', 18)}</button>
+      <button class="lrow" data-action="share-profile" data-id="unirad" data-name="UniRad"><span>Compartilhar o perfil do UniRad</span>${ic('chev', 18)}</button>
+      <button class="lrow atuoff" data-action="atu-off"><span>Sair do modo UniRad<small class="muted">Volta para a sua conta pessoal</small></span>${ic('chev', 18)}</button>
+    </div>
+    <h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Publicações do UniRad</h4>
+    <div class="myposts">${list}</div>
+    ${o.more ? `<div class="feedmore"><button class="btn out" data-action="ofc-more" ${o.busy ? 'disabled' : ''}>${o.busy ? 'Carregando…' : 'Ver mais publicações'}</button></div>` : ''}
+  </main>`;
+}
 function screenProfile() {
+  if (atuOn()) return screenProfileOfc();
   const u = ui.user, api = Store.mode === 'api';
   const row = (act, label, cls = '') => `<button class="lrow ${cls}" data-action="${act}"><span>${label}</span>${ic('chev', 18)}</button>`;
   return `<main class="prof">
@@ -3592,7 +3629,8 @@ document.addEventListener('click', async (ev) => {
         toast(a === 'link-del' ? 'Link removido.' : 'Link salvo.'); closeModal(); return;
       } catch (er) { toast(er.message); return; }
     }
-    if (a === 'ofc-edit') { const v = ui.viewUser; ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit'); }
+    if (a === 'ofc-more') { el.disabled = true; el.textContent = 'Carregando…'; return loadOfcProf(true); }
+    if (a === 'ofc-edit') { const v = ui.modal === 'user' && ui.viewUser && ui.viewUser.official ? ui.viewUser : (ui.ofcProf && ui.ofcProf.u) || ui.viewUser; ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit'); }
     if (a === 'open-link') { ui.linkUrl = el.dataset.url; return openOver('link'); }
     if (a === 'link-opened') { return closeModal(); }
     if (a === 'copy-link') {
@@ -4198,6 +4236,7 @@ document.addEventListener('submit', async (ev) => {
         if (ui.photoBlob && !ui.photoKey) ui.photoKey = await uploadPostPhoto(ui.photoBlob);
         const image = ui.photoBlob ? ui.photoKey : null;
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
+        if (d.get('official')) ui.ofcProf = null; /* o Perfil do UniRad recarrega com o post novo */
         res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
         ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
       } finally { busy(f, false); }
@@ -4210,7 +4249,7 @@ document.addEventListener('submit', async (ev) => {
     if (kind === 'ofcp') {
       const bio = String(d.get('bio') || '');
       busy(f, true);
-      try { const r = await Store.saveOfcProfile({ bio, links: ui.ofcEd.links }); if (ui.viewUser && ui.viewUser.official) { ui.viewUser.bio = r.bio; ui.viewUser.links = r.links; try { ui.viewUser.bioMents = (await Store.getUser('unirad')).bioMents; } catch {} } } finally { busy(f, false); }
+      try { const r = await Store.saveOfcProfile({ bio, links: ui.ofcEd.links }); if (ui.viewUser && ui.viewUser.official) { ui.viewUser.bio = r.bio; ui.viewUser.links = r.links; try { ui.viewUser.bioMents = (await Store.getUser('unirad')).bioMents; } catch {} } if (ui.ofcProf && ui.ofcProf.u) { ui.ofcProf.u.bio = r.bio; ui.ofcProf.u.links = r.links; try { ui.ofcProf.u.bioMents = (await Store.getUser('unirad')).bioMents; } catch {} } } finally { busy(f, false); }
       toast('Perfil do UniRad salvo.'); return closeModal();
     }
     if (kind === 'linkf') { const b = document.querySelector('[data-action="link-save"]'); if (b) b.click(); return; }
