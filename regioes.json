@@ -1,0 +1,43 @@
+{
+  "conferido_em": "2026-12-12",
+  "fonte": "Pesquisa de 12/12/2026 sobre dados do Mediador (MTE). Conferir cada registro no Mediador.",
+  "regioes": [
+    { "regiao": 1, "estados": "DF e municípios da RIDE", "sede": "Brasília", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 2, "estados": "CE", "sede": "Fortaleza", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 3, "estados": "MG", "sede": "Belo Horizonte", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 4, "estados": "RJ", "sede": "Rio de Janeiro", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 5, "estados": "SP", "sede": "São Paulo", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 6, "estados": "RS", "sede": "Porto Alegre", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 7, "estados": "AL e SE", "sede": "Maceió", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 8, "estados": "BA", "sede": "Salvador", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 9, "estados": "GO e TO", "sede": "Goiânia", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 10, "estados": "PR", "sede": "Curitiba", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 11, "estados": "SC", "sede": "Florianópolis", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 12, "estados": "MS e MT", "sede": "Campo Grande", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 13, "estados": "ES", "sede": "Vitória", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 14, "estados": "AP e PA", "sede": "Belém", "crtr_site": "https://www.crtr14.gov.br/", "crtr_nota": "" },
+    { "regiao": 15, "estados": "PE", "sede": "Recife", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 16, "estados": "RN e PB", "sede": "Natal", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 17, "estados": "MA e PI", "sede": "São Luís", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 18, "estados": "RO e AC", "sede": "Porto Velho", "crtr_site": "", "crtr_nota": "" },
+    { "regiao": 19, "estados": "AM e RR", "sede": "Manaus", "crtr_site": "https://crtr19.gov.br/", "crtr_nota": "Diretoria provisória até a eleição 2026/2030 (Res. CONTER 28/2026)." }
+  ],
+  "linhas": [
+    { "regiao": 2, "estado": "CE", "sindicato": "SINTARC", "convencao": "SINTARC × SINDESSEC (CCT 2026/2027)", "registro": "CE001267/2026", "vigencia_inicio": "2026-05-01", "vigencia_fim": "2027-04-30", "situacao": "vigente", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 2, "estado": "CE", "sindicato": "SINTARC", "convencao": "SINTARC × SINDHEF", "registro": "CE001450/2026", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "em verificação", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 3, "estado": "MG", "sindicato": "SINDTRAUX-MG", "convencao": "SINDTRAUX-MG × SINIBREF (CCT 2026/2027)", "registro": "MG000734/2026", "vigencia_inicio": "2026-01-01", "vigencia_fim": "2027-12-31", "situacao": "vigente", "nota": "Em Juiz de Fora existe sindicato próprio de técnicos e auxiliares de radiologia.", "conferido_em": "2026-12-12" },
+    { "regiao": 5, "estado": "SP", "sindicato": "SINTTAR", "convencao": "SINTTAR × SINDHOSP", "registro": "SP002434/2026", "vigencia_inicio": "2025-12-01", "vigencia_fim": "2026-11-30", "situacao": "encerrada", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 5, "estado": "SP", "sindicato": "SINTTARAD-RPR", "convencao": "SINTTARAD-RPR × SINDHOSP", "registro": "SP011286/2025", "vigencia_inicio": "", "vigencia_fim": "2026-07-31", "situacao": "encerrada", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 6, "estado": "RS", "sindicato": "Sindicato dos Técnicos e Auxiliares em Radiologia Médica do RS", "convencao": "CCT 2024/2026", "registro": "RS003360/2024", "vigencia_inicio": "2024-05-01", "vigencia_fim": "2026-04-30", "situacao": "encerrada", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 8, "estado": "BA", "sindicato": "SINDIMAGEM-BA", "convencao": "SINDIMAGEM-BA × SINDHOSBA (CCT 2025/2026)", "registro": "", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "encerrada", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 9, "estado": "GO", "sindicato": "STARCCEGO", "convencao": "SINDHOESG × STARCCEGO (CCT 2025/2027)", "registro": "SRT00126/2025", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "vigente", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 9, "estado": "TO", "sindicato": "", "convencao": "", "registro": "", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "em verificação", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 10, "estado": "PR", "sindicato": "SINTERPAR", "convencao": "SINTERPAR × SINDIPAR (CCT 2026/2027)", "registro": "PR002283/2026", "vigencia_inicio": "2026-05-01", "vigencia_fim": "2027-04-30", "situacao": "vigente", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 10, "estado": "PR", "sindicato": "SINTERPAR", "convencao": "SINTERPAR × SHESSMAR", "registro": "PR001638/2026", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "em verificação", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 15, "estado": "PE", "sindicato": "SINPROTIDE/PE", "convencao": "SINPROTIDE/PE × SINDHOSPE (CCT 2025/2026)", "registro": "PE001394/2025", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "encerrada", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 16, "estado": "RN", "sindicato": "SINTTAR-RN", "convencao": "SINTTAR-RN × SINDPREST-RN (CCT 2026)", "registro": "RN000231/2026", "vigencia_inicio": "2026-01-01", "vigencia_fim": "2026-12-31", "situacao": "vigente", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 16, "estado": "PB", "sindicato": "", "convencao": "", "registro": "", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "em verificação", "nota": "", "conferido_em": "2026-12-12" },
+    { "regiao": 19, "estado": "AM", "sindicato": "", "convencao": "", "registro": "", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "sem sindicato", "nota": "No Amazonas não há atualmente sindicato de técnicos em radiologia. Em caso de dúvida ou denúncia, procure o CRTR 19 ou o Ministério Público do Trabalho.", "conferido_em": "2026-12-12" },
+    { "regiao": 19, "estado": "RR", "sindicato": "Sintear (Sindicato dos Tecnólogos, Técnicos e Auxiliares em Radiologia de Roraima)", "convencao": "", "registro": "", "vigencia_inicio": "", "vigencia_fim": "", "situacao": "em verificação", "nota": "", "conferido_em": "2026-12-12" }
+  ]
+}

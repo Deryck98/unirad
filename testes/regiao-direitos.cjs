@@ -1,0 +1,144 @@
+/* Bloco "Na sua região" na aba Direitos (dez/2026).
+   Confere:
+   1) regioes.json: arquivo válido (19 regiões, campos e datas certos), sem valor de piso (R$, "piso 2026"),
+      Mediador só no endereço geral, AM sem sindicato com o texto aprovado, CRTR 19 com a diretoria provisória,
+      SP (SINTTAR, 30/11/2026) marcado "encerrada";
+   2) data.js: 7ª = Alagoas e Sergipe, 8ª = Bahia;
+   3) sw.js: v196 e regioes.json guardado para uso sem internet;
+   4) tela: bloco abaixo do "Em 1 minuto" e antes de "Seus direitos"; "Piso: depende da convenção ou da lei da sua região";
+      PR vigente com registro e Mediador; SP "Vigência encerrada em 30/11/2026, nova em verificação";
+      data final já passada vira "encerrada" sozinha; ES "em verificação" e "Achar o CRTR 13 no CONTER"; AM sem sindicato;
+      quem tem região NÃO vê lista para trocar; sem região: só a lista, que não salva nada no perfil;
+      rodapé "Informação orientativa..."; erro com "Tentar de novo"; escuro e computador sem estouro e sem erro de JS.
+   Antes (main): falha. Depois (branch): passa.
+   Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/regiao-direitos.cjs */
+const { chromium, devices } = require('playwright');
+const { execSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const B = 'http://127.0.0.1:8787';
+const ROOT = path.join(__dirname, '..');
+let ok = 0, fail = 0; const check = (n, c, i = '') => { c ? ok++ : fail++; console.log((c ? 'OK   ' : 'FALHA') + ' ' + n + (i !== '' ? '  — ' + i : '')); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command "${q}"`, { cwd: ROOT, stdio: 'pipe' });
+const MED = 'https://www3.mte.gov.br/sistemas/mediador/';
+const RODAPE = /Informação orientativa, conferida em \d{2}\/\d{2}\/\d{4}\. Confirme com seu sindicato ou CRTR\. Não é orientação jurídica\./;
+const AM = 'No Amazonas não há atualmente sindicato de técnicos em radiologia. Em caso de dúvida ou denúncia, procure o CRTR 19 ou o Ministério Público do Trabalho.';
+
+/* 1) arquivo de dados */
+let J = null;
+try { J = JSON.parse(fs.readFileSync(path.join(ROOT, 'regioes.json'), 'utf8')); } catch (e) { /* sem arquivo na main */ }
+check('regioes.json existe e é JSON válido', !!J);
+if (J) {
+  const iso = (d) => d === '' || /^\d{4}-\d{2}-\d{2}$/.test(d);
+  check('19 regiões, de 1 a 19, cada uma com estados e sede', Array.isArray(J.regioes) && J.regioes.length === 19 && J.regioes.every((r, i) => r.regiao === i + 1 && r.estados && r.sede));
+  const SIT = ['vigente', 'encerrada', 'em verificação', 'sem sindicato'];
+  const ruins = (J.linhas || []).filter((l) => !(l.regiao >= 1 && l.regiao <= 19 && l.estado && SIT.includes(l.situacao) && iso(l.vigencia_inicio) && iso(l.vigencia_fim) && iso(l.conferido_em) && (!l.registro || /^[A-Z]{2,3}\d{5,6}\/\d{4}$/.test(l.registro))));
+  check('cada linha com região, estado, situação válida, datas AAAA-MM-DD e registro no formato do Mediador', (J.linhas || []).length > 0 && ruins.length === 0, ruins.map((l) => l.regiao + l.estado).join(' '));
+  const txt = JSON.stringify(J);
+  check('nenhum valor de piso no arquivo (R$, "piso 2026")', !/R\$|piso\s*20\d\d|\d+[.,]\d{2}\b/i.test(txt));
+  check('nenhum link profundo do Mediador nem Pontotel', !/mediador\/\w|pontotel/i.test(txt));
+  check('sites de CRTR só em https', J.regioes.every((r) => !r.crtr_site || /^https:\/\//.test(r.crtr_site)));
+  check('7ª = AL e SE; 8ª = BA', J.regioes[6].estados === 'AL e SE' && J.regioes[7].estados === 'BA');
+  check('AM: sem sindicato, com o texto aprovado', J.linhas.some((l) => l.estado === 'AM' && l.situacao === 'sem sindicato' && l.nota === AM));
+  check('CRTR 19: diretoria provisória (Res. CONTER 28/2026)', /diretoria provisória até a eleição 2026\/2030 \(Res\. CONTER 28\/2026\)/i.test(J.regioes[18].crtr_nota));
+  const sp = J.linhas.find((l) => l.sindicato === 'SINTTAR' && l.estado === 'SP');
+  check('SP (SINTTAR, 30/11/2026) marcado "encerrada"', sp && sp.vigencia_fim === '2026-11-30' && sp.situacao === 'encerrada');
+}
+/* 2) e 3) cadastro de regiões e cache */
+const dataJs = fs.readFileSync(path.join(ROOT, 'data.js'), 'utf8');
+check("data.js: 7ª Região = 'Alagoas e Sergipe'", /id: 7,\s+name: '7ª Região',\s+states: 'Alagoas e Sergipe'/.test(dataJs));
+check("data.js: 8ª Região = 'Bahia'", /id: 8,\s+name: '8ª Região',\s+states: 'Bahia' \}/.test(dataJs));
+const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+check('sw.js v196 e regioes.json no cache para uso sem internet', /unirad-v196/.test(sw) && /'regioes\.json'/.test(sw));
+
+(async () => {
+  const br = await chromium.launch();
+  const abrir = async ({ reg, tema = 'claro', ctx = devices['iPhone 13'], rota = null }) => {
+    try { sql('DELETE FROM pw_log'); } catch {}
+    const c = await br.newContext({ ...ctx, serviceWorkers: 'block' });
+    await c.addInitScript((t) => { localStorage.setItem('unirad-tema', t); localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); localStorage.setItem('unirad_chtip', '1'); }, tema);
+    const pg = await c.newPage(); pg.setDefaultTimeout(5000); const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
+    const escritas = []; pg.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/(me|profile|user)/.test(r.url())) escritas.push(r.method() + ' ' + r.url()); });
+    await pg.goto(B + '/api/health');
+    const email = `nr${Date.now()}x${Math.random().toString(36).slice(2, 7)}@ex.com`;
+    await pg.evaluate(async ({ email, reg }) => fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Teste Região', email, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: reg || 1, password: 'senha12345', consent: true, fill: 5000, anon: false }) }), { email, reg });
+    if (!reg) sql(`UPDATE users SET region = 0 WHERE email = '${email}'`);
+    if (rota) await pg.route('**/regioes.json', rota);
+    await pg.goto(B + '/'); await sleep(3000);
+    await pg.click('[data-action="tab"][data-t="direitos"]'); await sleep(1500);
+    const bloco = async () => (await pg.locator('.nrcard').first().innerText().catch(() => ''));
+    return { c, pg, errs, escritas, bloco, email };
+  };
+  const semEstouro = (pg) => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const campos = (pg) => pg.locator('.drpage input, .drpage textarea, .drpage select, .drpage form').count();
+  try {
+    /* Paraná: vigente, com registro e Mediador */
+    let t = await abrir({ reg: 10 });
+    const ordem = await t.pg.evaluate(() => { const h = document.querySelector('.drhero'), r = document.getElementById('dr-regiao'), d = document.getElementById('dr-direitos'); return !!(h && r && d) && !!(h.compareDocumentPosition(r) & 4) && !!(r.compareDocumentPosition(d) & 4); });
+    check('bloco "Na sua região" fica abaixo do "Em 1 minuto" e antes de "Seus direitos"', ordem);
+    check('"Em 1 minuto": Piso depende da convenção ou da lei da sua região', /depende da convenção ou da lei da sua região/.test(await t.pg.locator('.drnums').innerText().catch(() => '')));
+    let b = await t.bloco();
+    check('PR: 10ª Região, SINTERPAR, Vigente', /10ª Região/.test(b) && /SINTERPAR/.test(b) && /Vigente/.test(b), b.slice(0, 80));
+    check('PR: registro PR002283/2026 escrito ao lado do Mediador', /PR002283\/2026/.test(b) && /Busque pelo número do registro/.test(b));
+    const med = await t.pg.locator('.nrcard a', { hasText: 'Mediador' }).evaluateAll((as) => as.map((a) => [a.href, a.target, a.rel]));
+    check('Mediador: endereço geral, aba nova, noopener', med.length === 1 && med[0][0] === MED && med[0][1] === '_blank' && /noopener/.test(med[0][2]), JSON.stringify(med));
+    check('rodapé "Informação orientativa, conferida em ..."', RODAPE.test(b));
+    check('quem tem região não vê lista para trocar de região', await campos(t.pg) === 0);
+    check('nenhum valor de piso no bloco', !/R\$\s?\d|piso\s*20\d\d/i.test(b));
+    check('sem estouro de largura no celular (PR)', await semEstouro(t.pg));
+    check('sem erro de JavaScript (PR)', t.errs.length === 0, t.errs[0] || '');
+    await t.c.close();
+    /* São Paulo: encerrada */
+    t = await abrir({ reg: 5 }); b = await t.bloco();
+    check('SP: "Vigência encerrada em 30/11/2026, nova em verificação"', /Vigência encerrada em 30\/11\/2026, nova em verificação/.test(b), b.slice(0, 200));
+    await t.c.close();
+    /* data final já passou: vira encerrada sozinha, mesmo marcada "vigente" */
+    t = await abrir({ reg: 10, rota: async (r) => { const res = await r.fetch(); const j = await res.json(); j.linhas = j.linhas.map((l) => (l.registro === 'PR002283/2026' ? { ...l, vigencia_inicio: '2024-01-01', vigencia_fim: '2025-01-31', situacao: 'vigente' } : l)); r.fulfill({ response: res, body: JSON.stringify(j) }); } });
+    b = await t.bloco();
+    check('data final passada: mostra sozinho "Vigência encerrada ..., nova em verificação"', /Vigência encerrada em 31\/01\/2025, nova em verificação/.test(b) && !/Vigente/.test(b), b.slice(0, 200));
+    await t.c.close();
+    /* Espírito Santo: em verificação, sem site do CRTR */
+    t = await abrir({ reg: 13 }); b = await t.bloco();
+    check('ES: dados "Em verificação"', /Em verificação/.test(b));
+    check('ES: "Achar o CRTR 13 no CONTER" onde não há site', /Achar o CRTR 13 no CONTER/.test(b));
+    await t.c.close();
+    /* Amazonas (claro) */
+    t = await abrir({ reg: 19 }); b = await t.bloco();
+    check('AM: texto aprovado de "sem sindicato"', b.includes(AM));
+    check('AM: CRTR 19 com diretoria provisória, sem nomes', /Diretoria provisória até a eleição 2026\/2030 \(Res\. CONTER 28\/2026\)/.test(b));
+    check('AM: link do CRTR 19', await t.pg.locator('.nrcard a[href="https://crtr19.gov.br/"]').count() === 1);
+    await t.c.close();
+    /* Amazonas (escuro) */
+    t = await abrir({ reg: 19, tema: 'escuro' });
+    check('escuro: bloco aparece, sem estouro e sem erro', (await t.bloco()).length > 0 && await semEstouro(t.pg) && t.errs.length === 0, t.errs[0] || '');
+    await t.c.close();
+    /* sem região: só a lista, e não salva nada */
+    t = await abrir({ reg: 0 });
+    const sel = t.pg.locator('.drpage select[data-action="nr-pick"]');
+    check('sem região: aparece a lista de região, e só ela', await sel.count() === 1 && await campos(t.pg) === 1);
+    check('sem região: avisa que nada é salvo no perfil', /Nada é salvo no seu perfil/.test(await t.bloco()));
+    await sel.selectOption('10'); await sleep(800);
+    b = await t.bloco();
+    check('sem região: ao escolher a 10ª, mostra o PR', /10ª Região/.test(b) && /SINTERPAR/.test(b));
+    const regDb = execSync(`npx wrangler d1 execute unirad-db --local --json --command "SELECT region FROM users WHERE email = '${t.email}'"`, { cwd: ROOT, stdio: 'pipe' }).toString();
+    check('sem região: a escolha não foi salva (perfil continua sem região)', /"region":\s*0/.test(regDb) && t.escritas.length === 0, regDb.replace(/\s+/g, ' ').slice(0, 120));
+    await t.c.close();
+    /* erro ao carregar: "Tentar de novo" */
+    let falhar = true;
+    t = await abrir({ reg: 10, rota: (r) => (falhar ? r.abort() : r.continue()) });
+    check('erro: mensagem e botão "Tentar de novo"', /Não foi possível carregar/.test(await t.bloco()) && await t.pg.locator('[data-action="nr-retry"]').count() === 1);
+    falhar = false; await t.pg.click('[data-action="nr-retry"]'); await sleep(1000);
+    check('erro: "Tentar de novo" carrega os dados', /SINTERPAR/.test(await t.bloco()));
+    await t.c.close();
+    /* computador */
+    t = await abrir({ reg: 10, ctx: { viewport: { width: 1280, height: 900 } } });
+    check('computador 1280px: bloco aparece, sem estouro e sem erro', /SINTERPAR/.test(await t.bloco()) && await semEstouro(t.pg) && t.errs.length === 0, t.errs[0] || '');
+    await t.c.close();
+  } catch (e) {
+    check('roteiro sem exceção', false, e.message.split('\n')[0]);
+  }
+  await br.close();
+  console.log(`\n${ok} OK / ${fail} falhas`);
+  process.exit(fail ? 1 : 0);
+})();

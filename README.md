@@ -20,7 +20,7 @@ PWA feito para celular (instala no iPhone, Android e notebook), com backend pró
 - Backend: Cloudflare Workers (`worker/`), banco D1 (`migrations/`), fotos no R2, 2 crons diários
 
 ## Pendências
-- Conferir no site do CONTER os estados das regiões 7, 9, 11, 12, 13 e 15 (`check: true` em `data.js`)
+- Conferir no site do CONTER os estados das regiões 9, 11, 12, 13 e 15 (`check: true` em `data.js`)
 - Revisar com advogado e CRTR a aba Direitos e os termos de uso
 - Checagem real do número do CRTR (hoje só é exigido o número)
 

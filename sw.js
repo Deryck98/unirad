@@ -1,5 +1,5 @@
-const CACHE = 'unirad-v195';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'emblem.js', 'store.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
+const CACHE = 'unirad-v196';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

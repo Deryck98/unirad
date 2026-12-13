@@ -10,7 +10,7 @@ export const CONFIG = {
   hideHospitalBelow: 3 // só mostra "hospitais mais citados" com pelo menos N relatos
 };
 
-/* Regiões do CRTR. Confirmadas: 1,2,3,4,5,6,8,10,14,16,17,18,19.
+/* Regiões do CRTR. Confirmadas: 1,2,3,4,5,6,7,8,10,14,16,17,18,19 (dez/2026: 7ª = AL e SE; 8ª = só BA).
    Marcadas com `check: true` ainda precisam ter os estados conferidos no site do CONTER. */
 export const REGIONS = [
   { id: 1,  name: '1ª Região',  states: 'Distrito Federal' },
@@ -19,8 +19,8 @@ export const REGIONS = [
   { id: 4,  name: '4ª Região',  states: 'Rio de Janeiro' },
   { id: 5,  name: '5ª Região',  states: 'São Paulo' },
   { id: 6,  name: '6ª Região',  states: 'Rio Grande do Sul' },
-  { id: 7,  name: '7ª Região',  states: '', check: true },
-  { id: 8,  name: '8ª Região',  states: 'Bahia, Alagoas e Sergipe' },
+  { id: 7,  name: '7ª Região',  states: 'Alagoas e Sergipe' },
+  { id: 8,  name: '8ª Região',  states: 'Bahia' },
   { id: 9,  name: '9ª Região',  states: '', check: true },
   { id: 10, name: '10ª Região', states: 'Paraná' },
   { id: 11, name: '11ª Região', states: '', check: true },

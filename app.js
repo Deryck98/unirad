@@ -1697,15 +1697,83 @@ function drCard(d) {
     ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p ? drPend(d.p) : ''}
     <div class="drsrc"><span>Fonte:</span>${d.f.map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
 }
+/* Bloco "Na sua região" (aba Direitos): dados em regioes.json (raiz do repo), editável pelo lápis do GitHub; 0 leituras do D1.
+   Cada pessoa vê só a região do perfil; sem região, uma lista que não salva nada. Nunca mostra valor de piso (R$).
+   Convenção com data final já passada aparece sozinha como "Vigência encerrada, nova em verificação". */
+const NR_MED = 'https://www3.mte.gov.br/sistemas/mediador/';
+const NR_RODAPE = (d) => `Informação orientativa, conferida em ${d}. Confirme com seu sindicato ou CRTR. Não é orientação jurídica.`;
+const nrDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+const nrSafe = (t) => (/R\$|\d+[.,]\d{2}\b|piso\s*20\d\d/i.test(String(t || '')) ? '' : String(t || ''));
+const NR_VER = 'em verificação';
+function nrStatus(l) {
+  const fim = nrDate(l.vigencia_fim), hoje = new Date().toLocaleDateString('sv');
+  if (l.situacao === 'em verificação' || (!l.convencao && l.situacao !== 'sem sindicato')) return ['ver', 'Em verificação'];
+  if (l.situacao === 'encerrada' || (l.vigencia_fim && l.vigencia_fim < hoje)) return ['enc', fim ? `Vigência encerrada em ${fim}, nova em verificação` : 'Vigência encerrada, nova em verificação'];
+  if (l.situacao === 'vigente') return ['ok', 'Vigente'];
+  return ['ver', 'Em verificação'];
+}
+function nrConv(l) {
+  if (!l.convencao) return `<div class="nrconv"><span class="nrlab">Convenção coletiva</span><p class="nrver">${ic('eye', 14)} Em verificação</p></div>`;
+  const [k, t] = nrStatus(l), ini = nrDate(l.vigencia_inicio), fim = nrDate(l.vigencia_fim);
+  return `<div class="nrconv"><span class="nrlab">Convenção coletiva</span><b>${esc(nrSafe(l.convencao))}</b>
+    <span class="nrst ${k}">${esc(t)}</span>
+    <p class="nrmeta">Vigência: ${ini && fim ? `${ini} a ${fim}` : fim ? `até ${fim}` : NR_VER}</p>
+    <p class="nrmeta">Registro no Mediador: ${l.registro ? `<b class="nrreg">${esc(l.registro)}</b>` : NR_VER}</p></div>`;
+}
+function nrEstado(uf, ls) {
+  const sind = [...new Set(ls.map((l) => nrSafe(l.sindicato)).filter(Boolean))];
+  const semSind = ls.some((l) => l.situacao === 'sem sindicato');
+  const notas = [...new Set(ls.map((l) => nrSafe(l.nota)).filter(Boolean))];
+  return `<div class="nruf">${uf ? `<span class="nrufn">${esc(uf)}</span>` : ''}
+    <div class="nrrow"><span class="nrlab">Sindicato da categoria</span>${semSind ? '' : sind.length ? sind.map((x) => `<b>${esc(x)}</b>`).join('') : `<p class="nrver">${ic('eye', 14)} Em verificação</p>`}</div>
+    ${notas.map((n) => `<p class="nrnota">${esc(n)}</p>`).join('')}
+    ${semSind ? '' : (ls.some((l) => l.convencao) ? ls.filter((l) => l.convencao) : [ls[0] || {}]).map(nrConv).join('')}</div>`;
+}
+function nrBlock() {
+  if (!ui.nr) setTimeout(nrLoad, 0); /* aba aberta direto (link, volta ao app): busca os dados também */
+  const st = ui.nr || {};
+  const head = '<h3 class="usec" id="dr-regiao">Na sua região</h3>';
+  const reg = Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0;
+  if (st.status === 'err') return `${head}<div class="nrcard nrmsg"><p>Não foi possível carregar os dados da sua região agora.</p><button class="btn out small" data-action="nr-retry">Tentar de novo</button></div>`;
+  if (st.status !== 'ok') return `${head}<div class="nrcard nrmsg" aria-busy="true"><span class="nrsk"></span><span class="nrsk s"></span><span class="nrsk"></span><p class="muted small">Carregando os dados da sua região…</p></div>`;
+  const d = st.data;
+  if (!reg || reg < 1 || reg > 19) {
+    return `${head}<div class="nrcard"><p>Escolha sua região do CRTR para ver o sindicato e a convenção. <b>Nada é salvo no seu perfil.</b></p>
+      <label class="nrpick"><span>Região do CRTR</span><select data-action="nr-pick" aria-label="Região do CRTR"><option value="">Escolha a região</option>${d.regioes.map((r) => `<option value="${r.regiao}">${r.regiao}ª Região · ${esc(r.estados)}</option>`).join('')}</select></label></div>`;
+  }
+  const r = d.regioes.find((x) => x.regiao === reg) || { regiao: reg, estados: '', sede: '' };
+  const ls = d.linhas.filter((l) => l.regiao === reg);
+  const ufs = [...new Set(ls.map((l) => l.estado))];
+  const conf = nrDate(ls.map((l) => l.conferido_em).sort().pop() || d.conferido_em);
+  const regs = ls.filter((l) => l.registro);
+  return `${head}<div class="nrcard">
+    <div class="nrtop"><span class="nrnum">${reg}ª Região</span><div><b>${esc(r.estados)}</b><small>CRTR ${reg} · sede em ${esc(r.sede || NR_VER)}</small></div></div>
+    ${r.crtr_nota ? `<p class="nrnota">${esc(nrSafe(r.crtr_nota))}</p>` : ''}
+    ${ufs.length ? ufs.map((u) => nrEstado(ufs.length > 1 || r.estados.includes(' e ') ? u : '', ls.filter((l) => l.estado === u))).join('') : nrEstado('', [])}
+    <div class="nrmed"><a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${NR_MED}">Consultar no Mediador (MTE) ${ic('link', 14)}</a><small>${regs.length ? `Busque pelo número do registro: ${regs.map((l) => `<b>${esc(l.registro)}</b>`).join(', ')}` : 'No Mediador você busca as convenções registradas no Ministério do Trabalho.'}</small></div>
+    <span class="nrlab">Canais</span>
+    <div class="drlinks">${r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://conter.gov.br/">Achar o CRTR ${reg} no CONTER ${ic('link', 14)}</a>`}
+      <a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://mpt.mp.br/">MPT ${ic('link', 14)}</a>
+      <a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="https://www.gov.br/trabalho-e-emprego/pt-br">MTE ${ic('link', 14)}</a></div>
+    <p class="nrfoot">${esc(NR_RODAPE(conf))}</p></div>`;
+}
+async function nrLoad() {
+  if (ui.nr && (ui.nr.status === 'ok' || ui.nr.status === 'loading')) return;
+  ui.nr = { status: 'loading' }; if (ui.tab === 'direitos') render();
+  try { const r = await fetch('/regioes.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(); const data = await r.json(); ui.nr = { status: 'ok', data }; }
+  catch { ui.nr = { status: 'err' }; }
+  if (ui.tab === 'direitos') render();
+}
 function screenRights() {
   return `<main class="pad drpage">${pageHead('Direitos', 'O que a lei diz e o que vale para você, em linguagem de plantão.')}
     <section class="drhero" aria-label="Resumo">
       <b class="drh">Em 1 minuto</b>
-      <div class="drnums"><span><b>24h</b><small>jornada por semana</small></span><span><b>40%</b><small>risco de vida e insalubridade</small></span><span><b>Piso</b><small>o da convenção da sua região</small></span></div>
+      <div class="drnums"><span><b>24h</b><small>jornada por semana</small></span><span><b>40%</b><small>risco de vida e insalubridade</small></span><span><b>Piso</b><small>depende da convenção ou da lei da sua região</small></span></div>
       <p><b>CONTER e CRTR</b> cuidam do registro e fiscalizam o exercício da profissão. <b>Não negociam piso nem cobram salário atrasado:</b> isso é com o sindicato, o MTE, o MPT e a Justiça do Trabalho.</p>
       <p>A <b>jornada é de 24 horas por semana</b> (Lei 7.394/1985) e o <b>adicional de risco de vida e insalubridade é de 40%</b>. <b>Não existe um piso único para o Brasil:</b> vale o da convenção coletiva da sua região.</p>
       <button class="btn gold" data-action="dr-go" data-v="dr-denunciar">Onde denunciar</button>
     </section>
+    ${nrBlock()}
     <h3 class="usec" id="dr-direitos">Seus direitos</h3>
     <div class="drlist">${DIREITOS.map(drCard).join('')}</div>
     <h3 class="usec" id="dr-dia">No dia a dia</h3>
@@ -2926,7 +2994,7 @@ async function refresh({ quiet = false } = {}) {
       if (Store.mode === 'api') { try { const u = await Store.init(); if (seq !== ui.seq) return; if (u && ui.user) Object.assign(ui.user, u); } catch { /* ignorado */ } }
       ui.myPosts = null; ui.mySaved = null; render(); return;
     } else if (ui.tab === 'direitos') {
-      render();
+      render(); nrLoad();
       if (Store.mode === 'api') { try { const [u, cn] = await Promise.all([Store.union(), Store.councils().catch(() => ({ councils: [] }))]); ui.union = u; ui.councils = cn.councils; if (ui.tab === 'direitos') render(); } catch { /* ignorado */ } }
       return;
     } else { return render(); }
@@ -3568,6 +3636,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
     if (a === 'open-calc') return openModal('calc');
+    if (a === 'nr-retry') { ui.nr = null; nrLoad(); return; }
     if (a === 'dr-go') { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'calc-mode') { ui.calc.mode = el.dataset.v; return render(); }
     if (a === 'calc-esc') {
@@ -4542,3 +4611,4 @@ document.addEventListener('pointerdown', (e) => {
 for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => clearTimeout(ringLong.t));
 document.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - ringLong.x) + Math.abs(e.clientY - ringLong.y) > 12) clearTimeout(ringLong.t); });
 document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-action="ring-open"]')) e.preventDefault(); });
+document.addEventListener('change', (e) => { const t = e.target; if (t && t.matches && t.matches('[data-action="nr-pick"]')) { ui.nrPick = Number(t.value) || 0; render(); } });
