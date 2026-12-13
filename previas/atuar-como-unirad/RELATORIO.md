@@ -221,3 +221,72 @@ Fora por agora: mensagens do UniRad, seguir pessoas como UniRad e votar em enque
 6. **Faixa verde:** aprova a faixa fixa "Atuando como UniRad · Sair" abaixo do topo?
 7. **O que entra:** confirma comentar, responder, editar e apagar, curtir e reagir, e notificações? E deixar fora mensagens, seguir e votar?
 8. **Quer as capturas reais** (iPhone 13, claro e escuro) do seletor, da faixa e da caixa de comentário antes do PR 1?
+
+---
+
+# Prévia (depois das suas decisões)
+
+**Decisões registradas**
+- Abordagem A.
+- Senha ao ligar o modo, uma vez a cada 24 h.
+- O modo desliga ao fechar o app.
+- A caixa do UniRad aparece só no número do sininho, sem alerta no celular.
+- O seletor fica no Perfil, ao lado do nome. No computador, num cartão na coluna da esquerda.
+- Faixa verde no celular e no computador.
+- Entram: comentar, responder, editar e apagar comentários, curtir e reagir, caixa do UniRad.
+- Ficam fora: mensagens, seguir pessoas, votar em enquete.
+
+As capturas são reais, feitas num banco local com dados fictícios (Deryck Prévia, Ana Souza, Carlos Lima), num iPhone 13 simulado, nos temas claro e escuro. O antes está à esquerda e o depois à direita. Nada foi feito na produção.
+
+| Arquivo | O que mostra |
+|---|---|
+| `atuar-1-perfil-*.png` | O nome no Perfil ganha a seta ⌄ (só o fundador vê) |
+| `atuar-2-seletor-e-senha-*.png` | A folha "Atuar como" e a tela "Confirme a sua senha" |
+| `atuar-3-inicio-*.png` | A faixa verde "Atuando como UniRad · Sair", logo abaixo do topo |
+| `atuar-4-comentarios-*.png` | A resposta sai como UniRad, com selo verde. A caixa de comentário mostra o logo e "Como UniRad" no lugar de "anônimo". A faixa também aparece no post aberto |
+| `atuar-5-notificacoes-*.png` | Separador **Você / UniRad**. Na aba UniRad aparecem os avisos novos e, embaixo, "Comentários anteriores nos posts do UniRad" |
+| `atuar-6-computador-*.png` | Faixa no topo da coluna central e cartão "Atuando como ⌄" na coluna da esquerda, acima do seu nome |
+
+As capturas soltas estão em `capturas/`. O código usado está em `previa-prototipo.diff`.
+
+## Como a prévia funciona por dentro
+
+- **Senha a cada 24 h, sem migração e sem senha nova.** Quando você confirma a senha, o servidor grava **uma** linha na tabela de sessões que já existe, com o dono `ofc:<seu id>` e validade de 24 h. O app guarda um código num cookie protegido, que o JavaScript não lê. Essa linha não serve para entrar no app. Cada fundador tem no máximo uma linha, e a anterior é apagada.
+- **Em cada comentário como UniRad**, o servidor confere duas coisas: que a conta é de fundador e que esse código está válido. Se o código venceu, a resposta é "Confirme a sua senha", e o app volta sozinho para a conta pessoal.
+- **Desligar ao fechar o app:** o modo fica guardado só na sessão do navegador, que se apaga ao fechar.
+
+## Os 12 comentários antigos
+
+Dá para mostrá-los **barato e sem migração**. Na aba UniRad, a lista "Comentários anteriores" é lida direto dos comentários nos posts do UniRad, **só quando você toca na aba**. Nada é gravado.
+
+**Custo:** 1 consulta por toque, que hoje lê cerca de 170 linhas (os posts mais os comentários deles), no máximo 30 comentários mostrados. Nada muda ao abrir o app.
+
+**O que fica de fora:** esses antigos **não** entram no número do sininho. Para entrarem, seria preciso criar avisos na produção, o que é mudança de dados. Não fiz e não proponho.
+
+## Custo no D1 (confirmado no protótipo)
+
+| Ação | Custo |
+|---|---|
+| Abrir o app | Mesmo número de consultas. A contagem do sininho continua numa consulta só, agora somando também a caixa do UniRad (só para o fundador) |
+| Confirmar a senha | 1 leitura de senha, 1 apagamento e 1 gravação. No máximo uma vez a cada 24 h |
+| Ligar o modo já confirmado | 1 leitura |
+| Comentar como UniRad | O mesmo de um comentário normal, mais 1 leitura de chave primária (o código das 24 h) |
+| Comentário num post do UniRad | Agora avisa a caixa do UniRad. Comentários seguidos no mesmo post **atualizam a mesma linha** |
+
+**Nenhuma migração** é necessária.
+
+## Mudança no celular além das capturas
+
+- Para quem não é fundador: **nada muda**.
+- Para o fundador, com o modo desligado, só a seta ⌄ ao lado do nome e o separador Você / UniRad nas Notificações.
+
+## Primeiro PR (proposta, quando você aprovar)
+
+**"Comentar e responder como UniRad + caixa do UniRad"**, juntos, como você pediu:
+- servidor e app como na prévia;
+- editar e apagar comentários do UniRad;
+- testes (um que falha na main e passa no branch);
+- bateria completa com os 7 roteiros;
+- sw.js na versão v200.
+
+Curtir e reagir ficam para o PR seguinte.
