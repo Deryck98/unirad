@@ -3,6 +3,26 @@ export const LINK_MAX = 3;
 export const BIO_MAX = 160;
 const URL_MAX = 300, TITLE_MAX = 30;
 
+/* Trocar região: a coluna region_changed_at vem da migração 0036. Antes dela, a troca responde "ainda não disponível". */
+let regHas = false, regAt = 0;
+export async function regionReady(env) {
+  if (regHas) return true;
+  const now = Date.now();
+  if (now - regAt < 60000) return false;
+  regAt = now;
+  try { await env.DB.prepare('SELECT region_changed_at FROM users LIMIT 1').first(); regHas = true; } catch { regHas = false; }
+  return regHas;
+}
+export const REGION_EVERY = 30 * 86400000; /* 1 troca a cada 30 dias */
+const dmy = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10).split('-').reverse().join('/'); /* data no horário de Brasília */
+/* null = pode trocar; senão, a mensagem em português */
+export function regionBlock(lastMs, now) {
+  if (!lastMs) return null;
+  const next = Number(lastMs) + REGION_EVERY;
+  if (now >= next) return null;
+  return `Você trocou de região em ${dmy(Number(lastMs))}. A próxima troca fica liberada em ${dmy(next)}.`;
+}
+
 /* a coluna users.links vem da migração 0034; até ela rodar, o app funciona sem links */
 let hasCol = false, checkedAt = 0;
 export async function linksReady(env) {
