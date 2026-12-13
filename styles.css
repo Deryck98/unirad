@@ -1829,3 +1829,11 @@ html[data-theme=dark] .drcard{background:var(--card)}
 html[data-theme=dark] .nrnum{background:#0f2647}
 html[data-theme=dark] .nrst.ok{background:#173726}
 .nrcard .drbtn{white-space:normal;text-align:left;max-width:100%}
+
+/* PRÉVIA Pacote A */
+.chip.c-aviso.ofc{background:#e3f4ea;color:#14633a}
+html[data-theme=dark] .chip.c-aviso.ofc{background:#173726;color:#8fe0ad}
+.nav button.on{color:var(--navy)}
+.nav button.on svg{background:var(--gold);border-radius:999px;padding:3px 14px;box-sizing:content-box;color:var(--navy)}
+html[data-theme=dark] .nav button.on{color:var(--gold)}
+html[data-theme=dark] .nav button.on svg{background:none;color:var(--gold)}
