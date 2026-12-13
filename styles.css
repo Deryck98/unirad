@@ -1755,3 +1755,49 @@ html[data-theme=dark] .lkok{color:#8fb8ff}
 @keyframes annflash{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 3px var(--gold)}}
 .annc.flash{animation:annflash 1.4s ease 2}
 @media (prefers-reduced-motion: reduce){.annc.flash{animation:none}}
+/* Aba Direitos (dez/2026): resumo, cards por direito, "Onde denunciar" e aviso legal */
+.drhero{background:var(--navy);color:#fff;border-radius:var(--r);padding:16px;margin:6px 0 4px}
+.drhero .drh{display:block;color:var(--gold);font-size:var(--fs2);font-weight:800;margin-bottom:10px}
+.drnums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.drnums span{background:rgba(255,255,255,.08);border-radius:var(--r-s);padding:10px 8px;text-align:center}
+.drnums b{display:block;font-size:var(--fs5);color:var(--gold);line-height:1.1}
+.drnums small{display:block;font-size:var(--fs1);color:#d6deec;margin-top:4px;line-height:1.3}
+.drhero p{margin:0 0 10px;font-size:var(--fs2);line-height:1.5;color:#e6ebf5}
+.drhero p b{color:#fff}
+.drhero .btn{margin:4px 0 0}
+.drlist{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:6px 0 10px}
+.drcard{border-bottom:1px solid var(--line)}.drcard:last-child{border-bottom:0}
+.drcard summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:10px 14px;cursor:pointer;list-style:none}
+.drcard summary::-webkit-details-marker{display:none}
+.drcard summary b{display:block;font-size:var(--fs3);color:var(--text)}
+.drcard summary small{display:block;font-size:var(--fs1);color:var(--muted);margin-top:2px}
+.drcard summary svg{color:#8a94a8;transition:transform .2s;flex:none}
+.drcard[open] summary svg{transform:rotate(90deg)}
+.drcard[open] summary{border-left:4px solid var(--gold);padding-left:10px}
+.drbody{padding:0 14px 14px;font-size:var(--fs2);line-height:1.55;color:var(--text)}
+.drbody h5{margin:10px 0 4px;font-size:var(--fs1);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.drbody p{margin:0 0 6px}
+.drbody ul{margin:0 0 6px;padding-left:18px}.drbody li{margin:0 0 6px}
+.drtram{display:inline-block;background:var(--amberbg);color:var(--amber);border-radius:var(--r-s);padding:0 6px;font-weight:700}
+.drreg,.drpend{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0;padding:8px 10px;border-radius:var(--r-s);font-size:var(--fs1);line-height:1.4}
+.drreg{background:var(--soft);color:var(--text)}
+.drpend{background:var(--amberbg);color:var(--amber)}
+.drreg svg,.drpend svg{flex:none;margin-top:1px}
+.drsrc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:var(--fs1);color:var(--muted)}
+.drsrc small{width:100%;font-size:var(--fs1)}
+.drlk{display:inline-flex;align-items:center;gap:4px;color:var(--link);text-decoration:underline;font-weight:600;min-height:32px}
+.drwarn{background:var(--amberbg);border:1px solid #f5b301;border-radius:var(--r);padding:12px 14px;margin:6px 0 8px;font-size:var(--fs2);line-height:1.5;color:var(--text)}
+.drwarn p{margin:0 0 6px}.drwarn p:last-child{margin:0}
+.drden{padding:12px 14px;border-bottom:1px solid var(--line);font-size:var(--fs2);line-height:1.45}
+.drden:last-child{border-bottom:0}
+.drden>b{display:block;color:var(--text)}
+.drch{display:inline-block;margin:6px 0 2px;background:var(--navy);color:#fff;border-radius:var(--r-s);padding:2px 8px;font-size:var(--fs1);font-weight:700}
+.drden p{margin:2px 0 0;color:var(--muted)}
+.drlinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.drbtn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.draviso{margin:18px 0 8px;padding:12px 14px;border-top:2px solid var(--gold);background:var(--card);border-radius:var(--r-s);font-size:var(--fs1);line-height:1.5;color:var(--muted)}
+.draviso b{color:var(--text)}
+html[data-theme=dark] .drhero{background:#0f2647;border:1px solid var(--line2)}
+html[data-theme=dark] .drch{background:#24406b}
+html[data-theme=dark] .drwarn{border-color:#6b5412}
+html[data-theme=dark] .drcard{background:var(--card)}

@@ -1604,16 +1604,116 @@ function modalCalc() {
     <div id="calcOut">${calcOutHtml()}</div>
     <a class="btn wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent('Faça a conta do seu piso no UniRad: ' + SITE)}">${ic('share', 18)} Chamar colegas no WhatsApp</a>`);
 }
-const RIGHTS = [
-  ['Jornada de trabalho', 'A Lei 7.394/1985 prevê jornada de 24 horas semanais para os profissionais das técnicas radiológicas. Se o seu contrato é diferente, anote horários e guarde comprovantes.'],
-  ['Piso salarial', 'A mesma lei fala em salário mínimo profissional equivalente a 2 salários mínimos. Como esse piso é aplicado hoje é debatido na Justiça, então confirme com advogado trabalhista ou com o CRTR antes de cobrar.'],
-  ['Adicional de risco e insalubridade', 'A lei prevê adicional de 40% sobre o vencimento. Verifique no seu contracheque se ele aparece.'],
-  ['Salário atrasado: o que fazer', 'Guarde contracheques, extratos e mensagens. Registre o relato aqui no mural e procure orientação do CRTR, do Ministério Público do Trabalho ou de um advogado trabalhista.']
+/* Aba Direitos (dez/2026): conteúdo do guia "CRTR, CONTER e as Leis da Radiologia" (pesquisa de 9–10/12/2026).
+   Regras editoriais (seção 13 do guia): sem piso nacional único, sem "piso 2026", projetos de lei marcados
+   "em tramitação, ainda não é lei", férias por regime, sem somar insalubridade + periculosidade, PJ sem
+   "sempre legal/ilegal", sem nomes de dirigentes nem de empregadores. O que o guia marca como PENDENTE
+   aparece como "em verificação". A UniRad não recebe denúncia nem dado pessoal: só aponta os canais oficiais. */
+const DR_DATA = '10/12/2026';
+const DRL = {
+  lei: ['Lei 7.394/1985 (Planalto)', 'https://www.planalto.gov.br/ccivil_03/leis/l7394.htm'],
+  dec: ['Decreto 92.790/1986 (texto no CRTR-PR)', 'https://crtrpr.org.br/dec-92-7901986/'],
+  faq: ['Perguntas frequentes (CRTR Ceará)', 'https://crtrceara.gov.br/perguntas-frequentes/'],
+  res14: ['Resolução CONTER 14/2017 (DOU)', 'https://www.in.gov.br/materia/-/asset_publisher/Kujrw0TZC2Mb/content/id/1774733/do1-2018-01-12-resolucao-n-14-de-27-de-dezembro-de-2017-1774729'],
+  clt: ['CLT (Planalto)', 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm'],
+  crtr19: ['CRTR 19ª Região (AM/RR)', 'https://crtr19.gov.br/'],
+  crtr14: ['CRTR 14ª Região', 'https://www.crtr14.gov.br/'],
+  l1234: ['Lei 1.234/1950 (Planalto)', 'https://portaldalegislacao.presidencia.gov.br/ccivil_03/leis/1950-1969/l1234.htm'],
+  cart: ['Cartilha dos Profissionais 2026 (CONTER)', 'https://conter.gov.br/wp-content/uploads/2026/07/Cartilha-dos-Profissionais.pdf'],
+  reg: ['Regimentos do CONTER', 'https://conter.gov.br/regimentos/'],
+  pls: ['Projetos de lei (CONTER)', 'https://conter.gov.br/projetosdelei'],
+  conter: ['Site do CONTER', 'https://conter.gov.br/'],
+  mpt: ['Ministério Público do Trabalho', 'https://mpt.mp.br/'],
+  mte: ['Ministério do Trabalho e Emprego', 'https://www.gov.br/trabalho-e-emprego/pt-br']
+};
+const DR_REGIAO = 'Isso depende da sua região, confira sua convenção.';
+const DR_TRAM = 'Em tramitação, ainda não é lei';
+/* cada direito: t título, s linha curta, o "o que é", v "o que vale para você", r depende da região, p em verificação, f fontes */
+const DIREITOS = [
+  { id: 'registro', t: 'Registro no CRTR', s: 'Sem registro, não pode trabalhar.',
+    o: 'A inscrição no CRTR da região onde você trabalha é obrigatória para auxiliar, técnico e tecnólogo em radiologia. Protocolo não autoriza: trabalhar só com o protocolo é exercício ilegal.',
+    v: ['Recém-formado: existe registro provisório de 180 dias, prorrogável por igual período, com a declaração de conclusão e o histórico.', 'O CRTR tem 45 dias para decidir o pedido. Se negar, você pode recorrer ao CONTER em até 30 dias.', 'Mudou de estado? Precisa de transferência ou inscrição secundária. Trabalho eventual de até 90 dias por ano em outra região dispensa a secundária, mas ficar mais de 30 dias deve ser comunicado ao CRTR.', 'Em Manaus, o registro é no CRTR da 19ª Região (AM/RR).'],
+    f: ['dec', 'res14', 'faq', 'crtr19'] },
+  { id: 'jornada', t: 'Jornada de 24 horas por semana', s: 'O direito mais firme da categoria.',
+    o: 'A Lei 7.394/1985, no art. 14, fixa a jornada de 24 horas semanais. Os CRTRs e a Justiça reafirmam essa regra.',
+    v: ['Como as 24 horas se dividem na semana (horas por dia, plantões) é definido pela convenção coletiva e pelo seu contrato.'],
+    r: 1, f: ['lei'] },
+  { id: 'horaextra', t: 'Hora extra', s: 'Passou da jornada, é extra.',
+    o: 'A CLT (art. 59) limita a hora extra, em regra, a 2 horas por dia. O percentual do adicional e o divisor usado para calcular a hora vêm da convenção coletiva.',
+    v: ['Anote seus horários e guarde a escala: é a sua prova.', 'Não existe percentual nem divisor nacional único para a radiologia.'],
+    r: 1, f: ['clt'] },
+  { id: 'salario', t: 'Salário até o 5º dia útil', s: 'Atrasou, é infração trabalhista.',
+    o: 'Pela CLT (art. 459, §1º), o salário de quem é CLT deve ser pago até o 5º dia útil do mês seguinte ao trabalhado.',
+    v: ['Atraso é infração trabalhista, como lembrou o CRTR da 19ª Região em novembro de 2026.', 'Quem cobra salário não é o CRTR: é o sindicato, o MTE, o MPT e a Justiça do Trabalho. Veja “Onde denunciar”.'],
+    f: ['clt', 'crtr19'] },
+  { id: 'adicionais', t: 'Adicional de 40% e outros adicionais', s: 'Risco de vida e insalubridade: 40%.',
+    o: 'A Lei 7.394/1985 (art. 16) e a Súmula 358 do TST garantem 40% de adicional de risco de vida e insalubridade. A base sobre a qual os 40% incidem é discutida na Justiça desde a ADPF 151 do STF (liminar de 2011).',
+    v: ['Confira no contracheque se os 40% aparecem.', 'Para a atividade própria da categoria, o TST entende que não precisa de perícia: vale a lei especial.', 'Insalubridade e periculosidade (30%) não se somam: você fica com o mais favorável (CLT, art. 193, §2º).', 'Adicional noturno: 20% das 22h às 5h, com hora noturna de 52min30s (CLT, art. 73). A convenção pode prever mais.', 'Adicionais entram no cálculo de férias + 1/3, 13º, FGTS e INSS.'],
+    r: 1, f: ['lei', 'clt'] },
+  { id: 'piso', t: 'Piso salarial', s: 'Não existe um valor único para o Brasil.',
+    o: 'A lei de 1985 ligava o piso ao salário mínimo, mas o STF (ADPF 151, liminar de 2011) proibiu essa ligação. A base ficou congelada no valor de 2011 até que uma lei federal, uma convenção coletiva ou uma lei estadual fixe outra.',
+    v: ['Vale o piso da convenção coletiva (CCT/ACT) da sua região, dentro da vigência dela.', 'Onde não há convenção nem lei estadual, as fontes divergem. Leitura 1: o CRTR da 14ª Região corrige a base de 2011 pelo IPCA todo ano, como referência orientativa só para quem não tem convenção nem lei estadual. Leitura 2: o TRT-7, em decisão de 2026, entendeu que a base continua congelada no valor de 2011 e só convenção ou lei atualiza.', 'Atenção: em algumas convenções o piso já inclui os 40%; em outras, os 40% são pagos por cima do piso.', 'No seu caso, confirme com o sindicato ou com um advogado trabalhista.'],
+    p: 'Convenção coletiva da radiologia no Amazonas: em verificação.', r: 1, f: ['lei', 'crtr14'] },
+  { id: 'ferias', t: 'Férias', s: 'Depende do seu regime.',
+    o: 'A lei da radiologia não traz regra própria de férias: esse trecho foi vetado em 1985. Por isso, verifique seu regime (CLT, servidor federal ou CCT).',
+    v: ['CLT: 30 dias a cada 12 meses trabalhados, com 1/3 a mais, salvo regra da convenção.', 'Servidor da União ou de autarquia que opera raios X: a Lei 1.234/1950 prevê 20 dias por semestre.', 'Convenção coletiva: pode trazer regra própria.'],
+    p: 'Celetista de hospital público ou autarquia: em verificação.', r: 1, f: ['l1234', 'clt'] },
+  { id: 'saude', t: 'Saúde e segurança', s: 'Dosímetro, EPI e proteção radiológica.',
+    o: 'Você tem direito a condições seguras de trabalho: dosímetro, EPI e controle da radiação. O serviço deve ter um SATR (Supervisor das Aplicações das Técnicas Radiológicas), que acompanha procedimentos, treinamento, uso de dosímetros e escala.',
+    v: ['O SATR (Resolução CONTER 11/2011) não é o mesmo que o SPR, o Supervisor de Proteção Radiológica, que segue as normas da CNEN.', 'Faltou dosímetro, laudo radiométrico ou EPI? Veja “Onde denunciar”.'],
+    f: ['cart'] },
+  { id: 'participacao', t: 'Participação no conselho', s: 'Votar, ser votado e recorrer.',
+    o: 'Todo profissional com registro regular pode votar e ser votado nas eleições do CRTR e do CONTER. O cargo de conselheiro é honorífico, sem salário.',
+    v: ['Você pode recorrer ao CONTER contra a negativa de registro e contra sanções.', 'O calendário das eleições 2026–2030 foi suspenso em 09/10/2026. Confira a situação atual no site do CONTER.'],
+    p: 'Duração do mandato e atribuições do presidente: em verificação (Regimento Interno do CONTER, Res. 14/2025).', f: ['cart', 'reg'] },
+  { id: 'projetos', t: 'Projetos de lei', s: 'Ainda não mudaram nada.',
+    o: 'Projeto de lei só muda algum direito depois de aprovado e sancionado. Até lá, vale a lei atual.',
+    v: [`PL 5631/2026 (Senado). ${DR_TRAM}. Atualiza a Lei 7.394: atribuições de técnico e tecnólogo, estágio obrigatório e jornada de 24h para quem trabalha exposto à radiação ionizante. Não cria piso novo.`, `PL 2456/2025 (Câmara). ${DR_TRAM}. Trata de piso nacional para técnicos em radiologia. O valor que circula nas redes sociais não foi confirmado no texto oficial.`],
+    p: 'Andamento atual dos projetos: em verificação.', f: ['pls'] }
 ];
+const DR_DIA = [
+  { t: 'Meu salário atrasou', b: ['Passou do 5º dia útil, é infração trabalhista (CLT, art. 459).', 'Guarde contracheques, extratos e mensagens com você. Não poste nem envie esses documentos aqui.', 'Para fiscalizar: MTE. Para receber o que é devido: sindicato ou advogado, com reclamação na Justiça do Trabalho.', 'O CRTR 19 fez visita sobre atrasos em novembro de 2026, mas ele mesmo avisa: a cobrança de valores segue as vias trabalhistas.'] },
+  { t: 'Faço mais de 24 horas por semana', b: ['A lei fixa 24 horas semanais. O que passar disso precisa estar de acordo com a convenção e ser pago como hora extra.', DR_REGIAO, 'Anote os horários. Jornada excessiva pode ser denunciada ao MPT e ao MTE.'] },
+  { t: 'Me contrataram como PJ', b: ['PJ não é sempre legal nem sempre ilegal: depende da realidade do trabalho.', 'A Justiça olha sinais como: só você pode fazer o serviço, ordens e escala impostas, um único tomador, uniforme e ponto da empresa, integração total à rotina.', 'Já houve casos com vínculo reconhecido e casos em que o STF cassou esse reconhecimento. Para o seu caso, procure sindicato ou advogado.', 'Como PJ, o registro no CRTR continua obrigatório. A empresa prestadora de radiologia também precisa de registro.'] },
+  { t: 'Como funciona o plantão', b: ['Escala é definida pela convenção coletiva e pelo contrato, não por uma tabela nacional.', 'Plantão noturno tem adicional noturno (no mínimo 20% pela CLT; a convenção pode prever mais).', DR_REGIAO] }
+];
+/* "Onde denunciar" (seção 11 do guia): cada problema com o seu canal oficial; só links, nada é enviado à UniRad */
+const DR_DEN = [
+  { p: 'Exercício ilegal, profissional sem registro, estágio irregular, ética', c: 'CRTR da sua região', n: 'Em Manaus: CRTR da 19ª Região (AM/RR). Denúncia de exercício ilegal pode ser anônima; denúncia ética exige identificação.', l: ['crtr19', 'conter'] },
+  { p: 'Irregularidade do próprio CRTR', c: 'CONTER', n: 'Pelo site do CONTER.', l: ['conter'] },
+  { p: 'Falta de dosímetro, de laudo radiométrico, higiene ou segurança', c: 'Vigilância Sanitária', n: 'Do seu município ou estado.', e: 'Link da Vigilância Sanitária de Manaus: em verificação.' },
+  { p: 'Falta de EPI, jornada excessiva, assédio, violações trabalhistas', c: 'MPT', n: 'Plataforma de denúncias do MPT.', l: ['mpt'] },
+  { p: 'Falta de contrato, salário pago irregular, jornada abusiva', c: 'MTE', n: 'Pelo site do MTE.', e: 'Telefone 158: em verificação.', l: ['mte'] },
+  { p: 'Salário, horas extras, convenção não cumprida', c: 'Sindicato da categoria', n: 'O sindicato da sua região intermedia com MTE, CRTR, CONTER e MPT.' },
+  { p: 'Cobrança de valores (salário atrasado, verbas rescisórias)', c: 'Justiça do Trabalho', n: 'Reclamação trabalhista, com sindicato ou advogado.' }
+];
+const DR_AVISO = 'conteúdo informativo, com base em pesquisa realizada em 9–10 de dezembro de 2026. Não substitui a lei, a CCT/ACT, o contrato ou a orientação do sindicato, do CRTR ou de advogado. Valores de piso são sempre apresentados com abrangência, vigência e fonte; projetos de lei estão marcados como “em tramitação — ainda não é lei”.';
+const drLink = (k, cls = 'drlk') => { const [t, u] = DRL[k]; return `<a class="${cls}" target="_blank" rel="noopener noreferrer" href="${u}">${esc(t)} ${ic('link', 14)}</a>`; };
+const drPend = (t) => `<p class="drpend">${ic('eye', 14)} ${esc(t)}</p>`;
+function drCard(d) {
+  return `<details class="drcard" id="dr-${d.id}"><summary><span><b>${esc(d.t)}</b><small>${esc(d.s)}</small></span>${ic('chev', 18)}</summary><div class="drbody">
+    <h5>O que é</h5><p>${esc(d.o)}</p>
+    <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(x).replace(esc(DR_TRAM), `<span class="drtram">${esc(DR_TRAM)}</span>`)}</li>`).join('')}</ul>
+    ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p ? drPend(d.p) : ''}
+    <div class="drsrc"><span>Fonte:</span>${d.f.map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
+}
 function screenRights() {
-  return `<main class="pad">${pageHead('Direitos', 'Informativo geral, não é aconselhamento jurídico. Confira sempre o texto atual da lei.')}
-    <button class="calccard" data-action="open-calc"><span class="shic gold">${ic('calc', 22)}</span><span><b>Calculadora do piso</b><small>Veja se seu salário e sua jornada batem com a lei</small></span>${ic('chev', 18)}</button>
-    <div class="list">${RIGHTS.map(([t, b]) => `<details class="acc2"><summary><span>${esc(t)}</span>${ic('chev', 18)}</summary><p>${esc(b)}</p></details>`).join('')}</div>
+  return `<main class="pad drpage">${pageHead('Direitos', 'O que a lei diz e o que vale para você, em linguagem de plantão.')}
+    <section class="drhero" aria-label="Resumo">
+      <b class="drh">Em 1 minuto</b>
+      <div class="drnums"><span><b>24h</b><small>jornada por semana</small></span><span><b>40%</b><small>risco de vida e insalubridade</small></span><span><b>Piso</b><small>o da convenção da sua região</small></span></div>
+      <p><b>CONTER e CRTR</b> cuidam do registro e fiscalizam o exercício da profissão. <b>Não negociam piso nem cobram salário atrasado:</b> isso é com o sindicato, o MTE, o MPT e a Justiça do Trabalho.</p>
+      <p>A <b>jornada é de 24 horas por semana</b> (Lei 7.394/1985) e o <b>adicional de risco de vida e insalubridade é de 40%</b>. <b>Não existe um piso único para o Brasil:</b> vale o da convenção coletiva da sua região.</p>
+      <button class="btn gold" data-action="dr-go" data-v="dr-denunciar">Onde denunciar</button>
+    </section>
+    <h3 class="usec" id="dr-direitos">Seus direitos</h3>
+    <div class="drlist">${DIREITOS.map(drCard).join('')}</div>
+    <h3 class="usec" id="dr-dia">No dia a dia</h3>
+    <div class="drlist">${DR_DIA.map((x) => `<details class="drcard"><summary><span><b>${esc(x.t)}</b></span>${ic('chev', 18)}</summary><div class="drbody"><ul>${x.b.map((y) => `<li>${esc(y)}</li>`).join('')}</ul></div></details>`).join('')}</div>
+    <h3 class="usec" id="dr-denunciar">Onde denunciar</h3>
+    <div class="drwarn"><p><b>Denunciar fiscaliza e pune, mas não paga o que é devido.</b> Para receber, é reclamação trabalhista (com sindicato ou advogado), que pode correr ao mesmo tempo.</p>
+      <p>A UniRad não recebe denúncias nem dados pessoais (CRTR, CPF, holerite). Denuncie direto no canal oficial.</p></div>
+    <div class="drlist">${DR_DEN.map((x) => `<div class="drden"><b>${esc(x.p)}</b><span class="drch">${esc(x.c)}</span><p>${esc(x.n)}</p>${x.e ? drPend(x.e) : ''}${x.l ? `<div class="drlinks">${x.l.map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>` : ''}</div>`).join('')}</div>
     <div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://www.conter.gov.br"><span>CONTER e CRTRs<br><span class="muted small">No site do CONTER você encontra o CRTR da sua região.</span></span>${ic('chev', 18)}</a></div>
     ${conselhoSection()}
     ${Store.mode === 'api' && ui.union ? `<div class="unioncard"><b>Um sindicato para a nossa categoria</b>
@@ -1631,6 +1731,7 @@ function screenRights() {
       </ol>
       <p class="small">Informativo geral, não é aconselhamento jurídico. O trâmite precisa de advogado trabalhista.</p>
       <a class="btn out" target="_blank" rel="noopener noreferrer" href="https://www.gov.br/trabalho-e-emprego/pt-br/servicos/sindicatos/cadastro-de-entidades/PORTARIAMTEN3.472de2023Consolidada.pdf" style="text-align:center;text-decoration:none">Ver regras no Ministério do Trabalho</a></div>
+    <footer class="draviso" role="note"><b>Aviso legal:</b> ${esc(DR_AVISO)}</footer>
   </main>`;
 }
 
@@ -3467,6 +3568,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
     if (a === 'open-calc') return openModal('calc');
+    if (a === 'dr-go') { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'calc-mode') { ui.calc.mode = el.dataset.v; return render(); }
     if (a === 'calc-esc') {
       const k = el.dataset.v; ui.calc.esc = k;
