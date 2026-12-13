@@ -209,9 +209,12 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
   await pg.click('[data-action="open-notifs"]:visible'); await pg.waitForSelector(`[data-action="notif-cmt"][data-id="${mine}"]`, { timeout: 8000 });
   await pg.click(`[data-action="notif-cmt"][data-id="${mine}"]`); await pg.waitForSelector('.pvov article.post', { timeout: 8000 });
   await pg.waitForTimeout(800);
-  check('avisos: abre o post com o comentário', (await pg.$eval('.pvov', (e) => e.textContent)).includes('Comentário do Bruno'));
+  /* como no Instagram: o post abre com a janela de comentários por cima, já no comentário */
+  check('avisos: abre o post com a janela de comentários no comentário', !!(await pg.$('.pvov article.post')) && (await pg.$eval('#csheet', (e) => e.textContent)).includes('Comentário do Bruno'));
   await pg.goBack(); await pg.waitForTimeout(600);
-  check('avisos: voltar retorna aos avisos', !(await pg.$('.pvov')) && !!(await pg.$('[data-action="notif-cmt"]')));
+  check('avisos: voltar fecha a janela e fica no post', !(await pg.$('#csheet')) && !!(await pg.$('.pvov article.post')));
+  await pg.goBack(); await pg.waitForTimeout(600);
+  check('avisos: voltar de novo retorna aos avisos', !(await pg.$('.pvov')) && !!(await pg.$('[data-action="notif-cmt"]')));
   await pg.goBack(); await pg.waitForTimeout(500);
 
   /* ---- 5. links ---- */
