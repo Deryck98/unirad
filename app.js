@@ -556,7 +556,9 @@ function modalLink() {
 function commentsList(p) {
   const api = Store.mode === 'api';
   const names = threadNames(p).concat(ui.user.name);
-  const tops = p.comments.filter((c) => !c.parent);
+  const pin = ui.cpin && ui.cpin.post === p.id && ui.modal === 'comments' ? ui.cpin : null;
+  let tops = p.comments.filter((c) => !c.parent);
+  if (pin) tops = tops.filter((c) => c.id === pin.top).concat(tops.filter((c) => c.id !== pin.top)); /* notificação: o comentário fica no topo */
   const reps = (id) => p.comments.filter((c) => c.parent === id);
   const one = (c, isRep) => {
     const rs = isRep ? [] : reps(c.id);
@@ -566,7 +568,7 @@ function commentsList(p) {
         <div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>
         ${c.fail ? `<button class="cretry" data-action="c-retry" data-id="${esc(c.id)}">Não enviado · Tentar de novo</button>` : ''}</div>
     </div>`;
-    return `<div class="cmt ${isRep ? 'rep' : ''}" data-cid="${esc(c.id)}">
+    return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id ? ' cpin' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${ago(c.t)}</span></div>
         <div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>
@@ -582,17 +584,17 @@ const commentForm = (p) => `<form class="cform" data-form="comment" data-id="${p
         <div class="cfield"><input name="t" id="cin" maxlength="300" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send">${atuOn() ? '<span class="canon cofc" role="status">Como UniRad</span>' : `<button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button>`}</div>
         <button class="csend" type="submit" aria-label="Enviar comentário">${ic('send', 22)}</button></div></form>`;
 /* ---- tela única de post aberto (chat, status, busca, salvos, avisos e links) ---- */
-function modalPview() {
+function modalPview(under) {
   const v = ui.pview; if (!v) return '';
-  if (wide()) return pvWin();
+  if (wide()) return pvWin(under);
   const p = v.post;
   let body;
   if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
-  else body = `<div class="pvpost">${postCard(p)}</div><section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`;
+  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   return `<div class="overlay pvov"><div class="pvpage" role="dialog" aria-label="Publicação" data-stop="1">
     <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>${atuBar('in')}
-    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err ? commentForm(p) : ''}</div></div>`;
+    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? commentForm(p) : ''}</div></div>`;
 }
 /* cartão do chat: ao tocar, afunda e mostra a setinha por um instante; depois abre */
 /* status recebido no chat: abre só aquele status, em tela cheia */
@@ -641,13 +643,31 @@ function pvFind(p, g) {
 }
 function pvGoto(v) {
   const g = v.goto; v.goto = null;
-  const c = pvFind(v.post, g); if (!c) return;
-  if (c.parent && !ui.rep[c.parent]) { ui.rep[c.parent] = true; updateComments(v.post); } /* resposta: abre a conversa do comentário */
-  requestAnimationFrame(() => {
-    const el = document.querySelector(`#pvbody .cmt[data-cid="${CSS.escape(c.id)}"]`); if (!el) return;
-    el.scrollIntoView({ block: 'center', behavior: 'auto' });
-    el.classList.add('chl'); setTimeout(() => el.classList.remove('chl'), 2200);
-  });
+  const c = pvFind(v.post, g); const h = document.getElementById('kbdhold');
+  if (!c) { if (h) h.remove(); return; }
+  const top = c.parent || c.id;
+  ui.cpost = v.post.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = { [top]: true };
+  ui.cpin = { post: v.post.id, top, cid: c.id };
+  openOver('comments');
+  const cl = document.getElementById('clist'); if (cl) cl.scrollTop = 0;
+  /* raio no meu comentário: só mostra; comentário, resposta e menção: já em "Respondendo a" */
+  if (!g.mine) replyMode(c.id, c.author); else if (h) h.remove();
+  if (h) setTimeout(() => h.remove(), 0);
+}
+/* caixa de comentar em modo resposta: "Respondendo a Fulano" com X para cancelar, já com o @nome e o teclado */
+function replyMode(id, name) {
+  ui.replyTo = { id, name };
+  const rb = document.getElementById('replybar'), ci = document.getElementById('cin'); if (!rb || !ci) return;
+  rb.innerHTML = `<span>Respondendo a <b>${esc(name)}</b></span><button type="button" data-action="cancel-reply" aria-label="Cancelar resposta">${ic('x', 16)}</button>`; rb.hidden = false;
+  ci.value = isAnon(name) ? '' : `@${name} `; ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length);
+}
+/* iPhone: o teclado só abre se o foco vier do toque. Um campo invisível segura o teclado enquanto o post carrega. */
+function kbdHold() {
+  if (document.getElementById('kbdhold')) return;
+  const i = document.createElement('input'); i.id = 'kbdhold'; i.setAttribute('aria-hidden', 'true'); i.tabIndex = -1;
+  i.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0';
+  document.body.appendChild(i); i.focus();
+  setTimeout(() => i.remove(), 8000);
 }
 function modalComments() {
   const p = findPost((x) => x.id === ui.cpost);
@@ -3075,7 +3095,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   setAtuar(atuOn()); document.body.classList.toggle('atu', atuOn());
@@ -3533,6 +3553,7 @@ document.addEventListener('click', async (ev) => {
       /* abre o post já no comentário da notificação (como no Instagram); se não achar, abre no topo, como antes */
       const n = el.dataset.nid && ui.notifs ? (ui.notifs.items || []).find((x) => x.id === el.dataset.nid) : null;
       ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' } : null;
+      if (ui.pvGoto && !ui.pvGoto.mine) kbdHold();
       return openPost(el.dataset.id);
     }
     if (a === 'notif-aviso') return goAviso();
@@ -4103,16 +4124,11 @@ document.addEventListener('click', async (ev) => {
     if (a === 'open-comments' && ui.modal === 'pview' && ui.pview && ui.pview.id === el.dataset.id) { const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments' && wide() && Store.mode === 'api') { await openPost(el.dataset.id); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments') {
-      ui.cpost = el.dataset.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {};
+      ui.cpost = el.dataset.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {}; ui.cpin = null;
       loadAllComments(findPost((x) => x.id === el.dataset.id));
       if (ui.modal) openOver('comments'); else openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
     }
-    if (a === 'reply') {
-      ui.replyTo = { id: el.dataset.id, name: el.dataset.name };
-      const rb = document.getElementById('replybar'), ci = document.getElementById('cin');
-      rb.innerHTML = `<span>Respondendo a <b>${esc(el.dataset.name)}</b></span><button type="button" data-action="cancel-reply" aria-label="Cancelar resposta">${ic('x', 16)}</button>`; rb.hidden = false;
-      ci.value = isAnon(el.dataset.name) ? '' : `@${el.dataset.name} `; ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length); return;
-    }
+    if (a === 'reply') { replyMode(el.dataset.id, el.dataset.name); return; }
     if (a === 'cancel-reply') { ui.replyTo = null; document.getElementById('replybar').hidden = true; return; }
     if (a === 'toggle-replies') { ui.rep[el.dataset.id] = !ui.rep[el.dataset.id]; return updateComments(); }
     if (a === 'toggle-canon') { ui.cAnon = !ui.cAnon; el.classList.toggle('on', ui.cAnon); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
@@ -4718,17 +4734,17 @@ function chatReplyTo(id) {
 })();
 /* ---- computador (1024 px ou mais): post aberto numa janela (foto à esquerda, comentários à direita) ---- */
 const kbdHint = (arrows) => `<div class="kbhint" aria-hidden="true"><span class="kbd">Esc</span> fecha · clique fora fecha${arrows ? ' · <span class="kbd">←</span> <span class="kbd">→</span> próxima foto' : ''}</div>`;
-function pvWin() {
+function pvWin(under) {
   const v = ui.pview, p = v.post, pic = !!(p && !v.err && p.image);
   let body;
   if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
-  else body = `<div class="pvpost">${postCard(p)}</div><section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`;
+  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   const src = pic ? imgUrl(p.image) : '';
   return `<div class="overlay pvov pvwin" data-action="close-modal">${kbdHint(false)}<div class="pvpage${pic ? ' pvpic' : ''}" role="dialog" aria-label="Publicação" data-stop="1">
     ${pic ? `<div class="pvph"><button class="pvimg" data-action="zoom" data-src="${esc(src)}" aria-label="Ampliar foto"><img src="${src}" alt="Foto da publicação"></button></div>` : ''}
     <div class="pvside"><div class="pvhead"><b>Publicação</b><button class="ghost pvx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>${atuBar('in')}
-    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err ? commentForm(p) : ''}</div></div></div>`;
+    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? commentForm(p) : ''}</div></div></div>`;
 }
 /* foto ampliada: setas (na tela e no teclado) passam para a foto anterior ou a próxima da mesma lista */
 function zoomSeq(el) {
