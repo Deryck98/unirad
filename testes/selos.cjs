@@ -8,7 +8,7 @@
    4) Plano pago: ativar soma 1 mês do fim do prazo (se não venceu) ou de hoje; mês grátis 1 vez por pessoa;
       o selo some sozinho no vencimento; avisos no sino 5 dias antes, no dia e depois, com "Renovar" (tela "em breve").
    5) Painel: aba Selos (Ativar, Recusar, Conversar, Renovar, Lembrar, Tirar selo) e a marcação da Cortesia.
-   6) Telas de quem não tem selo verde: nada novo. sw.js v212 ou mais nova. Sem erro de JS.
+   6) Telas de quem não tem selo verde: nada novo. sw.js v213 ou mais nova. Sem erro de JS.
    Antes (main): falha. Depois (branch): passa.
    Como rodar: npx wrangler d1 migrations apply unirad-db --local; npx wrangler dev --port 8787 (em outro terminal)
    e depois: node testes/selos.cjs */
@@ -26,7 +26,7 @@ const DAY = 86400000;
 const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return d.getTime(); };
 
 (async () => {
-  check('sw.js v212 ou mais nova', Number((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/unirad-v(\d+)/) || [])[1]) >= 212);
+  check('sw.js v213 ou mais nova', Number((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/unirad-v(\d+)/) || [])[1]) >= 213);
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   check('migração 0038 só acrescenta (sem DROP, DELETE ou UPDATE)', fs.existsSync(path.join(ROOT, 'migrations/0038_selos.sql')) && !/\b(DROP|DELETE|UPDATE)\b/i.test(fs.readFileSync(path.join(ROOT, 'migrations/0038_selos.sql'), 'utf8').replace(/--.*$/gm, '')));
   const seloTxt = appJs.slice(appJs.indexOf('/* ---------- Selo verde e Cortesia UniRad'), appJs.indexOf('function modalCrtr()'));
