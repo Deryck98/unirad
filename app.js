@@ -399,7 +399,7 @@ function modalSrPost() {
   return sheet(CAT_NAME[p.cat] || 'Publicação', `<div class="muted small">${esc(p.author)} · ${ago(p.t)}</div><p class="srfull">${esc(p.text).replace(/\n/g, '<br>')}</p>${p.image ? `<img class="bimg" style="width:100%;max-height:none" src="${imgUrl(p.image)}" alt="Foto da publicação">` : ''}${p.poll && p.poll.options ? pollHtml(p) : p.poll ? '<p class="muted small">Esta publicação tem uma enquete. Abra o início para votar.</p>' : ''}`);
 }
 function modalInvite() {
-  return sheet('Convidar colegas', `<div class="invcard"><img src="icons/og-square2.png" alt="UniRad" width="84" height="84"><div><b>Quanto mais colegas, mais força.</b><p>Chame quem trabalha com você. Só entra quem tem CRTR.</p></div></div>
+  return sheet('Convidar colegas', `<div class="invcard"><img src="icons/og-square2.png" alt="UniRad" width="84" height="84"><div><b>Quanto mais colegas, mais força.</b><p>Chame colegas e estudantes. Entra com CRTR ou matrícula.</p></div></div>
     <a class="btn wa big" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(INVITE())}">${ic('share', 20)} Enviar no WhatsApp</a>
     <button class="btn out" data-action="invite-share">Outras opções</button>
     <button class="btn out" data-action="copy-link" data-url="${esc(SITE)}">${ic('copy', 18)} Copiar link</button>`);
@@ -872,9 +872,9 @@ function screenWelcome() {
     <div class="wlogo">${emblem({ size: 128, text: false })}</div>
     <h1>UniRad</h1>
     <p class="lead">${CONFIG.tagline}</p>
-    <p class="muted center">A rede dos técnicos e tecnólogos em radiologia, por piso, jornada e salário em dia.</p>
+    <p class="muted center">A rede dos técnicos, tecnólogos e estudantes de radiologia, feita para a categoria se unir.</p>
     <ol class="wsteps">
-      <li><span>1</span><div><b>Entre com seu CRTR</b><small>Só técnicos e tecnólogos de verdade</small></div></li>
+      <li><span>1</span><div><b>Entre com CRTR ou matrícula</b><small>Profissionais e estudantes de verdade</small></div></li>
       <li><span>2</span><div><b>Compare salário e jornada</b><small>Anônimo, se quiser, da sua região</small></div></li>
       <li><span>3</span><div><b>Una forças</b><small>Mural de atrasos, vagas e direitos</small></div></li>
     </ol>
@@ -994,7 +994,7 @@ function screenSignup() {
     <button class="ghost back" data-action="signup-back">← Voltar</button>
     <div class="prog" aria-label="Passo 2 de 2"><i class="on"></i><i class="on"></i></div>
     <h2>Seu registro profissional</h2>
-    <p class="muted">Passo 2 de 2 · só quem tem CRTR entra</p>
+    <p class="muted">Passo 2 de 2 · para quem tem CRTR</p>
     ${seg}
     <form data-form="signup" novalidate>
       <label>Função <i class="req">*</i>
