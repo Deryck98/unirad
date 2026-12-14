@@ -1561,7 +1561,7 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
   .overlay>.sheet[aria-label="Buscar"],.overlay>.sheet[aria-label="Posts salvos"]{max-width:640px;min-height:min(70vh,640px)}
   /* painel do fundador */
   .overlay>.sheet.adm2{max-width:min(1000px,100%);padding:20px 24px 24px}
-  .adm2 .agrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .adm2 .agrid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   .a2col{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;align-items:start;margin-bottom:10px}
   .a2col .acard{margin:0}
   .acols{columns:2;column-gap:10px}

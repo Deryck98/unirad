@@ -98,7 +98,7 @@ const caixa = (p) => p.evaluate(() => { const s = document.querySelector('.overl
       const k = await caixa(pa);
       check(k && k.w === Math.min(1000, w - 64) && Math.abs(k.cx) <= 2, `${L}: painel do fundador numa caixa larga`, JSON.stringify(k));
       const nums = await pa.evaluate(() => { const t = [...document.querySelectorAll('.adm2 .agrid .astat')].map((e) => Math.round(e.getBoundingClientRect().top)); return { n: t.length, linhas: new Set(t).size }; });
-      check(nums.n === 6 && nums.linhas === 1, `${L}: os 6 números numa linha só`, JSON.stringify(nums));
+      check((nums.n === 6 || nums.n === 7) && nums.linhas === 1, `${L}: os números (6, ou 7 com "Estudantes novos") numa linha só`, JSON.stringify(nums));
       check(await pa.evaluate(() => { const c = document.querySelectorAll('.adm2 .a2col > .acard'); return c.length === 2 && Math.round(c[0].getBoundingClientRect().top) === Math.round(c[1].getBoundingClientRect().top) && c[0].getBoundingClientRect().right < c[1].getBoundingClientRect().left; }), `${L}: crescimento e regiões lado a lado`);
       await clk(pa, '[data-action="adm-tab"][data-v="usr"]'); await pa.waitForTimeout(800);
       await clk(pa, '[data-action="adm-f"][data-v="all"]'); await pa.waitForTimeout(400);
