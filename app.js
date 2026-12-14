@@ -2002,6 +2002,8 @@ function modalOfcMsg() {
   const rows = !l ? loadingBox : l.length ? l.map((f) => `<div class="omrow"><span class="omic ${f.kind === 'bug' ? 'bug' : ''}">${ic(f.kind === 'bug' ? 'alert' : 'msg', 18)}</span><span class="omtx"><b>${f.kind === 'bug' ? 'Problema' : 'Sugestão'}</b> <small class="muted">de ${esc(f.who)} · ${ago(f.t)}</small><small>${esc(f.text)}</small></span><button class="btn out sm" data-action="adm-fbdone" data-id="${f.id}">Resolvido</button></div>`).join('') : emptyState('msg', 'Nenhuma mensagem nova', 'O que as pessoas mandarem pelo "Fale com o UniRad" aparece aqui.');
   return sheet('Mensagens do UniRad', `<p class="muted small omnote"><span class="avofc">${logo(18, 'omn')}</span> Enviadas pelo "Fale com o UniRad". Suas conversas pessoais ficam escondidas enquanto você atua como UniRad.</p><div class="omlist">${rows}</div>`);
 }
+/* atalho do Painel do fundador no canto da capa do Perfil (só o fundador; o de Configurações continua) */
+const fndBtn = () => `<button type="button" class="pfnd" data-action="open-admin">${ic('shield', 15)}<span>Painel do fundador</span></button>`;
 /* ---- Perfil do UniRad: na aba Perfil enquanto o fundador atua como UniRad ---- */
 async function loadOfcProf(more) {
   const o = ui.ofcProf || (ui.ofcProf = { u: null, posts: null, more: false, busy: false });
@@ -2021,7 +2023,7 @@ function screenProfileOfc() {
   const stats = `<div class="pstats rede ofcst"><button type="button" data-action="u-posts"><b>${u.posts | 0}</b><span>${(u.posts | 0) === 1 ? 'post' : 'posts'}</span></button><button type="button" data-action="u-list" data-id="unirad" data-t="followers"><b>${u.followers | 0}</b><span>seguidores</span></button></div>`;
   const list = o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : emptyState('msg', 'Nenhuma publicação do UniRad ainda', 'Os posts publicados como UniRad aparecem aqui.', 'open-announce', 'Publicar aviso');
   return `<main class="prof ofcprof">
-    <section class="phero ig ofcp"><div class="pcover cv0"></div>
+    <section class="phero ig ofcp"><div class="pcover cv0"></div>${ui.user && ui.user.admin ? fndBtn() : ''}
       <div class="pig"><button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>${stats}</div>
       <h2 class="pname"><button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: UniRad. Toque para trocar">UniRad${obadgeS()}${ic('chevd', 20)}</button></h2>
       <div class="muted">Conta oficial</div>
@@ -2044,7 +2046,7 @@ function screenProfile() {
   const u = ui.user, api = Store.mode === 'api';
   const row = (act, label, cls = '') => `<button class="lrow ${cls}" data-action="${act}"><span>${label}</span>${ic('chev', 18)}</button>`;
   return `<main class="prof">
-    <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>
+    <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>${api && u.admin ? fndBtn() : ''}
       <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></button><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${u.following | 0}</b><span>seguindo</span></button></div>` : ''}</div>
       <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${vbadge(u.verified)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${vbadge(u.verified)}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
@@ -2549,8 +2551,12 @@ function modalNotifs() {
   const right = (n, act) => {
     if (['follow', 'followback', 'approved'].includes(n.type) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
     if (!n.ref || !['like', 'clike', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
-    const inner = n.thumb && n.thumb !== 'unirad' ? `<img src="${esc(thumbUrl(n.thumb))}" alt="" loading="lazy">` : n.thumb === 'unirad' || (!n.pt && OFCN.includes(n.type)) ? logo(28, 't' + n.id) : `<span>${esc((n.pt || '').slice(0, 40))}</span>`;
-    return `<span class="nthumb${n.thumb && n.thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
+    return thumbBox(n.thumb, n.pt, !n.pt && OFCN.includes(n.type), 't' + n.id, act);
+  };
+  /* miniatura do post, igual nas duas listas: foto do post, logo do UniRad (post do UniRad sem foto) ou o começo do texto */
+  const thumbBox = (thumb, pt, ofc, key, act) => {
+    const inner = thumb && thumb !== 'unirad' ? `<img src="${esc(thumbUrl(thumb))}" alt="" loading="lazy">` : thumb === 'unirad' || ofc ? logo(28, key) : `<span>${esc((pt || '').slice(0, 40))}</span>`;
+    return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
     const act = n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
@@ -2566,7 +2572,7 @@ function modalNotifs() {
   const nb = (n) => (n ? `<b class="ntb">${n > 9 ? '9+' : n}</b>` : '');
   const tabs = adm ? `<div class="segtabs ntabs" role="tablist" aria-label="Caixa de notificações"><button role="tab" aria-selected="${box === 'eu'}" class="${box === 'eu' ? 'on' : ''}" data-action="nbox" data-v="eu">Você${nb(box === 'eu' ? 0 : ui.user.unread)}</button><button role="tab" aria-selected="${box === 'unirad'}" class="${box === 'unirad' ? 'on' : ''}" data-action="nbox" data-v="unirad">UniRad${obadgeS()}${nb(box === 'unirad' ? 0 : ui.user.ofcUnread)}</button></div>` : '';
   let old = '';
-  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => { const w = c.authorId ? { id: c.authorId, name: c.author, avatar: c.avatar } : null; const act = `data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"`; return `<div class="nrow ni">${w ? `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}</button>` : `<span class="nav2 nanon">${ic('msg', 20)}</span>`}<div class="nmid"><button class="nbody" ${act}><span class="ntxt2"><b>${esc(c.author)}</b> comentou: “${esc(c.text.slice(0, 100))}” <span class="ntime">${t2(c.t)}</span></span></button><button class="nresp" ${act}>Responder</button></div><span class="nthumb" ${act} aria-hidden="true"><span>${esc((c.post || '').slice(0, 40))}</span></span></div>`; }).join('');
+  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => { const w = c.authorId ? { id: c.authorId, name: c.author, avatar: c.avatar } : null; const act = `data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"`; return `<div class="nrow ni">${w ? `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}</button>` : `<span class="nav2 nanon">${ic('msg', 20)}</span>`}<div class="nmid"><button class="nbody" ${act}><span class="ntxt2"><b>${esc(c.author)}</b> comentou: “${esc(c.text.slice(0, 100))}” <span class="ntime">${t2(c.t)}</span></span></button><button class="nresp" ${act}>Responder</button></div>${thumbBox(c.thumb, c.post, false, 'o' + c.id, act)}</div>`; }).join('');
   const empty = box === 'unirad' ? emptyState('bolt', 'Nada na caixa do UniRad', 'Comentários nos posts do UniRad e respostas aos comentários do UniRad aparecem aqui.') : emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.');
   return ntitle(`${tabs}${banner}${body}${old}${body || old ? '' : empty}`);
 }

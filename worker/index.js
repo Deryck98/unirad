@@ -2443,8 +2443,14 @@ async function handle(req, env, ctx) {
         }
         let older;
         if (box === OFC) {
-          const oc = await env.DB.prepare("SELECT c.id, c.post_id, c.anon, c.author_name, c.user_id, c.text, c.created_at, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, substr(p.text, 1, 60) AS ptext FROM comments c JOIN posts p ON p.id = c.post_id WHERE p.official = 1 AND c.user_id != 'unirad' ORDER BY c.created_at DESC LIMIT 30").all();
-          older = oc.results.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: c.text, post: String(c.ptext || '').replace(/\s+/g, ' '), t: c.created_at }));
+          const oc = await env.DB.prepare("SELECT c.id, c.post_id, c.anon, c.author_name, c.user_id, c.text, c.created_at, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, substr(p.text, 1, 60) AS ptext, p.image AS pimage FROM comments c JOIN posts p ON p.id = c.post_id WHERE p.official = 1 AND c.user_id != 'unirad' ORDER BY c.created_at DESC LIMIT 30").all();
+          /* cada comentário aparece uma vez só: o que já está num aviso acima (mesmo post, mesma pessoa, mesmo texto) sai desta lista.
+             Num aviso agrupado ("Ana e mais 1 comentaram") só o último comentário aparece no aviso; os outros continuam aqui. Nada a mais é lido. */
+          const shown = new Map();
+          for (const r of rows.results) if ((r.type === 'comment' || r.type === 'reply') && r.ref && r.snippet) { const k = `${r.ref}|${r.actor_id || ''}|${r.snippet}`; shown.set(k, (shown.get(k) || 0) + 1); }
+          const fresh = oc.results.filter((c) => { const k = `${c.post_id}|${c.anon ? '' : c.user_id}|${String(c.text).slice(0, 100)}`, q = shown.get(k) || 0; if (q) shown.set(k, q - 1); return !q; });
+          /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
+          older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: c.text, post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', t: c.created_at }));
         }
         return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }

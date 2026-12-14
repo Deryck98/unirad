@@ -1927,3 +1927,9 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .nfol{flex:none;min-height:40px;background:var(--gold);color:var(--navy);font-weight:700;font-size:var(--fs1);border:0;border-radius:var(--r-s);padding:8px 12px;white-space:nowrap;cursor:pointer}
 .nfol.on{background:var(--soft);color:var(--text)}
 .ntxt2 .nofc{display:inline}
+/* atalho do Painel do fundador no canto de cima da capa do Perfil (só o fundador) */
+.phero.ig{position:relative}
+.pfnd{position:absolute;top:10px;right:10px;z-index:1;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;background:rgba(11,31,58,.82);border:1px solid #f4b400;color:#f4b400;font-size:var(--fs1);font-weight:700;cursor:pointer}
+.pfnd svg{color:#f4b400}.pfnd:active{transform:scale(.96)}
+/* foto nas notificações: sempre um círculo, com corte no centro, qualquer que seja o formato da imagem (em pé, deitada) */
+.nav2>img.avatar,.ndup img.avatar{position:absolute;inset:0;margin:auto;max-width:none;min-width:0;object-fit:cover;object-position:50% 50%;border-radius:50%}
