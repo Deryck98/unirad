@@ -1958,3 +1958,6 @@ html[data-theme=dark] .atag.est{background:#4a3a00;color:#ffd75e}html[data-theme
 /* estudante: o que é só para quem tem CRTR aparece apagado (o toque explica) */
 body.est [data-action=new-delay],body.est [data-action=pick-place],body.est [data-action=rate-place],body.est [data-action=rate-council],body.est [data-action=new-demand],body.est [data-action=support-demand]{opacity:.45}
 .chip2.estoff{opacity:.45}
+/* boas-vindas do estudante: selo amarelo grande no topo */
+.schk.onbcap{width:64px;height:64px}.schk.onbcap svg{width:34px;height:34px}
+.onb .estinfo{margin:10px 0 0;text-align:left}
