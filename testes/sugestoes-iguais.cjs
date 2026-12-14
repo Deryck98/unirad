@@ -54,7 +54,8 @@ const finish = (rows, user, wp) => {
   const m = src.match(/const SUGG_SQL = `([\s\S]*?)`;/);
   check('a consulta nova (SUGG_SQL) existe no worker', !!m);
   check('/api/suggestions usa a consulta nova', /prepare\(SUGG_SQL\)\.bind\(user\.id, user\.region, user\.role, wp\)/.test(src));
-  const NEW_SQL = m ? m[1] : OLD_SQL;
+  /* o selo verde é uma coluna a mais, que não muda a lista; aqui ela sai para comparar com a consulta antiga */
+  const NEW_SQL = m ? m[1].replace(/, \$\{VERDE\('u'\)\} AS verde/g, '') : OLD_SQL;
 
   /* cópia do banco local + rede de seguidores de teste */
   const dir = path.join(ROOT, '.wrangler', 'state', 'v3', 'd1', 'miniflare-D1DatabaseObject');
