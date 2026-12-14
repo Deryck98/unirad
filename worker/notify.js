@@ -97,6 +97,13 @@ export function textFor(type, actor, n = 1) {
     case 'dm': return `${who} enviou uma mensagem`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
     case 'newcrtr': return `CRTR novo para conferir: ${actor || 'um profissional'} (veio de estudante)`;
+    case 'selo5': return 'Seu selo verde vence em 5 dias';
+    case 'selo0': return 'Seu selo verde vence hoje';
+    case 'selox': return 'Seu selo verde venceu';
+    case 'selolemb': return 'Lembrete do UniRad sobre o seu selo verde';
+    case 'selook': return 'Seu selo verde está ativo';
+    case 'selorec': return 'Pedido do selo verde não confirmado';
+    case 'cortesia': return 'Um presente do UniRad para você 💚';
     case 'approved': return `${who} aceitou seu pedido para seguir`;
     default: return 'Novo aviso';
   }
@@ -125,7 +132,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
-    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
+    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia)/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

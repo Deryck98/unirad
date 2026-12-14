@@ -1,0 +1,227 @@
+/* Selo verde (planos Básico e Plus), Cortesia UniRad e vencimento. Nesta etapa NÃO há cobrança:
+   não existe tela de compra; pedidos só entram pelo Painel (ou, no futuro, pela tela de assinar).
+   Cores dos selos: azul = CRTR conferido pelo fundador; verde = plano pago ou Cortesia (e a conta oficial);
+   amarelo = estudante. Anônimo nunca mostra selo. O verde só vale para quem tem o azul. */
+import { notify } from './notify.js';
+
+const DAY = 86400000;
+const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília */
+
+/* Catálogo. Preço em centavos só para constar: nada é exibido nem cobrado agora.
+   aberto: false = ninguém consegue pedir (o Básico abre quando suporte direto e agendar posts existirem;
+   o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
+export const PLANOS = {
+  basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: false },
+  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false }
+};
+
+let seloCols = false;
+/* a migração 0038 já foi aplicada? (antes dela, tudo funciona como hoje, sem selo verde) */
+export async function hasSelo(env) {
+  if (!seloCols) { try { await env.DB.prepare('SELECT u.selo_ate, u.selo_plano, u.cortesia, (SELECT 1 FROM assinaturas LIMIT 0), (SELECT 1 FROM pedidos LIMIT 0) FROM users u LIMIT 0').all(); seloCols = true; } catch { /* ainda sem a migração */ } } return seloCols;
+}
+export const seloReady = () => seloCols;
+/* coluna "verde" (0 ou 1) para as consultas que já leem o usuário: sem ler outra tabela.
+   O selo some sozinho na hora do vencimento, porque a conta é feita na leitura. */
+export const VERDE = (a) => (seloCols ? `(CASE WHEN ${a}.verified = 1 AND (${a}.cortesia = 2 OR ${a}.selo_ate > ${Date.now()}) THEN 1 ELSE 0 END)` : '0');
+export const verdeDe = (u) => !!(u && u.verified && (u.cortesia === 2 || (u.selo_ate || 0) > Date.now()));
+/* só acrescenta o campo quando é verde: para quem não tem, a resposta fica igual à de antes */
+export const comVerde = (o, v) => (v ? { ...o, verde: true } : o);
+/* plano que vale agora: o pago enquanto não vence; depois, a Cortesia (Básico, sem data) se a pessoa tiver */
+export const planoAtual = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.now() ? u.selo_plano : u.cortesia === 2 ? 'basico' : null);
+/* o que a própria pessoa vê sobre o selo dela (no /api/me) */
+export function meuSelo(u) {
+  if (!seloCols || !u) return undefined;
+  const pago = (u.selo_ate || 0) > Date.now();
+  if (!u.verified || (!pago && !u.cortesia)) return undefined;
+  return { verde: verdeDe(u), plano: planoAtual(u), ate: pago ? u.selo_ate : null, cortesia: u.cortesia === 2, convite: u.cortesia === 1 };
+}
+
+/* soma 1 mês de calendário (31/01 vira 28 ou 29/02) */
+export function addMonth(ms, n = 1) {
+  const d = new Date(ms), day = d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d.getTime();
+}
+/* código curto do pedido para a descrição do Pix: UR- e 4 letras ou números, sem os que se confundem (0, O, 1, I) */
+const ALF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const novoCodigo = () => 'UR-' + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => ALF[b & 31]).join('');
+const dataBR = (ms) => new Date(ms + BRT).toISOString().slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+
+/* Ativar ou renovar um plano pago: soma meses a partir do fim do prazo atual (se ainda não venceu) ou de hoje.
+   Grava tudo junto (assinatura, cópia no usuário e o pedido): ou tudo, ou nada. */
+async function ativar(env, H, uid, plano, { meses = 1, gratis = false, pedido = null } = {}) {
+  if (!PLANOS[plano] || PLANOS[plano].produto !== 'selo') throw H.bad('Plano desconhecido.');
+  const u = await env.DB.prepare('SELECT verified, role, suspended, selo_ate, cortesia FROM users WHERE id = ?').bind(uid).first();
+  if (!u) throw new H.HttpError(404, 'Conta não encontrada.');
+  if (!u.verified) throw new H.HttpError(409, 'O selo verde só pode ser dado para quem já tem o selo azul.');
+  const a = await env.DB.prepare("SELECT gratis_em FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(uid).first();
+  if (gratis && a && a.gratis_em) throw new H.HttpError(409, 'Esta pessoa já usou o mês grátis.');
+  const now = Date.now(), ate = addMonth(Math.max(now, u.selo_ate || 0), meses);
+  const base = u.cortesia === 2 ? 'cortesia' : null;
+  const st = [
+    env.DB.prepare(`INSERT INTO assinaturas (user_id, produto, plano, vence_em, base, gratis_em, avisado, criado_em, atualizado_em) VALUES (?, 'selo', ?, ?, ?, ?, NULL, ?, ?)
+      ON CONFLICT (user_id, produto) DO UPDATE SET plano = excluded.plano, vence_em = excluded.vence_em, base = excluded.base, gratis_em = COALESCE(assinaturas.gratis_em, excluded.gratis_em), avisado = NULL, atualizado_em = excluded.atualizado_em`)
+      .bind(uid, plano, ate, base, gratis ? now : null, now, now),
+    env.DB.prepare('UPDATE users SET selo_ate = ?, selo_plano = ? WHERE id = ?').bind(ate, plano, uid)
+  ];
+  if (pedido) st.push(pedido);
+  await env.DB.batch(st);
+  return ate;
+}
+
+/* pedido criado pelo fundador (Renovar no Painel: por exemplo, quem pagou fora do app). Fica registrado como ativado. */
+async function pedidoNovo(env, uid, plano, by, { gratis = false, situacao = 'aguardando' } = {}) {
+  for (let i = 0; i < 5; i++) {
+    const id = novoCodigo();
+    if (await env.DB.prepare('SELECT 1 AS x FROM pedidos WHERE id = ?').bind(id).first()) continue;
+    const now = Date.now(), done = situacao !== 'aguardando';
+    return { id, st: env.DB.prepare('INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, situacao, criado_em, resolvido_em, resolvido_por) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)')
+      .bind(id, uid, PLANOS[plano].produto, plano, gratis ? 0 : PLANOS[plano].centavos, gratis ? 1 : 0, situacao, now, done ? now : null, done ? by : null) };
+  }
+  throw new Error('código de pedido');
+}
+
+const AVISO = {
+  v5: (plus) => (plus ? 'Seu Plus vence em 5 dias. O selo verde da sua Cortesia continua.' : 'Seu selo verde vence em 5 dias.'),
+  v0: (plus) => (plus ? 'Seu Plus vence hoje. O selo verde da sua Cortesia continua.' : 'Seu selo verde vence hoje.'),
+  vx: (plus) => (plus ? 'Seu Plus venceu. Você continua com o selo verde da Cortesia.' : 'Seu selo verde venceu e saiu do seu perfil.')
+};
+const ORDEM = { v5: 1, v0: 2, vx: 3 };
+
+/* Avisos de vencimento no sino (1 vez por dia, junto da pergunta do dia): 5 dias antes, no dia e depois de vencer.
+   Só para plano pago. Cortesia não vence e não recebe aviso. Lê só as assinaturas perto do vencimento (pelo índice). */
+export async function avisosSelo(env, now = Date.now()) {
+  if (!(await hasSelo(env))) return 0;
+  const rows = await env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.avisado, u.verified, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' AND a.vence_em BETWEEN ? AND ? AND COALESCE(a.avisado, '') <> 'vx'")
+    .bind(now - 40 * DAY, now + 5 * DAY).all();
+  const fimHoje = Math.floor((now + BRT) / DAY) * DAY + DAY - BRT;
+  let n = 0;
+  for (const r of rows.results) {
+    if (r.suspended) continue;
+    const st = r.vence_em <= now ? 'vx' : r.vence_em < fimHoje ? 'v0' : 'v5';
+    if ((ORDEM[r.avisado] || 0) >= ORDEM[st]) continue;
+    const plus = r.base === 'cortesia';
+    await env.DB.prepare("UPDATE assinaturas SET avisado = ? WHERE user_id = ? AND produto = 'selo'").bind(st, r.user_id).run();
+    await notify(env, { to: r.user_id, type: 'selo' + st.slice(1), snippet: AVISO[st](plus) }).catch(() => {});
+    n++;
+  }
+  return n;
+}
+
+/* rotas do Painel (só o fundador) e da própria pessoa */
+export async function seloApi(req, env, user, p, m, H) {
+  if (!p.startsWith('/api/selo') && !p.startsWith('/api/admin/selos')) return null;
+  if (!(await hasSelo(env))) throw H.bad('Os selos ainda não estão ligados. Falta aplicar a migração 0038.');
+  const now = Date.now();
+
+  /* Cortesia UniRad: a própria pessoa resgata, depois que o fundador marcou a conta */
+  if (p === '/api/selo/cortesia' && m === 'POST') {
+    const u = await env.DB.prepare('SELECT verified, cortesia, selo_ate FROM users WHERE id = ?').bind(user.id).first();
+    if (!u || u.cortesia !== 1) throw new H.HttpError(403, u && u.cortesia === 2 ? 'Você já resgatou a sua Cortesia.' : 'Esta conta não tem Cortesia para resgatar.');
+    if (!u.verified) throw new H.HttpError(409, 'A Cortesia fica disponível depois que o seu CRTR for conferido.');
+    const pago = (u.selo_ate || 0) > now;
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET cortesia = 2 WHERE id = ? AND cortesia = 1').bind(user.id),
+      pago
+        ? env.DB.prepare("UPDATE assinaturas SET base = 'cortesia', atualizado_em = ? WHERE user_id = ? AND produto = 'selo'").bind(now, user.id)
+        : env.DB.prepare(`INSERT INTO assinaturas (user_id, produto, plano, vence_em, base, avisado, criado_em, atualizado_em) VALUES (?, 'selo', 'cortesia', NULL, NULL, NULL, ?, ?)
+            ON CONFLICT (user_id, produto) DO UPDATE SET plano = 'cortesia', vence_em = NULL, base = NULL, avisado = NULL, atualizado_em = excluded.atualizado_em`).bind(user.id, now, now)
+    ]);
+    return H.json({ ok: true });
+  }
+  /* assinar (tela de compra): fechado nesta etapa. Quando abrir, cria o pedido "aguardando" com o código do Pix. */
+  if (p === '/api/selo/pedido' && m === 'POST') {
+    const b = await H.readJson(req), pl = PLANOS[String(b.plano || '')];
+    if (!pl || !pl.aberto) throw new H.HttpError(403, 'Os planos ainda não estão abertos. Em breve.');
+    throw new H.HttpError(403, 'Em breve.');
+  }
+
+  if (!p.startsWith('/api/admin/selos')) return null;
+  if (!user.is_admin) throw new H.HttpError(403, 'Só o fundador mexe nos selos.');
+
+  /* aba Selos do Painel: pedidos aguardando, quem tem selo (e quando vence), vencidos e Cortesias marcadas */
+  if (p === '/api/admin/selos' && m === 'GET') {
+    const [ped, as, marc] = await env.DB.batch([
+      env.DB.prepare("SELECT p.id, p.user_id, p.plano, p.centavos, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' ORDER BY p.criado_em LIMIT 100"),
+      env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.cortesia, u.selo_ate, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
+      env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE cortesia = 1 ORDER BY name LIMIT 50')
+    ]);
+    const com = [], vencidos = [];
+    for (const r of as.results) {
+      const cort = r.cortesia === 2, pago = (r.selo_ate || 0) > now;
+      const it = { id: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, plano: pago ? r.plano : cort ? 'cortesia' : r.plano, ate: pago ? r.selo_ate : null, cortesia: cort, gratis: !!r.gratis_em, suspenso: !!r.suspended };
+      if (cort || pago) com.push(it); else if (r.vence_em && r.vence_em > now - 60 * DAY) vencidos.push({ ...it, ate: r.vence_em });
+    }
+    com.sort((a, b) => (a.ate || Infinity) - (b.ate || Infinity));
+    vencidos.sort((a, b) => b.ate - a.ate);
+    return H.json({
+      pedidos: ped.results.map((r) => ({ id: r.id, user: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, plano: r.plano, gratis: !!r.gratis, pagador: r.pagador || '', t: r.criado_em })),
+      com, vencidos, marcadas: marc.results.map((r) => ({ id: r.id, name: r.name, avatar: r.avatar || '', blue: !!r.verified })),
+      vence7: com.filter((x) => x.ate && x.ate - now <= 7 * DAY).length
+    });
+  }
+  const b = m === 'POST' ? await H.readJson(req) : {};
+  const uid = String(b.id || '');
+  /* Ativar ou Recusar um pedido */
+  if (p === '/api/admin/selos/pedido' && m === 'POST') {
+    const pe = await env.DB.prepare('SELECT id, user_id, plano, meses, gratis, situacao FROM pedidos WHERE id = ?').bind(uid).first();
+    if (!pe) throw new H.HttpError(404, 'Pedido não encontrado.');
+    if (pe.situacao !== 'aguardando') throw new H.HttpError(409, 'Este pedido já foi resolvido.');
+    if (b.acao === 'recusar') {
+      await env.DB.prepare("UPDATE pedidos SET situacao = 'recusado', resolvido_em = ?, resolvido_por = ? WHERE id = ? AND situacao = 'aguardando'").bind(now, user.id, pe.id).run();
+      await notify(env, { to: pe.user_id, type: 'selorec', snippet: `Seu pedido ${pe.id} não foi confirmado. Se você já pagou, fale com a equipe do UniRad.` }).catch(() => {});
+      return H.json({ ok: true });
+    }
+    if (b.acao !== 'ativar') throw H.bad('Ação desconhecida.');
+    const ate = await ativar(env, H, pe.user_id, pe.plano, { meses: pe.meses || 1, gratis: !!pe.gratis,
+      pedido: env.DB.prepare("UPDATE pedidos SET situacao = 'ativado', resolvido_em = ?, resolvido_por = ? WHERE id = ?").bind(now, user.id, pe.id) });
+    await notify(env, { to: pe.user_id, type: 'selook', snippet: `Seu selo verde está ativo até ${dataBR(ate)}.` }).catch(() => {});
+    return H.json({ ok: true, ate });
+  }
+  if (!uid) throw H.bad('Escolha a pessoa.');
+  /* Renovar 1 mês (por exemplo, quem pagou fora do app). Cortesia não renova: não vence. */
+  if (p === '/api/admin/selos/renovar' && m === 'POST') {
+    const u = await env.DB.prepare('SELECT selo_plano, selo_ate, cortesia FROM users WHERE id = ?').bind(uid).first();
+    if (!u) throw new H.HttpError(404, 'Conta não encontrada.');
+    const plano = PLANOS[b.plano] ? b.plano : PLANOS[u.selo_plano] ? u.selo_plano : 'basico';
+    if (u.cortesia === 2 && plano === 'basico') throw new H.HttpError(409, 'Quem tem Cortesia já tem o Básico para sempre. Não precisa renovar.');
+    const pe = await pedidoNovo(env, uid, plano, user.id, { situacao: 'ativado' });
+    const ate = await ativar(env, H, uid, plano, { pedido: pe.st });
+    await notify(env, { to: uid, type: 'selook', snippet: `Seu selo verde está ativo até ${dataBR(ate)}.` }).catch(() => {});
+    return H.json({ ok: true, ate, pedido: pe.id });
+  }
+  /* Lembrar: manda um aviso no sino agora, com o botão Renovar */
+  if (p === '/api/admin/selos/lembrar' && m === 'POST') {
+    const u = await env.DB.prepare('SELECT selo_ate FROM users WHERE id = ?').bind(uid).first();
+    if (!u || !u.selo_ate) throw new H.HttpError(409, 'Esta pessoa não tem plano pago com data para lembrar.');
+    await notify(env, { to: uid, type: 'selolemb', snippet: u.selo_ate > now ? `Seu selo verde vence em ${dataBR(u.selo_ate)}.` : `Seu selo verde venceu em ${dataBR(u.selo_ate)}.` });
+    return H.json({ ok: true });
+  }
+  /* Tirar selo: some na hora (plano pago e Cortesia). Os dados antigos (pedidos, mês grátis) ficam guardados. */
+  if (p === '/api/admin/selos/tirar' && m === 'POST') {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET selo_ate = NULL, selo_plano = NULL, cortesia = NULL WHERE id = ?').bind(uid),
+      env.DB.prepare("UPDATE assinaturas SET vence_em = CASE WHEN vence_em IS NULL OR vence_em > ? THEN ? ELSE vence_em END, base = NULL, avisado = 'vx', atualizado_em = ? WHERE user_id = ? AND produto = 'selo'").bind(now, now, now, uid)
+    ]);
+    return H.json({ ok: true });
+  }
+  /* Cortesia UniRad: o fundador marca (a pessoa resgata sozinha pelo Perfil) ou desmarca antes do resgate */
+  if (p === '/api/admin/selos/cortesia' && m === 'POST') {
+    const u = await env.DB.prepare('SELECT verified, role, cortesia, is_admin FROM users WHERE id = ?').bind(uid).first();
+    if (!u) throw new H.HttpError(404, 'Conta não encontrada.');
+    if (b.on) {
+      if (!u.verified) throw new H.HttpError(409, 'A Cortesia só pode ser marcada para quem já tem o selo azul.');
+      if (u.cortesia) throw new H.HttpError(409, u.cortesia === 2 ? 'Esta pessoa já resgatou a Cortesia.' : 'Esta pessoa já está marcada.');
+      await env.DB.prepare('UPDATE users SET cortesia = 1 WHERE id = ? AND cortesia IS NULL').bind(uid).run();
+      await notify(env, { to: uid, type: 'cortesia', snippet: 'Você ganhou um presente do UniRad. Toque para ver.' }).catch(() => {});
+    } else {
+      if (u.cortesia === 2) throw new H.HttpError(409, 'Esta pessoa já resgatou. Para tirar, use "Tirar selo".');
+      await env.DB.prepare('UPDATE users SET cortesia = NULL WHERE id = ? AND cortesia = 1').bind(uid).run();
+    }
+    return H.json({ ok: true });
+  }
+  return null;
+}

@@ -69,6 +69,10 @@ const api = {
     return d;
   },
   adminPerguntaPostar() { return call('POST', '/admin/pergunta-do-dia'); },
+  /* selo verde e Cortesia (sem cobrança nesta etapa) */
+  adminSelos() { return call('GET', '/admin/selos'); },
+  adminSelo(acao, d) { return call('POST', '/admin/selos/' + acao, d); },
+  resgatarCortesia() { return call('POST', '/selo/cortesia', {}); },
   adminOverview(days) { return call('GET', '/admin/overview' + (days ? '?days=' + days : '')); },
   sendFeedback(kind, text) { return call('POST', '/feedback', { kind, text }); },
   adminFeedback() { return call('GET', '/admin/feedback'); },

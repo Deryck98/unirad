@@ -1961,3 +1961,17 @@ body.est [data-action=new-delay],body.est [data-action=pick-place],body.est [dat
 /* boas-vindas do estudante: selo amarelo grande no topo */
 .schk.onbcap{width:64px;height:64px}.schk.onbcap svg{width:34px;height:34px}
 .onb .estinfo{margin:10px 0 0;text-align:left}
+/* selo verde (plano pago ou Cortesia UniRad): mesma forma do azul, na cor verde */
+.gchk{color:#1fa85a}.vchk+.gchk{margin-left:2px}
+.selobox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line2);border-radius:14px;background:var(--card);text-align:left}
+.selobox>.gchk{margin:0}.selobox>.gchk svg{width:22px;height:22px}
+.selobox>span:not(.gchk){flex:1;min-width:0;display:flex;flex-direction:column;font-size:var(--fs2)}
+.selobox .btn.small{flex:none;min-height:36px;padding:0 14px}
+.btn.gift{background:#1fa85a;color:#fff;border-color:#1fa85a}
+.onbhero.cortg{color:#1fa85a}
+.onb .onbl .gchk{vertical-align:-2px}
+.selrow{padding:10px 0;border-top:1px solid var(--line2)}.acard>b+.selrow{border-top:0}
+.selwho{display:flex;align-items:center;gap:10px}.selwho>span{display:flex;flex-direction:column;min-width:0}
+.selwho small{font-size:var(--fs1)}
+.selrow .arow{margin-top:8px}
+.selrow .arow .btn.small{flex:1 1 auto;white-space:nowrap}
