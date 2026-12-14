@@ -118,7 +118,7 @@ const api = {
   setPresence(v) { return call('PATCH', '/me', { presence: v }); },
   requests() { return call('GET', '/follow-requests'); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
-  notifs(box) { return call('GET', '/notifications' + (box === 'unirad' ? '?box=unirad' : '')); },
+  notifs(box, full) { const q = [box === 'unirad' ? 'box=unirad' : '', full ? 'full=1' : ''].filter(Boolean).join('&'); return call('GET', '/notifications' + (q ? '?' + q : '')); },
   unread() { return call('GET', '/notifications?count=1'); },
   readNotifs(box) { return call('POST', '/notifications/read' + (box === 'unirad' ? '?box=unirad' : '')); },
   ofcStatus() { return call('GET', '/ofc/unlock'); },

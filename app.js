@@ -136,7 +136,7 @@ function atuSet(on) {
 }
 /* sininho: com o modo ligado, só o número do UniRad; fora do modo, só o pessoal */
 const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user && ui.user.unread) || 0);
-const ATU_FOLLOW = new Set(['follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
+const ATU_FOLLOW = new Set(['follow', 'n-follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
 const ATU_PESSOAL = new Set(['repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
@@ -556,7 +556,7 @@ function modalLink() {
 function commentsList(p) {
   const api = Store.mode === 'api';
   const names = threadNames(p).concat(ui.user.name);
-  const pin = ui.cpin && ui.cpin.post === p.id && ui.modal === 'comments' ? ui.cpin : null;
+  const pin = ui.cpin && ui.cpin.post === p.id && (ui.modal === 'comments' || (ui.modal === 'pview' && wide())) ? ui.cpin : null;
   let tops = p.comments.filter((c) => !c.parent);
   if (pin) tops = tops.filter((c) => c.id === pin.top).concat(tops.filter((c) => c.id !== pin.top)); /* notificação: o comentário fica no topo */
   const reps = (id) => p.comments.filter((c) => c.parent === id);
@@ -593,7 +593,7 @@ function modalPview(under) {
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
   else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   return `<div class="overlay pvov"><div class="pvpage" role="dialog" aria-label="Publicação" data-stop="1">
-    <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>${atuBar('in')}
+    <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>${under ? '' : atuBar('in')}
     <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? commentForm(p) : ''}</div></div>`;
 }
 /* cartão do chat: ao tocar, afunda e mostra a setinha por um instante; depois abre */
@@ -611,7 +611,7 @@ function cardGo(el) {
 async function openPost(id) {
   if (!id || !ui.user) return;
   ui.pview = { id, post: findPost((x) => x.id === id) || null, err: null, offline: false, goto: ui.pvGoto || null }; ui.pvGoto = null;
-  ui.cpost = id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {};
+  ui.cpost = id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {}; ui.cpin = null;
   if (ui.modal) openOver('pview'); else openModal('pview');
   await loadPview();
 }
@@ -648,8 +648,14 @@ function pvGoto(v) {
   const top = c.parent || c.id;
   ui.cpost = v.post.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = { [top]: true };
   ui.cpin = { post: v.post.id, top, cid: c.id };
-  openOver('comments');
-  const cl = document.getElementById('clist'); if (cl) cl.scrollTop = 0;
+  if (wide()) { /* computador: os comentários já ficam ao lado do post; o da notificação vai para o topo da lista */
+    render();
+    const el = document.querySelector(`#pvbody .cmt[data-cid="${CSS.escape(top)}"]`), b = document.getElementById('pvbody');
+    if (el && b) b.scrollTop += el.getBoundingClientRect().top - b.getBoundingClientRect().top - 8;
+  } else {
+    openOver('comments');
+    const cl = document.getElementById('clist'); if (cl) cl.scrollTop = 0;
+  }
   /* raio no meu comentário: só mostra; comentário, resposta e menção: já em "Respondendo a" */
   if (!g.mine) replyMode(c.id, c.author); else if (h) h.remove();
   if (h) setTimeout(() => h.remove(), 0);
@@ -661,6 +667,18 @@ function replyMode(id, name) {
   rb.innerHTML = `<span>Respondendo a <b>${esc(name)}</b></span><button type="button" data-action="cancel-reply" aria-label="Cancelar resposta">${ic('x', 16)}</button>`; rb.hidden = false;
   ci.value = isAnon(name) ? '' : `@${name} `; ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length);
 }
+/* X do "Respondendo a": sai do modo resposta, apaga o @nome que o app escreveu e a caixa volta ao normal ("Comentar…") */
+function cancelReply() {
+  const r = ui.replyTo; ui.replyTo = null;
+  const rb = document.getElementById('replybar'), ci = document.getElementById('cin');
+  if (rb) { rb.hidden = true; rb.innerHTML = ''; }
+  if (!ci) return;
+  const at = r && r.name ? `@${r.name}` : '';
+  if (at && ci.value.startsWith(at)) ci.value = ci.value.slice(at.length).replace(/^\s+/, '');
+  if (document.activeElement === ci) ci.setSelectionRange(ci.value.length, ci.value.length);
+}
+/* no celular, tocar no X não tira o foco da caixa: o teclado não fecha e a tela não pula no meio do toque */
+document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && e.target.closest && e.target.closest('[data-action="cancel-reply"]')) e.preventDefault(); });
 /* iPhone: o teclado só abre se o foco vier do toque. Um campo invisível segura o teclado enquanto o post carrega. */
 function kbdHold() {
   if (document.getElementById('kbdhold')) return;
@@ -2484,7 +2502,7 @@ const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade'].
 const NIC = { zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
-  try { const d = await Store.notifs(box); if ((ui.nbox === 'unirad' ? 'unirad' : 'eu') !== box) return; ui.notifs = d; } catch (e) { toast(e.message); return; }
+  try { const d = await Store.notifs(box, true); if ((ui.nbox === 'unirad' ? 'unirad' : 'eu') !== box) return; ui.notifs = d; } catch (e) { toast(e.message); return; }
   if (ui.modal === 'notifs') render();
   if (box === 'unirad' ? ui.user.ofcUnread : ui.user.unread) { if (box === 'unirad') ui.user.ofcUnread = 0; else ui.user.unread = 0; updateBell(); Store.readNotifs(box).catch(() => {}); }
 }
@@ -2494,20 +2512,61 @@ function modalNotifs() {
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
   const POSTREF = ['mention', 'like', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
-  const row = (n) => { const act = n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : ''; const tag = act ? 'button' : 'div';
-    /* oficial: "UniRad" com o selo verde no título; embaixo o tipo e o texto */
-    if (ui.nbox === 'unirad') n = { ...n, text: String(n.text).replace('no seu post', 'no post do UniRad').replace('seu comentário', 'o comentário do UniRad') };
-    if (OFCN.includes(n.type)) return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b class="nofc">UniRad${obadgeS()}</b><span class="nofct"><b>${esc(n.text)}</b>${n.snippet ? `: ${esc(n.snippet)}` : ''}</span><small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`;
-    return `<div class="nrow ${n.read ? '' : 'new'}">${nlead(n)}<${tag} class="nbody" ${act}><span class="ntxt"><b>${esc(n.text)}</b>${n.snippet ? (n.type === 'notice' || n.type === 'welcome' ? `<small class="ntext">${esc(n.snippet)}</small>` : `<small class="muted">“${esc(n.snippet)}”</small>`) : ''}${n.post ? `<small class="muted npost">no post: “${esc(n.post)}”</small>` : ''}<small class="muted">${ago(n.t)}</small></span>${n.read ? '' : '<i class="ndot"></i>'}</${tag}></div>`; };
+  const uni = ui.nbox === 'unirad';
+  const t2 = (t) => ago(t).replace(/^há /, '');
+  const nm = (w) => (w ? `<b>${esc(w.name || 'Alguém')}</b>${w.id === 'unirad' ? obadgeS() : vbadge(w.verified)}` : '');
+  /* esquerda: a foto (2 sobrepostas quando são várias pessoas), com o raio amarelo no canto nos avisos de raio */
+  const pic = (w, k) => (w.id === 'unirad' ? `<span class="avofc avsm">${logo(k ? 30 : 40, 'n' + k)}</span>` : avatar(w.name || '?', w.avatar, k ? 'sm' : ''));
+  const lead = (n) => {
+    const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type);
+    const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : '';
+    if (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) || n.actorId === 'unirad') return `<span class="nav2">${logo(40, n.id)}${badge}</span>`;
+    if (!w) return `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
+    if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
+    return `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}${badge}</button>`;
+  };
+  /* texto agrupado, em português, com o nome em negrito e a hora no fim */
+  const says = (n) => {
+    const w = n.who, k = n.n || 1, s = n.snippet ? `: “${esc(n.snippet)}”` : '';
+    const quem = !w ? '' : n.who2 && k > 2 ? `${nm(w)}, ${nm(n.who2)} e outras pessoas` : n.who2 ? `${nm(w)} e ${nm(n.who2)}` : k > 1 ? `${nm(w)} e mais ${k - 1} ${k > 2 ? 'pessoas' : 'pessoa'}` : nm(w);
+    const pl = !!w && k > 1;
+    const post = uni ? 'no post do UniRad' : 'no seu post', cmt = uni ? 'no comentário do UniRad' : 'no seu comentário';
+    switch (n.type) {
+      case 'like': return w ? `${quem} ${pl ? 'deram' : 'deu'} raio ${post}` : esc(n.text);
+      case 'clike': return w ? `${quem} ${pl ? 'deram' : 'deu'} raio ${cmt}${s}` : esc(n.text);
+      case 'comment': return w ? `${quem} ${pl ? 'comentaram' : 'comentou'}${s || ' ' + post}` : esc(n.text) + s;
+      case 'reply': return w ? `${quem} respondeu ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text) + s;
+      case 'mention': return w ? `${quem} mencionou você ${n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post ? 'em uma publicação' : 'em um comentário'}${s}` : esc(n.text) + s;
+      case 'follow': return w ? `${quem} começou a seguir você` : esc(n.text);
+      case 'followback': return w ? `${quem} seguiu você de volta` : esc(n.text);
+      case 'request': return w ? `${quem} pediu para seguir você` : esc(n.text);
+      case 'approved': return w ? `${quem} aceitou seu pedido para seguir` : esc(n.text);
+      case 'msgreact': return w ? `${quem} reagiu à sua mensagem` : esc(n.text);
+      default: return OFCN.includes(n.type) ? `<b>UniRad</b>${obadgeS()} ${esc(n.text)}${s}` : n.type === 'notice' || n.type === 'welcome' ? `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}` : `<b>${esc(n.text)}</b>${s}`;
+    }
+  };
+  /* direita: miniatura do post (foto, começo do texto ou a logo) ou "Seguir de volta" */
+  const right = (n, act) => {
+    if (['follow', 'followback', 'approved'].includes(n.type) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
+    if (!n.ref || !['like', 'clike', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
+    const inner = n.thumb && n.thumb !== 'unirad' ? `<img src="${esc(thumbUrl(n.thumb))}" alt="" loading="lazy">` : n.thumb === 'unirad' || (!n.pt && OFCN.includes(n.type)) ? logo(28, 't' + n.id) : `<span>${esc((n.pt || '').slice(0, 40))}</span>`;
+    return `<span class="nthumb${n.thumb && n.thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
+  };
+  const row = (n) => {
+    const act = n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const tag = act ? 'button' : 'div';
+    const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
+    return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n.t)}</span></span></${tag}>${resp}</div>${right(n, act)}</div>`;
+  };
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
-  const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - D ? 'Ontem' : t >= t0 - 7 * D ? 'Últimos 7 dias' : 'Antes');
+  const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - 6 * D ? 'Esta semana' : 'Anteriores');
   let last = '', body = '';
   for (const n of d.items) { const g = grp(n.t); if (g !== last) { body += `<h4 class="ngrp">${g}</h4>`; last = g; } body += row(n); }
   const adm = ui.user.admin && Store.mode === 'api', box = ui.nbox === 'unirad' && adm ? 'unirad' : 'eu';
   const nb = (n) => (n ? `<b class="ntb">${n > 9 ? '9+' : n}</b>` : '');
   const tabs = adm ? `<div class="segtabs ntabs" role="tablist" aria-label="Caixa de notificações"><button role="tab" aria-selected="${box === 'eu'}" class="${box === 'eu' ? 'on' : ''}" data-action="nbox" data-v="eu">Você${nb(box === 'eu' ? 0 : ui.user.unread)}</button><button role="tab" aria-selected="${box === 'unirad'}" class="${box === 'unirad' ? 'on' : ''}" data-action="nbox" data-v="unirad">UniRad${obadgeS()}${nb(box === 'unirad' ? 0 : ui.user.ofcUnread)}</button></div>` : '';
   let old = '';
-  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => `<div class="nrow">${c.authorId ? `<button class="nic nfoto" data-action="view-user" data-id="${c.authorId}" aria-label="Ver perfil de ${esc(c.author)}">${avatar(c.author, c.avatar, 'sm')}</button>` : `<span class="nic">${ic('msg', 18)}</span>`}<button class="nbody" data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"><span class="ntxt"><b>${esc(c.author)} comentou</b><small class="muted">“${esc(c.text.slice(0, 100))}”</small>${c.post ? `<small class="muted npost">no post: “${esc(c.post)}”</small>` : ''}<small class="muted">${ago(c.t)}</small></span></button></div>`).join('');
+  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => { const w = c.authorId ? { id: c.authorId, name: c.author, avatar: c.avatar } : null; const act = `data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"`; return `<div class="nrow ni">${w ? `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}</button>` : `<span class="nav2 nanon">${ic('msg', 20)}</span>`}<div class="nmid"><button class="nbody" ${act}><span class="ntxt2"><b>${esc(c.author)}</b> comentou: “${esc(c.text.slice(0, 100))}” <span class="ntime">${t2(c.t)}</span></span></button><button class="nresp" ${act}>Responder</button></div><span class="nthumb" ${act} aria-hidden="true"><span>${esc((c.post || '').slice(0, 40))}</span></span></div>`; }).join('');
   const empty = box === 'unirad' ? emptyState('bolt', 'Nada na caixa do UniRad', 'Comentários nos posts do UniRad e respostas aos comentários do UniRad aparecem aqui.') : emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.');
   return ntitle(`${tabs}${banner}${body}${old}${body || old ? '' : empty}`);
 }
@@ -3425,6 +3484,13 @@ document.addEventListener('click', async (ev) => {
       try { await Store.follow(id); toast(`Você começou a seguir ${p.name.split(' ')[0]}.`); maybeAskPush(); } catch (e) { ui.sugg.unshift(p); render(); toast(e.message); }
       return;
     }
+    if (a === 'n-follow') {
+      const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); if (!n) return;
+      const prev = n.following || null, set = (v) => { for (const x of ui.notifs.items) if (x.who && x.who.id === el.dataset.id) x.following = v; render(); };
+      set(prev ? null : 'ok');
+      try { const r = await Store.follow(el.dataset.id); if (!prev && r && r.state === 'pending') set('pending'); } catch (e) { set(prev); toast(e.message); }
+      return;
+    }
     if (a === 'follow') {
       const u = ui.viewUser; if (!u || u.id !== el.dataset.id) return;
       const prev = { state: u.state, followers: u.followers };
@@ -3552,7 +3618,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'notif-cmt') {
       /* abre o post já no comentário da notificação (como no Instagram); se não achar, abre no topo, como antes */
       const n = el.dataset.nid && ui.notifs ? (ui.notifs.items || []).find((x) => x.id === el.dataset.nid) : null;
-      ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' } : null;
+      const inPost = n && n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post; /* menção no texto do post: abre só o post */
+      ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n && !inPost ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' } : null;
       if (ui.pvGoto && !ui.pvGoto.mine) kbdHold();
       return openPost(el.dataset.id);
     }
@@ -4129,7 +4196,7 @@ document.addEventListener('click', async (ev) => {
       if (ui.modal) openOver('comments'); else openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
     }
     if (a === 'reply') { replyMode(el.dataset.id, el.dataset.name); return; }
-    if (a === 'cancel-reply') { ui.replyTo = null; document.getElementById('replybar').hidden = true; return; }
+    if (a === 'cancel-reply') { cancelReply(); return; }
     if (a === 'toggle-replies') { ui.rep[el.dataset.id] = !ui.rep[el.dataset.id]; return updateComments(); }
     if (a === 'toggle-canon') { ui.cAnon = !ui.cAnon; el.classList.toggle('on', ui.cAnon); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'like-comment') {
