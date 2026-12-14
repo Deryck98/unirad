@@ -2144,7 +2144,8 @@ async function handle(req, env, ctx) {
           const back = !t.is_private && await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(um[1], user.id).first();
           await notify(env, { to: um[1], type: t.is_private ? 'request' : back ? 'followback' : 'follow', actorId: user.id, actorName: user.name });
         }
-        return json({ ok: true });
+        /* state: como ficou (o botão "Seguir de volta" usa para nunca deixar de seguir por engano) */
+        return json({ ok: true, state: del.meta.changes ? 'none' : t.is_private ? 'pending' : 'ok' });
       }
       if (um && !um[2] && m === 'GET') {
         const u = await env.DB.prepare(`SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, created_at${(await linksReady(env)) ? ', links' : ''} FROM users WHERE id = ?`).bind(um[1]).first();
@@ -2404,17 +2405,19 @@ async function handle(req, env, ctx) {
         const un = await env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first();
         const unread = un.n | 0, ofcUnread = un.o | 0;
         if (url.searchParams.get('count')) return json({ unread, ofcUnread, dms: await unreadDms(env, user.id).catch(() => 0) });
-        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
+        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar, u.verified AS uver FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
         /* raio no comentário: o aviso guarda o id do comentário; achamos o post dele para o toque abrir lá */
         const cids = rows.results.filter((r) => r.type === 'clike' && r.ref).map((r) => r.ref);
         const cpost = new Map();
         if (cids.length) { try { const cr = await env.DB.prepare(`SELECT id, post_id FROM comments WHERE id IN (${cids.map(() => '?').join(',')})`).bind(...cids).all(); for (const c of cr.results) cpost.set(c.id, c.post_id); } catch { /* sem destino: o aviso só informa */ } }
-        for (const r of rows.results) if (r.type === 'clike') r.ref = cpost.get(r.ref) || null;
+        for (const r of rows.results) if (r.type === 'clike') { r.cref = r.ref; r.ref = cpost.get(r.ref) || null; }
+        /* tela de notificações (?full=1): miniatura, segunda pessoa dos grupos e "Seguir de volta". A coluna do computador não pede: nada a mais ao abrir o app */
+        const full = url.searchParams.get('full') === '1';
         /* em qual post foi: trecho do post nos avisos de comentário, resposta e menção */
         const PTYPES = ['comment', 'reply', 'mention', 'like', 'repost'];
-        const pids = [...new Set(rows.results.filter((r) => PTYPES.includes(r.type) && r.ref).map((r) => r.ref))];
-        const ptext = new Map(), panon = new Map(); let pok = !pids.length;
-        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text, anon, official, user_id FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) { ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); if (x.anon && !x.official) panon.set(x.id, x.user_id); } pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
+        const pids = [...new Set(rows.results.filter((r) => (PTYPES.includes(r.type) || (full && r.type === 'clike')) && r.ref).map((r) => r.ref))];
+        const ptext = new Map(), panon = new Map(), pimg = new Map(); let pok = !pids.length;
+        if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text, anon, official, user_id, image FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) { ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); if (x.image) pimg.set(x.id, x.image); if (x.official) pimg.set(x.id, pimg.get(x.id) || ''); if (x.anon && !x.official) panon.set(x.id, x.user_id); } pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
         /* post ou comentário já apagado: o aviso fica, mas sem o trecho do texto apagado (vale também para avisos antigos) */
         for (const r of rows.results) if (pok && ((PTYPES.includes(r.type) && r.ref && !ptext.has(r.ref)) || (r.type === 'clike' && !r.ref))) r.snippet = '';
         /* menção feita pelo próprio post anônimo nunca mostra quem escreveu (vale também para avisos antigos).
@@ -2422,12 +2425,28 @@ async function handle(req, env, ctx) {
         const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.get(r.ref) === r.actor_id);
         /* caixa do UniRad: também os últimos comentários nos posts do UniRad (inclusive os de antes da caixa existir),
            lidos na hora, só quando o fundador abre esta aba; nada é gravado */
+        /* tela de notificações: quem curtiu aparece só aqui, para o autor do post ou do comentário (o aviso é só dele).
+           Em qualquer outro lugar o raio continua anônimo. */
+        const hideWho2 = (r) => (r.type === 'like' || r.type === 'clike' ? false : hideWho(r));
+        /* segunda pessoa dos avisos agrupados (2 fotos): uma leitura curta por grupo, só na tela de notificações */
+        const second = new Map(), ifollow = new Map();
+        if (full) {
+          const gs = rows.results.filter((r) => r.n > 1 && r.actor_id && (((r.type === 'like' && r.ref) || (r.type === 'clike' && r.cref)) || (r.type === 'comment' && r.ref))).slice(0, 10);
+          if (gs.length) {
+            const q = gs.map((r) => r.type === 'like' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM likes l JOIN users u ON u.id = l.user_id WHERE l.post_id = ? AND l.user_id != ? AND u.suspended = 0 LIMIT 1)`
+              : r.type === 'clike' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comment_likes l JOIN users u ON u.id = l.user_id WHERE l.comment_id = ? AND l.user_id != ? AND u.suspended = 0 LIMIT 1)`
+              : `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.user_id != ? AND c.anon = 0 ORDER BY c.created_at DESC LIMIT 1)`).join(' UNION ALL ');
+            try { const sr = await env.DB.prepare(q).bind(...gs.flatMap((r) => [r.id, r.type === 'clike' ? r.cref : r.ref, r.actor_id])).all(); for (const x of sr.results) second.set(x.k, { id: x.id, name: x.name, avatar: x.avatar || null }); } catch { /* sem a segunda foto: fica uma só */ }
+          }
+          const fa = [...new Set(rows.results.filter((r) => ['follow', 'followback', 'approved'].includes(r.type) && r.actor_id).map((r) => r.actor_id))];
+          if (fa.length) { try { const fr = await env.DB.prepare(`SELECT followee_id, status FROM follows WHERE follower_id = ? AND followee_id IN (${fa.map(() => '?').join(',')})`).bind(box, ...fa).all(); for (const x of fr.results) ifollow.set(x.followee_id, x.status === 'pending' ? 'pending' : 'ok'); } catch { /* sem o estado: mostra "Seguir de volta" */ } }
+        }
         let older;
         if (box === OFC) {
           const oc = await env.DB.prepare("SELECT c.id, c.post_id, c.anon, c.author_name, c.user_id, c.text, c.created_at, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, substr(p.text, 1, 60) AS ptext FROM comments c JOIN posts p ON p.id = c.post_id WHERE p.official = 1 AND c.user_id != 'unirad' ORDER BY c.created_at DESC LIMIT 30").all();
           older = oc.results.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: c.text, post: String(c.ptext || '').replace(/\s+/g, ' '), t: c.created_at }));
         }
-        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
