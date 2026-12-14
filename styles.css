@@ -1962,7 +1962,7 @@ body.est [data-action=new-delay],body.est [data-action=pick-place],body.est [dat
 .schk.onbcap{width:64px;height:64px}.schk.onbcap svg{width:34px;height:34px}
 .onb .estinfo{margin:10px 0 0;text-align:left}
 /* selo verde (plano pago ou Cortesia UniRad): mesma forma do azul, na cor verde */
-.selobox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line2);border-radius:14px;background:var(--card);text-align:left}
+.selobox{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line2);border-radius:var(--r);background:var(--card);text-align:left}
 .selobox>.ochk{margin:0;flex:none}
 .selobox>span:not(.ochk){flex:1;min-width:0;display:flex;flex-direction:column;font-size:var(--fs2)}
 .selobox .btn.small{flex:none;min-height:36px;padding:0 14px}
