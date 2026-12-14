@@ -96,6 +96,7 @@ export function textFor(type, actor, n = 1) {
     case 'msgreact': return `${who} reagiu à sua mensagem`;
     case 'dm': return `${who} enviou uma mensagem`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
+    case 'newcrtr': return `CRTR novo para conferir: ${actor || 'um profissional'} (veio de estudante)`;
     case 'approved': return `${who} aceitou seu pedido para seguir`;
     default: return 'Novo aviso';
   }
