@@ -246,6 +246,30 @@ async function signup(req, env) {
   const user = await currentUserById(env, id);
   return json({ user: publicUser(user) }, 201, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
 }
+/* Estudante que já tem CRTR vira técnico ou tecnólogo na própria conta (sem volta).
+   Mesmas regras do cadastro: número com 3 a 6 dígitos, letra T (técnico) ou N (tecnólogo) que define a função,
+   região de 1 a 19, CRTR que já existe na região é recusado sem dizer de quem é. Limite por pessoa e por rede.
+   Uma gravação na linha do próprio usuário (nenhuma linha nova): matrícula, escola e curso continuam guardados. */
+const CRTR_DUP = 'Não foi possível usar esse CRTR. Confira o número, a letra e a região. Se acha que alguém usa o seu CRTR, fale com a equipe do UniRad.';
+async function becomeCrtr(req, env, user) {
+  if (user.role !== ROLE_EST) throw new HttpError(403, 'Esta opção é só para quem entrou como estudante.');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  if (!(await pwAllow(env, 'mc:' + user.id, 6, 3600000)) || !(await pwAllow(env, 'mci:' + ip, 15, 3600000))) throw new HttpError(429, 'Muitas tentativas. Tente de novo mais tarde.');
+  const b = await readJson(req);
+  const m = /^(\d{3,6})([TN])$/.exec(str(b.crtr, 12).toUpperCase().replace(/[\s.\-\/]/g, ''));
+  if (!m) throw bad('Digite o número do CRTR (só os números) e escolha T (técnico) ou N (tecnólogo).');
+  const region = Number(b.region);
+  if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
+  const crtr = m[1].padStart(5, '0') + m[2], role = m[2] === 'N' ? 'Tecnólogo em Radiologia' : 'Técnico em Radiologia';
+  if (await env.DB.prepare('SELECT 1 AS x FROM users WHERE region = ? AND crtr = ?').bind(region, crtr).first()) throw new HttpError(409, CRTR_DUP);
+  let r;
+  try { r = await env.DB.prepare('UPDATE users SET role = ?, crtr = ?, region = ?, verified = 0 WHERE id = ? AND role = ?').bind(role, crtr, region, user.id, ROLE_EST).run(); }
+  catch (e) { if (/UNIQUE/i.test(String(e))) throw new HttpError(409, CRTR_DUP); throw e; }
+  if (!r.meta.changes) throw new HttpError(409, 'Sua conta já tem CRTR.');
+  /* o fundador recebe o aviso de CRTR novo para conferir, marcando que veio de estudante; nunca derruba a troca */
+  try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newcrtr', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
+  return json({ ok: true, role });
+}
 const currentUserById = (env, id) => env.DB.prepare('SELECT id, name, role, region, anon_default, bio, trainings, experience, avatar FROM users WHERE id = ?').bind(id).first();
 
 async function login(req, env) {
@@ -1672,7 +1696,7 @@ async function adminApi(req, env, user, p, m, url) {
     if (bf) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); args.push(Number(bf[1]), Number(bf[1]), bf[2]); }
     const r = await env.DB.prepare(`SELECT id, name, crtr, role, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at${ec ? ', est_mat, est_school, est_course, est_ok_at, email, CASE WHEN est_mat IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM users z WHERE z.est_mat = users.est_mat AND z.id <> users.id) END AS dup' : ''} FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
     const more = r.results.length > 50; r.results = r.results.slice(0, 50);
-    return json({ total: cnt.n, more, users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}) })) });
+    return json({ total: cnt.n, more, users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.role !== ROLE_EST && u.est_mat ? { exEst: { mat: u.est_mat, school: u.est_school, course: u.est_course, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}), ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}) })) });
   }
   const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
   if (rl && m === 'POST') {
@@ -2024,6 +2048,7 @@ async function handle(req, env, ctx) {
         dropOwnImage: async (key, uid) => { if ((await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(key, uid).first()) && !(await imageInUse(env, key))) await dropImage(env, key); } });
       if (chatRes) return chatRes;
 
+      if (p === '/api/me/crtr' && m === 'POST') return await becomeCrtr(req, env, user);
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
         if ('region' in b) {

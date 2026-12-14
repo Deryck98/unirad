@@ -116,6 +116,8 @@ const api = {
   setPrivate(v) { return call('PATCH', '/me', { private: v }); },
   setJobAlert(v) { return call('PATCH', '/me', { jobAlert: v }); },
   setRegion(region) { return call('PATCH', '/me', { region }); },
+  becomeCrtr(d) { return call('POST', '/me/crtr', d); },
+  async meNow() { return (await call('GET', '/me')).user; },
   setPresence(v) { return call('PATCH', '/me', { presence: v }); },
   requests() { return call('GET', '/follow-requests'); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
