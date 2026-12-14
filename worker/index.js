@@ -20,6 +20,8 @@ const PAY_POLL = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[o�
    Consulta sem ler linhas (LIMIT 0); guarda só o "sim". */
 let estCols = false;
 async function hasEst(env) { if (!estCols) { try { await env.DB.prepare('SELECT est_mat, est_ok_at FROM users LIMIT 0').all(); estCols = true; } catch { /* ainda sem a migração */ } } return estCols; }
+/* boas-vindas no sino para o estudante (quem tem CRTR recebe o texto de sempre) */
+const WELCOME_EST = 'Que bom ter você aqui! O UniRad é a rede da radiologia do Brasil, e estudantes fazem parte dela. Seu selo amarelo mostra que você é estudante. Toque para ver o que você pode fazer no app.';
 const noEst = (user) => { if (user.role === ROLE_EST) throw new HttpError(403, EST_ONLY); };
 const DELAY_TYPES = ['Salário atrasado', 'Pagamento abaixo do piso', 'Hora extra / plantão sem pagar', 'Adicional não pago', 'Outro'];
 const CATS = ['geral', 'vagas', 'cursos', 'enquete', 'aviso', 'novidade']; /* novidade: só a conta oficial (Novidade do UniRad) */
@@ -239,7 +241,7 @@ async function signup(req, env) {
   /* avisa o(s) administrador(es) no sino e no celular; nunca derruba o cadastro */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newuser', actorId: id, actorName: name, ref: id }); } catch { /* aviso é opcional */ }
   /* boas-vindas guardadas no sino; nunca derruba o cadastro */
-  try { await notify(env, { to: id, type: 'welcome', ref: 'guia', snippet: 'Esta é a rede dos técnicos e tecnólogos em radiologia do Brasil. Aqui a gente se une por piso salarial e jornada justa. Toque para ver como usar o app.' }); } catch { /* opcional */ }
+  try { await notify(env, { to: id, type: 'welcome', ref: 'guia', snippet: est ? WELCOME_EST : 'Esta é a rede dos técnicos e tecnólogos em radiologia do Brasil. Aqui a gente se une por piso salarial e jornada justa. Toque para ver como usar o app.' }); } catch { /* opcional */ }
   const token = await createSession(env, id);
   const user = await currentUserById(env, id);
   return json({ user: publicUser(user) }, 201, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });

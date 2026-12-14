@@ -248,6 +248,9 @@ function bigAv(u, size) {
   return u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${img}</button>` : img;
 }
 const CRTR_ONLY = 'disponível para quem tem CRTR';
+const isEst = () => !!(ui.user && ui.user.student);
+/* estudante: o que fica com quem tem CRTR, dito de um jeito curto e simpático (boas-vindas e guia) */
+const EST_RESERVA = `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Fica com quem tem CRTR</b><p class="small">Publicar vaga ou salário, relatar atraso, avaliar local ou empresa, fazer cobranças e votar nas enquetes de salário e escala. Assim os números da categoria ficam confiáveis.</p></div></div>`;
 /* Painel: alertas do estudante na própria linha (matrícula repetida em outra conta; e-mail .edu.br) */
 const estFlags = (u) => (u.est && (u.est.dup || u.est.edu) ? `<span class="estflags">${u.est.dup ? '<span class="atag bad">Matrícula repetida</span>' : ''}${u.est.edu ? '<span class="atag estedu">E-mail .edu.br</span>' : ''}</span>` : '');
 const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>` : '');
@@ -836,7 +839,7 @@ const installBtn = (cls = 'btn out') => (standalone() ? '' : `<button class="${c
 
 function catEmpty() {
   if (ui.cat === 'enquete') return emptyState('poll', 'Nenhuma enquete ainda', 'Crie uma enquete e ouça a opinião dos colegas.', 'new-poll', 'Criar enquete');
-  if (ui.cat === 'vagas') return emptyState('briefcase', 'Nenhuma vaga por aqui', 'Sabe de uma vaga? Divulgue para os colegas.', 'new-post', 'Divulgar vaga');
+  if (ui.cat === 'vagas') return isEst() ? emptyState('briefcase', 'Nenhuma vaga por aqui', 'Quando um colega divulgar uma vaga, ela aparece aqui.') : emptyState('briefcase', 'Nenhuma vaga por aqui', 'Sabe de uma vaga? Divulgue para os colegas.', 'new-post', 'Divulgar vaga');
   if (ui.cat === 'cursos') return emptyState('book', 'Nenhum curso por aqui', 'Indique um curso ou treinamento que vale a pena.', 'new-post', 'Indicar curso');
   return emptyState('msg', 'Nada por aqui ainda', 'Seja o primeiro a publicar nesta região.', 'new-post', 'Publicar agora');
 }
@@ -1523,7 +1526,7 @@ function screenDelays() {
   const showBar = national >= 50;
   const pct = Math.min(100, Math.round((national / meta) * 100));
   const asub = Store.mode === 'api' ? `<div class="utabs"><button class="${ui.asub === 'aval' ? '' : 'on'}" data-action="asub" data-v="mural">Atrasos</button><button class="${ui.asub === 'aval' ? 'on' : ''}" data-action="asub" data-v="aval">Avaliações</button></div>` : '';
-  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>${avalSection()}</main>`;
+  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}${isEst() ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Avaliar local ou empresa: ${CRTR_ONLY}</b><p class="small">Você pode ver as avaliações dos colegas e usar na hora de escolher onde trabalhar.</p></div></div>` : '<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>'}${avalSection()}</main>`;
   return `<main class="pad">
     ${pageHead('Atrasos', 'Relatos e avaliações da sua região')}
     ${viewSwitch()}
@@ -1541,7 +1544,7 @@ function screenDelays() {
     </div>
     ${ui.user && ui.user.student ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Relatar atraso e avaliar local: ${CRTR_ONLY}</b><p class="small">Como estudante, você acompanha o mural, as avaliações e as vagas. Os números daqui contam só quem tem CRTR.</p></div></div>` : `<div class="row gap8"><button class="btn big" style="flex:1" data-action="new-delay">${ic('plus', 18)} Relatar atraso</button>${Store.mode === 'api' ? `<button class="btn big out" style="flex:1" data-action="pick-place">Avaliar local</button>` : ''}</div>`}
 
-    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map((r) => `<div class="lrow static"><span>${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${ago(r.t)}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', 'Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', ...(ui.user && ui.user.student ? [] : ['new-delay', 'Relatar atraso']))}
+    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map((r) => `<div class="lrow static"><span>${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${ago(r.t)}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', ...(isEst() ? ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui.'] : ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso']))}
     ${delays.top.length ? `<div class="card"><div class="small muted">Locais mais citados</div>${delays.top.map((t) => `<div class="row between li"><span>${esc(t.hospital)}</span><b>${t.n} relatos</b></div>`).join('')}</div>`
       : `<p class="muted small">Locais aparecem aqui quando houver ao menos ${CONFIG.hideHospitalBelow} relatos sobre o mesmo, para proteger quem relata.</p>`}
   </main>`;
@@ -1598,7 +1601,7 @@ function entityList() {
   if (q) list = list.filter((e) => normQ(e.name).includes(q));
   if (ui.asort === 'alertas') list = list.filter((e) => e.crit > 0).sort((a, b) => b.crit - a.crit);
   else if (ui.asort === 'melhores') list = list.filter((e) => e.geral != null).sort((a, b) => b.geral - a.geral);
-  return list.map((e) => entityCard(comp ? 'company' : 'place', e)).join('') || (q ? emptyState('search', 'Nada encontrado', 'Toque em "Avaliar" para cadastrar.') : emptyState('shield', comp ? 'Nenhuma empresa avaliada' : 'Nenhum local avaliado', 'Sua avaliação ajuda os colegas. Toque em "Avaliar" para começar.'));
+  return list.map((e) => entityCard(comp ? 'company' : 'place', e)).join('') || (isEst() ? (q ? emptyState('search', 'Nada encontrado', 'Ainda não há avaliação com esse nome.') : emptyState('shield', comp ? 'Nenhuma empresa avaliada' : 'Nenhum local avaliado', 'Quando quem tem CRTR avaliar, aparece aqui.')) : q ? emptyState('search', 'Nada encontrado', 'Toque em "Avaliar" para cadastrar.') : emptyState('shield', comp ? 'Nenhuma empresa avaliada' : 'Nenhum local avaliado', 'Sua avaliação ajuda os colegas. Toque em "Avaliar" para começar.'));
 }
 function avalSection() {
   const comp = ui.atab === 'empresas';
@@ -2934,6 +2937,7 @@ function openRx(btn) {
   rxBlock = Date.now() + 600;
 }
 function modalGuide() {
+  if (isEst()) return modalGuideEst();
   const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
   return sheet('Como usar o UniRad', `<p class="onbp gl">O UniRad é a rede da nossa categoria. Veja o que cada parte faz:</p>
     ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
@@ -2947,11 +2951,48 @@ function modalGuide() {
     ${it('flag', 'Segurança', 'Nunca publique dados de paciente. Use Denunciar em qualquer conteúdo que fira as regras.')}
     <button class="btn" style="width:100%;margin-top:12px" data-action="close-modal">Entendi</button>`);
 }
+/* guia do estudante: só o que ele pode usar */
+function modalGuideEst() {
+  const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
+  return sheet('Como usar o UniRad', `<p class="onbp gl">O UniRad é a rede da radiologia, e você já faz parte dela. Veja o que cada parte faz:</p>
+    ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
+    ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, um curso ou uma enquete. Você pode publicar como “Estudante anônimo”.')}
+    ${it('cap', 'Seu selo amarelo', 'Aparece ao lado do seu nome e mostra para todo mundo que você é estudante de radiologia.')}
+    ${it('briefcase', 'Vagas', 'No Início, toque em Vagas para ver as oportunidades que os colegas divulgam.')}
+    ${it('alert', 'Atrasos e Avaliações', 'Acompanhe o mural de atrasos e as avaliações dos locais de trabalho. Vale ouro para escolher onde trabalhar.')}
+    ${it('shield', 'Direitos', 'Seus direitos explicados de um jeito simples, para você chegar ao mercado já sabendo.')}
+    ${it('users', 'Comunidades e Pessoas', 'Entre em grupos por assunto e siga colegas da sua região.')}
+    ${it('book', 'Agenda e Cursos', 'Eventos, cursos e encontros para você aprender e crescer.')}
+    ${it('msg', 'Mensagens', 'O avião de papel, no alto, abre o chat privado. Toque duas vezes numa mensagem para reagir com raio.')}
+    ${it('bolt', 'Raio e avisos', 'O raio, no alto, mostra suas notificações. Ative os avisos no celular em Perfil.')}
+    ${it('flag', 'Segurança', 'Nunca publique dados de paciente, nem os do estágio. Use Denunciar em qualquer conteúdo que fira as regras.')}
+    ${EST_RESERVA}
+    <button class="btn" style="width:100%;margin-top:12px" data-action="close-modal">Entendi</button>`);
+}
+/* passo a passo do início: quem tem CRTR vê 4 telas; o estudante vê 5 (boas-vindas dele + "o que você pode fazer" + as mesmas 3 últimas) */
+const onbLast = () => (isEst() ? 4 : 3);
 function modalOnb() {
-  const o = ui.onb || { step: 0 }, s = o.step;
-  const dots = `<div class="onbdots">${[0, 1, 2, 3].map((i) => `<i class="${i === s ? 'on' : ''}"></i>`).join('')}</div>`;
+  const o = ui.onb || { step: 0 }, est = isEst(), s0 = o.step;
+  /* o estudante tem uma tela a mais (a 1); dali em diante as telas são as mesmas de quem tem CRTR */
+  const s = est && s0 >= 2 ? s0 - 1 : s0;
+  const dots = `<div class="onbdots">${(est ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).map((i) => `<i class="${i === s0 ? 'on' : ''}"></i>`).join('')}</div>`;
   let body = '', btn = '';
-  if (s === 0) {
+  if (est && s0 === 0) {
+    body = `<div class="onbhero"><span class="schk big onbcap">${ic('cap', 26)}</span></div><h3 class="onbt">Que bom ter você aqui!</h3>
+      <p class="onbp">Você já faz parte da rede da radiologia: técnicos, tecnólogos e estudantes, todos no mesmo lugar.</p>
+      <ul class="onbl"><li><b>Seu selo amarelo</b> ${sbadge(1)} mostra que você é estudante. Ele aparece ao lado do seu nome.</li><li><b>Quer perguntar sem se expor?</b> Publique como “Estudante anônimo”.</li><li><b>Nunca publique dados de paciente,</b> nem os do estágio. Posts assim são denunciados e apagados.</li></ul>`;
+    btn = 'Começar';
+  } else if (est && s0 === 1) {
+    const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
+    body = `<h3 class="onbt">O que você pode fazer</h3><p class="onbp">Tudo isto já está liberado para você:</p>
+      ${it('home', 'Ler e acompanhar', 'Veja o que a categoria está falando, na sua região e no Brasil todo.')}
+      ${it('plus', 'Publicar, comentar e reagir', 'Tire dúvidas, conte do estágio e troque ideias com quem já trabalha.')}
+      ${it('msg', 'Conversar no chat', 'O avião de papel, no alto, abre suas mensagens.')}
+      ${it('briefcase', 'Ver vagas', 'No Início, toque em Vagas para ver as oportunidades.')}
+      ${it('shield', 'Direitos e Cursos', 'Aprenda seus direitos desde já e encontre cursos para crescer.')}
+      ${EST_RESERVA}`;
+    btn = 'Continuar';
+  } else if (s === 0) {
     body = `<div class="onbhero">${ic('shield', 40)}</div><h3 class="onbt">Bem-vindo ao UniRad</h3>
       <p class="onbp">A rede dos técnicos e tecnólogos em radiologia, feita para a nossa categoria se organizar.</p>
       <ul class="onbl"><li><b>Você é anônimo por padrão.</b> Só aparece seu nome se você escolher.</li><li><b>Nunca publique dados de paciente.</b> Posts assim são denunciados e apagados.</li><li><b>Fale de salário, atraso e condições.</b> Aqui ninguém vai te expor.</li></ul>`;
@@ -2973,7 +3014,7 @@ function modalOnb() {
     btn = can ? 'Ativar avisos' : 'Entrar no UniRad';
   }
   return `<div class="overlay"><div class="sheet onb" role="dialog" aria-label="Primeiros passos" data-stop="1" id="gsheet"><div class="grab"><i></i></div>${dots}${body}
-    <button class="btn" style="width:100%;margin-top:14px" data-action="onb-next">${btn}</button>${s === 0 ? '<button class="linkbtn small" style="margin-top:6px" data-action="onb-skip">Pular</button>' : s === 3 && btn === 'Ativar avisos' ? '<button class="linkbtn small" style="margin-top:6px" data-action="onb-finish">Agora não</button>' : ''}</div></div>`;
+    <button class="btn" style="width:100%;margin-top:14px" data-action="onb-next">${btn}</button>${s0 === 0 ? '<button class="linkbtn small" style="margin-top:6px" data-action="onb-skip">Pular</button>' : s === 3 && btn === 'Ativar avisos' ? '<button class="linkbtn small" style="margin-top:6px" data-action="onb-finish">Agora não</button>' : ''}</div></div>`;
 }
 async function startOnb() {
   if (Store.mode !== 'api' || !ui.user) return;
@@ -3758,7 +3799,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'ofc-fb') { ui.adm = { tab: 'avi', f: 'pending', q: '' }; openModal('admin'); await admLoad('avi'); const fb = document.getElementById('admfb'); if (fb) fb.scrollIntoView({ block: 'start' }); return; }
     if (a === 'adm-fbdone') { await Store.adminFeedbackDone(el.dataset.id); if (ui.adm && ui.adm.fb) ui.adm.fb = ui.adm.fb.filter((x) => x.id !== el.dataset.id); if (ui.ofcMsg) ui.ofcMsg = ui.ofcMsg.filter((x) => x.id !== el.dataset.id); render(); return; }
     if (a === 'onb-skip') { ui.onb = null; return closeModal(); }
-    if (a === 'onb-next') { const o = ui.onb; if (o.step < 3) { o.step++; return render(); } if (!ui.pushOn && !o.pushTried && pushSupported() && Notification.permission !== 'denied' && !(isIOS() && !standalone())) { o.pushTried = 1; try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } await enablePush(); } ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
+    if (a === 'onb-next') { const o = ui.onb; if (o.step < onbLast()) { o.step++; return render(); } if (!ui.pushOn && !o.pushTried && pushSupported() && Notification.permission !== 'denied' && !(isIOS() && !standalone())) { o.pushTried = 1; try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } await enablePush(); } ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
     if (a === 'onb-finish') { ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
     if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); toast(e.message); } return; }
     if (a === 'onb-join') { const o = ui.onb, id = el.dataset.id; if (o.joined.includes(id)) return; o.joined.push(id); render(); try { await Store.joinCommunity(id); } catch (e) { o.joined = o.joined.filter((x) => x !== id); render(); toast(e.message); } return; }
