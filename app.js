@@ -106,7 +106,60 @@ const hue = (n) => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.cha
 /* status de presença: o servidor só manda quando as duas pessoas ligaram e a regra de privacidade permite */
 const presTxt = (p) => (!p ? '' : p.on ? 'Online agora' : p.min !== undefined ? `Ativo há ${Math.max(5, p.min)} min` : `Ativo há ${p.h} h`);
 const presAv = (html, p) => (p ? `<span class="prw">${html}<i class="prdot ${p.on ? 'on' : ''}" aria-hidden="true"></i></span>` : html);
-const avatar = (n, key, cls = '') => (isAnon(n) ? `<div class="avatar ${cls}">${ic('user', 18)}</div>` : key ? `<img class="avatar ${cls}" src="${imgUrl(key)}" alt="" loading="lazy" decoding="async">` : `<div class="avatar ini av${hue(n)} ${cls}">${esc(initials(n))}</div>`);
+const avatar = (n, key, cls = '') => (isAnon(n) ? `<div class="avatar ${cls}">${ic('user', 18)}</div>` : key ? `<img class="avatar ${cls}" src="${avTrim.get(key) || imgUrl(key)}" data-k="${esc(key)}" alt="" loading="lazy" decoding="async">` : `<div class="avatar ini av${hue(n)} ${cls}">${esc(initials(n))}</div>`);
+/* ---- foto de perfil com faixas lisas nos lados (ex.: foto em pé "encaixada" num quadrado branco por outro app) ----
+   No círculo, as faixas somem no fundo e sobra uma tira estreita. Aqui, ao carregar a foto (uma vez por foto), o app
+   olha as bordas: se os dois lados (ou em cima e embaixo) têm faixas lisas iguais, mostra só a foto do meio, cortada
+   em quadrado no centro. Foto sem faixas: nada muda. Só no aparelho; o arquivo guardado não é alterado. */
+const avTrim = new Map(); /* chave da foto → endereço da versão sem faixas, ou '' quando não tem faixas */
+function barsBox(px, w, h) {
+  const at = (x, y) => (y * w + x) * 4;
+  const near = (i, r) => Math.abs(px[i] - r[0]) <= 18 && Math.abs(px[i + 1] - r[1]) <= 18 && Math.abs(px[i + 2] - r[2]) <= 18 && px[i + 3] > 200 && r[3] > 200;
+  const ref = (x, y) => { const i = at(x, y); return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
+  const colOk = (x, r) => { let k = 0; for (let y = 0; y < h; y++) if (near(at(x, y), r)) k++; return k >= h * 0.97; };
+  const rowOk = (y, r) => { let k = 0; for (let x = 0; x < w; x++) if (near(at(x, y), r)) k++; return k >= w * 0.97; };
+  const run = (n, ok) => { let i = 0; while (i < n && ok(i)) i++; return i; };
+  const same = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 30;
+  const pair = (a, b, n) => a >= n * 0.04 && b >= n * 0.04 && a + b <= n * 0.85 && Math.abs(a - b) <= Math.max(3, 0.25 * Math.max(a, b));
+  const rl = ref(0, h >> 1), rr = ref(w - 1, h >> 1), rt = ref(w >> 1, 0), rb = ref(w >> 1, h - 1);
+  const L = run(w, (x) => colOk(x, rl)), R = run(w, (x) => colOk(w - 1 - x, rr));
+  const T = run(h, (y) => rowOk(y, rt)), B = run(h, (y) => rowOk(h - 1 - y, rb));
+  const lr = same(rl, rr) && pair(L, R, w), tb = same(rt, rb) && pair(T, B, h);
+  if (!lr && !tb) return null;
+  const x = lr ? L : 0, y = tb ? T : 0;
+  return { x, y, w: (lr ? w - R : w) - x, h: (tb ? h - B : h) - y };
+}
+/* mede numa cópia pequena (até 160 px) e devolve a área da foto em pixels da imagem original, ou null */
+function barsOf(src, sw, sh) {
+  const k = Math.min(1, 160 / Math.max(sw, sh)), w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(src, 0, 0, w, h);
+  const b = barsBox(x.getImageData(0, 0, w, h).data, w, h); if (!b) return null;
+  /* margem de 1 px da cópia pequena, para não sobrar fio da faixa */
+  const m = 1 / k;
+  return { x: Math.min(sw - 1, Math.round(b.x / k + m)), y: Math.min(sh - 1, Math.round(b.y / k + (b.y ? m : 0))), w: Math.max(1, Math.round(b.w / k - 2 * m)), h: Math.max(1, Math.round(b.h / k - (b.y ? 2 * m : 0))) };
+}
+async function avFix(img) {
+  const key = img.dataset.k; if (!key || avTrim.has(key) || !img.naturalWidth) return;
+  avTrim.set(key, '');
+  let b; try { b = barsOf(img, img.naturalWidth, img.naturalHeight); } catch { return; } /* foto de outro site: não dá para ler, fica como está */
+  if (!b) return;
+  /* quadrado no centro da foto do meio */
+  const s = Math.min(b.w, b.h), sx = b.x + ((b.w - s) >> 1), sy = b.y + ((b.h - s) >> 1), out = Math.min(s, 320);
+  const c = document.createElement('canvas'); c.width = out; c.height = out; c.getContext('2d').drawImage(img, sx, sy, s, s, 0, 0, out, out);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); if (!blob) return;
+  const url = URL.createObjectURL(blob); avTrim.set(key, url);
+  for (const el of document.querySelectorAll('img.avatar[data-k]')) if (el.dataset.k === key) el.src = url;
+}
+document.addEventListener('load', (e) => { const t = e.target; if (t && t.tagName === 'IMG' && t.dataset && t.dataset.k && t.classList.contains('avatar') && !t.src.startsWith('blob:')) avFix(t); }, true);
+/* foto nova de perfil: as faixas lisas saem antes de enviar (fica só a foto do meio) */
+async function avTrimBlob(blob) {
+  try {
+    const bmp = await createImageBitmap(blob), b = barsOf(bmp, bmp.width, bmp.height); if (!b) return blob;
+    const c = document.createElement('canvas'); c.width = b.w; c.height = b.h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, b.w, b.h); x.drawImage(bmp, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+    return (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))) || blob;
+  } catch { return blob; }
+}
 
 const avBtn = (n, key, uid, cls = '') => (uid && !isAnon(n) && Store.mode === 'api' ? `<button class="avbtn" data-action="avatar-tap" data-id="${uid}" data-src="${key ? esc(imgUrl(key)) : ''}" aria-label="${key ? 'Ampliar foto de ' : 'Ver perfil de '}${esc(n)}">${avatar(n, key, cls)}</button>` : avatar(n, key, cls));
 
@@ -4253,7 +4306,7 @@ document.addEventListener('change', async (ev) => {
   if (el.dataset.action === 'view-select' && el.value) { ui.view = Number(el.value); refresh(); }
   if (el.id === 'avatarIn' && el.files && el.files[0]) {
     try {
-      const blob = await processImage(el.files[0], 512, 0.85);
+      const blob = await avTrimBlob(await processImage(el.files[0], 512, 0.85));
       const key = await Store.upload(blob);
       await Store.saveProfile({ avatar: key }); ui.user.avatar = key; toast('Foto atualizada.'); render();
     } catch (e) { toast(e.message); }
