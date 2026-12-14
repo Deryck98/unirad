@@ -593,7 +593,7 @@ function modalPview(under) {
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
   else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   return `<div class="overlay pvov"><div class="pvpage" role="dialog" aria-label="Publicação" data-stop="1">
-    <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>${atuBar('in')}
+    <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>${under ? '' : atuBar('in')}
     <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? commentForm(p) : ''}</div></div>`;
 }
 /* cartão do chat: ao tocar, afunda e mostra a setinha por um instante; depois abre */
@@ -667,6 +667,18 @@ function replyMode(id, name) {
   rb.innerHTML = `<span>Respondendo a <b>${esc(name)}</b></span><button type="button" data-action="cancel-reply" aria-label="Cancelar resposta">${ic('x', 16)}</button>`; rb.hidden = false;
   ci.value = isAnon(name) ? '' : `@${name} `; ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length);
 }
+/* X do "Respondendo a": sai do modo resposta, apaga o @nome que o app escreveu e a caixa volta ao normal ("Comentar…") */
+function cancelReply() {
+  const r = ui.replyTo; ui.replyTo = null;
+  const rb = document.getElementById('replybar'), ci = document.getElementById('cin');
+  if (rb) { rb.hidden = true; rb.innerHTML = ''; }
+  if (!ci) return;
+  const at = r && r.name ? `@${r.name}` : '';
+  if (at && ci.value.startsWith(at)) ci.value = ci.value.slice(at.length).replace(/^\s+/, '');
+  if (document.activeElement === ci) ci.setSelectionRange(ci.value.length, ci.value.length);
+}
+/* no celular, tocar no X não tira o foco da caixa: o teclado não fecha e a tela não pula no meio do toque */
+document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && e.target.closest && e.target.closest('[data-action="cancel-reply"]')) e.preventDefault(); });
 /* iPhone: o teclado só abre se o foco vier do toque. Um campo invisível segura o teclado enquanto o post carrega. */
 function kbdHold() {
   if (document.getElementById('kbdhold')) return;
@@ -4136,7 +4148,7 @@ document.addEventListener('click', async (ev) => {
       if (ui.modal) openOver('comments'); else openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
     }
     if (a === 'reply') { replyMode(el.dataset.id, el.dataset.name); return; }
-    if (a === 'cancel-reply') { ui.replyTo = null; document.getElementById('replybar').hidden = true; return; }
+    if (a === 'cancel-reply') { cancelReply(); return; }
     if (a === 'toggle-replies') { ui.rep[el.dataset.id] = !ui.rep[el.dataset.id]; return updateComments(); }
     if (a === 'toggle-canon') { ui.cAnon = !ui.cAnon; el.classList.toggle('on', ui.cAnon); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'like-comment') {
