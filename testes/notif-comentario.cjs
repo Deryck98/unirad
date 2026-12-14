@@ -168,6 +168,9 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   X = await abre(await F.c.storageState(), '/', true);
   await notifs(X.pg); await X.pg.click('.nrow .nbody[data-action="notif-cmt"][data-nid]'); r = await tela(X.pg);
   check('aba UniRad: janela com o comentário no topo, "Respondendo a" e "Como UniRad"', r.janela === true && r.primeiro === ao.id && r.resp === `Respondendo a ${nome(A)}` && r.unirad === true, JSON.stringify(r));
+  /* cada comentário aparece uma vez só (dez/2026): com o aviso, o comentário não se repete em "Últimos comentários".
+     Sem o aviso (como os de antes da caixa existir), ele aparece lá */
+  rows(`DELETE FROM notifications WHERE user_id = 'unirad' AND snippet LIKE 'Comentário da Ana%'`);
   await X.pg.goto(B + '/'); await sleep(2500);
   await notifs(X.pg); await sleep(300);
   await X.pg.click(`.nrow .nbody[data-action="notif-cmt"][data-cid="${ao.id}"]`); r = await tela(X.pg);
