@@ -1933,3 +1933,28 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .pfnd svg{color:#f4b400}.pfnd:active{transform:scale(.96)}
 /* foto nas notificações: sempre um círculo, com corte no centro, qualquer que seja o formato da imagem (em pé, deitada) */
 .nav2>img.avatar,.ndup img.avatar{position:absolute;inset:0;margin:auto;max-width:none;min-width:0;object-fit:cover;object-position:50% 50%;border-radius:50%}
+/* selo amarelo (sem CRTR) */
+.schk{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:4px;width:17px;height:17px;border-radius:50%;background:#f5b301;color:#2b2000;flex:none}
+.schk svg{width:12px;height:12px}
+.schk.big{width:30px;height:30px;margin:0}.schk.big svg{width:18px;height:18px}
+.estchip{display:inline-flex;align-items:center;gap:4px;background:#fff0c2;color:#6b4c00;border-radius:999px;padding:1px 8px 1px 6px;font-weight:700;font-size:.85em}
+html[data-theme=dark] .estchip{background:#4a3a00;color:#ffd75e}
+.estseg button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.estinfo{display:flex;gap:12px;align-items:flex-start;border:1px solid #f0d27a;background:#fff8e0;border-radius:var(--r);padding:12px;margin:4px 0 12px;color:#3d2e00}
+.estinfo p{margin:4px 0 0;color:#5a4710}
+body.dark-welcome .estinfo,html[data-theme=dark] .estinfo{background:#2e2608;border-color:#6b5512;color:#ffe9a8}
+body.dark-welcome .estinfo p,html[data-theme=dark] .estinfo p{color:#e9d9a8}
+.atag.est{background:#fff0c2;color:#6b4c00;border:1px solid #f5b301}.atag.estok{background:#f4ecd2;color:#6b5a2a}
+html[data-theme=dark] .atag.est{background:#4a3a00;color:#ffd75e}html[data-theme=dark] .atag.estok{background:#3a3424;color:#d9c68f}
+.estbox{display:grid;gap:8px;background:var(--soft);border-radius:var(--r-s);padding:10px 12px;margin:0 0 8px}
+.estbox div{display:flex;flex-direction:column}.estbox b{font-size:var(--fs2)}
+.estsig{list-style:none;padding:0;margin:0 0 6px;display:grid;gap:4px;font-size:var(--fs1)}
+.estsig li{display:flex;align-items:center;gap:6px}.estsig li.ok{color:#14753a}.estsig li.bad{color:#b3261e;font-weight:700}
+.estflags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.estflags .atag{padding:2px 7px}
+.atag.estedu{background:#e3ecff;color:#1d3f8a}html[data-theme=dark] .atag.estedu{background:#1f2f55;color:#b9cdff}
+.estsig li.edu{color:#1d3f8a;font-weight:700}html[data-theme=dark] .estsig li.edu{color:#b9cdff}
+.estnote{display:flex;align-items:center;gap:6px;margin:-4px 0 8px}
+.poll .opt.off{cursor:default;opacity:.85}
+/* estudante: o que é só para quem tem CRTR aparece apagado (o toque explica) */
+body.est [data-action=new-delay],body.est [data-action=pick-place],body.est [data-action=rate-place],body.est [data-action=rate-council],body.est [data-action=new-demand],body.est [data-action=support-demand]{opacity:.45}
+.chip2.estoff{opacity:.45}

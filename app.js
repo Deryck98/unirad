@@ -21,6 +21,7 @@ const ago = (t) => {
 const logoMemo = new Map();
 const logo = (s = 36, k = '') => { const key = s + '|' + k; let v = logoMemo.get(key); if (!v) { if (logoMemo.size > 500) logoMemo.clear(); v = emblem({ size: s, text: false }); logoMemo.set(key, v); } return v; };
 const ICONS = {
+  cap: '<path d="M22 9 12 4 2 9l10 5 10-5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
@@ -97,7 +98,7 @@ function viewSwitch(follow = false) {
 }
 
 const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-const isAnon = (n) => n === 'Profissional anônimo';
+const isAnon = (n) => n === 'Profissional anônimo' || n === 'Estudante anônimo';
 const imgUrl = (k) => `/api/img/${encodeURIComponent(k)}`;
 /* links compartilhados sempre com o endereço oficial (também para quem ainda abre pelo endereço antigo); no computador de testes, o local */
 const SITE = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname) ? location.origin : 'https://unirad.app.br';
@@ -166,6 +167,7 @@ const avBtn = (n, key, uid, cls = '') => (uid && !isAnon(n) && Store.mode === 'a
 function pollHtml(p) {
   const pl = p.poll;
   if (!pl) return '';
+  if (pl.crtr) return `<div class="poll">${pl.options.map((o) => `<div class="opt res off"><span>${esc(o.t)}</span><b>${pl.total ? Math.round((o.n / pl.total) * 100) : 0}%</b></div>`).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'} · ${ic('cap', 13)} votar em enquete de salário e escala: ${CRTR_ONLY}</div></div>`;
   const voted = pl.voted !== null && pl.voted !== undefined;
   return `<div class="poll">${pl.options.map((o, i) => {
     const pct = pl.total ? Math.round((o.n / pl.total) * 100) : 0;
@@ -190,6 +192,8 @@ function atuSet(on) {
 /* sininho: com o modo ligado, só o número do UniRad; fora do modo, só o pessoal */
 const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user && ui.user.unread) || 0);
 const ATU_FOLLOW = new Set(['follow', 'n-follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
+/* estudante: o que fica só para quem tem CRTR (o botão aparece apagado; o toque explica) */
+const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança' };
 const ATU_PESSOAL = new Set(['repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
@@ -243,7 +247,13 @@ function bigAv(u, size) {
   if (u.ring) return `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="${u.id}"${u.avatar ? ` data-src="${esc(imgUrl(u.avatar))}"` : ''} aria-label="Ver status de ${esc(u.name)}${u.avatar ? ' (toque longo amplia a foto)' : ''}">${img}</button>`;
   return u.avatar ? `<button class="pav" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}" aria-label="Ampliar foto">${img}</button>` : img;
 }
+const CRTR_ONLY = 'disponível para quem tem CRTR';
+/* Painel: alertas do estudante na própria linha (matrícula repetida em outra conta; e-mail .edu.br) */
+const estFlags = (u) => (u.est && (u.est.dup || u.est.edu) ? `<span class="estflags">${u.est.dup ? '<span class="atag bad">Matrícula repetida</span>' : ''}${u.est.edu ? '<span class="atag estedu">E-mail .edu.br</span>' : ''}</span>` : '');
 const vbadge = (v) => (v ? `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>` : '');
+/* PRÉVIA estudante: selo amarelo (sem CRTR). Nunca junto com o azul. */
+const sbadge = (s) => (s ? `<span class="schk" title="Estudante de radiologia" aria-label="Estudante de radiologia">${ic('cap', 12)}</span>` : '');
+const xbadge = (u) => (u && u.verified ? vbadge(1) : sbadge(u && u.student));
 /* guarda o tamanho das fotos já vistas: ao voltar ao Início a tela não pula */
 const imgDims = new Map();
 document.addEventListener('load', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('pimg') && t.naturalWidth) imgDims.set(t.getAttribute('src'), [t.naturalWidth, t.naturalHeight]); }, true);
@@ -277,7 +287,7 @@ function postCard(p) {
     <div class="pmain">
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
       <div class="phead">
-        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : vbadge(p.authorVerified)}</span>
+        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1) : sbadge(p.authorStudent)}</span>
           <div class="pmeta muted small">${p.official ? '' : `${esc(regionLabel(p.region).split(' · ')[0])} · `}${ago(p.t)}${p.edited ? ' · editado' : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
@@ -535,7 +545,7 @@ function modalAdmin() {
     if (!o) body = load; else {
       const mx = Math.max(1, ...o.series), tot = Math.max(1, ...o.regions.map((r) => r.n));
       const sec = o.adminFails >= 3 ? `<div class="acard secwarn"><b>⚠ Atenção à sua conta</b><p class="muted">${o.adminFails} tentativas erradas de senha em conta de administrador nas últimas 24h. Se não foi você, troque sua senha.</p></div>` : o.loginFails ? `<p class="muted secnote">${o.loginFails} tentativas de login erradas nas últimas 24h (bloqueadas automaticamente após 5).</p>` : '';
-      body = sec + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}</div>
+      body = sec + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
       ${wide() ? '<div class="a2col">' : ''}<div class="acard"><div class="row between"><b>Crescimento</b><div class="segtabs adays">${[7, 30, 90].map((d) => `<button class="${(A.days || 7) === d ? 'on' : ''}" data-action="adm-days" data-v="${d}">${d} dias</button>`).join('')}</div></div>
         <div class="muted small" style="margin:6px 0">+${o.series.reduce((s, n) => s + n, 0)} cadastros em ${o.days || 7} dias · de ${o.before} para ${o.users} usuários</div>
         <div class="abars ${o.series.length > 10 ? 'dense' : ''}">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(3, Math.round((n / mx) * 56))}px"></i>${o.series.length > 10 ? '' : `<small>${n}</small>`}</div>`).join('')}</div>
@@ -546,10 +556,12 @@ function modalAdmin() {
     const r = A.rep;
     body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p class="muted small" style="margin:6px 0 0">${esc(x.reporter)} já fez ${x.rtot} denúncia${x.rtot > 1 ? 's' : ''} · ${esc(x.reported)} já foi denunciado ${x.dtot}x por ${x.dppl} pessoa${x.dppl > 1 ? 's' : ''}</p><p style="margin:8px 0 12px;white-space:pre-line">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 1500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button>${x.gone ? '<span class="muted small">Conta já apagada</span>' : `<button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button>`}</div></div>`).join('')}` : ''}`;
   } else if (A.tab === 'usr') {
-    const fl = [['pending', 'A conferir'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
+    const fl = [['pending', 'A conferir'], ['est', 'Estudantes'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
     const us = A.us;
     body = `<input class="asearch" id="admq" type="search" placeholder="Buscar nome, CRTR ou e-mail…" value="${esc(A.q)}" autocomplete="off"><div class="chips">${fl.map(([v, l]) => `<button type="button" class="chip2 ${A.f === v ? 'on' : ''}" data-action="adm-f" data-v="${v}">${l}</button>`).join('')}</div>
-      ${!us ? load : `<div class="acard flush" id="admlist">${wide() && us.length ? '<div class="authead" aria-hidden="true"><span></span><span>Nome</span><span>CRTR</span><span>Região</span><span>Visto</span><span>Situação</span></div>' : ''}${us.map((u) => `<button class="aurow ${A.sel === u.id ? 'sel' : ''}${wide() ? ' tbl' : ''}" data-action="adm-sel" data-id="${u.id}">${avatar(u.name, '', 'sm')}${wide() ? `<span class="aun"><b>${esc(u.name)}</b><small class="muted">cadastro ${ago(u.t)}</small></span><span>${esc(u.crtr)}</span><span>${esc(regionLabel(u.region).split(' · ')[0])}</span><span class="muted">${u.seen ? ago(u.seen) : '—'}</span>` : `<span class="aun"><b>${esc(u.name)}</b><small class="muted">CRTR ${esc(u.crtr)} · ${esc(regionLabel(u.region).split(' · ')[0])} · ${ago(u.t)}</small></span>`}<span class="atag ${u.suspended ? 'bad' : u.pw ? 'warn' : u.verified ? 'good' : 'warn'}">${u.suspended ? 'Suspenso' : u.pw ? 'Pediu senha' : u.verified ? 'Verificado' : 'Conferir'}</span></button>${A.sel === u.id ? `<div class="aact"><p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p><div class="arow gap8">${u.admin ? '<span class="muted small">Administrador</span>' : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button><button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
+      ${!us ? load : `<div class="acard flush" id="admlist">${wide() && us.length ? '<div class="authead" aria-hidden="true"><span></span><span>Nome</span><span>CRTR</span><span>Região</span><span>Visto</span><span>Situação</span></div>' : ''}${us.map((u) => `<button class="aurow ${A.sel === u.id ? 'sel' : ''}${wide() ? ' tbl' : ''}" data-action="adm-sel" data-id="${u.id}">${avatar(u.name, '', 'sm')}${wide() ? `<span class="aun"><b>${esc(u.name)}</b><small class="muted">cadastro ${ago(u.t)}</small>${estFlags(u)}</span><span>${u.est ? `${sbadge(1)} ${esc(u.est.mat)}` : esc(u.crtr)}</span><span>${esc(regionLabel(u.region).split(' · ')[0])}</span><span class="muted">${u.seen ? ago(u.seen) : '—'}</span>` : `<span class="aun"><b>${esc(u.name)}</b><small class="muted">${u.est ? `${sbadge(1)} Matrícula ${esc(u.est.mat)}` : `CRTR ${esc(u.crtr)}`} · ${esc(regionLabel(u.region).split(' · ')[0])} · ${ago(u.t)}</small>${estFlags(u)}</span>`}<span class="atag ${u.suspended ? 'bad' : u.pw ? 'warn' : u.est ? (u.est.ok ? 'estok' : 'est') : u.verified ? 'good' : 'warn'}">${u.suspended ? 'Suspenso' : u.pw ? 'Pediu senha' : u.est ? (u.est.ok ? 'Estudante' : 'Olhar') : u.verified ? 'Verificado' : 'Conferir'}</span></button>${A.sel === u.id ? `<div class="aact">${u.est ? `<div class="estbox"><div><span class="muted small">Curso</span><b>${esc(u.est.course || 'Não informado')}</b></div><div><span class="muted small">Escola ou faculdade</span><b>${esc(u.est.school)}</b></div><div><span class="muted small">Número da matrícula (sigilo: só você vê)</span><b>${esc(u.est.mat)}</b></div><div><span class="muted small">E-mail</span><b>${esc(u.est.email || '')}</b></div></div>
+      <ul class="estsig">${u.est.dup ? `<li class="bad">${ic('alert', 14)} Matrícula repetida: o mesmo número está em mais ${u.est.dup} ${u.est.dup > 1 ? 'contas' : 'conta'}</li>` : `<li class="ok">${ic('check', 14)} Número da matrícula só nesta conta</li>`}${u.est.edu ? `<li class="edu">${ic('alert', 14)} E-mail .edu.br (de instituição de ensino)</li>` : ''}</ul>
+      <p class="muted small">Estudante não recebe o selo azul. Se o nome, a escola ou o número parecerem falsos, suspenda. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>` : `<p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>`}<div class="arow gap8">${u.admin ? '<span class="muted small">Administrador</span>' : `${u.est ? `<button class="btn small" data-action="adm-review" data-id="${u.id}" data-on="${u.est.ok ? 0 : 1}">${u.est.ok ? 'Voltar para a lista' : 'Ok, pode ficar'}</button>` : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button>`}<button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
   } else if (A.tab === 'agd') {
     body = agendaPanel(A);
   } else {
@@ -934,11 +946,39 @@ function screenSignup() {
     </form>
   </main>`;
   }
+  const est = ui.sdEst;
+  const seg = `<div class="segtabs estseg" role="tablist" aria-label="Como você entra"><button type="button" role="tab" aria-selected="${!est}" class="${est ? '' : 'on'}" data-action="su-kind" data-v="crtr">Tenho CRTR</button><button type="button" role="tab" aria-selected="${!!est}" class="${est ? 'on' : ''}" data-action="su-kind" data-v="est">${ic('cap', 16)} Sou estudante</button></div>`;
+  if (est) return `<main class="pad">
+    <button class="ghost back" data-action="signup-back">← Voltar</button>
+    <div class="prog" aria-label="Passo 2 de 2"><i class="on"></i><i class="on"></i></div>
+    <h2>Seus dados de estudante</h2>
+    <p class="muted">Passo 2 de 2 · para estudantes de radiologia</p>
+    ${seg}
+    <form data-form="signup" novalidate>
+      <input type="hidden" name="kind" value="estudante">
+      <label>Número da matrícula <i class="req">*</i><input name="mat" required maxlength="24" placeholder="Como está na sua escola ou faculdade" autocomplete="off" autocapitalize="characters"></label>
+      <div class="muted small" style="margin-top:-6px">Fica em sigilo: não aparece para ninguém.</div>
+      <label>Escola ou faculdade <i class="req">*</i><input name="school" required maxlength="80" placeholder="Ex.: Escola Técnica de Manaus" autocomplete="off"></label>
+      <div class="field">Região onde você estuda <i class="req">*</i>
+        <div class="search">${ic('search', 18)}<input id="regionSearch" value="${esc(ui.regionQuery)}" placeholder="Busque: 19, Amazonas, Pará…" autocomplete="off"></div>
+        <div class="picked" id="picked">${pickedHtml()}</div>
+        <div class="reglist short" id="reglist">${regionListHtml()}</div>
+      </div>
+      <label>Curso <span class="muted small">(opcional)</span>
+        <select name="course"><option value="">Prefiro não dizer</option><option>Técnico em Radiologia</option><option>Tecnólogo em Radiologia</option></select></label>
+      <div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Você entra com o selo amarelo de estudante</b><p class="small">Pode ler, publicar, comentar, reagir, conversar e ver vagas. Publicar vaga ou salário, relatar atraso, avaliar e votar nas enquetes de salário e escala é para quem tem CRTR.</p></div></div>
+      <label class="check"><input type="checkbox" name="decl" required><span>Declaro que as informações são verdadeiras. Se forem falsas, a conta é suspensa. <i class="req">*</i></span></label>
+      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> <i class="req">*</i></span></label>
+      <div class="error" id="formError" role="alert"></div>
+      <button class="btn big" type="submit">Criar cadastro</button>
+    </form>
+  </main>`;
   return `<main class="pad">
     <button class="ghost back" data-action="signup-back">← Voltar</button>
     <div class="prog" aria-label="Passo 2 de 2"><i class="on"></i><i class="on"></i></div>
     <h2>Seu registro profissional</h2>
     <p class="muted">Passo 2 de 2 · só quem tem CRTR entra</p>
+    ${seg}
     <form data-form="signup" novalidate>
       <label>Função <i class="req">*</i>
         <select name="role" id="roleSel" required><option value="">Selecione</option><option>Técnico em Radiologia</option><option>Tecnólogo em Radiologia</option></select></label>
@@ -1499,9 +1539,9 @@ function screenDelays() {
       <div class="stat red"><div class="small">Relatos</div><div class="n">${delays.total}</div></div>
       <div class="stat amber"><div class="small">Atraso médio</div><div class="n">${delays.avgDays ? delays.avgDays + ' dias' : '—'}</div></div>
     </div>
-    <div class="row gap8"><button class="btn big" style="flex:1" data-action="new-delay">${ic('plus', 18)} Relatar atraso</button>${Store.mode === 'api' ? `<button class="btn big out" style="flex:1" data-action="pick-place">Avaliar local</button>` : ''}</div>
+    ${ui.user && ui.user.student ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Relatar atraso e avaliar local: ${CRTR_ONLY}</b><p class="small">Como estudante, você acompanha o mural, as avaliações e as vagas. Os números daqui contam só quem tem CRTR.</p></div></div>` : `<div class="row gap8"><button class="btn big" style="flex:1" data-action="new-delay">${ic('plus', 18)} Relatar atraso</button>${Store.mode === 'api' ? `<button class="btn big out" style="flex:1" data-action="pick-place">Avaliar local</button>` : ''}</div>`}
 
-    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map((r) => `<div class="lrow static"><span>${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${ago(r.t)}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', 'Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso')}
+    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map((r) => `<div class="lrow static"><span>${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${ago(r.t)}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', 'Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', ...(ui.user && ui.user.student ? [] : ['new-delay', 'Relatar atraso']))}
     ${delays.top.length ? `<div class="card"><div class="small muted">Locais mais citados</div>${delays.top.map((t) => `<div class="row between li"><span>${esc(t.hospital)}</span><b>${t.n} relatos</b></div>`).join('')}</div>`
       : `<p class="muted small">Locais aparecem aqui quando houver ao menos ${CONFIG.hideHospitalBelow} relatos sobre o mesmo, para proteger quem relata.</p>`}
   </main>`;
@@ -2101,7 +2141,7 @@ function screenProfile() {
   return `<main class="prof">
     <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>${api && u.admin ? fndBtn() : ''}
       <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></button><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${u.following | 0}</b><span>seguindo</span></button></div>` : ''}</div>
-      <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${vbadge(u.verified)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${vbadge(u.verified)}`}</h2>
+      <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u)}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
       ${u.bio ? `<p class="pbio">${bioHtml(u.bio, u.bioMents)}</p>` : ''}${linksLine(u.links, 'me')}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
@@ -2510,7 +2550,7 @@ function modalUser() {
   if (u.me && Store.mode === 'api') u.ring = myRing() || u.ring;
   if (ui.ringG && ui.ringG.uid === u.id && u.ring && ui.ringG.g.stories.every((x) => x.seen)) u.ring = 'seen'; /* voltou do status: anel fica cinza */
   const big = bigAv(u, 'huge');
-  const who = `<div class="muted small">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
+  const who = `<div class="muted small">${u.student ? `<span class="estchip">${ic('cap', 13)} Estudante</span> ` : u.verified ? vbadge(1) + ' ' : ''}${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
   if (u.blockedByMe) {
     return sheet(u.name, `<div class="uhero">${avatar(u.name, u.avatar, 'huge')}${who}
       <div class="ulock">${ic('lock', 18)} Você bloqueou esta pessoa. Vocês não veem as publicações, comentários e mensagens um do outro.</div>
@@ -2713,7 +2753,7 @@ function modalPeople() {
   const d = ui.ppl;
   if (!d) return sheet('Pessoas no UniRad', loadingBox);
   const btn = (p) => p.state === 'ok' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Seguindo</button>` : p.state === 'pending' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Pedido enviado</button>` : `<button class="btn sm" data-action="ppl-follow" data-id="${p.id}">Seguir</button>`;
-  return sheet('Pessoas no UniRad', `<p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avatar(p.name, p.avatar, 'sm'), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${vbadge(p.verified)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
+  return sheet('Pessoas no UniRad', `<p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avatar(p.name, p.avatar, 'sm'), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${xbadge(p)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
 }
 /* contadores do perfil: "posts" rola até as publicações; seguidores/seguindo abrem a lista */
 const ustatsHtml = (u) => `<div class="ustats"><button type="button" data-action="u-posts"><b>${u.posts | 0}</b><span>posts</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="followers"><b id="ufollowers">${u.followers | 0}</b><span>seguidores</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="following"><b>${u.following | 0}</b><span>seguindo</span></button></div>`;
@@ -2781,11 +2821,13 @@ function updateDelayCal() {
 }
 
 function modalPost() {
+  const est = !!(ui.user && ui.user.student);
+  if (est && ui.postCat === 'vagas') ui.postCat = 'geral';
   const c = ui.postCat;
   const inC = !!ui.postComm;
   return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>
-    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].map(([v, l]) => `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>
-    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option><option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option><option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
+    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].map(([v, l]) => est && v === 'vagas' ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga e salário: ${CRTR_ONLY}.</p>` : ''}
+    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
     <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém"></textarea></label>
     <div id="pmlist" class="mlist pml" hidden></div>
     <div id="vagaExtra" ${c === 'vagas' ? '' : 'hidden'}>
@@ -3217,6 +3259,7 @@ function render() {
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   setAtuar(atuOn()); document.body.classList.toggle('atu', atuOn());
+  document.body.classList.toggle('est', !!(ui.user && ui.user.student));
   const bodyA = atuOn() ? body.replace(/^(\s*<main[^>]*>)/, (m) => m + atuBar('d')) : body; /* no computador a faixa fica no topo da coluna central */
   const shellHtml = `<div class="shell">${nav()}<div class="col">${header()}${atuBar('m')}${bodyA}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>`;
   const shell = $app.firstElementChild;
@@ -3467,7 +3510,7 @@ function bindModal() {
   if (oc) { const sync = () => { const ab = document.getElementById('anonBox'), a2 = document.getElementById('anonChk'); if (ab) ab.hidden = oc.checked; if (oc.checked && a2) a2.checked = false; }; oc.addEventListener('change', sync); if (oc.checked) sync(); }
   const ac = document.getElementById('anonChk');
   if (ac) {
-    const hint = () => { if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? 'Aparece como "Profissional anônimo". Os colegas não saberão que foi você.' : `Aparece com seu nome: ${ui.user.name}`; };
+    const hint = () => { if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? `Aparece como "${ui.user.student ? 'Estudante' : 'Profissional'} anônimo". Os colegas não saberão que foi você.` : `Aparece com seu nome: ${ui.user.name}`; };
     ac.addEventListener('change', hint); hint();
   }
   const c = document.getElementById('catSel');
@@ -3490,6 +3533,7 @@ document.addEventListener('click', async (ev) => {
     /* modo UniRad: seguir, repostar e as ações pessoais (Atrasos, Direitos, Comunidades, avaliar, Agenda) pedem para sair do modo; ler continua liberado */
     if (atuOn() && ATU_FOLLOW.has(a)) { toast('Saia do modo para seguir.'); return; }
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
+    if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
       if (!ui.user) { closeRootModal(); return; }
@@ -3784,6 +3828,7 @@ document.addEventListener('click', async (ev) => {
       } catch (e) { toast(e.message); }
       return;
     }
+    if (a === 'adm-review') { try { await Store.adminReview(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'Estudante olhado. Saiu da lista.' : 'Voltou para a lista.'); } catch (e) { toast(e.message); } return; }
     if (a === 'adm-verify') { try { await Store.adminVerify(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'CRTR verificado.' : 'Selo removido.'); } catch (e) { toast(e.message); } return; }
     if (a === 'adm-susp') {
       if (el.dataset.on === '1' && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para suspender'; return; }
@@ -3910,6 +3955,7 @@ document.addEventListener('click', async (ev) => {
       inp.type = show ? 'text' : 'password'; el.innerHTML = ic(show ? 'eyeoff' : 'eye', 22); el.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha'); return;
     }
     if (a === 'boot-retry') { location.reload(); return; }
+    if (a === 'su-kind') { ui.sdEst = el.dataset.v === 'est'; return render(); }
     if (a === 'go-signup') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
     if (a === 'signup-back') { history.back(); return; }
     if (a === 'inst-hide') { try { localStorage.setItem('unirad_inst_hide', String(Date.now() + 7 * 86400000)); } catch { /* ignorado */ } return render(); }
@@ -4349,6 +4395,20 @@ document.addEventListener('submit', async (ev) => {
       ui.sd = { name, email, password, website: String(d.get('website') || '') }; ui.signupStep = 2; pushH(); window.scrollTo(0, 0);
       return render();
     }
+    if (kind === 'signup' && d.get('kind') === 'estudante') {
+      const { name, email, password } = ui.sd;
+      const mat = String(d.get('mat') || '').toUpperCase().replace(/[\s.\-\/]/g, '');
+      if (!/^[A-Z0-9]{3,20}$/.test(mat)) return err('Digite o número da matrícula.');
+      if (String(d.get('school') || '').trim().length < 3) return err('Digite o nome da escola ou faculdade.');
+      if (!ui.regionPick) return err('Escolha a região onde você estuda.');
+      if (!d.get('decl')) return err('Confirme que as informações são verdadeiras.');
+      if (!d.get('terms')) return err('Aceite as regras para continuar.');
+      busy(f, true);
+      try { ui.user = await Store.signup({ kind: 'estudante', name, email, password, course: String(d.get('course') || ''), school: String(d.get('school')).trim(), mat, decl: true, region: ui.regionPick, anon: false, website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
+      finally { busy(f, false); }
+      ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; ui.sdEst = false; window.scrollTo(0, 0);
+      await refresh(); startOnb(); return;
+    }
     if (kind === 'signup') {
       const { name, email, password } = ui.sd;
       const digits = String(d.get('crtr') || '').replace(/\D/g, '');
@@ -4503,7 +4563,7 @@ document.addEventListener('submit', async (ev) => {
       const parent = ui.replyTo ? ui.replyTo.id : null;
       /* aparece na hora (clarinho) e fica normal quando o servidor confirma; o id do aparelho evita duplicar */
       const ofc = atuOn(), an = !ofc && ui.cAnon;
-      const c = { local: true, id: newId(), authorId: ofc ? 'unirad' : an ? null : ui.user.id, author: ofc ? 'UniRad' : an ? 'Profissional anônimo' : ui.user.name, official: ofc, text: t, t: Date.now(), mine: true, parent, avatar: an || ofc ? null : ui.user.avatar || null, likes: 0, liked: false, anon: an, pending: true };
+      const c = { local: true, id: newId(), authorId: ofc ? 'unirad' : an ? null : ui.user.id, author: ofc ? 'UniRad' : an ? (ui.user.student ? 'Estudante anônimo' : 'Profissional anônimo') : ui.user.name, official: ofc, text: t, t: Date.now(), mine: true, parent, avatar: an || ofc ? null : ui.user.avatar || null, likes: 0, liked: false, anon: an, pending: true };
       p.comments = [...p.comments, c];
       inp.value = ''; if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
       updateComments();

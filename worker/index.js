@@ -10,6 +10,17 @@ const PAY = ['piso', 'jornada', 'pagamento'];
 const DAY = 86400000;
 const SESSION_DAYS = 30;
 const ROLES = ['Técnico em Radiologia', 'Tecnólogo em Radiologia'];
+/* Estudante: quem entra sem CRTR, pelo número da matrícula (selo amarelo). Mora no campo role; nada muda para quem tem CRTR. */
+const ROLE_EST = 'Estudante de Radiologia';
+const EST_ONLY = 'Disponível para quem tem CRTR. Como estudante, você pode ler, publicar, comentar e conversar.';
+/* enquete de salário e de escala (inclui a Pergunta do dia sobre plantão, piso, horas, folga...): só quem tem CRTR vota,
+   para os números da categoria ficarem só com quem tem CRTR */
+const PAY_POLL = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[oõ]es|escala|jornada|\bhoras?\b|folga|intervalo|hora extra|insalubridade|v[ií]nculo|contratad/i;
+/* as colunas de estudante (migração 0037) já existem? Enquanto não, o resto do app e o Painel seguem como hoje.
+   Consulta sem ler linhas (LIMIT 0); guarda só o "sim". */
+let estCols = false;
+async function hasEst(env) { if (!estCols) { try { await env.DB.prepare('SELECT est_mat, est_ok_at FROM users LIMIT 0').all(); estCols = true; } catch { /* ainda sem a migração */ } } return estCols; }
+const noEst = (user) => { if (user.role === ROLE_EST) throw new HttpError(403, EST_ONLY); };
 const DELAY_TYPES = ['Salário atrasado', 'Pagamento abaixo do piso', 'Hora extra / plantão sem pagar', 'Adicional não pago', 'Outro'];
 const CATS = ['geral', 'vagas', 'cursos', 'enquete', 'aviso', 'novidade']; /* novidade: só a conta oficial (Novidade do UniRad) */
 const TOPICS = { estrutura: 'scale', protecao: 'scale', dosimetro: 'scale', ambiente: 'scale', piso: 'yn', jornada: 'yn', pagamento: 'yn', desconto: 'yn', exigiu: 'yn', cresp: 'scale', cfisc: 'scale', cconta: 'scale', cdef: 'scale', couve: 'scale' };
@@ -82,7 +93,7 @@ async function currentUser(req, env) {
   if (row && Date.now() - row.last_seen > SEEN_EVERY) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
   return row || null;
 }
-const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, presence: !!u.show_presence, presenceReady: 'show_presence' in u });
+const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, student: u.role === ROLE_EST, presence: !!u.show_presence, presenceReady: 'show_presence' in u });
 
 async function readJson(req) {
   const ct = req.headers.get('content-type') || '';
@@ -183,12 +194,27 @@ async function signup(req, env) {
   if (/\d/.test(name)) throw bad('Digite seu nome completo, sem números (não pedimos CPF).');
   if (isReservedName(name)) throw bad(RESERVED_MSG);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Digite um e-mail válido.');
+  const est = b.kind === 'estudante';
+  let crtr, mat = null, school = null, course = null;
+  if (est) {
+    if (!(await hasEst(env))) throw bad('O cadastro de estudante ainda não está aberto. Tente de novo em breve.');
+    course = str(b.course, 40) || null; /* curso é opcional */
+    if (course && !ROLES.includes(course)) throw bad('Escolha o seu curso.');
+    mat = str(b.mat, 30).toUpperCase().replace(/[\s.\-\/]/g, '');
+    if (!/^[A-Z0-9]{3,20}$/.test(mat)) throw bad('Digite o número da matrícula (de 3 a 20 letras ou números).');
+    school = str(b.school, 80);
+    if (school.length < 3) throw bad('Digite o nome da escola ou faculdade.');
+    if (b.decl !== true) throw bad('Confirme que as informações são verdadeiras.');
+    crtr = 'E-' + crypto.randomUUID().slice(0, 8); /* não é CRTR: só preenche a coluna obrigatória */
+    if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região onde você estuda.');
+  } else {
   if (!ROLES.includes(role)) throw bad('Escolha sua função.');
   const m = /^(\d{3,6})([TNA])$/.exec(crtrRaw);
   if (!m) throw bad('Digite o número do CRTR (só os números; a letra é automática).');
   if (m[2] !== (role.startsWith('Tecnólogo') ? 'N' : 'T')) throw bad('A letra do CRTR não combina com a função escolhida.');
-  const crtr = m[1].padStart(5, '0') + m[2];
+  crtr = m[1].padStart(5, '0') + m[2];
   if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
+  }
   if (password.length < 8 || password.length > 100) throw bad('A senha precisa ter de 8 a 100 caracteres.');
 
   const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
@@ -204,6 +230,8 @@ async function signup(req, env) {
   /* quem se cadastra já começa seguindo a conta oficial (pode deixar de seguir); vai no mesmo envio ao banco,
      para o cadastro novo não demorar mais que o repetido (a demora não pode denunciar se o dado existe) */
   await env.DB.batch([
+    est ? env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at, est_mat, est_school, est_course) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, name, email, crtr, ROLE_EST, region, b.anon === false ? 0 : 1, hash, salt, Date.now(), mat, school, course) :
     env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()),
     env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(id, OFC, Date.now())
@@ -471,14 +499,15 @@ async function deleteAccount(req, env, user) {
 
 async function stats(url, env) {
   const scope = url.searchParams.get('scope') || 'brasil';
-  const national = (await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first()).n;
+  /* "Profissionais unidos": só quem tem CRTR (estudante não entra nos números da categoria) */
+  const national = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE role <> '${ROLE_EST}'`).first()).n;
   let members = national;
   let dWhere = '1=1';
   const args = [];
   if (scope !== 'brasil') {
     const r = Number(scope);
     if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.');
-    members = (await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE region = ?').bind(r).first()).n;
+    members = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE region = ? AND role <> '${ROLE_EST}'`).bind(r).first()).n;
     dWhere = 'region = ?'; args.push(r);
   }
   const total = (await env.DB.prepare(`SELECT COUNT(DISTINCT COALESCE(batch_id, id)) AS n FROM delays WHERE ${dWhere}`).bind(...args).first()).n;
@@ -700,7 +729,7 @@ async function listPosts(url, env, user) {
   if (before && beforeKey !== null) { beforeSql = ` AND p.sort_at <= ? AND (p.sort_at < ? OR ${CK} < ?)`; oargs.push(before, before, beforeKey); }
   else if (before) { beforeSql = ' AND p.sort_at < ?'; oargs.push(before); }
   const rows = await env.DB.prepare(
-    `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT verified FROM users u WHERE u.id = p.user_id) AS verified, (SELECT is_private FROM users u WHERE u.id = p.user_id) AS apriv, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name,
+    `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT CASE WHEN verified = 1 THEN 1 WHEN role = 'Estudante de Radiologia' THEN 2 ELSE 0 END FROM users u WHERE u.id = p.user_id) AS verified, (SELECT is_private FROM users u WHERE u.id = p.user_id) AS apriv, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
       EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
       (SELECT COUNT(*) FROM reposts rp WHERE rp.post_id = p.id) AS reposts,
@@ -728,7 +757,7 @@ async function listPosts(url, env, user) {
        um post aberto pelo link (one) leva todos. nc = total visível do post. */
     const cmax = oneQ ? 1e9 : FEED_COMMENTS;
     const cm = await env.DB.prepare(
-      `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar,
+      `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
         EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
        FROM (SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.post_id ORDER BY c.created_at, c.id) AS rn, COUNT(*) OVER (PARTITION BY c.post_id) AS nc
@@ -738,7 +767,7 @@ async function listPosts(url, env, user) {
     for (const c of cm.results) ncBy.set(c.post_id, c.nc);
     const cMen = await textMents(env, user, cm.results.map((c) => c.text));
     cm.results.forEach((c, i) => { c.men = cMen[i]; });
-    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? 'Profissional anônimo' : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, text: c.text, t: c.created_at, mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
+    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, text: c.text, t: c.created_at, mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
@@ -749,7 +778,7 @@ async function listPosts(url, env, user) {
         const opts = JSON.parse(p.poll);
         const counts = opts.map((t, i) => ({ t, n: cnt.results.find((r) => r.post_id === p.id && r.opt === i)?.n || 0 }));
         const v = mine.results.find((r) => r.post_id === p.id);
-        p.pollOut = { options: counts, total: counts.reduce((a, c) => a + c.n, 0), voted: v ? v.opt : null };
+        p.pollOut = { options: counts, total: counts.reduce((a, c) => a + c.n, 0), voted: v ? v.opt : null, ...(user.role === ROLE_EST && PAY_POLL.test(p.text) ? { crtr: true } : {}) };
       }
     }
   }
@@ -763,7 +792,7 @@ async function listPosts(url, env, user) {
   return json({
     posts: posts.map((p) => ({
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
-      author: p.official ? 'UniRad' : p.anon ? 'Profissional anônimo' : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && !!p.verified, official: !!p.official, image: p.image || null,
+      author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && p.verified === 1, authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
@@ -1209,6 +1238,7 @@ async function createPost(req, env, user) {
   const scope = b.scope === 'brasil' ? 'brasil' : 'regiao';
   const text = str(b.text, 800);
   if (!CATS.includes(cat)) throw bad('Escolha o tipo da publicação.');
+  if (user.role === ROLE_EST && (cat === 'vagas' || str(b.salary, 40))) throw new HttpError(403, 'Publicar vaga ou salário: disponível para quem tem CRTR.');
   if (text.length < 3) throw bad('Escreva algo na publicação.');
   let poll = null;
   if (cat === 'enquete') {
@@ -1559,7 +1589,8 @@ async function adminApi(req, env, user, p, m, url) {
       postsToday: await n1('SELECT COUNT(*) AS n FROM posts WHERE created_at > ?', now - DAY),
       delays: await n1('SELECT COUNT(*) AS n FROM delays'), delaysToday: await n1('SELECT COUNT(*) AS n FROM delays WHERE created_at > ?', now - DAY),
       stories: await n1('SELECT COUNT(*) AS n FROM stories WHERE created_at > ?', now - DAY),
-      pending: await n1('SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0'),
+      pending: await n1("SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> 'Estudante de Radiologia'"),
+      estNew: !(await hasEst(env)) ? undefined : await n1("SELECT COUNT(*) AS n FROM users WHERE role = 'Estudante de Radiologia' AND est_ok_at IS NULL AND suspended = 0"),
       pw: await n1('SELECT COUNT(*) AS n FROM users WHERE pw_requested_at IS NOT NULL'),
       reports: await n1('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)') + await n1('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => 0),
       loginFails: await n1("SELECT COUNT(*) AS n FROM pw_log WHERE k LIKE 'lfi:%' AND t > ?", now - DAY),
@@ -1630,15 +1661,16 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/users' && m === 'GET') {
     const q = str(url.searchParams.get('q'), 60).toLowerCase(), f = url.searchParams.get('f') || 'pending';
     const where = [], args = [];
-    if (f === 'pending') where.push('verified = 0 AND suspended = 0 AND is_admin = 0'); else if (f === 'suspended') where.push('suspended = 1'); else if (f === 'senha') where.push('pw_requested_at IS NOT NULL');
-    if (q) { where.push("(LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?)"); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(l, l, l); }
+    const ec = await hasEst(env);
+    if (f === 'pending') where.push("verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> 'Estudante de Radiologia'"); else if (f === 'est') where.push(ec ? "role = 'Estudante de Radiologia' AND est_ok_at IS NULL AND suspended = 0" : '0'); else if (f === 'suspended') where.push('suspended = 1'); else if (f === 'senha') where.push('pw_requested_at IS NOT NULL');
+    if (q) { where.push(`(LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?${ec ? ' OR LOWER(est_mat) LIKE ?' : ''})`); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(l, l, l); if (ec) args.push(l); }
     /* de 50 em 50: "before" é o cadastro (data~id) do último da página anterior */
     const cnt = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`).bind(...args).first();
     const bf = String(url.searchParams.get('before') || '').match(/^(\d{1,15})~([0-9a-f-]{36})$/);
     if (bf) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); args.push(Number(bf[1]), Number(bf[1]), bf[2]); }
-    const r = await env.DB.prepare(`SELECT id, name, crtr, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
+    const r = await env.DB.prepare(`SELECT id, name, crtr, role, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at${ec ? ', est_mat, est_school, est_course, est_ok_at, email, CASE WHEN est_mat IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM users z WHERE z.est_mat = users.est_mat AND z.id <> users.id) END AS dup' : ''} FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
     const more = r.results.length > 50; r.results = r.results.slice(0, 50);
-    return json({ total: cnt.n, more, users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null })) });
+    return json({ total: cnt.n, more, users: r.results.map((u) => ({ id: u.id, name: u.name, crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}) })) });
   }
   const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
   if (rl && m === 'POST') {
@@ -1660,9 +1692,12 @@ async function adminApi(req, env, user, p, m, url) {
     await notify(env, { to: t.id, type: 'notice', ref: crypto.randomUUID(), snippet: text });
     return json({ ok: true });
   }
-  const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend)$/);
+  const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend|review)$/);
   if (um && m === 'POST') {
     const b = await readJson(req), on = !!b.on;
+    if (um[2] === 'review' && !(await hasEst(env))) throw bad('Falta aplicar a migração de estudantes.');
+    if (um[2] === 'review') { await env.DB.prepare('UPDATE users SET est_ok_at = ? WHERE id = ? AND role = ?').bind(on ? Date.now() : null, um[1], ROLE_EST).run(); return json({ ok: true }); }
+    if (um[2] === 'verify' && on && (await env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(um[1]).first())?.role === ROLE_EST) throw bad('Estudante não recebe o selo azul. Quando tiver CRTR, a pessoa troca o cadastro e você confere.');
     if (um[2] === 'verify') { await env.DB.prepare('UPDATE users SET verified = ? WHERE id = ?').bind(on ? 1 : 0, um[1]).run(); return json({ ok: true }); }
     await setSuspended(env, user, um[1], on); return json({ ok: true });
   }
@@ -1721,8 +1756,9 @@ async function toggleRepost(env, user, id) {
 async function votePoll(req, env, user, id) {
   await limit(env, 'vt', user.id);
   const b = await readJson(req);
-  const row = await env.DB.prepare('SELECT poll FROM posts WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare('SELECT poll, text FROM posts WHERE id = ?').bind(id).first();
   if (!row || !row.poll) throw new HttpError(404, 'Enquete não encontrada.');
+  if (user.role === ROLE_EST && PAY_POLL.test(row.text)) throw new HttpError(403, 'Votar em enquete de salário e escala: disponível para quem tem CRTR.');
   const opt = Number(b.opt);
   if (!Number.isInteger(opt) || opt < 0 || opt >= JSON.parse(row.poll).length) throw bad('Opção inválida.');
   const cur = await env.DB.prepare('SELECT opt FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, user.id).first();
@@ -2052,7 +2088,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/saved' && m === 'GET') return await listSaved(env, user);
       if (p === '/api/posts' && m === 'GET') return await listPosts(url, env, user);
       if (p === '/api/posts' && m === 'POST') return await createPost(req, env, user);
-      if (p === '/api/delays' && m === 'POST') return await createDelay(req, env, user);
+      if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);
       const im = p.match(/^\/api\/img\/([0-9a-f-]{36}(?:_\d{2,5}x\d{2,5})?\.[a-z]{3,4})$/);
       if (im && m === 'GET') return await serveImage(env, im[1], url.searchParams.get('t') === '1');
@@ -2158,7 +2194,7 @@ async function handle(req, env, ctx) {
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const me = um[1] === user.id;
         const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first())?.status || 'none';
-        const base = { id: um[1], me, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st, ring: (await storyRings(env, user, um[1])).get(um[1]) || null };
+        const base = { id: um[1], me, name: u.name, role: u.role, student: u.role === ROLE_EST, region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st, ring: (await storyRings(env, user, um[1])).get(um[1]) || null };
         if (u.is_private && !me && st !== 'ok') return json({ user: { ...base, restricted: true, bio: '', trainings: '', experience: '', posts: 0, followers: 0, following: 0 } });
         const [posts, followers, following, bolts] = await Promise.all([
           /* mesmos posts da lista do perfil: sem anônimos, oficiais e de comunidade */
@@ -2215,6 +2251,7 @@ async function handle(req, env, ctx) {
         return json({ place: { ...pl, raters, geral: sm.geral, crit: sm.crit }, topics: sm.topics, mine: Object.fromEntries(mine.results.map((r) => [r.topic, r.value])), companies, myCompany: my || null, watching, delays });
       }
       if (plm && plm[2] && m === 'PUT') {
+        noEst(user);
         const b = await readJson(req);
         const topic = str(b.topic, 20), kind = TOPICS[topic];
         if (!kind || COMP_ONLY.includes(topic) || COUNCIL.includes(topic)) throw bad('Assunto inválido.');
@@ -2263,6 +2300,7 @@ async function handle(req, env, ctx) {
         return json({ company: { ...c, raters, geral: sm.geral, crit: sm.crit }, vinculos, topics: sm.topics, places: pls.results, mine: Object.fromEntries(mine.results.map((r) => [r.topic, r.value])), watching });
       }
       if (cpm && cpm[2] && m === 'PUT') {
+        noEst(user);
         const b = await readJson(req);
         const topic = str(b.topic, 20), pid = String(b.place || '');
         if (!PAY.includes(topic) && !COMP_ONLY.includes(topic)) throw bad('Assunto inválido.');
@@ -2325,6 +2363,7 @@ async function handle(req, env, ctx) {
       }
       const cnm = p.match(/^\/api\/councils\/(conter|crtr-\d{1,2})\/rate$/);
       if (cnm && m === 'PUT') {
+        noEst(user);
         if (cnm[1] !== 'conter' && cnm[1] !== `crtr-${user.region}`) throw new HttpError(403, 'Você só avalia o CRTR da sua região.');
         const b = await readJson(req);
         const topic = str(b.topic, 20);
@@ -2341,6 +2380,7 @@ async function handle(req, env, ctx) {
         return json({ demands: rs.results.map((r) => ({ id: r.id, body: r.body, text: r.text, t: r.t, mine: !!r.mine, n: r.n, sup: !!r.sup })) });
       }
       if (p === '/api/demands' && m === 'POST') {
+        noEst(user);
         const b = await readJson(req);
         const body = b.body === 'conter' ? 'conter' : `crtr-${user.region}`;
         const text = str(b.text, 200).replace(/\s+/g, ' ');
@@ -2356,6 +2396,7 @@ async function handle(req, env, ctx) {
       }
       const dmm = p.match(/^\/api\/demands\/([0-9a-f-]{36})(\/support)?$/);
       if (dmm && dmm[2] && m === 'POST') {
+        noEst(user);
         const d = await env.DB.prepare("SELECT id FROM demands WHERE id = ? AND body IN ('conter', ?)").bind(dmm[1], `crtr-${user.region}`).first();
         if (!d) throw new HttpError(404, 'Cobrança não encontrada.');
         const del = await env.DB.prepare('DELETE FROM demand_support WHERE demand_id = ? AND user_id = ?').bind(dmm[1], user.id).run();
@@ -2512,7 +2553,7 @@ async function handle(req, env, ctx) {
             AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = u.id) OR (k.blocker_id = u.id AND k.blocked_id = ?1))
           ORDER BY u.created_at DESC LIMIT 31 OFFSET ?2`).bind(user.id, off).all();
         const rows = rs.results.slice(0, 30);
-        return json({ people: withRing(rows.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, state: u.st || 'none', isNew: Date.now() - u.created_at < 7 * 864e5 })), await storyRings(env, user)), more: rs.results.length > 30 });
+        return json({ people: withRing(rows.map((u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, student: u.role === ROLE_EST, state: u.st || 'none', isNew: Date.now() - u.created_at < 7 * 864e5 })), await storyRings(env, user)), more: rs.results.length > 30 });
       }
       if (p === '/api/search' && m === 'GET') return await searchAll(url, env, user);
       if (p === '/api/mention-suggest' && m === 'GET') return await mentionSuggest(url, env, user);
