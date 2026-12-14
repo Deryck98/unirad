@@ -117,7 +117,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   check('fechar a janela: volta ao post, sem destaque', r.janela === false && r.pvAtras === true && r.nDestaque === 0, JSON.stringify(r));
   await X.pg.goto(B + '/'); await sleep(2500);
   /* 2) raio no meu comentário: só mostra */
-  r = await tocaTipo(X.pg, /raio no seu comentário/);
+  r = await tocaTipo(X.pg, /raio no seu comentário|curtiu seu comentário/); /* texto novo da tela de notificações: "curtiu seu comentário" */
   check('"raio no seu comentário": janela com o comentário-pai no topo e o meu destacado', r.janela === true && r.primeiro === ca.id && r.destaque === ra.id, JSON.stringify(r));
   check('"raio no seu comentário": caixa normal, sem "Respondendo a"', r.resp === '' && r.valor === '', JSON.stringify(r));
   check('pessoa comum: sem erro de JS', X.errs.length === 0, X.errs.join(' | '));

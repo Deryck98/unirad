@@ -1930,5 +1930,6 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .nthumb{flex:none;width:44px;height:44px;border-radius:var(--r-s);overflow:hidden;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:8px;line-height:1.15;color:var(--muted);padding:3px;text-align:center;cursor:pointer}
 .nthumb.nimg{padding:0}.nthumb img{width:100%;height:100%;object-fit:cover;display:block}
 .nthumb span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-.nfol{flex:none;background:var(--gold);color:var(--navy);font-weight:700;font-size:var(--fs1);border:0;border-radius:var(--r-s);padding:8px 12px;white-space:nowrap;cursor:pointer}
+.nfol{flex:none;min-height:40px;background:var(--gold);color:var(--navy);font-weight:700;font-size:var(--fs1);border:0;border-radius:var(--r-s);padding:8px 12px;white-space:nowrap;cursor:pointer}
 .nfol.on{background:var(--soft);color:var(--text)}
+.ntxt2 .nofc{display:inline}
