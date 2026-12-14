@@ -103,6 +103,7 @@ const api = {
   adminDelete(id, suspend) { return call('POST', `/admin/posts/${id}/delete`, { suspend: !!suspend }); },
   adminUsers(q, f, before) { return call('GET', `/admin/users?f=${f || 'pending'}&q=${encodeURIComponent(q || '')}${before ? '&before=' + encodeURIComponent(before) : ''}`); },
   adminVerify(id, on) { return call('POST', `/admin/users/${id}/verify`, { on }); },
+  adminReview(id, on) { return call('POST', `/admin/users/${id}/review`, { on }); }, /* PRÉVIA estudante */
   adminSuspend(id, on) { return call('POST', `/admin/users/${id}/suspend`, { on }); },
   stories() { return call('GET', '/stories'); },
   createStory(b) { return call('POST', '/stories', b); },
