@@ -1,0 +1,6 @@
+ALTER TABLE users ADD COLUMN est_card TEXT;
+ALTER TABLE users ADD COLUMN est_school TEXT;
+ALTER TABLE users ADD COLUMN est_course TEXT;
+ALTER TABLE users ADD COLUMN est_ok_at INTEGER;
+CREATE INDEX IF NOT EXISTS idx_users_est_card ON users (est_card) WHERE est_card IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_users_est_new ON users (created_at) WHERE role = 'Estudante de Radiologia' AND est_ok_at IS NULL;
