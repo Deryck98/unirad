@@ -31,7 +31,9 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   check('migração 0038 só acrescenta (sem DROP, DELETE ou UPDATE)', fs.existsSync(path.join(ROOT, 'migrations/0038_selos.sql')) && !/\b(DROP|DELETE|UPDATE)\b/i.test(fs.readFileSync(path.join(ROOT, 'migrations/0038_selos.sql'), 'utf8').replace(/--.*$/gm, '')));
   const seloTxt = appJs.slice(appJs.indexOf('/* ---------- Selo verde e Cortesia UniRad'), appJs.indexOf('function modalCrtr()'));
   check('nenhum preço em reais nos textos novos do selo', seloTxt.length > 500 && !/R\$|\d+,\d{2}|9,90|19,90/.test(seloTxt));
-  check('o modo de mostrar o selo verde junto do azul fica numa linha só (SELO_JUNTO)', /const SELO_JUNTO = (true|false);/.test(appJs));
+  const ofcPath = (appJs.match(/const obadgeS = \(\) => `[^`]*?<path d="([^"]+)" fill="#1fa85a"/) || [])[1];
+  check('selo verde usa exatamente o desenho do selo oficial (borda ondulada, #1fa85a, certo branco)', !!ofcPath && appJs.includes(`const OFC_SVG = (sz) => \`<svg viewBox="0 0 24 24" width="\${sz}" height="\${sz}" aria-hidden="true"><path d="${ofcPath}" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff"`));
+  check('nada do círculo vazado da prévia (gchk) nem opção de mostrar os dois juntos', !/gchk|SELO_JUNTO/.test(appJs + fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8')));
   const cols = rows("SELECT name FROM pragma_table_info('users') WHERE name IN ('selo_ate','selo_plano','cortesia')").map((r) => r.name).sort().join(',');
   check('banco local tem as colunas e as tabelas novas', cols === 'cortesia,selo_ate,selo_plano' && rows("SELECT name FROM sqlite_master WHERE name IN ('assinaturas','pedidos')").length === 2, cols);
   try { sql('DELETE FROM pw_log'); } catch { /* sem limite para zerar */ }
@@ -76,7 +78,7 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   check('resgate funciona', (await api(A.pg, 'POST', '/api/selo/cortesia', {})).s === 200);
   check('não resgata duas vezes', (await api(A.pg, 'POST', '/api/selo/cortesia', {})).s === 403);
   am = await me(A);
-  check('depois do resgate: selo verde na hora, Cortesia sem data', am.verde === true && am.selo.cortesia === true && am.selo.ate === null && am.selo.plano === 'basico', JSON.stringify(am.selo));
+  check('depois do resgate: selo verde na hora, Cortesia sem data', am.verde === 'cortesia:T' && am.selo.cortesia === true && am.selo.ate === null && am.selo.plano === 'basico', JSON.stringify(am.selo));
   const [ua] = rows(`SELECT cortesia, selo_ate FROM users WHERE id = '${A.id}'`), [sa] = rows(`SELECT plano, vence_em FROM assinaturas WHERE user_id = '${A.id}'`);
   check('no banco: cortesia resgatada, selo_ate vazio, assinatura sem vencimento', ua && ua.cortesia === 2 && ua.selo_ate === null && sa && sa.plano === 'cortesia' && sa.vence_em === null, JSON.stringify([ua, sa]));
   let S = (await api(F.pg, 'GET', '/api/admin/selos')).d;
@@ -90,14 +92,17 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   const pA = (await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: true, text: `Post anônimo da Ana ${tag}` })).d;
   const feed = ((await api(O.pg, 'GET', '/api/posts?scope=brasil')).d.posts || []);
   const fN = feed.find((p) => p.id === pN.id), fA = feed.find((p) => p.id === pA.id);
-  check('feed: post com nome mostra azul + verde', fN && fN.authorVerified === true && fN.authorVerde === true, JSON.stringify(fN && { v: fN.authorVerified, g: fN.authorVerde }));
+  check('feed: post com nome traz o verde com o plano (Cortesia, técnico) e continua verificado', fN && fN.authorVerified === true && fN.authorVerde === 'cortesia:T', JSON.stringify(fN && { v: fN.authorVerified, g: fN.authorVerde }));
   check('feed: post anônimo não mostra selo nenhum', fA && !fA.authorVerified && !fA.authorVerde && !fA.authorId);
   const vO = feed.find((p) => p.authorId === O.id);
   check('feed: quem não tem verde continua sem o campo', !vO || !('authorVerde' in vO));
   const pv = (await api(O.pg, 'GET', `/api/users/${A.id}`)).d.user;
-  check('perfil visto por outra pessoa: verde', pv && pv.verde === true);
+  check('perfil visto por outra pessoa: verde', pv && pv.verde === 'cortesia:T');
+  const cm = (await api(O.pg, 'POST', `/api/posts/${pN.id}/comments`, { text: `Comentário da Olga ${tag}`, anon: false }), await api(A.pg, 'POST', `/api/posts/${pN.id}/comments`, { text: `Resposta da Ana ${tag}`, anon: false }), await api(A.pg, 'POST', `/api/posts/${pN.id}/comments`, { text: `Ana anônima ${tag}`, anon: true }));
+  const cs = (((await api(O.pg, 'GET', `/api/posts?one=${pN.id}`)).d.posts || [])[0] || {}).comments || [];
+  check('comentário com nome: verde; anônimo e quem não tem plano: sem verde', cs.some((c) => c.text.includes('Resposta da Ana') && c.verde === 'cortesia:T') && cs.some((c) => c.text.includes('Ana anônima') && !c.verde && !c.authorId) && cs.some((c) => c.text.includes('Comentário da Olga') && !('verde' in c)), JSON.stringify(cs.map((c) => [c.text.slice(0, 12), c.verde])));
   const busca = (await api(O.pg, 'GET', `/api/search?q=${encodeURIComponent('Ana Cortesia')}`)).d || {};
-  check('busca: verde', (busca.people || []).some((x) => x.id === A.id && x.verde === true));
+  check('busca: verde', (busca.people || []).some((x) => x.id === A.id && x.verde === 'cortesia:T'));
 
   /* ---- plano pago (pedido simula a futura tela de assinar) ---- */
   const ped = (id, uid, plano, gratis) => rows(`INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, situacao, criado_em) VALUES ('${id}', '${uid}', 'selo', '${plano}', 1, ${gratis ? 0 : 990}, ${gratis ? 1 : 0}, 'aguardando', ${Date.now()})`);
@@ -113,7 +118,7 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   check('Ativar (mês grátis): 1 mês a partir de hoje', r1.s === 200 && Math.abs(r1.d.ate - addMonth(t0)) < 60000, r1.s + ' ' + (r1.d && r1.d.ate));
   check('Ativar: pedido já resolvido não ativa de novo', (await adm('pedido', { id: cod('B'), acao: 'ativar' })).s === 409);
   let bm = await me(Bp);
-  check('plano pago: verde na hora, com data', bm.verde === true && bm.selo.plano === 'basico' && bm.selo.ate === r1.d.ate && !bm.selo.cortesia);
+  check('plano pago: verde na hora, com data', bm.verde === 'basico:T' && bm.selo.plano === 'basico' && bm.selo.ate === r1.d.ate && !bm.selo.cortesia);
   ped(cod('C'), Bp.id, 'basico', true);
   check('mês grátis vale uma vez por pessoa', (await adm('pedido', { id: cod('C'), acao: 'ativar' })).s === 409);
   await adm('pedido', { id: cod('C'), acao: 'recusar' });
@@ -123,7 +128,7 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   rows(`UPDATE users SET selo_ate = ${Date.now() - DAY} WHERE id = '${Bp.id}'`); rows(`UPDATE assinaturas SET vence_em = ${Date.now() - DAY} WHERE user_id = '${Bp.id}'`);
   bm = await me(Bp);
   const fB = ((await api(O.pg, 'GET', `/api/users/${Bp.id}`)).d.user || {});
-  check('venceu: o selo verde some sozinho', !bm.verde && !fB.verde);
+  check('venceu: o selo verde some sozinho e volta o azul (continua verificada)', !bm.verde && !fB.verde && bm.verified === true);
   const t1 = Date.now(); const r3 = await adm('renovar', { id: Bp.id });
   check('Renovar depois de vencer: 1 mês a partir de hoje', r3.s === 200 && Math.abs(r3.d.ate - addMonth(t1)) < 60000);
 
@@ -146,11 +151,11 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   /* Cortesia que sobe para o Plus pago: quando o Plus vence, volta para a Cortesia */
   const r4 = await adm('renovar', { id: A.id, plano: 'plus' });
   am = await me(A);
-  check('Cortesia vira Plus pago', r4.s === 200 && am.selo.plano === 'plus' && am.selo.cortesia === true && !!am.selo.ate);
+  check('Cortesia vira Plus pago (selo diz Plus)', r4.s === 200 && am.verde === 'plus:T' && am.selo.plano === 'plus' && am.selo.cortesia === true && !!am.selo.ate);
   check('no banco: o Plus guarda a volta para a Cortesia', (rows(`SELECT base FROM assinaturas WHERE user_id = '${A.id}'`)[0] || {}).base === 'cortesia');
   setV(A.id, Date.now() - 60000);
   am = await me(A);
-  check('Plus venceu: volta para a Cortesia do Básico (selo verde continua)', am.verde === true && am.selo.plano === 'basico' && am.selo.cortesia === true && am.selo.ate === null, JSON.stringify(am.selo));
+  check('Plus venceu: volta para a Cortesia do Básico (selo verde continua, nunca volta ao azul)', am.verde === 'cortesia:T' && am.selo.plano === 'basico' && am.selo.cortesia === true && am.selo.ate === null, JSON.stringify(am.selo));
 
   /* Tirar selo e regra do azul */
   await adm('tirar', { id: Bp.id });
@@ -159,7 +164,7 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   await api(F.pg, 'POST', `/api/admin/users/${A.id}/verify`, { on: false });
   check('sem o azul, o verde não aparece', !(await me(A)).verde);
   await api(F.pg, 'POST', `/api/admin/users/${A.id}/verify`, { on: true });
-  check('com o azul de volta, a Cortesia volta', (await me(A)).verde === true);
+  check('com o azul de volta, a Cortesia volta', (await me(A)).verde === 'cortesia:T');
 
   /* ---- telas (iPhone 13) ---- */
   const errs = [];
@@ -191,12 +196,18 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
     check('resgatou pela tela: "Pronto!"', /Pronto!/.test(await pg.evaluate(() => document.querySelector('.sheet.onb')?.innerText || '')));
     await pg.evaluate(() => document.querySelector('.sheet.onb [data-action="close-modal"]').click()); await sleep(900);
     await perfil(pg);
-    const pf = await pg.evaluate(() => ({ g: !!document.querySelector('main.prof .pname .gchk'), b: !!document.querySelector('main.prof .pname .vchk:not(.gchk)'), box: document.querySelector('main.prof .selobox')?.innerText || '', ren: !!document.querySelector('main.prof [data-action="selo-renovar"]'), res: !!document.querySelector('main.prof [data-action="cortesia-open"]') }));
-    check('Perfil depois: azul e verde ao lado do nome', pf.g && pf.b, JSON.stringify(pf));
+    const pf = await pg.evaluate(() => ({ g: !!document.querySelector('main.prof .pname .ochk[data-action="selo-info"] path[fill="#1fa85a"]'), b: !!document.querySelector('main.prof .pname .vchk'), box: document.querySelector('main.prof .selobox')?.innerText || '', ren: !!document.querySelector('main.prof [data-action="selo-renovar"]'), res: !!document.querySelector('main.prof [data-action="cortesia-open"]') }));
+    check('Perfil depois: só o selo verde ao lado do nome (sem o azul junto)', pf.g && !pf.b, JSON.stringify(pf));
+    await pg.evaluate(() => document.querySelector('main.prof .pname [data-action="selo-info"]').click()); await sleep(300);
+    check('tocar no selo verde explica: "Cortesia UniRad · Técnico verificado"', /Cortesia UniRad · Técnico verificado/.test(await pg.evaluate(() => document.body.innerText)));
     check('Perfil depois: "Cortesia UniRad", sem data e sem Renovar', /Cortesia UniRad/.test(pf.box) && /Sem vencimento/.test(pf.box) && !pf.ren && !pf.res, pf.box);
   });
   setV(Bp.id, Date.now() + 2 * DAY); rows(`UPDATE users SET selo_plano = 'basico' WHERE id = '${Bp.id}'`);
   await tela(Bp, async (pg) => {
+    await perfil(pg);
+    await pg.evaluate(() => document.querySelector('.nav [data-action="tab"][data-t="inicio"]')?.click()); await sleep(1500);
+    const fe = await pg.evaluate((t) => { const a = [...document.querySelectorAll('article')].find((x) => x.innerText.includes('Post com nome da Ana ' + t)); return a ? { g: !!a.querySelector('.pwho [data-action="selo-info"] svg[width="19"]'), b: !!a.querySelector('.pwho .vchk') } : null; }, tag);
+    check('feed na tela: só o selo verde (tamanho do oficial), sem o azul', fe && fe.g && !fe.b, JSON.stringify(fe));
     await perfil(pg);
     check('plano pago: Perfil mostra vencimento e Renovar', await pg.evaluate(() => /Vence em/.test(document.querySelector('main.prof .selobox')?.innerText || '') && !!document.querySelector('main.prof .selobox [data-action="selo-renovar"]')));
     await pg.evaluate(() => document.querySelector('[data-action="open-notifs"]')?.click()); await sleep(1500);

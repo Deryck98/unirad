@@ -23,10 +23,27 @@ export async function hasSelo(env) {
 export const seloReady = () => seloCols;
 /* coluna "verde" (0 ou 1) para as consultas que já leem o usuário: sem ler outra tabela.
    O selo some sozinho na hora do vencimento, porque a conta é feita na leitura. */
-export const VERDE = (a) => (seloCols ? `(CASE WHEN ${a}.verified = 1 AND (${a}.cortesia = 2 OR ${a}.selo_ate > ${Date.now()}) THEN 1 ELSE 0 END)` : '0');
-export const verdeDe = (u) => !!(u && u.verified && (u.cortesia === 2 || (u.selo_ate || 0) > Date.now()));
+/* Valor do selo verde: "plano:letra" (ex.: "basico:T", "plus:N", "cortesia:T"; T técnico, N tecnólogo) ou vazio.
+   O app mostra o selo verde NO LUGAR do azul e, ao tocar, explica o plano e que a pessoa é verificada. */
+const ROLE_N = 'Tecnólogo em Radiologia';
+export const VERDE = (a) => {
+  if (!seloCols) return 'NULL';
+  const n = Date.now();
+  return `(CASE WHEN ${a}.verified = 1 AND (${a}.cortesia = 2 OR ${a}.selo_ate > ${n}) THEN (CASE WHEN ${a}.selo_ate > ${n} THEN ${a}.selo_plano ELSE 'cortesia' END) || ':' || (CASE WHEN ${a}.role = '${ROLE_N}' THEN 'N' ELSE 'T' END) END)`;
+};
+export const verdeDe = (u) => (u && u.verified && (u.cortesia === 2 || (u.selo_ate || 0) > Date.now()) ? `${(u.selo_ate || 0) > Date.now() ? u.selo_plano : 'cortesia'}:${u.role === ROLE_N ? 'N' : 'T'}` : null);
 /* só acrescenta o campo quando é verde: para quem não tem, a resposta fica igual à de antes */
-export const comVerde = (o, v) => (v ? { ...o, verde: true } : o);
+export const comVerde = (o, v) => (v ? { ...o, verde: v } : o);
+/* selo verde de quem comentou: lê só quem tem assinatura (poucas linhas), não todo autor de comentário */
+export async function verdesDe(env, ids) {
+  const out = new Map(), list = [...new Set(ids)].filter(Boolean).slice(0, 200);
+  if (!seloCols || !list.length) return out;
+  try {
+    const r = await env.DB.prepare(`SELECT u.id, ${VERDE('u')} AS v FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' AND a.user_id IN (${list.map(() => '?').join(',')})`).bind(...list).all();
+    for (const x of r.results) if (x.v) out.set(x.id, x.v);
+  } catch { /* sem o selo: comentário como hoje */ }
+  return out;
+}
 /* plano que vale agora: o pago enquanto não vence; depois, a Cortesia (Básico, sem data) se a pessoa tiver */
 export const planoAtual = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.now() ? u.selo_plano : u.cortesia === 2 ? 'basico' : null);
 /* o que a própria pessoa vê sobre o selo dela (no /api/me) */
@@ -34,7 +51,7 @@ export function meuSelo(u) {
   if (!seloCols || !u) return undefined;
   const pago = (u.selo_ate || 0) > Date.now();
   if (!u.verified || (!pago && !u.cortesia)) return undefined;
-  return { verde: verdeDe(u), plano: planoAtual(u), ate: pago ? u.selo_ate : null, cortesia: u.cortesia === 2, convite: u.cortesia === 1 };
+  return { verde: !!verdeDe(u), plano: planoAtual(u), ate: pago ? u.selo_ate : null, cortesia: u.cortesia === 2, convite: u.cortesia === 1 };
 }
 
 /* soma 1 mês de calendário (31/01 vira 28 ou 29/02) */
@@ -146,13 +163,13 @@ export async function seloApi(req, env, user, p, m, H) {
   if (p === '/api/admin/selos' && m === 'GET') {
     const [ped, as, marc] = await env.DB.batch([
       env.DB.prepare("SELECT p.id, p.user_id, p.plano, p.centavos, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' ORDER BY p.criado_em LIMIT 100"),
-      env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.cortesia, u.selo_ate, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
+      env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.role, u.selo_plano, u.cortesia, u.selo_ate, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
       env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE cortesia = 1 ORDER BY name LIMIT 50')
     ]);
     const com = [], vencidos = [];
     for (const r of as.results) {
       const cort = r.cortesia === 2, pago = (r.selo_ate || 0) > now;
-      const it = { id: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, plano: pago ? r.plano : cort ? 'cortesia' : r.plano, ate: pago ? r.selo_ate : null, cortesia: cort, gratis: !!r.gratis_em, suspenso: !!r.suspended };
+      const it = { id: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, verde: verdeDe(r), plano: pago ? r.plano : cort ? 'cortesia' : r.plano, ate: pago ? r.selo_ate : null, cortesia: cort, gratis: !!r.gratis_em, suspenso: !!r.suspended };
       if (cort || pago) com.push(it); else if (r.vence_em && r.vence_em > now - 60 * DAY) vencidos.push({ ...it, ate: r.vence_em });
     }
     com.sort((a, b) => (a.ate || Infinity) - (b.ate || Infinity));
