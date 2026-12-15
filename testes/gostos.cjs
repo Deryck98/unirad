@@ -29,9 +29,9 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const p1 = plano("SELECT user_id FROM gostos WHERE item = 'rock' AND region = 7");
   check('a conta das sugestões usa o índice idx_gostos_item', /idx_gostos_item/.test(p1), p1);
   const p2 = plano("SELECT item FROM gostos WHERE user_id = 'x'");
-  check('abrir um perfil lê só os gostos daquela pessoa (chave da tabela)', /PRIMARY KEY/.test(p2) && !/SCAN/.test(p2), p2);
+  check('abrir um perfil lê só os gostos daquela pessoa (chave da tabela)', /(PRIMARY KEY|sqlite_autoindex_gostos_1) \(user_id=\?/.test(p2) && !/SCAN/.test(p2), p2);
   const p3 = plano("SELECT lista FROM gostos_sugestoes WHERE user_id = 'x'");
-  check('o Início lê só 1 linha guardada (chave da tabela)', /PRIMARY KEY/.test(p3) && !/SCAN/.test(p3), p3);
+  check('o Início lê só 1 linha guardada (chave da tabela)', /(PRIMARY KEY|sqlite_autoindex_gostos_sugestoes_1) \(user_id=\?/.test(p3) && !/SCAN/.test(p3), p3);
   try { sql('DELETE FROM pw_log'); sql('DELETE FROM gostos'); sql('DELETE FROM gostos_sugestoes'); } catch { /* banco local */ }
 
   const br = await chromium.launch(); const stamp = Date.now(); const tag = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
