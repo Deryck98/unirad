@@ -2005,3 +2005,76 @@ button.drconsc small{display:block;font-size:var(--fs1);color:var(--muted);margi
 button.drconsc svg{color:#8a94a8;flex:none}
 .drcons{padding:0 0 8px}.drcons h5:first-child{margin-top:2px}
 .drcons .draviso{margin:12px 0 0}
+
+/* ---------- Hobbies e gostos + Pessoas em comum (migração 0040) ---------- */
+/* bolinhas: 44 px, ícone e nome pequeno embaixo; no máximo 3 + selinho amarelo "+N" */
+.gbubs{display:flex;gap:6px;margin:10px 0 2px;align-self:stretch;justify-content:flex-start}
+.gbub{display:flex;flex-direction:column;align-items:center;gap:3px;width:62px;padding:0;position:relative;min-height:44px}
+.gbub i{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--navy);border:1.5px solid var(--line2)}
+.gbub.eq i{background:#fff3d6;border-color:var(--gold);color:#6b4a00}
+.gbub span{font-size:var(--fs1);color:var(--muted);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+.gbub .gn{position:absolute;top:-4px;right:2px;min-width:24px;height:22px;padding:0 6px;border-radius:999px;background:var(--gold);color:var(--navy);font-size:var(--fs1);font-weight:800;display:grid;place-items:center;border:2px solid var(--card)}
+/* faixa amarela "Vocês têm em comum" */
+.gcom{display:flex;align-items:center;gap:8px;align-self:stretch;margin:8px 0 0;padding:8px 12px;border-radius:var(--r);background:#fff8e1;color:#6b4a00;font-size:var(--fs2);text-align:left;line-height:1.3}
+.gcom svg{flex:none;color:#b07d00}
+/* três atalhos: Capacitações, Experiências, Conquistas */
+.gatl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px;align-self:stretch}
+.gatl button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);min-height:44px}
+.gatl i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--navy)}
+.gatl b{font-size:var(--fs4);line-height:1;color:var(--text)}
+.gatl span{font-size:var(--fs1);color:var(--muted)}
+/* "Seguir" azul-marinho antes de seguir (no escuro, um azul-marinho mais claro com borda) */
+.btn.navy:not(.out),#ufollow.navy:not(.out){background:var(--navy);color:#fff;border:1.5px solid var(--navy)}
+/* bio em 3 linhas + "ver mais" */
+.bclamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bmore{color:var(--link);font-weight:600;font-size:var(--fs2);padding:4px 0;align-self:flex-start;min-height:32px}
+.bmore[hidden]{display:none}
+/* selo verde do fundador em uma linha (tocar abre os detalhes) */
+.gselo{display:flex;align-items:center;gap:8px;width:100%;margin:8px 0 2px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;font-size:var(--fs2);color:var(--text);min-height:44px;text-align:left}
+.gselo .ochk{display:inline-flex}.gselo>svg:last-child{margin-left:auto;color:var(--muted)}
+/* convites */
+.gconv{display:flex;align-items:center;gap:10px;width:100%;margin:10px 0 2px;padding:10px 12px;border:1.5px dashed var(--line2);border-radius:var(--r);color:var(--text);text-align:left;font-size:var(--fs2);min-height:44px}
+.gconv>span{display:flex;flex-direction:column}
+.gconv i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#fff3d6;color:#6b4a00;flex:none}
+.gconv>svg:last-child{margin-left:auto;color:var(--muted);flex:none}
+.fins .gppl{border:0;background:transparent;padding:0}
+.fins .gconv.ginv{margin:0;border:0;background:transparent;padding:0 14px;width:100%}
+.gpub{text-align:center;padding:18px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);margin:10px 0}
+.gpub i{width:52px;height:52px;border-radius:50%;display:inline-grid;place-items:center;background:#fff3d6;color:#6b4a00;margin-bottom:6px}
+.gpub b{display:block;font-size:var(--fs3)}.gpub p{color:var(--muted);font-size:var(--fs2);margin:2px 0 10px}
+.gpub .btn{width:auto;display:inline-flex;margin:0;min-height:44px}
+/* folhas */
+.gaviso{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#fff8e1;color:#6b4a00;font-size:var(--fs2);font-weight:700;margin:2px 0 6px}
+.ggrp{margin:12px 0 0}.ggrp h4{margin:0 0 8px;font-size:var(--fs2);color:var(--muted);font-weight:700;display:flex;justify-content:space-between}
+.gchips{display:flex;flex-wrap:wrap;gap:8px}
+.gchip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px 0 10px;border-radius:999px;border:1.5px solid var(--line2);background:var(--card);color:var(--text);font-size:var(--fs2);font-weight:600}
+.gchip svg{color:var(--navy)}
+.gchip.eq,.gchip.on{background:var(--gold);border-color:var(--gold);color:var(--navy)}.gchip.eq svg,.gchip.on svg{color:var(--navy)}
+.gvazio{color:var(--muted);font-size:var(--fs2)}.gnota{margin-top:14px}
+.glist{list-style:none;margin:6px 0 0;padding:0}.glist li{padding:12px 0;border-bottom:1px solid var(--line);font-size:var(--fs3)}
+.gmed{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.gmed i{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#fff3d6;color:#6b4a00;flex:none}
+.gmed b{display:block}.gmed small{color:var(--muted);font-size:var(--fs2)}
+.gintro{font-size:var(--fs2);color:var(--text);margin:0 0 6px}
+.gpriv{display:flex;gap:6px;align-items:center;font-size:var(--fs2);color:var(--muted);margin:0 0 4px}
+.gsws{margin-top:16px}
+/* cartão "Pessoas em comum" no Início */
+.gppl{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 0}
+.gppl h3{margin:0 14px 2px;font-size:var(--fs3);display:flex;align-items:center;gap:6px}
+.gppl>p{margin:0 14px 10px;color:var(--muted);font-size:var(--fs2)}
+.gtrk{display:flex;gap:10px;overflow-x:auto;padding:0 14px 4px;scrollbar-width:none;scroll-snap-type:x mandatory}.gtrk::-webkit-scrollbar{display:none}
+.gpc{flex:none;width:214px;scroll-snap-align:start;border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;background:var(--card)}
+.gpp{display:flex;flex-direction:column;align-items:center;gap:4px;max-width:100%}
+.gpc .gnm{font-weight:700;display:flex;align-items:center;gap:4px;max-width:100%;color:var(--text)}
+.gpc .gnm>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gpc .gwhy{display:flex;align-items:center;gap:6px;justify-content:center;background:#fff8e1;color:#6b4a00;border-radius:var(--r-s);padding:6px 8px;font-size:var(--fs1);font-weight:700;line-height:1.25;width:100%;min-height:40px}
+.gpc .gwhy svg{flex:none}
+.gpc .gbt{display:flex;gap:6px;width:100%;margin-top:2px}.gpc .gbt .btn{flex:1;margin:0;min-height:40px;padding:0 8px;font-size:var(--fs2)}
+html[data-theme=dark] .gbub i{background:var(--soft);color:var(--text);border-color:var(--line2)}
+html[data-theme=dark] .gbub.eq i,html[data-theme=dark] .gconv i,html[data-theme=dark] .gpub i,html[data-theme=dark] .gmed i{background:#3a2e0a;border-color:var(--gold);color:#f5d36b}
+html[data-theme=dark] .gcom,html[data-theme=dark] .gaviso,html[data-theme=dark] .gpc .gwhy{background:#2e2509;color:#f3d98a}
+html[data-theme=dark] .gcom svg{color:#f5b301}
+html[data-theme=dark] .gatl i{background:var(--soft);color:var(--text)}
+html[data-theme=dark] .btn.navy:not(.out):not(.wa),html[data-theme=dark] #ufollow.navy:not(.out){background:#1d3d6e;border-color:#3b5f99;color:#fff}
+html[data-theme=dark] .gchip svg{color:var(--text)}
+html[data-theme=dark] .gchip.eq,html[data-theme=dark] .gchip.on,html[data-theme=dark] .gchip.eq svg,html[data-theme=dark] .gchip.on svg{color:#0b1f3a}
