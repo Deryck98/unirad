@@ -2090,7 +2090,7 @@ function profileForm(u) {
       <p class="muted small fcount" style="margin-top:-4px">Emojis, quebras de linha e @menções. <span id="bioN">${[...(u.bio || '')].length}</span>/160</p>
       ${u.linksReady ? `<button type="button" class="lrow lkrow" data-action="links-edit" data-k="me"><span>Links</span><span class="lkn">${(u.links || []).length}</span>${ic('chev', 18)}</button>` : ''}
       <div class="field">Cor da capa<div class="covers" id="covers">${[0, 1, 2, 3, 4, 5].map((i) => `<button type="button" class="cvsw cv${i} ${(u.cover | 0) === i ? 'on' : ''}" data-action="pick-cover" data-v="${i}" aria-label="Capa ${i + 1}"></button>`).join('')}</div><input type="hidden" name="cover" value="${u.cover | 0}"></div>
-      <label>Onde trabalha<input name="workplace" maxlength="80" placeholder="Ex.: hospital ou clínica de imagem da sua cidade" value="${esc(u.workplace || '')}"></label>
+      <label>Onde trabalha<input name="workplace" maxlength="80" placeholder="Ex.: hospital ou clínica de imagem" value="${esc(u.workplace || '')}"></label>
       <label>Capacitações<textarea name="trainings" rows="3" maxlength="500" placeholder="Cursos e treinamentos (tomografia, ressonância, radioproteção…)">${esc(u.trainings || '')}</textarea></label>
       <label>Experiências<textarea name="experience" rows="3" maxlength="500" placeholder="Onde já atuou e em quais áreas">${esc(u.experience || '')}</textarea></label>
       <div class="error" id="formError" role="alert"></div>

@@ -22,6 +22,8 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     await pg.click('[data-action="edit-profile"]'); await pg.waitForSelector('form[data-form=profile]'); await sleep(700);
     await pg.evaluate(() => { for (const n of ['dname', 'workplace']) { const i = document.querySelector(`form[data-form=profile] [name="${n}"]`); if (i) i.value = ''; } const w = document.querySelector('form[data-form=profile] [name="dname"]'); const s = [...document.querySelectorAll('#gsheet')].pop(); if (w && s) s.scrollTop = w.closest('label,.field,div').offsetTop - 120; });
     await sleep(600); await pg.screenshot({ path: path.join(OUT, `01-editar-perfil-exemplos-${tema}.png`) });
+    await pg.evaluate(() => { const w = document.querySelector('form[data-form=profile] [name="workplace"]'); const s = [...document.querySelectorAll('#gsheet')].pop(); s.scrollTop = 0; const top = w.getBoundingClientRect().top - s.getBoundingClientRect().top; s.scrollTop = top - 260; });
+    await sleep(600); await pg.screenshot({ path: path.join(OUT, `02-editar-perfil-onde-trabalha-${tema}.png`) });
     await c.close();
   }
   await br.close(); console.log('capturas em', OUT);
