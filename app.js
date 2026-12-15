@@ -2327,6 +2327,7 @@ function screenProfile() {
       ${api && !u.admin && u.selo && u.selo.plano ? `<button class="lrow" data-action="open-suporte"><span>Suporte direto UniRad<small class="muted">Fale direto com a equipe do UniRad.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api ? `<button class="lrow" data-action="open-fb"><span>Reportar problema ou sugestão</span>${ic('chev', 18)}</button>` : ''}
       ${api ? `<button class="lrow" data-action="open-saved"><span>Posts salvos</span>${ic('chev', 18)}</button>` : ''}
+      ${api && (podeAgendar() || agdMarcou()) ? `<button class="lrow" data-action="open-agd"><span>Posts agendados</span>${ic('chev', 18)}</button>` : ''}
       <button class="lrow" data-action="open-people"><span>Pessoas no UniRad</span>${ic('chev', 18)}</button>
       <button class="lrow" data-action="open-followers"><span>Seguidores e seguindo${u.pending ? `<b class="badge">${u.pending}</b>` : ''}</span>${ic('chev', 18)}</button>
       <button class="lrow" data-action="open-blocked"><span>Pessoas bloqueadas</span>${ic('chev', 18)}</button>` : ''}
@@ -3045,6 +3046,36 @@ function updateDelayCal() {
   if (keep) { /* mantém o foco no campo ativo quando possível */ }
 }
 
+/* Posts agendados (benefício dos planos; estudante não agenda). Horário sempre de Manaus (UTC-4, sem horário de verão). */
+const MANAUS_MS = 4 * 3600000;
+const agdMarcou = () => { try { return localStorage.getItem('unirad-agd') === '1'; } catch { return false; } };
+const podeAgendar = () => !!(Store.mode === 'api' && ui.user && !ui.user.student && ui.user.selo && ui.user.selo.plano);
+const manausPartes = (t) => { const s = new Date(t - MANAUS_MS).toISOString(); return { dia: s.slice(0, 10), hora: s.slice(11, 16) }; };
+const deManaus = (dia, hora) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dia || '')), h = /^(\d{1,2}):(\d{2})$/.exec(String(hora || '')); return m && h ? Date.UTC(+m[1], +m[2] - 1, +m[3], +h[1], +h[2]) + MANAUS_MS : NaN; };
+const fmtManaus = (t) => { const p = manausPartes(t), [, mo, d] = p.dia.split('-'); return `${d}/${mo} às ${p.hora}`; };
+const agdLimites = () => ({ min: manausPartes(Date.now()).dia, max: manausPartes(Date.now() + 30 * 86400000).dia });
+const agdPadrao = () => manausPartes(Math.ceil((Date.now() + 3600000) / 600000) * 600000); /* daqui a 1 hora, em minutos redondos */
+function agdConfere(q) {
+  if (!Number.isFinite(q)) return 'Escolha o dia e a hora.';
+  if (q < Date.now() + 5 * 60000) return 'Escolha um horário a partir de 5 minutos daqui.';
+  if (q > Date.now() + 30 * 86400000) return 'Dá para agendar até 30 dias para a frente.';
+  return '';
+}
+const agdCampos = (dia, hora) => { const l = agdLimites(); return `<div class="row gap8 agdcampos"><label>Dia<input type="date" name="agdDia" value="${esc(dia)}" min="${l.min}" max="${l.max}"></label><label>Hora<input type="time" name="agdHora" value="${esc(hora)}"></label></div>`; };
+
+function modalAgd() {
+  const L = ui.agd;
+  const lista = !L ? loadingBox : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div><p class="agdt">${esc(it.text)}</p><div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
+    : emptyState('clock', 'Nenhum post agendado', L.pode ? 'No botão + (Nova publicação), ligue "Agendar" e escolha o dia e a hora.' : 'Agendar posts é um benefício dos planos do UniRad.');
+  const topo = L && L.itens.length ? `<p class="muted small">Horário de Manaus. ${L.itens.length} de ${L.max} agendados.${L.pode ? '' : ' Seu plano não está ativo: estes posts saem normalmente, mas não dá para agendar novos.'}</p>` : '';
+  return sheet('Posts agendados', topo + `<div class="agdlist">${lista}</div>`);
+}
+function modalAgdEdit() {
+  const it = (ui.agd && ui.agd.itens || []).find((x) => x.id === ui.agdEd);
+  if (!it) return '';
+  const p = manausPartes(it.quando);
+  return sheet('Editar post agendado', `<form data-form="agdedit" data-id="${esc(it.id)}" novalidate><label>Texto<textarea name="text" rows="6" maxlength="800" required>${esc(it.text)}</textarea></label>${agdCampos(p.dia, p.hora)}<p class="muted small">Horário de Manaus. De 5 minutos a 30 dias a partir de agora. Só o texto e o horário podem ser editados.</p><div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Voltar</button><button class="btn" type="submit">Salvar</button></div></form>`);
+}
 function modalPost() {
   const est = !!(ui.user && ui.user.student);
   if (est && ui.postCat === 'vagas') ui.postCat = 'geral';
@@ -3068,9 +3099,11 @@ function modalPost() {
     <div class="chips" role="group" aria-label="Onde aparece" ${inC ? 'hidden' : ''}><button type="button" class="chip2 ${ui.postOfc ? '' : 'on'}" data-action="chip" data-for="scopeSel" data-v="regiao">Minha região</button><button type="button" class="chip2 ${ui.postOfc ? 'on' : ''}" data-action="chip" data-for="scopeSel" data-v="brasil">Brasil todo</button></div>
     <select name="scope" id="scopeSel" hidden><option value="regiao">Só na minha região</option><option value="brasil" ${ui.postOfc ? 'selected' : ''}>Brasil todo</option></select>
     ${ui.user.admin && !inC ? `<label class="anonbox ofcbox"><span class="anontxt"><b>Publicar como UniRad (oficial)</b><span class="muted small">Aparece com a marca do app, não com o seu nome.</span></span><input type="checkbox" class="sw" name="official" id="ofcChk" ${ui.postOfc ? 'checked' : ''}></label>` : ''}<label class="anonbox" id="anonBox" ${inC ? 'hidden' : ''}><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon ? 'checked' : ''}></label>
+    ${podeAgendar() && !inC && !ui.postOfc ? (() => { const pd = agdPadrao(); return `<label class="anonbox" id="agdBox"><span class="anontxt"><b>Agendar</b><span class="muted small">O post sai sozinho no dia e hora que você escolher.</span></span><input type="checkbox" class="sw" name="agendar" id="agdChk"></label>
+    <div id="agdExtra" hidden>${agdCampos(pd.dia, pd.hora)}<p class="muted small">Horário de Manaus. De 5 minutos a 30 dias a partir de agora (pode levar até 10 minutos para aparecer).</p></div>`; })() : ''}
     <p class="muted small">Não publique dados de pacientes ou exames. Em prints, cubra nomes, CPF e dados pessoais antes de enviar.</p>
     <div class="error" id="formError" role="alert"></div>
-    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Publicar</button></div></form>`);
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit" id="postGo">Publicar</button></div></form>`);
 }
 
 const CCOL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#ca8a04', '#475569'];
@@ -3386,7 +3419,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit') return (ui.stk || []).pop() || null; if (ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -3522,7 +3555,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   setAtuar(atuOn()); document.body.classList.toggle('atu', atuOn());
@@ -3776,6 +3809,9 @@ function bindModal() {
   }
   const oc = document.getElementById('ofcChk');
   if (oc) { const sync = () => { const ab = document.getElementById('anonBox'), a2 = document.getElementById('anonChk'); if (ab) ab.hidden = oc.checked; if (oc.checked && a2) a2.checked = false; }; oc.addEventListener('change', sync); if (oc.checked) sync(); }
+  const gc = document.getElementById('agdChk');
+  if (gc) { const sync = () => { document.getElementById('agdExtra').hidden = !gc.checked; const go = document.getElementById('postGo'); if (go) go.textContent = gc.checked ? 'Agendar' : 'Publicar'; }; gc.addEventListener('change', sync); sync(); }
+  if (oc && gc) { const sy = () => { const bx = document.getElementById('agdBox'); if (bx) bx.hidden = oc.checked; if (oc.checked && gc.checked) { gc.checked = false; gc.dispatchEvent(new Event('change')); } }; oc.addEventListener('change', sy); sy(); }
   const ac = document.getElementById('anonChk');
   if (ac) {
     const hint = () => { if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? `Aparece como "${ui.user.student ? 'Estudante' : 'Profissional'} anônimo". Os colegas não saberão que foi você.` : `Aparece com seu nome: ${ui.user.name}`; };
@@ -4216,6 +4252,14 @@ document.addEventListener('click', async (ev) => {
     if (a === 'pa-no') { document.querySelector('.pushask')?.remove(); try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } return; }
     if (a === 'push-retry') { if (await enablePush()) { closeModal(); render(); } return; }
     if (a === 'enable-push') { if (await enablePush()) render(); return; }
+    if (a === 'open-agd') { ui.agd = null; openModal('agd'); try { ui.agd = await Store.agendados(); } catch (e) { toast(e.message); ui.agd = { itens: [], pode: podeAgendar(), max: 10 }; } if (ui.modal === 'agd') render(); return; }
+    if (a === 'agd-edit') { ui.agdEd = el.dataset.id; return openOver('agdedit'); }
+    if (a === 'agd-cancel') {
+      if (!confirm('Cancelar este post agendado? Ele não vai ser publicado.')) return;
+      try { await Store.cancelAgendado(el.dataset.id); } catch (e) { if (e.status !== 404) return toast(e.message); }
+      if (ui.agd) ui.agd.itens = ui.agd.itens.filter((x) => x.id !== el.dataset.id);
+      toast('Post agendado cancelado.'); return render();
+    }
     if (a === 'open-saved') { ui.bookmarks = null; openModal('saved'); try { ui.bookmarks = (await Store.saved()).posts; } catch (e) { toast(e.message); } if (ui.modal === 'saved') render(); return; }
     if (a === 'saved-open') return openPost(el.dataset.id);
     if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(e.message); } return; }
@@ -4814,12 +4858,39 @@ document.addEventListener('submit', async (ev) => {
       ui.modal = 'comm'; ui.stk = (ui.stk || []).slice(0, -1).concat([ui.stk && ui.stk.length ? ui.stk[ui.stk.length - 1] : null]);
       render(); loadComm(); return;
     }
+    if (kind === 'agdedit') {
+      const text = String(d.get('text') || '').trim();
+      if (text.length < 3) return err('Escreva algo na publicação.');
+      const it = (ui.agd && ui.agd.itens || []).find((x) => x.id === f.dataset.id);
+      if (!it) return closeModal();
+      let quando = deManaus(d.get('agdDia'), d.get('agdHora'));
+      const p0 = manausPartes(it.quando);
+      if (String(d.get('agdDia')) === p0.dia && String(d.get('agdHora')) === p0.hora) quando = it.quando; /* horário igual: fica como estava */
+      else { const e1 = agdConfere(quando); if (e1) return err(e1); }
+      busy(f, true);
+      let r;
+      try { r = await Store.editAgendado(it.id, { text, quando }); } finally { busy(f, false); }
+      Object.assign(it, r.item); ui.agd.itens.sort((a1, b1) => a1.quando - b1.quando);
+      toast('Post agendado salvo.'); return closeModal();
+    }
     if (kind === 'post') {
       const text = String(d.get('text') || '').trim();
       if (text.length < 3) return err('Escreva algo na publicação.');
       const cat = String(d.get('cat'));
       const poll = cat === 'enquete' ? [1, 2, 3, 4].map((n) => String(d.get('poll' + n) || '').trim()).filter(Boolean) : null;
       if (cat === 'enquete' && poll.length < 2) return err('A enquete precisa de pelo menos 2 opções.');
+      if (d.get('agendar')) {
+        const quando = deManaus(d.get('agdDia'), d.get('agdHora')), e1 = agdConfere(quando);
+        if (e1) return err(e1);
+        busy(f, true);
+        try {
+          if (ui.photoBlob && !ui.photoKey) ui.photoKey = await uploadPostPhoto(ui.photoBlob);
+          await Store.agendar({ quando, cat, poll, image: ui.photoBlob ? ui.photoKey : null, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+          ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
+        } finally { busy(f, false); }
+        try { localStorage.setItem('unirad-agd', '1'); } catch { /* sem armazenamento */ }
+        ui.agd = null; closeModal(); toast(`Post agendado para ${fmtManaus(quando)} (horário de Manaus). Veja em Perfil > Posts agendados.`); return;
+      }
       busy(f, true);
       let res;
       try {

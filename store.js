@@ -166,6 +166,10 @@ const api = {
     return data.key;
   },
   addPost(p) { return call('POST', '/posts', p); },
+  agendados() { return call('GET', '/agendados'); },
+  agendar(p) { return call('POST', '/agendados', p); },
+  editAgendado(id, p) { return call('PATCH', `/agendados/${encodeURIComponent(id)}`, p); },
+  cancelAgendado(id) { return call('DELETE', `/agendados/${encodeURIComponent(id)}`); },
   pinPost(id) { return call('POST', `/posts/${id}/pin`); },
   events(scope, skip) { return call('GET', `/events?scope=${scope}${skip ? '&skip=' + skip : ''}`); },
   createEvent(b) { return call('POST', '/events', b); },

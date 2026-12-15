@@ -1990,6 +1990,12 @@ body.est [data-action=new-delay],body.est [data-action=pick-place],body.est [dat
 html[data-theme=dark] .srtic{color:var(--gold)}
 .srseg{font-style:normal;font-weight:600;color:var(--text)}
 .srhfs .chbody{padding:4px 14px 24px}.srhfs .srhh .srh{font-size:var(--fs2);color:var(--text)}
+/* posts agendados */
+.agdcampos label{flex:1;min-width:0}
+.agdcampos input{width:100%}
+.agdrow{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);padding:12px;margin-bottom:10px}
+.agdq{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.agdt{margin:6px 0 10px;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 /* Mensagens do UniRad: etiqueta "Plano" (suporte direto de quem tem plano) */
 .chplano{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--gold);color:var(--navy);font-size:11px;font-weight:700;line-height:16px;vertical-align:middle}
 /* Direitos: cartão "Conselhos: quem faz o quê" (botão com o mesmo visual do resumo dos cartões) e a tela de baixo */
