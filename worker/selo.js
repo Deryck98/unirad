@@ -26,29 +26,60 @@ export const seloReady = () => seloCols;
 /* Valor do selo verde: "plano:letra" (ex.: "basico:T", "plus:N", "cortesia:T"; T técnico, N tecnólogo) ou vazio.
    O app mostra o selo verde NO LUGAR do azul e, ao tocar, explica o plano e que a pessoa é verificada. */
 const ROLE_N = 'Tecnólogo em Radiologia';
+
+/* Fundador UniRad: nível acima de todos os planos, só para UMA conta, a do fundador.
+   Regra (a mesma da agenda de posts oficiais): o administrador mais antigo e não suspenso. Não existe botão, pedido,
+   compra nem preço: o nível nunca é gravado em lugar nenhum, só é deduzido desta regra. Outro administrador não ganha.
+   Guardado por 1 minuto em memória (1 leitura por minuto, no máximo, em cada instância do servidor). */
+let fund = null, fundT = 0;
+export async function carregaFundador(env, force = false) {
+  if (!force && Date.now() - fundT < 60000) return fund;
+  try {
+    const r = await env.DB.prepare('SELECT id, role FROM users WHERE is_admin = 1 AND suspended = 0 ORDER BY created_at ASC LIMIT 1').first();
+    fund = r ? { id: r.id, l: r.role === ROLE_N ? 'N' : 'T' } : null; fundT = Date.now();
+  } catch { /* sem banco: fica o que já sabia */ }
+  return fund;
+}
+export const ehFundador = (u) => !!(u && fund && (u.id || u.user_id) === fund.id);
+export const idFundador = () => (fund ? fund.id : null);
+const fundSql = (a) => (fund ? `WHEN ${a}.id = '${String(fund.id).replace(/'/g, "''")}' THEN 'fundador:${fund.l}' ` : '');
 export const VERDE = (a) => {
   if (!seloCols) return 'NULL';
   const n = Date.now();
+  if (fund) return `(CASE ${fundSql(a)}ELSE ${VERDE0(a, n)} END)`;
+  return VERDE0(a, n);
+};
+const VERDE0 = (a, n) => {
   return `(CASE WHEN ${a}.verified = 1 AND (${a}.cortesia = 2 OR ${a}.selo_ate > ${n}) THEN (CASE WHEN ${a}.selo_ate > ${n} THEN ${a}.selo_plano ELSE 'cortesia' END) || ':' || (CASE WHEN ${a}.role = '${ROLE_N}' THEN 'N' ELSE 'T' END) END)`;
 };
-export const verdeDe = (u) => (u && u.verified && (u.cortesia === 2 || (u.selo_ate || 0) > Date.now()) ? `${(u.selo_ate || 0) > Date.now() ? u.selo_plano : 'cortesia'}:${u.role === ROLE_N ? 'N' : 'T'}` : null);
+export const verdeDe = (u) => (seloCols && ehFundador(u) ? `fundador:${fund.l}` : verdeDe0(u));
+const verdeDe0 = (u) => (u && u.verified && (u.cortesia === 2 || (u.selo_ate || 0) > Date.now()) ? `${(u.selo_ate || 0) > Date.now() ? u.selo_plano : 'cortesia'}:${u.role === ROLE_N ? 'N' : 'T'}` : null);
 /* só acrescenta o campo quando é verde: para quem não tem, a resposta fica igual à de antes */
 export const comVerde = (o, v) => (v ? { ...o, verde: v } : o);
 /* selo verde de quem comentou: lê só quem tem assinatura (poucas linhas), não todo autor de comentário */
 export async function verdesDe(env, ids) {
   const out = new Map(), list = [...new Set(ids)].filter(Boolean).slice(0, 200);
   if (!seloCols || !list.length) return out;
+  if (fund && list.includes(fund.id)) out.set(fund.id, `fundador:${fund.l}`); /* o fundador não tem assinatura: vem da regra */
   try {
     const r = await env.DB.prepare(`SELECT u.id, ${VERDE('u')} AS v FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' AND a.user_id IN (${list.map(() => '?').join(',')})`).bind(...list).all();
     for (const x of r.results) if (x.v) out.set(x.id, x.v);
   } catch { /* sem o selo: comentário como hoje */ }
   return out;
 }
-/* plano que vale agora: o pago enquanto não vence; depois, a Cortesia (Básico, sem data) se a pessoa tiver */
-export const planoAtual = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.now() ? u.selo_plano : u.cortesia === 2 ? 'basico' : null);
+/* plano que vale agora: o pago enquanto não vence; depois, a Cortesia (Básico, sem data) se a pessoa tiver.
+   O fundador está sempre no nível 'fundador', acima de todos. */
+export const planoAtual = (u) => (ehFundador(u) ? 'fundador' : planoAtual0(u));
+const planoAtual0 = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.now() ? u.selo_plano : u.cortesia === 2 ? 'basico' : null);
+/* ORDEM dos níveis. Todo benefício de plano deve ser liberado SÓ por temPlano(u, 'plano mínimo'), nunca comparando
+   o nome do plano direto: assim o fundador (acima de todos) já recebe qualquer benefício novo, de qualquer plano
+   (inclusive dos que ainda vão existir), sem mexer de novo. Plano novo: acrescente aqui e em PLANOS. */
+const NIVEL = { basico: 1, plus: 2 };
+export const temPlano = (u, minimo) => ehFundador(u) || (NIVEL[planoAtual(u)] || 0) >= (NIVEL[minimo] || Infinity);
 /* o que a própria pessoa vê sobre o selo dela (no /api/me) */
 export function meuSelo(u) {
   if (!seloCols || !u) return undefined;
+  if (ehFundador(u)) return { verde: true, plano: 'fundador', ate: null, fundador: true }; /* para sempre: sem data, aviso, pedido nem preço */
   const pago = (u.selo_ate || 0) > Date.now();
   if (!u.verified || (!pago && !u.cortesia)) return undefined;
   return { verde: !!verdeDe(u), plano: planoAtual(u), ate: pago ? u.selo_ate : null, cortesia: u.cortesia === 2, convite: u.cortesia === 1 };
@@ -71,6 +102,7 @@ const dataBR = (ms) => new Date(ms + BRT).toISOString().slice(0, 10).split('-').
    Grava tudo junto (assinatura, cópia no usuário e o pedido): ou tudo, ou nada. */
 async function ativar(env, H, uid, plano, { meses = 1, gratis = false, pedido = null } = {}) {
   if (!PLANOS[plano] || PLANOS[plano].produto !== 'selo') throw H.bad('Plano desconhecido.');
+  if (ehFundador({ id: uid })) throw new H.HttpError(409, FUND_TEM);
   const u = await env.DB.prepare('SELECT verified, role, suspended, selo_ate, cortesia FROM users WHERE id = ?').bind(uid).first();
   if (!u) throw new H.HttpError(404, 'Conta não encontrada.');
   if (!u.verified) throw new H.HttpError(409, 'O selo verde só pode ser dado para quem já tem o selo azul.');
@@ -117,7 +149,7 @@ export async function avisosSelo(env, now = Date.now()) {
   const fimHoje = Math.floor((now + BRT) / DAY) * DAY + DAY - BRT;
   let n = 0;
   for (const r of rows.results) {
-    if (r.suspended) continue;
+    if (r.suspended || ehFundador(r)) continue; /* o fundador nunca recebe aviso de vencimento */
     const st = r.vence_em <= now ? 'vx' : r.vence_em < fimHoje ? 'v0' : 'v5';
     if ((ORDEM[r.avisado] || 0) >= ORDEM[st]) continue;
     const plus = r.base === 'cortesia';
@@ -128,6 +160,7 @@ export async function avisosSelo(env, now = Date.now()) {
   return n;
 }
 
+const FUND_TEM = 'A conta do fundador já tem todos os benefícios, para sempre. Não precisa de plano nem de Cortesia.';
 /* rotas do Painel (só o fundador) e da própria pessoa */
 export async function seloApi(req, env, user, p, m, H) {
   if (!p.startsWith('/api/selo') && !p.startsWith('/api/admin/selos')) return null;
@@ -136,6 +169,7 @@ export async function seloApi(req, env, user, p, m, H) {
 
   /* Cortesia UniRad: a própria pessoa resgata, depois que o fundador marcou a conta */
   if (p === '/api/selo/cortesia' && m === 'POST') {
+    if (ehFundador(user)) throw new H.HttpError(409, FUND_TEM);
     const u = await env.DB.prepare('SELECT verified, cortesia, selo_ate FROM users WHERE id = ?').bind(user.id).first();
     if (!u || u.cortesia !== 1) throw new H.HttpError(403, u && u.cortesia === 2 ? 'Você já resgatou a sua Cortesia.' : 'Esta conta não tem Cortesia para resgatar.');
     if (!u.verified) throw new H.HttpError(409, 'A Cortesia fica disponível depois que o seu CRTR for conferido.');
@@ -151,6 +185,7 @@ export async function seloApi(req, env, user, p, m, H) {
   }
   /* assinar (tela de compra): fechado nesta etapa. Quando abrir, cria o pedido "aguardando" com o código do Pix. */
   if (p === '/api/selo/pedido' && m === 'POST') {
+    if (ehFundador(user)) throw new H.HttpError(409, FUND_TEM);
     const b = await H.readJson(req), pl = PLANOS[String(b.plano || '')];
     if (!pl || !pl.aberto) throw new H.HttpError(403, 'Os planos ainda não estão abertos. Em breve.');
     throw new H.HttpError(403, 'Em breve.');
@@ -199,6 +234,7 @@ export async function seloApi(req, env, user, p, m, H) {
     return H.json({ ok: true, ate });
   }
   if (!uid) throw H.bad('Escolha a pessoa.');
+  if (ehFundador({ id: uid })) throw new H.HttpError(409, FUND_TEM); /* renovar, lembrar, tirar ou marcar Cortesia: nada se aplica */
   /* Renovar 1 mês (por exemplo, quem pagou fora do app). Cortesia não renova: não vence. */
   if (p === '/api/admin/selos/renovar' && m === 'POST') {
     const u = await env.DB.prepare('SELECT selo_plano, selo_ate, cortesia FROM users WHERE id = ?').bind(uid).first();

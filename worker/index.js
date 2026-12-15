@@ -4,7 +4,7 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
-import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo } from './selo.js';
+import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
 
@@ -1733,7 +1733,7 @@ async function adminApi(req, env, user, p, m, url) {
     if (bf) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); args.push(Number(bf[1]), Number(bf[1]), bf[2]); }
     const r = await env.DB.prepare(`SELECT id, name, avatar, crtr, role, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at${ec ? ', est_mat, est_school, est_course, est_ok_at, email, CASE WHEN est_mat IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM users z WHERE z.est_mat = users.est_mat AND z.id <> users.id) END AS dup' : ''}${seloReady() ? ', cortesia, selo_ate' : ''} FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
     const more = r.results.length > 50; r.results = r.results.slice(0, 50);
-    return json({ total: cnt.n, more, ...(seloReady() ? { selos: true } : {}), users: r.results.map((u) => ({ id: u.id, name: u.name, ...(u.avatar ? { avatar: u.avatar } : {}), crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.cortesia ? { cortesia: u.cortesia } : {}), ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(u.role !== ROLE_EST && u.est_mat ? { exEst: { mat: u.est_mat, school: u.est_school, course: u.est_course, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}), ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}) })) });
+    return json({ total: cnt.n, more, ...(seloReady() ? { selos: true } : {}), users: r.results.map((u) => ({ id: u.id, name: u.name, ...(u.avatar ? { avatar: u.avatar } : {}), crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, ...(ehFundador(u) ? { fundador: true } : {}), seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.cortesia ? { cortesia: u.cortesia } : {}), ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(u.role !== ROLE_EST && u.est_mat ? { exEst: { mat: u.est_mat, school: u.est_school, course: u.est_course, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}), ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}) })) });
   }
   const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
   if (rl && m === 'POST') {
@@ -2048,6 +2048,7 @@ async function handle(req, env, ctx) {
       const m = req.method;
       if (p === '/api/health') return json({ ok: true });
       await hasSelo(env); /* selo verde: só liga depois da migração 0038 */
+      if (seloReady()) await carregaFundador(env); /* Fundador UniRad: quem é (guardado por 1 minuto) */
       if (m !== 'GET') checkOrigin(req, url);
 
       if (p === '/api/signup' && m === 'POST') return await signup(req, env);
