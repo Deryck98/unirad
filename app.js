@@ -2083,7 +2083,7 @@ function screenRights() {
 
 function profileForm(u) {
   return `<form data-form="profile" novalidate>
-      <label>Nome que aparece no app <i class="req">*</i><input name="dname" maxlength="40" required placeholder="Ex.: Deryck Bento" value="${esc(u.name)}"></label>
+      <label>Nome que aparece no app <i class="req">*</i><input name="dname" maxlength="40" required placeholder="Ex.: seu primeiro nome ou apelido" value="${esc(u.name)}"></label>
       <p class="muted small" style="margin-top:-4px">Pode ser só o primeiro nome, um apelido ou como preferir. Troca também nas suas publicações antigas (as anônimas continuam anônimas).</p>
       ${u.id && Store.mode === 'api' ? `<button type="button" class="lrow regrow" data-action="tr-open"><span>Região do CRTR<small class="muted">${esc(trLabel(Number(u.region)))}</small></span><span class="lkn">Trocar</span>${ic('chev', 18)}</button>` : ''}
       <p class="muted small">O resto é opcional. Só aparece para os outros membros quando você posta sem anonimato e alguém toca no seu nome. Seu CRTR, e-mail e senha nunca aparecem.</p>
@@ -2092,7 +2092,7 @@ function profileForm(u) {
       ${u.linksReady ? `<button type="button" class="lrow lkrow" data-action="links-edit" data-k="me"><span>Links</span><span class="lkn">${(u.links || []).length}</span>${ic('chev', 18)}</button>` : ''}
       ${gOn() ? `<button type="button" class="lrow lkrow" data-action="gostos-edit"><span>Hobbies e gostos<small class="muted">${gResumo()}</small></span>${ic('chev', 18)}</button>` : ''}
       <div class="field">Cor da capa<div class="covers" id="covers">${[0, 1, 2, 3, 4, 5].map((i) => `<button type="button" class="cvsw cv${i} ${(u.cover | 0) === i ? 'on' : ''}" data-action="pick-cover" data-v="${i}" aria-label="Capa ${i + 1}"></button>`).join('')}</div><input type="hidden" name="cover" value="${u.cover | 0}"></div>
-      <label>Onde trabalha<input name="workplace" maxlength="80" placeholder="Ex.: Hospital Delfina" value="${esc(u.workplace || '')}"></label>
+      <label>Onde trabalha<input name="workplace" maxlength="80" placeholder="Ex.: hospital ou clínica de imagem" value="${esc(u.workplace || '')}"></label>
       <label>Capacitações<textarea name="trainings" rows="3" maxlength="500" placeholder="Cursos e treinamentos (tomografia, ressonância, radioproteção…)">${esc(u.trainings || '')}</textarea></label>
       <label>Experiências<textarea name="experience" rows="3" maxlength="500" placeholder="Onde já atuou e em quais áreas">${esc(u.experience || '')}</textarea></label>
       <div class="error" id="formError" role="alert"></div>
