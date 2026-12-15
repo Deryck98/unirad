@@ -2301,6 +2301,7 @@ function screenProfile() {
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-announce"><span>Publicar aviso do UniRad</span>${ic('chev', 18)}</button>` : ''}
       ${pushSupported() ? `<label class="lrow"><span>Avisos no celular<small class="muted">${standalone() || !isIOS() ? 'Receba avisos mesmo com o app fechado.' : 'No iPhone, instale o app na tela inicial primeiro.'}</small></span><input type="checkbox" class="sw" data-action="toggle-push" ${ui.pushOn ? 'checked' : ''}></label>` : ''}
+      ${api && !u.admin && u.selo && u.selo.plano ? `<button class="lrow" data-action="open-suporte"><span>Suporte direto UniRad<small class="muted">Fale direto com a equipe do UniRad.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api ? `<button class="lrow" data-action="open-fb"><span>Reportar problema ou sugestão</span>${ic('chev', 18)}</button>` : ''}
       ${api ? `<button class="lrow" data-action="open-saved"><span>Posts salvos</span>${ic('chev', 18)}</button>` : ''}
       <button class="lrow" data-action="open-people"><span>Pessoas no UniRad</span>${ic('chev', 18)}</button>
@@ -2391,7 +2392,7 @@ function chatRowsHtml() {
   if (!c.list) return loadingBox;
   if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Nenhuma conversa ainda', 'Toque no lápis para conversar com um colega que você segue.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
-  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
+  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
@@ -2426,7 +2427,7 @@ function chatTipHtml() {
 function chatMsgsHtml() {
   const t = ui.chat.cur;
   if (!t.msgs) return loadingBox;
-  if (!t.msgs.length) return `<p class="muted small center chempty">Diga olá para ${esc(fname(t.other.name))} 👋</p>`;
+  if (!t.msgs.length) return t.other.official && !t.asOfc ? '<p class="muted small center chempty">Fale direto com a equipe do UniRad.</p>' : `<p class="muted small center chempty">Diga olá para ${esc(fname(t.other.name))} 👋</p>`;
   let out = (t.more ? `<div class="chmore"><button type="button" data-action="chat-older"${t.olderBusy ? ' disabled' : ''}>${t.olderBusy ? 'Carregando…' : 'Ver mensagens anteriores'}</button></div>` : '') + chatTipHtml(), day = '', lastMine = null;
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
   for (const m of t.msgs) {
@@ -4268,6 +4269,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
     if (a === 'open-calc') return openModal('calc');
+    /* Suporte direto UniRad (só quem tem plano; o servidor confere): abre a conversa com a conta oficial */
+    if (a === 'open-suporte') { try { const r = await Store.suporte(); return openChat(r.id, { id: 'unirad', name: 'UniRad', avatar: '', verified: false, official: true }); } catch (e) { toast(e.message); } return; }
     if (a === 'nr-retry') { ui.nr = null; nrLoad(); return; }
     if (a === 'dr-go') { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'calc-mode') { ui.calc.mode = el.dataset.v; return render(); }
