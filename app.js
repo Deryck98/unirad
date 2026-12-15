@@ -1020,7 +1020,7 @@ function screenSignup() {
       <input type="hidden" name="kind" value="estudante">
       <label>Número da matrícula <i class="req">*</i><input name="mat" required maxlength="24" placeholder="Como está na sua escola ou faculdade" autocomplete="off" autocapitalize="characters"></label>
       <div class="muted small" style="margin-top:-6px">Fica em sigilo: não aparece para ninguém.</div>
-      <label>Escola ou faculdade <i class="req">*</i><input name="school" required maxlength="80" placeholder="Ex.: Escola Técnica de Manaus" autocomplete="off"></label>
+      <label>Escola ou faculdade <i class="req">*</i><input name="school" required maxlength="80" placeholder="Ex.: nome da sua escola ou faculdade" autocomplete="off"></label>
       <div class="field">Região onde você estuda <i class="req">*</i>
         <div class="search">${ic('search', 18)}<input id="regionSearch" value="${esc(ui.regionQuery)}" placeholder="Busque: 19, Amazonas, Pará…" autocomplete="off"></div>
         <div class="picked" id="picked">${pickedHtml()}</div>
@@ -1727,7 +1727,7 @@ function modalPick() {
   return sheet('Avaliar', `
     ${rt.placeId ? `<div class="muted small">Local</div><div class="fixedname">${esc(rt.pname)}</div>` : `<div class="muted small">Qual é o local?</div>
       <div class="chips" role="group" aria-label="Tipo do local">${['hospital', 'upa', 'clinica', 'outro'].map((v) => `<button type="button" class="chip2 ${rt.kind === v ? 'on' : ''}" data-action="pick-kind" data-v="${v}">${KIND_NAME[v]}</button>`).join('')}</div>
-      <label>Nome do local<input id="pickName" maxlength="80" placeholder="Ex.: Hospital Santa Maria" value="${esc(rt.pname || '')}" autocomplete="off"></label>
+      <label>Nome do local<input id="pickName" maxlength="80" placeholder="Ex.: nome do hospital ou da clínica" value="${esc(rt.pname || '')}" autocomplete="off"></label>
       <div id="pickSug">${psug.map((p) => sugRow('pick-existing', p, KIND_NAME[p.kind] + ' ·')).join('')}</div>`}
     <div class="muted small" style="margin-top:10px">Quem contrata você?</div>
     <div class="chips" role="group" aria-label="Quem contrata"><button type="button" class="chip2 ${rt.employer === 'company' ? 'on' : ''}" data-action="pick-emp" data-v="company">Empresa terceirizada</button><button type="button" class="chip2 ${rt.employer === 'direct' ? 'on' : ''}" data-action="pick-emp" data-v="direct">O próprio local</button></div>
