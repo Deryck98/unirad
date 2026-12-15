@@ -1,6 +1,6 @@
 /* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
 import { notify } from './notify.js';
-import { presenceFromRow, PRESENCE_COLS } from './presence.js';
+import { presenceFromRow, PRESENCE_COLS, quando } from './presence.js';
 import { VERDE, comVerde, temPlano } from './selo.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
@@ -215,7 +215,7 @@ export async function chatApi(req, env, user, p, m, h) {
       /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
       const ok = !(x.is_private && !x.official && x.user_id !== user.id) || fol.has(x.user_id);
       pcards.set(x.id, !x.anon && !x.official && blk.has(x.user_id) ? { gone: true, why: 'blocked' } : !ok ? { gone: true, why: 'private' }
-        : { id: x.id, cat: x.cat, author: x.official ? 'UniRad' : x.anon ? 'Profissional anônimo' : x.name, official: !!x.official, text: String(x.text || '').slice(0, 800), image: x.image || '', poll: x.poll ? await pollOf(env, x.id, x.poll, user.id) : null, t: x.created_at });
+        : { id: x.id, cat: x.cat, author: x.official ? 'UniRad' : x.anon ? 'Profissional anônimo' : x.name, official: !!x.official, text: String(x.text || '').slice(0, 800), image: x.image || '', poll: x.poll ? await pollOf(env, x.id, x.poll, user.id) : null, ...quando(x.anon && !x.official, x.created_at) });
     }
     /* status enviado no chat: cartão enquanto estiver no ar; perfil privado só para quem segue */
     for (const x of so.results) {

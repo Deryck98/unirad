@@ -1,4 +1,4 @@
-import { presenceFor, presenceReady, SEEN_EVERY } from './presence.js';
+import { presenceFor, presenceReady, SEEN_EVERY, presencaLista, perguntadaReady, ONLINE_MS, quando, tAnon } from './presence.js';
 import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiaoGostos, apagarGostos, sugestoes } from './gostos.js';
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
@@ -88,14 +88,33 @@ async function createSession(env, userId, days = SESSION_DAYS) {
   return token;
 }
 
+const MANAUS = 4 * 3600000; /* UTC−4, sem horário de verão */
+let onlineCache = null;
+async function contaOnline(env, now = Date.now()) {
+  if (onlineCache && now - onlineCache.em < 60000) return onlineCache.r;
+  const meiaNoite = Math.floor((now - MANAUS) / DAY) * DAY + MANAUS;
+  const c = await env.DB.prepare('SELECT COALESCE(SUM(last_seen > ?1), 0) AS online, COALESCE(SUM(last_seen >= ?2), 0) AS hoje, COALESCE(SUM(last_seen > ?3), 0) AS h24 FROM users WHERE suspended = 0')
+    .bind(now - ONLINE_MS, meiaNoite, now - DAY).first();
+  const r = { online: c.online, hoje: c.hoje, h24: c.h24, em: now };
+  onlineCache = { em: now, r };
+  return r;
+}
 async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await perguntadaReady(env)) ? ', u.presenca_perguntada' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
-  if (row && Date.now() - row.last_seen > SEEN_EVERY) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
+  /* último uso: no máximo 1 gravação a cada 5 min, aproveitando a chamada que o app já fez.
+     Publicar (post, comentário, status) não conta aqui: só conta depois, se NÃO for anônimo (marcaUso). */
+  if (row && !criaConteudo(req)) await marcaUso(env, row);
   return row || null;
+}
+const criaConteudo = (req) => { if (req.method !== 'POST') return false; const p = new URL(req.url).pathname; return p === '/api/posts' || p === '/api/stories' || /^\/api\/posts\/[^/]+\/comments$/.test(p); };
+async function marcaUso(env, u) {
+  if (!u || Date.now() - (u.last_seen || 0) <= SEEN_EVERY) return;
+  u.last_seen = Date.now();
+  await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(u.last_seen, u.id).run();
 }
 const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, student: u.role === ROLE_EST, presence: !!u.show_presence, presenceReady: 'show_presence' in u, ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(meuSelo(u) ? { selo: meuSelo(u) } : {}) });
 
@@ -241,7 +260,9 @@ async function signup(req, env) {
       .bind(id, name, email, crtr, ROLE_EST, region, b.anon === false ? 0 : 1, hash, salt, Date.now(), mat, school, course) :
     env.DB.prepare('INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()),
-    env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(id, OFC, Date.now())
+    env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(id, OFC, Date.now()),
+    /* conta nova: "Mostrar quando estou online" já começa ligada (e sem o convite) */
+    ...((await presenceReady(env)) ? [env.DB.prepare(`UPDATE users SET show_presence = 1${(await perguntadaReady(env)) ? ', presenca_perguntada = 1' : ''} WHERE id = ?`).bind(id)] : [])
   ]);
   /* avisa o(s) administrador(es) no sino e no celular; nunca derruba o cadastro */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newuser', actorId: id, actorName: name, ref: id }); } catch { /* aviso é opcional */ }
@@ -609,7 +630,7 @@ async function searchAll(url, env, user) {
          AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
        ORDER BY p.created_at DESC LIMIT 30`
     ).bind(tg, user.region, user.id, user.id, user.id, user.id).all();
-    return json({ people: [], posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at })) });
+    return json({ people: [], posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at) })) });
   }
   const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
   const type = url.searchParams.get('type') || 'tudo';
@@ -632,7 +653,7 @@ async function searchAll(url, env, user) {
          AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
        ORDER BY p.created_at DESC LIMIT 15`
     ).bind(...[like, user.region, ...(cat ? [cat] : []), user.id, user.id, user.id, user.id]).all();
-    out.posts = r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at }));
+    out.posts = r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at) }));
   }
   return json(out);
 }
@@ -689,7 +710,7 @@ async function listSaved(env, user) {
        AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
      ORDER BY s.created_at DESC LIMIT 200`
   ).bind(user.id, user.id, user.id, user.id, user.id).all();
-  return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), t: p.created_at, image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
+  return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at), image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
 }
 
 async function listPosts(url, env, user) {
@@ -735,7 +756,15 @@ async function listPosts(url, env, user) {
   /* cursor da rolagem: "tempo~chave". A chave (id do post + quem compartilhou) desempata posts do mesmo milissegundo,
      para nada pular nem repetir na virada de página. Só o tempo (app antigo ainda em cache) continua funcionando. */
   const bRaw = String(url.searchParams.get('before') || ''), bCut = bRaw.indexOf('~');
-  const before = Number(bCut >= 0 ? bRaw.slice(0, bCut) : bRaw) || 0, beforeKey = bCut >= 0 ? bRaw.slice(bCut + 1, bCut + 120) : null;
+  let before = Number(bCut >= 0 ? bRaw.slice(0, bCut) : bRaw) || 0;
+  const beforeKey = bCut >= 0 ? bRaw.slice(bCut + 1, bCut + 120) : null;
+  /* post anônimo chega ao app só com a hora cheia: o horário exato da virada de página sai daqui, pela chave (1 leitura) */
+  if (beforeKey) {
+    const [kid, ksb] = beforeKey.split('|');
+    const ex = ksb ? await env.DB.prepare('SELECT created_at AS t FROM reposts WHERE post_id = ? AND user_id = ?').bind(kid, ksb).first()
+      : await env.DB.prepare('SELECT created_at AS t FROM posts WHERE id = ?').bind(kid).first();
+    if (ex && ex.t) before = ex.t;
+  }
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ && authorQ !== OFC;
   const visibleSql = "p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
   const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official';
@@ -803,7 +832,7 @@ async function listPosts(url, env, user) {
     const cVerde = await verdesDe(env, cm.results.filter((c) => !c.anon).map((c) => c.user_id)); /* selo verde de quem comentou com nome */
     const cMen = await textMents(env, user, cm.results.map((c) => c.text));
     cm.results.forEach((c, i) => { c.men = cMen[i]; });
-    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, t: c.created_at, mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
+    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
@@ -829,7 +858,7 @@ async function listPosts(url, env, user) {
     posts: posts.map((p) => ({
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null,
-      text: p.text, place: p.place || '', salary: p.salary || '', t: p.shared_by ? p.sort_at : p.created_at, origT: p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
+      text: p.text, place: p.place || '', salary: p.salary || '', ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
@@ -1273,6 +1302,7 @@ async function createPost(req, env, user) {
   const v = await conferirPost(env, user, b, true);
   const id = cid || crypto.randomUUID();
   await gravarPost(env, user, v, id);
+  if (!v.anon) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   return json({ id }, 201);
 }
 
@@ -1607,6 +1637,7 @@ async function createStory(req, env, user) {
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, Date.now(), postId).run();
+  if (!(!asOfc && b.anon)) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   return json({ id }, 201);
 }
 
@@ -1730,6 +1761,9 @@ async function adminApi(req, env, user, p, m, url) {
     }
   }
   if (p === '/api/admin/pergunta-do-dia' && m === 'POST') { const r = await postarPerguntaDoDia(env, { force: true }); return json({ ...r, next: await proximaPergunta(env) }); }
+  /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
+     Conta todas as pessoas (não suspensas). Uma leitura do cadastro, guardada 1 minuto no servidor. */
+  if (p === '/api/admin/online' && m === 'GET') return json(await contaOnline(env, now));
   if (p === '/api/admin/overview' && m === 'GET') {
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
     const rows = (await env.DB.prepare('SELECT CAST((? - created_at) / ? AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE created_at > ? GROUP BY d').bind(now, DAY, now - days * DAY).all()).results;
@@ -1961,6 +1995,7 @@ async function addComment(req, env, user, id) {
   for (const c of cands) if (c.id && c.name && low.includes('@' + c.name.toLowerCase())) await send(c.id, 'mention', text);
   if (po) await send(po.user_id, 'comment', text);
   else if (po0 && po0.official) await send(OFC, 'comment', text); /* post do UniRad: vai para a caixa do UniRad (só o número no sininho, sem alerta no celular) */
+  if (!anon) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   return json({ ok: true, id: cId, t: cT, mentions: (await textMents(env, user, [text]))[0] }, 201);
 }
 
@@ -2063,7 +2098,7 @@ async function sharePostRow(env, id, viewer) {
   if (viewer && !po.official && (await blockedPair(env, viewer.id, po.user_id))) return null;
   return po;
 }
-const pubPost = (po) => ({ id: po.id, text: String(po.text), author: po.official ? 'UniRad' : po.name, official: !!po.official, verified: !po.official && !!po.verified, ...(!po.official && !po.anon && po.verde ? { verde: po.verde } : {}), avatar: !po.official && !!po.avatar, image: !!po.image, poll: !!po.poll, t: po.created_at });
+const pubPost = (po) => ({ id: po.id, text: String(po.text), author: po.official ? 'UniRad' : po.name, official: !!po.official, verified: !po.official && !!po.verified, ...(!po.official && !po.anon && po.verde ? { verde: po.verde } : {}), avatar: !po.official && !!po.avatar, image: !!po.image, poll: !!po.poll, ...quando(po.anon, po.created_at) });
 async function postSharePage(req, env, url, id) {
   const po = await sharePostRow(env, id, await currentUser(req, env).catch(() => null));
   const idx = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
@@ -2170,9 +2205,14 @@ async function handle(req, env, ctx) {
           env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
+        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
+      /* presença de quem aparece na tela agora (até 30 pessoas por vez); nunca uma lista de "quem está online" */
+      if (p === '/api/presenca' && m === 'GET') {
+        if (!(await presenceReady(env))) return json({ p: {} });
+        return json({ p: await presencaLista(env, user, String(url.searchParams.get('ids') || '').split(',')) });
+      }
       /* Hobbies e gostos: salvar (até 10 vezes por dia) e "Pessoas em comum" do Início */
       if (p === '/api/gostos' && m === 'PUT') {
         if (!(await gostosReady(env))) throw new HttpError(503, 'Hobbies e gostos ainda não estão disponíveis. Tente de novo mais tarde.');
@@ -2221,7 +2261,9 @@ async function handle(req, env, ctx) {
         }
         if (typeof b.anon === 'boolean') await env.DB.prepare('UPDATE users SET anon_default = ? WHERE id = ?').bind(b.anon ? 1 : 0, user.id).run();
         if (typeof b.presence === 'boolean' && !(await presenceReady(env))) throw bad('O status de presença ainda não está disponível.');
-        if (typeof b.presence === 'boolean') await env.DB.prepare('UPDATE users SET show_presence = ? WHERE id = ?').bind(b.presence ? 1 : 0, user.id).run();
+        if (typeof b.presence === 'boolean') await env.DB.prepare(`UPDATE users SET show_presence = ?${(await perguntadaReady(env)) ? ', presenca_perguntada = 1' : ''} WHERE id = ?`).bind(b.presence ? 1 : 0, user.id).run();
+        /* convite "Mostrar quando estou online?": aparece uma vez só; abriu, não aparece de novo (respondendo ou não) */
+        if (b.presencaVista === true && (await perguntadaReady(env))) await env.DB.prepare('UPDATE users SET presenca_perguntada = 1 WHERE id = ?').bind(user.id).run();
         if (typeof b.jobAlert === 'boolean') await env.DB.prepare('UPDATE users SET job_alert = ? WHERE id = ?').bind(b.jobAlert ? 1 : 0, user.id).run();
         if (typeof b.private === 'boolean') {
           await env.DB.prepare('UPDATE users SET is_private = ? WHERE id = ?').bind(b.private ? 1 : 0, user.id).run();
@@ -2384,7 +2426,7 @@ async function handle(req, env, ctx) {
           q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'", um[1]),
           q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0 AND p.official = 0 AND p.community_id IS NULL', um[1])
         ]);
-        const presence = me ? null : await presenceFor(env, user, um[1], true);
+        const presence = me ? null : await presenceFor(env, user, um[1]);
         return json({ user: { ...base, restricted: false, presence, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', bioMents: await bioMents(env, user, u.bio, um[1]), links: parseLinks(u.links), trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }), ...(gOk ? { gostos: await perfilGostos(env, user.id, um[1], u.gostos_mostrar !== 0) } : {}) } });
       }
       if (p === '/api/places' && m === 'GET') {
@@ -2650,6 +2692,8 @@ async function handle(req, env, ctx) {
         /* tela de notificações: quem curtiu aparece só aqui, para o autor do post ou do comentário (o aviso é só dele).
            Em qualquer outro lugar o raio continua anônimo. */
         const hideWho2 = (r) => (r.type === 'like' || r.type === 'clike' ? false : hideWho(r));
+        /* aviso de comentário, resposta ou menção anônimos: só a hora cheia (o minuto exato não sai do servidor) */
+        const anonN = (r) => ['comment', 'reply', 'mention'].includes(r.type) && (!r.actor_id || (r.type === 'mention' && panon.get(r.ref) === r.actor_id));
         /* segunda pessoa dos avisos agrupados (2 fotos): uma leitura curta por grupo, só na tela de notificações */
         const second = new Map(), ifollow = new Map();
         if (full) {
@@ -2672,9 +2716,9 @@ async function handle(req, env, ctx) {
           for (const r of rows.results) if ((r.type === 'comment' || r.type === 'reply') && r.ref && r.snippet) { const k = `${r.ref}|${r.actor_id || ''}|${r.snippet}`; shown.set(k, (shown.get(k) || 0) + 1); }
           const fresh = oc.results.filter((c) => { const k = `${c.post_id}|${c.anon ? '' : c.user_id}|${String(c.text).slice(0, 100)}`, q = shown.get(k) || 0; if (q) shown.set(k, q - 1); return !q; });
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
-          older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: c.text, post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', t: c.created_at }));
+          older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: c.text, post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', t: r.created_at, read: !!r.read })) });
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
