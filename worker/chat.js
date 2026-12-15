@@ -1,7 +1,7 @@
 /* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
 import { notify } from './notify.js';
 import { presenceFromRow, PRESENCE_COLS } from './presence.js';
-import { VERDE, comVerde } from './selo.js';
+import { VERDE, comVerde, temPlano } from './selo.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
 const MAX_TEXT = 1000;
@@ -86,7 +86,8 @@ export async function chatApi(req, env, user, p, m, h) {
     ).bind(user.id).all();
     const out = rows.results.filter((r) => r.id || r.oid === OFC).map((r) => {
       const has = r.l_at != null;
-      return { id: r.cid, other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!r.l_del } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
+      /* nas Mensagens do UniRad: etiqueta "Plano" para quem tem plano (o selo verde já vem nesta linha: 0 leitura a mais) */
+      return { id: r.cid, ...(user.id === OFC && r.oid !== OFC && r.verde ? { plano: true } : {}), other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!r.l_del } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
     });
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
@@ -102,6 +103,21 @@ export async function chatApi(req, env, user, p, m, h) {
   }
 
   /* abrir (ou criar) conversa com alguém */
+  /* Suporte direto UniRad (benefício de plano: Básico, Plus, Cortesia e o Fundador, pela regra temPlano): abre ou reabre
+     a conversa da pessoa com a conta oficial, na mesma tabela de conversas (sem coluna nem tabela nova). Quem responde é o
+     fundador atuando como UniRad, em "Mensagens do UniRad". Sem plano: 403 (continua o "Fale com o UniRad" de hoje). */
+  if (p === '/api/chats/suporte' && m === 'POST') {
+    if (user.id === OFC || user.is_admin) throw bad('A equipe do UniRad responde o suporte pelas Mensagens do UniRad.');
+    if (!temPlano(user, 'basico')) throw new h.HttpError(403, 'O suporte direto é um benefício dos planos do UniRad.');
+    const [a, b] = pair(user.id, OFC);
+    let c = await env.DB.prepare('SELECT id FROM convs WHERE user_a = ? AND user_b = ?').bind(a, b).first();
+    if (!c) {
+      const id = crypto.randomUUID(); const now = Date.now();
+      await env.DB.prepare('INSERT OR IGNORE INTO convs (id, user_a, user_b, created_at, last_at) VALUES (?, ?, ?, ?, ?)').bind(id, a, b, now, now).run();
+      c = await env.DB.prepare('SELECT id FROM convs WHERE user_a = ? AND user_b = ?').bind(a, b).first();
+    }
+    return json({ id: c.id });
+  }
   if (p === '/api/chats' && m === 'POST') {
     const other = str((await readJson(req)).userId, 40);
     if (!ID_RE.test(other)) throw bad('Pessoa inválida.');

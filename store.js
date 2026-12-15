@@ -86,6 +86,7 @@ const api = {
   chats() { return call('GET', '/chats'); },
   chatPeople() { return call('GET', '/chats/people'); },
   chatWith(userId) { return call('POST', '/chats', { userId }); },
+  suporte() { return call('POST', '/chats/suporte'); },
   /* só leitura: pode ter tempo limite (nunca usado em envio, para não duplicar mensagem) */
   /* v: carimbo da última leitura (o servidor responde só "nada mudou" se for igual); before: id para buscar mensagens mais antigas */
   chatOpen(id, peek, timeout, opt = {}) {
