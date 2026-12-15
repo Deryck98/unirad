@@ -220,6 +220,33 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     await api(Bp.pg, 'DELETE', `/api/users/${Cp.id}/block`);
   }
 
+  if (PARTES.includes('3') && P3.includes('chat')) {
+    const cv = await api(Bp.pg, 'POST', '/api/chats', { userId: A.id });
+    const cid = cv.d && (cv.d.id || (cv.d.conv && cv.d.conv.id));
+    const ms = await api(Bp.pg, 'POST', `/api/chats/${cid}/messages`, { text: 'Bom dia! Viu a escala nova? ' + stamp });
+    const mid = ms.d && ms.d.id;
+    check('chat: conversa e mensagem criadas', !!(cid && mid), JSON.stringify(cv.d).slice(0, 120));
+    for (const [tela, opt] of TELAS) {
+      const c = await br.newContext({ ...opt, reducedMotion: 'reduce' }); await c.addCookies(await A.c.cookies());
+      await c.addInitScript(() => { try { localStorage.setItem('unirad-tema', 'claro'); localStorage.removeItem('unirad_rxhist'); } catch {} });
+      const pg = await c.newPage(); pg.on('pageerror', (e) => erros.push(String(e)));
+      await pg.goto(B + '/?go=' + encodeURIComponent('chat:' + cid)); await pg.waitForSelector(`[data-action="chat-bub"][data-id="${mid}"]`, { timeout: 15000 }); await sleep(800);
+      await pg.click(`[data-action="chat-bub"][data-id="${mid}"]`); await pg.waitForSelector('.rbar', { timeout: 5000 }); await sleep(300);
+      const bar = await pg.evaluate(() => { const b = document.querySelector('.rbar'), r = b.getBoundingClientRect(); const h = b.querySelector('[data-e="😂"]'); return { es: [...b.querySelectorAll('[data-e]')].map((x) => x.dataset.e), svg: !!(h && h.querySelector('svg.emj')), cabe: r.left >= 0 && r.right <= innerWidth }; });
+      check(`chat (${tela}): menu de reações tem o 😂 desenhado, inteiro na tela`, bar.es.length === 6 && bar.es[1] === '😂' && bar.svg && bar.cabe, JSON.stringify(bar));
+      await pg.click('.rbar [data-e="😂"]'); await sleep(1200);
+      const rx = await pg.evaluate((id) => { const r = document.querySelector(`.rx[data-mid="${id}"] span[data-e="😂"]`); return !!(r && r.querySelector('svg.emj')); }, mid);
+      check(`chat (${tela}): a reação aparece na mensagem com o 😂 desenhado`, rx);
+      const db = rows(`SELECT emoji FROM msg_reactions WHERE message_id = '${mid}' AND user_id = '${A.id}'`);
+      check(`chat (${tela}): guardada como 😂, uma por pessoa`, db.length === 1 && db[0].emoji === '😂', JSON.stringify(db));
+      await api(A.pg, 'POST', `/api/chats/${cid}/messages/${mid}/react`, { emoji: '' });
+      await c.close();
+    }
+    /* a barra sempre tem o 😂, mesmo com outras 6 usadas antes */
+    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    check('chat: 😂 fica na barra mesmo com 6 outras usadas antes', /q\.includes\('😂'\) \? q : \[\.\.\.q\.slice\(0, 5\), '😂'\]/.test(app));
+  }
+
   check('sem erro de JS', !erros.length, erros.slice(0, 3).join(' | '));
   await br.close();
   console.log(`\n${ok} ok, ${fail} falhas`);

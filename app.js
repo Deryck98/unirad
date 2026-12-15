@@ -2589,12 +2589,13 @@ function screenProfile() {
 }
 
 /* ---------- chat privado ---------- */
-const REACTS = ['❤️', '🩻', '⚡', '🦴', '☢️', '👏'];
+const REACTS = ['❤️', '😂', '🩻', '⚡', '🦴', '☢️', '👏'];
 const HAHA_N = ['haha', 'chaha', 'hahastory'];
 const RXH = 'unirad_rxhist';
 const rxHist = () => { try { const l = JSON.parse(localStorage.getItem(RXH) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 function rxUsed(e) { try { localStorage.setItem(RXH, JSON.stringify([e, ...rxHist().filter((x) => x !== e)].slice(0, 12))); } catch { /* ignorado */ } }
-const rxQuick = () => [...new Set([...rxHist(), ...REACTS])].slice(0, 6);
+/* as 6 da barra: as últimas usadas e as padrão; o 😂 está sempre entre elas */
+const rxQuick = () => { const q = [...new Set([...rxHist(), ...REACTS])].slice(0, 6); return q.includes('😂') ? q : [...q.slice(0, 5), '😂']; };
 const EMOJI_CATS = [
   ['Rostos', '😀😃😄😁😆😅😂🤣🥲☺️😊😇🙂🙃😉😌😍🥰😘😗😙😚😋😛😝😜🤪🤨🧐🤓😎🥸🤩🥳😏😒😞😔😟😕🙁☹️😣😖😫😩🥺😢😭😤😠😡🤬🤯😳🥵🥶😱😨😰😥😓🤗🤔🫡🤭🤫🤥😶😐😑😬🙄😯😦😧😮😲🥱😴🤤😪😵🤐🥴🤢🤮🤧😷🤒🤕🤑🤠😈👿👻💀☠️🤡💩🤖'],
   ['Gestos', '👍👎👊✊🤛🤜👏🙌👐🤲🤝🙏✌️🤞🫰🤟🤘👌🤌🤏👈👉👆👇☝️✋🤚🖐️🖖👋🤙💪🦾🖕✍️🤳💅🫶🫵'],
@@ -2619,7 +2620,7 @@ const EMOJI_KW = {
 };
 const EMOJI_TABS = [['🕒', 'Recentes'], ['😀', 'Rostos'], ['👍', 'Gestos'], ['❤️', 'Corações'], ['🩻', 'Saúde e trabalho'], ['🎉', 'Comemorar'], ['🍀', 'Natureza e comida'], ['💡', 'Outros']];
 const normEm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-const emBtn = (action, e) => `<button type="button" data-action="${action}" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`;
+const emBtn = (action, e) => `<button type="button" data-action="${action}" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`;
 const emSec = (id, title, list, action) => list.length ? `<h4 class="emcat" id="${id}">${title}</h4><div class="emgrid">${list.map((e) => emBtn(action, e)).join('')}</div>` : '';
 function emojiGridHtml(action) {
   const rec = rxHist().slice(0, 21);
@@ -2721,7 +2722,7 @@ function chatMsgsHtml() {
 }
 function rxRowHtml(m) {
   if (!m.reactions || !m.reactions.length) return '';
-  return `<div class="rx ${m.mine ? 'me' : 'ot'}" data-mid="${esc(m.id)}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}" data-e="${esc(r.e)}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
+  return `<div class="rx ${m.mine ? 'me' : 'ot'}" data-mid="${esc(m.id)}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}" data-e="${esc(r.e)}">${emo(r.e)}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
 }
 /* troca só a linha de reações de uma mensagem; anima a reação nova (se pedido) */
 function patchMsgRx(m, popE) {
@@ -2790,7 +2791,7 @@ function cmenuSheet() {
   const m = c.cur.msgs.find((x) => x.id === mn.id); if (!m) return '';
   const canEdit = m.mine && Date.now() - m.t <= (c.cur.editMin || 15) * 60000 && c.cur.canSend;
   if (mn.more && c.cur.canSend) return sheet('Reagir', emojiPickerHtml('cm-react'));
-  const bar = c.cur.canSend ? `<div class="rbar">${rxQuick().map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}<button class="rmore" data-action="cm-more" aria-label="Mais reações">${ic('plus', 22)}</button></div>` : '';
+  const bar = c.cur.canSend ? `<div class="rbar">${rxQuick().map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`).join('')}<button class="rmore" data-action="cm-more" aria-label="Mais reações">${ic('plus', 22)}</button></div>` : '';
   return sheet('Mensagem', `${bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : c.cur.other.official ? '' : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
 }
 function chatScrollEnd() { const e = document.getElementById('chmsgs'); if (e) e.scrollTop = e.scrollHeight; }
@@ -2819,7 +2820,7 @@ async function reactNow(cid, m, e, opt = {}) {
   let failed = false;
   const anim = !same && !reduceMotion();
   const to = anim && opt.from ? rxTargetRect(m) : null;
-  if (to) flyEmoji(opt.from, e, { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, failed ? '' : (m.myReaction === e ? e : '')));
+  if (to) flyEmoji(opt.from, emo(e), { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, failed ? '' : (m.myReaction === e ? e : '')));
   else if (anim && opt.burst) setTimeout(() => patchMsgRx(m, failed ? '' : e), 160);
   else patchMsgRx(m, anim ? e : '');
   try {
