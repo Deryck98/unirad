@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS gostos (
   item    TEXT NOT NULL,
   region  INTEGER NOT NULL,          -- cópia da região da pessoa (CRTR; estudante: onde estuda). Trocar de região atualiza estas linhas.
   PRIMARY KEY (user_id, item)        -- abrir um perfil: lê só os itens daquela pessoa (até 15 linhas)
-) WITHOUT ROWID;
+);
 -- "quem mais da minha região gosta de futebol?": usado só ao recalcular as sugestões (no máximo a cada 12 horas por pessoa).
 -- Lê todos da mesma região e no máximo 40 de outras regiões por gosto: a conta fica barata mesmo com muita gente.
 CREATE INDEX IF NOT EXISTS idx_gostos_item ON gostos (item, region, user_id);
@@ -27,4 +27,4 @@ CREATE TABLE IF NOT EXISTS gostos_sugestoes (
   user_id  TEXT PRIMARY KEY,
   lista    TEXT NOT NULL,            -- [{"id":"...","p":11,"m":["futebol","sertanejo"],"r":1}]  (p = pontos, r = mesma região)
   feito_em INTEGER NOT NULL          -- ms
-) WITHOUT ROWID;
+);
