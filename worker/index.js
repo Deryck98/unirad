@@ -1,4 +1,5 @@
 import { presenceFor, presenceReady, SEEN_EVERY } from './presence.js';
+import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiaoGostos, apagarGostos, sugestoes } from './gostos.js';
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
@@ -91,7 +92,7 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
   if (row && Date.now() - row.last_seen > SEEN_EVERY) await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), row.id).run();
   return row || null;
@@ -270,6 +271,7 @@ async function becomeCrtr(req, env, user) {
   try { r = await env.DB.prepare('UPDATE users SET role = ?, crtr = ?, region = ?, verified = 0 WHERE id = ? AND role = ?').bind(role, crtr, region, user.id, ROLE_EST).run(); }
   catch (e) { if (/UNIQUE/i.test(String(e))) throw new HttpError(409, CRTR_DUP); throw e; }
   if (!r.meta.changes) throw new HttpError(409, 'Sua conta já tem CRTR.');
+  await regiaoGostos(env, user.id, region); /* os gostos acompanham a região nova */
   /* o fundador recebe o aviso de CRTR novo para conferir, marcando que veio de estudante; nunca derruba a troca */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newcrtr', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
   return json({ ok: true, role });
@@ -351,6 +353,7 @@ const LIMITS = {
   fw: [100, 3600000, 'Você seguiu e deixou de seguir muitas pessoas em pouco tempo. Espere um pouco.'],
   fwd: [400, DAY, 'Você chegou ao limite de seguir pessoas por hoje. Tente de novo amanhã.'],
   ev: [60, 3600000, 'Você marcou e desmarcou "Vou" muitas vezes em pouco tempo. Espere um pouco.'],
+  gs: [10, DAY, 'Você já salvou seus hobbies e gostos 10 vezes hoje. Tente de novo amanhã.'],
 };
 async function limit(env, kind, userId) {
   const [max, win, msg] = LIMITS[kind];
@@ -469,6 +472,7 @@ async function deleteAccount(req, env, user) {
     ]);
   }
   try { await env.DB.prepare('DELETE FROM agendados WHERE user_id = ?').bind(id).run(); } catch { /* posts agendados: tabela ainda não criada */ }
+  await apagarGostos(env, id);
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
   await keepReportedPosts(env, 'SELECT id FROM posts WHERE user_id = ?', [id], 'Apagada junto com a conta do autor');
@@ -2166,9 +2170,20 @@ async function handle(req, env, ctx) {
           env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
+        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
+      /* Hobbies e gostos: salvar (até 10 vezes por dia) e "Pessoas em comum" do Início */
+      if (p === '/api/gostos' && m === 'PUT') {
+        if (!(await gostosReady(env))) throw new HttpError(503, 'Hobbies e gostos ainda não estão disponíveis. Tente de novo mais tarde.');
+        const b = await readJson(req); const c = limpaItens(b.itens); if (c.erro) throw bad(c.erro);
+        await limit(env, 'gs', user.id);
+        return json({ gostos: await salvarGostos(env, user, c.itens, b.mostrar !== false, b.sugerir !== false) });
+      }
+      if (p === '/api/gostos/sugestoes' && m === 'GET') {
+        if (!(await gostosReady(env))) return json({ people: [], off: true });
+        return json(await sugestoes(env, user, VERDE('users')));
+      }
       /* raio: atuando como UniRad, os raios mostrados como "dados" são os da UniRad, não os da conta pessoal */
       user.rxId = req.headers.get('x-atuar') === OFC && user.is_admin && (await ofcUnlocked(req, env, user)) ? OFC : user.id;
 
@@ -2201,6 +2216,7 @@ async function handle(req, env, ctx) {
             throw e;
           }
           if (!res.meta || !res.meta.changes) throw new HttpError(429, 'Você trocou de região há pouco. A próxima troca fica liberada 30 dias depois da última.');
+          await regiaoGostos(env, user.id, r);
           return json({ ok: true, region: r });
         }
         if (typeof b.anon === 'boolean') await env.DB.prepare('UPDATE users SET anon_default = ? WHERE id = ?').bind(b.anon ? 1 : 0, user.id).run();
@@ -2348,7 +2364,8 @@ async function handle(req, env, ctx) {
         return json({ ok: true, state: del.meta.changes ? 'none' : t.is_private ? 'pending' : 'ok' });
       }
       if (um && !um[2] && m === 'GET') {
-        const u = await env.DB.prepare(`SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, ${VERDE('users')} AS verde, created_at${(await linksReady(env)) ? ', links' : ''} FROM users WHERE id = ?`).bind(um[1]).first();
+        const gOk = await gostosReady(env);
+        const u = await env.DB.prepare(`SELECT name, role, region, bio, trainings, experience, workplace, cover, avatar, is_private, verified, ${VERDE('users')} AS verde, created_at${(await linksReady(env)) ? ', links' : ''}${gOk ? ', gostos_mostrar' : ''} FROM users WHERE id = ?`).bind(um[1]).first();
         if (!u) throw new HttpError(404, 'Perfil não encontrado.');
         if (await blockedPair(env, user.id, um[1])) {
           /* quem bloqueou vê só nome e foto, para poder desbloquear; quem foi bloqueado continua sem achar o perfil */
@@ -2368,7 +2385,7 @@ async function handle(req, env, ctx) {
           q('SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND p.anon = 0 AND p.official = 0 AND p.community_id IS NULL', um[1])
         ]);
         const presence = me ? null : await presenceFor(env, user, um[1], true);
-        return json({ user: { ...base, restricted: false, presence, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', bioMents: await bioMents(env, user, u.bio, um[1]), links: parseLinks(u.links), trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }) } });
+        return json({ user: { ...base, restricted: false, presence, cover: u.cover | 0, workplace: u.workplace || '', bio: u.bio || '', bioMents: await bioMents(env, user, u.bio, um[1]), links: parseLinks(u.links), trainings: u.trainings || '', experience: u.experience || '', posts, followers, following, badges: badgesOf({ posts, bolts, followers, verified: !!u.verified, created: u.created_at }), ...(gOk ? { gostos: await perfilGostos(env, user.id, um[1], u.gostos_mostrar !== 0) } : {}) } });
       }
       if (p === '/api/places' && m === 'GET') {
         const sc = url.searchParams.get('scope') || 'brasil';
