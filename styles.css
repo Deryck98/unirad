@@ -2146,3 +2146,6 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .stzap.rxpop{animation:rxpop .3s ease-out}
 .stv-row .zp .emj{width:16px;height:16px;vertical-align:-3px}
 @media (prefers-reduced-motion:reduce){.stzap.rxpop{animation:none!important}}
+.clike .rxem{font-size:20px;line-height:1}.clike .chs{font-style:normal;font-size:12px;margin-left:2px}
+.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:rxpop .3s ease-out}
+@media (prefers-reduced-motion:reduce){.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:none!important}}

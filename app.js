@@ -787,7 +787,7 @@ function commentsList(p, full) {
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : c.verde ? gseal(c.verde) : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
         ${ctx(c)}
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
-      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="Curtir comentário">${ic('bolt', 20)}<span>${c.likes || ''}</span></button>` : ''}</div>
+      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${c.liked && c.myRx === 'haha' ? 'Sua reação: Haha' : 'Curtir comentário'}">${c.liked && c.myRx === 'haha' ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (c.liked && c.myRx === 'haha' ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span></button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
   };
   return tops.map((c) => one(c, false)).join('') || emptyState('msg', 'Sem comentários ainda', 'Seja o primeiro a comentar.');
@@ -3446,7 +3446,8 @@ let dblT = 0, dblId = null;
 function openRx(btn) {
   closeRx(); rxBtn = btn; const r = btn.getBoundingClientRect();
   const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'rxpick'; d.setAttribute('role', 'menu');
-  d.innerHTML = RX.map((x) => `<button type="button" data-action="rx-pick" data-r="${x[0]}" data-id="${btn.dataset.id}" aria-label="${x[2]}"><span>${x[1]}</span><small>${x[2]}</small></button>`).join('');
+  const cm = btn.classList.contains('clike'); /* comentário: só raio e 😂 */
+  d.innerHTML = (cm ? RX.slice(0, 2) : RX).map((x) => `<button type="button" data-action="${cm ? 'crx-pick' : 'rx-pick'}" data-r="${x[0]}" data-id="${btn.dataset.id}" aria-label="${x[2]}"><span>${x[1]}</span><small>${x[2]}</small></button>`).join('');
   document.body.appendChild(d);
   d.style.left = Math.max(8, Math.min(window.innerWidth - d.offsetWidth - 8, r.left)) + 'px'; d.style.top = Math.max(8, r.top - d.offsetHeight - 8) + 'px';
   rxBlock = Date.now() + 600;
@@ -4995,11 +4996,21 @@ document.addEventListener('click', async (ev) => {
     if (a === 'cancel-reply') { cancelReply(); return; }
     if (a === 'toggle-replies') { ui.rep[el.dataset.id] = !ui.rep[el.dataset.id]; return updateComments(); }
     if (a === 'toggle-canon') { ui.cAnon = !ui.cAnon; el.classList.toggle('on', ui.cAnon); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
-    if (a === 'like-comment') {
+    if (a === 'like-comment' || a === 'crx-pick') {
+      if (a === 'like-comment' && Date.now() < rxBlock) return; /* segurar abriu as reações: o toque que solta não conta */
       const p = findPost((x) => x.id === ui.cpost); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (!c) return;
-      const flip = () => { c.liked = !c.liked; c.likes = Math.max(0, (c.likes || 0) + (c.liked ? 1 : -1)); };
-      flip(); updateComments();
-      try { await Store.likeComment(c.id); } catch (e) { flip(); updateComments(); toast(e.message); }
+      /* tocar: raio (ou tira a reação que já tem); segurar: raio ou 😂. Uma reação por pessoa */
+      const r = a === 'crx-pick' ? el.dataset.r : (c.liked ? c.myRx || 'raio' : 'raio');
+      const antes = { liked: c.liked, likes: c.likes, myRx: c.myRx, hahas: c.hahas };
+      const era = c.liked ? c.myRx || 'raio' : null;
+      if (era === 'haha') c.hahas = Math.max(0, (c.hahas || 1) - 1);
+      if (era === r) { c.liked = false; c.myRx = null; c.likes = Math.max(0, (c.likes || 0) - 1); }
+      else { if (!era) c.likes = (c.likes || 0) + 1; c.liked = true; c.myRx = r; if (r === 'haha') c.hahas = (c.hahas || 0) + 1; }
+      const pop = () => { updateComments(); if (!c.liked || reduceMotion()) return; const b = document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`); if (b) { void b.offsetWidth; b.classList.add('rxpop'); } };
+      const to = a === 'crx-pick' && c.liked && !reduceMotion() ? document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`) : null;
+      if (to) flyEmoji(el.getBoundingClientRect(), rxEmoji(r), to, pop); else pop();
+      closeRx();
+      try { await Store.likeComment(c.id, r); } catch (e) { Object.assign(c, antes); updateComments(); toast(e.message); }
       return;
     }
     if (a === 'pick-at') {
@@ -5573,7 +5584,7 @@ document.addEventListener('input', (ev) => {
   let tm = null, sx = 0, sy = 0;
   const cancel = () => { if (tm) { clearTimeout(tm); tm = null; } };
   document.addEventListener('touchstart', (e) => {
-    const b = e.target.closest && e.target.closest('.act[data-action="like"]');
+    const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]');
     if (!b || e.touches.length !== 1) { if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; cancel();
     tm = setTimeout(() => { tm = null; openRx(b); }, 450);
@@ -5581,7 +5592,7 @@ document.addEventListener('input', (ev) => {
   document.addEventListener('touchmove', (e) => { if (tm && (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8)) cancel(); }, { passive: true });
   document.addEventListener('touchend', cancel, { passive: true });
   document.addEventListener('touchcancel', cancel, { passive: true });
-  document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest('.act[data-action="like"]'); if (b) { e.preventDefault(); cancel(); openRx(b); } });
+  document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]'); if (b) { e.preventDefault(); cancel(); openRx(b); } });
   document.addEventListener('click', (e) => { if (Date.now() < rxBlock) return; if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); }, true);
   window.addEventListener('scroll', closeRx, { passive: true });
 })();

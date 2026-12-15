@@ -824,7 +824,8 @@ async function listPosts(url, env, user) {
     const cm = await env.DB.prepare(
       `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
-        EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
+        (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id AND l.reaction = 'haha') AS hahas,
+        (SELECT l.reaction FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
        FROM (SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.post_id ORDER BY c.created_at, c.id) AS rn, COUNT(*) OVER (PARTITION BY c.post_id) AS nc
          FROM comments c WHERE c.post_id IN (${ids.map(() => '?').join(',')}) AND (SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS} AND (c.anon = 1 OR ${NOBLK('c.user_id')})) c
        WHERE c.rn <= ? ORDER BY c.created_at ASC, c.id ASC`
@@ -833,7 +834,7 @@ async function listPosts(url, env, user) {
     const cVerde = await verdesDe(env, cm.results.filter((c) => !c.anon).map((c) => c.user_id)); /* selo verde de quem comentou com nome */
     const cMen = await textMents(env, user, cm.results.map((c) => c.text));
     cm.results.forEach((c, i) => { c.men = cMen[i]; });
-    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked });
+    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked, ...(c.liked === 'haha' ? { myRx: 'haha' } : {}), ...(c.hahas ? { hahas: c.hahas } : {}) });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
@@ -2813,13 +2814,19 @@ async function handle(req, env, ctx) {
         if (!ex) throw new HttpError(404, 'Comentário não encontrado.');
         await limit(env, 'lk', user.id);
         const cuid = (await actingOfc(req, env, user)) ? OFC : user.id; /* atuando como UniRad, o raio é da conta oficial */
-        const del = await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).run();
-        if (!del.meta.changes) {
-          await seePost(env, user, ex.post_id); /* tirar o raio sempre pode; dar, só quem vê o post */
+        /* raio ou 😂 (corpo { reaction: 'haha' }); uma reação por pessoa: a mesma de novo tira, a outra troca */
+        let crx = 'raio';
+        try { const b = await req.json(); if (b && b.reaction === 'haha') crx = 'haha'; } catch { /* sem corpo = raio */ }
+        const cur = await env.DB.prepare('SELECT reaction FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).first();
+        if (cur && cur.reaction === crx) await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).run();
+        else {
+          await seePost(env, user, ex.post_id); /* tirar o raio sempre pode; dar ou trocar, só quem vê o post */
           if (!ex.anon && (await blockedPair(env, user.id, ex.user_id))) throw new HttpError(404, 'Comentário não encontrado.');
-          await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id) VALUES (?, ?)').bind(clm[1], cuid).run();
-          const co = await env.DB.prepare('SELECT user_id, text FROM comments WHERE id = ?').bind(clm[1]).first();
-          if (co) await notify(env, { to: co.user_id, type: 'clike', actorId: cuid, ref: clm[1], snippet: co.text, by: cuid, go: `post:${ex.post_id}:${clm[1]}` });
+          if (cur) await env.DB.prepare('UPDATE comment_likes SET reaction = ? WHERE comment_id = ? AND user_id = ?').bind(crx, clm[1], cuid).run();
+          else await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id, reaction) VALUES (?, ?, ?)').bind(clm[1], cuid, crx).run();
+          /* raio novo avisa como antes; 😂 avisa ao chegar ou ao trocar para ele */
+          const co = !cur || crx === 'haha' ? await env.DB.prepare('SELECT user_id, text FROM comments WHERE id = ?').bind(clm[1]).first() : null;
+          if (co) await notify(env, { to: co.user_id, type: crx === 'haha' ? 'chaha' : 'clike', actorId: cuid, ref: clm[1], snippet: co.text, by: cuid, go: `post:${ex.post_id}:${clm[1]}` });
         }
         return json({ ok: true });
       }
