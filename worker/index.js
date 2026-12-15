@@ -515,7 +515,7 @@ async function deleteAccount(req, env, user) {
   ]);
   await env.DB.batch([
     ...postPurge(env, 'SELECT id FROM posts WHERE user_id = ?', id),
-    env.DB.prepare("UPDATE notifications SET snippet = '' WHERE type = 'clike' AND ref IN (SELECT id FROM comments WHERE user_id = ?)").bind(id),
+    env.DB.prepare("UPDATE notifications SET snippet = '' WHERE type IN ('clike', 'chaha') AND ref IN (SELECT id FROM comments WHERE user_id = ?)").bind(id),
     env.DB.prepare('DELETE FROM saves WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM post_mentions WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM msg_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE conv_id IN (SELECT id FROM convs WHERE user_a = ? OR user_b = ?))').bind(id, id, id),
@@ -1119,8 +1119,8 @@ async function eventRoutes(req, env, user, p, m) {
 function postPurge(env, idsSql, ...a) {
   const P = `(${idsSql})`;
   return [
-    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('like', 'repost', 'mention', 'comment', 'reply') AND ref IN ${P}`).bind(...a),
-    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type = 'clike' AND ref IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
+    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('like', 'haha', 'repost', 'mention', 'comment', 'reply') AND ref IN ${P}`).bind(...a),
+    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('clike', 'chaha') AND ref IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
     env.DB.prepare(`UPDATE stories SET text = '' WHERE post_id IN ${P}`).bind(...a),
     env.DB.prepare(`UPDATE users SET pinned_post_id = NULL WHERE pinned_post_id IN ${P}`).bind(...a),
     env.DB.prepare(`DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
@@ -1445,7 +1445,7 @@ async function seePost(env, user, id) {
   return po;
 }
 
-const REACTIONS = ['raio', 'apoio', 'util', 'revolta'];
+const REACTIONS = ['raio', 'haha', 'apoio', 'util', 'revolta'];
 /* "Quem deu raio": lido só quando a tela abre, de 30 em 30 (o cursor é a ordem de chegada do raio, mais novos primeiro).
    Usa a chave (post, pessoa) que já existe: nenhum índice novo. Só quem vê o post vê a lista.
    Privacidade (igual ao resto do app): quem tem o perfil em modo anônimo aparece só como "Profissional anônimo" ou
@@ -1485,10 +1485,12 @@ async function toggleLike(env, user, id, req) {
   const cur = await env.DB.prepare('SELECT reaction FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).first();
   if (cur && cur.reaction === rx) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).run(); return json({ ok: true }); }
   await seePost(env, user, id); /* tirar o próprio raio sempre pode; dar ou trocar, só quem vê o post */
-  if (cur) { await env.DB.prepare('UPDATE likes SET reaction = ? WHERE post_id = ? AND user_id = ?').bind(rx, id, uid).run(); return json({ ok: true }); }
-  await env.DB.prepare('INSERT INTO likes (post_id, user_id, reaction) VALUES (?, ?, ?)').bind(id, uid, rx).run();
+  if (cur) await env.DB.prepare('UPDATE likes SET reaction = ? WHERE post_id = ? AND user_id = ?').bind(rx, id, uid).run();
+  else await env.DB.prepare('INSERT INTO likes (post_id, user_id, reaction) VALUES (?, ?, ?)').bind(id, uid, rx).run();
+  /* aviso: raio novo avisa como antes; 😂 avisa ao chegar ou ao trocar para ele (trocar entre os outros não avisa de novo) */
+  if (cur && rx !== 'haha') return json({ ok: true });
   const po = await env.DB.prepare('SELECT user_id, text, official FROM posts WHERE id = ?').bind(id).first();
-  if (po && !po.official) await notify(env, { to: po.user_id, type: 'like', actorId: uid, ref: id, snippet: po.text, by: uid });
+  if (po && !po.official) await notify(env, { to: po.user_id, type: rx === 'haha' ? 'haha' : 'like', actorId: uid, ref: id, snippet: po.text, by: uid });
   return json({ ok: true });
 }
 
@@ -2141,7 +2143,8 @@ function secure(res) {
   return r;
 }
 /* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
-const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
+const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory'];
+const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref é o id do comentário */
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
@@ -2672,19 +2675,19 @@ async function handle(req, env, ctx) {
         if (url.searchParams.get('count')) return json({ unread, ofcUnread, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) });
         const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar, u.verified AS uver, ' + VERDE('u') + ' AS uverde FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
         /* raio no comentário: o aviso guarda o id do comentário; achamos o post dele para o toque abrir lá */
-        const cids = rows.results.filter((r) => r.type === 'clike' && r.ref).map((r) => r.ref);
+        const cids = rows.results.filter((r) => CLIKE_N.includes(r.type) && r.ref).map((r) => r.ref);
         const cpost = new Map();
         if (cids.length) { try { const cr = await env.DB.prepare(`SELECT id, post_id FROM comments WHERE id IN (${cids.map(() => '?').join(',')})`).bind(...cids).all(); for (const c of cr.results) cpost.set(c.id, c.post_id); } catch { /* sem destino: o aviso só informa */ } }
-        for (const r of rows.results) if (r.type === 'clike') { r.cref = r.ref; r.ref = cpost.get(r.ref) || null; }
+        for (const r of rows.results) if (CLIKE_N.includes(r.type)) { r.cref = r.ref; r.ref = cpost.get(r.ref) || null; }
         /* tela de notificações (?full=1): miniatura, segunda pessoa dos grupos e "Seguir de volta". A coluna do computador não pede: nada a mais ao abrir o app */
         const full = url.searchParams.get('full') === '1';
         /* em qual post foi: trecho do post nos avisos de comentário, resposta e menção */
-        const PTYPES = ['comment', 'reply', 'mention', 'like', 'repost'];
-        const pids = [...new Set(rows.results.filter((r) => (PTYPES.includes(r.type) || (full && r.type === 'clike')) && r.ref).map((r) => r.ref))];
+        const PTYPES = ['comment', 'reply', 'mention', 'like', 'haha', 'repost'];
+        const pids = [...new Set(rows.results.filter((r) => (PTYPES.includes(r.type) || (full && CLIKE_N.includes(r.type))) && r.ref).map((r) => r.ref))];
         const ptext = new Map(), panon = new Map(), pimg = new Map(); let pok = !pids.length;
         if (pids.length) { try { const pr = await env.DB.prepare(`SELECT id, text, anon, official, user_id, image FROM posts WHERE id IN (${pids.map(() => '?').join(',')})`).bind(...pids).all(); for (const x of pr.results) { ptext.set(x.id, String(x.text).replace(/\s+/g, ' ').slice(0, 60)); if (x.image) pimg.set(x.id, x.image); if (x.official) pimg.set(x.id, pimg.get(x.id) || ''); if (x.anon && !x.official) panon.set(x.id, x.user_id); } pok = true; } catch { /* sem trecho: o aviso continua igual */ } }
         /* post ou comentário já apagado: o aviso fica, mas sem o trecho do texto apagado (vale também para avisos antigos) */
-        for (const r of rows.results) if (pok && ((PTYPES.includes(r.type) && r.ref && !ptext.has(r.ref)) || (r.type === 'clike' && !r.ref))) r.snippet = '';
+        for (const r of rows.results) if (pok && ((PTYPES.includes(r.type) && r.ref && !ptext.has(r.ref)) || (CLIKE_N.includes(r.type) && !r.ref))) r.snippet = '';
         /* menção feita pelo próprio post anônimo nunca mostra quem escreveu (vale também para avisos antigos).
            Menção feita num comentário com nome, dentro desse post, continua mostrando quem comentou. */
         const hideWho = (r) => ANON_NOTIF.includes(r.type) || (r.type === 'mention' && panon.get(r.ref) === r.actor_id);
@@ -2692,18 +2695,19 @@ async function handle(req, env, ctx) {
            lidos na hora, só quando o fundador abre esta aba; nada é gravado */
         /* tela de notificações: quem curtiu aparece só aqui, para o autor do post ou do comentário (o aviso é só dele).
            Em qualquer outro lugar o raio continua anônimo. */
-        const hideWho2 = (r) => (r.type === 'like' || r.type === 'clike' ? false : hideWho(r));
+        const hideWho2 = (r) => (['like', 'clike', 'haha', 'chaha'].includes(r.type) ? false : hideWho(r));
         /* aviso de comentário, resposta ou menção anônimos: só a hora cheia (o minuto exato não sai do servidor) */
         const anonN = (r) => ['comment', 'reply', 'mention'].includes(r.type) && (!r.actor_id || (r.type === 'mention' && panon.get(r.ref) === r.actor_id));
         /* segunda pessoa dos avisos agrupados (2 fotos): uma leitura curta por grupo, só na tela de notificações */
         const second = new Map(), ifollow = new Map();
         if (full) {
-          const gs = rows.results.filter((r) => r.n > 1 && r.actor_id && (((r.type === 'like' && r.ref) || (r.type === 'clike' && r.cref)) || (r.type === 'comment' && r.ref))).slice(0, 10);
+          const gs = rows.results.filter((r) => r.n > 1 && r.actor_id && ((((r.type === 'like' || r.type === 'haha') && r.ref) || (CLIKE_N.includes(r.type) && r.cref)) || (r.type === 'comment' && r.ref))).slice(0, 10);
           if (gs.length) {
-            const q = gs.map((r) => r.type === 'like' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM likes l JOIN users u ON u.id = l.user_id WHERE l.post_id = ? AND l.user_id != ? AND u.suspended = 0 LIMIT 1)`
-              : r.type === 'clike' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comment_likes l JOIN users u ON u.id = l.user_id WHERE l.comment_id = ? AND l.user_id != ? AND u.suspended = 0 LIMIT 1)`
+            const hq = (r) => (r.type === 'haha' || r.type === 'chaha' ? " AND l.reaction = 'haha'" : '');
+            const q = gs.map((r) => r.type === 'like' || r.type === 'haha' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM likes l JOIN users u ON u.id = l.user_id WHERE l.post_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
+              : CLIKE_N.includes(r.type) ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comment_likes l JOIN users u ON u.id = l.user_id WHERE l.comment_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
               : `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.user_id != ? AND c.anon = 0 ORDER BY c.created_at DESC LIMIT 1)`).join(' UNION ALL ');
-            try { const sr = await env.DB.prepare(q).bind(...gs.flatMap((r) => [r.id, r.type === 'clike' ? r.cref : r.ref, r.actor_id])).all(); for (const x of sr.results) second.set(x.k, { id: x.id, name: x.name, avatar: x.avatar || null }); } catch { /* sem a segunda foto: fica uma só */ }
+            try { const sr = await env.DB.prepare(q).bind(...gs.flatMap((r) => [r.id, CLIKE_N.includes(r.type) ? r.cref : r.ref, r.actor_id])).all(); for (const x of sr.results) second.set(x.k, { id: x.id, name: x.name, avatar: x.avatar || null }); } catch { /* sem a segunda foto: fica uma só */ }
           }
           const fa = [...new Set(rows.results.filter((r) => ['follow', 'followback', 'approved'].includes(r.type) && r.actor_id).map((r) => r.actor_id))];
           if (fa.length) { try { const fr = await env.DB.prepare(`SELECT followee_id, status FROM follows WHERE follower_id = ? AND followee_id IN (${fa.map(() => '?').join(',')})`).bind(box, ...fa).all(); for (const x of fr.results) ifollow.set(x.followee_id, x.status === 'pending' ? 'pending' : 'ok'); } catch { /* sem o estado: mostra "Seguir de volta" */ } }
@@ -2719,7 +2723,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;

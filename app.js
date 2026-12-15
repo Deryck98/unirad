@@ -2590,6 +2590,7 @@ function screenProfile() {
 
 /* ---------- chat privado ---------- */
 const REACTS = ['❤️', '🩻', '⚡', '🦴', '☢️', '👏'];
+const HAHA_N = ['haha', 'chaha', 'hahastory'];
 const RXH = 'unirad_rxhist';
 const rxHist = () => { try { const l = JSON.parse(localStorage.getItem(RXH) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 function rxUsed(e) { try { localStorage.setItem(RXH, JSON.stringify([e, ...rxHist().filter((x) => x !== e)].slice(0, 12))); } catch { /* ignorado */ } }
@@ -3029,17 +3030,17 @@ function modalNotifs() {
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
-  const POSTREF = ['mention', 'like', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
+  const POSTREF = ['mention', 'like', 'haha', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'chaha', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
   const uni = ui.nbox === 'unirad';
   const t2 = (x) => agoA(x).replace(/^há /, '');
   const nm = (w) => (w ? `<b${w.id ? tapU(w.id, w.name) : ''}>${esc(w.name || 'Alguém')}</b>${w.id === 'unirad' ? obadgeS() : vbadge(w.verified, w.verde)}` : '');
   /* esquerda: a foto (2 sobrepostas quando são várias pessoas), com o raio amarelo no canto nos avisos de raio */
   const pic = (w, k) => (w.id === 'unirad' ? `<span class="avofc avsm">${logo(k ? 30 : 40, 'n' + k)}</span>` : avatar(w.name || '?', w.avatar, k ? 'sm' : ''));
   const lead = (n) => {
-    const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type);
-    const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : '';
+    const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
+    const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
     if (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad') return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
-    if (!w) return `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
+    if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
     return `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}${badge}</button>`;
   };
@@ -3052,6 +3053,9 @@ function modalNotifs() {
     switch (n.type) {
       case 'like': return w ? `${quem} ${pl ? 'curtiram' : 'curtiu'} ${uni ? 'o post do UniRad' : 'seu post'}` : esc(n.text);
       case 'clike': return w ? `${quem} ${pl ? 'curtiram' : 'curtiu'} ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text);
+      case 'haha': return w ? `${quem} ${pl ? 'reagiram' : 'reagiu'} com ${HAHA} ${uni ? 'ao post do UniRad' : 'ao seu post'}` : esc(n.text).replace('😂', HAHA);
+      case 'chaha': return w ? `${quem} ${pl ? 'reagiram' : 'reagiu'} com ${HAHA} ${uni ? 'ao comentário do UniRad' : 'ao seu comentário'}${s}` : esc(n.text).replace('😂', HAHA);
+      case 'hahastory': return esc(n.text).replace('😂', HAHA);
       case 'comment': return w ? `${quem} ${pl ? 'comentaram' : 'comentou'}${s || ' ' + post}` : esc(n.text) + s;
       case 'reply': return w ? `${quem} respondeu ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text) + s;
       case 'mention': return w ? `${quem} mencionou você ${n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post ? 'em uma publicação' : 'em um comentário'}${s}` : esc(n.text) + s;
@@ -3068,7 +3072,7 @@ function modalNotifs() {
   const right = (n, act) => {
     if (SELO_RENOVA.includes(n.type)) return '<button class="nfol" data-action="selo-renovar">Renovar</button>';
     if (['follow', 'followback', 'approved'].includes(n.type) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
-    if (!n.ref || !['like', 'clike', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
+    if (!n.ref || !['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
     return thumbBox(n.thumb, n.pt, !n.pt && OFCN.includes(n.type), 't' + n.id, act);
   };
   /* miniatura do post, igual nas duas listas: foto do post, logo do UniRad (post do UniRad sem foto) ou o começo do texto */
@@ -3355,7 +3359,11 @@ function modalPost() {
 
 const CCOL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#ca8a04', '#475569'];
 const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="background:${CCOL[c.color % 8]}">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</div>`;
-const RX = [['raio', '⚡', 'Raio'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
+/* 😂 desenhado aqui (e não pela fonte do aparelho): fica igual no Android e no iPhone */
+const HAHA = '<svg class="emj" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#ffcc4d"/><path d="M8.6 14.2q3.2-4.2 6.4 0M21 14.2q3.2-4.2 6.4 0" fill="none" stroke="#664500" stroke-width="2.3" stroke-linecap="round"/><path d="M8.4 19.4h19.2q-.4 9.4-9.6 9.4t-9.6-9.4z" fill="#664500"/><path d="M10.6 20.8h14.8q-.6 2.6-7.4 2.6t-7.4-2.6z" fill="#fff"/><path d="M12 26q6 3.4 12 0q-2.4 2.8-6 2.8T12 26z" fill="#ff7892"/><path d="M4.2 13.6q-3 5.4-.6 8.2q2.8 2 4.6-.8q1.2-3.4-4-7.4zM31.8 13.6q3 5.4.6 8.2q-2.8 2-4.6-.8q-1.2-3.4 4-7.4z" fill="#5dadec"/></svg>';
+/* emoji de reação para pôr na tela: o 😂 vira o desenho; os outros ficam como texto */
+const emo = (e) => (e === '😂' ? HAHA : esc(e));
+const RX = [['raio', '⚡', 'Raio'], ['haha', HAHA, 'Haha'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
 /* leitor de tela: diz se está marcado e a contagem (o número na tela não é lido sozinho) */
 const nLabel = (n, um, varios) => (n ? `${n} ${n === 1 ? um : varios}` : `nenhum${um === 'reação' ? 'a' : ''} ${um}`);
@@ -3387,7 +3395,7 @@ function patchLike(p, anim) {
 /* o emoji escolhido voa do menu até o botão */
 function flyEmoji(from, emoji, to, done) {
   const t = (to.querySelector('svg, .rxem') || to).getBoundingClientRect();
-  const f = document.createElement('span'); f.className = 'rxfly'; f.textContent = emoji; f.setAttribute('aria-hidden', 'true');
+  const f = document.createElement('span'); f.className = 'rxfly'; f.innerHTML = emoji; f.setAttribute('aria-hidden', 'true');
   const fx = from.left + from.width / 2, fy = from.top + from.height / 2 - 6;
   f.style.left = (fx - 13) + 'px'; f.style.top = (fy - 13) + 'px';
   f.style.setProperty('--dx', (t.left + t.width / 2 - fx) + 'px'); f.style.setProperty('--dy', (t.top + t.height / 2 - fy) + 'px');
@@ -4293,7 +4301,7 @@ document.addEventListener('click', async (ev) => {
       /* abre o post já no comentário da notificação (como no Instagram); se não achar, abre no topo, como antes */
       const n = el.dataset.nid && ui.notifs ? (ui.notifs.items || []).find((x) => x.id === el.dataset.nid) : null;
       const inPost = n && n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post; /* menção no texto do post: abre só o post */
-      ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n && !inPost ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' } : null;
+      ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n && !inPost ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' || n.type === 'chaha' } : null;
       if (ui.pvGoto && !ui.pvGoto.mine) kbdHold();
       return openPost(el.dataset.id);
     }

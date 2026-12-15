@@ -158,6 +158,68 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     }
   }
 
+  /* ================= PARTE 3: reação 😂 ================= */
+  const P3 = (process.argv[3] || 'post,chat,status,comentario').split(',');
+  const notifs = async (who) => (await api(who.pg, 'GET', '/api/notifications?full=1')).d.items || [];
+  const desenho = (sel) => (pg) => pg.evaluate((q) => { const e = document.querySelector(q); return !!(e && e.querySelector('svg.emj')); }, sel);
+  if (PARTES.includes('3') && P3.includes('post')) {
+    const po = await api(Bp.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: false, text: 'Post para reagir com haha ' + stamp });
+    const pid = po.d.id;
+    for (const [tela, opt] of TELAS) {
+      const { c, pg } = await nova(tela, opt, 'claro');
+      const bsel = `main article.post[data-pid="${pid}"] .act[data-action="like"]`;
+      await pg.waitForSelector(bsel, { timeout: 15000 });
+      await pg.$eval(bsel, (b) => b.scrollIntoView({ block: 'center' })); await sleep(300);
+      await pg.$eval(bsel, (b) => b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+      await pg.waitForSelector('#rxpick', { timeout: 5000 });
+      const menu = await pg.evaluate(() => { const m = document.getElementById('rxpick'), r = m.getBoundingClientRect(), h = m.querySelector('[data-r="haha"]'); return { ops: [...m.querySelectorAll('[data-r]')].map((b) => b.dataset.r), svg: !!(h && h.querySelector('svg.emj')), cabe: r.left >= 0 && r.right <= innerWidth, nome: h ? h.textContent.trim() : '' }; });
+      check(`post (${tela}): segurar o raio mostra 😂 Haha (desenhado) logo depois do raio, inteiro na tela`, menu.ops[0] === 'raio' && menu.ops[1] === 'haha' && menu.svg && menu.cabe && menu.nome === 'Haha', JSON.stringify(menu));
+      await pg.click('#rxpick [data-r="haha"]'); await sleep(900);
+      const bt = await pg.$eval(bsel, (b) => ({ em: !!b.querySelector('.rxem svg.emj'), n: b.textContent.trim(), on: b.classList.contains('liked'), lab: b.getAttribute('aria-label') }));
+      check(`post (${tela}): botão mostra o 😂 desenhado e conta a reação`, bt.em && bt.on && /Haha/.test(bt.lab) && /^\d/.test(bt.n), JSON.stringify(bt));
+      const db = rows(`SELECT reaction FROM likes WHERE post_id = '${pid}' AND user_id = '${A.id}'`);
+      check(`post (${tela}): guardado como haha, uma reação só`, db.length === 1 && db[0].reaction === 'haha', JSON.stringify(db));
+      if (tela === 'iPhone 13') {
+        /* lista "Quem deu raio" com o ícone de cada reação */
+        await api(Cp.pg, 'POST', `/api/posts/${pid}/like`, { reaction: 'raio' });
+        await pg.reload(); await pg.waitForFunction(() => !document.querySelector('.splash'), null, { timeout: 15000 }); await sleep(1500);
+        await pg.$eval(`main article.post[data-pid="${pid}"] .qrn`, (e) => e.click());
+        await pg.waitForSelector('#qrlist .qrrow', { timeout: 10000 }); await sleep(400);
+        const li = await pg.evaluate(() => [...document.querySelectorAll('#qrlist .qrrow')].map((r) => ({ t: r.textContent.trim().slice(0, 40), haha: !!r.querySelector('.qrrx svg.emj'), msg: !!r.querySelector('.qrmsg') })));
+        check('lista de quem reagiu: quem deu 😂 aparece com o 😂 desenhado; raio continua sem emoji', li.length === 2 && li.filter((x) => x.haha).length === 1 && li.find((x) => x.haha && /Heitor/.test(x.t)), JSON.stringify(li));
+        await pg.goBack(); await sleep(500);
+      }
+      /* trocar para raio substitui (continua 1 reação) e tocar de novo tira */
+      await api(A.pg, 'POST', `/api/posts/${pid}/like`, { reaction: 'raio' });
+      const db2 = rows(`SELECT reaction FROM likes WHERE post_id = '${pid}' AND user_id = '${A.id}'`);
+      check(`post (${tela}): trocar 😂 por raio substitui a reação`, db2.length === 1 && db2[0].reaction === 'raio', JSON.stringify(db2));
+      await api(A.pg, 'POST', `/api/posts/${pid}/like`, { reaction: 'raio' });
+      await c.close();
+    }
+    /* avisos no sino: agrupados igual aos de raio */
+    sql(`DELETE FROM notifications WHERE user_id = '${Bp.id}' AND type = 'haha'`); /* só no banco local: começa o sino limpo */
+    await api(A.pg, 'POST', `/api/posts/${pid}/like`, { reaction: 'haha' });
+    await api(Cp.pg, 'POST', `/api/posts/${pid}/like`, { reaction: 'haha' });
+    const nb = (await notifs(Bp)).filter((x) => x.type === 'haha' && x.ref === pid);
+    check('sino: dois 😂 no mesmo post viram um aviso só (2 pessoas), com quem reagiu', nb.length === 1 && nb[0].n === 2 && nb[0].who && nb[0].who2, JSON.stringify(nb.map((x) => ({ n: x.n, t: x.text, w: x.who && x.who.name, w2: x.who2 && x.who2.name }))));
+    check('sino: texto do celular "pessoas reagiram com 😂 ao seu post"', nb[0] && /reagiram com 😂 ao seu post/.test(nb[0].text), nb[0] && nb[0].text);
+    const nn = (await notifs(A)).filter((x) => x.type === 'haha');
+    check('quem reage não recebe aviso da própria reação', !nn.length);
+    const c2 = await br.newContext({ ...TELAS[0][1], reducedMotion: 'reduce' }); await c2.addCookies(await Bp.c.cookies());
+    const p2 = await c2.newPage(); p2.on('pageerror', (e) => erros.push(String(e)));
+    await p2.goto(B + '/'); await p2.waitForFunction(() => !document.querySelector('.splash'), null, { timeout: 15000 }); await sleep(1200);
+    await p2.click('.top [data-action="open-notifs"]'); await p2.waitForSelector('#gsheet .nrow', { timeout: 10000 }).catch(() => {}); await sleep(800);
+    const tx = await p2.evaluate(() => { const r = [...document.querySelectorAll('#gsheet .nrow .ntxt2')].find((e) => /reagiram com/.test(e.textContent) && e.querySelector('svg.emj')); return r ? r.textContent.replace(/\s+/g, ' ').trim().slice(0, 90) : ''; });
+    check('sino na tela: "Heitor ... reagiram com 😂 ao seu post", com o 😂 desenhado', /Heitor Sampaio/.test(tx) && /reagiram com\s+ao seu post/.test(tx), tx);
+    await c2.close();
+    /* bloqueio: quem está bloqueado não reage */
+    await api(Cp.pg, 'POST', `/api/posts/${pid}/like`, { reaction: 'haha' }); /* tira o 😂 dele */
+    await api(Bp.pg, 'POST', `/api/users/${Cp.id}/block`);
+    const bl = await api(Cp.pg, 'POST', `/api/posts/${pid}/like`, { reaction: 'haha' });
+    check('bloqueio continua valendo para o 😂', bl.s === 404, String(bl.s));
+    await api(Bp.pg, 'DELETE', `/api/users/${Cp.id}/block`);
+  }
+
   check('sem erro de JS', !erros.length, erros.slice(0, 3).join(' | '));
   await br.close();
   console.log(`\n${ok} ok, ${fail} falhas`);

@@ -2136,3 +2136,9 @@ body.veron #toast{bottom:calc(132px + env(safe-area-inset-bottom))}
 .avbox .agdt{margin:0}
 html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .upost.avbox{padding:10px 14px;margin:0 0 8px}
+
+/* 😂 desenhado (igual no Android e no iPhone): ocupa o tamanho da letra em volta */
+.emj{display:inline-block;width:1em;height:1em;vertical-align:-.14em;flex:none}
+.rxpick button span .emj{width:26px;height:26px;vertical-align:middle}
+.nbadge.nhaha{background:none;box-shadow:none;font-size:19px}.nbadge.nhaha .emj{width:19px;height:19px;vertical-align:0}
+.nanon.nhah{font-size:26px}
