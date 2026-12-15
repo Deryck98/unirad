@@ -2142,3 +2142,7 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .rxpick button span .emj{width:26px;height:26px;vertical-align:middle}
 .nbadge.nhaha{background:none;box-shadow:none;font-size:19px}.nbadge.nhaha .emj{width:19px;height:19px;vertical-align:0}
 .nanon.nhah{font-size:26px}
+.stzap.sthaha{font-size:24px}.stzap.sthaha.on{background:rgba(255,204,77,.28);border-color:#ffcc4d}
+.stzap.rxpop{animation:rxpop .3s ease-out}
+.stv-row .zp .emj{width:16px;height:16px;vertical-align:-3px}
+@media (prefers-reduced-motion:reduce){.stzap.rxpop{animation:none!important}}

@@ -1537,13 +1537,13 @@ async function userStories(env, user, uid) {
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
-      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND ${VIEWER_OK}) AS zaps,
-      EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS seen, EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1 AND v.zap = 1) AS zapped
+      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) AS zaps,
+      EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS seen, (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS zapped
     FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid).all();
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, mine: own, anon: false, postId: x.post_id || null };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null };
     if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -1565,9 +1565,9 @@ async function listStories(env, user, ctx) {
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
        (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views,
-       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap = 1 AND ${VIEWER_OK}) AS zaps,
+       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) AS zaps,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS seen,
-       EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ? AND v.zap = 1) AS zapped
+       (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS zapped
      FROM (
        /* até STORY_MAX status: primeiro os meus, depois os de quem eu sigo, depois os da região; em cada grupo, os mais novos.
           Antes eram os 200 mais antigos, e os mais novos (até de quem eu sigo) sumiam quando havia mais de 200. */
@@ -1589,7 +1589,7 @@ async function listStories(env, user, ctx) {
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen, zapped: !!r.zapped, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen, zapped: !!r.zapped, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -1644,7 +1644,7 @@ async function createStory(req, env, user) {
   return json({ id }, 201);
 }
 
-async function storyAction(env, user, id, action, m) {
+async function storyAction(env, user, id, action, m, req) {
   const st = await env.DB.prepare('SELECT user_id, anon, image, created_at FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
@@ -1656,7 +1656,7 @@ async function storyAction(env, user, id, action, m) {
   if (action === 'views' && m === 'GET') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Só quem publicou vê isso.');
     const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
-    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, t: x.t })) });
+    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t })) });
   }
   if (storyOwner(user, st.user_id)) {
     /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
@@ -1669,12 +1669,16 @@ async function storyAction(env, user, id, action, m) {
     return json({ ok: true });
   }
   if (action === 'zap' && m === 'POST') {
+    /* zap: 0 = nada, 1 = raio, 2 = 😂. Uma reação por pessoa: tocar na mesma tira, tocar na outra troca */
+    let want = 1;
+    try { const b = req ? await req.json() : null; if (b && b.reaction === 'haha') want = 2; } catch { /* sem corpo = raio */ }
     const cur = await env.DB.prepare('SELECT zap FROM story_views WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
-    const on = !(cur && cur.zap);
-    if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(on ? 1 : 0, id, user.id).run();
-    else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), on ? 1 : 0).run();
-    if (on && st.user_id !== OFC) await notify(env, { to: st.user_id, type: 'zapstory', ref: id, snippet: 'status', by: user.id });
-    return json({ zapped: on });
+    const was = cur ? cur.zap | 0 : 0, now = was === want ? 0 : want;
+    if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(now, id, user.id).run();
+    else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), now).run();
+    /* raio avisa como antes (só quando não havia reação); 😂 avisa ao chegar ou ao trocar para ele */
+    if (st.user_id !== OFC && ((now === 1 && !was) || now === 2)) await notify(env, { to: st.user_id, type: now === 2 ? 'hahastory' : 'zapstory', ref: id, snippet: 'status', by: user.id });
+    return json({ zapped: now > 0, rx: now === 2 ? 'haha' : now === 1 ? 'raio' : null });
   }
   throw new HttpError(404, 'Não encontrado.');
 }
@@ -2844,7 +2848,7 @@ async function handle(req, env, ctx) {
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
-      if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m);
+      if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
       const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin))?$/);
       if (pm) {
         const [, id, action] = pm;

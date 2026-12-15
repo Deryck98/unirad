@@ -247,6 +247,42 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     check('chat: 😂 fica na barra mesmo com 6 outras usadas antes', /q\.includes\('😂'\) \? q : \[\.\.\.q\.slice\(0, 5\), '😂'\]/.test(app));
   }
 
+  if (PARTES.includes('3') && P3.includes('status')) {
+    const sto = await api(Bp.pg, 'POST', '/api/stories', { text: 'Plantão tranquilo hoje ' + stamp, bg: 3, anon: false });
+    const sid = sto.d && (sto.d.id || (sto.d.story && sto.d.story.id));
+    check('status publicado', !!sid, sto.tx.slice(0, 120));
+    sql(`DELETE FROM notifications WHERE user_id = '${Bp.id}' AND type IN ('zapstory', 'hahastory')`);
+    for (const [tela, opt] of TELAS) {
+      const { c, pg } = await nova(tela, opt, 'claro');
+      const g = await pg.evaluate((nome) => { const b = [...document.querySelectorAll('[data-action="st-open"]')].find((x) => (x.getAttribute('aria-label') || '').includes(nome)); return b ? b.dataset.g : null; }, 'Irene Lobato');
+      await pg.click(`[data-action="st-open"][data-g="${g}"]`); await pg.waitForSelector('.stfoot [data-r="haha"]', { timeout: 10000 }); await sleep(500);
+      const ft = await pg.evaluate(() => { const f = document.querySelector('.stfoot'), h = f.querySelector('[data-r="haha"]'), z = f.querySelector('[data-r="raio"]'), i = f.querySelector('#strin'), r = f.getBoundingClientRect(); return { svg: !!h.querySelector('svg.emj'), lado: !!z && z.nextElementSibling === h, cabe: [...f.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= innerWidth + 0.5 && q.left >= -0.5; }), inp: i ? Math.round(i.getBoundingClientRect().width) : 999 }; });
+      check(`status (${tela}): botão 😂 desenhado ao lado do raio, tudo inteiro na tela`, ft.svg && ft.lado && ft.cabe && ft.inp >= 110, JSON.stringify(ft));
+      await pg.click('.stfoot [data-r="haha"]'); await sleep(900);
+      const on = await pg.evaluate(() => ({ h: document.querySelector('.stfoot [data-r="haha"]').classList.contains('on'), z: document.querySelector('.stfoot [data-r="raio"]').classList.contains('on') }));
+      let db = rows(`SELECT zap FROM story_views WHERE story_id = '${sid}' AND user_id = '${A.id}'`);
+      check(`status (${tela}): 😂 marcado e guardado (zap = 2)`, on.h && !on.z && db[0] && db[0].zap === 2, JSON.stringify({ on, db }));
+      await pg.click('.stfoot [data-r="raio"]'); await sleep(900);
+      db = rows(`SELECT zap FROM story_views WHERE story_id = '${sid}' AND user_id = '${A.id}'`);
+      const on2 = await pg.evaluate(() => ({ h: document.querySelector('.stfoot [data-r="haha"]').classList.contains('on'), z: document.querySelector('.stfoot [data-r="raio"]').classList.contains('on') }));
+      check(`status (${tela}): tocar no raio troca (uma reação só)`, on2.z && !on2.h && db[0].zap === 1, JSON.stringify({ on2, db }));
+      await pg.click('.stfoot [data-r="raio"]'); await sleep(700);
+      db = rows(`SELECT zap FROM story_views WHERE story_id = '${sid}' AND user_id = '${A.id}'`);
+      check(`status (${tela}): tocar de novo tira a reação`, db[0].zap === 0);
+      await c.close();
+    }
+    await api(A.pg, 'POST', `/api/stories/${sid}/zap`, { reaction: 'haha' });
+    await api(Cp.pg, 'POST', `/api/stories/${sid}/zap`, { reaction: 'haha' });
+    const ns = (await notifs(Bp)).filter((x) => x.type === 'hahastory');
+    check('status: avisos de 😂 agrupados ("2 pessoas reagiram com 😂 ao seu status")', ns.length === 1 && ns[0].n >= 2 && /reagiram com 😂 ao seu status/.test(ns[0].text), JSON.stringify(ns.map((x) => [x.n, x.text])));
+    const vw = await api(Bp.pg, 'GET', `/api/stories/${sid}/views`);
+    const hv = (vw.d.views || []).filter((v) => v.haha).length;
+    check('status: em "Quem viu" o dono vê quem reagiu com 😂', hv === 2, JSON.stringify(vw.d).slice(0, 200));
+    const lst = await api(Bp.pg, 'GET', '/api/stories');
+    const mineS = JSON.stringify(lst.d).match(new RegExp(`"id":"${sid}"[^}]*"zaps":(\\d+)`));
+    check('status: a contagem do dono inclui o 😂', mineS && Number(mineS[1]) === 2, mineS && mineS[0].slice(0, 80));
+  }
+
   check('sem erro de JS', !erros.length, erros.slice(0, 3).join(' | '));
   await br.close();
   console.log(`\n${ok} ok, ${fail} falhas`);
