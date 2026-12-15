@@ -2098,3 +2098,28 @@ html[data-theme=dark] .aonl .astat.on .av::before{background:#22c55e}
 .pconv .pcdot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#1fa155;margin-right:8px;vertical-align:-1px}
 html[data-theme=dark] .pconv .pcdot{background:#22c55e}
 .pconv .pcbt{margin-top:16px}.pconv .pcbt .btn{flex:1}
+/* comentário longo: até 4 linhas na janela de comentários, com "ver mais"; no post aberto, inteiro */
+.cclamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.cmais{color:var(--link);font-weight:600;font-size:var(--fs2);padding:2px 0;min-height:32px;background:none;border:0;cursor:pointer}
+.cmais[hidden]{display:none}
+.ccnt{font-size:var(--fs1);color:var(--muted);text-align:right;padding:2px 6px 0}
+.ccnt[hidden]{display:none}
+.ccnt.lim{color:var(--red);font-weight:600}
+/* Painel: "Atualizado às 17:01" ao lado do título e carregando no botão Atualizar */
+.aonl .aonh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.aatu{font-size:var(--fs1);color:var(--muted);text-align:right}
+.aatu.err{color:var(--red);font-weight:600}
+.abtu{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.abtu.busy{opacity:.8}
+.bspin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite;display:inline-block}
+@media (prefers-reduced-motion:reduce){.bspin{animation-duration:2s}}
+/* versão do app: faixa "Nova versão do UniRad pronta" (acima da barra de baixo) e a versão no fim de Configurações */
+.verbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));z-index:15;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 24px);background:var(--navy);color:#fff;border-radius:var(--r);padding:6px 6px 6px 14px;box-shadow:0 4px 14px rgba(11,31,58,.25);font-size:var(--fs2)}
+.verbar[hidden]{display:none}
+.verbar span{flex:1}
+.verbar .verup{background:var(--gold);color:#14213a;font-weight:700;border-radius:var(--r-s);padding:0 14px;min-height:36px;white-space:nowrap}
+.verbar .verx{color:#fff;opacity:.8;min-width:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center}
+html[data-theme=dark] .verbar{background:#1d3d6e;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+body.veron #toast{bottom:calc(132px + env(safe-area-inset-bottom))}
+.verrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 4px 4px}
+@media(min-width:1024px){.verbar{bottom:24px;left:calc(50% + 100px)}body.veron #toast{bottom:calc(84px + env(safe-area-inset-bottom))}}

@@ -1,10 +1,13 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
+import { COMENTARIO_MAX } from './limites.js';
 
 const $app = document.getElementById('app');
 let Store = null;
 const ui = { tab: 'inicio', view: 'mine', cat: 'tudo', modal: null, open: {}, regionQuery: '', regionPick: null, anonDefault: false, viewUser: null, dsel: {}, dy: new Date().getFullYear(), editPost: null, menu: null, cpost: null, cAnon: false, replyTo: null, rep: {}, photoBlob: null, zoomSrc: '', signupStep: 1, sd: {}, more: false, postCat: 'geral', user: null, screen: 'welcome', stats: null, posts: null, loading: false, seq: 0 };
+/* versão do app (faixa "Nova versão do UniRad pronta"): ver o bloco "versão do app" mais abaixo */
+const VER = { nova: false, fechou: false, recarregar: false };
 
 /* ---------- utilidades ---------- */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -627,19 +630,33 @@ function screenPubPost() {
 const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['selo', 'Selos'], ['agd', 'Agenda'], ['avi', 'Mais']];
 /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
    Atualiza sozinho a cada 1 minuto, só com o Painel aberto na Visão e o app à vista; o servidor guarda a conta 1 minuto. */
+/* hora de Manaus (17:01), para "Atualizado às" */
+const horaManaus = (t) => { try { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Manaus' }); } catch { return ''; } };
+/* "Atualizado às 17:01" (ou o erro) e botão "Atualizar" com carregando: padrão de todo botão Atualizar do Painel */
+const admAtuTxt = (st) => `<span class="aatu${st.err ? ' err' : ''}" role="status">${st.err ? 'Não deu para atualizar. Tente de novo.' : st.at ? `Atualizado às ${horaManaus(st.at)}` : ''}</span>`;
+const admAtuBtn = (st, action) => `<button type="button" class="btn out sm abtu${st.busy ? ' busy' : ''}" data-action="${action}"${st.busy ? ' disabled aria-busy="true"' : ''}>${st.busy ? '<i class="bspin" aria-hidden="true"></i>Atualizando' : 'Atualizar'}</button>`;
 function admOnl(o) {
   if (!o) return '';
-  const st = (t, v, on) => `<div class="astat${on ? ' on' : ''}"><div class="muted small">${t}</div><div class="av">${v | 0}</div></div>`;
-  return `<div class="acard aonl" id="aonl"><b>Agora no UniRad</b><div class="agrid3">${st('Online agora', o.online, true)}${st('Ativos hoje', o.hoje)}${st('Últimas 24 horas', o.h24)}</div>
-    <div class="arod"><small class="muted">Atualiza sozinho a cada 1 minuto. Só números, sem nomes. "Hoje" segue o horário de Manaus.</small><button type="button" class="btn out sm" data-action="adm-onl">Atualizar</button></div></div>`;
+  const A = ui.adm || {}, st = A.onlSt || (A.onlSt = { at: o.em || Date.now(), busy: false, err: false });
+  const n = (t, v, on) => `<div class="astat${on ? ' on' : ''}"><div class="muted small">${t}</div><div class="av">${v | 0}</div></div>`;
+  return `<div class="acard aonl" id="aonl"><div class="aonh"><b>Agora no UniRad</b>${admAtuTxt(st)}</div><div class="agrid3">${n('Online agora', o.online, true)}${n('Ativos hoje', o.hoje)}${n('Últimas 24 horas', o.h24)}</div>
+    <div class="arod"><small class="muted">Atualiza sozinho a cada 1 minuto. Só números, sem nomes. "Hoje" segue o horário de Manaus.</small>${admAtuBtn(st, 'adm-onl')}</div></div>`;
 }
-async function admOnlTick() {
+/* manual: carregando no botão (pelo menos meio segundo, para dar para ver); automático (a cada 1 minuto): sem carregando,
+   só troca os números e a hora. Troca só o cartão, sem refazer a tela. */
+async function admOnlTick(manual) {
   const A = ui.adm; if (!A || ui.modal !== 'admin' || A.tab !== 'vis' || document.hidden || Store.mode !== 'api') return;
-  try { A.onl = await Store.adminOnline(); } catch { return; }
-  const el = document.getElementById('aonl'); if (el && ui.modal === 'admin' && A.tab === 'vis') el.outerHTML = admOnl(A.onl);
+  const st = A.onlSt || (A.onlSt = { at: 0, busy: false, err: false });
+  if (st.busy) return;
+  const pinta = () => { const el = document.getElementById('aonl'); if (el && ui.modal === 'admin' && A.tab === 'vis' && A.onl) el.outerHTML = admOnl(A.onl); };
+  if (manual) { st.busy = true; st.err = false; pinta(); }
+  const t0 = Date.now();
+  try { const o = await Store.adminOnline(); A.onl = o; st.at = o.em || Date.now(); st.err = false; } catch { st.err = true; }
+  if (manual) await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));
+  st.busy = false; pinta();
 }
-setInterval(admOnlTick, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) admOnlTick(); });
+setInterval(() => admOnlTick(false), 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) admOnlTick(false); });
 function modalAdmin() {
   const A = ui.adm || (ui.adm = { tab: 'vis', f: 'pending', q: '' });
   const tabs = `<div class="utabs adm">${ADM_TABS.map(([k, l]) => `<button class="${A.tab === k ? 'on' : ''}" data-action="adm-tab" data-v="${k}">${l}${k === 'mod' && A.ov && A.ov.reports ? `<i class="cnt">${A.ov.reports}</i>` : ''}</button>`).join('')}</div>`;
@@ -710,7 +727,7 @@ async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); r
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   try {
-    if (tab === 'vis') { [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => A.onl || null)]); }
+    if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, busy: false, err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
@@ -727,8 +744,11 @@ function modalLink() {
     <div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><a class="btn gold" style="flex:1;text-align:center;text-decoration:none" target="_blank" rel="noopener noreferrer nofollow" href="${esc(u)}" data-action="link-opened">Abrir link</a></div>
     <button type="button" class="linkbtn" style="width:100%;margin-top:6px" data-action="copy-link" data-url="${esc(u)}">Copiar link</button>`);
 }
-function commentsList(p) {
+/* full: post aberto (texto inteiro). Na janela de comentários, comentário longo mostra até 4 linhas e "ver mais". */
+function commentsList(p, full) {
   const api = Store.mode === 'api';
+  const cfull = ui.cfull || (ui.cfull = new Set());
+  const ctx = (c) => (full || cfull.has(c.id) ? `<div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>` : `<div class="ctext cclamp">${mentionHtml(c.text, names, c.mentions)}</div><button type="button" class="cmais" data-action="c-mais" data-id="${esc(c.id)}" hidden>ver mais</button>`);
   const names = threadNames(p).concat(ui.user.name);
   const pin = ui.cpin && ui.cpin.post === p.id && (ui.modal === 'comments' || (ui.modal === 'pview' && wide())) ? ui.cpin : null;
   let tops = p.comments.filter((c) => !c.parent);
@@ -745,7 +765,7 @@ function commentsList(p) {
     return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id ? ' cpin' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : c.verde ? gseal(c.verde) : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
-        <div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>
+        ${ctx(c)}
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
       <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="Curtir comentário">${ic('bolt', 20)}<span>${c.likes || ''}</span></button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
@@ -755,8 +775,13 @@ function commentsList(p) {
 const commentForm = (p) => `<form class="cform" data-form="comment" data-id="${p.id}" novalidate>
       <div class="replybar" id="replybar" hidden></div>
       <div class="cinput">${atuOn() ? `<span class="avofc avsm">${logo(28, 'cf')}</span>` : avatar(ui.user.name, ui.user.avatar, 'sm')}
-        <div class="cfield"><input name="t" id="cin" maxlength="300" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send">${atuOn() ? '<span class="canon cofc" role="status">Como UniRad</span>' : `<button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button>`}</div>
-        <button class="csend" type="submit" aria-label="Enviar comentário">${ic('send', 22)}</button></div></form>`;
+        <div class="cfield"><input name="t" id="cin" maxlength="${COMENTARIO_MAX}" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send">${atuOn() ? '<span class="canon cofc" role="status">Como UniRad</span>' : `<button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button>`}</div>
+        <button class="csend" type="submit" aria-label="Enviar comentário">${ic('send', 22)}</button></div><div class="ccnt" id="ccnt" aria-live="polite" hidden></div></form>`;
+/* contador do comentário: aparece só perto do limite (últimos 100 caracteres) */
+function cConta() {
+  const i = document.getElementById('cin'), o = document.getElementById('ccnt'); if (!i || !o) return;
+  const n = i.value.length; o.hidden = n < COMENTARIO_MAX - 100; o.textContent = `${n}/${COMENTARIO_MAX}`; o.classList.toggle('lim', n >= COMENTARIO_MAX);
+}
 /* ---- tela única de post aberto (chat, status, busca, salvos, avisos e links) ---- */
 function modalPview(under) {
   const v = ui.pview; if (!v) return '';
@@ -765,7 +790,7 @@ function modalPview(under) {
   let body;
   if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
-  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
+  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   return `<div class="overlay pvov"><div class="pvpage" role="dialog" aria-label="Publicação" data-stop="1">
     <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>${under ? '' : atuBar('in')}
     <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? commentForm(p) : ''}</div></div>`;
@@ -873,7 +898,7 @@ function modalComments() {
 function updateComments(p0) {
   const p = p0 || findPost((x) => x.id === ui.cpost), l = p && ui.cpost === p.id ? document.getElementById('clist') : null;
   if (!p) return;
-  if (l) l.innerHTML = commentsList(p);
+  if (l) { l.innerHTML = commentsList(p, !!l.closest('.pvpage, .pvwin, .pvcm')); cMede(); }
   document.querySelectorAll(`.act[data-action="open-comments"][data-id="${CSS.escape(p.id)}"]`).forEach((b) => {
     const cs = b.querySelector('span'); if (cs) cs.textContent = cTotal(p) || '';
     b.setAttribute('aria-label', cmLabel(p));
@@ -2392,7 +2417,12 @@ function presConvite() {
     openModal('presconv');
   }, 1500);
 }
+/* comentário longo: o "ver mais" só aparece quando o texto passa de 4 linhas */
+function cMede() {
+  document.querySelectorAll('.cclamp').forEach((el) => { const b = el.nextElementSibling; if (b && b.classList.contains('cmais')) b.hidden = !(el.scrollHeight > el.clientHeight + 2); });
+}
 function gBioMede() {
+  cMede();
   document.querySelectorAll('.bclamp').forEach((el) => { const b = el.nextElementSibling; if (b && b.classList.contains('bmore')) b.hidden = !(el.scrollHeight > el.clientHeight + 2); });
 }
 function modalGostos() {
@@ -2533,6 +2563,7 @@ function screenProfile() {
       ${row('logout', 'Sair')}
       ${row('ask-delete', 'Apagar minha conta e meus dados', 'danger')}
     </div>
+    <div class="verrow"><span class="muted small" id="vernum">${ui.ver ? `Versão ${ui.ver}` : 'Versão'}</span><button type="button" class="btn out sm abtu" data-action="ver-procura">Procurar atualização</button></div>
     ${Store.mode === 'demo' ? '<p class="muted small center">Modo demonstração: os dados ficam só neste aparelho.</p>' : ''}
   </main>`;
 }
@@ -3751,7 +3782,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   setAtuar(atuOn()); document.body.classList.toggle('atu', atuOn());
@@ -3780,6 +3811,7 @@ function render() {
   if (ui.modal !== 'snew') stopCam();
   bindModal();
   gBioMede();
+  verPinta();
   presAgenda();
   chatAfterRender();
   setupMore();
@@ -3820,11 +3852,14 @@ async function refresh({ quiet = false } = {}) {
     ui.stats = ui.stats || { members: 0, national: 0, delays: { total: 0, avgDays: 0, top: [] } };
     ui.posts = ui.posts || [];
     toast(e.offline ? 'Sem internet. Conecte para ver as publicações.' : e.message);
+    render(); openPendingUser(); openPendingPost(); openPendingGo();
+    return false; /* puxar para atualizar: não mostra "Atualizado" */
   }
   render();
   openPendingUser();
   openPendingPost();
   openPendingGo();
+  return true;
 }
 /* link de publicação compartilhado (?post=ID): abre a publicação depois de entrar */
 function openPendingPost() { const id = ui.pendingPost; if (!id || !ui.user) return; ui.pendingPost = null; openPost(id); }
@@ -3890,11 +3925,11 @@ async function shareProfileExternal(id, name, mine) {
   try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch { toast(url); }
 }
 
-function toast(msg, soft) {
+function toast(msg, soft, ms) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.className = soft ? 'soft' : ''; }, soft ? 2500 : 3500);
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.className = soft ? 'soft' : ''; }, ms || (soft ? 2500 : 3500));
 }
 
 function bindSignup() {
@@ -4392,7 +4427,7 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     /* ---- Hobbies e gostos ---- */
-    if (a === 'adm-onl') { await admOnlTick(); return; }
+    if (a === 'adm-onl') { await admOnlTick(true); return; }
     if (a === 'pres-conv-on') { try { await Store.setPresence(true); ui.user.presence = true; presCache.clear(); closeModal(); toast('Pronto: os colegas veem quando você está online.'); } catch (e) { toast(e.message); } return; }
     if (a === 'gostos-ver') {
       const me = el.dataset.id === 'me', u = me ? ui.user : ui.viewUser;
@@ -4402,6 +4437,10 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'atalho') { ui.atl = { t: el.dataset.t, me: el.dataset.me === '1' }; return openOver('atalho'); }
     if (a === 'selo-det') return openOver('selodet');
+    if (a === 'ver-atualizar') { el.disabled = true; el.textContent = 'Atualizando…'; await verAtualizar(); return; }
+    if (a === 'ver-fechar') { VER.fechou = true; verPinta(); return; }
+    if (a === 'ver-procura') { if (el.classList.contains('busy')) return; el.classList.add('busy'); el.disabled = true; const tx = el.innerHTML; el.innerHTML = '<i class="bspin" aria-hidden="true"></i>Procurando'; try { await verProcura(); } finally { el.classList.remove('busy'); el.disabled = false; el.innerHTML = tx; } return; }
+    if (a === 'c-mais') { (ui.cfull || (ui.cfull = new Set())).add(el.dataset.id); const t = el.previousElementSibling; if (t) t.classList.remove('cclamp'); el.remove(); return; }
     if (a === 'bio-mais') { ui.bioOpen = el.dataset.id; return render(); }
     if (a === 'gostos-edit') {
       if (!gOn()) return;
@@ -5210,7 +5249,7 @@ document.addEventListener('submit', async (ev) => {
       const ofc = atuOn(), an = !ofc && ui.cAnon;
       const c = { local: true, id: newId(), authorId: ofc ? 'unirad' : an ? null : ui.user.id, author: ofc ? 'UniRad' : an ? (ui.user.student ? 'Estudante anônimo' : 'Profissional anônimo') : ui.user.name, official: ofc, text: t, t: Date.now(), mine: true, parent, avatar: an || ofc ? null : ui.user.avatar || null, likes: 0, liked: false, anon: an, pending: true };
       p.comments = [...p.comments, c];
-      inp.value = ''; if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
+      inp.value = ''; cConta(); if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
       updateComments();
       const l = document.getElementById('clist'); if (l) l.scrollTop = l.scrollHeight;
       sendComment(p, c);
@@ -5228,7 +5267,73 @@ document.addEventListener('submit', async (ev) => {
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!ui.user) render(); });
 window.addEventListener('appinstalled', () => { installEvt = null; render(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+/* ---------- versão do app ----------
+   Como o app descobre a versão nova: o celular confere o sw.js ao abrir o app, ao voltar depois de 2 minutos fora,
+   ao puxar para atualizar e no botão "Procurar atualização". Se o sw.js mudou, a versão nova é baixada em segundo plano
+   e fica esperando: aparece a faixa "Nova versão do UniRad pronta". "Atualizar" manda a versão nova assumir e recarrega.
+   Ignorando a faixa, a versão nova assume na próxima abertura. "UniRad atualizado" aparece 3 s só quando a versão mudou. */
+const VER_KEY = 'unirad-versao';
+const verNum = (n) => (String(n || '').match(/unirad-v(\d+)/) || [])[1] || '';
+/* versão de quem cuida do app agora (pergunta ao sw.js; o sw.js antigo não responde: usa o nome da cópia guardada) */
+async function verAtual() {
+  if (!('serviceWorker' in navigator)) return '';
+  try {
+    const reg = await navigator.serviceWorker.getRegistration(); const w = reg && reg.active; if (!w) return '';
+    const v = await new Promise((ok) => { const ch = new MessageChannel(); const t = setTimeout(() => ok(''), 1500); ch.port1.onmessage = (e) => { clearTimeout(t); ok(verNum(e.data && e.data.versao)); }; w.postMessage({ tipo: 'versao' }, [ch.port2]); });
+    if (v) return v;
+    const ks = (await caches.keys()).map(verNum).filter(Boolean).map(Number);
+    return ks.length ? String(Math.min(...ks)) : '';
+  } catch { return ''; }
+}
+/* faixa "Nova versão do UniRad pronta": embaixo, acima da barra; não bloqueia nada. Não aparece no login nem na abertura. */
+function verPinta() {
+  let b = document.getElementById('verbar');
+  const on = VER.nova && !VER.fechou && !!ui.user && !document.querySelector('.splash');
+  if (!on) { if (b) b.hidden = true; document.body.classList.remove('veron'); return; }
+  if (!b) {
+    b = document.createElement('div'); b.id = 'verbar'; b.className = 'verbar'; b.setAttribute('role', 'status');
+    b.innerHTML = `<span>Nova versão do UniRad pronta</span><button type="button" class="verup" data-action="ver-atualizar">Atualizar</button><button type="button" class="verx" data-action="ver-fechar" aria-label="Fechar aviso">${ic('x', 16)}</button>`;
+    document.body.appendChild(b);
+  }
+  b.hidden = false; document.body.classList.add('veron');
+}
+function verAvisa() { VER.nova = true; verPinta(); }
+function verOlha(reg) {
+  if (!reg) return;
+  if (reg.waiting && navigator.serviceWorker.controller) verAvisa();
+  reg.addEventListener('updatefound', () => {
+    const w = reg.installing; if (!w) return;
+    w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) verAvisa(); });
+  });
+}
+async function verAtualizar() {
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  if (!reg || !reg.waiting) { location.reload(); return; }
+  VER.recarregar = true; reg.waiting.postMessage({ tipo: 'pular' });
+  setTimeout(() => location.reload(), 3000); /* garantia, se a troca demorar */
+}
+/* "Procurar atualização": confere agora e responde na hora */
+async function verProcura() {
+  if (!('serviceWorker' in navigator) || Store.mode !== 'api') return toast('Você já está na versão mais recente');
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  if (!reg) return toast('Você já está na versão mais recente');
+  if (reg.waiting) { VER.fechou = false; return verAvisa(); }
+  try { await reg.update(); } catch { return toast('Sem internet. Tente de novo quando conectar.'); }
+  const w = reg.installing;
+  if (w) await new Promise((ok) => { const t = setTimeout(ok, 20000); w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(t); ok(); } }); });
+  if (reg.waiting) { VER.fechou = false; verAvisa(); } else toast('Você já está na versão mais recente');
+}
+/* depois da abertura: "UniRad atualizado" por 3 s, só se a versão mudou desde a última vez */
+async function verConfere() {
+  const v = await verAtual(); if (!v) { if (!verConfere.de) { verConfere.de = 1; setTimeout(verConfere, 4000); } return; } /* 1ª visita: o sw.js ainda está se instalando */
+  ui.ver = v; if (ui.tab === 'perfil' && !ui.modal) { const e = document.getElementById('vernum'); if (e) e.textContent = `Versão ${v}`; }
+  let antes = null; try { antes = localStorage.getItem(VER_KEY); localStorage.setItem(VER_KEY, v); } catch { /* ignorado */ }
+  if (antes && antes !== v) toast('UniRad atualizado', false, 3000);
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(verOlha).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (VER.recarregar) location.reload(); });
+}
 
 function showSplash() {
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -5240,7 +5345,7 @@ function showSplash() {
   const svg = el.querySelector('svg');
   if (!reduce) startSmil(svg);
   let done = false;
-  const close = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+  const close = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => { el.remove(); verPinta(); verConfere(); }, 400); };
   el.addEventListener('click', close);
   setTimeout(close, reduce ? 700 : 3000);
 }
@@ -5300,6 +5405,7 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('focusout', (ev) => { const lid = atField(ev.target); if (!lid) return; setTimeout(() => { if (document.activeElement !== ev.target) { const ml = document.getElementById(lid); if (ml) ml.hidden = true; } }, 200); });
 document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'cin') cConta();
   if (ev.target.dataset && ev.target.dataset.count) { const o = document.getElementById(ev.target.dataset.count); if (o) o.textContent = [...ev.target.value].length; }
   if (ev.target.id === 'qrq' && ui.lk) { const d = ui.lk; d.q = ev.target.value.trim(); clearTimeout(lkT); lkT = setTimeout(() => { if (ui.lk !== d) return; d.people = null; d.more = false; d.next = null; d.busy = false; lkPaint(); loadLikers(); }, 300); return; }
   if (ev.target.id === 'srq' && ui.sr) { ui.sr.q = ev.target.value; ui.sr.res = null; runSearch(); return; }
@@ -5406,7 +5512,12 @@ window.addEventListener('scroll', () => {
     if (y0 === null) return;
     if (pull >= 60) {
       busy = true; ind.classList.add('spin'); ind.style.transform = 'translate(-50%,16px)';
-      try { await refresh({ quiet: true }); } catch { /* sem rede */ }
+      /* carregando enquanto busca (pelo menos 0,6 s, para dar para ver) e "Atualizado" no fim; aproveita para conferir se há versão nova */
+      const t0 = Date.now(); let ok = false;
+      try { ok = (await refresh({ quiet: true })) !== false; } catch { /* sem rede */ }
+      try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
+      await new Promise((r) => setTimeout(r, Math.max(0, 600 - (Date.now() - t0))));
+      if (ok) toast('Atualizado', true);
       busy = false;
     }
     reset();
@@ -5579,7 +5690,7 @@ function pvWin(under) {
   let body;
   if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
-  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
+  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   const src = pic ? imgUrl(p.image) : '';
   return `<div class="overlay pvov pvwin" data-action="close-modal">${kbdHint(false)}<div class="pvpage${pic ? ' pvpic' : ''}" role="dialog" aria-label="Publicação" data-stop="1">
     ${pic ? `<div class="pvph"><button class="pvimg" data-action="zoom" data-src="${esc(src)}" aria-label="Ampliar foto"><img src="${src}" alt="Foto da publicação"></button></div>` : ''}
