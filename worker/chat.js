@@ -15,10 +15,16 @@ const ID_RE = /^[0-9a-f-]{36}$/;
 const STORY_TTL = 24 * 60 * 60 * 1000;
 
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
+/* Conta oficial: não é uma linha em users. Quando o fundador atua como UniRad, o chat roda com user.id = 'unirad'
+   (as conversas e mensagens ficam com 'unirad' no lugar do id pessoal; a pessoa nunca vê quem enviou de verdade).
+   A pessoa pode responder, silenciar e apagar a conversa, mas não bloquear nem denunciar a conta oficial. */
+const OFC = 'unirad';
+const OFC_OTHER = { id: OFC, name: 'UniRad', avatar: '', verified: false, official: true };
 
 /* Pode conversar? Qualquer pessoa pode chamar qualquer pessoa, desde que ninguém tenha bloqueado. */
 async function canChat(env, me, other) {
   if (me === other) return 'Você não pode conversar consigo mesmo.';
+  if (other === OFC) return null; /* responder à conta oficial: sempre pode (não dá para bloquear o UniRad) */
   const u = await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ? AND suspended = 0').bind(other).first();
   if (!u) return 'Esta pessoa não está disponível.';
   const bl = await env.DB.prepare('SELECT blocker_id FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(me, other, other, me).first();
@@ -70,17 +76,17 @@ export async function chatApi(req, env, user, p, m, h) {
          CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END AS myclear
        FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id AND x.created_at > (CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END))
        ORDER BY c.last_at DESC LIMIT 60)
-       SELECT cv.id AS cid, cv.last_at, cv.muted, u.id, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde${pres},
+       SELECT cv.id AS cid, cv.last_at, cv.muted, cv.oid, u.id, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde${pres},
          lm.sender_id AS l_sender, lm.text AS l_text, lm.image AS l_image, lm.kind AS l_kind, lm.created_at AS l_at, lm.deleted_at AS l_del,
          (SELECT COUNT(*) FROM messages x WHERE x.conv_id = cv.id AND x.sender_id != ?1 AND x.deleted_at IS NULL AND x.created_at > cv.myread AND x.created_at > cv.myclear) AS unr,
          EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = ?1 AND k.blocked_id = cv.oid) AS blk
-       FROM cv JOIN users u ON u.id = cv.oid
+       FROM cv LEFT JOIN users u ON u.id = cv.oid
        LEFT JOIN messages lm ON lm.id = (SELECT y.id FROM messages y WHERE y.conv_id = cv.id AND y.created_at > cv.myclear ORDER BY y.created_at DESC LIMIT 1)
        ORDER BY cv.last_at DESC`
     ).bind(user.id).all();
-    const out = rows.results.map((r) => {
+    const out = rows.results.filter((r) => r.id || r.oid === OFC).map((r) => {
       const has = r.l_at != null;
-      return { id: r.cid, other: comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!r.l_del } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
+      return { id: r.cid, other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!r.l_del } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
     });
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
@@ -132,16 +138,17 @@ export async function chatApi(req, env, user, p, m, h) {
           (SELECT COUNT(*) || '.' || IFNULL(MAX(r.created_at), 0) FROM msg_reactions r JOIN messages x ON x.id = r.message_id WHERE x.conv_id = ?1 AND x.created_at > ?3) AS rx
         FROM messages WHERE conv_id = ?1 AND created_at > ?3`).bind(cid, user.id, clr).first()
     ]);
-    const live = o && !o.suspended;
-    const why = user.id === other ? 'Você não pode conversar consigo mesmo.' : !live ? 'Esta pessoa não está disponível.'
+    const isOfc = other === OFC;
+    const live = isOfc || (o && !o.suspended);
+    const why = isOfc ? null : user.id === other ? 'Você não pode conversar consigo mesmo.' : !live ? 'Esta pessoa não está disponível.'
       : o.bme ? 'Você bloqueou esta pessoa. Desbloqueie para conversar.' : o.bot ? 'Não é possível enviar mensagens para esta pessoa.' : null;
     const ver = [st.n, st.mc || 0, st.me || 0, st.md || 0, st.rx].join('.');
     const beforeId = q.get('before') || '';
     /* marca como lida até a última mensagem da outra pessoa (só escreve quando há algo novo) */
     if (!beforeId && url_mark(req) && (st.mo || 0) > (c[meCol] || 0)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ? AND ${meCol} < ?`).bind(st.mo, cid, st.mo).run();
     const head = {
-      other: live ? comVerde({ id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, presence: presenceFromRow(user, o) }, o.verde) : { id: other, name: 'Conta removida', avatar: '', verified: false },
-      canSend: !why, muted: !!c[meMute], why: why || '', blockedByMe: !!(o && o.bme), otherRead: c[otherCol] || 0, editMin: EDIT_MIN, v: ver
+      other: isOfc ? OFC_OTHER : live ? comVerde({ id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, presence: presenceFromRow(user, o) }, o.verde) : { id: other, name: 'Conta removida', avatar: '', verified: false },
+      canSend: !why, muted: !!c[meMute], why: why || '', blockedByMe: !!(o && o.bme), ...(isOfc ? { official: true } : {}), ...(user.id === OFC ? { asOfc: true } : {}), otherRead: c[otherCol] || 0, editMin: EDIT_MIN, v: ver
     };
     if (!beforeId && q.get('v') === ver) return json({ ...head, same: true });
 
@@ -257,7 +264,7 @@ export async function chatApi(req, env, user, p, m, h) {
       if (await blockedWith(env, user.id, so.user_id)) throw bad('Este status não está disponível.');
     }
     if (image) {
-      const own = await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(image, user.id).first();
+      const own = await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(image, h.realId || user.id).first();
       if (!own) throw bad('Foto inválida.');
     }
     if (!text.trim() && !image && !kind) throw bad('Escreva uma mensagem.');
@@ -277,7 +284,8 @@ export async function chatApi(req, env, user, p, m, h) {
       env.DB.prepare(`UPDATE convs SET last_at = ?, ${meCol} = ? WHERE id = ?`).bind(now, now, cid)
     ]);
     // aviso no celular só na primeira mensagem sem leitura (não enche de notificações)
-    if (pending.n === 0 && !c[otherMute]) await notify(env, { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
+    if (other === OFC) { if (pending.n === 0) await notify(env, { to: OFC, type: 'ofcdm', actorId: user.id, actorName: user.name, ref: cid, snippet: text.trim() || (image ? '📷 Foto' : '') }); }
+    else if (pending.n === 0 && !c[otherMute]) await notify(env, { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
     return json({ id, t: now }, 201);
   }
 
@@ -302,6 +310,7 @@ export async function chatApi(req, env, user, p, m, h) {
     }
     if (rep === '/report' && m === 'POST') {
       if (msg.sender_id === user.id) throw bad('Você não pode denunciar a própria mensagem.');
+      if (msg.sender_id === OFC) throw bad('Mensagens da conta oficial não podem ser denunciadas. Se algo estiver errado, use "Fale com o UniRad".');
       if (msg.deleted_at) throw bad('Essa mensagem já foi apagada.');
       const rb = await readJson(req).catch(() => ({})); const rs = str(rb && rb.reason, 40); const reason = REPORT_WHY.includes(rs) ? rs : 'Outro';
       const ctx = await env.DB.prepare('SELECT sender_id, text, image, kind, created_at FROM messages WHERE conv_id = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 6').bind(cid, msg.created_at).all();
@@ -325,7 +334,7 @@ export async function chatApi(req, env, user, p, m, h) {
     if (m === 'DELETE') {
       await env.DB.prepare('UPDATE messages SET text = ?, image = NULL, deleted_at = ? WHERE id = ?').bind('', Date.now(), mid).run();
       /* a foto da mensagem apagada sai do armazenamento, se for de quem apagou e não estiver em uso em outro lugar */
-      if (msg.image && h.dropOwnImage) { try { await h.dropOwnImage(msg.image, user.id); } catch { /* foto fica; a mensagem já sumiu */ } }
+      if (msg.image && h.dropOwnImage) { try { await h.dropOwnImage(msg.image, h.realId || user.id); } catch { /* foto fica; a mensagem já sumiu */ } }
       return json({ ok: true });
     }
   }
@@ -343,6 +352,7 @@ export async function chatApi(req, env, user, p, m, h) {
 
   /* bloquear / desbloquear */
   if (sub === 'block') {
+    if (other === OFC || user.id === OFC) throw bad('A conta oficial não pode ser bloqueada nem bloquear. Você pode silenciar ou apagar a conversa.');
     if (m === 'POST') {
       /* bloquear desfaz o seguir nos dois sentidos (inclusive pedidos pendentes). Desbloquear NÃO refaz: quem quiser segue de novo. */
       await env.DB.batch([
