@@ -350,10 +350,10 @@ function postCard(p) {
       </div>
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
-      ${p.image ? postImg(p) : ''}
+      ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
       <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
       ${pollHtml(p)}
-      ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
+      ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
@@ -632,28 +632,48 @@ const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'
    Atualiza sozinho a cada 1 minuto, só com o Painel aberto na Visão e o app à vista; o servidor guarda a conta 1 minuto. */
 /* hora de Manaus (17:01), para "Atualizado às" */
 const horaManaus = (t) => { try { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Manaus' }); } catch { return ''; } };
-/* "Atualizado às 17:01" (ou o erro) e botão "Atualizar" com carregando: padrão de todo botão Atualizar do Painel */
-const admAtuTxt = (st) => `<span class="aatu${st.err ? ' err' : ''}" role="status">${st.err ? 'Não deu para atualizar. Tente de novo.' : st.at ? `Atualizado às ${horaManaus(st.at)}` : ''}</span>`;
-const admAtuBtn = (st, action) => `<button type="button" class="btn out sm abtu${st.busy ? ' busy' : ''}" data-action="${action}"${st.busy ? ' disabled aria-busy="true"' : ''}>${st.busy ? '<i class="bspin" aria-hidden="true"></i>Atualizando' : 'Atualizar'}</button>`;
+/* Retorno dos botões de atualizar (Painel, "Procurar atualização", puxar para atualizar), sempre igual:
+   carregando ("Atualizando...") por pelo menos 0,8 s; depois "Atualizado" com check verde por 3 s; erro: "Tente de novo" em vermelho por 3 s. */
+const BTN_MIN = 800, BTN_FIM = 3000;
+const ICK = '<svg class="bok" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><polyline points="20 6 9 17 4 12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const btnFase = (f, txt) => (f === 'busy' ? `<i class="bspin" aria-hidden="true"></i>${txt.busy || 'Atualizando...'}` : f === 'ok' ? `${ICK}${txt.ok || 'Atualizado'}` : f === 'err' ? (txt.err || 'Tente de novo') : txt.ini);
+const btnCls = (f) => (f === 'busy' ? ' busy' : f === 'ok' ? ' bok-on' : f === 'err' ? ' berr' : '');
+/* botão que fica na tela (sem refazer a tela): roda fn com o retorno completo; fn devolve false quando dá erro */
+async function btnRoda(el, fn, txt) {
+  if (!el || el.dataset.fase === 'busy') return;
+  clearTimeout(el._btnT); /* tocar de novo durante "Atualizado" começa outra vez */
+  const ini = el._ini || (el._ini = el.innerHTML), t0 = Date.now(), set = (f) => { el.dataset.fase = f; el.className = el.className.replace(/ (busy|bok-on|berr)\b/g, '') + btnCls(f); el.innerHTML = btnFase(f, { ...txt, ini }); el.disabled = f === 'busy'; if (f === 'busy') el.setAttribute('aria-busy', 'true'); else el.removeAttribute('aria-busy'); };
+  set('busy');
+  let ok = false; try { ok = (await fn()) !== false; } catch { ok = false; }
+  await new Promise((r) => setTimeout(r, Math.max(0, BTN_MIN - (Date.now() - t0))));
+  set(ok ? 'ok' : 'err');
+  el._btnT = setTimeout(() => { delete el.dataset.fase; el.className = el.className.replace(/ (busy|bok-on|berr)\b/g, ''); el.innerHTML = ini; el.disabled = false; }, BTN_FIM);
+  return ok;
+}
+/* Painel: linha fixa embaixo do botão ("Atualizado às 17:01" ou "Não deu para atualizar.") */
+const admAtuTxt = (st) => `<span class="aatu${st.err ? ' err' : ''}" role="status">${st.err ? 'Não deu para atualizar.' : st.at ? `Atualizado às ${horaManaus(st.at)}` : ''}</span>`;
+const admAtuBtn = (st, action) => `<button type="button" class="btn out sm abtu${btnCls(st.fase)}" data-action="${action}"${st.fase === 'busy' ? ' disabled aria-busy="true"' : ''}>${btnFase(st.fase, { ini: 'Atualizar' })}</button>`;
 function admOnl(o) {
   if (!o) return '';
-  const A = ui.adm || {}, st = A.onlSt || (A.onlSt = { at: o.em || Date.now(), busy: false, err: false });
+  const A = ui.adm || {}, st = A.onlSt || (A.onlSt = { at: o.em || Date.now(), fase: '', err: false });
   const n = (t, v, on) => `<div class="astat${on ? ' on' : ''}"><div class="muted small">${t}</div><div class="av">${v | 0}</div></div>`;
-  return `<div class="acard aonl" id="aonl"><div class="aonh"><b>Agora no UniRad</b>${admAtuTxt(st)}</div><div class="agrid3">${n('Online agora', o.online, true)}${n('Ativos hoje', o.hoje)}${n('Últimas 24 horas', o.h24)}</div>
-    <div class="arod"><small class="muted">Atualiza sozinho a cada 1 minuto. Só números, sem nomes. "Hoje" segue o horário de Manaus.</small>${admAtuBtn(st, 'adm-onl')}</div></div>`;
+  return `<div class="acard aonl" id="aonl"><b>Agora no UniRad</b><div class="agrid3">${n('Online agora', o.online, true)}${n('Ativos hoje', o.hoje)}${n('Últimas 24 horas', o.h24)}</div>
+    <div class="arod"><small class="muted">Atualiza sozinho a cada 1 minuto. Só números, sem nomes. "Hoje" segue o horário de Manaus.</small><div class="abox">${admAtuBtn(st, 'adm-onl')}${admAtuTxt(st)}</div></div></div>`;
 }
-/* manual: carregando no botão (pelo menos meio segundo, para dar para ver); automático (a cada 1 minuto): sem carregando,
-   só troca os números e a hora. Troca só o cartão, sem refazer a tela. */
+/* manual: "Atualizando..." por pelo menos 0,8 s, depois "Atualizado" com check (ou "Tente de novo") por 3 s.
+   Automático (a cada 1 minuto): só troca os números e a hora, sem mexer no botão. Troca só o cartão, sem refazer a tela. */
 async function admOnlTick(manual) {
   const A = ui.adm; if (!A || ui.modal !== 'admin' || A.tab !== 'vis' || document.hidden || Store.mode !== 'api') return;
-  const st = A.onlSt || (A.onlSt = { at: 0, busy: false, err: false });
-  if (st.busy) return;
+  const st = A.onlSt || (A.onlSt = { at: 0, fase: '', err: false });
+  if (st.fase === 'busy') return;
   const pinta = () => { const el = document.getElementById('aonl'); if (el && ui.modal === 'admin' && A.tab === 'vis' && A.onl) el.outerHTML = admOnl(A.onl); };
-  if (manual) { st.busy = true; st.err = false; pinta(); }
-  const t0 = Date.now();
-  try { const o = await Store.adminOnline(); A.onl = o; st.at = o.em || Date.now(); st.err = false; } catch { st.err = true; }
-  if (manual) await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));
-  st.busy = false; pinta();
+  if (manual) { clearTimeout(st.tm); st.fase = 'busy'; pinta(); }
+  const t0 = Date.now(); let ok = true;
+  try { const o = await Store.adminOnline(); A.onl = o; st.at = o.em || Date.now(); st.err = false; } catch { ok = false; st.err = true; }
+  if (!manual) { pinta(); return; }
+  await new Promise((r) => setTimeout(r, Math.max(0, BTN_MIN - (Date.now() - t0))));
+  st.fase = ok ? 'ok' : 'err'; pinta();
+  st.tm = setTimeout(() => { st.fase = ''; pinta(); }, BTN_FIM);
 }
 setInterval(() => admOnlTick(false), 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) admOnlTick(false); });
@@ -727,7 +747,7 @@ async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); r
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   try {
-    if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, busy: false, err: !ok }; }
+    if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
@@ -767,7 +787,7 @@ function commentsList(p, full) {
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : c.verde ? gseal(c.verde) : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
         ${ctx(c)}
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
-      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="Curtir comentário">${ic('bolt', 20)}<span>${c.likes || ''}</span></button>` : ''}</div>
+      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${c.liked && c.myRx === 'haha' ? 'Sua reação: Haha' : 'Curtir comentário'}">${c.liked && c.myRx === 'haha' ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (c.liked && c.myRx === 'haha' ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span></button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
   };
   return tops.map((c) => one(c, false)).join('') || emptyState('msg', 'Sem comentários ainda', 'Seja o primeiro a comentar.');
@@ -799,7 +819,7 @@ function modalPview(under) {
 /* status recebido no chat: abre só aquele status, em tela cheia */
 function openStoryCard(st) {
   const mine = st.userId === ui.user.id;
-  ui.svOne = { userId: st.userId, name: st.name, avatar: st.avatar || null, anon: false, mine, chat: true, stories: [{ id: st.id, text: st.text, bg: st.bg, image: st.image || null, t: st.t, seen: true, zapped: !!st.zapped, mine, anon: false, postId: st.postId || null, post: st.post || null, views: 0, zaps: 0 }] };
+  ui.svOne = { userId: st.userId, name: st.name, avatar: st.avatar || null, anon: false, mine, chat: true, stories: [{ id: st.id, text: st.text, bg: st.bg, image: st.image || null, t: st.t, seen: true, zapped: !!st.zapped, zrx: st.zrx || null, mine, anon: false, postId: st.postId || null, post: st.post || null, views: 0, zaps: 0 }] };
   ui.sv = { g: 0, i: 0 }; showStory(true); openOver('story');
 }
 function cardGo(el) {
@@ -1163,14 +1183,14 @@ function modalStory() {
   const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? 'cur' : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
   const body = s.post ? '' : s.image ? `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">${s.text ? `<p class="stcap">${esc(s.text)}</p>` : ''}` : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button><button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
-    : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span><button class="stzap ${s.zapped ? 'on' : ''}" data-action="st-zap" aria-label="Reagir com raio">${ic('bolt', 22)}</button>`
-    : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem…" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div><button class="stzap ${s.zapped ? 'on' : ''}" data-action="st-zap" aria-label="Reagir com raio">${ic('bolt', 22)}</button><button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
+    : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}`
+    : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem…" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
   const pc = s.post;
   /* publicação no status: como no Instagram, o 1º toque no cartão mostra "Veja o post ›" (e pausa); o 2º, no balão, abre */
   const pollH = pc && pc.poll && pc.poll.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${pc.poll.map((o) => `<i>${esc(o)}</i>`).join('')}</div>` : '';
   const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard"><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${pc.image ? `<img src="${thumbUrl(pc.image)}" alt="" decoding="async">` : ''}<div class="stcb"><div class="stca">${pc.ofc ? `<span class="avofc sm">${logo(28, 'stc')}</span>` : avatar(pc.author, pc.avatar || null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div><button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
-  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div><b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
+  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div><b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}"><div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stzone" id="stzone">${body}</div>
@@ -2569,11 +2589,15 @@ function screenProfile() {
 }
 
 /* ---------- chat privado ---------- */
-const REACTS = ['❤️', '🩻', '⚡', '🦴', '☢️', '👏'];
+const REACTS = ['❤️', '😂', '🩻', '⚡', '🦴', '☢️', '👏'];
+const HAHA_N = ['haha', 'chaha', 'hahastory'];
+/* status: raio e 😂 lado a lado (uma reação por pessoa: tocar na outra troca, tocar na mesma tira) */
+const stRx = (s) => `<button class="stzap ${s.zapped && s.zrx !== 'haha' ? 'on' : ''}" data-action="st-zap" data-r="raio" aria-label="Reagir com raio">${ic('bolt', 22)}</button><button class="stzap sthaha ${s.zapped && s.zrx === 'haha' ? 'on' : ''}" data-action="st-zap" data-r="haha" aria-label="Reagir com haha">${HAHA}</button>`;
 const RXH = 'unirad_rxhist';
 const rxHist = () => { try { const l = JSON.parse(localStorage.getItem(RXH) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 function rxUsed(e) { try { localStorage.setItem(RXH, JSON.stringify([e, ...rxHist().filter((x) => x !== e)].slice(0, 12))); } catch { /* ignorado */ } }
-const rxQuick = () => [...new Set([...rxHist(), ...REACTS])].slice(0, 6);
+/* as 6 da barra: as últimas usadas e as padrão; o 😂 está sempre entre elas */
+const rxQuick = () => { const q = [...new Set([...rxHist(), ...REACTS])].slice(0, 6); return q.includes('😂') ? q : [...q.slice(0, 5), '😂']; };
 const EMOJI_CATS = [
   ['Rostos', '😀😃😄😁😆😅😂🤣🥲☺️😊😇🙂🙃😉😌😍🥰😘😗😙😚😋😛😝😜🤪🤨🧐🤓😎🥸🤩🥳😏😒😞😔😟😕🙁☹️😣😖😫😩🥺😢😭😤😠😡🤬🤯😳🥵🥶😱😨😰😥😓🤗🤔🫡🤭🤫🤥😶😐😑😬🙄😯😦😧😮😲🥱😴🤤😪😵🤐🥴🤢🤮🤧😷🤒🤕🤑🤠😈👿👻💀☠️🤡💩🤖'],
   ['Gestos', '👍👎👊✊🤛🤜👏🙌👐🤲🤝🙏✌️🤞🫰🤟🤘👌🤌🤏👈👉👆👇☝️✋🤚🖐️🖖👋🤙💪🦾🖕✍️🤳💅🫶🫵'],
@@ -2598,7 +2622,7 @@ const EMOJI_KW = {
 };
 const EMOJI_TABS = [['🕒', 'Recentes'], ['😀', 'Rostos'], ['👍', 'Gestos'], ['❤️', 'Corações'], ['🩻', 'Saúde e trabalho'], ['🎉', 'Comemorar'], ['🍀', 'Natureza e comida'], ['💡', 'Outros']];
 const normEm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-const emBtn = (action, e) => `<button type="button" data-action="${action}" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`;
+const emBtn = (action, e) => `<button type="button" data-action="${action}" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`;
 const emSec = (id, title, list, action) => list.length ? `<h4 class="emcat" id="${id}">${title}</h4><div class="emgrid">${list.map((e) => emBtn(action, e)).join('')}</div>` : '';
 function emojiGridHtml(action) {
   const rec = rxHist().slice(0, 21);
@@ -2700,7 +2724,7 @@ function chatMsgsHtml() {
 }
 function rxRowHtml(m) {
   if (!m.reactions || !m.reactions.length) return '';
-  return `<div class="rx ${m.mine ? 'me' : 'ot'}" data-mid="${esc(m.id)}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}" data-e="${esc(r.e)}">${r.e}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
+  return `<div class="rx ${m.mine ? 'me' : 'ot'}" data-mid="${esc(m.id)}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}" data-e="${esc(r.e)}">${emo(r.e)}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
 }
 /* troca só a linha de reações de uma mensagem; anima a reação nova (se pedido) */
 function patchMsgRx(m, popE) {
@@ -2769,7 +2793,7 @@ function cmenuSheet() {
   const m = c.cur.msgs.find((x) => x.id === mn.id); if (!m) return '';
   const canEdit = m.mine && Date.now() - m.t <= (c.cur.editMin || 15) * 60000 && c.cur.canSend;
   if (mn.more && c.cur.canSend) return sheet('Reagir', emojiPickerHtml('cm-react'));
-  const bar = c.cur.canSend ? `<div class="rbar">${rxQuick().map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}<button class="rmore" data-action="cm-more" aria-label="Mais reações">${ic('plus', 22)}</button></div>` : '';
+  const bar = c.cur.canSend ? `<div class="rbar">${rxQuick().map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`).join('')}<button class="rmore" data-action="cm-more" aria-label="Mais reações">${ic('plus', 22)}</button></div>` : '';
   return sheet('Mensagem', `${bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : c.cur.other.official ? '' : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
 }
 function chatScrollEnd() { const e = document.getElementById('chmsgs'); if (e) e.scrollTop = e.scrollHeight; }
@@ -2798,7 +2822,7 @@ async function reactNow(cid, m, e, opt = {}) {
   let failed = false;
   const anim = !same && !reduceMotion();
   const to = anim && opt.from ? rxTargetRect(m) : null;
-  if (to) flyEmoji(opt.from, e, { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, failed ? '' : (m.myReaction === e ? e : '')));
+  if (to) flyEmoji(opt.from, emo(e), { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, failed ? '' : (m.myReaction === e ? e : '')));
   else if (anim && opt.burst) setTimeout(() => patchMsgRx(m, failed ? '' : e), 160);
   else patchMsgRx(m, anim ? e : '');
   try {
@@ -2971,7 +2995,7 @@ function modalUser() {
     const oav = u.ring ? `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="unirad" data-src="${ofcPic()}" aria-label="Ver status do UniRad (toque longo amplia a foto)">${pic}</button>`
       : `<button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>`;
     const ol = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
-      ? ui.userPosts.map((p) => `<button class="upost" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
+      ? ui.userPosts.map((p) => `<button class="upost${p.cat === 'aviso' ? ' avbox' : ''}" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
       <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
@@ -2983,7 +3007,7 @@ function modalUser() {
   }
   const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
-    ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
+    ? ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
   const gg = Store.mode === 'api' && u.gostos ? u.gostos : null;
@@ -3009,17 +3033,17 @@ function modalNotifs() {
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
-  const POSTREF = ['mention', 'like', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
+  const POSTREF = ['mention', 'like', 'haha', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'chaha', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
   const uni = ui.nbox === 'unirad';
   const t2 = (x) => agoA(x).replace(/^há /, '');
   const nm = (w) => (w ? `<b${w.id ? tapU(w.id, w.name) : ''}>${esc(w.name || 'Alguém')}</b>${w.id === 'unirad' ? obadgeS() : vbadge(w.verified, w.verde)}` : '');
   /* esquerda: a foto (2 sobrepostas quando são várias pessoas), com o raio amarelo no canto nos avisos de raio */
   const pic = (w, k) => (w.id === 'unirad' ? `<span class="avofc avsm">${logo(k ? 30 : 40, 'n' + k)}</span>` : avatar(w.name || '?', w.avatar, k ? 'sm' : ''));
   const lead = (n) => {
-    const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type);
-    const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : '';
+    const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
+    const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
     if (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad') return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
-    if (!w) return `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
+    if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
     return `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}${badge}</button>`;
   };
@@ -3032,6 +3056,9 @@ function modalNotifs() {
     switch (n.type) {
       case 'like': return w ? `${quem} ${pl ? 'curtiram' : 'curtiu'} ${uni ? 'o post do UniRad' : 'seu post'}` : esc(n.text);
       case 'clike': return w ? `${quem} ${pl ? 'curtiram' : 'curtiu'} ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text);
+      case 'haha': return w ? `${quem} ${pl ? 'reagiram' : 'reagiu'} com ${HAHA} ${uni ? 'ao post do UniRad' : 'ao seu post'}` : esc(n.text).replace('😂', HAHA);
+      case 'chaha': return w ? `${quem} ${pl ? 'reagiram' : 'reagiu'} com ${HAHA} ${uni ? 'ao comentário do UniRad' : 'ao seu comentário'}${s}` : esc(n.text).replace('😂', HAHA);
+      case 'hahastory': return esc(n.text).replace('😂', HAHA);
       case 'comment': return w ? `${quem} ${pl ? 'comentaram' : 'comentou'}${s || ' ' + post}` : esc(n.text) + s;
       case 'reply': return w ? `${quem} respondeu ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text) + s;
       case 'mention': return w ? `${quem} mencionou você ${n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post ? 'em uma publicação' : 'em um comentário'}${s}` : esc(n.text) + s;
@@ -3048,7 +3075,7 @@ function modalNotifs() {
   const right = (n, act) => {
     if (SELO_RENOVA.includes(n.type)) return '<button class="nfol" data-action="selo-renovar">Renovar</button>';
     if (['follow', 'followback', 'approved'].includes(n.type) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
-    if (!n.ref || !['like', 'clike', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
+    if (!n.ref || !['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
     return thumbBox(n.thumb, n.pt, !n.pt && OFCN.includes(n.type), 't' + n.id, act);
   };
   /* miniatura do post, igual nas duas listas: foto do post, logo do UniRad (post do UniRad sem foto) ou o começo do texto */
@@ -3292,7 +3319,7 @@ const agdCampos = (dia, hora) => { const l = agdLimites(); return `<div class="r
 
 function modalAgd() {
   const L = ui.agd;
-  const lista = !L ? loadingBox : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div><p class="agdt">${esc(it.text)}</p><div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
+  const lista = !L ? loadingBox : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div>${it.cat === 'aviso' ? '<div class="avbox">' : ''}<p class="agdt">${esc(it.text)}</p>${it.cat === 'aviso' ? '</div>' : ''}<div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
     : emptyState('clock', 'Nenhum post agendado', L.pode ? 'No botão + (Nova publicação), ligue "Agendar" e escolha o dia e a hora.' : 'Agendar posts é um benefício dos planos do UniRad.');
   const topo = L && L.itens.length ? `<p class="muted small">Horário de Manaus. ${L.itens.length} de ${L.max} agendados.${L.pode ? '' : ' Seu plano não está ativo: estes posts saem normalmente, mas não dá para agendar novos.'}</p>` : '';
   return sheet('Posts agendados', topo + `<div class="agdlist">${lista}</div>`);
@@ -3335,7 +3362,11 @@ function modalPost() {
 
 const CCOL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#ca8a04', '#475569'];
 const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="background:${CCOL[c.color % 8]}">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</div>`;
-const RX = [['raio', '⚡', 'Raio'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
+/* 😂 desenhado aqui (e não pela fonte do aparelho): fica igual no Android e no iPhone */
+const HAHA = '<svg class="emj" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#ffcc4d"/><path d="M8.6 14.2q3.2-4.2 6.4 0M21 14.2q3.2-4.2 6.4 0" fill="none" stroke="#664500" stroke-width="2.3" stroke-linecap="round"/><path d="M8.4 19.4h19.2q-.4 9.4-9.6 9.4t-9.6-9.4z" fill="#664500"/><path d="M10.6 20.8h14.8q-.6 2.6-7.4 2.6t-7.4-2.6z" fill="#fff"/><path d="M12 26q6 3.4 12 0q-2.4 2.8-6 2.8T12 26z" fill="#ff7892"/><path d="M4.2 13.6q-3 5.4-.6 8.2q2.8 2 4.6-.8q1.2-3.4-4-7.4zM31.8 13.6q3 5.4.6 8.2q-2.8 2-4.6-.8q-1.2-3.4 4-7.4z" fill="#5dadec"/></svg>';
+/* emoji de reação para pôr na tela: o 😂 vira o desenho; os outros ficam como texto */
+const emo = (e) => (e === '😂' ? HAHA : esc(e));
+const RX = [['raio', '⚡', 'Raio'], ['haha', HAHA, 'Haha'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
 /* leitor de tela: diz se está marcado e a contagem (o número na tela não é lido sozinho) */
 const nLabel = (n, um, varios) => (n ? `${n} ${n === 1 ? um : varios}` : `nenhum${um === 'reação' ? 'a' : ''} ${um}`);
@@ -3367,7 +3398,7 @@ function patchLike(p, anim) {
 /* o emoji escolhido voa do menu até o botão */
 function flyEmoji(from, emoji, to, done) {
   const t = (to.querySelector('svg, .rxem') || to).getBoundingClientRect();
-  const f = document.createElement('span'); f.className = 'rxfly'; f.textContent = emoji; f.setAttribute('aria-hidden', 'true');
+  const f = document.createElement('span'); f.className = 'rxfly'; f.innerHTML = emoji; f.setAttribute('aria-hidden', 'true');
   const fx = from.left + from.width / 2, fy = from.top + from.height / 2 - 6;
   f.style.left = (fx - 13) + 'px'; f.style.top = (fy - 13) + 'px';
   f.style.setProperty('--dx', (t.left + t.width / 2 - fx) + 'px'); f.style.setProperty('--dy', (t.top + t.height / 2 - fy) + 'px');
@@ -3415,7 +3446,8 @@ let dblT = 0, dblId = null;
 function openRx(btn) {
   closeRx(); rxBtn = btn; const r = btn.getBoundingClientRect();
   const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'rxpick'; d.setAttribute('role', 'menu');
-  d.innerHTML = RX.map((x) => `<button type="button" data-action="rx-pick" data-r="${x[0]}" data-id="${btn.dataset.id}" aria-label="${x[2]}"><span>${x[1]}</span><small>${x[2]}</small></button>`).join('');
+  const cm = btn.classList.contains('clike'); /* comentário: só raio e 😂 */
+  d.innerHTML = (cm ? RX.slice(0, 2) : RX).map((x) => `<button type="button" data-action="${cm ? 'crx-pick' : 'rx-pick'}" data-r="${x[0]}" data-id="${btn.dataset.id}" aria-label="${x[2]}"><span>${x[1]}</span><small>${x[2]}</small></button>`).join('');
   document.body.appendChild(d);
   d.style.left = Math.max(8, Math.min(window.innerWidth - d.offsetWidth - 8, r.left)) + 'px'; d.style.top = Math.max(8, r.top - d.offsetHeight - 8) + 'px';
   rxBlock = Date.now() + 600;
@@ -3925,10 +3957,10 @@ async function shareProfileExternal(id, name, mine) {
   try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch { toast(url); }
 }
 
-function toast(msg, soft, ms) {
+function toast(msg, soft, ms, ok) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
+  if (ok) t.innerHTML = ICK + esc(msg); else t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
   clearTimeout(toast.h); toast.h = setTimeout(() => { t.className = soft ? 'soft' : ''; }, ms || (soft ? 2500 : 3500));
 }
 
@@ -4273,7 +4305,7 @@ document.addEventListener('click', async (ev) => {
       /* abre o post já no comentário da notificação (como no Instagram); se não achar, abre no topo, como antes */
       const n = el.dataset.nid && ui.notifs ? (ui.notifs.items || []).find((x) => x.id === el.dataset.nid) : null;
       const inPost = n && n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post; /* menção no texto do post: abre só o post */
-      ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n && !inPost ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' } : null;
+      ui.pvGoto = el.dataset.cid ? { cid: el.dataset.cid } : n && !inPost ? { text: n.snippet || '', actorId: n.actorId || null, t: n.t, mine: n.type === 'clike' || n.type === 'chaha' } : null;
       if (ui.pvGoto && !ui.pvGoto.mine) kbdHold();
       return openPost(el.dataset.id);
     }
@@ -4281,7 +4313,15 @@ document.addEventListener('click', async (ev) => {
     if (a === 'st-card') return stCta(!(ui.sv && ui.sv.cta));
     if (a === 'st-post') { if (ui.sv) { ui.sv.cta = false; clearTimeout(ui.sv.ctaT); } return openPost(el.dataset.id); }
     if (a === 'pv-retry') { if (ui.pview) { ui.pview.err = null; render(); loadPview(); } return; }
-    if (a === 'st-zap') { const s = storyList()[ui.sv.g].stories[ui.sv.i]; s.zapped = !s.zapped; el.classList.toggle('on', s.zapped); try { const r = await Store.zapStory(s.id); s.zapped = r.zapped; el.classList.toggle('on', s.zapped); } catch (e) { s.zapped = !s.zapped; el.classList.toggle('on', s.zapped); toast(e.message); } return; }
+    if (a === 'st-zap') {
+      const s = storyList()[ui.sv.g].stories[ui.sv.i], r = el.dataset.r || 'raio', foot = el.parentElement;
+      const pinta = (anim) => { if (!foot) return; foot.querySelectorAll('[data-action="st-zap"]').forEach((b) => { const on = s.zapped && (s.zrx === 'haha' ? 'haha' : 'raio') === b.dataset.r; b.classList.toggle('on', on); if (!anim) return; b.classList.remove('rxpop'); if (on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } }); };
+      const antes = { zapped: s.zapped, zrx: s.zrx };
+      const mesma = s.zapped && (s.zrx === 'haha' ? 'haha' : 'raio') === r;
+      s.zapped = !mesma; s.zrx = !mesma && r === 'haha' ? 'haha' : null; pinta(true);
+      try { const x = await Store.zapStory(s.id, r === 'haha' ? 'haha' : null); s.zapped = x.zapped; s.zrx = x.rx === 'haha' ? 'haha' : null; } catch (e) { Object.assign(s, antes); toast(e.message); }
+      pinta(); return;
+    }
     if (a === 'st-views') {
       const sv = ui.sv; sv.panel = !sv.panel; sv.viewers = null; const s = storyList()[sv.g].stories[sv.i];
       const ov = document.getElementById('stv'); ov.outerHTML = modalStory(); bindStory();
@@ -4439,7 +4479,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'selo-det') return openOver('selodet');
     if (a === 'ver-atualizar') { el.disabled = true; el.textContent = 'Atualizando…'; await verAtualizar(); return; }
     if (a === 'ver-fechar') { VER.fechou = true; verPinta(); return; }
-    if (a === 'ver-procura') { if (el.classList.contains('busy')) return; el.classList.add('busy'); el.disabled = true; const tx = el.innerHTML; el.innerHTML = '<i class="bspin" aria-hidden="true"></i>Procurando'; try { await verProcura(); } finally { el.classList.remove('busy'); el.disabled = false; el.innerHTML = tx; } return; }
+    if (a === 'ver-procura') { await btnRoda(el, verProcura, { busy: 'Procurando...' }); return; }
     if (a === 'c-mais') { (ui.cfull || (ui.cfull = new Set())).add(el.dataset.id); const t = el.previousElementSibling; if (t) t.classList.remove('cclamp'); el.remove(); return; }
     if (a === 'bio-mais') { ui.bioOpen = el.dataset.id; return render(); }
     if (a === 'gostos-edit') {
@@ -4956,11 +4996,21 @@ document.addEventListener('click', async (ev) => {
     if (a === 'cancel-reply') { cancelReply(); return; }
     if (a === 'toggle-replies') { ui.rep[el.dataset.id] = !ui.rep[el.dataset.id]; return updateComments(); }
     if (a === 'toggle-canon') { ui.cAnon = !ui.cAnon; el.classList.toggle('on', ui.cAnon); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
-    if (a === 'like-comment') {
+    if (a === 'like-comment' || a === 'crx-pick') {
+      if (a === 'like-comment' && Date.now() < rxBlock) return; /* segurar abriu as reações: o toque que solta não conta */
       const p = findPost((x) => x.id === ui.cpost); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (!c) return;
-      const flip = () => { c.liked = !c.liked; c.likes = Math.max(0, (c.likes || 0) + (c.liked ? 1 : -1)); };
-      flip(); updateComments();
-      try { await Store.likeComment(c.id); } catch (e) { flip(); updateComments(); toast(e.message); }
+      /* tocar: raio (ou tira a reação que já tem); segurar: raio ou 😂. Uma reação por pessoa */
+      const r = a === 'crx-pick' ? el.dataset.r : (c.liked ? c.myRx || 'raio' : 'raio');
+      const antes = { liked: c.liked, likes: c.likes, myRx: c.myRx, hahas: c.hahas };
+      const era = c.liked ? c.myRx || 'raio' : null;
+      if (era === 'haha') c.hahas = Math.max(0, (c.hahas || 1) - 1);
+      if (era === r) { c.liked = false; c.myRx = null; c.likes = Math.max(0, (c.likes || 0) - 1); }
+      else { if (!era) c.likes = (c.likes || 0) + 1; c.liked = true; c.myRx = r; if (r === 'haha') c.hahas = (c.hahas || 0) + 1; }
+      const pop = () => { updateComments(); if (!c.liked || reduceMotion()) return; const b = document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`); if (b) { void b.offsetWidth; b.classList.add('rxpop'); } };
+      const to = a === 'crx-pick' && c.liked && !reduceMotion() ? document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`) : null;
+      if (to) flyEmoji(el.getBoundingClientRect(), rxEmoji(r), to, pop); else pop();
+      closeRx();
+      try { await Store.likeComment(c.id, r); } catch (e) { Object.assign(c, antes); updateComments(); toast(e.message); }
       return;
     }
     if (a === 'pick-at') {
@@ -5318,7 +5368,7 @@ async function verProcura() {
   const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
   if (!reg) return toast('Você já está na versão mais recente');
   if (reg.waiting) { VER.fechou = false; return verAvisa(); }
-  try { await reg.update(); } catch { return toast('Sem internet. Tente de novo quando conectar.'); }
+  try { await reg.update(); } catch { toast('Sem internet. Tente de novo quando conectar.'); return false; }
   const w = reg.installing;
   if (w) await new Promise((ok) => { const t = setTimeout(ok, 20000); w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(t); ok(); } }); });
   if (reg.waiting) { VER.fechou = false; verAvisa(); } else toast('Você já está na versão mais recente');
@@ -5512,12 +5562,12 @@ window.addEventListener('scroll', () => {
     if (y0 === null) return;
     if (pull >= 60) {
       busy = true; ind.classList.add('spin'); ind.style.transform = 'translate(-50%,16px)';
-      /* carregando enquanto busca (pelo menos 0,6 s, para dar para ver) e "Atualizado" no fim; aproveita para conferir se há versão nova */
+      /* carregando enquanto busca (pelo menos 0,8 s, para dar para ver) e "Atualizado" no fim; aproveita para conferir se há versão nova */
       const t0 = Date.now(); let ok = false;
       try { ok = (await refresh({ quiet: true })) !== false; } catch { /* sem rede */ }
       try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
-      await new Promise((r) => setTimeout(r, Math.max(0, 600 - (Date.now() - t0))));
-      if (ok) toast('Atualizado', true);
+      await new Promise((r) => setTimeout(r, Math.max(0, BTN_MIN - (Date.now() - t0))));
+      if (ok) toast('Atualizado', false, BTN_FIM, true); /* mesmo retorno dos botões: check verde por 3 s */
       busy = false;
     }
     reset();
@@ -5534,7 +5584,7 @@ document.addEventListener('input', (ev) => {
   let tm = null, sx = 0, sy = 0;
   const cancel = () => { if (tm) { clearTimeout(tm); tm = null; } };
   document.addEventListener('touchstart', (e) => {
-    const b = e.target.closest && e.target.closest('.act[data-action="like"]');
+    const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]');
     if (!b || e.touches.length !== 1) { if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; cancel();
     tm = setTimeout(() => { tm = null; openRx(b); }, 450);
@@ -5542,7 +5592,7 @@ document.addEventListener('input', (ev) => {
   document.addEventListener('touchmove', (e) => { if (tm && (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8)) cancel(); }, { passive: true });
   document.addEventListener('touchend', cancel, { passive: true });
   document.addEventListener('touchcancel', cancel, { passive: true });
-  document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest('.act[data-action="like"]'); if (b) { e.preventDefault(); cancel(); openRx(b); } });
+  document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]'); if (b) { e.preventDefault(); cancel(); openRx(b); } });
   document.addEventListener('click', (e) => { if (Date.now() < rxBlock) return; if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); }, true);
   window.addEventListener('scroll', closeRx, { passive: true });
 })();

@@ -77,6 +77,9 @@ export function textFor(type, actor, n = 1) {
   const who = actor || 'Um profissional anônimo';
   switch (type) {
     case 'like': return n > 1 ? `${n} pessoas deram raio no seu post` : 'Alguém deu raio no seu post';
+    case 'haha': return n > 1 ? `${n} pessoas reagiram com 😂 ao seu post` : 'Alguém reagiu com 😂 ao seu post';
+    case 'chaha': return n > 1 ? `${n} pessoas reagiram com 😂 ao seu comentário` : 'Alguém reagiu com 😂 ao seu comentário';
+    case 'hahastory': return n > 1 ? `${n} pessoas reagiram com 😂 ao seu status` : 'Alguém reagiu com 😂 ao seu status';
     case 'clike': return n > 1 ? `${n} pessoas deram raio no seu comentário` : 'Alguém deu raio no seu comentário';
     case 'comment': return n > 1 ? `${who} e mais ${n - 1} ${n > 2 ? 'pessoas comentaram' : 'pessoa comentou'} no seu post` : `${who} comentou no seu post`;
     case 'reply': return `${who} respondeu seu comentário`;
@@ -117,7 +120,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   if (by && (await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(to, by, by, to).first())) return;
   const now = Date.now();
   let skipInsert = false;
-  if (type === 'like' || type === 'clike' || type === 'placenew' || type === 'repost' || type === 'zapstory') {
+  if (['like', 'clike', 'placenew', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory'].includes(type)) {
     const ex = await env.DB.prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND ref = ? AND read = 0').bind(to, type, ref).first();
     if (ex) { await env.DB.prepare('UPDATE notifications SET n = n + 1, created_at = ? WHERE id = ?').bind(now, ex.id).run(); return; }
   }

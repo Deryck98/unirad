@@ -168,7 +168,7 @@ const LONGO = ('Plantão de hoje: aparelho de raio X voltou a funcionar depois d
     check(`Painel (${tema}): depois, "Atualizado às" de novo`, hm.test(await pg.$eval('#aonl .aatu', (e) => e.textContent)));
     await pg.route('**/api/admin/online', (r) => r.abort());
     await pg.click('#aonl [data-action="adm-onl"]');
-    await pg.waitForFunction(() => /Não deu para atualizar\. Tente de novo\./.test((document.querySelector('#aonl .aatu') || {}).textContent || ''), null, { timeout: 8000 }).then(() => true, () => false).then((v) => check(`Painel (${tema}): erro de rede: "Não deu para atualizar. Tente de novo."`, v));
+    await pg.waitForFunction(() => /Não deu para atualizar\./.test((document.querySelector('#aonl .aatu') || {}).textContent || ''), null, { timeout: 8000 }).then(() => true, () => false).then((v) => check(`Painel (${tema}): erro de rede: "Não deu para atualizar."`, v));
     await pg.unroute('**/api/admin/online');
     await pg.click('#aonl [data-action="adm-onl"]'); await sleep(1200);
     check(`Painel (${tema}): volta ao normal quando a rede volta`, hm.test(await pg.$eval('#aonl .aatu', (e) => e.textContent)));

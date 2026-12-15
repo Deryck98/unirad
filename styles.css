@@ -2106,11 +2106,17 @@ html[data-theme=dark] .pconv .pcdot{background:#22c55e}
 .ccnt[hidden]{display:none}
 .ccnt.lim{color:var(--red);font-weight:600}
 /* Painel: "Atualizado às 17:01" ao lado do título e carregando no botão Atualizar */
-.aonl .aonh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.aatu{font-size:var(--fs1);color:var(--muted);text-align:right}
+.aonl .abox{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.aatu{font-size:var(--fs1);color:var(--muted);text-align:right;white-space:nowrap}
 .aatu.err{color:var(--red);font-weight:600}
-.abtu{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.abtu.busy{opacity:.8}
+.abtu{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-width:128px}
+.abtu.busy{opacity:.85}
+.abtu.bok-on{color:var(--green);border-color:var(--green)}
+.abtu.berr{color:var(--red);border-color:var(--red)}
+html[data-theme=dark] .abtu.bok-on{color:#4ade80;border-color:#4ade80}
+html[data-theme=dark] .abtu.berr{color:#f87171;border-color:#f87171}
+.bok{flex-shrink:0}
+#toast .bok{color:#4ade80;vertical-align:-3px;margin-right:6px}
 .bspin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite;display:inline-block}
 @media (prefers-reduced-motion:reduce){.bspin{animation-duration:2s}}
 /* versão do app: faixa "Nova versão do UniRad pronta" (acima da barra de baixo) e a versão no fim de Configurações */
@@ -2123,3 +2129,23 @@ html[data-theme=dark] .verbar{background:#1d3d6e;box-shadow:0 4px 14px rgba(0,0,
 body.veron #toast{bottom:calc(132px + env(safe-area-inset-bottom))}
 .verrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 4px 4px}
 @media(min-width:1024px){.verbar{bottom:24px;left:calc(50% + 100px)}body.veron #toast{bottom:calc(84px + env(safe-area-inset-bottom))}}
+/* post "Aviso": o conteúdo num cartão discreto (borda fina azul-clara, fundo quase branco), só para diferenciar */
+.avbox{background:#f5f9ff;border:1px solid #d9e6fb;border-radius:12px;padding:12px 14px;margin:2px 0 8px}
+.avbox .body{margin:0}
+.avbox .body + *{margin-top:8px}
+.avbox .agdt{margin:0}
+html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
+.upost.avbox{padding:10px 14px;margin:0 0 8px}
+
+/* 😂 desenhado (igual no Android e no iPhone): ocupa o tamanho da letra em volta */
+.emj{display:inline-block;width:1em;height:1em;vertical-align:-.14em;flex:none}
+.rxpick button span .emj{width:26px;height:26px;vertical-align:middle}
+.nbadge.nhaha{background:none;box-shadow:none;font-size:19px}.nbadge.nhaha .emj{width:19px;height:19px;vertical-align:0}
+.nanon.nhah{font-size:26px}
+.stzap.sthaha{font-size:24px}.stzap.sthaha.on{background:rgba(255,204,77,.28);border-color:#ffcc4d}
+.stzap.rxpop{animation:rxpop .3s ease-out}
+.stv-row .zp .emj{width:16px;height:16px;vertical-align:-3px}
+@media (prefers-reduced-motion:reduce){.stzap.rxpop{animation:none!important}}
+.clike .rxem{font-size:20px;line-height:1}.clike .chs{font-style:normal;font-size:12px;margin-left:2px}
+.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:rxpop .3s ease-out}
+@media (prefers-reduced-motion:reduce){.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:none!important}}
