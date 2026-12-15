@@ -2129,3 +2129,10 @@ html[data-theme=dark] .verbar{background:#1d3d6e;box-shadow:0 4px 14px rgba(0,0,
 body.veron #toast{bottom:calc(132px + env(safe-area-inset-bottom))}
 .verrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 4px 4px}
 @media(min-width:1024px){.verbar{bottom:24px;left:calc(50% + 100px)}body.veron #toast{bottom:calc(84px + env(safe-area-inset-bottom))}}
+/* post "Aviso": o conteúdo num cartão discreto (borda fina azul-clara, fundo quase branco), só para diferenciar */
+.avbox{background:#f5f9ff;border:1px solid #d9e6fb;border-radius:12px;padding:12px 14px;margin:2px 0 8px}
+.avbox .body{margin:0}
+.avbox .body + *{margin-top:8px}
+.avbox .agdt{margin:0}
+html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
+.upost.avbox{padding:10px 14px;margin:0 0 8px}

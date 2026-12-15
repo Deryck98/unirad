@@ -350,10 +350,10 @@ function postCard(p) {
       </div>
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
-      ${p.image ? postImg(p) : ''}
+      ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
       <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
       ${pollHtml(p)}
-      ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}
+      ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
@@ -2991,7 +2991,7 @@ function modalUser() {
     const oav = u.ring ? `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="unirad" data-src="${ofcPic()}" aria-label="Ver status do UniRad (toque longo amplia a foto)">${pic}</button>`
       : `<button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>`;
     const ol = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
-      ? ui.userPosts.map((p) => `<button class="upost" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
+      ? ui.userPosts.map((p) => `<button class="upost${p.cat === 'aviso' ? ' avbox' : ''}" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
       <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
@@ -3003,7 +3003,7 @@ function modalUser() {
   }
   const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
-    ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
+    ? ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
   const gg = Store.mode === 'api' && u.gostos ? u.gostos : null;
@@ -3312,7 +3312,7 @@ const agdCampos = (dia, hora) => { const l = agdLimites(); return `<div class="r
 
 function modalAgd() {
   const L = ui.agd;
-  const lista = !L ? loadingBox : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div><p class="agdt">${esc(it.text)}</p><div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
+  const lista = !L ? loadingBox : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div>${it.cat === 'aviso' ? '<div class="avbox">' : ''}<p class="agdt">${esc(it.text)}</p>${it.cat === 'aviso' ? '</div>' : ''}<div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
     : emptyState('clock', 'Nenhum post agendado', L.pode ? 'No botão + (Nova publicação), ligue "Agendar" e escolha o dia e a hora.' : 'Agendar posts é um benefício dos planos do UniRad.');
   const topo = L && L.itens.length ? `<p class="muted small">Horário de Manaus. ${L.itens.length} de ${L.max} agendados.${L.pode ? '' : ' Seu plano não está ativo: estes posts saem normalmente, mas não dá para agendar novos.'}</p>` : '';
   return sheet('Posts agendados', topo + `<div class="agdlist">${lista}</div>`);

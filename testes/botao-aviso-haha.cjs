@@ -115,6 +115,49 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     sql(`UPDATE users SET is_admin = 0 WHERE id = '${A.id}'`);
   }
 
+  /* ================= PARTE 2 ================= */
+  if (PARTES.includes('2')) {
+    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    check('agendados: post Aviso também no cartão', /it\.cat === 'aviso' \? '<div class="avbox">'/.test(app));
+    const ger = await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: false, text: 'Post geral de teste do cartão ' + stamp });
+    const avi = await api(A.pg, 'POST', '/api/posts', { cat: 'aviso', scope: 'regiao', anon: false, text: 'Aviso de teste: a reunião da equipe mudou para quinta às 14h. ' + stamp });
+    check('posts Aviso e Geral publicados', !!(ger.d && ger.d.id && avi.d && avi.d.id), ger.tx.slice(0, 80) + ' ' + avi.tx.slice(0, 80));
+    const mede = () => (id) => { const a = document.querySelector(`main article.post[data-pid="${id}"], .pvpost article.post[data-pid="${id}"]`); if (!a) return null; const bx = a.querySelector('.avbox'); const cs = bx && getComputedStyle(bx); const body = a.querySelector('.body');
+      return { box: !!bx, dentro: !!(bx && body && bx.contains(body)), cab: !!(bx && bx.querySelector('.phead, .chip, .actions')), bw: cs ? cs.borderTopWidth : '', r: cs ? cs.borderTopLeftRadius : '', pl: cs ? parseFloat(cs.paddingLeft) : 0, bg: cs ? cs.backgroundColor : '', fundo: getComputedStyle(document.body).backgroundColor, card: getComputedStyle(a).backgroundColor }; };
+    for (const [tela, opt] of TELAS) for (const tema of ['claro', 'escuro']) {
+      const n = `${tela}, ${tema}`;
+      const { c, pg } = await nova(tela, opt, tema);
+      await pg.waitForSelector(`article.post[data-pid="${avi.d.id}"]`, { timeout: 15000 });
+      const av = await pg.evaluate(mede(), avi.d.id), ge = await pg.evaluate(mede(), ger.d.id);
+      const lum = (rgb) => { const m = (rgb.match(/\d+/g) || [0, 0, 0]).map(Number); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+      const azul = (rgb) => { const m = (rgb.match(/\d+/g) || [0, 0, 0]).map(Number); return m[2] > m[0]; };
+      check(`Início (${n}): Aviso dentro de um cartão (borda 1 px, cantos 12 px, margem 12–14 px)`, !!av && av.box && av.dentro && av.bw === '1px' && av.r === '12px' && av.pl >= 12 && av.pl <= 14, JSON.stringify(av));
+      check(`Início (${n}): cabeçalho, etiqueta e botões do Aviso ficam fora do cartão`, !!av && !av.cab);
+      check(`Início (${n}): fundo do cartão com um toque de azul`, !!av && azul(av.bg) && (tema === 'claro' ? lum(av.bg) > 235 : lum(av.bg) > lum(av.card) && lum(av.bg) < 80), JSON.stringify(av && { bg: av.bg, card: av.card }));
+      check(`Início (${n}): post Geral continua igual (sem cartão)`, !!ge && !ge.box, JSON.stringify(ge));
+      /* post aberto */
+      await pg.evaluate((id) => { const b = document.createElement('button'); b.dataset.action = 'sr-post'; b.dataset.id = id; b.style.display = 'none'; document.body.appendChild(b); b.click(); b.remove(); }, avi.d.id);
+      await pg.waitForSelector(`.pvpost article.post[data-pid="${avi.d.id}"]`, { timeout: 10000 });
+      const pv = await pg.evaluate(mede(), avi.d.id);
+      check(`post aberto (${n}): Aviso no cartão`, !!pv && pv.box && pv.dentro && !pv.cab, JSON.stringify(pv));
+      await pg.goBack(); await sleep(600);
+      /* meu perfil */
+      await pg.click('.nav [data-action="tab"][data-t="perfil"]'); await pg.waitForSelector(`main.prof article.post[data-pid="${avi.d.id}"]`, { timeout: 15000 }); await sleep(1000); await pg.waitForSelector(`main.prof article.post[data-pid="${ger.d.id}"]`, { timeout: 15000 });
+      const mp = await pg.evaluate(mede(), avi.d.id), mg = await pg.evaluate(mede(), ger.d.id);
+      check(`meu perfil (${n}): Aviso no cartão e Geral sem`, !!mp && mp.box && !!mg && !mg.box, JSON.stringify({ mp, mg }));
+      /* perfil de outra pessoa (visto por outra conta) */
+      await c.close();
+      const c2 = await br.newContext({ ...opt, reducedMotion: 'reduce' }); await c2.addCookies(await Bp.c.cookies()); await c2.addInitScript((t) => { try { localStorage.setItem('unirad-tema', t); } catch {} }, tema);
+      const p2 = await c2.newPage(); p2.on('pageerror', (e) => erros.push(String(e)));
+      await p2.goto(B + '/'); await p2.waitForFunction(() => !document.querySelector('.splash'), null, { timeout: 15000 }); await sleep(1200);
+      await p2.evaluate((id) => { const b = document.createElement('button'); b.dataset.action = 'view-user'; b.dataset.id = id; b.style.display = 'none'; document.body.appendChild(b); b.click(); b.remove(); }, A.id);
+      await p2.waitForSelector('#gsheet .upost', { timeout: 10000 }); await sleep(600);
+      const up = await p2.evaluate((t) => { const l = [...document.querySelectorAll('#gsheet .upost')]; const a = l.find((x) => x.textContent.includes('Aviso de teste')), g = l.find((x) => x.textContent.includes('Post geral de teste')); return { a: !!(a && a.classList.contains('avbox')), g: !!(g && !g.classList.contains('avbox')) }; });
+      check(`perfil de outra pessoa (${n}): Aviso no cartão e Geral sem`, up.a && up.g, JSON.stringify(up));
+      await c2.close();
+    }
+  }
+
   check('sem erro de JS', !erros.length, erros.slice(0, 3).join(' | '));
   await br.close();
   console.log(`\n${ok} ok, ${fail} falhas`);
