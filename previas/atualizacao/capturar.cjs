@@ -75,7 +75,7 @@ const LONGO = ('Plantão de hoje: aparelho de raio X voltou a funcionar depois d
     /* 4) "UniRad atualizado" */
     await pg.click('#verbar [data-action="ver-atualizar"]');
     await pg.waitForFunction(() => !document.querySelector('.splash') && /UniRad atualizado/.test((document.getElementById('toast') || {}).textContent || '') && document.getElementById('toast').classList.contains('show'), null, { timeout: 20000 });
-    await pg.screenshot({ path: path.join(OUT, `06-unirad-atualizado-${tema}.png`) }); fotos.push(path.join(OUT, `06-unirad-atualizado-${tema}.png`));
+    await sleep(450); await pg.screenshot({ path: path.join(OUT, `06-unirad-atualizado-${tema}.png`) }); fotos.push(path.join(OUT, `06-unirad-atualizado-${tema}.png`));
     restaura(); /* a versão de mentira some; a próxima abertura volta ao sw.js original */
     await pg.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update().catch(() => {}); });
     await sleep(2500);
@@ -86,9 +86,12 @@ const LONGO = ('Plantão de hoje: aparelho de raio X voltou a funcionar depois d
     await abre();
     await pg.click('.nav [data-action="tab"][data-t="perfil"]'); await sleep(1500);
     await pg.click('main.prof [data-action="open-admin"]'); await pg.waitForSelector('#aonl', { timeout: 15000 }); await sleep(600);
-    await pg.click('#aonl [data-action="adm-onl"]'); await sleep(150);
     await pg.evaluate(() => { const s = [...document.querySelectorAll('#gsheet')].pop(); if (s) s.scrollTop = 0; });
-    await shot('07-painel-atualizando');
+    /* segura a resposta um instante, para a foto pegar o carregando */
+    await pg.route('**/api/admin/online', async (r) => { await sleep(1500); await r.continue(); });
+    await pg.click('#aonl [data-action="adm-onl"]'); await sleep(300);
+    await pg.screenshot({ path: path.join(OUT, `07-painel-atualizando-${tema}.png`) }); fotos.push(path.join(OUT, `07-painel-atualizando-${tema}.png`));
+    await pg.unroute('**/api/admin/online');
     await pg.waitForFunction(() => { const b = document.querySelector('#aonl [data-action="adm-onl"]'); return b && !b.disabled; }, null, { timeout: 8000 });
     await shot('08-painel-atualizado-as');
     await c.close();
