@@ -49,7 +49,8 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   console.log('\n— raio —');
   check('raio sem marcar: leitor diz "Reagir, 1 reação"', await hasRole(/^Reagir, 1 reação$/), await name('like'));
   check('raio sem marcar: aria-pressed = false', (await pressed('like')) === 'false', String(await pressed('like')));
-  await btn('like').click(); await sleep(1200);
+  /* toca no ícone do raio: o número ao lado abre "Quem deu raio" */
+  await btn('like').locator('svg').first().click(); await sleep(1200);
   check('depois do toque: leitor diz "Sua reação: Raio, 2 reações"', await hasRole(/^Sua reação: Raio, 2 reações$/), await name('like'));
   check('depois do toque: aria-pressed = true', (await pressed('like')) === 'true', String(await pressed('like')));
 

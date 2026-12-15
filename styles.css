@@ -1983,7 +1983,7 @@ body.est [data-action=new-delay],body.est [data-action=pick-place],body.est [dat
 .srtic{flex:none;width:28px;height:28px;border-radius:999px;display:grid;place-items:center;background:var(--soft);color:var(--navy)}
 .srhi .srp .avatar,.srhi .srp .avofc{flex:none}.srhi .srp small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srhask{gap:8px;padding:8px 10px;margin:6px 0;border-radius:var(--r);background:var(--amberbg);color:var(--amber);font-size:var(--fs1);font-weight:600}.srhbt{display:flex;gap:6px;flex:none}.srhask .btn.small{min-height:34px;padding:0 12px}
-.qrn{position:relative}.qrn::after{content:'';position:absolute;inset:-10px -6px}
+.qrn{position:relative}.qrn::after{content:'';position:absolute;inset:-10px -8px -10px 0}
 .qrtop{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:var(--fs2)}.qrrx{font-size:16px;line-height:1}
 .qrrow .qrrx{flex:none}.qrrow .qrmsg{flex:none}.qrrow .fname{padding:4px 0}
 .srhfs .chh>b{text-align:left;padding-left:4px}
