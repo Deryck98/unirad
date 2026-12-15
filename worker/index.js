@@ -5,6 +5,7 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
+import { COMENTARIO_MAX } from '../limites.js';
 import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
@@ -1960,7 +1961,7 @@ async function votePoll(req, env, user, id) {
 async function addComment(req, env, user, id) {
   const asOfc = await actingOfc(req, env, user);
   const b = await readJson(req);
-  const text = str(b.text, 300);
+  const text = str(b.text, COMENTARIO_MAX);
   if (!text) throw bad('Escreva um comentário.');
   let cid = cidOf(b);
   if (cid) {
@@ -2716,7 +2717,7 @@ async function handle(req, env, ctx) {
           for (const r of rows.results) if ((r.type === 'comment' || r.type === 'reply') && r.ref && r.snippet) { const k = `${r.ref}|${r.actor_id || ''}|${r.snippet}`; shown.set(k, (shown.get(k) || 0) + 1); }
           const fresh = oc.results.filter((c) => { const k = `${c.post_id}|${c.anon ? '' : c.user_id}|${String(c.text).slice(0, 100)}`, q = shown.get(k) || 0; if (q) shown.set(k, q - 1); return !q; });
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
-          older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: c.text, post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
+          older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
         return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
@@ -2816,7 +2817,7 @@ async function handle(req, env, ctx) {
       }
       if (cmm && m === 'PATCH') {
         const asOfc = await actingOfc(req, env, user);
-        const text = str((await readJson(req)).text, 300);
+        const text = str((await readJson(req)).text, COMENTARIO_MAX);
         if (!text) throw bad('Escreva um comentário.');
         const r = await env.DB.prepare('UPDATE comments SET text = ? WHERE id = ? AND user_id IN (?, ?)').bind(text, cmm[1], user.id, asOfc ? OFC : user.id).run();
         if (!r.meta.changes) throw new HttpError(404, 'Comentário não encontrado.');
