@@ -4,7 +4,7 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
-import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador } from './selo.js';
+import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
 
@@ -468,6 +468,7 @@ async function deleteAccount(req, env, user) {
       env.DB.prepare('UPDATE posts SET user_id = ? WHERE user_id = ? AND official = 1').bind(heir.id, id)
     ]);
   }
+  try { await env.DB.prepare('DELETE FROM agendados WHERE user_id = ?').bind(id).run(); } catch { /* posts agendados: tabela ainda não criada */ }
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
   await keepReportedPosts(env, 'SELECT id FROM posts WHERE user_id = ?', [id], 'Apagada junto com a conta do autor');
@@ -1265,6 +1266,15 @@ async function createPost(req, env, user) {
     if (ex && ex.user_id === user.id) return json({ id: cid, dup: true }, 200);
     if (ex) cid = null;
   }
+  const v = await conferirPost(env, user, b, true);
+  const id = cid || crypto.randomUUID();
+  await gravarPost(env, user, v, id);
+  return json({ id }, 201);
+}
+
+/* As regras de um post (as mesmas para publicar agora e para o post agendado, quando ele sai).
+   comLimite: conta no limite de 20 posts por dia (o agendado conta quando é marcado, não quando sai). */
+async function conferirPost(env, user, b, comLimite) {
   const cat = str(b.cat, 10);
   const scope = b.scope === 'brasil' ? 'brasil' : 'regiao';
   const text = str(b.text, 800);
@@ -1279,37 +1289,114 @@ async function createPost(req, env, user) {
   }
   let image = null;
   if (b.image) { image = str(b.image, 60); await ownUpload(env, user, image); }
-  await rateLimit(env, 'posts', user.id, 20, DAY);
+  if (comLimite) await rateLimit(env, 'posts', user.id, 20, DAY);
   /* oficial: só o fundador publica como "UniRad" (sem nome nem foto pessoal) */
   const official = b.official === true;
   if (official && !user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica como UniRad.');
   if (cat === 'novidade' && !official) throw bad('Escolha o tipo da publicação.');
   const anon = official ? 0 : cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
-  /* Aviso do UniRad: vale para o Brasil todo e para todas as regiões (região 0 = nenhuma região em especial) */
-  const ofcAviso = official && cat === 'aviso';
-  const id = cid || crypto.randomUUID();
   let community = null;
   if (b.community && !official) {
     community = String(b.community);
     if (!/^[0-9a-f-]{36}$/.test(community) || cat !== 'geral') throw bad('Comunidade inválida.');
     if (!(await commRole(env, community, user.id))) throw new HttpError(403, 'Entre na comunidade para publicar.');
   }
+  return { cat, scope, text, poll, image, official, anon, community, place: cat === 'vagas' ? str(b.place, 80) : null, salary: cat === 'vagas' ? str(b.salary, 30) : null, mentions: b.mentions };
+}
+
+async function gravarPost(env, user, v, id) {
+  const { cat, scope, text, poll, image, official, anon, community } = v;
+  /* Aviso do UniRad: vale para o Brasil todo e para todas as regiões (região 0 = nenhuma região em especial) */
+  const ofcAviso = official && cat === 'aviso';
   await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, user.id, cat, ofcAviso ? 'brasil' : scope, ofcAviso ? 0 : user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
-      cat === 'vagas' ? str(b.place, 80) : null, cat === 'vagas' ? str(b.salary, 30) : null, Date.now(), poll, image, community, official ? 1 : 0).run();
+      v.place, v.salary, Date.now(), poll, image, community, official ? 1 : 0).run();
   const nowT = Date.now();
   if (!community) await saveTags(env, id, text, nowT);
-  await saveMentions(env, user, id, text, b.mentions, official ? 'UniRad' : anon ? null : user.name, official);
+  await saveMentions(env, user, id, text, v.mentions, official ? 'UniRad' : anon ? null : user.name, official);
   if (official) { try { await notifyOfficial(env, id, text, user.id); } catch { /* aviso é opcional */ } }
   if (cat === 'vagas') {
     const job = (async () => {
       const rs = await env.DB.prepare('SELECT id FROM users WHERE job_alert = 1 AND region = ? AND suspended = 0 AND id != ? LIMIT 300').bind(user.region, user.id).all().catch(() => ({ results: [] }));
-      const place = str(b.place, 80);
+      const place = v.place;
       for (const r of rs.results) await notify(env, { to: r.id, type: 'vaga', ref: id, snippet: place ? `${place}: ${text}` : text });
     })().catch(() => {});
     if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;
   }
-  return json({ id }, 201);
+}
+
+/* ===== Posts agendados (benefício dos planos: Básico, Plus, Cortesia e Fundador) =====
+   Cada post marcado é 1 linha em "agendados" (no máximo 10 por pessoa). A cada 10 minutos o servidor publica os que
+   chegaram na hora, com as mesmas regras de um post comum, e apaga a linha. Se o plano vencer antes, o post sai mesmo
+   assim; só não dá para marcar novos. Estudante não agenda. O horário é escolhido no horário de Manaus. */
+const AGD_MAX = 10, AGD_MIN = 5 * 60000, AGD_ATE = 30 * DAY;
+const agdPode = (user) => user.role !== ROLE_EST && temPlano(user, 'basico');
+function agdQuando(v, agora = Date.now()) {
+  const q = Math.floor(Number(v));
+  if (!Number.isFinite(q) || q < agora + AGD_MIN - 60000) throw bad('Escolha um horário a partir de 5 minutos daqui.');
+  if (q > agora + AGD_ATE) throw bad('Dá para agendar até 30 dias para a frente.');
+  return q;
+}
+const agdItem = (r) => { let d = {}; try { d = JSON.parse(r.dados); } catch { /* linha estragada */ } return { id: r.id, quando: r.quando, text: d.text || '', cat: d.cat || 'geral', scope: d.scope === 'brasil' ? 'brasil' : 'regiao', anon: d.anon !== false, image: d.image || null, poll: Array.isArray(d.poll) ? d.poll : null }; };
+
+async function agendarPost(req, env, user) {
+  if (user.role === ROLE_EST) throw new HttpError(403, 'Agendar posts é um benefício dos planos do UniRad para quem tem CRTR.');
+  if (!temPlano(user, 'basico')) throw new HttpError(403, 'Agendar posts é um benefício dos planos do UniRad.');
+  const b = await readJson(req);
+  if (b.official === true) throw bad('Posts do UniRad são agendados pela agenda do Painel do fundador.');
+  if (b.community) throw bad('Posts de comunidade não podem ser agendados.');
+  const quando = agdQuando(b.quando);
+  const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM agendados WHERE user_id = ?').bind(user.id).first()).n;
+  if (n >= AGD_MAX) throw bad(`Você já tem ${AGD_MAX} posts agendados. Espere um sair ou cancele um para marcar outro.`);
+  const v = await conferirPost(env, user, b, true);
+  const dados = { cat: v.cat, scope: v.scope, text: v.text, poll: v.poll ? JSON.parse(v.poll) : null, image: v.image, anon: !!v.anon, place: v.place, salary: v.salary, mentions: (Array.isArray(b.mentions) ? b.mentions : []).slice(0, 5).map((x) => ({ id: String(x && x.id ? x.id : x).slice(0, 36) })) };
+  const id = crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO agendados (id, user_id, quando, dados, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, user.id, quando, JSON.stringify(dados), Date.now()).run();
+  return json({ id, quando }, 201);
+}
+async function listarAgendados(env, user) {
+  const r = await env.DB.prepare('SELECT id, quando, dados FROM agendados WHERE user_id = ? ORDER BY quando LIMIT ' + AGD_MAX).bind(user.id).all();
+  return json({ itens: r.results.map(agdItem), pode: agdPode(user), max: AGD_MAX });
+}
+/* editar (texto e horário) e cancelar valem mesmo com o plano vencido: o post já estava marcado */
+async function editarAgendado(req, env, user, id) {
+  const r = await env.DB.prepare('SELECT id, quando, dados FROM agendados WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  if (!r) throw new HttpError(404, 'Este post já saiu ou foi cancelado.');
+  const b = await readJson(req);
+  const d = JSON.parse(r.dados);
+  const text = str(b.text, 800);
+  if (text.length < 3) throw bad('Escreva algo na publicação.');
+  const quando = Number(b.quando) === r.quando ? r.quando : agdQuando(b.quando);
+  d.text = text;
+  await env.DB.prepare('UPDATE agendados SET quando = ?, dados = ? WHERE id = ? AND user_id = ?').bind(quando, JSON.stringify(d), id, user.id).run();
+  return json({ ok: true, item: agdItem({ id, quando, dados: JSON.stringify(d) }) });
+}
+async function cancelarAgendado(env, user, id) {
+  const r = await env.DB.prepare('DELETE FROM agendados WHERE id = ? AND user_id = ? RETURNING dados').bind(id, user.id).first();
+  if (!r) throw new HttpError(404, 'Este post já saiu ou foi cancelado.');
+  /* a foto que ia junto não é de nenhum post: apaga */
+  try { const img = JSON.parse(r.dados).image; if (img && !(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE image = ? LIMIT 1').bind(img).first())) await dropImage(env, img); } catch { /* a foto é o de menos */ }
+  return json({ ok: true });
+}
+/* Chamado a cada 10 minutos. O id do agendado vira o id do post: se duas rodadas se cruzarem, o segundo INSERT falha e o
+   post nunca sai duas vezes. Quem foi suspenso ou não pode mais publicar aquilo (saiu da comunidade, apagou a foto)
+   tem o agendado apagado. */
+async function publicarAgendados(env, agora = Date.now()) {
+  let r;
+  try { r = await env.DB.prepare('SELECT id, user_id, dados FROM agendados WHERE quando <= ? ORDER BY quando LIMIT 25').bind(agora).all(); } catch { return 0; /* tabela ainda não criada */ }
+  let n = 0;
+  for (const it of r.results) {
+    try {
+      const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(it.user_id).first();
+      if (user && !user.suspended) {
+        const v = await conferirPost(env, user, JSON.parse(it.dados), false);
+        await gravarPost(env, user, v, it.id);
+        n++;
+      }
+    } catch { /* não deu para publicar (ou já saiu): o agendado é apagado do mesmo jeito */ }
+    await env.DB.prepare('DELETE FROM agendados WHERE id = ?').bind(it.id).run();
+  }
+  return n;
 }
 
 /* A pessoa pode ver (e portanto interagir com) este post? Mesmas regras de abrir o post:
@@ -2019,7 +2106,7 @@ const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory'];
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -2161,6 +2248,10 @@ async function handle(req, env, ctx) {
       if (p === '/api/saved' && m === 'GET') return await listSaved(env, user);
       if (p === '/api/posts' && m === 'GET') return await listPosts(url, env, user);
       if (p === '/api/posts' && m === 'POST') return await createPost(req, env, user);
+      if (p === '/api/agendados' && m === 'GET') return await listarAgendados(env, user);
+      if (p === '/api/agendados' && m === 'POST') return await agendarPost(req, env, user);
+      if (p.startsWith('/api/agendados/') && m === 'PATCH') return await editarAgendado(req, env, user, p.slice(15));
+      if (p.startsWith('/api/agendados/') && m === 'DELETE') return await cancelarAgendado(env, user, p.slice(15));
       if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);
       const im = p.match(/^\/api\/img\/([0-9a-f-]{36}(?:_\d{2,5}x\d{2,5})?\.[a-z]{3,4})$/);
