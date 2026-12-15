@@ -7,7 +7,7 @@ Refazer: `node previas/presenca-final/capturar.cjs <pasta>` com o servidor local
 ## Capturas
 | Arquivo | O que mostra |
 |---|---|
-| `01-conversas-*` | Lista de conversas: bolinha verde "Online agora" e bolinha cinza "Ativo há 10 min" / "Ativo há 2 h" |
+| `01-conversas-*` (.jpg) | Lista de conversas: bolinha verde "Online agora" e bolinha cinza "Ativo há 10 min" / "Ativo há 2 h" |
 | `02-conversa-topo-*` | Topo de uma conversa aberta, com a bolinha |
 | `03-perfil-online-*` e `04-perfil-ativo-ha-*` | Perfil de outra pessoa (agora também para quem não segue, se o perfil for público) |
 | `05-busca-*` | Busca por pessoas, com a bolinha menor no avatar pequeno |

@@ -46,7 +46,7 @@ const MIN = 60000, H = 60 * MIN;
     await api(EU.pg, 'GET', `/api/chats/${cid}`); if (i % 2 === 0) await api(EU.pg, 'POST', `/api/chats/${cid}/messages`, { text: 'Combinado!' }); await sleep(300);
   }
   /* post anônimo (Patrícia publica como anônima) e um com nome logo depois */
-  await api(V[3].pg, 'POST', '/api/posts', { cat: 'duvida', scope: 'regiao', anon: true, text: 'Alguém sabe se o curso de tomografia do sábado ainda tem vaga?' });
+  await api(V[3].pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: true, text: 'Alguém sabe se o curso de tomografia do sábado ainda tem vaga?' });
   await sleep(500);
   await api(V[1].pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: false, text: 'Plantão tranquilo hoje. Bom descanso a todos!' });
   /* uma conta antiga, com a chave desligada, que ainda não viu o convite */
