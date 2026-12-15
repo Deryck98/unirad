@@ -1,0 +1,122 @@
+/* Três ajustes: (1) retorno dos botões de atualizar, (2) cartão do post "Aviso", (3) reação 😂 (haha).
+   Parte 1: Painel › Visão "Atualizar": "Atualizando..." com carregando por pelo menos 0,8 s; depois "Atualizado" com check
+   verde por 3 s; linha fixa "Atualizado às HH:MM" (Manaus) embaixo do botão, inteira em tela de 360 px; atualização
+   automática só troca a hora; erro: "Tente de novo" em vermelho e "Não deu para atualizar.". Mesmo padrão em
+   "Procurar atualização" e no puxar para atualizar do Início.
+   Antes: falha. Depois: passa. Precisa do wrangler dev em :8787. Uso: node testes/botao-aviso-haha.cjs [partes, ex.: 1,2] */
+const { chromium, devices } = require('playwright');
+const { execSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const B = 'http://127.0.0.1:8787';
+const ROOT = path.join(__dirname, '..');
+const PARTES = (process.argv[2] || '1,2,3').split(',');
+let ok = 0, fail = 0; const check = (n, c, i = '') => { c ? ok++ : fail++; console.log((c ? 'OK   ' : 'FALHA') + ' ' + n + (i !== '' ? '  — ' + i : '')); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --command "${q}"`, { cwd: ROOT, stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }).toString();
+const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { return []; } };
+const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); const tx = await r.text(); let d = null; try { d = JSON.parse(tx); } catch {} return { s: r.status, d, tx }; }, { m, u, b });
+/* telas: iPhone 13 e tela estreita de 360 px */
+const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devices['iPhone 13'], viewport: { width: 360, height: 740 }, screen: { width: 360, height: 740 } }]];
+
+(async () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  check('sw.js v228 ou mais nova', Number((sw.match(/unirad-v(\d+)/) || [])[1]) >= 228);
+  try { sql('DELETE FROM pw_log'); } catch { /* ok */ }
+  const br = await chromium.launch(); const stamp = Date.now(); let k = 0; const erros = [];
+  const conta = async (nome) => {
+    const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
+    const r = await api(pg, 'POST', '/api/signup', { name: nome, email: `bh${k++}x${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 8, password: 'senha12345', fill: 5000, anon: false });
+    const me = r.s === 201 ? (await api(pg, 'GET', '/api/me')).d : null; if (!me) console.log('cadastro falhou', nome, r.s, r.tx.slice(0, 200));
+    return { c, pg, id: me && me.user.id };
+  };
+  /* nomes inventados */
+  const A = await conta('Heitor Sampaio'), Bp = await conta('Irene Lobato'), Cp = await conta('Caio Rezende');
+  sql(`UPDATE users SET verified = 1 WHERE id IN ('${A.id}','${Bp.id}','${Cp.id}')`);
+  for (const x of [Bp, Cp]) { await api(A.pg, 'POST', `/api/users/${x.id}/follow`); await api(x.pg, 'POST', `/api/users/${A.id}/follow`); }
+  const nova = async (tela, opt, tema) => {
+    const c = await br.newContext({ ...opt, reducedMotion: 'reduce' }); await c.addCookies(await A.c.cookies());
+    await c.addInitScript((t) => { try { localStorage.setItem('unirad-tema', t); localStorage.setItem('unirad-install-x', '1'); } catch {} }, tema);
+    const pg = await c.newPage(); pg.on('pageerror', (e) => erros.push(String(e)));
+    await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash'), null, { timeout: 15000 }); await sleep(1500);
+    return { c, pg };
+  };
+
+  /* ================= PARTE 1 ================= */
+  if (PARTES.includes('1')) {
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${A.id}'`);
+    for (const [tela, opt] of TELAS) for (const tema of ['claro', 'escuro']) {
+      const n = `${tela}, ${tema}`;
+      const { c, pg } = await nova(tela, opt, tema);
+      await pg.click('.nav [data-action="tab"][data-t="perfil"]'); await sleep(1500);
+      await pg.click('main.prof [data-action="open-admin"]'); await pg.waitForSelector('#aonl', { timeout: 15000 }); await sleep(500);
+      const btn = '#aonl [data-action="adm-onl"]';
+      const linha = await pg.evaluate(() => { const b = document.querySelector('#aonl [data-action="adm-onl"]'), l = document.querySelector('#aonl .aatu'), cd = document.getElementById('aonl'); if (!b || !l) return null; const rb = b.getBoundingClientRect(), rl = l.getBoundingClientRect(), rc = cd.getBoundingClientRect(); return { t: l.textContent, abaixo: rl.top >= rb.bottom - 1, inteira: l.scrollWidth <= l.clientWidth + 1 && rl.left >= rc.left && rl.right <= rc.right + 0.5, fs: parseFloat(getComputedStyle(l).fontSize) }; });
+      check(`Painel (${n}): linha "Atualizado às HH:MM" embaixo do botão, inteira, letra pequena`, !!linha && /^Atualizado às \d{2}:\d{2}$/.test(linha.t) && linha.abaixo && linha.inteira && linha.fs <= 13, JSON.stringify(linha));
+      await pg.route('**/api/admin/online', async (r) => { await sleep(50); await r.continue(); });
+      await pg.click(btn);
+      const b0 = await pg.$eval(btn, (b) => ({ t: b.textContent, sp: !!b.querySelector('.bspin') }));
+      await sleep(600);
+      const b1 = await pg.$eval(btn, (b) => ({ t: b.textContent, sp: !!b.querySelector('.bspin') }));
+      check(`Painel (${n}): "Atualizando..." com carregando`, b0.t === 'Atualizando...' && b0.sp, JSON.stringify(b0));
+      check(`Painel (${n}): carregando dura pelo menos 0,8 s mesmo com resposta rápida`, b1.t === 'Atualizando...' && b1.sp, JSON.stringify(b1));
+      await sleep(500);
+      const b2 = await pg.$eval(btn, (b) => ({ t: b.textContent, ck: !!b.querySelector('svg.bok'), cor: getComputedStyle(b).color }));
+      const verde = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return m[1] > m[0] + 40 && m[1] > m[2]; };
+      check(`Painel (${n}): depois, "Atualizado" com check verde`, b2.t === 'Atualizado' && b2.ck && verde(b2.cor), JSON.stringify(b2));
+      await sleep(2000);
+      check(`Painel (${n}): "Atualizado" continua até 3 s`, (await pg.$eval(btn, (b) => b.textContent)) === 'Atualizado');
+      await sleep(1300);
+      check(`Painel (${n}): depois de 3 s volta para "Atualizar"`, (await pg.$eval(btn, (b) => b.textContent)) === 'Atualizar');
+      /* automático: só a hora */
+      await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(120);
+      check(`Painel (${n}): atualização automática não anima o botão`, (await pg.$eval(btn, (b) => ({ t: b.textContent, sp: !!b.querySelector('.bspin') }))).t === 'Atualizar');
+      await pg.unroute('**/api/admin/online');
+      /* erro */
+      await pg.route('**/api/admin/online', (r) => r.abort());
+      await pg.click(btn); await sleep(1100);
+      const be = await pg.evaluate(() => { const b = document.querySelector('#aonl [data-action="adm-onl"]'), l = document.querySelector('#aonl .aatu'); return { t: b.textContent, cor: getComputedStyle(b).color, l: l.textContent }; });
+      const verm = (rgb) => { const m = rgb.match(/\d+/g).map(Number); return m[0] > m[1] + 60 && m[0] > m[2] + 40; };
+      check(`Painel (${n}): erro: "Tente de novo" em vermelho e "Não deu para atualizar."`, be.t === 'Tente de novo' && verm(be.cor) && be.l === 'Não deu para atualizar.', JSON.stringify(be));
+      await sleep(3200);
+      check(`Painel (${n}): erro some em 3 s`, (await pg.$eval(btn, (b) => b.textContent)) === 'Atualizar');
+      await pg.unroute('**/api/admin/online');
+      await pg.goBack(); await sleep(700);
+      /* Procurar atualização */
+      await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await sleep(300);
+      const pb = '[data-action="ver-procura"]';
+      await pg.click(pb);
+      const p0 = await pg.$eval(pb, (b) => ({ t: b.textContent, sp: !!b.querySelector('.bspin') }));
+      await sleep(600);
+      const p1 = await pg.$eval(pb, (b) => b.textContent);
+      await sleep(700);
+      const p2 = await pg.$eval(pb, (b) => ({ t: b.textContent, ck: !!b.querySelector('svg.bok') }));
+      check(`"Procurar atualização" (${n}): carregando por pelo menos 0,8 s, depois "Atualizado" com check`, p0.sp && /Procurando/.test(p0.t) && /Procurando/.test(p1) && p2.t === 'Atualizado' && p2.ck, JSON.stringify([p0, p1, p2]));
+      await sleep(3000);
+      check(`"Procurar atualização" (${n}): volta ao texto normal`, (await pg.$eval(pb, (b) => b.textContent)) === 'Procurar atualização');
+      /* puxar para atualizar */
+      await pg.click('.nav [data-action="tab"][data-t="inicio"]'); await sleep(1200);
+      await pg.evaluate(() => window.scrollTo(0, 0));
+      const t0 = Date.now();
+      await pg.evaluate(async () => {
+        const mk = (y) => new Touch({ identifier: 1, target: document.body, clientX: 180, clientY: y });
+        document.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(120)], bubbles: true }));
+        for (let y = 140; y <= 320; y += 30) document.dispatchEvent(new TouchEvent('touchmove', { touches: [mk(y)], bubbles: true }));
+        document.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true }));
+      });
+      await pg.waitForFunction(() => { const t = document.getElementById('toast'); return t && t.classList.contains('show') && /Atualizado/.test(t.textContent); }, null, { timeout: 8000 }).catch(() => {});
+      const dt = Date.now() - t0;
+      const ts = await pg.evaluate(() => { const t = document.getElementById('toast'); const s = t && t.querySelector('svg.bok'); return { t: t ? t.textContent : '', ck: !!s, cor: s ? getComputedStyle(s).color : '' }; });
+      check(`puxar para atualizar (${n}): carregando pelo menos 0,8 s, depois "Atualizado" com check verde`, dt >= 780 && ts.t === 'Atualizado' && ts.ck && verde(ts.cor), JSON.stringify({ dt, ...ts }));
+      await sleep(2600);
+      check(`puxar para atualizar (${n}): "Atualizado" fica 3 s`, await pg.evaluate(() => document.getElementById('toast').classList.contains('show')));
+      await c.close();
+    }
+    sql(`UPDATE users SET is_admin = 0 WHERE id = '${A.id}'`);
+  }
+
+  check('sem erro de JS', !erros.length, erros.slice(0, 3).join(' | '));
+  await br.close();
+  console.log(`\n${ok} ok, ${fail} falhas`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('FALHA parou com erro:', String(e && e.stack || e).slice(0, 500)); console.log(`\n${ok} ok, ${fail + 1} falhas`); process.exit(1); });

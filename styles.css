@@ -2106,11 +2106,17 @@ html[data-theme=dark] .pconv .pcdot{background:#22c55e}
 .ccnt[hidden]{display:none}
 .ccnt.lim{color:var(--red);font-weight:600}
 /* Painel: "Atualizado às 17:01" ao lado do título e carregando no botão Atualizar */
-.aonl .aonh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.aatu{font-size:var(--fs1);color:var(--muted);text-align:right}
+.aonl .abox{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.aatu{font-size:var(--fs1);color:var(--muted);text-align:right;white-space:nowrap}
 .aatu.err{color:var(--red);font-weight:600}
-.abtu{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.abtu.busy{opacity:.8}
+.abtu{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-width:128px}
+.abtu.busy{opacity:.85}
+.abtu.bok-on{color:var(--green);border-color:var(--green)}
+.abtu.berr{color:var(--red);border-color:var(--red)}
+html[data-theme=dark] .abtu.bok-on{color:#4ade80;border-color:#4ade80}
+html[data-theme=dark] .abtu.berr{color:#f87171;border-color:#f87171}
+.bok{flex-shrink:0}
+#toast .bok{color:#4ade80;vertical-align:-3px;margin-right:6px}
 .bspin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite;display:inline-block}
 @media (prefers-reduced-motion:reduce){.bspin{animation-duration:2s}}
 /* versão do app: faixa "Nova versão do UniRad pronta" (acima da barra de baixo) e a versão no fim de Configurações */

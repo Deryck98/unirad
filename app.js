@@ -632,28 +632,48 @@ const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'
    Atualiza sozinho a cada 1 minuto, só com o Painel aberto na Visão e o app à vista; o servidor guarda a conta 1 minuto. */
 /* hora de Manaus (17:01), para "Atualizado às" */
 const horaManaus = (t) => { try { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Manaus' }); } catch { return ''; } };
-/* "Atualizado às 17:01" (ou o erro) e botão "Atualizar" com carregando: padrão de todo botão Atualizar do Painel */
-const admAtuTxt = (st) => `<span class="aatu${st.err ? ' err' : ''}" role="status">${st.err ? 'Não deu para atualizar. Tente de novo.' : st.at ? `Atualizado às ${horaManaus(st.at)}` : ''}</span>`;
-const admAtuBtn = (st, action) => `<button type="button" class="btn out sm abtu${st.busy ? ' busy' : ''}" data-action="${action}"${st.busy ? ' disabled aria-busy="true"' : ''}>${st.busy ? '<i class="bspin" aria-hidden="true"></i>Atualizando' : 'Atualizar'}</button>`;
+/* Retorno dos botões de atualizar (Painel, "Procurar atualização", puxar para atualizar), sempre igual:
+   carregando ("Atualizando...") por pelo menos 0,8 s; depois "Atualizado" com check verde por 3 s; erro: "Tente de novo" em vermelho por 3 s. */
+const BTN_MIN = 800, BTN_FIM = 3000;
+const ICK = '<svg class="bok" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><polyline points="20 6 9 17 4 12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const btnFase = (f, txt) => (f === 'busy' ? `<i class="bspin" aria-hidden="true"></i>${txt.busy || 'Atualizando...'}` : f === 'ok' ? `${ICK}${txt.ok || 'Atualizado'}` : f === 'err' ? (txt.err || 'Tente de novo') : txt.ini);
+const btnCls = (f) => (f === 'busy' ? ' busy' : f === 'ok' ? ' bok-on' : f === 'err' ? ' berr' : '');
+/* botão que fica na tela (sem refazer a tela): roda fn com o retorno completo; fn devolve false quando dá erro */
+async function btnRoda(el, fn, txt) {
+  if (!el || el.dataset.fase === 'busy') return;
+  clearTimeout(el._btnT); /* tocar de novo durante "Atualizado" começa outra vez */
+  const ini = el._ini || (el._ini = el.innerHTML), t0 = Date.now(), set = (f) => { el.dataset.fase = f; el.className = el.className.replace(/ (busy|bok-on|berr)\b/g, '') + btnCls(f); el.innerHTML = btnFase(f, { ...txt, ini }); el.disabled = f === 'busy'; if (f === 'busy') el.setAttribute('aria-busy', 'true'); else el.removeAttribute('aria-busy'); };
+  set('busy');
+  let ok = false; try { ok = (await fn()) !== false; } catch { ok = false; }
+  await new Promise((r) => setTimeout(r, Math.max(0, BTN_MIN - (Date.now() - t0))));
+  set(ok ? 'ok' : 'err');
+  el._btnT = setTimeout(() => { delete el.dataset.fase; el.className = el.className.replace(/ (busy|bok-on|berr)\b/g, ''); el.innerHTML = ini; el.disabled = false; }, BTN_FIM);
+  return ok;
+}
+/* Painel: linha fixa embaixo do botão ("Atualizado às 17:01" ou "Não deu para atualizar.") */
+const admAtuTxt = (st) => `<span class="aatu${st.err ? ' err' : ''}" role="status">${st.err ? 'Não deu para atualizar.' : st.at ? `Atualizado às ${horaManaus(st.at)}` : ''}</span>`;
+const admAtuBtn = (st, action) => `<button type="button" class="btn out sm abtu${btnCls(st.fase)}" data-action="${action}"${st.fase === 'busy' ? ' disabled aria-busy="true"' : ''}>${btnFase(st.fase, { ini: 'Atualizar' })}</button>`;
 function admOnl(o) {
   if (!o) return '';
-  const A = ui.adm || {}, st = A.onlSt || (A.onlSt = { at: o.em || Date.now(), busy: false, err: false });
+  const A = ui.adm || {}, st = A.onlSt || (A.onlSt = { at: o.em || Date.now(), fase: '', err: false });
   const n = (t, v, on) => `<div class="astat${on ? ' on' : ''}"><div class="muted small">${t}</div><div class="av">${v | 0}</div></div>`;
-  return `<div class="acard aonl" id="aonl"><div class="aonh"><b>Agora no UniRad</b>${admAtuTxt(st)}</div><div class="agrid3">${n('Online agora', o.online, true)}${n('Ativos hoje', o.hoje)}${n('Últimas 24 horas', o.h24)}</div>
-    <div class="arod"><small class="muted">Atualiza sozinho a cada 1 minuto. Só números, sem nomes. "Hoje" segue o horário de Manaus.</small>${admAtuBtn(st, 'adm-onl')}</div></div>`;
+  return `<div class="acard aonl" id="aonl"><b>Agora no UniRad</b><div class="agrid3">${n('Online agora', o.online, true)}${n('Ativos hoje', o.hoje)}${n('Últimas 24 horas', o.h24)}</div>
+    <div class="arod"><small class="muted">Atualiza sozinho a cada 1 minuto. Só números, sem nomes. "Hoje" segue o horário de Manaus.</small><div class="abox">${admAtuBtn(st, 'adm-onl')}${admAtuTxt(st)}</div></div></div>`;
 }
-/* manual: carregando no botão (pelo menos meio segundo, para dar para ver); automático (a cada 1 minuto): sem carregando,
-   só troca os números e a hora. Troca só o cartão, sem refazer a tela. */
+/* manual: "Atualizando..." por pelo menos 0,8 s, depois "Atualizado" com check (ou "Tente de novo") por 3 s.
+   Automático (a cada 1 minuto): só troca os números e a hora, sem mexer no botão. Troca só o cartão, sem refazer a tela. */
 async function admOnlTick(manual) {
   const A = ui.adm; if (!A || ui.modal !== 'admin' || A.tab !== 'vis' || document.hidden || Store.mode !== 'api') return;
-  const st = A.onlSt || (A.onlSt = { at: 0, busy: false, err: false });
-  if (st.busy) return;
+  const st = A.onlSt || (A.onlSt = { at: 0, fase: '', err: false });
+  if (st.fase === 'busy') return;
   const pinta = () => { const el = document.getElementById('aonl'); if (el && ui.modal === 'admin' && A.tab === 'vis' && A.onl) el.outerHTML = admOnl(A.onl); };
-  if (manual) { st.busy = true; st.err = false; pinta(); }
-  const t0 = Date.now();
-  try { const o = await Store.adminOnline(); A.onl = o; st.at = o.em || Date.now(); st.err = false; } catch { st.err = true; }
-  if (manual) await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));
-  st.busy = false; pinta();
+  if (manual) { clearTimeout(st.tm); st.fase = 'busy'; pinta(); }
+  const t0 = Date.now(); let ok = true;
+  try { const o = await Store.adminOnline(); A.onl = o; st.at = o.em || Date.now(); st.err = false; } catch { ok = false; st.err = true; }
+  if (!manual) { pinta(); return; }
+  await new Promise((r) => setTimeout(r, Math.max(0, BTN_MIN - (Date.now() - t0))));
+  st.fase = ok ? 'ok' : 'err'; pinta();
+  st.tm = setTimeout(() => { st.fase = ''; pinta(); }, BTN_FIM);
 }
 setInterval(() => admOnlTick(false), 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) admOnlTick(false); });
@@ -727,7 +747,7 @@ async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); r
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   try {
-    if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, busy: false, err: !ok }; }
+    if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
@@ -3925,10 +3945,10 @@ async function shareProfileExternal(id, name, mine) {
   try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch { toast(url); }
 }
 
-function toast(msg, soft, ms) {
+function toast(msg, soft, ms, ok) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
+  if (ok) t.innerHTML = ICK + esc(msg); else t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
   clearTimeout(toast.h); toast.h = setTimeout(() => { t.className = soft ? 'soft' : ''; }, ms || (soft ? 2500 : 3500));
 }
 
@@ -4439,7 +4459,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'selo-det') return openOver('selodet');
     if (a === 'ver-atualizar') { el.disabled = true; el.textContent = 'Atualizando…'; await verAtualizar(); return; }
     if (a === 'ver-fechar') { VER.fechou = true; verPinta(); return; }
-    if (a === 'ver-procura') { if (el.classList.contains('busy')) return; el.classList.add('busy'); el.disabled = true; const tx = el.innerHTML; el.innerHTML = '<i class="bspin" aria-hidden="true"></i>Procurando'; try { await verProcura(); } finally { el.classList.remove('busy'); el.disabled = false; el.innerHTML = tx; } return; }
+    if (a === 'ver-procura') { await btnRoda(el, verProcura, { busy: 'Procurando...' }); return; }
     if (a === 'c-mais') { (ui.cfull || (ui.cfull = new Set())).add(el.dataset.id); const t = el.previousElementSibling; if (t) t.classList.remove('cclamp'); el.remove(); return; }
     if (a === 'bio-mais') { ui.bioOpen = el.dataset.id; return render(); }
     if (a === 'gostos-edit') {
@@ -5318,7 +5338,7 @@ async function verProcura() {
   const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
   if (!reg) return toast('Você já está na versão mais recente');
   if (reg.waiting) { VER.fechou = false; return verAvisa(); }
-  try { await reg.update(); } catch { return toast('Sem internet. Tente de novo quando conectar.'); }
+  try { await reg.update(); } catch { toast('Sem internet. Tente de novo quando conectar.'); return false; }
   const w = reg.installing;
   if (w) await new Promise((ok) => { const t = setTimeout(ok, 20000); w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(t); ok(); } }); });
   if (reg.waiting) { VER.fechou = false; verAvisa(); } else toast('Você já está na versão mais recente');
@@ -5512,12 +5532,12 @@ window.addEventListener('scroll', () => {
     if (y0 === null) return;
     if (pull >= 60) {
       busy = true; ind.classList.add('spin'); ind.style.transform = 'translate(-50%,16px)';
-      /* carregando enquanto busca (pelo menos 0,6 s, para dar para ver) e "Atualizado" no fim; aproveita para conferir se há versão nova */
+      /* carregando enquanto busca (pelo menos 0,8 s, para dar para ver) e "Atualizado" no fim; aproveita para conferir se há versão nova */
       const t0 = Date.now(); let ok = false;
       try { ok = (await refresh({ quiet: true })) !== false; } catch { /* sem rede */ }
       try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
-      await new Promise((r) => setTimeout(r, Math.max(0, 600 - (Date.now() - t0))));
-      if (ok) toast('Atualizado', true);
+      await new Promise((r) => setTimeout(r, Math.max(0, BTN_MIN - (Date.now() - t0))));
+      if (ok) toast('Atualizado', false, BTN_FIM, true); /* mesmo retorno dos botões: check verde por 3 s */
       busy = false;
     }
     reset();
