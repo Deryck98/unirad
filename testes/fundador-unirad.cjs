@@ -124,7 +124,12 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     /* perfil do próprio fundador */
     await F.pg.evaluate(() => document.querySelector('.overlay [data-action="close-modal"]')?.click()); await F.pg.waitForTimeout(400);
     await F.pg.evaluate(() => document.querySelector('.nav [data-action="tab"][data-t="perfil"]').click()); await F.pg.waitForTimeout(1500);
-    const sb = await F.pg.evaluate(() => { const b = document.querySelector('.selobox'); return b ? { t: b.innerText, renovar: !!b.querySelector('[data-action="selo-renovar"]') } : null; });
+    /* desde o "Hobbies e gostos" (sw v223), o selo do fundador é uma faixa fina no perfil; o texto completo abre ao tocar nela */
+    const faixa = await F.pg.evaluate(() => { const g = document.querySelector('main.prof .gselo'); return g ? { t: g.innerText, renovar: !!document.querySelector('main.prof [data-action="selo-renovar"]') } : null; });
+    if (faixa) { await F.pg.evaluate(() => document.querySelector('main.prof .gselo').click()); await F.pg.waitForTimeout(900); }
+    const sb0 = await F.pg.evaluate(() => { const b = [...document.querySelectorAll('.selobox')].pop(); return b ? { t: b.innerText, renovar: !!b.querySelector('[data-action="selo-renovar"]') } : null; });
+    const sb = sb0 && faixa ? { t: faixa.t + ' ' + sb0.t, renovar: sb0.renovar || faixa.renovar } : sb0;
+    if (faixa) { await F.pg.goBack(); await F.pg.waitForTimeout(700); }
     check('perfil do fundador: "Selo verde · Fundador UniRad", para sempre, sem Renovar', sb && /Fundador UniRad/.test(sb.t) && /para sempre/.test(sb.t) && !sb.renovar && !/R\$|vence/i.test(sb.t), JSON.stringify(sb));
     /* outra pessoa toca no selo */
     await P.pg.goto(B + '/'); await P.pg.waitForTimeout(2500);
