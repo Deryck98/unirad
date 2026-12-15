@@ -21,9 +21,12 @@ const regras = [
   ['capturas reais no PR', /Capturas reais/i],
   ['abrir PR sem mesclar', /Abra o PR sem mesclar/i],
   ['o dono não roda comandos no terminal', /não roda comandos no terminal/i],
-  ['explicar em português simples', /português simples/i]
+  ['explicar em português simples', /português simples/i],
+  ['sem valores em reais só para piso e salário da categoria', /Piso e salário da categoria/i, /valores em reais/i],
+  ['os preços dos planos e cursos podem aparecer', /NÃO vale para os preços do UniRad/i, /tela de compra/i, /aba Cursos/i]
 ];
 for (const [n, ...res] of regras) check('regra: ' + n, res.every((r) => r.test(t)));
+check('a regra dos reais não proíbe qualquer texto da tela', !/Nos textos que o usuário vê: nada de valores em reais/i.test(t));
 check('nenhum e-mail no arquivo', !/[\w.+-]+@[\w-]+\.[\w.]+/.test(t));
 check('sw.js v219 ou mais nova', Number((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/unirad-v(\d+)/) || [])[1]) >= 219);
 console.log(`\n${ok} OK, ${fail} falhas`);

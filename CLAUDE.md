@@ -29,7 +29,9 @@ Estas regras valem para toda sessão e todo PR neste repositório. Quando um ped
 
 ## Código
 - **Nenhum nome de pessoa no código, nos testes ou nas capturas:** o repositório é público. Use nomes inventados e fotos desenhadas.
-- Nos textos que o usuário vê: nada de valores em reais, porcentagens de região ou nomes de hospitais, clínicas ou pessoas.
+- **Piso e salário da categoria:** nos textos escritos pelo app (cartões de Direitos, guias, avisos), nada de valores em reais nem porcentagens por região.
+- **Essa proibição NÃO vale para os preços do UniRad.** Os preços dos planos (por exemplo, R$ 9,90 e R$ 14,90) e dos cursos podem e devem aparecer na tela de compra e na aba Cursos. O que as pessoas escrevem também não entra na regra (por exemplo, o salário de uma vaga).
+- Nos textos escritos pelo app: nenhum nome de hospital, clínica ou pessoa.
 - Nenhuma chave, senha ou credencial no repositório.
 
 ## Cada PR
