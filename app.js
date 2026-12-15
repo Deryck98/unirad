@@ -64,6 +64,7 @@ const ICONS = {
   tick: '<polyline points="20 6 9 17 4 12"/>',
   bolt: '<path d="M13 3v7h6l-8 11v-7H5z"/>',
   dots: '<circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/>',
+  medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.5 6 3h4l2 5 2-5h4l-2.5 7.5"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
   back: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
@@ -1559,8 +1560,8 @@ function ofcSuggest() {
 }
 function feedCards(posts) {
   if (!posts.length) return '';
-  const tr = trendBar(), sg = suggestBar(), of = ofcSuggest(), at = (n) => Math.min(n, posts.length) - 1;
-  return posts.map((p, i) => postCard(p) + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
+  const tr = trendBar(), sg = suggestBar(), of = ofcSuggest(), gs = gInicio(), at = (n) => Math.min(n, posts.length) - 1;
+  return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
 }
 function screenHome() {
   return `<main class="feed">
@@ -2089,6 +2090,7 @@ function profileForm(u) {
       <label>Bio<textarea name="bio" rows="3" maxlength="160" placeholder="Ex.: Técnico em radiologia há 8 anos, em Manaus 🩻" data-count="bioN">${esc(u.bio || '')}</textarea></label><div id="bmlist" class="mlist pml" hidden></div>
       <p class="muted small fcount" style="margin-top:-4px">Emojis, quebras de linha e @menções. <span id="bioN">${[...(u.bio || '')].length}</span>/160</p>
       ${u.linksReady ? `<button type="button" class="lrow lkrow" data-action="links-edit" data-k="me"><span>Links</span><span class="lkn">${(u.links || []).length}</span>${ic('chev', 18)}</button>` : ''}
+      ${gOn() ? `<button type="button" class="lrow lkrow" data-action="gostos-edit"><span>Hobbies e gostos<small class="muted">${gResumo()}</small></span>${ic('chev', 18)}</button>` : ''}
       <div class="field">Cor da capa<div class="covers" id="covers">${[0, 1, 2, 3, 4, 5].map((i) => `<button type="button" class="cvsw cv${i} ${(u.cover | 0) === i ? 'on' : ''}" data-action="pick-cover" data-v="${i}" aria-label="Capa ${i + 1}"></button>`).join('')}</div><input type="hidden" name="cover" value="${u.cover | 0}"></div>
       <label>Onde trabalha<input name="workplace" maxlength="80" placeholder="Ex.: hospital ou clínica de imagem" value="${esc(u.workplace || '')}"></label>
       <label>Capacitações<textarea name="trainings" rows="3" maxlength="500" placeholder="Cursos e treinamentos (tomografia, ressonância, radioproteção…)">${esc(u.trainings || '')}</textarea></label>
@@ -2240,6 +2242,133 @@ async function loadMyPosts() {
   } catch { ui.myPosts = []; if (ui.tab === 'perfil') render(); }
 }
 const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
+/* ---------- Hobbies e gostos + "Pessoas em comum" (migração 0040) ----------
+   Lista fechada (ninguém digita texto), até 5 por grupo. No perfil: até 3 bolinhas (1 hobby, 1 música e 1 série ou filme;
+   o que é em comum vem primeiro) e o selinho "+N", que abre a folha com tudo. Só aparece quando o servidor já tem as tabelas
+   (ui.user.gostos existe). Nunca usa posts: nada anônimo é revelado. */
+const GOSTO_GRUPOS = [['hobby', 'Hobbies'], ['musica', 'Música'], ['tela', 'Séries e filmes']];
+const GOSTO = {};
+[
+  ['hobby', [['futebol', 'Futebol', '<circle cx="12" cy="12" r="9"/><path d="M12 7.5l4 2.9-1.5 4.6h-5L8 10.4z"/><path d="M12 3v4.5M16 10.4l4.3-1.4M14.5 15l2.7 3.7M9.5 15l-2.7 3.7M8 10.4 3.7 9"/>'],
+    ['academia', 'Academia', '<path d="M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12"/>'],
+    ['corrida', 'Corrida', '<circle cx="14" cy="4.5" r="1.8"/><path d="M9 21l3-6 3 2v5M7 11l3-3h4l2 4 3 1M12 15l-1-4"/>'],
+    ['bike', 'Bike', '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9 8 6H6M15 9l-3 7"/>'],
+    ['guitarra', 'Guitarra', '<path d="M20 4l-6.5 6.5M18 3l3 3"/><path d="M13 10.5a3.5 3.5 0 0 0-5 .5c-.8 1-1.5 1.2-3 1.5A3 3 0 0 0 3.5 18 4 4 0 0 0 9 19.5c.3-1.5.5-2.2 1.5-3a3.5 3.5 0 0 0 .5-5"/><circle cx="9" cy="15" r="1"/>'],
+    ['bateria', 'Bateria', '<ellipse cx="12" cy="9" rx="8" ry="3"/><path d="M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M8 3l3 5M16 3l-3 5"/>'],
+    ['teclado', 'Teclado', '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M7 6v7M12 6v7M17 6v7"/>'],
+    ['canto', 'Canto', '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>'],
+    ['games', 'Games', '<path d="M6 8h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 13H9l-1.6 1.8A3 3 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 11v2M6 12h2M16 11h.01M18 13h.01"/>'],
+    ['moto', 'Moto', '<circle cx="5" cy="16" r="3"/><circle cx="19" cy="16" r="3"/><path d="M5 16h5l3-5h4l2 5M13 11l-2-4H8M15 7h3"/>'],
+    ['carro', 'Carro', '<path d="M5 17H3v-5l2-5h14l2 5v5h-2M3 12h18M9.5 17h5"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>'],
+    ['pesca', 'Pesca', '<path d="M3 12c3-4 6.5-5.5 10.5-5 3 .4 5.3 2.3 6.5 5-1.2 2.7-3.5 4.6-6.5 5-4 .5-7.5-1-10.5-5z"/><path d="M3 12 1 9v6z"/><circle cx="15.5" cy="11" r=".7"/>'],
+    ['viagem', 'Viagem', '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>'],
+    ['leitura', 'Leitura', '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>'],
+    ['familia', 'Família', '<circle cx="8" cy="6" r="2.5"/><circle cx="16" cy="6" r="2.5"/><circle cx="12" cy="13" r="2"/><path d="M4 21v-6a4 4 0 0 1 4-4M20 21v-6a4 4 0 0 0-4-4M9 21v-2a3 3 0 0 1 6 0v2"/>'],
+    ['pets', 'Pets', '<circle cx="5.5" cy="10" r="2"/><circle cx="9.5" cy="5.5" r="2"/><circle cx="14.5" cy="5.5" r="2"/><circle cx="18.5" cy="10" r="2"/><path d="M12 12c-3 0-6 4-6 6.5 0 1.7 1.5 2.5 3 2.5 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.5 0 3-.8 3-2.5C18 16 15 12 12 12z"/>'],
+    ['concurso', 'Concurso', '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>'],
+    ['danca', 'Dança', '<circle cx="13" cy="4" r="2"/><path d="M8 9l4-2 3 3 4 1M12 7l-1 6 3 3v5M11 13l-4 3-2 4"/>'],
+    ['culinaria', 'Culinária', '<path d="M6 13.9A4 4 0 0 1 7.5 6a5 5 0 0 1 9 0A4 4 0 0 1 18 13.9V20H6zM6 17h12"/>']]],
+  ['musica', [['sertanejo', 'Sertanejo', '<path d="M3 15c3 2 15 2 18 0M6 15c0-4 1-9 3-9 1 0 2 1 3 1s2-1 3-1c2 0 3 5 3 9"/>'],
+    ['pagode', 'Pagode', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><path d="M12 4v1.5M12 18.5V20M4 12h1.5M18.5 12H20"/>'],
+    ['forro', 'Forró', '<path d="M4 7h3v10H4zM17 7h3v10h-3zM7 8l2.5 8L12 8l2.5 8L17 8"/>'],
+    ['rock', 'Rock', '<path d="M8 13V5a1.5 1.5 0 0 1 3 0v6M16 11V5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2a1.5 1.5 0 0 1 3 0M11 11h5"/>'],
+    ['mpb', 'MPB', '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'],
+    ['funk', 'Funk', '<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="6.5" r="1.2"/>'],
+    ['eletronico', 'Eletrônico', '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>'],
+    ['rap', 'Rap', '<circle cx="15" cy="9" r="5"/><path d="M11.5 12.5 4 20l1 1 7.5-7.5"/>'],
+    ['brega', 'Brega', '<path d="M9 18V6l10-2v8"/><circle cx="6.5" cy="18" r="2.5"/><path d="M17 21s-3-1.8-3-3.8a1.5 1.5 0 0 1 3-.7 1.5 1.5 0 0 1 3 .7c0 2-3 3.8-3 3.8z"/>'],
+    ['antigas', 'Músicas antigas', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 0-6 6"/>'],
+    ['internacional', 'Internacional', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>']]],
+  ['tela', [['acao', 'Ação', '<path d="M12 2l2 5 5-2-2 5 5 2-5 2 2 5-5-2-2 5-2-5-5 2 2-5-5-2 5-2-2-5 5 2z"/>'],
+    ['comedia', 'Comédia', '<circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9.5h.01M15 9.5h.01"/>'],
+    ['terror', 'Terror', '<path d="M5 21V10a7 7 0 0 1 14 0v11l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z"/><path d="M9.5 10h.01M14.5 10h.01"/>'],
+    ['romance', 'Romance', '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>'],
+    ['dorama', 'Dorama', '<circle cx="12" cy="12" r="2"/><path d="M12 10c-2-4 0-7 0-7s2 3 0 7M14 12c4-2 7 0 7 0s-3 2-7 0M12 14c2 4 0 7 0 7s-2-3 0-7M10 12c-4 2-7 0-7 0s3-2 7 0"/>'],
+    ['anime', 'Anime', '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'],
+    ['documentario', 'Documentário', '<rect x="2" y="7" width="14" height="10" rx="2"/><path d="M16 11l6-3v8l-6-3"/>'],
+    ['ficcao', 'Ficção', '<path d="M5 15c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.9A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/>'],
+    ['drama', 'Drama', '<path d="M3 4h10v6a5 5 0 0 1-10 0z"/><path d="M6 8h.01M10 8h.01M6 12a2.5 2.5 0 0 1 4 0"/><path d="M14 9h7v6a5 5 0 0 1-8.5 3.5"/><path d="M16 12h.01M19 12h.01M16 15a2.5 2.5 0 0 0 3 0"/>'],
+    ['suspense', 'Suspense', '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'],
+    ['desenho', 'Desenho', '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'],
+    ['novela', 'Novela', '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2l-5 5-5-5"/>']]]
+].forEach(([g, l]) => l.forEach(([id, n, p]) => { GOSTO[id] = [g, n, p]; }));
+const GOSTO_MAX = 5;
+const gIc = (id, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(GOSTO[id] || [])[2] || ''}</svg>`;
+const gNome = (id) => (GOSTO[id] ? GOSTO[id][1] : '');
+const gOn = () => Store.mode === 'api' && !!(ui.user && ui.user.gostos) && !atuOn();
+const gMeus = () => (ui.user && ui.user.gostos ? ui.user.gostos.itens.filter((i) => GOSTO[i]) : []);
+const gPrimeiro = (n) => String(n || '').trim().split(/\s+/)[0];
+/* até 3 bolinhas: 1 hobby, 1 música e 1 série/filme (o que é em comum primeiro); faltando grupo, completa com o que sobrou */
+function gTres(itens, eq) {
+  const ord = (l) => [...l.filter((x) => eq.has(x)), ...l.filter((x) => !eq.has(x))];
+  const gr = GOSTO_GRUPOS.map(([k]) => ord(itens.filter((i) => GOSTO[i] && GOSTO[i][0] === k)));
+  const out = gr.map((l) => l[0]).filter(Boolean), resto = gr.flatMap((l) => l.slice(1));
+  while (out.length < 3 && resto.length) out.push(resto.shift());
+  return out;
+}
+function gBolinhas(itens, comum, uid) {
+  itens = (itens || []).filter((i) => GOSTO[i]);
+  if (!itens.length) return '';
+  const eq = new Set(comum || []), l = gTres(itens, eq), n = itens.length - l.length;
+  return `<div class="gbubs" role="group" aria-label="Hobbies e gostos">${l.map((id, i) => { const ult = i === l.length - 1 && n > 0; return `<button type="button" class="gbub${eq.has(id) ? ' eq' : ''}" data-action="gostos-ver" data-id="${esc(uid)}" aria-label="${esc(gNome(id))}${ult ? ` e mais ${n}` : ''}. Ver todos os hobbies e gostos"><i>${gIc(id)}</i><span>${esc(gNome(id))}</span>${ult ? `<b class="gn" aria-hidden="true">+${n}</b>` : ''}</button>`; }).join('')}</div>`;
+}
+const gFaixa = (comum) => ((comum || []).length ? `<div class="gcom">${ic('users', 18)}<span>Vocês têm em comum: <b>${comum.filter((i) => GOSTO[i]).map((i) => esc(gNome(i))).join(' • ')}</b></span></div>` : '');
+const gLinhas = (t) => String(t || '').split('\n').map((s) => s.replace(/^[-•*\s]+/, '').trim()).filter(Boolean);
+const gConq = (b) => (b || []).filter((x) => x.id !== 'verificado');
+/* três atalhos: Capacitações, Experiências e Conquistas (medalhas automáticas) */
+function gAtalhos(u, me) {
+  const c = [['cap', 'cap', gLinhas(u.trainings).length, 'Capacitações'], ['exp', 'briefcase', gLinhas(u.experience).length, 'Experiências'], ['conq', 'medal', gConq(u.badges).length, 'Conquistas']];
+  return `<div class="gatl">${c.map(([t, i, n, l]) => `<button type="button" data-action="atalho" data-t="${t}" data-me="${me ? 1 : 0}" aria-label="${l}: ${n}"><i>${ic(i, 20)}</i><b>${n}</b><span>${l}</span></button>`).join('')}</div>`;
+}
+/* bio em 3 linhas: o "ver mais" só aparece quando passa de 3 linhas (medido depois de desenhar) */
+function gResumo() {
+  const m = gMeus(); if (!m.length) return 'Nenhum escolhido';
+  const n = (k) => m.filter((i) => GOSTO[i][0] === k).length, h = n('hobby'), mu = n('musica'), t = n('tela');
+  return [h ? `${h} ${h === 1 ? 'hobby' : 'hobbies'}` : '', mu ? `${mu} ${mu === 1 ? 'música' : 'músicas'}` : '', t ? `${t} ${t === 1 ? 'série ou filme' : 'séries e filmes'}` : ''].filter(Boolean).join(' · ');
+}
+const gBio = (u, html, cls) => (ui.bioOpen === u.id ? `<${cls === 'pbio' ? 'p' : 'div'} class="${cls}">${html}</${cls === 'pbio' ? 'p' : 'div'}>` : `<${cls === 'pbio' ? 'p' : 'div'} class="${cls} bclamp">${html}</${cls === 'pbio' ? 'p' : 'div'}><button type="button" class="bmore" data-action="bio-mais" data-id="${esc(u.id)}" hidden>ver mais</button>`);
+function gBioMede() {
+  document.querySelectorAll('.bclamp').forEach((el) => { const b = el.nextElementSibling; if (b && b.classList.contains('bmore')) b.hidden = !(el.scrollHeight > el.clientHeight + 2); });
+}
+function modalGostos() {
+  const g = ui.gview || { itens: [], comum: [] }, eq = new Set(g.comum || []);
+  const grp = GOSTO_GRUPOS.map(([k, t]) => { const l = g.itens.filter((i) => GOSTO[i] && GOSTO[i][0] === k); return `<div class="ggrp"><h4>${t}</h4><div class="gchips">${l.length ? l.map((id) => `<span class="gchip${eq.has(id) ? ' eq' : ''}">${gIc(id, 18)}${esc(gNome(id))}</span>`).join('') : '<span class="gvazio">Nada por aqui</span>'}</div></div>`; }).join('');
+  return sheet(g.me ? 'Seus hobbies e gostos' : `Hobbies e gostos de ${g.nome}`, `${g.me ? '' : `<span class="gaviso">${ic('users', 16)} Em comum com você: ${eq.size}</span>`}${grp}${g.me ? `<button class="btn out" data-action="gostos-edit">${ic('edit', 16)} Mudar meus hobbies e gostos</button>` : `${eq.size ? '<p class="muted small gnota">Em amarelo: o que vocês dois escolheram.</p>' : ''}${g.mostrar === false ? '<p class="muted small gnota">Esta pessoa mostra só o que vocês têm em comum.</p>' : ''}`}`);
+}
+function modalAtalho() {
+  const a = ui.atl || {}, u = (a.me ? ui.user : ui.viewUser) || {}, nm = gPrimeiro(u.name);
+  const T = { cap: ['Capacitações', 'Minhas capacitações', gLinhas(u.trainings)], exp: ['Experiências', 'Minhas experiências', gLinhas(u.experience)] };
+  if (a.t === 'conq') {
+    const l = gConq(u.badges);
+    return sheet(a.me ? 'Minhas conquistas' : `Conquistas de ${nm}`, l.length ? `${l.map((x) => `<div class="gmed"><i>${ic('medal', 22)}</i><span><b>${esc(x.name)}</b><small>${esc(x.desc)}</small></span></div>`).join('')}<p class="muted small gnota">As conquistas chegam sozinhas, conforme ${a.me ? 'você participa' : 'a pessoa participa'}.</p>` : emptyState('medal', 'Nenhuma conquista ainda', a.me ? 'Publique, ganhe raios e seguidores: as conquistas chegam sozinhas.' : 'As conquistas chegam sozinhas, conforme a pessoa participa.'));
+  }
+  const [t, tm, l] = T[a.t] || T.cap;
+  return sheet(a.me ? tm : `${t} de ${nm}`, l.length ? `<ul class="glist">${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : emptyState(a.t === 'exp' ? 'briefcase' : 'cap', 'Nada por aqui ainda', a.me ? 'Você pode preencher no Editar perfil.' : 'Esta pessoa ainda não preencheu.'));
+}
+function modalGostosEdit() {
+  const e = ui.ged || { sel: [] }, S = new Set(e.sel);
+  const grp = GOSTO_GRUPOS.map(([k, t]) => { const l = Object.keys(GOSTO).filter((i) => GOSTO[i][0] === k); return `<div class="ggrp"><h4><span>${t}</span><span id="gcnt-${k}">${l.filter((i) => S.has(i)).length}/${GOSTO_MAX}</span></h4><div class="gchips">${l.map((id) => `<button type="button" class="gchip${S.has(id) ? ' on' : ''}" data-action="ged-tog" data-id="${id}" aria-pressed="${S.has(id)}">${gIc(id, 18)}${esc(gNome(id))}</button>`).join('')}</div></div>`; }).join('');
+  return sheet('Hobbies e gostos', `<p class="gintro">Escolha até ${GOSTO_MAX} em cada grupo. Exemplo: futebol, guitarra, academia. É assim que você encontra pessoas parecidas com você.</p>
+    <p class="gpriv">${ic('lock', 15)} Só aparece se você deixar.</p>${grp}
+    <div class="list gsws"><label class="lrow"><span>Mostrar meus hobbies no perfil<small class="muted">Desligado: você continua nas conexões, mas quem vê seu perfil só enxerga o que tem em comum com você.</small></span><input type="checkbox" class="sw" data-action="ged-sw" data-k="mostrar" ${e.mostrar !== false ? 'checked' : ''}></label>
+    <label class="lrow"><span>Aparecer em Pessoas em comum<small class="muted">Desligado: você não aparece nas sugestões de ninguém.</small></span><input type="checkbox" class="sw" data-action="ged-sw" data-k="sugerir" ${e.sugerir !== false ? 'checked' : ''}></label></div>
+    <div class="error" id="formError" role="alert"></div>
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button type="button" class="btn" style="flex:2" data-action="ged-save"${e.busy ? ' disabled' : ''}>${e.busy ? 'Salvando…' : 'Salvar'}</button></div>`);
+}
+/* Início: cartão "Pessoas em comum" (logo depois do 1º post) ou o convite para quem ainda não escolheu */
+async function loadGsug() {
+  ui.gsug = { people: null };
+  try { const r = await Store.gostosSug(); ui.gsug = { people: r.people || [] }; } catch { ui.gsug = { people: [] }; }
+  if (ui.tab === 'inicio' && !ui.modal) render();
+}
+function gInicio() {
+  if (!gOn() || ui.cat !== 'tudo') return '';
+  if (!gMeus().length) return `<button type="button" class="gconv ginv" data-action="gostos-edit"><i>${ic('users', 18)}</i><span><b>Ache colegas parecidos com você</b><small class="muted">Escolha seus hobbies e gostos</small></span>${ic('chev', 18)}</button>`;
+  if (!ui.gsug) { loadGsug(); return ''; }
+  const l = (ui.gsug.people || []);
+  if (!l.length) return '';
+  return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${avatar(p.name, p.avatar, 'lg')}<span class="gnm"><span>${esc(p.name)}</span>${vbadge(p.verified, p.verde)}</span><small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
+}
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
 const ptabs = (cur, act) => `<div class="segtabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
 function myPostsSection() {
@@ -2247,7 +2376,7 @@ function myPostsSection() {
   if (!list) loadMyPosts();
   const ft = ui.profTab === 'fotos';
   return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab')}
-    <div class="myposts">${!list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || emptyState('msg', 'Nenhuma publicação ainda', 'Suas publicações abertas aparecem aqui.', 'new-post', 'Publicar agora')}</div>`;
+    <div class="myposts">${!list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button></div>`}</div>`;
 }
 /* ---- Mensagens do UniRad (modo UniRad): o que chegou pelo "Fale com o UniRad"; as conversas pessoais ficam escondidas ---- */
 async function loadOfcMsg() {
@@ -2307,11 +2436,11 @@ function screenProfile() {
       <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></button><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${u.following | 0}</b><span>seguindo</span></button></div>` : ''}</div>
       <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
-      ${u.bio ? `<p class="pbio">${bioHtml(u.bio, u.bioMents)}</p>` : ''}${linksLine(u.links, 'me')}
+      ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me')}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
-      ${api ? badgesHtml(u.badges) : ''}
+      ${api ? gAtalhos(u, true) : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
-      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div>` : ''}${api && u.selo ? seloPerfil(u.selo) : ''}
+      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}
     </section>
     ${api ? myPostsSection() : ''}
     <h4 class="usec" style="margin:18px 4px 6px">Configurações</h4>
@@ -2709,7 +2838,7 @@ const msgBtn = (u) => (Store.mode === 'api' && !u.me ? `<button class="btn out" 
 function followBtn(u) {
   if (u.me) return `<div class="prow">${shareBtn(u)}</div>`;
   const label = u.state === 'ok' ? 'Seguindo' : u.state === 'pending' ? 'Pedido enviado' : u.private ? 'Pedir para seguir' : 'Seguir';
-  return `<div class="prow"><button class="btn ${u.state === 'none' ? '' : 'out'}" id="ufollow" data-action="follow" data-id="${u.id}">${label}</button>${msgBtn(u)}${shareBtn(u)}</div>`;
+  return `<div class="prow"><button class="btn ${u.state === 'none' ? 'navy' : 'out'}" id="ufollow" data-action="follow" data-id="${u.id}">${label}</button>${msgBtn(u)}${shareBtn(u)}</div>`;
 }
 function askReason() {
   return new Promise((res) => {
@@ -2761,11 +2890,12 @@ function modalUser() {
     ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
+  const gg = Store.mode === 'api' && u.gostos ? u.gostos : null;
   return sheet(u.name, `<div class="uhero ig"><div class="pcover cv${(u.cover | 0)}"></div><div class="pig">${big}${ustatsHtml(u)}</div>${who}${pres}
-    ${u.bio ? `<div class="ubio">${bioHtml(u.bio, u.bioMents)}</div>` : ''}${linksLine(u.links, 'user')}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
-    ${badgesHtml(u.badges)}${followBtn(u)}
+    ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'ubio') : ''}${gg ? gBolinhas(gg.itens, gg.comum, u.id) + gFaixa(gg.comum) : ''}${linksLine(u.links, 'user')}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
+    ${followBtn(u)}
   </div>
-  ${u.trainings || u.experience ? `<details class="udet"><summary>Ver capacitações e experiências</summary>${blk('Capacitações', u.trainings)}${blk('Experiências', u.experience)}</details>` : ''}
+  ${Store.mode === 'api' && !u.me ? gAtalhos(u, false) : u.trainings || u.experience ? `<details class="udet"><summary>Ver capacitações e experiências</summary>${blk('Capacitações', u.trainings)}${blk('Experiências', u.experience)}</details>` : ''}
   ${has ? '' : '<p class="muted small center">Esse profissional ainda não preencheu o perfil.</p>'}
   <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
 }
@@ -3419,7 +3549,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -3555,7 +3685,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   setAtuar(atuOn()); document.body.classList.toggle('atu', atuOn());
@@ -3583,6 +3713,7 @@ function render() {
   ui.prevModal = ui.modal;
   if (ui.modal !== 'snew') stopCam();
   bindModal();
+  gBioMede();
   chatAfterRender();
   setupMore();
   setupArrows();
@@ -4191,6 +4322,52 @@ document.addEventListener('click', async (ev) => {
         for (const arr of [ui.posts, ui.myPosts, ui.mySaved, ui.userPosts]) for (const x of arr || []) if (x.id === p.id) { x.reposted = r.reposted; x.reposts = r.reposts; }
         closeModal(); toast(r.reposted ? 'Compartilhado com quem segue você.' : 'Compartilhamento desfeito.');
       } catch (e) { toast(e.message); }
+      return;
+    }
+    /* ---- Hobbies e gostos ---- */
+    if (a === 'gostos-ver') {
+      const me = el.dataset.id === 'me', u = me ? ui.user : ui.viewUser;
+      if (!u) return;
+      ui.gview = me ? { me: true, itens: gMeus(), comum: [] } : { nome: gPrimeiro(u.name), itens: (u.gostos && u.gostos.itens) || [], comum: (u.gostos && u.gostos.comum) || [], mostrar: u.gostos ? u.gostos.mostrar : true };
+      return openOver('gostos');
+    }
+    if (a === 'atalho') { ui.atl = { t: el.dataset.t, me: el.dataset.me === '1' }; return openOver('atalho'); }
+    if (a === 'selo-det') return openOver('selodet');
+    if (a === 'bio-mais') { ui.bioOpen = el.dataset.id; return render(); }
+    if (a === 'gostos-edit') {
+      if (!gOn()) return;
+      if (ui.modal === 'editprofile') { const f = document.querySelector('form[data-form="profile"]'); if (f) ui.pfDraft = Object.fromEntries(new FormData(f)); }
+      const g = ui.user.gostos;
+      ui.ged = { sel: gMeus(), mostrar: g.mostrar !== false, sugerir: g.sugerir !== false };
+      return openOver('gostosedit');
+    }
+    if (a === 'ged-tog') {
+      const e = ui.ged; if (!e) return;
+      const id = el.dataset.id, k = GOSTO[id] && GOSTO[id][0]; if (!k) return;
+      const on = e.sel.includes(id);
+      if (!on && e.sel.filter((i) => GOSTO[i][0] === k).length >= GOSTO_MAX) { toast(`Escolha até ${GOSTO_MAX} em cada grupo.`); return; }
+      e.sel = on ? e.sel.filter((i) => i !== id) : [...e.sel, id];
+      /* sem redesenhar a folha: a rolagem fica onde está */
+      el.classList.toggle('on', !on); el.setAttribute('aria-pressed', String(!on));
+      const c = document.getElementById('gcnt-' + k); if (c) c.textContent = `${e.sel.filter((i) => GOSTO[i][0] === k).length}/${GOSTO_MAX}`;
+      return;
+    }
+    if (a === 'ged-sw') { if (ui.ged) ui.ged[el.dataset.k] = el.checked; return; }
+    if (a === 'ged-save') {
+      const e = ui.ged; if (!e || e.busy) return;
+      e.busy = true; el.disabled = true; el.textContent = 'Salvando…';
+      try {
+        const r = await Store.saveGostos({ itens: e.sel, mostrar: e.mostrar !== false, sugerir: e.sugerir !== false });
+        if (r && r.gostos) ui.user.gostos = r.gostos;
+        ui.gsug = undefined; ui.ged = null; if (ui.gview && ui.gview.me) ui.gview.itens = gMeus(); toast('Hobbies e gostos salvos.');
+        closeModal();
+      } catch (err) { e.busy = false; el.disabled = false; el.textContent = 'Salvar'; const fe = document.getElementById('formError'); if (fe) fe.textContent = err.message; else toast(err.message); }
+      return;
+    }
+    if (a === 'gs-follow') {
+      const p = ((ui.gsug && ui.gsug.people) || []).find((x) => x.id === el.dataset.id); if (!p) return;
+      const prev = p.st; p.st = !prev; render();
+      try { await Store.follow(p.id); maybeAskPush(); } catch (err) { p.st = prev; render(); toast(err.message); }
       return;
     }
     if (a === 'links-list') { ui.linksView = el.dataset.k === 'me' ? ui.user.links : (ui.viewUser && ui.viewUser.links) || []; return openOver('linksview'); }
