@@ -4,8 +4,9 @@
    1) status: a bolinha "Seu status" é a do UniRad (logo); os status pessoais ficam escondidos; o status novo já sai
       "Como UniRad" (sem a escolha Eu / UniRad) e é gravado em nome de 'unirad';
    2) caixa "Compartilhe algo…": logo do UniRad e "Publicar como UniRad" já marcado;
-   3) mensagens (opção A): o avião abre "Mensagens do UniRad" (o que chegou pelo "Fale com o UniRad", com "Resolvido");
-      as conversas pessoais e o número de não lidas pessoais ficam escondidos; "Mensagem" no perfil de alguém pede para sair do modo;
+   3) mensagens: o avião abre "Mensagens do UniRad" (as conversas da conta oficial e a linha "Fale com o UniRad", que abre o
+      que chegou por lá, com "Resolvido"); as conversas pessoais e o número de não lidas pessoais ficam escondidos;
+      "Mensagem" no perfil de alguém abre a conversa COMO UniRad (nada sai pela conta pessoal);
    4) sininho: com o modo ligado, só o número do UniRad; ao sair, só o pessoal;
    5) seguir: "Saia do modo para seguir." e nada é gravado; repostar, Atrasos, Direitos, Comunidades, avaliar e "Vou"
       na Agenda: "Saia do modo UniRad para fazer isso." e nada é gravado; ler continua liberado;
@@ -96,16 +97,20 @@ const n1 = (q) => (rows(q)[0] || {}).n;
   /* 3) mensagens */
   check('3) número de não lidas pessoais escondido no avião', !(await vis(pg, '#dmbadge')));
   await pg.click('.top [data-action="open-inbox"]'); await sleep(1500);
-  const om = await pg.evaluate(() => ({ t: (document.getElementById('gsheet') || {}).textContent || '', chats: document.querySelectorAll('.chrow').length }));
-  check('3) avião abre "Mensagens do UniRad" com o "Fale com o UniRad"', /Mensagens do UniRad/.test(om.t) && new RegExp(`Sugestão da Ana ${tag}`).test(om.t), om.t.slice(0, 80));
-  check('3) conversas pessoais escondidas', om.chats === 0 && !new RegExp(`Oi pessoal ${tag}`).test(om.t));
+  const om = await pg.evaluate(() => ({ t: document.body.innerText, fb: !!document.querySelector('[data-action="ofc-fb"]') }));
+  check('3) conversas pessoais escondidas', !new RegExp(`Oi pessoal ${tag}`).test(om.t));
+  await pg.click('[data-action="ofc-fb"]').catch(() => {}); await sleep(1200);
+  const omf = await pg.evaluate(() => (document.getElementById('gsheet') || {}).textContent || '');
+  check('3) avião abre "Mensagens do UniRad" com o "Fale com o UniRad"', /Mensagens do UniRad/.test(om.t) && om.fb && new RegExp(`Sugestão da Ana ${tag}`).test(omf), omf.slice(0, 80));
   const fid = (rows(`SELECT id FROM feedback WHERE text = 'Sugestão da Ana ${tag}'`)[0] || {}).id;
   await pg.click(`[data-action="adm-fbdone"][data-id="${fid}"]`); await sleep(1000);
   check('3) "Resolvido" marca a mensagem', n1(`SELECT done AS n FROM feedback WHERE id = '${fid}'`) === 1 && !new RegExp(`Sugestão da Ana ${tag}`).test(await pg.textContent('#gsheet')));
   await pg.keyboard.press('Escape'); await pg.goto(B + '/'); await sleep(2000);
   const convs0 = n1(`SELECT COUNT(*) AS n FROM convs WHERE (user_a = '${F.me.id}' OR user_b = '${F.me.id}')`);
   await aperta(pg, 'chat-with', C.me.id);
-  check('3) "Mensagem" no perfil de alguém: pede para sair do modo', /Saia do modo/.test(await toastTxt(pg)) && !(await pg.$('.chat')) && n1(`SELECT COUNT(*) AS n FROM convs WHERE (user_a = '${F.me.id}' OR user_b = '${F.me.id}')`) === convs0);
+  await sleep(1200);
+  check('3) "Mensagem" no perfil de alguém: conversa como UniRad, nada pela conta pessoal', n1(`SELECT COUNT(*) AS n FROM convs WHERE (user_a = '${F.me.id}' OR user_b = '${F.me.id}')`) === convs0 && n1(`SELECT COUNT(*) AS n FROM convs WHERE (user_a = 'unirad' AND user_b = '${C.me.id}') OR (user_b = 'unirad' AND user_a = '${C.me.id}')`) === 1);
+  await pg.goto(B + '/'); await sleep(2000);
   /* 5) seguir e ações pessoais */
   await aperta(pg, 'follow', C.me.id);
   check('5) seguir: "Saia do modo para seguir." e nada gravado', (await toastTxt(pg)) === 'Saia do modo para seguir.' && n1(`SELECT COUNT(*) AS n FROM follows WHERE follower_id = '${F.me.id}' AND followee_id = '${C.me.id}'`) === 0);
@@ -141,12 +146,14 @@ const n1 = (q) => (rows(q)[0] || {}).n;
   /* ---- computador, modo ligado ---- */
   const D = await abre(stF, { viewport: { width: 1280, height: 800 } }, true);
   await sleep(1500);
-  const dk = await D.pg.evaluate(() => ({ me: (document.querySelector('.nav .navme b') || {}).textContent, col: (document.querySelector('.rcol') || {}).textContent || '', dm: !!document.querySelector('#dmbadge2:not([hidden])') }));
+  const dk = await D.pg.evaluate(() => ({ me: (document.querySelector('.nav .navme b') || {}).textContent, col: (document.querySelector('.rcol') || {}).textContent || '', dm: (document.querySelector('#dmbadge2:not([hidden])') || {}).textContent || '' }));
+  const dmsD = (await api(D.pg, 'GET', '/api/me')).d.user;
   check('7) computador: cartão de baixo com "UniRad"', dk.me === 'UniRad', dk.me);
   check('7) computador: coluna da direita sem "Colegas que você pode conhecer"', dk.col && !/Colegas que você pode conhecer/.test(dk.col), dk.col.slice(0, 60));
-  check('7) computador: sem número de mensagens pessoais', !dk.dm);
+  check('7) computador: número do avião é o do UniRad, não o pessoal', dk.dm === (dmsD.ofcDms ? String(dmsD.ofcDms > 9 ? '9+' : dmsD.ofcDms) : ''), `${dk.dm} (UniRad ${dmsD.ofcDms}, pessoal ${dmsD.dms})`);
   await D.pg.click('.nav [data-action="open-inbox"]'); await sleep(1500);
-  check('7) computador: "Mensagens" abre as Mensagens do UniRad', /Mensagens do UniRad/.test(await D.pg.evaluate(() => (document.getElementById('gsheet') || {}).textContent || '')) && (await D.pg.$$('.chrow')).length === 0);
+  const dkt = await D.pg.evaluate(() => document.body.innerText);
+  check('7) computador: "Mensagens" abre as Mensagens do UniRad, sem as pessoais', /Mensagens do UniRad/.test(dkt) && !new RegExp(`Oi pessoal ${tag}`).test(dkt), dkt.slice(0, 80));
   check('7) computador: sem estouro e sem erro de JS', !(await D.pg.evaluate(() => document.documentElement.scrollWidth > innerWidth)) && D.errs.length === 0, D.errs.join(' | '));
   await D.c.close();
 
