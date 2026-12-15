@@ -17,6 +17,9 @@ const ago = (t) => {
   if (h < 24) return `há ${h} h`;
   return `há ${Math.floor(h / 24)} d`;
 };
+/* post e comentário anônimos: o servidor manda só a hora cheia (ta), nunca o minuto; aqui nunca aparece "min" */
+const agoAnon = (t) => { const h = Math.floor((Date.now() - t) / 3600000); return h < 1 ? 'há menos de 1 h' : h < 24 ? `há ${h} h` : `há ${Math.floor(h / 24)} d`; };
+const agoA = (x) => (x && x.ta ? agoAnon(x.t) : ago(x.t));
 /* o símbolo leva ids internos; guardar um por lugar (k) deixa o desenho igual a cada redesenho, sem repetir ids na tela */
 const logoMemo = new Map();
 const logo = (s = 36, k = '') => { const key = s + '|' + k; let v = logoMemo.get(key); if (!v) { if (logoMemo.size > 500) logoMemo.clear(); v = emblem({ size: s, text: false }); logoMemo.set(key, v); } return v; };
@@ -110,6 +113,35 @@ const hue = (n) => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.cha
 /* status de presença: o servidor só manda quando as duas pessoas ligaram e a regra de privacidade permite */
 const presTxt = (p) => (!p ? '' : p.on ? 'Online agora' : p.min !== undefined ? `Ativo há ${Math.max(5, p.min)} min` : `Ativo há ${p.h} h`);
 const presAv = (html, p) => (p ? `<span class="prw">${html}<i class="prdot ${p.on ? 'on' : ''}" aria-hidden="true"></i></span>` : html);
+/* Listas (busca, seguidores e seguindo, Pessoas em comum): a presença vem à parte, só de quem aparece na tela
+   (até 30 por vez), e fica guardada 1 minuto. Com a chave desligada, nada muda nessas telas. Nunca no próprio avatar. */
+const presOn = () => Store.mode === 'api' && !!(ui.user && ui.user.presence && ui.user.presenceReady);
+const presCache = new Map(); /* id -> { p, at } */
+const presDe = (id) => { const c = presCache.get(id); return c ? c.p : null; };
+const presDot = (p) => (p ? `<i class="prdot ${p.on ? 'on' : ''}" aria-hidden="true"></i>` : '');
+const presAvId = (html, id) => (!presOn() || !id || id === 'unirad' || (ui.user && id === ui.user.id) ? html : `<span class="prw" data-pres="${esc(id)}">${html}${presDot(presDe(id))}</span>`);
+const presLn = (id) => { if (!presOn() || !id || id === 'unirad' || (ui.user && id === ui.user.id)) return ''; const p = presDe(id); return `<span class="pv-ln ${p && p.on ? 'pron' : ''}" data-presl="${esc(id)}">${presTxt(p)}</span>`; };
+function presPinta() {
+  for (const w of document.querySelectorAll('[data-pres]')) { const p = presDe(w.dataset.pres), d = w.querySelector(':scope > .prdot'); if (!p) { if (d) d.remove(); continue; } if (d) d.className = 'prdot ' + (p.on ? 'on' : ''); else w.insertAdjacentHTML('beforeend', presDot(p)); }
+  for (const l of document.querySelectorAll('[data-presl]')) { const p = presDe(l.dataset.presl); l.textContent = presTxt(p); l.classList.toggle('pron', !!(p && p.on)); }
+}
+let presBusy = false, presT = 0;
+async function presBusca() {
+  if (!presOn() || presBusy || document.hidden) return;
+  const now = Date.now(), H = window.innerHeight || 800, ids = [];
+  for (const w of document.querySelectorAll('[data-pres]')) {
+    const id = w.dataset.pres, c = presCache.get(id); if (ids.includes(id) || (c && now - c.at < 60000)) continue;
+    const r = w.getBoundingClientRect(); if (r.bottom < -40 || r.top > H + 40 || (!r.width && !r.height)) continue;
+    ids.push(id); if (ids.length >= 30) break;
+  }
+  if (!ids.length) { presPinta(); return; }
+  presBusy = true;
+  try { const r = await Store.presenca(ids); const p = (r && r.p) || {}; for (const id of ids) presCache.set(id, { p: p[id] || null, at: Date.now() }); } catch { /* sem presença: as listas continuam iguais */ }
+  presBusy = false; presPinta();
+}
+const presAgenda = (ms = 250) => { clearTimeout(presT); presT = setTimeout(presBusca, ms); };
+document.addEventListener('scroll', () => { if (presOn()) presAgenda(400); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && presOn()) presAgenda(300); });
 const avatar = (n, key, cls = '') => (isAnon(n) ? `<div class="avatar ${cls}">${ic('user', 18)}</div>` : key ? `<img class="avatar ${cls}" src="${avTrim.get(key) || imgUrl(key)}" data-k="${esc(key)}" alt="" loading="lazy" decoding="async">` : `<div class="avatar ini av${hue(n)} ${cls}">${esc(initials(n))}</div>`);
 /* ---- foto de perfil com faixas lisas nos lados (ex.: foto em pé "encaixada" num quadrado branco por outro app) ----
    No círculo, as faixas somem no fundo e sobra uma tira estreita. Aqui, ao carregar a foto (uma vez por foto), o app
@@ -309,7 +341,7 @@ function postCard(p) {
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
       <div class="phead">
         <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}</span>
-          <div class="pmeta muted small">${p.official ? '' : `${esc(regionLabel(p.region).split(' · ')[0])} · `}${ago(p.t)}${p.edited ? ' · editado' : ''}</div>
+          <div class="pmeta muted small">${p.official ? '' : `${esc(regionLabel(p.region).split(' · ')[0])} · `}${agoA(p)}${p.edited ? ' · editado' : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
@@ -418,8 +450,8 @@ function srResults() {
   if (s.busy && !s.res) return '<p class="muted small center pad8">Buscando…</p>';
   const r = s.res || { people: [], posts: [] };
   if (!r.people.length && !r.posts.length) return emptyState('search', 'Nada encontrado', 'Tente outra palavra ou outro nome.');
-  const ppl = r.people.length ? `<div class="srh">Pessoas</div>${r.people.map((u) => `<button class="srp" data-action="view-user" data-id="${u.id}">${ringSm(u.official ? `<span class="avofc avsm">${logo(28, 'sr')}</span>` : avatar(u.name, u.avatar, 'sm'), u.ring)}<span><b>${esc(u.name)}${u.official ? obadgeS() : ""}${vbadge(u.verified, u.verde)}</b><small class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}${u.workplace ? ' · ' + esc(u.workplace) : ''}</small></span></button>`).join('')}` : '';
-  const pst = r.posts.length ? `<div class="srh">Posts</div>${r.posts.map((p) => `<button class="srpost" data-action="sr-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${ago(p.t)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>`).join('')}` : '';
+  const ppl = r.people.length ? `<div class="srh">Pessoas</div>${r.people.map((u) => `<button class="srp" data-action="view-user" data-id="${u.id}">${ringSm(u.official ? `<span class="avofc avsm">${logo(28, 'sr')}</span>` : presAvId(avatar(u.name, u.avatar, 'sm'), u.id), u.ring)}<span><b>${esc(u.name)}${u.official ? obadgeS() : ""}${vbadge(u.verified, u.verde)}</b><small class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}${u.workplace ? ' · ' + esc(u.workplace) : ''}</small>${u.official ? '' : presLn(u.id)}</span></button>`).join('')}` : '';
+  const pst = r.posts.length ? `<div class="srh">Posts</div>${r.posts.map((p) => `<button class="srpost" data-action="sr-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>`).join('')}` : '';
   return ppl + pst;
 }
 function modalSearch() {
@@ -431,7 +463,7 @@ function modalSearch() {
 let srT = null;
 function runSearch(delay = 280) {
   const s = ui.sr; if (!s) return; clearTimeout(srT);
-  const paint = () => { const o = document.getElementById('srres'); if (o && ui.modal === 'search') o.innerHTML = srResults(); };
+  const paint = () => { const o = document.getElementById('srres'); if (o && ui.modal === 'search') { o.innerHTML = srResults(); presAgenda(); } };
   if (s.q.trim().length < 2) { s.res = null; return paint(); }
   srT = setTimeout(async () => {
     s.busy = true; const mine = s.q + '|' + s.type;
@@ -441,7 +473,7 @@ function runSearch(delay = 280) {
 }
 function modalSrPost() {
   const p = ui.srPost; if (!p) return '';
-  return sheet(CAT_NAME[p.cat] || 'Publicação', `<div class="muted small">${esc(p.author)} · ${ago(p.t)}</div><p class="srfull">${esc(p.text).replace(/\n/g, '<br>')}</p>${p.image ? `<img class="bimg" style="width:100%;max-height:none" src="${imgUrl(p.image)}" alt="Foto da publicação">` : ''}${p.poll && p.poll.options ? pollHtml(p) : p.poll ? '<p class="muted small">Esta publicação tem uma enquete. Abra o início para votar.</p>' : ''}`);
+  return sheet(CAT_NAME[p.cat] || 'Publicação', `<div class="muted small">${esc(p.author)} · ${agoA(p)}</div><p class="srfull">${esc(p.text).replace(/\n/g, '<br>')}</p>${p.image ? `<img class="bimg" style="width:100%;max-height:none" src="${imgUrl(p.image)}" alt="Foto da publicação">` : ''}${p.poll && p.poll.options ? pollHtml(p) : p.poll ? '<p class="muted small">Esta publicação tem uma enquete. Abra o início para votar.</p>' : ''}`);
 }
 function modalInvite() {
   return sheet('Convidar colegas', `<div class="invcard"><img src="icons/og-square2.png" alt="UniRad" width="84" height="84"><div><b>Quanto mais colegas, mais força.</b><p>Chame colegas e estudantes. Entra com CRTR ou matrícula.</p></div></div>
@@ -580,7 +612,7 @@ function screenPubPost() {
   const v = ui.pubView || {};
   const d = v.post;
   const card = !d ? `<div class="pubcard"><p class="muted center">${v.err ? 'Esta publicação não está disponível.' : 'Carregando…'}</p></div>`
-    : `<article class="pubcard"><div class="pubhead">${d.official ? `<span class="avofc">${logo(44)}</span>` : d.avatar ? `<img class="avatar" src="/s/${d.id}/autor" alt="">` : `<div class="avatar ini av${hue(d.author)}">${esc(initials(d.author))}</div>`}<div><b>${esc(d.author)}</b>${d.official ? obadgeS() : vbadge(d.verified, d.verde)}<div class="muted small">${ago(d.t)}</div></div></div>
+    : `<article class="pubcard"><div class="pubhead">${d.official ? `<span class="avofc">${logo(44)}</span>` : d.avatar ? `<img class="avatar" src="/s/${d.id}/autor" alt="">` : `<div class="avatar ini av${hue(d.author)}">${esc(initials(d.author))}</div>`}<div><b>${esc(d.author)}</b>${d.official ? obadgeS() : vbadge(d.verified, d.verde)}<div class="muted small">${agoA(d)}</div></div></div>
       <p class="body">${esc(d.text)}</p>${d.image ? `<img class="pubimg" src="/s/${d.id}/foto" alt="Foto da publicação">` : ''}${d.poll ? '<p class="muted small">Enquete: entre para ver e votar.</p>' : ''}</article>`;
   return `<main class="welcome pubpage">
     <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
@@ -593,6 +625,21 @@ function screenPubPost() {
 }
 /* ---------- Painel do fundador ---------- */
 const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['selo', 'Selos'], ['agd', 'Agenda'], ['avi', 'Mais']];
+/* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
+   Atualiza sozinho a cada 1 minuto, só com o Painel aberto na Visão e o app à vista; o servidor guarda a conta 1 minuto. */
+function admOnl(o) {
+  if (!o) return '';
+  const st = (t, v, on) => `<div class="astat${on ? ' on' : ''}"><div class="muted small">${t}</div><div class="av">${v | 0}</div></div>`;
+  return `<div class="acard aonl" id="aonl"><b>Agora no UniRad</b><div class="agrid3">${st('Online agora', o.online, true)}${st('Ativos hoje', o.hoje)}${st('Últimas 24 horas', o.h24)}</div>
+    <div class="arod"><small class="muted">Atualiza sozinho a cada 1 minuto. Só números, sem nomes. "Hoje" segue o horário de Manaus.</small><button type="button" class="btn out sm" data-action="adm-onl">Atualizar</button></div></div>`;
+}
+async function admOnlTick() {
+  const A = ui.adm; if (!A || ui.modal !== 'admin' || A.tab !== 'vis' || document.hidden || Store.mode !== 'api') return;
+  try { A.onl = await Store.adminOnline(); } catch { return; }
+  const el = document.getElementById('aonl'); if (el && ui.modal === 'admin' && A.tab === 'vis') el.outerHTML = admOnl(A.onl);
+}
+setInterval(admOnlTick, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) admOnlTick(); });
 function modalAdmin() {
   const A = ui.adm || (ui.adm = { tab: 'vis', f: 'pending', q: '' });
   const tabs = `<div class="utabs adm">${ADM_TABS.map(([k, l]) => `<button class="${A.tab === k ? 'on' : ''}" data-action="adm-tab" data-v="${k}">${l}${k === 'mod' && A.ov && A.ov.reports ? `<i class="cnt">${A.ov.reports}</i>` : ''}</button>`).join('')}</div>`;
@@ -604,7 +651,7 @@ function modalAdmin() {
     if (!o) body = load; else {
       const mx = Math.max(1, ...o.series), tot = Math.max(1, ...o.regions.map((r) => r.n));
       const sec = o.adminFails >= 3 ? `<div class="acard secwarn"><b>⚠ Atenção à sua conta</b><p class="muted">${o.adminFails} tentativas erradas de senha em conta de administrador nas últimas 24h. Se não foi você, troque sua senha.</p></div>` : o.loginFails ? `<p class="muted secnote">${o.loginFails} tentativas de login erradas nas últimas 24h (bloqueadas automaticamente após 5).</p>` : '';
-      body = sec + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
+      body = sec + admOnl(A.onl) + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
       ${wide() ? '<div class="a2col">' : ''}<div class="acard"><div class="row between"><b>Crescimento</b><div class="segtabs adays">${[7, 30, 90].map((d) => `<button class="${(A.days || 7) === d ? 'on' : ''}" data-action="adm-days" data-v="${d}">${d} dias</button>`).join('')}</div></div>
         <div class="muted small" style="margin:6px 0">+${o.series.reduce((s, n) => s + n, 0)} cadastros em ${o.days || 7} dias · de ${o.before} para ${o.users} usuários</div>
         <div class="abars ${o.series.length > 10 ? 'dense' : ''}">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(3, Math.round((n / mx) * 56))}px"></i>${o.series.length > 10 ? '' : `<small>${n}</small>`}</div>`).join('')}</div>
@@ -663,7 +710,7 @@ async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); r
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   try {
-    if (tab === 'vis') A.ov = await Store.adminOverview(A.days || 7);
+    if (tab === 'vis') { [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => A.onl || null)]); }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
@@ -697,7 +744,7 @@ function commentsList(p) {
     </div>`;
     return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id ? ' cpin' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
-      <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : c.verde ? gseal(c.verde) : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${ago(c.t)}</span></div>
+      <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : c.verde ? gseal(c.verde) : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
         <div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
       <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="Curtir comentário">${ic('bolt', 20)}<span>${c.likes || ''}</span></button>` : ''}</div>
@@ -1458,7 +1505,9 @@ async function checkFresh() {
     const el = !ui.modal && cardEl(op.id); if (el) el.outerHTML = postCard(op);
   });
   const top = ui.posts.length ? ui.posts[0].t : 0;
-  ui.fresh = r.posts.filter((np) => !have.has(np.id) && np.t > top);
+  /* novo = vem antes do primeiro post que já está na tela (pela ordem do servidor): post anônimo só tem a hora cheia */
+  const ix = ui.posts.length ? r.posts.findIndex((x) => x.id === ui.posts[0].id) : -1;
+  ui.fresh = r.posts.filter((np, i) => !have.has(np.id) && (ix >= 0 ? i < ix : np.t > top));
   showFresh();
 }
 function hideFresh() { const b = document.getElementById('freshpill'); if (b) b.remove(); }
@@ -1496,7 +1545,8 @@ async function afterPublish(id, k0) {
   const np = r && r.posts.find((x) => x.id === id);
   if (!np) { ui.trend = undefined; return refresh(); }
   const have = new Set(ui.posts.map((p) => p.id)), top = ui.posts.length ? ui.posts[0].t : 0;
-  const add = r.posts.filter((x) => !have.has(x.id) && (x.t > top || x.id === id));
+  const ix = ui.posts.length ? r.posts.findIndex((x) => x.id === ui.posts[0].id) : -1;
+  const add = r.posts.filter((x, i) => !have.has(x.id) && ((ix >= 0 ? i < ix : x.t > top) || x.id === id));
   ui.fresh = (ui.fresh || []).filter((x) => !add.some((a) => a.id === x.id)); hideFresh();
   window.scrollTo({ top: 0, behavior: 'auto' });
   prependPosts(add);
@@ -2327,6 +2377,21 @@ function gResumo() {
   return [h ? `${h} ${h === 1 ? 'hobby' : 'hobbies'}` : '', mu ? `${mu} ${mu === 1 ? 'música' : 'músicas'}` : '', t ? `${t} ${t === 1 ? 'série ou filme' : 'séries e filmes'}` : ''].filter(Boolean).join(' · ');
 }
 const gBio = (u, html, cls) => (ui.bioOpen === u.id ? `<${cls === 'pbio' ? 'p' : 'div'} class="${cls}">${html}</${cls === 'pbio' ? 'p' : 'div'}>` : `<${cls === 'pbio' ? 'p' : 'div'} class="${cls} bclamp">${html}</${cls === 'pbio' ? 'p' : 'div'}><button type="button" class="bmore" data-action="bio-mais" data-id="${esc(u.id)}" hidden>ver mais</button>`);
+/* convite único "Mostrar quando estou online?" (quem tem conta e nunca ligou a chave). Abriu: não aparece de novo. */
+function modalPresConv() {
+  return sheet('Mostrar quando você está online?', `<div class="pconv"><p><span class="pcdot" aria-hidden="true"></span>Com isso ligado, os colegas veem uma <b>bolinha verde</b> no seu avatar quando você está no app, e "Ativo há…" depois.</p>
+    <p class="muted small">Desligado, você também não vê a dos outros. Nunca aparece em nada anônimo. Dá para mudar quando quiser em Perfil › Configurações.</p>
+    <div class="row gap8 pcbt"><button type="button" class="btn out" data-action="close-modal">Agora não</button><button type="button" class="btn gold" data-action="pres-conv-on">Ativar</button></div></div>`);
+}
+function presConvite() {
+  if (!ui.user || !ui.user.presencaConvite || Store.mode !== 'api') return;
+  setTimeout(() => {
+    if (!ui.user || !ui.user.presencaConvite || ui.modal || ui.tab !== 'inicio' || document.hidden) return;
+    ui.user.presencaConvite = false;
+    Store.presencaVista().catch(() => {});
+    openModal('presconv');
+  }, 1500);
+}
 function gBioMede() {
   document.querySelectorAll('.bclamp').forEach((el) => { const b = el.nextElementSibling; if (b && b.classList.contains('bmore')) b.hidden = !(el.scrollHeight > el.clientHeight + 2); });
 }
@@ -2367,7 +2432,7 @@ function gInicio() {
   if (!ui.gsug) { loadGsug(); return ''; }
   const l = (ui.gsug.people || []);
   if (!l.length) return '';
-  return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${avatar(p.name, p.avatar, 'lg')}<span class="gnm"><span>${esc(p.name)}</span>${vbadge(p.verified, p.verde)}</span><small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
+  return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${vbadge(p.verified, p.verde)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
 }
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
 const ptabs = (cur, act) => `<div class="segtabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
@@ -2447,7 +2512,7 @@ function screenProfile() {
     <div class="list">
       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
-      ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Quem conversa com você e quem segue você vê "Online agora" ou "Ativo há…". Desligado, você também não vê o dos outros. Nunca aparece em nada anônimo.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
+      ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso quando sair vaga nova na sua região.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
       <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
@@ -2875,7 +2940,7 @@ function modalUser() {
     const oav = u.ring ? `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="unirad" data-src="${ofcPic()}" aria-label="Ver status do UniRad (toque longo amplia a foto)">${pic}</button>`
       : `<button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>`;
     const ol = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
-      ? ui.userPosts.map((p) => `<button class="upost" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
+      ? ui.userPosts.map((p) => `<button class="upost" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
       <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
@@ -2887,7 +2952,7 @@ function modalUser() {
   }
   const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
-    ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${ago(p.t)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
+    ? ui.userPosts.map((p) => `<div class="upost"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
   const gg = Store.mode === 'api' && u.gostos ? u.gostos : null;
@@ -2915,7 +2980,7 @@ function modalNotifs() {
   if (!d) return ntitle(loadingBox);
   const POSTREF = ['mention', 'like', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
   const uni = ui.nbox === 'unirad';
-  const t2 = (t) => ago(t).replace(/^há /, '');
+  const t2 = (x) => agoA(x).replace(/^há /, '');
   const nm = (w) => (w ? `<b${w.id ? tapU(w.id, w.name) : ''}>${esc(w.name || 'Alguém')}</b>${w.id === 'unirad' ? obadgeS() : vbadge(w.verified, w.verde)}` : '');
   /* esquerda: a foto (2 sobrepostas quando são várias pessoas), com o raio amarelo no canto nos avisos de raio */
   const pic = (w, k) => (w.id === 'unirad' ? `<span class="avofc avsm">${logo(k ? 30 : 40, 'n' + k)}</span>` : avatar(w.name || '?', w.avatar, k ? 'sm' : ''));
@@ -2964,7 +3029,7 @@ function modalNotifs() {
     const act = n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
-    return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n.t)}</span></span></${tag}>${resp}</div>${right(n, act)}</div>`;
+    return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div>${right(n, act)}</div>`;
   };
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
   const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - 6 * D ? 'Esta semana' : 'Anteriores');
@@ -2974,7 +3039,7 @@ function modalNotifs() {
   const nb = (n) => (n ? `<b class="ntb">${n > 9 ? '9+' : n}</b>` : '');
   const tabs = adm ? `<div class="segtabs ntabs" role="tablist" aria-label="Caixa de notificações"><button role="tab" aria-selected="${box === 'eu'}" class="${box === 'eu' ? 'on' : ''}" data-action="nbox" data-v="eu">Você${nb(box === 'eu' ? 0 : ui.user.unread)}</button><button role="tab" aria-selected="${box === 'unirad'}" class="${box === 'unirad' ? 'on' : ''}" data-action="nbox" data-v="unirad">UniRad${obadgeS()}${nb(box === 'unirad' ? 0 : ui.user.ofcUnread)}</button></div>` : '';
   let old = '';
-  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => { const w = c.authorId ? { id: c.authorId, name: c.author, avatar: c.avatar } : null; const act = `data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"`; return `<div class="nrow ni">${w ? `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}</button>` : `<span class="nav2 nanon">${ic('msg', 20)}</span>`}<div class="nmid"><button class="nbody" ${act}><span class="ntxt2"><b>${esc(c.author)}</b> comentou: “${esc(c.text.slice(0, 100))}” <span class="ntime">${t2(c.t)}</span></span></button><button class="nresp" ${act}>Responder</button></div>${thumbBox(c.thumb, c.post, false, 'o' + c.id, act)}</div>`; }).join('');
+  if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => { const w = c.authorId ? { id: c.authorId, name: c.author, avatar: c.avatar } : null; const act = `data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"`; return `<div class="nrow ni">${w ? `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}</button>` : `<span class="nav2 nanon">${ic('msg', 20)}</span>`}<div class="nmid"><button class="nbody" ${act}><span class="ntxt2"><b>${esc(c.author)}</b> comentou: “${esc(c.text.slice(0, 100))}” <span class="ntime">${t2(c)}</span></span></button><button class="nresp" ${act}>Responder</button></div>${thumbBox(c.thumb, c.post, false, 'o' + c.id, act)}</div>`; }).join('');
   const empty = box === 'unirad' ? emptyState('bolt', 'Nada na caixa do UniRad', 'Comentários nos posts do UniRad e respostas aos comentários do UniRad aparecem aqui.') : emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.');
   return ntitle(`${tabs}${banner}${body}${old}${body || old ? '' : empty}`);
 }
@@ -3056,7 +3121,7 @@ function modalNews() {
 function modalSaved() {
   const l = ui.bookmarks;
   if (!l) return sheet('Posts salvos', loadingBox);
-  return sheet('Posts salvos', l.length ? l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${ago(p.t)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button><button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('') : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
+  return sheet('Posts salvos', l.length ? l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button><button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('') : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
 }
 function modalPeople() {
   const d = ui.ppl;
@@ -3123,7 +3188,8 @@ function modalUList() {
 }
 function modalFollowers() {
   const d = ui.fol;
-  const row = (r, btns) => `<div class="frow">${ringSm(avTap(avatar(r.name, r.avatar, 'sm'), r.id, r.name), r.ring)}<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button>${btns}</div>`;
+  const nm = (r) => `<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button>`;
+  const row = (r, btns) => `<div class="frow">${ringSm(avTap(presAvId(avatar(r.name, r.avatar, 'sm'), r.id), r.id, r.name), r.ring)}${presOn() && r.id !== 'unirad' ? `<span class="pv-wrap">${nm(r)}${presLn(r.id)}</span>` : nm(r)}${btns}</div>`;
   if (!d) return sheet('Seguidores e pedidos', loadingBox);
   return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
     ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || '<p class="muted small">Nenhum pedido no momento.</p>'}
@@ -3685,7 +3751,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? 300 : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   setAtuar(atuOn()); document.body.classList.toggle('atu', atuOn());
@@ -3714,6 +3780,7 @@ function render() {
   if (ui.modal !== 'snew') stopCam();
   bindModal();
   gBioMede();
+  presAgenda();
   chatAfterRender();
   setupMore();
   setupArrows();
@@ -4325,6 +4392,8 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     /* ---- Hobbies e gostos ---- */
+    if (a === 'adm-onl') { await admOnlTick(); return; }
+    if (a === 'pres-conv-on') { try { await Store.setPresence(true); ui.user.presence = true; presCache.clear(); closeModal(); toast('Pronto: os colegas veem quando você está online.'); } catch (e) { toast(e.message); } return; }
     if (a === 'gostos-ver') {
       const me = el.dataset.id === 'me', u = me ? ui.user : ui.viewUser;
       if (!u) return;
@@ -4533,7 +4602,7 @@ document.addEventListener('click', async (ev) => {
       if (a === 'srh-del' || a === 'srh-clear') { const l = srhList(); if (a === 'srh-del') l.splice(Number(el.dataset.i), 1); srhSave(a === 'srh-del' ? l : []); }
       ui.srhAsk = a === 'srh-ask';
       if (ui.modal === 'srhall') return render();
-      const o = document.getElementById('srres'); if (o && ui.modal === 'search') o.innerHTML = srResults(); return;
+      const o = document.getElementById('srres'); if (o && ui.modal === 'search') { o.innerHTML = srResults(); presAgenda(); } return;
     }
     if (a === 'srh-q') { const x = srhList()[Number(el.dataset.i)]; if (!x || !ui.sr) return; if (ui.modal === 'srhall') { closeModal(); await new Promise((r) => setTimeout(r, 0)); } ui.sr.q = x.q; srhAdd(x); const i = document.getElementById('srq'); if (i) i.value = x.q; return runSearch(0); }
     if (a === 'sr-type') { ui.sr.type = el.dataset.v; document.querySelectorAll('.srtabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === ui.sr.type)); return runSearch(0); }
@@ -4899,7 +4968,7 @@ document.addEventListener('change', async (ev) => {
     if (el.checked) { if (!(await enablePush())) el.checked = false; } else await disablePush();
   }
   if (el.dataset.action === 'toggle-presence') {
-    try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } toast(el.checked ? 'Pronto: quem conversa com você ou segue você vê quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(e.message); }
+    try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } presCache.clear(); ui.user.presencaConvite = false; toast(el.checked ? 'Pronto: os colegas veem quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(e.message); }
   }
   if (el.dataset.action === 'toggle-jobalert') {
     try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(e.message); }
@@ -5189,7 +5258,7 @@ function showSplash() {
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; await refresh(); initPush(); return; }
+  if (ui.user) { ui.pubView = null; await refresh(); initPush(); presConvite(); return; }
   if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
   render();
 })();
@@ -5414,7 +5483,7 @@ function rightCol() {
   if (!ui.side) setTimeout(() => loadSide(), 0);
   const sd = ui.side || {}, wait = loadingBox;
   const ppl = (atuOn() ? [] : sgList()).slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b>${esc(p.name)}${vbadge(p.verified, p.verde)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
-  const nts = !sd.notifs ? wait : sd.notifs.length ? sd.notifs.slice(0, 3).map((n) => `<button class="rcn ${n.read ? '' : 'new'}" data-action="open-notifs"><span>${esc(n.text)}</span><small class="muted"> · ${ago(n.t)}</small></button>`).join('') : '<p class="muted small">Nenhum aviso ainda.</p>';
+  const nts = !sd.notifs ? wait : sd.notifs.length ? sd.notifs.slice(0, 3).map((n) => `<button class="rcn ${n.read ? '' : 'new'}" data-action="open-notifs"><span>${esc(n.text)}</span><small class="muted"> · ${agoA(n)}</small></button>`).join('') : '<p class="muted small">Nenhum aviso ainda.</p>';
   const evs = !sd.events ? wait : sd.events.length ? sd.events.slice(0, 2).map((e) => { const d = evDate(e.date); return `<button class="rce" data-action="open-agenda"><span class="rced"><b>${d.dia}</b>${d.mes}</span><span><b>${esc(e.title)}</b><small class="muted">${d.sem}${e.time ? ', ' + esc(e.time) : ''}${e.place ? ' · ' + esc(e.place) : ''}</small></span></button>`; }).join('') : `<p class="muted small">${atuOn() ? 'Nenhum evento no Brasil todo.' : 'Nenhum evento na sua região.'}</p>`;
   return `<aside class="rcol" aria-label="Coluna lateral">
     ${ppl ? `<section class="rcard"><h3>Colegas que você pode conhecer</h3>${ppl}<button class="rcmore" data-action="open-people">Ver todos</button></section>` : ''}
