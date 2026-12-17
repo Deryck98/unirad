@@ -793,7 +793,7 @@ function commentsList(p, full) {
   return tops.map((c) => one(c, false)).join('') || emptyState('msg', 'Sem comentários ainda', 'Seja o primeiro a comentar.');
 }
 const commentForm = (p) => `<form class="cform" data-form="comment" data-id="${p.id}" novalidate>
-      <div class="replybar" id="replybar" hidden></div>
+      <div class="replybar" id="replybar" hidden></div><div class="qemojis" role="group" aria-label="Emojis rápidos">${['❤️','🙌','🔥','👏','😢','😍','😮','😂'].map((e)=>`<button type="button" data-action="quick-emoji" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div>
       <div class="cinput">${atuOn() ? `<span class="avofc avsm">${logo(28, 'cf')}</span>` : avatar(ui.user.name, ui.user.avatar, 'sm')}
         <div class="cfield"><input name="t" id="cin" maxlength="${COMENTARIO_MAX}" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send">${atuOn() ? '<span class="canon cofc" role="status">Como UniRad</span>' : `<button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button>`}</div>
         <button class="csend" type="submit" aria-label="Enviar comentário">${ic('send', 22)}</button></div><div class="ccnt" id="ccnt" aria-live="polite" hidden></div></form>`;
@@ -1195,7 +1195,7 @@ function modalStory() {
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}"><div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stzone" id="stzone">${body}</div>
-    ${postBtn}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
+    ${postBtn}${!s.mine && g.chat && !g.anon ? `<div class="stqemojis" role="group" aria-label="Reações rápidas">${['😂','😮','😍','😢','👏','🔥'].map((e)=>`<button type="button" data-action="st-quick" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>` : ''}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
 }
 /* legenda do status sempre dentro da foto: em foto deitada (mais baixa que a tela) ela sobe junto com a borda de baixo da foto */
 function stCapFit(img) {
@@ -3379,8 +3379,8 @@ function cmLabel(p) { return `Comentários, ${nLabel(cTotal(p), 'comentário', '
 function shLabel(p) { return `${p.reposted ? 'Compartilhado por você' : 'Compartilhar'}, ${nLabel(p.reposts || 0, 'compartilhamento', 'compartilhamentos')}`; }
 const rxIcon = (p) => (p.liked && p.myRx && p.myRx !== 'raio') ? `<span class="rxem">${rxEmoji(p.myRx)}</span>` : ic('bolt', 21);
 /* tocar no número de raios abre "Quem deu raio" (o botão continua dando raio; segurar continua abrindo as reações) */
-const likeNum = (p) => (p.likes && Store.mode === 'api' && !String(p.id).startsWith('tmp') ? `<span class="qrn" data-action="likers" data-id="${esc(p.id)}" role="button" aria-label="Ver quem deu raio">${p.likes}</span>` : `<span>${p.likes || ''}</span>`);
-const rxSummary = (p) => { const k = Object.keys(p.rx || {}).filter((x) => p.rx[x] > 0 && x !== 'raio'); return k.length ? `<span class="rxs">${k.map(rxEmoji).join('')}</span>` : ''; };
+const likeNum = (p) => (p.likes && Store.mode === 'api' && !String(p.id).startsWith('tmp') ? `<span class="qrn" data-action="likers" data-id="${esc(p.id)}" role="button" aria-label="Ver quem reagiu">${p.likes}</span>` : `<span>${p.likes || ''}</span>`);
+const rxSummary = (p) => { const k = Object.keys(p.rx || {}).filter((x) => p.rx[x] > 0 && x !== 'raio' && !(p.liked && x === p.myRx)); return k.length ? `<span class="rxs" data-action="likers" data-id="${esc(p.id)}" role="button" aria-label="Ver quem reagiu">${k.map(rxEmoji).join('')}</span>` : ''; };
 let rxHold = null, rxBlock = 0, rxBtn = null;
 function closeRx() { const o = document.getElementById('rxpick'); if (o) o.remove(); }
 /* ---- curtir sem redesenhar a tela + animações curtas ---- */
@@ -4302,6 +4302,8 @@ document.addEventListener('click', async (ev) => {
       ui.sn = null; stopCam(); closeModal(); toast('Status publicado.'); loadStories(); return;
     }
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
+    if (a === 'quick-emoji') { const ci=document.getElementById('cin'); if(ci){ci.value=(ci.value?ci.value+' ':'')+el.dataset.e; ci.focus(); cConta();} return; }
+    if (a === 'st-quick') { const inp=document.getElementById('strin'); if(inp){inp.value=el.dataset.e; return stReply();} return; }
     if (a === 'st-reply') { if (atuOn()) { toast('Você está atuando como UniRad. Saia do modo para responder pelas suas mensagens pessoais.'); return; } return stReply(); }
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
