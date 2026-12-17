@@ -2178,3 +2178,6 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .stfoot2{width:100%;box-sizing:border-box}
 .stfoot2 input{flex:1 1 auto;min-width:0}
 .stsharebtn{flex:0 0 auto}
+
+/* editor status v4: teclado sem sobrepor, painel substitui rodape */
+.stv2{height:100dvh}.stwrap2{height:100dvh;padding-bottom:calc(12px + env(safe-area-inset-bottom))}.stsheet{flex:0 1 auto;max-height:52dvh;overflow:auto;margin-top:10px;border-radius:20px}.ststage{min-height:180px}.sttrash{width:72px;height:72px;bottom:10px}.stfoot2{flex:0 0 auto}.sttools2{top:70px}
