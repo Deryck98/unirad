@@ -484,11 +484,40 @@ function modalInvite() {
     <button class="btn out" data-action="invite-share">Outras opções</button>
     <button class="btn out" data-action="copy-link" data-url="${esc(SITE)}">${ic('copy', 18)} Copiar link</button>`);
 }
+
+function stT(k){const q=(ui.stPos||{})[k]||{x:0,y:0,s:1,r:0};return `transform:translate(-50%,-50%) translate(${q.x}px,${q.y}px) scale(${q.s}) rotate(${q.r}deg)`;}
+function stDrag(ev,k){ev.preventDefault();ev.stopPropagation();const el=ev.currentTarget;ui.stPos=ui.stPos||{};const q=ui.stPos[k]=ui.stPos[k]||{x:0,y:0,s:1,r:0};
+ const pts=new Map();let start=null,moved=0;const t0=Date.now();
+ const trash=document.getElementById('sttrash'),gv=document.getElementById('stgv'),gh=document.getElementById('stgh');
+ if(trash&&k!=='img')trash.classList.add('show');
+ const apply=()=>{el.style.transform=`translate(-50%,-50%) translate(${q.x}px,${q.y}px) scale(${q.s}) rotate(${q.r}deg)`;
+  if(gv)gv.classList.toggle('show',Math.abs(q.x)<10); if(gh)gh.classList.toggle('show',Math.abs(q.y)<10);};
+ const overTrash=(x,y)=>{if(!trash)return false;const r=trash.getBoundingClientRect();return x>r.left-30&&x<r.right+30&&y>r.top-30&&y<r.bottom+30;};
+ const down=(e)=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{el.setPointerCapture(e.pointerId);}catch(_){}
+  const a=[...pts.values()];start={q:{...q},cx:a.reduce((s,v)=>s+v.x,0)/a.length,cy:a.reduce((s,v)=>s+v.y,0)/a.length,
+   d:a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0,ang:a.length>1?Math.atan2(a[1].y-a[0].y,a[1].x-a[0].x)*180/Math.PI:0};};
+ const move=(e)=>{if(!pts.has(e.pointerId)||!start)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const a=[...pts.values()];
+  const cx=a.reduce((s,v)=>s+v.x,0)/a.length,cy=a.reduce((s,v)=>s+v.y,0)/a.length;
+  moved=Math.max(moved,Math.hypot(cx-start.cx,cy-start.cy));
+  q.x=start.q.x+(cx-start.cx);q.y=start.q.y+(cy-start.cy);
+  if(Math.abs(q.x)<10)q.x=0; if(Math.abs(q.y)<10)q.y=0;
+  if(a.length>1&&start.d>0){const dd=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+   q.s=Math.min(3,Math.max(.4,start.q.s*dd/start.d));
+   q.r=start.q.r+(Math.atan2(a[1].y-a[0].y,a[1].x-a[0].x)*180/Math.PI-start.ang);}
+  if(trash)trash.classList.toggle('hot',k!=='img'&&overTrash(cx,cy));apply();};
+ const up=(e)=>{const wasTap=moved<7&&Date.now()-t0<350&&pts.size===1;
+  const del=k!=='img'&&overTrash(e.clientX,e.clientY);pts.delete(e.pointerId);
+  if(pts.size){down({pointerId:[...pts.keys()][0],clientX:[...pts.values()][0].x,clientY:[...pts.values()][0].y});return;}
+  window.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+  if(trash)trash.classList.remove('show','hot');if(gv)gv.classList.remove('show');if(gh)gh.classList.remove('show');
+  if(del){if(k==='text')ui.stText='';if(k==='mention')ui.stMention='';if(k==='poll')ui.stPoll=null;render();return;}
+  if(wasTap&&k==='img'){ui.stDesc=!ui.stDesc;render();}};
+ window.addEventListener('pointerdown',down);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);down(ev);}
 function modalStEdit(){const p=ui.sharePost;if(!p)return '';const img=p.image?thumbUrl(p.image):'';const panel=ui.stPanel||'';let sheetHtml='';
 if(panel==='text')sheetHtml=`<div class="stsheet"><b>Texto no status</b><input id="sttextin" maxlength="80" placeholder="Escreva sobre a imagem…" value="${esc(ui.stText||'')}"><div class="stcolors">${['#ffffff','#f5b301','#0b1f3a','#ff4d6d','#22c55e'].map(c=>`<button data-action="stedit-color" data-c="${c}" style="background:${c}" aria-label="Cor"></button>`).join('')}</div><button class="btn" data-action="stedit-text-ok">Pronto</button></div>`;
 if(panel==='mention'){const q=(ui.stMq||'').toLowerCase();const list=(ui.stPeople||[]).filter(u=>!q||u.name.toLowerCase().includes(q));sheetHtml=`<div class="stsheet"><b>Marcar colega</b><input id="stmin" placeholder="Pesquisar" oninput="ui.stMq=this.value;clearTimeout(window._stmq);window._stmq=setTimeout(()=>{render();const i=document.getElementById('stmin');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250)" value="${esc(ui.stMq||'')}"><div class="stplist">${ui.stPeople==null?'Carregando…':list.map(u=>`<button data-action="stedit-mention-pick" data-name="${esc(u.name)}">${avatar(u.name,u.avatar,'sm')}<span>${esc(u.name)}</span></button>`).join('')||'Ninguém encontrado.'}</div></div>`;}
 if(panel==='poll')sheetHtml=`<div class="stsheet"><b>Enquete</b><input id="stpq" maxlength="80" placeholder="Pergunta" value="${esc((ui.stPoll||{}).q||'')}"><input id="stpa" maxlength="30" placeholder="Opção 1" value="${esc((ui.stPoll||{}).a||'Sim')}"><input id="stpb" maxlength="30" placeholder="Opção 2" value="${esc((ui.stPoll||{}).b||'Não')}"><button class="btn" data-action="stedit-poll-ok">Pronto</button></div>`;
-return `<div class="overlay stv2">${img?`<img class="stbg" src="${img}" alt="">`:''}<div class="stwrap2"><button class="stback" data-action="close-modal" aria-label="Voltar">←</button><div class="sttools2"><button data-action="stedit-text" aria-label="Texto">Aa</button><button data-action="stedit-mention" aria-label="Marcar">@</button><button data-action="stedit-poll" aria-label="Enquete">📊</button></div><div class="stcenter" data-action="stedit-desc">${img?`<img class="stimgfull" src="${img}" alt="">`:`<div class="sttextcard">${esc((p.text||'').slice(0,140))}</div>`}${ui.stDesc?`<div class="stmini"><b>${esc(p.author||'UniRad')}</b> ${esc((p.text||'').slice(0,90))}${(p.text||'').length>90?'…':''}</div>`:''}${ui.stText?`<p class="stoverlaytxt" style="color:${ui.stColor||'#fff'}">${esc(ui.stText)}</p>`:''}${ui.stMention?`<p class="stmention2">@${esc(ui.stMention)}</p>`:''}${ui.stPoll?`<div class="stpollbox"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>`:''}</div>${sheetHtml}<div class="stfoot2"><input id="stcapin" maxlength="120" placeholder="Adicione uma legenda…" value="${esc(ui.stCap||'')}"><button class="btn stsharebtn" data-action="stedit-send">Compartilhar ›</button></div></div></div>`;}
+return `<div class="overlay stv2">${img?`<img class="stbg" src="${img}" alt="">`:''}<div class="stwrap2"><button class="stback" data-action="close-modal" aria-label="Voltar">←</button><div class="sttools2"><button data-action="stedit-text" aria-label="Texto">Aa</button><button data-action="stedit-mention" aria-label="Marcar">@</button><button data-action="stedit-poll" aria-label="Enquete">📊</button></div><div class="ststage"><div class="stguide v" id="stgv"></div><div class="stguide h" id="stgh"></div><div class="stmove stimgbox" style="${stT('img')}" onpointerdown="stDrag(event,'img')">${img?`<img class="stimgfull" src="${img}" alt="" draggable="false">`:`<div class="sttextcard">${esc((p.text||'').slice(0,140))}</div>`}${ui.stDesc?`<div class="stmini"><b>${esc(p.author||'UniRad')}</b> ${esc((p.text||'').slice(0,90))}${(p.text||'').length>90?'…':''}</div>`:''}</div>${ui.stText?`<p class="stmove stoverlaytxt" style="color:${ui.stColor||'#fff'};${stT('text')}" onpointerdown="stDrag(event,'text')">${esc(ui.stText)}</p>`:''}${ui.stMention?`<p class="stmove stmention2" style="${stT('mention')}" onpointerdown="stDrag(event,'mention')">@${esc(ui.stMention)}</p>`:''}${ui.stPoll?`<div class="stmove stpollbox" style="${stT('poll')}" onpointerdown="stDrag(event,'poll')"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>`:''}<div class="sttrash" id="sttrash" aria-hidden="true">🗑️</div></div>${sheetHtml}<div class="stfoot2"><input id="stcapin" maxlength="120" placeholder="Adicione uma legenda…" value="${esc(ui.stCap||'')}"><button class="btn stsharebtn" data-action="stedit-send">Compartilhar ›</button></div></div></div>`;}
 function modalSharePost() {
   const p = ui.sharePost; if (!p) return '';
   const url = `${SITE}/s/${p.id}`;
@@ -4764,7 +4793,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
-      ui.stCap=''; ui.stMention=''; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stPanel=''; ui.stDesc=false; ui.stPeople=null; ui.stMq=''; return openModal('stedit');
+      ui.stCap=''; ui.stMention=''; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stPanel=''; ui.stDesc=false; ui.stPeople=null; ui.stMq=''; ui.stPos={img:{x:0,y:0,s:1,r:0},text:{x:0,y:120,s:1,r:0},mention:{x:0,y:170,s:1,r:0},poll:{x:0,y:190,s:1,r:0}}; return openModal('stedit');
       return;
     }
     if (a === 'stedit-desc') { ui.stDesc=!ui.stDesc; render(); return; }
