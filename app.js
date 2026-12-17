@@ -1019,6 +1019,7 @@ function screenWelcome() {
     ${Store.mode === 'api' ? '<button class="btn out" data-action="go-login">Já tenho conta</button>' : ''}
     ${installBtn('btn out slim')}
     ${Store.mode === 'demo' ? '<p class="muted small center">Versão de demonstração: os dados ficam só neste aparelho.</p>' : ''}
+    <p class="muted small center"><a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></p>
   </main>`;
 }
 
@@ -1122,7 +1123,7 @@ function screenSignup() {
         <select name="course"><option value="">Prefiro não dizer</option><option>Técnico em Radiologia</option><option>Tecnólogo em Radiologia</option></select></label>
       <div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Você entra com o selo amarelo de estudante</b><p class="small">Pode ler, publicar, comentar, reagir, conversar e ver vagas. Publicar vaga ou salário, relatar atraso, avaliar e votar nas enquetes de salário e escala é para quem tem CRTR.</p></div></div>
       <label class="check"><input type="checkbox" name="decl" required><span>Declaro que as informações são verdadeiras. Se forem falsas, a conta é suspensa. <i class="req">*</i></span></label>
-      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> <i class="req">*</i></span></label>
+      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> <i class="req">*</i></span></label>
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Criar cadastro</button>
     </form>
@@ -1145,7 +1146,7 @@ function screenSignup() {
         <div class="reglist short" id="reglist">${regionListHtml()}</div>
       </div>
       <p class="muted small">${ic('lock', 14)} Seu CRTR nunca aparece para os outros. Em cada post você escolhe se quer ficar anônimo.</p>
-      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> <i class="req">*</i></span></label>
+      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> <i class="req">*</i></span></label>
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Criar cadastro</button>
     </form>
@@ -2580,6 +2581,7 @@ function screenProfile() {
       ${standalone() ? '' : row('install', 'Instalar app')}
       ${api ? row('open-guide', 'Como usar o UniRad') : ''}
       ${row('show-terms', 'Regras do UniRad')}
+      <a class="lrow" href="privacidade.html" target="_blank" rel="noopener"><span>Política de Privacidade</span>${ic('chev', 18)}</a>
       ${row('logout', 'Sair')}
       ${row('ask-delete', 'Apagar minha conta e meus dados', 'danger')}
     </div>
@@ -5650,7 +5652,7 @@ function rightCol() {
     ${ppl ? `<section class="rcard"><h3>Colegas que você pode conhecer</h3>${ppl}<button class="rcmore" data-action="open-people">Ver todos</button></section>` : ''}
     <section class="rcard"><h3>Avisos</h3>${nts}<button class="rcmore" data-action="open-notifs">Ver todos</button></section>
     <section class="rcard"><h3>Agenda</h3>${evs}<button class="rcmore" data-action="open-agenda">Ver agenda</button></section>
-    <p class="rcfoot"><button data-action="show-terms">Regras</button> · <button data-action="show-terms">Privacidade</button> · <button data-action="open-fb">Contato</button></p>
+    <p class="rcfoot"><button data-action="show-terms">Regras</button> · <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a> · <button data-action="open-fb">Contato</button></p>
   </aside>`;
 }
 /* ---- computador (1024 px ou mais): setas nos carrosséis de status e de colegas ---- */
