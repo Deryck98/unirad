@@ -1,9 +1,9 @@
-const CACHE = 'unirad-v232';
+const CACHE = 'unirad-v233';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda
    'pular' e a versão nova assume na hora (o app recarrega). Se a pessoa ignorar, ela assume na próxima abertura do app.
-   'versao' responde o nome da versão (ex.: unirad-v232), mostrado em Perfil › Configurações. */
+   'versao' responde o nome da versão (ex.: unirad-v233), mostrado em Perfil › Configurações. */
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
 });
