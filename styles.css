@@ -2155,3 +2155,26 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .stedit{background:linear-gradient(180deg,#334155,#0b1f3a);color:#fff}.steditzone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}.steditcard{max-width:88%}.sttools{display:flex;gap:8px;justify-content:center;padding:10px}.sttools button{background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:999px;padding:12px 16px;font-weight:700}.stpollbox{background:#fff;color:#0b1f3a;border-radius:16px;padding:14px;text-align:center}.stpollbox div{display:flex;gap:8px;margin-top:8px}.stpollbox span{flex:1;background:#f5b301;border-radius:999px;padding:8px;font-weight:800}.stmention{font-weight:800}.stedit .stfoot input{flex:1;border-radius:999px;padding:12px;border:0}
 
 .stv2{position:fixed;inset:0;z-index:90;overflow:hidden;background:#111}.stbg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(28px) brightness(.65);transform:scale(1.2)}.stwrap2{position:relative;height:100%;display:flex;flex-direction:column;padding:14px;box-sizing:border-box}.stback{align-self:flex-start;width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:24px}.sttools2{position:absolute;right:14px;top:76px;display:flex;flex-direction:column;gap:12px;z-index:3}.sttools2 button{width:52px;height:52px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-weight:800;font-size:18px}.stcenter{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0;padding-right:58px}.stimgfull{max-width:100%;max-height:62vh;object-fit:contain;border-radius:18px}.sttextcard{background:#fff;color:#0b1f3a;border-radius:18px;padding:22px;font-weight:700}.stmini{background:rgba(255,255,255,.95);color:#0b1f3a;border-radius:14px;padding:10px 14px;max-width:92%}.stoverlaytxt{font-size:28px;font-weight:900;text-shadow:0 2px 10px rgba(0,0,0,.7);margin:0;text-align:center}.stmention2{color:#fff;font-weight:900;text-shadow:0 2px 8px #000;margin:0}.stsheet{background:#fff;color:#0b1f3a;border-radius:20px 20px 0 0;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:46vh}.stsheet input{padding:13px;border:1px solid #dbe2ee;border-radius:12px;font-size:16px}.stcolors{display:flex;gap:10px}.stcolors button{width:38px;height:38px;border-radius:50%;border:2px solid #ddd}.stplist{overflow:auto;display:flex;flex-direction:column}.stplist button{display:flex;gap:10px;align-items:center;padding:10px;border:0;background:none;text-align:left;font-size:16px}.stfoot2{display:flex;gap:10px;align-items:center;padding-top:12px}.stfoot2 input{flex:1;min-width:0;border:0;border-radius:999px;padding:15px 18px;font-size:16px}.stsharebtn{flex:0 0 auto;white-space:nowrap;padding:15px 18px}
+
+/* editor status v3: imagem menor centrada, gestos, lixeira */
+.stv2{width:100vw;max-width:100vw}
+.stwrap2{width:100%;max-width:100vw;overflow:hidden}
+.sttools2{right:12px;top:72px;z-index:5}
+.sttools2 button{width:48px;height:48px}
+.ststage{position:relative;flex:1;min-height:0;width:100%;overflow:hidden;touch-action:none}
+.stmove{position:absolute;left:50%;top:46%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;z-index:2}
+.stimgbox{width:min(72vw,340px);max-height:54dvh;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1}
+.stimgfull{width:100%;max-height:54dvh;object-fit:contain;border-radius:16px;pointer-events:none;display:block}
+.stmini{pointer-events:none}
+.stoverlaytxt,.stmention2{white-space:nowrap;max-width:86vw}
+.stpollbox{z-index:3}
+.stguide{position:absolute;background:#f5b301;opacity:0;pointer-events:none;z-index:4;transition:opacity .12s}
+.stguide.v{left:50%;top:0;bottom:0;width:2px}
+.stguide.h{top:46%;left:0;right:0;height:2px}
+.stguide.show{opacity:.9}
+.sttrash{position:absolute;left:50%;bottom:14px;transform:translateX(-50%) scale(.8);width:62px;height:62px;border-radius:50%;background:rgba(0,0,0,.6);border:2px solid rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;font-size:28px;opacity:0;pointer-events:none;z-index:6;transition:all .15s}
+.sttrash.show{opacity:1;transform:translateX(-50%) scale(1)}
+.sttrash.hot{background:#dc2626;transform:translateX(-50%) scale(1.25)}
+.stfoot2{width:100%;box-sizing:border-box}
+.stfoot2 input{flex:1 1 auto;min-width:0}
+.stsharebtn{flex:0 0 auto}
