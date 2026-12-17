@@ -1019,7 +1019,7 @@ function screenWelcome() {
     ${Store.mode === 'api' ? '<button class="btn out" data-action="go-login">Já tenho conta</button>' : ''}
     ${installBtn('btn out slim')}
     ${Store.mode === 'demo' ? '<p class="muted small center">Versão de demonstração: os dados ficam só neste aparelho.</p>' : ''}
-    <p class="muted small center"><a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></p>
+    <p class="muted small center"><a href="sobre.html" target="_blank" rel="noopener">Sobre a UniRad</a> · <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></p>
   </main>`;
 }
 
@@ -2581,6 +2581,8 @@ function screenProfile() {
       ${standalone() ? '' : row('install', 'Instalar app')}
       ${api ? row('open-guide', 'Como usar o UniRad') : ''}
       ${row('show-terms', 'Regras do UniRad')}
+      <a class="lrow" href="sobre.html" target="_blank" rel="noopener"><span>Sobre a UniRad</span>${ic('chev', 18)}</a>
+      <a class="lrow" href="termos.html" target="_blank" rel="noopener"><span>Termos de Uso</span>${ic('chev', 18)}</a>
       <a class="lrow" href="privacidade.html" target="_blank" rel="noopener"><span>Política de Privacidade</span>${ic('chev', 18)}</a>
       ${row('logout', 'Sair')}
       ${row('ask-delete', 'Apagar minha conta e meus dados', 'danger')}
