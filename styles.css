@@ -2227,3 +2227,8 @@ html[data-theme=dark] .sed-busca{background:#2a2e37}
 .sed-campo{width:100%;box-sizing:border-box;border:1px solid #d3d7dd;border-radius:10px;padding:11px;font-size:16px;background:none;color:inherit}
 html[data-theme=dark] .sed-campo{border-color:#3a404c}
 .sed-ops{display:flex;gap:8px}.sed-ops .sed-campo{flex:1;min-width:0}
+/* o tema escuro pinta todos os campos (linha "html[data-theme=dark] input"); no editor cada campo mantém o próprio fundo */
+html[data-theme=dark] .sed input.sed-leg{background:none;border:0;color:#fff}
+html[data-theme=dark] .sed input.sed-tedin{background:rgba(0,0,0,.72);border:0}
+html[data-theme=dark] .sed .sed-busca input{background:none;border:0;color:inherit}
+html[data-theme=dark] .sed input.sed-campo{background:none;border-color:#3a404c;color:inherit}

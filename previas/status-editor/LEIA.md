@@ -104,6 +104,49 @@ O editor de hoje só existe para **compartilhar um post no status**. O botão "S
   - fluidez num celular real.
 - **A enquete do protótipo tem a etiqueta "de memória, a confirmar".**
 
+
+### Imagens do protótipo (tema claro; as do escuro estão na pasta `capturas/`)
+
+**Cartão**
+
+<img src="capturas/prototipo-p01-cartao-claro.jpg" width="260" alt="Cartão">
+
+**Descrição (toque)**
+
+<img src="capturas/prototipo-p02-descricao-claro.jpg" width="260" alt="Descrição (toque)">
+
+**Texto**
+
+<img src="capturas/prototipo-p03-texto-claro.jpg" width="260" alt="Texto">
+
+**Marcar**
+
+<img src="capturas/prototipo-p04-marcar-claro.jpg" width="260" alt="Marcar">
+
+**Enquete**
+
+<img src="capturas/prototipo-p05-enquete-claro.jpg" width="260" alt="Enquete">
+
+**Adesivos**
+
+<img src="capturas/prototipo-p06-adesivos-claro.jpg" width="260" alt="Adesivos">
+
+**Lixeira**
+
+<img src="capturas/prototipo-p07-lixeira-claro.jpg" width="260" alt="Lixeira">
+
+**Legenda (teclado)**
+
+<img src="capturas/prototipo-p08-legenda-claro.jpg" width="260" alt="Legenda (teclado)">
+
+**Enviar**
+
+<img src="capturas/prototipo-p09-enviar-claro.jpg" width="260" alt="Enviar">
+
+**Sair (confirmação)**
+
+<img src="capturas/prototipo-p10-sair-claro.jpg" width="260" alt="Sair (confirmação)">
+
 **Como os gestos vão funcionar** (só os dois primeiros itens foram vistos no vídeo):
 - **Um dedo:** arrasta.
 - **Perto do centro:** encaixa e mostra a linha azul.
