@@ -485,44 +485,95 @@ function modalInvite() {
     <button class="btn out" data-action="copy-link" data-url="${esc(SITE)}">${ic('copy', 18)} Copiar link</button>`);
 }
 
-function stT(k){const q=(ui.stPos||{})[k]||{x:0,y:0,s:1,r:0};return `transform:translate(-50%,-50%) translate(${q.x}px,${q.y}px) scale(${q.s}) rotate(${q.r}deg)`;}
-function stSave(){const g=(id)=>document.getElementById(id);const c=g('stcapin');if(c)ui.stCap=c.value;const t=g('sttextin');if(t)ui.stText=t.value;const q=g('stpq');if(q&&q.value.trim())ui.stPoll={q:q.value.trim(),a:(g('stpa').value||'Sim').trim()||'Sim',b:(g('stpb').value||'Não').trim()||'Não'};}
-function stPanelSet(name){stSave();const was=ui.stPanel||'';ui.stPanel=name;if(name&&!was)pushH();if(!name&&was)popSilently();render();}
-function stDrag(ev,k){ev.preventDefault();ev.stopPropagation();const el=ev.currentTarget;ui.stPos=ui.stPos||{};const q=ui.stPos[k]=ui.stPos[k]||{x:0,y:0,s:1,r:0};
- const pts=new Map();let start=null,moved=0;const t0=Date.now();
- const trash=document.getElementById('sttrash'),gv=document.getElementById('stgv'),gh=document.getElementById('stgh');
- if(trash)trash.classList.add('show');
- const apply=()=>{el.style.transform=`translate(-50%,-50%) translate(${q.x}px,${q.y}px) scale(${q.s}) rotate(${q.r}deg)`;
-  if(gv)gv.classList.toggle('show',Math.abs(q.x)<10); if(gh)gh.classList.toggle('show',Math.abs(q.y)<10);};
- const overTrash=(x,y)=>{if(!trash)return false;const r=trash.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,b=el.getBoundingClientRect(),ex=b.left+b.width/2,ey=b.top+b.height/2;return Math.hypot(x-cx,y-cy)<85||Math.hypot(ex-cx,ey-cy)<70;};
- const down=(e)=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{el.setPointerCapture(e.pointerId);}catch(_){}
-  const a=[...pts.values()];start={q:{...q},cx:a.reduce((s,v)=>s+v.x,0)/a.length,cy:a.reduce((s,v)=>s+v.y,0)/a.length,
-   d:a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0,ang:a.length>1?Math.atan2(a[1].y-a[0].y,a[1].x-a[0].x)*180/Math.PI:0};};
- const move=(e)=>{if(!pts.has(e.pointerId)||!start)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const a=[...pts.values()];
-  const cx=a.reduce((s,v)=>s+v.x,0)/a.length,cy=a.reduce((s,v)=>s+v.y,0)/a.length;
-  moved=Math.max(moved,Math.hypot(cx-start.cx,cy-start.cy));
-  q.x=start.q.x+(cx-start.cx);q.y=start.q.y+(cy-start.cy);
-  if(Math.abs(q.x)<10)q.x=0; if(Math.abs(q.y)<10)q.y=0;
-  if(a.length>1&&start.d>0){const dd=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
-   q.s=Math.min(3,Math.max(.4,start.q.s*dd/start.d));
-   q.r=start.q.r+(Math.atan2(a[1].y-a[0].y,a[1].x-a[0].x)*180/Math.PI-start.ang);}
-  if(trash)trash.classList.toggle('hot',overTrash(cx,cy));apply();};
- const up=(e)=>{const wasTap=moved<7&&Date.now()-t0<350&&pts.size===1;
-  const del=moved>25&&overTrash(e.clientX,e.clientY);pts.delete(e.pointerId);
-  if(pts.size){down({pointerId:[...pts.keys()][0],clientX:[...pts.values()][0].x,clientY:[...pts.values()][0].y});return;}
-  window.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
-  if(trash)trash.classList.remove('show','hot');if(gv)gv.classList.remove('show');if(gh)gh.classList.remove('show');
-  if(del){if(k==='img'){ui.stPanel='';ui.modal='sharepost';render();toast('Descartado.');return;}if(k==='text')ui.stText='';if(k==='mention'){ui.stMention='';ui.stMentions=[];ui.stSel=[];}if(k==='poll')ui.stPoll=null;render();return;}
-  if(wasTap&&k==='img'){ui.stDesc=!ui.stDesc;render();}};
- window.addEventListener('pointerdown',down);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);down(ev);}
-const ST_FONTS=[['padrao','Modern','inherit'],['serif','Classic','Georgia,serif'],['script','Dazzle','"Segoe Script",cursive'],['forte','Forte','Arial Black,Arial,sans-serif']];
-function modalStEdit(){const p=ui.sharePost;if(!p)return '';const img=p.image?thumbUrl(p.image):'';const panel=ui.stPanel||'';let sheetHtml='';
-const fontCss=(ST_FONTS.find(f=>f[0]===(ui.stFont||'padrao'))||ST_FONTS[0])[2];
-if(panel==='text')sheetHtml=`<div class="stsheet sttextsheet sttextdark"><div class="stgrab"></div><div class="stfontrow">${ST_FONTS.map(f=>`<button data-action="stedit-font" data-f="${f[0]}" class="${(ui.stFont||'padrao')===f[0]?'on':''}" style="font-family:${f[2]}">${f[1]}</button>`).join('')}</div><input id="sttextin" oninput="ui.stText=this.value;const o=document.getElementById('stoverlaytxt');if(o)o.textContent=this.value" maxlength="80" placeholder="Escreva sobre a imagem…" value="${esc(ui.stText||'')}"><div class="stcolorrow"><span class="staa">Aa</span>${['#ffffff','#000000','#f5b301','#ff4d6d','#22c55e','#0095f6'].map(c=>`<button data-action="stedit-color" data-c="${c}" class="${(ui.stColor||'#ffffff')===c?'on':''}" style="background:${c}" aria-label="Cor do texto"></button>`).join('')}<button class="stok" data-action="stedit-text-ok" aria-label="Pronto">✓</button></div></div>`;
-if(panel==='mention'){const q=(ui.stMq||'').toLowerCase();const sel=ui.stSel||[];const list=(ui.stPeople||[]).filter(u=>!q||u.name.toLowerCase().includes(q));sheetHtml=`<div class="stsheet stmentionsheet"><div class="stgrab"></div><label class="stsearch">${ic('search',18)}<input id="stmin" placeholder="Pesquisar" oninput="ui.stMq=this.value;clearTimeout(window._stmq);window._stmq=setTimeout(()=>{render();const i=document.getElementById('stmin');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250)" value="${esc(ui.stMq||'')}"></label><p class="stmentionnote">As pessoas adicionadas aqui serão mencionadas no seu status.</p><div class="stplist">${ui.stPeople==null?'<p class="stempty">Carregando…</p>':list.map(u=>`<button class="stprow" data-action="stedit-mention-pick" data-name="${esc(u.name)}" aria-pressed="${sel.includes(u.name)}">${avatar(u.name,u.avatar,'sm')}<span class="stpname">${esc(u.name)}</span><span class="stcheck ${sel.includes(u.name)?'on':''}">${sel.includes(u.name)?'✓':''}</span></button>`).join('')||'<p class="stempty">Ninguém encontrado.</p>'}</div><button class="staddbtn" data-action="stedit-mention-add" ${sel.length?'':'disabled'}>Adicionar${sel.length?` (${sel.length})`:''}</button></div>`;}
-if(panel==='poll')sheetHtml=`<div class="stsheet stpollsheet"><div class="stgrab"></div><b>Enquete</b><input id="stpq" oninput="stSave()" maxlength="80" placeholder="Faça uma pergunta…" value="${esc((ui.stPoll||{}).q||'')}"><div class="stpollopts"><input id="stpa" oninput="stSave()" maxlength="30" placeholder="Opção 1" value="${esc((ui.stPoll||{}).a||'Sim')}"><input id="stpb" oninput="stSave()" maxlength="30" placeholder="Opção 2" value="${esc((ui.stPoll||{}).b||'Não')}"></div><button class="staddbtn" data-action="stedit-poll-ok">Pronto</button></div>`;
-const mentions=ui.stMentions||(ui.stMention?[ui.stMention]:[]);
-return `<div class="overlay stv2">${img?`<img class="stbg" src="${img}" alt="">`:'<div class="stbg stbgplain"></div>'}<div class="stwrap2"><div class="sttop"><button class="stback" data-action="stedit-back" aria-label="Voltar">←</button><div class="sttools2"><button data-action="stedit-text" aria-label="Texto">Aa</button><button data-action="stedit-mention" aria-label="Marcar">@</button><button data-action="stedit-poll" aria-label="Enquete">📊</button></div></div><div class="ststage"><div class="stguide v" id="stgv"></div><div class="stguide h" id="stgh"></div><div class="stmove stcardbox" style="${stT('img')}" onpointerdown="stDrag(event,'img')"><div class="stpostcard"><div class="stcardhead">${p.official?`<span class="avofc">${logo(32,p.id)}</span>`:avatar(p.author,p.authorAvatar,'sm')}<span><b>${esc(p.author||'UniRad')}</b></span></div>${img?`<img class="stimgfull" src="${img}" alt="" draggable="false">`:`<div class="sttextcard">${esc((p.text||'').slice(0,220))}</div>`}${ui.stDesc&&p.text?`<div class="stmini"><b>${esc(p.author||'UniRad')}</b> ${esc(p.text.slice(0,110))}${p.text.length>110?'…':''}</div>`:''}</div><p class="stcardauthor">@${esc(p.author||'UniRad')}</p></div>${ui.stText||panel==='text'?`<p class="stmove stoverlaytxt" id="stoverlaytxt" style="color:${ui.stColor||'#fff'};font-family:${fontCss};${stT('text')}" onpointerdown="stDrag(event,'text')">${esc(ui.stText||'')}</p>`:''}${mentions.length?`<p class="stmove stmention2" style="${stT('mention')}" onpointerdown="stDrag(event,'mention')">${mentions.map(m=>'@'+esc(m)).join(' ')}</p>`:''}${ui.stPoll?`<div class="stmove stpollbox" style="${stT('poll')}" onpointerdown="stDrag(event,'poll')"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>`:''}<div class="sttrashwrap" id="sttrash" aria-hidden="true"><span>Arraste para excluir</span><div class="sttrashcircle">🗑️</div></div></div>${sheetHtml}${panel?'':`<div class="stcaptionrow"><input id="stcapin" oninput="ui.stCap=this.value" maxlength="120" placeholder="Adicione uma legenda…" value="${esc(ui.stCap||'')}"></div><div class="stfoot2"><span class="ststatuspill">${ui.user?avatar(ui.user.name,ui.user.avatar,'sm'):''} Seu status</span><button class="stsendbtn" data-action="stedit-send" aria-label="Compartilhar no seu status">›</button></div>`}</div></div>`;}
+/* ---------- Editor de status (compartilhar um post no status) ----------
+   Sem código dentro do HTML (onclick, oninput...): a regra de segurança do app (script-src 'self') bloqueia esse código.
+   Os botões usam data-action (o clique geral do app) e os campos são ligados em bindStEdit(), depois de desenhar. */
+function stSave() {
+  const g = (id) => document.getElementById(id);
+  const c = g('stcapin'); if (c) ui.stCap = c.value;
+  const t = g('sttextin'); if (t) ui.stText = t.value;
+  const q = g('stpq'); if (q && q.value.trim()) ui.stPoll = { q: q.value.trim(), a: (g('stpa').value || 'Sim').trim() || 'Sim', b: (g('stpb').value || 'Não').trim() || 'Não' };
+}
+function stPanelSet(name) { stSave(); const was = ui.stPanel || ''; ui.stPanel = name; if (name && !was) pushH(); if (!name && was) popSilently(); render(); }
+const ST_FONTS = [['padrao', 'Moderna', 'inherit'], ['serif', 'Clássica', 'Georgia,serif'], ['script', 'Manuscrita', '"Segoe Script",cursive'], ['forte', 'Forte', '"Arial Black",Arial,sans-serif']];
+const ST_CORES = ['#ffffff', '#000000', '#f5b301', '#ff4d6d', '#22c55e', '#0095f6'];
+/* ícones próprios das ferramentas */
+const SED_IC = {
+  voltar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+  enquete: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
+  enviar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>'
+};
+function stPanelHtml(panel) {
+  const fonte = ui.stFont || 'padrao', cor = ui.stColor || '#ffffff';
+  if (panel === 'text') {
+    const ff = (ST_FONTS.find((f) => f[0] === fonte) || ST_FONTS[0])[2];
+    return `<div class="sed-ted" role="dialog" aria-label="Texto sobre a imagem">
+      <button type="button" class="sed-tedok" data-action="stedit-text-ok" aria-label="Pronto">${SED_IC.ok}</button>
+      <input id="sttextin" class="sed-tedin" maxlength="80" placeholder="Escreva…" autocomplete="off" value="${esc(ui.stText || '')}" style="color:${cor};font-family:${ff}">
+      <div class="sed-tedbar"><div class="sed-fontes">${ST_FONTS.map((f) => `<button type="button" data-action="stedit-font" data-f="${f[0]}" class="${fonte === f[0] ? 'on' : ''}" style="font-family:${f[2]}">${f[1]}</button>`).join('')}</div>
+      <div class="sed-cores">${ST_CORES.map((c) => `<button type="button" data-action="stedit-color" data-c="${c}" class="${cor === c ? 'on' : ''}" style="background:${c}" aria-label="Cor do texto"></button>`).join('')}</div></div>
+    </div>`;
+  }
+  if (panel === 'mention') {
+    const sel = ui.stSel || [];
+    const lista = ui.stPeople == null ? '<p class="sed-vazio">Carregando…</p>' : (ui.stPeople || []).map((u) => `<button type="button" class="sed-pes${sel.includes(u.name) ? ' on' : ''}" data-action="stedit-mention-pick" data-name="${esc(u.name)}" aria-pressed="${sel.includes(u.name)}">${avatar(u.name, u.avatar, 'sm')}<span class="sed-pnome">${esc(u.name)}</span><span class="sed-ck">${sel.includes(u.name) ? '✓' : ''}</span></button>`).join('') || '<p class="sed-vazio">Ninguém para marcar ainda.</p>';
+    return `<div class="sed-folha" role="dialog" aria-label="Marcar pessoas"><div class="sed-alca"></div>
+      <label class="sed-busca">${ic('search', 18)}<input id="stmin" placeholder="Pesquisar" autocomplete="off" value="${esc(ui.stMq || '')}"></label>
+      <p class="sed-nota">As pessoas adicionadas aqui serão mencionadas no seu status.</p>
+      <div class="sed-lista" id="stplist">${lista}</div><p class="sed-vazio" id="stnone" hidden>Ninguém encontrado.</p>
+      <button type="button" class="sed-azul" data-action="stedit-mention-add" ${sel.length ? '' : 'disabled'}>Adicionar${sel.length ? ` (${sel.length})` : ''}</button></div>`;
+  }
+  if (panel === 'poll') {
+    const pq = ui.stPoll || {};
+    return `<div class="sed-folha" role="dialog" aria-label="Enquete"><div class="sed-alca"></div><b class="sed-tit">Enquete</b>
+      <input id="stpq" class="sed-campo" maxlength="80" placeholder="Faça uma pergunta…" value="${esc(pq.q || '')}">
+      <div class="sed-ops"><input id="stpa" class="sed-campo" maxlength="30" placeholder="Opção 1" value="${esc(pq.a || 'Sim')}"><input id="stpb" class="sed-campo" maxlength="30" placeholder="Opção 2" value="${esc(pq.b || 'Não')}"></div>
+      <button type="button" class="sed-azul" data-action="stedit-poll-ok">Pronto</button></div>`;
+  }
+  return '';
+}
+function modalStEdit() {
+  const p = ui.sharePost; if (!p) return '';
+  const img = p.image ? thumbUrl(p.image) : '';
+  const panel = ui.stPanel || '';
+  const quem = p.author || 'UniRad';
+  /* cartão: imagem inteira com o @autor embaixo; tocar mostra o cartão branco com cabeçalho e a mini descrição. Post sem foto: cartão branco com o texto */
+  const desc = !img || !!ui.stDesc;
+  const cab = `<div class="sed-cab">${p.official ? `<span class="avofc">${logo(28, 'sed' + p.id)}</span>` : avatar(quem, p.authorAvatar, 'sm')}<b>${esc(quem)}</b></div>`;
+  const texto = String(p.text || '').replace(/\s+/g, ' ').trim();
+  const mini = img && texto ? `<p class="sed-mini"><b>${esc(quem)}</b> ${esc(texto.slice(0, 90))}${texto.length > 90 ? '… <span>mais</span>' : ''}</p>` : '';
+  const cartao = `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
+    ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cab}${img ? `<img class="sed-img" src="${img}" alt="Imagem do post" draggable="false">` : `<div class="sed-txt">${esc(texto.slice(0, 220))}</div>`}${mini}<p class="sed-autor">@${esc(quem)}</p></div>`;
+  const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
+  const marcados = ui.stMentions || (ui.stMention ? [ui.stMention] : []);
+  /* adesivos (o arrastar, a pinça e o giro chegam no próximo PR) */
+  const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" style="top:18%;color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
+    + (marcados.length ? `<p class="sed-ades sed-amar" style="top:78%">${marcados.map((m) => '@' + esc(m)).join(' ')}</p>` : '')
+    + (ui.stPoll ? `<div class="sed-ades sed-aenq" style="top:62%"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>` : '');
+  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button><button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button></div>`;
+  const base = panel ? '' : `<div class="sed-baixo"><input id="stcapin" class="sed-leg" maxlength="120" placeholder="Adicione uma legenda…" autocomplete="off" value="${esc(ui.stCap || '')}" aria-label="Legenda">
+    <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span><button type="button" class="sed-enviar" data-action="stedit-send" aria-label="Compartilhar no seu status">${SED_IC.enviar}</button></div></div>`;
+  return `<div class="overlay sed${panel ? ' com-painel' : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
+    <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
+    <div class="sed-palco" id="sedPalco">${cartao}${ades}</div>
+    <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ferr}${base}${stPanelHtml(panel)}</div>`;
+}
+/* liga os campos do editor (só eventos do próprio app, nada dentro do HTML) */
+function bindStEdit() {
+  const ov = document.getElementById('sed'); if (!ov || ov.dataset.bound) return; ov.dataset.bound = '1';
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('input', fn); };
+  on('stcapin', (e) => { ui.stCap = e.target.value; });
+  on('sttextin', (e) => { ui.stText = e.target.value; });
+  on('stpq', stSave); on('stpa', stSave); on('stpb', stSave);
+  /* busca de pessoas: filtra na hora, sem redesenhar (o teclado não fecha) */
+  on('stmin', (e) => {
+    ui.stMq = e.target.value; const q = ui.stMq.trim().toLowerCase(); let n = 0;
+    ov.querySelectorAll('#stplist .sed-pes').forEach((b) => { const ok = !q || b.dataset.name.toLowerCase().includes(q); b.hidden = !ok; if (ok) n++; });
+    const none = document.getElementById('stnone'); if (none) none.hidden = n > 0 || ui.stPeople == null;
+  });
+  const mq = document.getElementById('stmin'); if (mq && mq.value) mq.dispatchEvent(new Event('input'));
+}
 function modalSharePost() {
   const p = ui.sharePost; if (!p) return '';
   const url = `${SITE}/s/${p.id}`;
@@ -4104,6 +4155,7 @@ function bindModal() {
   if (ui.modal === 'crtr') bindSignup(); /* mesma busca de região e mesma letra automática do cadastro */
   if (ui.modal === 'story') bindStory();
   if (ui.modal === 'snew') bindSn();
+  if (ui.modal === 'stedit') bindStEdit();
   if (ui.modal === 'zoom') bindSwipeDown($app.querySelector('.overlay.zoom'), closeModal);
   bindSheetDrag('msheet'); bindSheetDrag('csheet', 'clist'); bindSheetDrag('gsheet'); fitSheet();
   const pin = document.getElementById('photoIn');
@@ -4798,10 +4850,17 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
-      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stPeople=null; ui.stMq=''; ui.stPos={img:{x:0,y:0,s:1,r:0},text:{x:0,y:-120,s:1,r:0},mention:{x:0,y:60,s:1,r:0},poll:{x:0,y:90,s:1,r:0}}; return openModal('stedit');
+      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos={img:{x:0,y:0,s:1,r:0},text:{x:0,y:-120,s:1,r:0},mention:{x:0,y:60,s:1,r:0},poll:{x:0,y:90,s:1,r:0}}; return openModal('stedit');
       return;
     }
-    if (a === 'stedit-desc') { ui.stDesc=!ui.stDesc; render(); return; }
+    if (a === 'stedit-desc') {
+      /* toque no cartão: mostra ou esconde o cabeçalho e a mini descrição (só muda o cartão, sem redesenhar a tela) */
+      const p = ui.sharePost; if (!p || !p.image) return;
+      ui.stDesc = !ui.stDesc; ui.stDicaVista = true;
+      el.classList.toggle('desc', ui.stDesc); el.setAttribute('aria-expanded', String(ui.stDesc));
+      const d = document.querySelector('#sed .sed-dica'); if (d) d.remove();
+      return;
+    }
     if (a === 'stedit-back') { if(ui.stPanel)return stPanelSet(''); return closeModal(); }
     if (a === 'stedit-text') { stPanelSet(ui.stPanel==='text'?'':'text'); setTimeout(()=>{const i=document.getElementById('sttextin'); if(i)i.focus();},50); return; }
     if (a === 'stedit-color') { stSave(); ui.stColor=el.dataset.c; render(); return; }
