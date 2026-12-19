@@ -33,7 +33,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   check('push: os outros avisos continuam com o mesmo link', !!pushUrl && pushUrl('follow', 'abc', null) === '/?go=' + encodeURIComponent('user:abc') && pushUrl('like', null, P1) === '/?go=avisos');
   const W = fs.readFileSync(path.join(ROOT, 'worker/index.js'), 'utf8');
   check('push: comentário, resposta e menção em comentário mandam o comentário no link', /go: `post:\$\{id\}:\$\{cId\}`/.test(W));
-  check('push: raio no comentário manda o comentário no link', /type: 'clike'[^\n]*go: `post:\$\{ex\.post_id\}:\$\{clm\[1\]\}`/.test(W));
+  check('push: raio no comentário manda o comentário no link', /type: [^\n]*'clike'[^\n]*go: `post:\$\{ex\.post_id\}:\$\{clm\[1\]\}`/.test(W));
 
   const br = await chromium.launch(); const stamp = Date.now(); const tag = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
