@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Protótipo: novo editor de status (UniRad)</title>
+<!-- Protótipo ESTÁTICO da Fase 1. Não é o app: serve só para ver e aprovar a organização das telas.
+     Imagem desenhada e nomes inventados. Ícones próprios (desenhados aqui), no mesmo lugar e com a mesma função do vídeo de referência.
+     Abra com ?tela=cartao|descricao|texto|marcar|enquete|lixeira|legenda|enviar|sair e ?tema=escuro para as folhas no tema escuro. -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:#111;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+#tel{position:relative;width:390px;height:844px;margin:0 auto;overflow:hidden;background:#0b0f17;color:#fff;user-select:none}
+/* fundo: a própria imagem, desfocada e escurecida */
+.fundo{position:absolute;inset:-40px;filter:blur(28px) brightness(.55);transform:scale(1.1)}
+.fundo svg{width:100%;height:100%}
+/* área da edição: acima da barra de envio */
+.palco{position:absolute;left:0;right:0;top:0;bottom:96px}
+.cartao{position:absolute;left:50%;top:47%;width:258px;transform:translate(-50%,-50%);touch-action:none}
+.cartao .img{display:block;width:100%;aspect-ratio:4/5;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.cartao .img svg{display:block;width:100%;height:100%}
+.cartao .autor{font-size:13px;font-weight:600;margin-top:8px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+/* toque no cartão: cartão branco com cabeçalho e mini descrição */
+.cartao.desc{background:#fff;color:#111;border-radius:16px;padding:0 0 10px;width:272px}
+.cartao.desc .img{border-radius:0;box-shadow:none}
+.cartao .cab,.cartao .mini{display:none}
+.cartao.desc .cab{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:13px;font-weight:600}
+.cartao.desc .mini{display:block;padding:8px 12px 0;font-size:13px;line-height:1.35}
+.cartao.desc .mini span{color:#777}
+.cartao.desc .autor{display:none}
+.av{width:26px;height:26px;border-radius:50%;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none}
+.dica{position:absolute;left:0;right:0;top:118px;text-align:center;font-size:14px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+/* topo: voltar à esquerda; ferramentas redondas à direita, dentro da tela */
+.voltar{position:absolute;left:14px;top:46px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.45);border:0;color:#fff;display:flex;align-items:center;justify-content:center}
+.ferr{position:absolute;right:12px;top:46px;display:flex;flex-direction:column;gap:12px}
+.ferr button{width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.45);border:0;color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ferr small{display:none}
+/* adesivos */
+.ades{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);touch-action:none;cursor:grab}
+.ades.txt{font-size:22px;font-weight:800;padding:4px 12px;border-radius:10px;background:#111;color:#fff;max-width:290px;text-align:center}
+.ades.mar{font-size:16px;font-weight:800;padding:6px 12px;border-radius:10px;background:#fff;color:#2563eb}
+.ades.enq{width:220px;background:#fff;color:#111;border-radius:16px;padding:12px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.ades.enq b{display:block;text-align:center;font-size:15px;margin-bottom:10px}
+.ades.enq .ops{display:flex;gap:8px}.ades.enq .ops span{flex:1;text-align:center;padding:9px 4px;border-radius:10px;background:#f1f3f6;font-weight:700;color:#2563eb}
+.memoria{position:absolute;left:50%;transform:translateX(-50%);bottom:-22px;font-size:10px;color:#fbbf24;white-space:nowrap;font-weight:600}
+/* guias azuis */
+.guia{position:absolute;background:#38bdf8;display:none;pointer-events:none}
+.guia.v{top:0;bottom:0;left:50%;width:1px}.guia.h{left:0;right:0;top:47%;height:1px}
+.guia.on{display:block}
+/* lixeira */
+.lixo{position:absolute;left:0;right:0;bottom:118px;display:none;flex-direction:column;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.lixo i{width:56px;height:56px;border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;transition:transform .12s}
+.lixo.quente i{transform:scale(1.25);background:#ef4444;border-color:#ef4444}
+.arrastando .lixo{display:flex}.arrastando .ferr,.arrastando .voltar,.arrastando .base,.arrastando .leg{opacity:0;pointer-events:none}
+/* legenda e envio */
+.leg{position:absolute;left:14px;right:14px;bottom:70px;font-size:14px;color:rgba(255,255,255,.75);background:none;border:0;text-align:left}
+.base{position:absolute;left:0;right:0;bottom:0;height:62px;display:flex;align-items:center;gap:8px;padding:0 12px 10px}
+.pilula{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border-radius:999px;padding:8px 14px 8px 8px;font-size:13px;font-weight:600}
+.enviar{margin-left:auto;width:44px;height:44px;border-radius:50%;background:#2563eb;border:0;color:#fff;display:flex;align-items:center;justify-content:center}
+/* teclado simulado (no celular é o do aparelho) */
+.teclado{position:absolute;left:0;right:0;bottom:0;height:290px;background:#d1d5db;display:none;color:#333;font-size:12px;align-items:center;justify-content:center;text-align:center;padding:20px}
+body.escuro .teclado{background:#2b2f36;color:#ccc}
+.legab{position:absolute;left:0;right:0;bottom:290px;height:56px;background:#1f2430;display:none;align-items:center;gap:10px;padding:0 12px}
+.legab input{flex:1;background:none;border:0;color:#fff;font-size:15px;outline:none}
+.legab button{background:none;border:0;color:#60a5fa;font-weight:700;font-size:15px}
+.com-teclado .teclado,.com-teclado .legab{display:flex}
+.texto-on .teclado{display:flex;z-index:1}.texto-on .ferr,.texto-on .voltar,.texto-on .dica{opacity:0}
+.com-teclado .base,.com-teclado .leg{display:none}
+.com-teclado .palco{bottom:346px;background:rgba(0,0,0,.35)}
+/* editor de texto: fundo escuro, texto centralizado, régua de tamanho, fontes, cores e ✓ */
+.ted{position:absolute;inset:0;background:rgba(0,0,0,.62);display:none}
+.ted.on{display:block}
+.ted .ok{position:absolute;right:14px;top:46px;background:none;border:0;color:#fff;font-size:26px}
+.ted .regua{position:absolute;left:16px;top:120px;height:200px;width:4px;background:rgba(255,255,255,.4);border-radius:2px}
+.ted .regua i{position:absolute;left:-7px;top:80px;width:18px;height:18px;border-radius:50%;background:#fff}
+.ted .campo{position:absolute;left:40px;right:40px;top:150px;text-align:center}
+.ted .campo span{display:inline-block;font-size:28px;font-weight:800;padding:4px 12px;border-radius:10px;background:#111;outline:none;min-width:40px}
+.ted .fontes{position:absolute;left:0;right:0;bottom:346px;display:flex;gap:8px;padding:0 12px;overflow-x:auto}
+.ted .fontes button{flex:none;border:0;border-radius:999px;padding:7px 14px;background:rgba(255,255,255,.15);color:#fff;font-weight:700}
+.ted .fontes button.on{background:#fff;color:#111}
+.ted .opts{position:absolute;left:0;right:0;bottom:296px;display:flex;justify-content:space-around;padding:0 12px}
+.ted .opts button{width:36px;height:36px;border-radius:50%;border:2px solid #fff;background:none;color:#fff;font-weight:800}
+.ted .cores{display:none;position:absolute;left:0;right:0;bottom:296px;justify-content:center;gap:10px}
+.ted.cor .cores{display:flex}.ted.cor .opts{display:none}
+.ted .cores button{width:30px;height:30px;border-radius:50%;border:2px solid #fff}
+/* folhas que sobem de baixo: largura total */
+.folha{position:absolute;left:0;right:0;bottom:0;background:#fff;color:#111;border-radius:18px 18px 0 0;padding:8px 16px 18px;display:none;max-height:72%}
+body.escuro .folha{background:#1c1f26;color:#eef}
+.folha.on{display:block}
+.folha .alca{width:40px;height:5px;border-radius:3px;background:#c7cbd1;margin:0 auto 10px}
+.folha .busca{display:flex;align-items:center;gap:8px;background:#eef0f3;border-radius:10px;padding:9px 12px}
+body.escuro .folha .busca{background:#2a2e37}
+.folha .busca input{border:0;background:none;outline:none;flex:1;font-size:15px;color:inherit}
+.folha .nota{font-size:12px;color:#777;text-align:center;margin:10px 4px}
+.folha .lista{max-height:300px;overflow:auto}
+.folha .pes{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px}
+.folha .pes .ck{margin-left:auto;width:22px;height:22px;border-radius:5px;border:2px solid #9aa1ab;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
+.folha .pes.on .ck{background:#2563eb;border-color:#2563eb}
+.folha .azul{width:100%;margin-top:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;padding:13px}
+.folha .azul:disabled{opacity:.45}
+.folha input.c{width:100%;border:1px solid #d3d7dd;border-radius:10px;padding:11px;font-size:15px;margin-top:8px;background:none;color:inherit}
+.folha h3{font-size:16px;text-align:center}
+.folha .memo{font-size:11px;color:#b45309;text-align:center;margin-top:8px;font-weight:600}
+/* pergunta ao sair */
+.conf{position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
+.conf.on{display:flex}
+.conf div{width:290px;background:#fff;color:#111;border-radius:16px;overflow:hidden;text-align:center}
+body.escuro .conf div{background:#1c1f26;color:#eef}
+.conf p{padding:18px 16px 14px;font-size:15px;font-weight:600}.conf small{display:block;font-weight:400;color:#777;margin-top:6px;font-size:13px}
+.conf button{display:block;width:100%;border:0;border-top:1px solid #e5e7eb;background:none;padding:13px;font-size:15px;color:inherit}
+.conf .verm{color:#ef4444;font-weight:700}
+.feito{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#0b0f17;font-weight:700}
+.feito.on{display:flex}
+/* barra do protótipo (fora do celular) */
+#nav{max-width:390px;margin:8px auto;display:flex;flex-wrap:wrap;gap:6px}
+#nav a{color:#9cc3ff;font-size:12px}
+</style>
+</head>
+<body>
+<div id="tel">
+  <div class="fundo"><svg viewBox="0 0 80 100" preserveAspectRatio="none"><use href="#imagem"/></svg></div>
+  <div class="palco" id="palco">
+    <div class="guia v" id="gv"></div><div class="guia h" id="gh"></div>
+    <p class="dica" id="dica">Toque para ver mais</p>
+    <div class="cartao" id="cartao" data-k="img">
+      <div class="cab"><span class="av">BS</span>bruno.sarmento</div>
+      <div class="img"><svg viewBox="0 0 80 100"><use href="#imagem"/></svg></div>
+      <div class="mini"><b>bruno.sarmento</b> Quem mais já fez plantão em clínica de praia? Conta aqui a história… <span>mais</span></div>
+      <p class="autor">@bruno.sarmento</p>
+    </div>
+    <div class="lixo" id="lixo"><span>Arraste para excluir</span><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></i></div>
+  </div>
+  <button class="voltar" id="voltar" aria-label="Voltar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+  <div class="ferr" id="ferr">
+    <button data-p="texto" aria-label="Texto">Aa</button>
+    <button data-p="marcar" aria-label="Marcar pessoas">@</button>
+    <button data-p="enquete" aria-label="Enquete"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></button>
+  </div>
+  <button class="leg" id="leg">Adicione uma legenda…</button>
+  <div class="base" id="base"><span class="pilula"><span class="av" style="width:24px;height:24px">RQ</span>Seu status</span><button class="enviar" id="enviar" aria-label="Enviar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  <div class="legab"><span class="av">RQ</span><input id="legin" placeholder="Adicione uma legenda…"><button id="legok">OK</button></div>
+  <div class="teclado">Teclado do celular<br>(no aparelho de verdade é o teclado do sistema; a legenda e a imagem ficam acima dele, sem ser esmagadas)</div>
+  <!-- editor de texto -->
+  <div class="ted" id="ted">
+    <button class="ok" id="tedok" aria-label="Pronto">✓</button>
+    <div class="regua"><i></i></div>
+    <div class="campo"><span id="tedtxt" contenteditable="true">Bom plantão a todos</span></div>
+    <div class="fontes"><button class="on">Moderna</button><button style="font-family:Georgia,serif">Clássica</button><button style="font-style:italic">Manuscrita</button><button style="font-family:'Arial Black',Arial">Forte</button></div>
+    <div class="opts"><button id="tedcor" aria-label="Cor" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"></button><button aria-label="Alinhar">≡</button><button aria-label="Fundo">A</button></div>
+    <div class="cores"><button style="background:#fff"></button><button style="background:#111"></button><button style="background:#f5b301"></button><button style="background:#ef4444"></button><button style="background:#22c55e"></button><button style="background:#2563eb"></button></div>
+  </div>
+  <!-- marcar -->
+  <div class="folha" id="fmarcar">
+    <div class="alca"></div>
+    <label class="busca"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="busca" placeholder="Pesquisar"></label>
+    <p class="nota">As pessoas adicionadas aqui são avisadas de que foram marcadas no seu status.</p>
+    <div class="lista" id="lista"></div>
+    <button class="azul" id="add" disabled>Adicionar</button>
+  </div>
+  <!-- enquete -->
+  <div class="folha" id="fenquete">
+    <div class="alca"></div>
+    <h3>Enquete</h3>
+    <input class="c" id="eq" value="Plantão de 12 ou de 24 horas?">
+    <input class="c" id="ea" value="12 horas"><input class="c" id="eb" value="24 horas">
+    <button class="azul" id="eok">Pronto</button>
+    <p class="memo">Enquete: de memória do Instagram, a confirmar (o vídeo não mostra)</p>
+  </div>
+  <div class="conf" id="conf"><div><p>Descartar a edição?<small>Se sair agora, o que você fez neste status será perdido.</small></p><button class="verm" id="descartar">Descartar</button><button id="continuar">Continuar editando</button></div></div>
+  <div class="feito" id="feito"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>Compartilhado no seu status</div>
+</div>
+<div id="nav"></div>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9e6"/><stop offset=".55" stop-color="#bfe3ff"/><stop offset=".56" stop-color="#2f7fb5"/><stop offset=".72" stop-color="#7fc4e8"/><stop offset=".73" stop-color="#ecd9a8"/><stop offset="1" stop-color="#d9bf86"/></linearGradient>
+    <symbol id="imagem" viewBox="0 0 80 100"><rect width="80" height="100" fill="url(#ceu)"/><path d="M0 56Q22 37 47 56Z" fill="#2f6b3a"/><text x="40" y="14" font-size="6.5" font-weight="bold" fill="#fff" text-anchor="middle" font-family="Arial">Plantão na praia?</text><g stroke="#f4f1e8" stroke-width="1.8" stroke-linecap="round"><path d="M52 84L50 62M57 84L56 59M61 84L61 62M66 84L67 64M52 85L44 73"/></g><ellipse cx="60" cy="89" rx="10" ry="5.5" fill="#f4f1e8"/></symbol>
+  </defs>
+</svg>
+<script>
+const $ = (id) => document.getElementById(id), tel = $('tel'), palco = $('palco');
+const P = ['clara.medeiros', 'davi.albuquerque', 'helena.prado', 'igor.teles', 'joana.vidal', 'marcos.lins'];
+const est = { sel: [], marcados: [], texto: '', enquete: null, painel: '' };
+if (/escuro/.test(location.search)) document.body.classList.add('escuro');
+/* painéis: o voltar fecha só o painel aberto; sem painel, pergunta antes de sair */
+function abre(p) { fecha(); est.painel = p; if (p === 'texto') { $('ted').classList.add('on'); tel.classList.add('texto-on'); } if (p === 'marcar') { est.sel = [...est.marcados]; lista(); $('fmarcar').classList.add('on'); } if (p === 'enquete') $('fenquete').classList.add('on'); if (p === 'legenda') tel.classList.add('com-teclado'); history.pushState({ p }, ''); }
+function fecha() { est.painel = ''; ['ted', 'fmarcar', 'fenquete'].forEach((i) => $(i).classList.remove('on', 'cor')); tel.classList.remove('com-teclado', 'texto-on'); }
+function voltar() { if (est.painel) { fecha(); return; } $('conf').classList.add('on'); }
+window.addEventListener('popstate', () => voltar());
+$('voltar').onclick = () => (est.painel ? history.back() : voltar());
+$('descartar').onclick = () => { $('conf').classList.remove('on'); $('feito').classList.add('on'); $('feito').lastChild.textContent = 'Edição descartada'; };
+$('continuar').onclick = () => $('conf').classList.remove('on');
+document.querySelectorAll('.ferr button').forEach((b) => (b.onclick = () => abre(b.dataset.p)));
+/* toque no cartão mostra a mini descrição */
+let movido = false;
+$('cartao').addEventListener('click', () => { if (movido) return; $('cartao').classList.toggle('desc'); $('dica').style.display = 'none'; });
+/* texto */
+$('tedcor').onclick = () => $('ted').classList.add('cor');
+document.querySelectorAll('.ted .cores button').forEach((b) => (b.onclick = () => { $('tedtxt').style.color = b.style.background; $('ted').classList.remove('cor'); }));
+document.querySelectorAll('.ted .fontes button').forEach((b) => (b.onclick = () => { document.querySelectorAll('.ted .fontes button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); $('tedtxt').style.fontFamily = b.style.fontFamily; $('tedtxt').style.fontStyle = b.style.fontStyle; }));
+$('tedok').onclick = () => { est.texto = $('tedtxt').textContent.trim(); adesivo('txt', est.texto, -110); history.back(); };
+/* marcar */
+function lista() { const q = $('busca').value.toLowerCase(); $('lista').innerHTML = P.filter((n) => n.includes(q)).map((n) => `<div class="pes ${est.sel.includes(n) ? 'on' : ''}" data-n="${n}"><span class="av">${n[0].toUpperCase()}${n.split('.')[1][0].toUpperCase()}</span>${n}<span class="ck">${est.sel.includes(n) ? '✓' : ''}</span></div>`).join('') || '<p class="nota">Ninguém encontrado.</p>'; $('add').disabled = !est.sel.length; $('add').textContent = est.sel.length ? `Adicionar (${est.sel.length})` : 'Adicionar'; }
+$('busca').oninput = lista;
+$('lista').onclick = (e) => { const r = e.target.closest('.pes'); if (!r) return; const n = r.dataset.n; est.sel = est.sel.includes(n) ? est.sel.filter((x) => x !== n) : [...est.sel, n]; lista(); };
+$('add').onclick = () => { est.marcados = [...est.sel]; adesivo('mar', est.marcados.map((n) => '@' + n).join(' '), 150); history.back(); };
+/* enquete */
+const poeEnquete = () => { est.enquete = { q: $('eq').value, a: $('ea').value, b: $('eb').value }; adesivo('enq', `<b>${est.enquete.q}</b><div class="ops"><span>${est.enquete.a}</span><span>${est.enquete.b}</span></div><div class="memoria">enquete: de memória, a confirmar</div>`, 45, true); };
+$('eok').onclick = () => { poeEnquete(); history.back(); };
+/* legenda */
+$('leg').onclick = () => { abre('legenda'); $('legin').focus(); };
+$('legok').onclick = () => { $('leg').textContent = $('legin').value || 'Adicione uma legenda…'; history.back(); };
+$('enviar').onclick = () => $('feito').classList.add('on');
+/* adesivos: arrastar com guias azuis e lixeira (pinça e giro: só no celular, veja o LEIA.md) */
+function adesivo(tipo, html, dy, isHtml) {
+  const old = palco.querySelector('.ades.' + tipo); if (old) old.remove(); if (!html) return;
+  const d = document.createElement('div'); d.className = 'ades ' + tipo; d.dataset.k = tipo; if (isHtml) d.innerHTML = html; else d.textContent = html;
+  d.style.top = `calc(47% + ${dy}px)`; palco.appendChild(d); arrasta(d);
+}
+function arrasta(el) {
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); movido = false; const sx = e.clientX, sy = e.clientY; const r0 = el.getBoundingClientRect(), pr = palco.getBoundingClientRect();
+    const ox = r0.left + r0.width / 2 - pr.left, oy = r0.top + r0.height / 2 - pr.top;
+    el.setPointerCapture(e.pointerId);
+    const mv = (ev) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy; if (Math.hypot(dx, dy) > 6) { movido = true; tel.classList.add('arrastando'); }
+      if (!movido) return;
+      let x = ox + dx, y = oy + dy; const cx = pr.width / 2, cy = pr.height * 0.47;
+      const enx = Math.abs(x - cx) < 8, eny = Math.abs(y - cy) < 8; if (enx) x = cx; if (eny) y = cy;
+      $('gv').classList.toggle('on', enx); $('gh').classList.toggle('on', eny);
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      const lr = $('lixo').querySelector('i').getBoundingClientRect(); $('lixo').classList.toggle('quente', Math.hypot(ev.clientX - (lr.left + 28), ev.clientY - (lr.top + 28)) < 60);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+      const del = $('lixo').classList.contains('quente'); tel.classList.remove('arrastando'); $('lixo').classList.remove('quente'); $('gv').classList.remove('on'); $('gh').classList.remove('on');
+      if (del) { if (el.id === 'cartao') { $('feito').classList.add('on'); $('feito').lastChild.textContent = 'Imagem excluída: o status volta para a escolha do post'; } else el.remove(); }
+      setTimeout(() => { movido = false; }, 0);
+    };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  });
+}
+arrasta($('cartao'));
+/* atalhos para as telas (usados nas capturas) */
+const T = { cartao: () => {}, descricao: () => $('cartao').click(), texto: () => abre('texto'), marcar: () => { abre('marcar'); est.sel = ['clara.medeiros']; lista(); },
+  enquete: () => abre('enquete'), adesivos: () => { adesivo('txt', 'Bom plantão a todos', -110); adesivo('mar', '@clara.medeiros', 150); poeEnquete(); },
+  lixeira: () => { adesivo('txt', 'Bom plantão a todos', -110); tel.classList.add('arrastando'); $('gv').classList.add('on'); const t = palco.querySelector('.ades.txt'); t.style.left = '50%'; t.style.top = 'calc(100% - 150px)'; $('lixo').classList.add('quente'); },
+  legenda: () => { abre('legenda'); $('legin').value = 'Partiu plantão'; }, enviar: () => { adesivo('txt', 'Bom plantão a todos', -110); $('leg').textContent = 'Partiu plantão'; }, sair: () => voltar() };
+const tela = (location.search.match(/tela=(\w+)/) || [])[1]; if (tela && T[tela]) T[tela]();
+$('nav').innerHTML = Object.keys(T).map((k) => `<a href="?tela=${k}${document.body.classList.contains('escuro') ? '&tema=escuro' : ''}">${k}</a>`).join(' · ');
+</script>
+</body>
+</html>
