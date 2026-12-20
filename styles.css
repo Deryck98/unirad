@@ -2269,11 +2269,22 @@ html[data-theme=dark] .sed-avbox .sed-avdesc{color:#ff4d57}
 .sed-legw{position:relative}
 .sed-cnt{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:rgba(255,255,255,.8);pointer-events:none}
 .sed-legw .sed-leg{padding-right:64px}
-.sed.legenda .sed-palco{bottom:calc(var(--sed-tec,0px) + var(--sed-baixo));filter:brightness(.4);transition:filter .15s}
-.sed.legenda .sed-fundo{filter:brightness(.5)}
-.sed.legenda .sed-ferr,.sed.legenda .sed-voltar{opacity:.3;pointer-events:none}
-.sed.legenda .sed-base{display:none}
-.sed.legenda .sed-baixo{background:#0b0f17;padding-top:6px;padding-bottom:8px}
+/* folha da legenda (como no Instagram): escura, cantos arredondados, alça, colada em cima do teclado. A imagem fica acima,
+   levemente escurecida e menor se precisar; as bolinhas ficam apagadas */
+.sed.legenda .sed-palco{bottom:calc(var(--sed-tec,0px) + 84px);filter:brightness(.6);transition:filter .15s}
+.sed.legenda .sed-fundo{filter:brightness(.6)}
+.sed.com-painel.legenda .sed-ferr,.sed.com-painel.legenda .sed-voltar{visibility:visible;opacity:.3;pointer-events:none}
+.sed-legf{position:absolute;left:0;right:0;bottom:var(--sed-tec,0px);z-index:5;background:#24272e;color:#fff;border-radius:18px 18px 0 0;padding:8px 14px calc(12px + env(safe-area-inset-bottom));box-sizing:border-box;display:flex;flex-direction:column;gap:8px;touch-action:none}
+.sed-legf .sed-alca{background:rgba(255,255,255,.35)}
+.sed-legrow{display:flex;align-items:center;gap:12px;min-height:44px}
+.sed-legrow .sed-legw{flex:1;min-width:0}
+.sed-legf .sed-leg{padding:10px 56px 10px 0;font-size:16px}
+.sed-legok{flex:none;width:44px;height:36px;border-radius:18px;border:0;background:#3b5bfd;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+.sed-legok[hidden]{display:none}
+.sed-legbtn{text-align:left;color:rgba(255,255,255,.75);font:inherit;font-size:15px;cursor:text}
+.sed-legbol{position:relative;margin:0 0 8px 2px;max-width:72%;display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;border:0;border-radius:20px;background:rgba(255,255,255,.88);color:#111;font:inherit;font-size:14px;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.sed-legbol span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.sed.arrastando .sed-legbol{opacity:0;pointer-events:none}
 .sed-envst{font-size:13px;font-weight:600;margin-left:auto;opacity:.9}
 .sed-envst + .sed-enviar{margin-left:10px}
 .sed-enviar.enviando{opacity:.6}

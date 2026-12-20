@@ -67,31 +67,17 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     };
     /* 1. legenda com teclado (imagem em pé, a mais alta) */
     await abre(posts.empe);
-    await tap('#stcapin'); await sleep(250);
-    const L = await pg.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const ov = document.getElementById('sed');
-      return { leg: ov.classList.contains('legenda'), foco: document.activeElement.id, tecTopo: window.visualViewport.height, baixo: r('#sed .sed-baixo'), cap: r('#stcapin'), card: r('#sedCartao'), palcoF: getComputedStyle(document.getElementById('sedPalco')).filter, ferr: +getComputedStyle(document.querySelector('#sed .sed-ferr')).opacity }; });
-    check(`${n}: legenda em foco: a barra fica logo acima do teclado`, L.leg && L.foco === 'stcapin' && Math.abs(L.baixo.bottom - L.tecTopo) < 2 && L.cap.bottom <= L.tecTopo, JSON.stringify({ baixo: L.baixo.bottom, tec: L.tecTopo }));
-    check(`${n}: o teclado não cobre a imagem: ela fica inteira entre o alto da tela e a legenda`, L.card.top >= 0 && L.card.bottom <= L.baixo.top + 1, JSON.stringify({ card: [L.card.top, L.card.bottom], bar: L.baixo.top }));
-    check(`${n}: a imagem escurece e as bolinhas ficam apagadas`, /brightness/.test(L.palcoF) && L.ferr < 0.5, JSON.stringify({ f: L.palcoF, o: L.ferr }));
-    await pg.fill('#stcapin', 'a'.repeat(159)); await sleep(100);
-    const c1 = await pg.$eval('#sed .sed-legw .sed-cnt', (x) => ({ h: x.hidden, t: x.textContent }));
-    await pg.keyboard.type('b'); await sleep(100);
-    const c2 = await pg.$eval('#sed .sed-legw .sed-cnt', (x) => ({ h: x.hidden, t: x.textContent }));
-    const mx = await pg.$eval('#stcapin', (x) => x.maxLength);
-    check(`${n}: contador da legenda (limite 200) só aparece perto do limite: 159 escondido, 160 mostra "160/200"`, mx === 200 && c1.h && !c2.h && c2.t === '160/200', JSON.stringify({ mx, c1, c2 }));
+    /* legenda: a aparência e a folha estão em status-editor-legenda-folha.cjs; aqui só preenche 160 letras e confirma */
+    await tap('#sed .sed-legbtn'); await sleep(250); await pg.fill('#stcapin', 'a'.repeat(160)); await pg.dispatchEvent('#stcapin', 'input');
+    const mx = await pg.$eval('#stcapin', (x) => x.maxLength); const cntL = await pg.$eval('#sed .sed-legw .sed-cnt', (x) => x.textContent);
+    check(`${n}: legenda com limite de 200 e contador "160/200"`, mx === 200 && cntL === '160/200', JSON.stringify({ mx, cntL }));
     if (CAP && telaN === 'iPhone 13') fotos[tema + '-legenda'] = await pg.screenshot();
-    await pg.evaluate(() => window.__tec(false)); await sleep(300);
-    const L2 = await pg.evaluate(() => ({ leg: document.getElementById('sed').classList.contains('legenda'), foco: document.activeElement.id, scale: document.getElementById('sedPalco').style.scale, ferr: +getComputedStyle(document.querySelector('#sed .sed-ferr')).opacity, cap: document.getElementById('stcapin').value.length }));
-    await sleep(200); const P0 = await pg.$eval('#sedPalco', (x) => { const r = x.getBoundingClientRect(); return [r.left + 40, r.bottom - 60]; });
-    await tap('#stcapin'); await sleep(250); await pg.touchscreen.tap(P0[0], P0[1]); await sleep(500);
-    const fora = await pg.evaluate(() => ({ ted: !!document.querySelector('#sed .sed-ted'), foco: document.activeElement.id }));
-    check(`${n}: com a legenda aberta, tocar fora só fecha o teclado (não abre o texto)`, !fora.ted && fora.foco !== 'stcapin', JSON.stringify(fora));
-    check(`${n}: ao fechar o teclado tudo volta ao normal e a legenda fica guardada`, !L2.leg && L2.foco !== 'stcapin' && !L2.scale && L2.ferr === 1 && L2.cap === 160, JSON.stringify(L2));
+    await tap('#stlegok'); await sleep(300);
     if (telaN === '360 px') { check(`${n}: sem bloqueio nem erro`, !bloqueios.length && !erros.length, bloqueios.concat(erros).join(' | ')); await c.close(); continue; }
     /* 2. deslizar para baixo fecha a folha Marcar, o texto e a enquete, sem perder a edição */
     await tap('#sed .sed-ferr [data-action="stedit-mention"]'); await sleep(300);
     const al = await centro('#sed .sed-folha .sed-alca'); await arrasta(al, [al[0], al[1] + 220]);
-    let d1 = await pg.evaluate(() => ({ folha: !!document.querySelector('#sed .sed-folha'), sed: !!document.getElementById('sed'), cap: (document.getElementById('stcapin') || {}).value || '' }));
+    let d1 = await pg.evaluate(() => ({ folha: !!document.querySelector('#sed .sed-folha'), sed: !!document.getElementById('sed'), cap: (document.querySelector('#sed .sed-legbol span') || {}).textContent || '' }));
     check(`${n}: deslizar para baixo fecha a folha Marcar e mantém a edição`, !d1.folha && d1.sed && d1.cap.length === 160, JSON.stringify(d1));
     await tap('#sed .sed-ferr [data-action="stedit-text"]'); await pg.keyboard.type('Oi turma', { delay: 30 });
     const vz = await pg.evaluate(() => { const r = document.getElementById('sttextin').getBoundingClientRect(); return [innerWidth / 2, r.top - 50]; });
@@ -138,7 +124,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     await pg.route('**/api/stories', async (r) => { if (r.request().method() !== 'POST') return r.continue(); pedidos++; await sleep(700); if (falhar) { falhar = false; return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Falha de teste no envio' }) }); } return r.continue(); });
     await tap('#sed .sed-enviar'); const env1 = await pg.evaluate(() => ({ st: (document.querySelector('#sed .sed-envst') || {}).textContent, dis: document.querySelector('#sed .sed-enviar').disabled }));
     await sleep(900);
-    const f1 = await pg.evaluate(() => ({ sed: !!document.getElementById('sed'), cap: (document.getElementById('stcapin') || {}).value.length, ad: (document.querySelector('#sed .sed-atxt') || {}).textContent, toast: (document.getElementById('toast') || {}).textContent, dis: document.querySelector('#sed .sed-enviar').disabled }));
+    const f1 = await pg.evaluate(() => ({ sed: !!document.getElementById('sed'), cap: ((document.querySelector('#sed .sed-legbol span') || {}).textContent || '').length, ad: (document.querySelector('#sed .sed-atxt') || {}).textContent, toast: (document.getElementById('toast') || {}).textContent, dis: document.querySelector('#sed .sed-enviar').disabled }));
     check(`${n}: ao tocar na seta aparece "Enviando…" e a seta trava`, env1.st === 'Enviando…' && env1.dis, JSON.stringify(env1));
     check(`${n}: se falha, mostra o erro e mantém tudo (legenda e texto) para tentar de novo`, f1.sed && f1.cap === 160 && f1.ad === 'Oi turma' && /Falha de teste/.test(f1.toast) && !f1.dis, JSON.stringify(f1));
     const se = await centro('#sed .sed-enviar');
