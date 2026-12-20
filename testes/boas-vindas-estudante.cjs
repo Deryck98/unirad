@@ -36,7 +36,7 @@ const PROIBIDO = /R\$|\d\s?%|Fale de salário|Relate atraso|cobranças ao consel
     await pg.evaluate(() => document.querySelector('form[data-form="signup1"]').requestSubmit()); await sleep(800);
     if (est) {
       await pg.evaluate(() => document.querySelector('.estseg [data-v="est"]')?.click()); await sleep(400);
-      await pg.fill('input[name="mat"]', `BV${tag.toUpperCase()}1`); await pg.fill('input[name="school"]', 'Escola Técnica Teste');
+      await pg.fill('input[name="mat"]', `BV${tag.toUpperCase()}1`); await pg.fill('input[name="school"]', 'Escola Técnica Teste'); await pg.selectOption('select[name="course"]', 'Técnico em Radiologia'); /* curso obrigatório desde dez/2026 */
     } else {
       await pg.selectOption('select[name="role"]', 'Técnico em Radiologia'); await pg.fill('input[name="crtr"]', String(10000 + Math.floor(Math.random() * 80000)));
     }

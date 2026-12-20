@@ -37,7 +37,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const MAT = `MT${tag.toUpperCase()}77`;
   const estuda = async (nome, email, extra = {}) => {
     const { c, pg } = await nova();
-    const r = await api(pg, 'POST', '/api/signup', { kind: 'estudante', name: `${nome} ${tag}`, email, password: 'senha12345', mat: MAT, school: 'Escola Técnica de Manaus', region: 1, decl: true, fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { kind: 'estudante', name: `${nome} ${tag}`, email, password: 'senha12345', mat: MAT, school: 'Escola Técnica de Manaus', course: 'Técnico em Radiologia', region: 1, decl: true, fill: 5000, anon: false, ...extra });
     return { c, pg, r, me: r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user : null };
   };
 
@@ -46,14 +46,14 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const sem = await api(P0, 'POST', '/api/signup', { kind: 'estudante', name: `Sem Declarar ${tag}`, email: `sd${stamp}@ex.com`, password: 'senha12345', mat: MAT, school: 'Escola X', region: 1, fill: 5000 });
   check('sem a declaração, o cadastro de estudante é recusado', sem.s === 400, sem.s + ' ' + JSON.stringify(sem.d));
   const E = await estuda('Bruna Estudante', `bruna${stamp}@ex.com`);
-  check('estudante se cadastra só com matrícula, escola e região (curso opcional, sem foto)', E.r.s === 201, E.r.s + ' ' + JSON.stringify(E.r.d));
+  check('estudante se cadastra com matrícula, escola, curso e região (curso obrigatório desde dez/2026, sem foto)', E.r.s === 201, E.r.s + ' ' + JSON.stringify(E.r.d));
   check('estudante ganha o selo amarelo na hora', !!(E.me && E.me.student && !E.me.verified), JSON.stringify(E.me && { s: E.me.student, v: E.me.verified, role: E.me.role }));
   const E2 = await estuda('Caio Repetido', `caio${stamp}@escola.edu.br`, { course: 'Tecnólogo em Radiologia' });
   check('segundo estudante (mesma matrícula, e-mail .edu.br) também entra', E2.r.s === 201, E2.r.s);
   const C = await conta('Carlos Tecnico');
   check('quem tem CRTR continua sem selo de estudante', !!(C.me && !C.me.student), JSON.stringify(C.me && C.me.student));
   const banco = rows(`SELECT role, est_mat, est_school, est_course, crtr FROM users WHERE id = '${E.me && E.me.id}'`)[0] || {};
-  check('no banco: role de estudante, matrícula e escola guardadas, curso vazio', banco.role === 'Estudante de Radiologia' && banco.est_mat === MAT && banco.est_school === 'Escola Técnica de Manaus' && !banco.est_course, JSON.stringify(banco));
+  check('no banco: role de estudante, matrícula, escola e curso guardados', banco.role === 'Estudante de Radiologia' && banco.est_mat === MAT && banco.est_school === 'Escola Técnica de Manaus' && banco.est_course === 'Técnico em Radiologia', JSON.stringify(banco));
 
   const st0 = (await api(C.pg, 'GET', '/api/stats?scope=1')).d || {};
   const E3 = await estuda('Davi Contagem', `davi${stamp}@ex.com`);
@@ -162,7 +162,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   check('passo 2: chave "Tenho CRTR | Sou estudante", começando em "Tenho CRTR"', s2.seg.length === 2 && s2.seg[0] === 'Tenho CRTR*' && /Sou estudante$/.test(s2.seg[1]) && s2.crtr, JSON.stringify(s2));
   await p2.evaluate(() => { const b = [...document.querySelectorAll('.estseg button')][1]; if (b) b.click(); }); await sleep(400);
   const s3 = await p2.evaluate(() => { const t = document.querySelector('main').textContent; return { mat: /Número da matrícula/.test(t), carteira: /carteira/i.test(t), escola: !!document.querySelector('input[name="school"]'), curso: document.querySelector('select[name="course"]')?.required, decl: !!document.querySelector('input[name="decl"]'), foto: !!document.querySelector('main input[type="file"]'), ano: /formatura/i.test(t), crtr: !!document.querySelector('input[name="crtr"]') }; });
-  check('"Sou estudante": matrícula, escola, curso opcional e declaração; sem foto, sem formatura, sem "carteira"', s3.mat && !s3.carteira && s3.escola && s3.curso === false && s3.decl && !s3.foto && !s3.ano && !s3.crtr, JSON.stringify(s3));
+  check('"Sou estudante": matrícula, escola, curso obrigatório e declaração; sem foto, sem formatura, sem "carteira"', s3.mat && !s3.carteira && s3.escola && s3.curso === true && s3.decl && !s3.foto && !s3.ano && !s3.crtr, JSON.stringify(s3));
 
   await br.close();
   console.log(`\n${ok} OK, ${fail} falhas`);
