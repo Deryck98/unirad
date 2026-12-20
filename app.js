@@ -517,7 +517,7 @@ function stPanelHtml(panel) {
   }
   if (panel === 'mention') {
     const sel = ui.stSel || [];
-    const lista = ui.stPeople == null ? '<p class="sed-vazio">Carregando…</p>' : stPesHtml(ui.stPeople || [], sel) || '<p class="sed-vazio">Ninguém para marcar ainda.</p>';
+    const lista = ui.stPeople == null ? '<p class="sed-vazio">Carregando…</p>' : stPesHtml(ui.stPeople || [], sel) || '<p class="sed-vazio">Digite um nome para buscar.</p>';
     return `<div class="sed-folha" role="dialog" aria-label="Marcar pessoas"><div class="sed-alca"></div>
       <label class="sed-busca">${ic('search', 18)}<input id="stmin" placeholder="Pesquisar" autocomplete="off" value="${esc(ui.stMq || '')}"></label>
       <p class="sed-nota">As pessoas adicionadas aqui serão mencionadas no seu status.</p>
@@ -560,7 +560,7 @@ function modalStEdit() {
 }
 /* liga os campos do editor (só eventos do próprio app, nada dentro do HTML) */
 /* linhas da folha Marcar (a lista inicial e o resultado da busca usam a mesma) */
-const stPesHtml = (gente, sel) => gente.map((u) => `<button type="button" class="sed-pes${sel.includes(u.name) ? ' on' : ''}" data-action="stedit-mention-pick" data-name="${esc(u.name)}" aria-pressed="${sel.includes(u.name)}">${avatar(u.name, u.avatar, 'sm')}<span class="sed-pnome">${esc(u.name)}</span><span class="sed-ck" aria-hidden="true">${SED_IC.ok}</span></button>`).join('');
+const stPesHtml = (gente, sel) => gente.map((u) => `<button type="button" class="sed-pes${sel.includes(u.name) ? ' on' : ''}" data-action="stedit-mention-pick" data-id="${esc(u.id || '')}" data-name="${esc(u.name)}" aria-pressed="${sel.includes(u.name)}">${avatar(u.name, u.avatar, 'sm')}<span class="sed-pnome">${esc(u.name)}</span><span class="sed-ck" aria-hidden="true">${SED_IC.ok}</span></button>`).join('');
 /* marcar ou desmarcar muda a caixinha e o botão na hora, sem redesenhar (a lista não volta para o topo) */
 function stMarcaUi() {
   const sel = ui.stSel || [];
@@ -590,7 +590,10 @@ function bindStEdit() {
     stBuscaT = setTimeout(async () => {
       let r; try { r = await Store.chatPeople(ui.stMq.trim()); } catch { return; }
       const l = document.getElementById('stplist'); if (vez !== stBuscaN || !l || ui.stPanel !== 'mention') return;
-      l.innerHTML = stPesHtml(r.people || [], ui.stSel || []); l.dataset.busca = '1';
+      /* os Sugeridos que combinam com a busca vêm primeiro (mesmo fora dos 20 do servidor); depois o resto, na ordem do servidor */
+      const qq = stDobra(ui.stMq.trim()); const sugOk = (ui.stPeople || []).filter((u) => stDobra(u.name).includes(qq)); const ja = new Set(sugOk.map((u) => u.id));
+      const gente = sugOk.concat((r.people || []).filter((u) => !ja.has(u.id))).slice(0, 20);
+      l.innerHTML = stPesHtml(gente, ui.stSel || []); l.dataset.busca = '1';
       const nn = document.getElementById('stnone'); if (nn) nn.hidden = (r.people || []).length > 0;
     }, 350);
   });
@@ -4888,8 +4891,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'stedit-color') { stSave(); ui.stColor=el.dataset.c; render(); return; }
     if (a === 'stedit-font') { stSave(); ui.stFont=el.dataset.f; render(); return; }
     if (a === 'stedit-text-ok') { stSave(); return stPanelSet(''); }
-    if (a === 'stedit-mention') { if(ui.stPanel!=='mention')ui.stSel=[...(ui.stMentions||[])]; stPanelSet(ui.stPanel==='mention'?'':'mention'); if(ui.stPeople==null){try{const r=await Store.chatPeople(); ui.stPeople=r.people||[];}catch{ui.stPeople=[];} if(ui.modal==='stedit')render();} setTimeout(()=>{const i=document.getElementById('stmin'); if(i)i.focus();},50); return; }
-    if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } stMarcaUi(); return; }
+    if (a === 'stedit-mention') { if(ui.stPanel!=='mention')ui.stSel=[...(ui.stMentions||[])]; stPanelSet(ui.stPanel==='mention'?'':'mention'); if(ui.stPeople==null){try{const r=await Store.stSugeridos(); ui.stPeople=r.people||[];}catch{ui.stPeople=[];} if(ui.modal==='stedit')render();} setTimeout(()=>{const i=document.getElementById('stmin'); if(i)i.focus();},50); return; }
+    if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } stMarcaUi(); toast(tira?'Marcação removida':`Você marcou ${n}`, false, 2000); return; }
     if (a === 'stedit-mention-add') { ui.stMentions=[...(ui.stSel||[])]; ui.stMention=ui.stMentions[0]||''; return stPanelSet(''); }
     if (a === 'stedit-poll') { stPanelSet(ui.stPanel==='poll'?'':'poll'); setTimeout(()=>{const i=document.getElementById('stpq'); if(i)i.focus();},50); return; }
     if (a === 'stedit-poll-ok') { const q=(document.getElementById('stpq')||{}).value||''; if(!q.trim())return toast('Escreva a pergunta da enquete.'); ui.stPoll={q:q.trim(),a:((document.getElementById('stpa')||{}).value||'Sim').trim()||'Sim',b:((document.getElementById('stpb')||{}).value||'Não').trim()||'Não'}; return stPanelSet(''); }

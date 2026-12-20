@@ -73,6 +73,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     /* busca: quem fica depois da 200ª aparece, digitando parte do nome, sem acento e em maiúsculas */
     await pg.tap('#stmin'); await pg.keyboard.type('EBANO', { delay: 60 });
     await pg.waitForSelector('#stplist .sed-pes[data-name="Zuleica Ébano"]', { timeout: 5000 }).catch(() => {});
+    await sleep(700); /* ela pode já estar nos Sugeridos (aparece na hora); a consulta ao servidor vem 350 ms depois */
     const achou = await pg.$('#stplist .sed-pes[data-name="Zuleica Ébano"]:not([hidden])');
     check(`${n}: buscar "EBANO" mostra Zuleica Ébano (depois da 200ª)`, !!achou);
     check(`${n}: a busca espera parar de digitar (uma consulta só para 5 letras)`, buscas === 1, `${buscas} consultas`);

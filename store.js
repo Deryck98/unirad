@@ -85,6 +85,7 @@ const api = {
   adminMsgReportDo(id, act) { return call('POST', `/admin/msg-reports/${id}/${act}`); },
   chats() { return call('GET', '/chats'); },
   chatPeople(q) { return call('GET', '/chats/people' + (q ? '?q=' + encodeURIComponent(q) : '')); },
+  stSugeridos() { return call('GET', '/chats/people?sug=1'); },
   chatWith(userId) { return call('POST', '/chats', { userId }); },
   suporte() { return call('POST', '/chats/suporte'); },
   /* só leitura: pode ter tempo limite (nunca usado em envio, para não duplicar mensagem) */
@@ -237,6 +238,7 @@ const demo = {
   async notifs() { return { unread: 0, items: [] }; },
   async chats() { return { chats: [], unread: 0 }; },
   async chatPeople() { return { people: [] }; },
+  async stSugeridos() { return { people: [] }; },
   async unread() { return { unread: 0 }; },
   async readNotifs() {},
   async setPrivate() {},

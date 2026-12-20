@@ -2234,3 +2234,5 @@ html[data-theme=dark] .sed input.sed-leg{background:none;border:0;color:#fff}
 html[data-theme=dark] .sed input.sed-tedin{background:rgba(0,0,0,.72);border:0}
 html[data-theme=dark] .sed .sed-busca input{background:none;border:0;color:inherit}
 html[data-theme=dark] .sed input.sed-campo{background:none;border-color:#3a404c;color:inherit}
+/* folha Marcar do status: o aviso de sempre sobe para o alto da tela (acima da folha), sem cobrir a lista nem o "Adicionar" */
+body:has(#sed .sed-folha) #toast{bottom:auto;top:calc(64px + env(safe-area-inset-top));z-index:95}
