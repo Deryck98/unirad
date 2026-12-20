@@ -15,6 +15,19 @@ const SESSION_DAYS = 30;
 const ROLES = ['Técnico em Radiologia', 'Tecnólogo em Radiologia'];
 /* Estudante: quem entra sem CRTR, pelo número da matrícula (selo amarelo). Mora no campo role; nada muda para quem tem CRTR. */
 const ROLE_EST = 'Estudante de Radiologia';
+/* Travas da matrícula de estudante (cadastro novo e correção no perfil). Só confere: nunca grava nada.
+   Também serve para a lista "Suspeitos" do Painel, que é calculada na hora. */
+const MAT_FALSAS = ['TESTE', 'TEST', 'FAKE', 'FALSO', 'FALSA', 'BORING', 'QWERTY', 'ASDF', 'XXXX', 'EXEMPLO', 'NAOTENHO', 'NENHUM', 'SEMMATRICULA', 'MATRICULA'];
+const MAT_SEQ = ['0123456789', '9876543210', 'ABC123', 'ABCD1234', 'A1B2C3'];
+function matNorm(v) { return String(v == null ? '' : v).toUpperCase().replace(/[\s.\-\/]/g, '').slice(0, 30); }
+function matErro(raw) {
+  const mat = matNorm(raw);
+  if (!/^[A-Z0-9]{4,20}$/.test(mat)) return 'Digite o número da matrícula (de 4 a 20 letras ou números).';
+  if (!/\d/.test(mat)) return 'A matrícula precisa ter pelo menos um número.';
+  if (/^(.)\1+$/.test(mat) || /^(..)\1+$/.test(mat) || (mat.length >= 6 && Math.max(...[...mat].map((c) => mat.split(c).length - 1)) >= mat.length - 1)) return 'Essa matrícula parece inventada. Digite a da sua escola.';
+  if (MAT_FALSAS.some((w) => mat.includes(w)) || MAT_SEQ.some((q) => q.includes(mat))) return 'Essa matrícula parece de teste. Digite a da sua escola.';
+  return '';
+}
 const EST_ONLY = 'Disponível para quem tem CRTR. Como estudante, você pode ler, publicar, comentar e conversar.';
 /* enquete de salário e de escala (inclui a Pergunta do dia sobre plantão, piso, horas, folga...): só quem tem CRTR vota,
    para os números da categoria ficarem só com quem tem CRTR */
@@ -225,10 +238,10 @@ async function signup(req, env) {
   let crtr, mat = null, school = null, course = null;
   if (est) {
     if (!(await hasEst(env))) throw bad('O cadastro de estudante ainda não está aberto. Tente de novo em breve.');
-    course = str(b.course, 40) || null; /* curso é opcional */
-    if (course && !ROLES.includes(course)) throw bad('Escolha o seu curso.');
-    mat = str(b.mat, 30).toUpperCase().replace(/[\s.\-\/]/g, '');
-    if (!/^[A-Z0-9]{3,20}$/.test(mat)) throw bad('Digite o número da matrícula (de 3 a 20 letras ou números).');
+    course = str(b.course, 40);
+    if (!ROLES.includes(course)) throw bad('Escolha o seu curso.');
+    mat = matNorm(str(b.mat, 30));
+    const me = matErro(mat); if (me) throw bad(me);
     school = str(b.school, 80);
     if (school.length < 3) throw bad('Digite o nome da escola ou faculdade.');
     if (b.decl !== true) throw bad('Confirme que as informações são verdadeiras.');
@@ -357,6 +370,25 @@ async function failAdd(env, keys) {
   const now = Date.now();
   await env.DB.batch(keys.map((k) => env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind(k, now)));
   if (Math.random() < 0.05) await env.DB.prepare('DELETE FROM pw_log WHERE t < ?').bind(now - 2 * DAY).run();
+}
+/* O próprio estudante corrige matrícula, escola e curso. Só a conta dele; não mexe na conferência (est_ok_at). */
+async function meuEstudante(req, env, user, m) {
+  if (user.role !== ROLE_EST || !(await hasEst(env))) throw new HttpError(403, 'Só para contas de estudante.');
+  if (m === 'GET') {
+    const r = await env.DB.prepare('SELECT est_mat, est_school, est_course FROM users WHERE id = ?').bind(user.id).first();
+    return json({ mat: r?.est_mat || '', school: r?.est_school || '', course: r?.est_course || '', ok: !matErro(r?.est_mat) });
+  }
+  if (m !== 'POST') throw new HttpError(405, 'Método não permitido.');
+  const b = await readJson(req);
+  const mat = matNorm(str(b.mat, 30));
+  const me = matErro(mat); if (me) throw bad(me);
+  const school = str(b.school, 80);
+  if (school.length < 3) throw bad('Digite o nome da escola ou faculdade.');
+  const course = str(b.course, 40);
+  if (!ROLES.includes(course)) throw bad('Escolha o seu curso.');
+  if (!(await pwAllow(env, 'estfix:' + user.id, 10, DAY))) throw new HttpError(429, 'Você já corrigiu muitas vezes hoje. Tente de novo amanhã.');
+  await env.DB.prepare('UPDATE users SET est_mat = ?, est_school = ?, est_course = ? WHERE id = ?').bind(mat, school, course, user.id).run();
+  return json({ ok: true, mat, school, course });
 }
 async function pwAllow(env, key, max, win) {
   const now = Date.now();
@@ -1976,6 +2008,12 @@ async function adminApi(req, env, user, p, m, url) {
     const where = [], args = [];
     const ec = await hasEst(env);
     if (f === 'pending') where.push("verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> 'Estudante de Radiologia'"); else if (f === 'est') where.push(ec ? "role = 'Estudante de Radiologia' AND est_ok_at IS NULL AND suspended = 0" : '0'); else if (f === 'suspended') where.push('suspended = 1'); else if (f === 'senha') where.push('pw_requested_at IS NOT NULL');
+    else if (f === 'suspeitos') {
+      /* calculado na hora: lê as matrículas pelo índice idx_users_est_mat e confere com as travas novas. Não grava nada. */
+      const ids = [];
+      if (ec) { const all = await env.DB.prepare('SELECT id, est_mat FROM users WHERE est_mat IS NOT NULL AND role = ?').bind(ROLE_EST).all(); for (const u of all.results) if (matErro(u.est_mat)) ids.push(u.id); }
+      where.push(ids.length ? `id IN (${ids.slice(0, 90).map(() => '?').join(',')})` : '0'); args.push(...ids.slice(0, 90));
+    }
     if (q) { where.push(`(LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?${ec ? ' OR LOWER(est_mat) LIKE ?' : ''})`); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(l, l, l); if (ec) args.push(l); }
     /* de 50 em 50: "before" é o cadastro (data~id) do último da página anterior */
     const cnt = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`).bind(...args).first();
@@ -1983,7 +2021,7 @@ async function adminApi(req, env, user, p, m, url) {
     if (bf) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); args.push(Number(bf[1]), Number(bf[1]), bf[2]); }
     const r = await env.DB.prepare(`SELECT id, name, avatar, crtr, role, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at${ec ? ', est_mat, est_school, est_course, est_ok_at, email, CASE WHEN est_mat IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM users z WHERE z.est_mat = users.est_mat AND z.id <> users.id) END AS dup' : ''}${seloReady() ? ', cortesia, selo_ate' : ''} FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
     const more = r.results.length > 50; r.results = r.results.slice(0, 50);
-    return json({ total: cnt.n, more, ...(seloReady() ? { selos: true } : {}), users: r.results.map((u) => ({ id: u.id, name: u.name, ...(u.avatar ? { avatar: u.avatar } : {}), crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, ...(ehFundador(u) ? { fundador: true } : {}), seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.cortesia ? { cortesia: u.cortesia } : {}), ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(u.role !== ROLE_EST && u.est_mat ? { exEst: { mat: u.est_mat, school: u.est_school, course: u.est_course, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}), ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}) })) });
+    return json({ total: cnt.n, more, ...(seloReady() ? { selos: true } : {}), users: r.results.map((u) => ({ id: u.id, name: u.name, ...(u.avatar ? { avatar: u.avatar } : {}), crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, ...(ehFundador(u) ? { fundador: true } : {}), seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.cortesia ? { cortesia: u.cortesia } : {}), ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(u.role !== ROLE_EST && u.est_mat ? { exEst: { mat: u.est_mat, school: u.est_school, course: u.est_course, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}), ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)), ...(matErro(u.est_mat) ? { sus: true } : {}) } } : {}) })) });
   }
   const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
   if (rl && m === 'POST') {
@@ -2363,6 +2401,7 @@ async function handle(req, env, ctx) {
       if (seloRes) return seloRes;
 
       if (p === '/api/me/crtr' && m === 'POST') return await becomeCrtr(req, env, user);
+      if (p === '/api/me/estudante') return await meuEstudante(req, env, user, m);
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
         if ('region' in b) {
