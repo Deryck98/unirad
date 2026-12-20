@@ -2407,3 +2407,21 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
   .stemo button{filter:drop-shadow(0 2px 8px rgba(0,0,0,.4))}
   .stemo button:nth-child(n+4){translate:16px 0}
 }
+/* ---- PR 7b: enquete do status (votar e porcentagens) e votantes do dono ---- */
+.sed-aenq .stvo{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;margin:0;border:0;border-radius:999px;background:#eef0f4;color:#111;font:inherit;font-weight:700;text-align:left;padding:9px 14px;overflow:hidden;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+.sed-aenq span.stvo{pointer-events:none}
+.sed-aenq .stvo em{position:relative;flex:1;font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sed-aenq .stvo small{position:relative;font-size:14px;font-weight:800}
+.sed-aenq .stvb{position:absolute;left:0;top:0;bottom:0;background:rgba(245,179,1,.35);border-radius:inherit;transition:width .35s ease-out}
+.sed-aenq .stvo.eu{box-shadow:inset 0 0 0 2px #f5b301}
+.sed-aenq .stvo.eu .stvb{background:rgba(245,179,1,.6)}
+.sed-aenq .stvo:active{transform:scale(.98)}
+.sed-aenq .stvo:focus-visible{outline:3px solid #f5b301;outline-offset:2px}
+.stv-row .stvop{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:var(--fs2);padding:4px 10px;border-radius:999px;background:rgba(245,179,1,.18)}
+.stpanel > b + .stv-row.stvt{margin-top:4px}
+@media (prefers-reduced-motion:reduce){.sed-aenq .stvb{transition:none}}
+.stres{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:6px 0}
+.stres span{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stres small{font-weight:700;color:var(--muted)}
+.stres > i{grid-column:1 / -1;grid-row:2;height:8px;border-radius:999px;background:var(--line2);overflow:hidden;display:block}
+.stres > i > i{display:block;height:100%;background:#f5b301;border-radius:inherit}

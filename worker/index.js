@@ -529,6 +529,7 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM poll_votes WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM reposts WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM story_views WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
+    env.DB.prepare('DELETE FROM story_votes WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM stories WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM posts WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM delays WHERE user_id = ?').bind(id),
@@ -1503,7 +1504,7 @@ const STORY_BGS = 48;
 async function dropExpiredStories(env, max = 30) {
   const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
-    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
+    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
     if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
   }
   return old.results.length;
@@ -1569,7 +1570,8 @@ async function listStories(env, user, ctx, brasil = false) {
        CASE WHEN s.user_id = ? OR s.user_id = 'unirad' THEN (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) END AS views,
        CASE WHEN s.user_id = ? OR s.user_id = 'unirad' THEN (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) END AS zaps,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS seen,
-       (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS zapped
+       (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS zapped,
+       (SELECT sv.opt FROM story_votes sv WHERE sv.story_id = s.id AND sv.user_id = ?) AS myvote
      FROM (
        /* até STORY_MAX status: primeiro os meus, depois os de quem eu sigo, depois os da região; em cada grupo, os mais novos.
           Antes eram os 200 mais antigos, e os mais novos (até de quem eu sigo) sumiam quando havia mais de 200. */
@@ -1587,14 +1589,15 @@ async function listStories(env, user, ctx, brasil = false) {
        ORDER BY pri ASC, s.created_at DESC LIMIT ${STORY_MAX}
      ) s
      ORDER BY s.created_at ASC`
-  ).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.region, since, user.id, user.id, user.region, brasil ? 1 : 0, user.id, user.id).all();
+  ).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.id, user.region, since, user.id, user.id, user.region, brasil ? 1 : 0, user.id, user.id).all();
   const rel = await env.DB.prepare("SELECT follower_id, followee_id FROM follows WHERE status = 'ok' AND (follower_id = ?1 OR followee_id = ?1)").bind(user.id).all();
   const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen, zapped: !!r.zapped, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers) };
+    /* status anônimo de outra pessoa: só a hora cheia (o minuto exato não sai do servidor, como nos posts anônimos) */
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: !!r.zapped, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers) };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -1689,15 +1692,50 @@ async function createStory(req, env, user) {
   await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, Date.now(), postId, caption, stickers).run();
   if (!(!asOfc && b.anon)) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
+  if (stickers) await avisaMarcados(env, user, { id, user_id: owner, anon: !asOfc && b.anon ? 1 : 0, region: asOfc ? 0 : user.region }, JSON.parse(stickers).men || []);
   return json({ id }, 201);
 }
 
+/* PR 7b: quem pode ver um status (as mesmas regras da fileira): o UniRad, todos; anônimo, só a mesma região (sem conferir
+   bloqueio, para não revelar quem escreveu); com nome: sem bloqueio nos dois sentidos e, se o perfil for privado, só quem
+   segue com pedido aprovado. Um status de perfil público aparece para todos na visão "Brasil todo". */
+const svTrocas = new Map(); /* trocas de voto por pessoa no último minuto (neste servidor) */
+async function podeVerStory(env, uid, st) {
+  if (st.user_id === uid || st.user_id === OFC) return true;
+  if (st.anon) { const u = await env.DB.prepare('SELECT region FROM users WHERE id = ?').bind(uid).first(); return !!u && u.region === st.region; }
+  const r = await env.DB.prepare(`SELECT (SELECT is_private FROM users WHERE id = ?1) AS priv,
+      EXISTS (SELECT 1 FROM follows WHERE follower_id = ?2 AND followee_id = ?1 AND status = 'ok') AS segue,
+      EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1)) AS blk`).bind(st.user_id, uid).first();
+  return !!r && !r.blk && (!r.priv || !!r.segue);
+}
+/* aviso para quem foi marcado (no máximo 10, uma vez só, quando o status é publicado). Sem aviso se um bloqueou o outro
+   (o notify confere com quem marcou de verdade, mesmo no anônimo) e só para quem pode ver o status.
+   Anônimo: o aviso não leva quem marcou. UniRad: o aviso sai em nome do UniRad. */
+async function avisaMarcados(env, user, st, men) {
+  for (const to of men.slice(0, 10)) {
+    if (to === user.id) continue;
+    const u = await env.DB.prepare('SELECT id FROM users WHERE id = ? AND suspended = 0').bind(to).first(); if (!u) continue;
+    if (!(await podeVerStory(env, to, st))) continue;
+    const ofc = st.user_id === OFC;
+    await notify(env, { to, type: 'stmention', actorId: st.anon ? null : ofc ? OFC : user.id, actorName: st.anon ? null : ofc ? 'UniRad' : user.name, ref: st.id, snippet: 'status', by: user.id });
+  }
+}
+/* porcentagens da enquete (soma 100); a contagem e os nomes ficam só com o dono */
+async function votosStory(env, id, nOps) {
+  const r = await env.DB.prepare('SELECT opt, COUNT(*) AS n FROM story_votes WHERE story_id = ? GROUP BY opt').bind(id).all();
+  const n = Array(nOps).fill(0); for (const x of r.results) if (x.opt >= 0 && x.opt < nOps) n[x.opt] = x.n;
+  const tot = n.reduce((a, b) => a + b, 0); let pct = n.map((v) => (tot ? Math.floor((v * 100) / tot) : 0));
+  if (tot) { const falta = 100 - pct.reduce((a, b) => a + b, 0); const rest = n.map((v, i) => [(v * 100) % tot, i]).sort((a, b) => b[0] - a[0]); for (let k = 0; k < falta; k++) pct[rest[k][1]]++; }
+  return { n, tot, pct };
+}
+const pollDe = (stickers) => { try { const o = JSON.parse(stickers || 'null'); return (o && Array.isArray(o.items) && o.items.find((x) => x.k === 'poll')) || null; } catch { return null; } };
+
 async function storyAction(env, user, id, action, m, req) {
-  const st = await env.DB.prepare('SELECT user_id, anon, image, created_at FROM stories WHERE id = ?').bind(id).first();
+  const st = await env.DB.prepare('SELECT user_id, anon, image, created_at, region, stickers FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
-    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
+    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
     return json({ ok: true });
   }
@@ -1705,6 +1743,33 @@ async function storyAction(env, user, id, action, m, req) {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Só quem publicou vê isso.');
     const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
     return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t })) });
+  }
+  if (action === 'votes' && m === 'GET') {
+    const poll = pollDe(st.stickers); if (!poll) throw new HttpError(404, 'Este status não tem enquete.');
+    const v = await votosStory(env, id, poll.ops.length);
+    if (storyOwner(user, st.user_id)) {
+      /* só o dono: quem votou em quê (também no anônimo: os votantes não são anônimos para quem publicou); sem bloqueados */
+      const r = await env.DB.prepare('SELECT sv.user_id AS id, u.name, u.avatar, sv.opt, sv.created_at AS t FROM story_votes sv JOIN users u ON u.id = sv.user_id WHERE sv.story_id = ? AND u.suspended = 0 AND ' + NOBLK('sv.user_id') + ' ORDER BY sv.created_at DESC LIMIT 200').bind(id, user.id, user.id).all();
+      return json({ pct: v.pct, n: v.n, total: v.tot, voters: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, opt: x.opt, t: x.t })) });
+    }
+    if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+    const my = await env.DB.prepare('SELECT opt FROM story_votes WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
+    return json(my ? { my: my.opt, pct: v.pct } : { my: null }); /* porcentagens só depois de votar; nunca nomes nem contagem */
+  }
+  if (action === 'vote' && m === 'POST') {
+    if (storyOwner(user, st.user_id)) throw new HttpError(403, 'Quem publicou vê os resultados, mas não vota.');
+    const poll = pollDe(st.stickers); if (!poll) throw new HttpError(404, 'Este status não tem enquete.');
+    if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+    let opt = -1; try { const b = await req.json(); opt = Number(b && b.opt); } catch { /* sem corpo */ }
+    if (!Number.isInteger(opt) || opt < 0 || opt >= poll.ops.length) throw bad('Opção inválida.');
+    /* no máximo 20 votos (ou trocas) por minuto por pessoa, somando todos os status */
+    const k = 'svote:' + user.id, agora = Date.now();
+    /* contado na memória do servidor (sem leitura no banco: contar no banco leria a tabela inteira a cada voto) */
+    if ((svTrocas.get(k) || []).filter((t) => agora - t < 60000).length >= 20) throw new HttpError(429, 'Muitos votos em pouco tempo. Tente de novo daqui a pouco.');
+    svTrocas.set(k, [...(svTrocas.get(k) || []).filter((t) => agora - t < 60000), agora]); if (svTrocas.size > 5000) svTrocas.clear();
+    await env.DB.prepare('INSERT INTO story_votes (story_id, user_id, opt, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (story_id, user_id) DO UPDATE SET opt = excluded.opt, created_at = excluded.created_at').bind(id, user.id, opt, agora).run();
+    const v = await votosStory(env, id, poll.ops.length);
+    return json({ my: opt, pct: v.pct });
   }
   if (storyOwner(user, st.user_id)) {
     /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
@@ -2749,7 +2814,7 @@ async function handle(req, env, ctx) {
            Em qualquer outro lugar o raio continua anônimo. */
         const hideWho2 = (r) => (['like', 'clike', 'haha', 'chaha'].includes(r.type) ? false : hideWho(r));
         /* aviso de comentário, resposta ou menção anônimos: só a hora cheia (o minuto exato não sai do servidor) */
-        const anonN = (r) => ['comment', 'reply', 'mention'].includes(r.type) && (!r.actor_id || (r.type === 'mention' && panon.get(r.ref) === r.actor_id));
+        const anonN = (r) => (r.type === 'stmention' && !r.actor_id) || ['comment', 'reply', 'mention'].includes(r.type) && (!r.actor_id || (r.type === 'mention' && panon.get(r.ref) === r.actor_id));
         /* segunda pessoa dos avisos agrupados (2 fotos): uma leitura curta por grupo, só na tela de notificações */
         const second = new Map(), ifollow = new Map(), reqSt = new Map();
         if (full) {
@@ -2779,7 +2844,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['msgreact', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
@@ -2905,7 +2970,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx, url.searchParams.get('v') === 'brasil');
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
-      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
+      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
       const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin))?$/);
       if (pm) {
