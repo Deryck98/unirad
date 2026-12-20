@@ -77,7 +77,7 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
     const esperado = n === '360 claro' ? ['☢️', '💀', '🔥', '👏', '😂', '😮'] : ['☢️', '💀', '😂', '😮', '😍', '😢'];
     check(`${n}: com o teclado, os emojis aparecem grandes, 2 fileiras de 3, nesta ordem: ${esperado.join(' ')}${n === '360 claro' ? ' (os recentes; o raio não entra)' : ' (padrão)'}`, e.foco === 'strin' && e.emo && e.emo.map((x) => x.e).join() === esperado.join() && e.emo.every((x) => x.w >= 64) && e.emo[0].t === e.emo[2].t && e.emo[3].t === e.emo[5].t && e.emo[3].t > e.emo[0].b - 1, JSON.stringify(e.emo));
     const centro = e.emo && (e.emo[0].l + e.emo[2].r) / 2;
-    check(`${n}: emojis centralizados logo acima da barra`, e.emo && Math.abs(centro - e.W / 2) <= 2 && e.emo[5].b <= e.pil.t && e.pil.t - e.emo[5].b <= 40, JSON.stringify({ centro, emo: e.emo && e.emo[5], pil: e.pil }));
+    check(`${n}: emojis centralizados acima da barra (desde os ajustes: soltos no meio da imagem)`, e.emo && Math.abs(centro - e.W / 2) <= 2 && e.emo[5].b <= e.pil.t, JSON.stringify({ centro, emo: e.emo && e.emo[5], pil: e.pil }));
     check(`${n}: com o teclado, a pílula ocupa a largura toda, os ícones somem e o enviar só aparece com texto`, e.pil && e.pil.l <= 10 && e.pil.r >= e.W - 10 && !e.icones.length && !e.enviar && e.pil.b <= e.H, JSON.stringify({ pil: e.pil, ic: e.icones, env: e.enviar, H: e.H }));
     check(`${n}: com o teclado, a imagem não sobe, não desce e não encolhe`, e.cv && e.cv.t === cv0.t && e.cv.h === cv0.h && e.cv.w === cv0.w, JSON.stringify({ antes: cv0, depois: e.cv }));
     await pg.keyboard.type('Oi'); await sleep(200);
@@ -92,7 +92,7 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
     if (n === '390 claro') {
       /* tocar num emoji envia na hora (como a resposta rápida de hoje) e ele vira recente neste aparelho */
       await tap('#strin'); await pg.setViewportSize({ width: W, height: H - TEC }); await sleep(500);
-      await tap('.stemo [data-e="😍"]'); await pg.waitForFunction(() => /Mensagem enviada/.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {}); await sleep(400);
+      await tap('.stemo [data-e="😍"]'); for (let i = 0; i < 40 && !envios.length; i++) await sleep(200); await sleep(400);
       check(`${n}: tocar em 😍 envia a resposta na hora`, envios.length === 1 && envios[0].includes('😍'), JSON.stringify(envios));
       await pg.setViewportSize({ width: W, height: H }); await sleep(500);
       await tap('#strin'); await pg.setViewportSize({ width: W, height: H - TEC }); await sleep(500);

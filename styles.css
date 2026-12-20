@@ -2387,3 +2387,23 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
   .stv.digitando .strep{margin-right:0;border-color:#fff}
   .stv.digitando .stcanvas::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:5;pointer-events:none}
 }
+/* ---- visualizador de status (celular): ajustes ----
+   pílula transparente só com contorno branco (o campo dentro dela sem fundo, sem borda e sem o destaque de foco/autofill,
+   inclusive no tema escuro, que pintava o campo); escrevendo: o status escurece mais, os emojis ficam soltos no meio da
+   imagem (2 fileiras de 3, a segunda um pouco deslocada) e a pílula encosta no teclado; sombra suave no alto atrás do nome. */
+.stsombra{display:none}
+.stflut{position:fixed;z-index:95;font-size:112px;line-height:1;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35));animation:stflut 1s ease-out forwards}
+@keyframes stflut{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}30%{transform:translate(-50%,-62%) scale(1)}100%{opacity:0;transform:translate(-50%,-190%) scale(1)}}
+@media (prefers-reduced-motion:reduce){.stflut{animation:none}}
+@media (max-width:1023px){
+  .stv .strep{background:transparent;border:1.5px solid #fff;border-radius:999px;overflow:hidden;-webkit-tap-highlight-color:transparent}
+  html .stv .strep input,html[data-theme=dark] .stv .strep input{background:transparent;border:0;outline:0;box-shadow:none;-webkit-appearance:none;appearance:none;border-radius:0;margin:0;padding:0;color:#fff;-webkit-text-fill-color:#fff;caret-color:#fff;-webkit-tap-highlight-color:transparent}
+  html .stv .strep input:focus,html .stv .strep input:focus-visible{outline:0;box-shadow:none;background:transparent}
+  html .stv .strep input:-webkit-autofill{-webkit-box-shadow:0 0 0 60px transparent inset;box-shadow:0 0 0 60px transparent inset;-webkit-text-fill-color:#fff;transition:background-color 99999s}
+  .stsombra{display:block;position:absolute;left:0;right:0;top:0;height:128px;background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.18) 55%,rgba(0,0,0,0));z-index:2;pointer-events:none}
+  .stv.digitando .stcanvas::after{background:rgba(0,0,0,.66)}
+  .stv.digitando .stfoot{bottom:calc(var(--st-tec,0px) + 2px)}
+  .stv.digitando .stemo{top:var(--st-emo,40%);bottom:auto;transform:translate(-50%,-50%);row-gap:22px}
+  .stemo button{filter:drop-shadow(0 2px 8px rgba(0,0,0,.4))}
+  .stemo button:nth-child(n+4){translate:16px 0}
+}
