@@ -6,6 +6,9 @@ import { COMENTARIO_MAX } from './limites.js';
 const $app = document.getElementById('app');
 let Store = null;
 const ui = { tab: 'inicio', view: 'mine', cat: 'tudo', modal: null, open: {}, regionQuery: '', regionPick: null, anonDefault: false, viewUser: null, dsel: {}, dy: new Date().getFullYear(), editPost: null, menu: null, cpost: null, cAnon: false, replyTo: null, rep: {}, photoBlob: null, zoomSrc: '', signupStep: 1, sd: {}, more: false, postCat: 'geral', user: null, screen: 'welcome', stats: null, posts: null, loading: false, seq: 0 };
+/* janelas novas: cada uma se registra aqui (MODAIS_EXTRA.nome = função; VOLTA_UM.add(nome) = voltar volta um passo) */
+const MODAIS_EXTRA = {};
+const VOLTA_UM = new Set();
 /* versão do app (faixa "Nova versão do UniRad pronta"): ver o bloco "versão do app" mais abaixo */
 const VER = { nova: false, fechou: false, recarregar: false };
 
@@ -867,12 +870,12 @@ function modalShareOut() {
   const s = ui.shareOut; if (!s) return '';
   const body = s.err ? `<p class="muted">${esc(s.err)}</p>`
     : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Gerando imagem…</p>'
-    : `<img class="soimg" src="${s.src}" alt="Imagem da publicação para compartilhar">
+    : `<img class="soimg" src="${s.src}" alt="${s.alt || 'Imagem da publicação para compartilhar'}">
       ${s.copied ? `<p class="sotip ok">${ic('check', 16)}<span><b>Link copiado!</b> No Instagram, toque no adesivo, escolha <b>Link</b> e cole.</span></p>`
-        : `<p class="sotip">${ic('bolt', 16)}<span>No Instagram, toque no adesivo, escolha <b>Link</b> e cole o link do post.</span></p>`}
+        : `<p class="sotip">${ic('bolt', 16)}<span>No Instagram, toque no adesivo, escolha <b>Link</b> e cole o link ${s.outro || 'do post'}.</span></p>`}
       ${s.copyFail ? `<button class="btn big socopy" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 20)} Copiar link</button>` : ''}
       ${s.canFiles ? `<button class="btn big ${s.copyFail ? 'out' : ''}" data-action="so-share">${ic('out', 20)} Compartilhar</button>` : ''}
-      <div class="row gap8"><a class="btn ${s.canFiles || s.copyFail ? 'out' : ''}" href="${s.src}" download="unirad-publicacao.png" data-action="so-dl">${ic('download', 18)} Baixar imagem</a>${s.copyFail ? '' : `<button class="btn out" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 18)} Copiar link</button>`}</div>`;
+      <div class="row gap8"><a class="btn ${s.canFiles || s.copyFail ? 'out' : ''}" href="${s.src}" download="${s.arq || 'unirad-publicacao.png'}" data-action="so-dl">${ic('download', 18)} Baixar imagem</a>${s.copyFail ? '' : `<button class="btn out" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 18)} Copiar link</button>`}</div>`;
   return sheet('Compartilhar', `<div class="sobox">${body}</div>`);
 }
 const loadImgSoft = (src) => new Promise((res) => { if (!src) return res(null); const im = new Image(); const t = setTimeout(() => res(null), 8000); im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); }; im.src = src; });
@@ -975,6 +978,55 @@ async function openShareOut(id, swap) {
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = e.message || 'Esta publicação não pode ser compartilhada.'; }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* Mural: cartão 9:16 só com números e o nome do local ou da empresa (nada de quem relatou) */
+async function muralImage(d, dark) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', red: '#ff7b72', line: '#27324a' }
+    : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', red: '#c62828', line: '#e3e8f0' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 310, 84, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, W / 2 - 80, 230, 160, 160);
+  x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 476);
+  const CX = 72, CW = W - 144, P = 64, IW = CW - 2 * P;
+  x.font = `800 58px ${SANS}`; const nm = wrapLines(x, d.name, IW).slice(0, 3);
+  const tipos = (d.delays.tipos || []).slice(0, 5);
+  const ch = P + 44 + 30 + nm.length * 72 + 40 + 150 + (d.delays.avgDays ? 70 : 0) + 30 + tipos.length * 66 + 40 + 80 + P;
+  const CY = Math.max(540, Math.round(540 + (1560 - 540 - ch) / 2));
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, ch, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  let y = CY + P + 34; x.textAlign = 'left';
+  x.fillStyle = C.muted; x.font = `600 36px ${SANS}`; x.fillText(d.kind === 'empresa' ? 'MURAL DE ATRASOS · EMPRESA' : 'MURAL DE ATRASOS · LOCAL', CX + P, y); y += 30;
+  x.fillStyle = C.text; x.font = `800 58px ${SANS}`; for (const l of nm) { y += 72; x.fillText(l, CX + P, y); }
+  y += 40 + 120; x.fillStyle = C.red; x.font = `800 130px ${SANS}`; x.fillText(String(d.delays.total), CX + P, y);
+  const tw = x.measureText(String(d.delays.total)).width; x.font = `600 48px ${SANS}`; x.fillText(d.delays.total === 1 ? ' relato' : ' relatos', CX + P + tw, y); y += 30;
+  if (d.delays.avgDays) { y += 60; x.fillStyle = C.text; x.font = `400 42px ${SANS}`; x.fillText(`Atraso médio de salário: ${d.delays.avgDays} dias`, CX + P, y); }
+  y += 30;
+  for (const t of tipos) { y += 66; x.strokeStyle = C.line; x.lineWidth = 2; x.beginPath(); x.moveTo(CX + P, y - 48); x.lineTo(CX + CW - P, y - 48); x.stroke(); x.fillStyle = C.text; x.font = `400 38px ${SANS}`; let tt = t.type; while (x.measureText(tt).width > IW - 120) tt = tt.slice(0, -2); x.fillText(tt === t.type ? tt : tt + '…', CX + P, y); x.textAlign = 'right'; x.font = `700 40px ${SANS}`; x.fillText(String(t.n), CX + CW - P, y); x.textAlign = 'left'; }
+  y += 40; x.fillStyle = C.muted; x.font = `400 30px ${SANS}`; for (const l of wrapLines(x, MURAL_AVISO, IW).slice(0, 2)) { y += 40; x.fillText(l, CX + P, y); }
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Veja e relate em', W / 2, 1610);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1684);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1714, 120, 8);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+}
+async function openMuralShare(kind, id) {
+  ui.shareOut = { id, url: `${SITE}/?go=${kind === 'empresa' ? 'empresa' : 'local'}:${id}`, alt: 'Imagem com os números do mural para compartilhar', outro: 'do mural', arq: 'unirad-mural.png' };
+  soCopy(ui.shareOut);
+  openOver('shareout');
+  const s = ui.shareOut;
+  try {
+    const d = await Store.muralDe(kind, id);
+    if (!d.delays) throw new Error('Os números aparecem quando 2 pessoas diferentes relatarem.');
+    const blob = await muralImage(d, document.documentElement.dataset.theme === 'dark');
+    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
+    s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* página pública do post (/s/ID) para quem ainda não tem conta */
@@ -1116,6 +1168,8 @@ function modalAdmin() {
       <p class="muted small">Estudante não recebe o selo azul. Se o nome, a escola ou o número parecerem falsos, suspenda. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>` : `${u.exEst ? `<div class="estbox"><div><span class="muted small">Veio de estudante · número da matrícula (sigilo: só você vê)</span><b>${esc(u.exEst.mat)}</b></div><div><span class="muted small">Escola ou faculdade</span><b>${esc(u.exEst.school || '')}</b></div><div><span class="muted small">Curso</span><b>${esc(u.exEst.course || 'Não informado')}</b></div></div>${u.exEst.dup ? `<ul class="estsig"><li class="bad">${ic('alert', 14)} Matrícula repetida: o mesmo número está em mais ${u.exEst.dup} ${u.exEst.dup > 1 ? 'contas' : 'conta'}</li></ul>` : ''}` : ''}<p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>`}<div class="arow gap8">${u.admin ? (u.fundador ? '<span class="atag good">Fundador UniRad</span>' : '<span class="muted small">Administrador</span>') : `${u.est ? `<button class="btn small" data-action="adm-review" data-id="${u.id}" data-on="${u.est.ok ? 0 : 1}">${u.est.ok ? 'Voltar para a lista' : 'Ok, pode ficar'}</button>` : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button>`}<button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>${A.selosOn && u.verified ? (u.cortesia === 2 ? '<span class="atag good">Cortesia resgatada</span>' : `<button class="btn out small full" data-action="adm-cortesia" data-id="${u.id}">${u.cortesia ? 'Desmarcar Cortesia' : 'Marcar Cortesia UniRad'}</button>`) : ''}`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${!u.admin ? (A.fixed === u.id ? '<p class="muted small estfixok">Pedido de correção enviado.</p>' : `<button class="btn out small full" style="margin-top:8px" data-action="adm-fix" data-id="${u.id}" data-k="${u.est ? 'est' : 'crtr'}">${ic('edit', 18)} Pedir correção</button>`) : ''}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
   } else if (A.tab === 'agd') {
     body = agendaPanel(A);
+  } else if (A.tab === 'mur') {
+    body = muralPanel(A);
   } else if (A.tab === 'selo') {
     body = seloPanel(A);
   } else {
@@ -1133,6 +1187,23 @@ function modalAdmin() {
   }
   if (wide()) return sheet('Painel do fundador', `${tabs}${A.tab === 'avi' ? `<div class="acols">${body}</div>` : body}`).replace('class="sheet"', 'class="sheet adm2"');
   return sheet('Painel do fundador', `${tabs}${body}`);
+}
+/* ---------- Relatos e Locais: tudo do mural, mesmo abaixo de 2 pessoas (só o fundador vê) ---------- */
+ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['mur', 'Relatos']); /* aba antes de "Mais" */
+function muralPanel(A) {
+  const M = A.mur; if (!M) return loadingBox;
+  if (M.err) return `<p class="muted">${esc(M.err)}</p>`;
+  const reg = (r) => esc(regionLabel(r).split(' · ')[0]);
+  const t = A.murT || 'local', lista = t === 'local' ? M.places : M.companies;
+  const opt = (sel) => `<option value="">Escolha…</option>${lista.map((x) => `<option value="${x.id}"${sel === x.id ? ' selected' : ''}>${esc(x.name)}${x.region ? ` · ${reg(x.region)}` : ''} (${x.n})</option>`).join('')}`;
+  const ped = `<div class="acard"><b>Pedidos de inclusão${M.pedidos.length ? ` (${M.pedidos.length})` : ''}</b>${M.pedidos.map((p) => `<div class="arow2"><span><b>${esc(p.name)}</b><small class="muted"> ${p.kind === 'empresa' ? 'Empresa terceirizada' : esc(KIND_NAME[p.kind] || '')} · ${reg(p.region)} · ${ago(p.created_at)}</small></span><span class="row gap8"><button class="btn sm" data-action="mur-ped" data-id="${p.id}" data-ok="1">Incluir</button><button class="btn out sm" data-action="mur-ped" data-id="${p.id}" data-ok="0">Recusar</button></span></div>`).join('') || '<p class="muted small">Nenhum pedido esperando.</p>'}</div>`;
+  const jun = `<div class="acard"><b>Juntar nomes</b><p class="muted small" style="margin:4px 0 8px">Dois nomes do mesmo lugar (ou empresa que mudou de nome): os relatos e avaliações do que some passam para o que fica.</p>
+    <div class="chips"><button type="button" class="chip2 ${t === 'local' ? 'on' : ''}" data-action="mur-t" data-v="local">Local</button><button type="button" class="chip2 ${t === 'empresa' ? 'on' : ''}" data-action="mur-t" data-v="empresa">Empresa</button></div>
+    <label>Nome que some<select id="murDe">${opt(A.murDe)}</select></label><label>Nome que fica<select id="murPara">${opt(A.murPara)}</select></label>
+    <button class="btn out" data-action="mur-juntar">Juntar</button></div>`;
+  const rel = `<div class="acard"><div class="row between"><b>Todos os relatos</b><select id="murR" aria-label="Região"><option value="0">Todas as regiões</option>${REGIONS.map((r) => `<option value="${r.id}"${(A.murR || 0) === r.id ? ' selected' : ''}>${reg(r.id)}</option>`).join('')}</select></div>
+    ${M.relatos.map((r) => `<div class="arow2"><span><b>${esc(r.place || r.hospital || 'Sem local')}</b>${r.place ? '' : '<small class="muted"> (nome digitado, antes da lista)</small>'}${r.company ? `<small class="muted"> · ${esc(r.company)}</small>` : ''}<small>${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''} · desde ${esc(fmtMonth(r.month))}</small><small class="muted">${reg(r.region)} · ${ago(r.t)}</small></span></div>`).join('') || '<p class="muted small">Nenhum relato.</p>'}</div>`;
+  return ped + jun + rel;
 }
 /* ---------- Agenda: posts oficiais programados ---------- */
 const AGD_TIPO = { dica: 'Dica', curiosidade: 'Curiosidade', direitos: 'Direitos', colega: 'Colega da semana', leve: 'Leve', convite: 'Convite', enquete: 'Enquete', texto: 'Só texto', novidade: 'Novidade do UniRad' };
@@ -1159,6 +1230,7 @@ async function admLoad(tab) {
     if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
+    else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: e.message }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'selo') A.selos = await Store.adminSelos();
     else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; }
@@ -2287,10 +2359,42 @@ function screenDelays() {
     </div>
     ${ui.user && ui.user.student ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Relatar atraso e avaliar local: ${CRTR_ONLY}</b><p class="small">Como estudante, você acompanha o mural, as avaliações e as vagas. Os números daqui contam só quem tem CRTR.</p></div></div>` : `<div class="row gap8"><button class="btn big" style="flex:1" data-action="new-delay">${ic('plus', 18)} Relatar atraso</button>${Store.mode === 'api' ? `<button class="btn big out" style="flex:1" data-action="pick-place">Avaliar local</button>` : ''}</div>`}
 
-    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map((r) => `<div class="lrow static"><span>${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${ago(r.t)}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', ...(isEst() ? ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui.'] : ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso']))}
-    ${delays.top.length ? `<div class="card"><div class="small muted">Locais mais citados</div>${delays.top.map((t) => `<div class="row between li"><span>${esc(t.hospital)}</span><b>${t.n} relatos</b></div>`).join('')}</div>`
+    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map(muralRow).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', ...(isEst() ? ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui.'] : ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso']))}
+    ${delays.min ? muralTop(delays) : delays.top.length ? `<div class="card"><div class="small muted">Locais mais citados</div>${delays.top.map((t) => `<div class="row between li"><span>${esc(t.hospital)}</span><b>${t.n} relatos</b></div>`).join('')}</div>`
       : `<p class="muted small">Locais aparecem aqui quando houver ao menos ${CONFIG.hideHospitalBelow} relatos sobre o mesmo, para proteger quem relata.</p>`}
+    ${delays.min ? `<p class="muted small maviso">${MURAL_AVISO}</p>` : ''}
   </main>`;
+}
+
+/* Mural fase 1: o local só aparece com relatos de 2 pessoas diferentes; a hora vem em horas (nunca minutos) */
+const muralNovo = () => !!(Store.mode === 'api' && ui.muralSim);
+const MURAL_AVISO = 'Relatos feitos por membros. A UniRad não verifica cada relato.';
+function muralQuando(h) {
+  if (h == null) return '';
+  if (h < 1) return 'há menos de 1 h';
+  if (h < 24) return `há ${h} h`;
+  const d = Math.floor(h / 24); if (d < 30) return `há ${d} ${d === 1 ? 'dia' : 'dias'}`;
+  const m = Math.floor(d / 30); return `há ${m} ${m === 1 ? 'mês' : 'meses'}`;
+}
+function muralRow(r) {
+  const quando = r.h != null ? muralQuando(r.h) : ago(r.t);
+  const onde = r.place ? `<button class="mlocal" data-action="open-place" data-id="${r.place.id}" data-pt="atrasos">${esc(r.place.name)}</button>` : r.espera ? '<span class="mespera">Local aparece quando mais uma pessoa relatar</span>' : '';
+  const emp = r.company ? `<button class="mlocal emp" data-action="mural-empresa" data-id="${r.company.id}">Empresa: ${esc(r.company.name)}</button>` : '';
+  return `<div class="lrow static mrow"><span>${onde}${emp}${onde && !emp ? '<br>' : ''}${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${quando}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`;
+}
+const relN = (n) => `${n} ${n === 1 ? 'relato' : 'relatos'}`;
+function muralTop(d) {
+  const it = [...d.top.map((t) => ({ ...t, name: t.hospital })), ...(d.topC || [])].sort((a, b) => b.n - a.n).slice(0, 6);
+  if (!it.length) return `<p class="muted small">Um local aparece aqui quando ao menos ${d.min} pessoas diferentes relatarem, para proteger quem relata.</p>`;
+  return `<div class="card"><div class="small muted">Locais mais citados</div>${it.map((t) => `<div class="mtop"><button class="mtopn" data-action="${t.kind === 'empresa' ? 'mural-empresa' : 'open-place'}" data-id="${t.id}" data-pt="atrasos"><span><b>${esc(t.name)}</b>${t.kind === 'empresa' ? `<small class="muted">Empresa${t.locais && t.locais.length ? ` · ${esc(t.locais.join(', '))}` : ''}${t.outros ? ` · e mais ${t.outros} ${t.outros === 1 ? 'local' : 'locais'}` : ''}</small>` : ''}</span><b>${relN(t.n)}</b></button><button class="mshare" data-action="mural-share" data-k="${t.kind}" data-id="${t.id}" aria-label="Compartilhar ${esc(t.name)}">${ic('out', 18)}</button></div>`).join('')}</div>`;
+}
+function muralAtrasosHtml(dl, kind, id) {
+  if (!dl) return `<p class="muted small">Ainda não há relatos suficientes. ${kind === 'empresa' ? 'A empresa aparece' : 'O local aparece'} com relatos de 2 pessoas diferentes ou mais, para proteger quem relata.</p>`;
+  return `<div class="stat red"><div class="small">${kind === 'empresa' ? 'Relatos sobre esta empresa' : 'Relatos sobre este local'}</div><div class="n">${dl.total}</div></div>${dl.avgDays ? `<p class="muted small">Atraso médio de salário: ${dl.avgDays} dias.</p>` : ''}
+    ${(dl.tipos || []).map((t) => `<div class="row between li"><span>${esc(t.type)}</span><b>${t.n}</b></div>`).join('')}
+    ${kind === 'empresa' && (dl.locais || dl.outros) ? `<div class="usec">Locais com relatos</div><p class="small">${esc((dl.locais || []).join(', ')) || '—'}${dl.outros ? ` <span class="muted">e mais ${dl.outros} ${dl.outros === 1 ? 'local que ainda não aparece' : 'locais que ainda não aparecem'}</span>` : ''}</p>` : ''}
+    <button class="btn out" data-action="mural-share" data-k="${kind}" data-id="${id}">${ic('out', 18)} Compartilhar números</button>
+    <p class="muted small maviso">${MURAL_AVISO}</p>`;
 }
 
 /* ---------- locais e empresas avaliados ---------- */
@@ -2379,7 +2483,7 @@ function modalPlace() {
   const body = tab === 'empresas'
     ? (d.companies.length ? d.companies.map((c) => { const crit = COM.filter((m) => c.topics[m[0]] && c.topics[m[0]].state === 'crit').map((m) => m[4]); const good = PAYM.filter((m) => c.topics[m[0]] && c.topics[m[0]].state === 'good').length; return `<button class="ecard" data-action="open-company" data-id="${c.id}" data-place="${place.id}"><span class="sgl av${hue(c.name)}">${esc(sigla(c.name))}</span><span class="einfo"><b>${esc(c.name)}</b>${crit.length ? `<span class="small redtxt">${esc(crit.join(' · '))}</span>` : good ? '<span class="small goodtxt">Sem alertas de pagamento</span>' : '<span class="muted small">Poucas respostas</span>'}</span>${ring(c.geral)}</button>`; }).join('') : '<p class="muted small">Nenhuma empresa avaliada neste local ainda. Toque em "Avaliar" e informe quem contrata você.</p>')
     : tab === 'atrasos'
-      ? (d.delays ? `<div class="stat red"><div class="small">Relatos sobre este local</div><div class="n">${d.delays.total}</div></div>${d.delays.avgDays ? `<p class="muted small">Atraso médio de salário: ${d.delays.avgDays} dias.</p>` : ''}` : '<p class="muted small">Ainda não há relatos suficientes sobre este local. Aparecem com 3 relatos ou mais, para proteger quem relata.</p>') + '<button class="btn out" data-action="new-delay">Relatar atraso</button>'
+      ? (muralNovo() ? muralAtrasosHtml(d.delays, 'local', place.id) : d.delays ? `<div class="stat red"><div class="small">Relatos sobre este local</div><div class="n">${d.delays.total}</div></div>${d.delays.avgDays ? `<p class="muted small">Atraso médio de salário: ${d.delays.avgDays} dias.</p>` : ''}` : '<p class="muted small">Ainda não há relatos suficientes sobre este local. Aparecem com 3 relatos ou mais, para proteger quem relata.</p>') + '<button class="btn out" data-action="new-delay">Relatar atraso</button>'
       : `${alertBoxes(topics, [...LOCM, ...PAYM])}<div class="tps">${LOCM.map((m) => topicBar(m, topics[m[0]])).join('')}${direct.length ? `<div class="usec">Contratação direta</div>${direct.map((m) => topicBar(m, topics[m[0]])).join('')}` : ''}</div>${place.geral == null ? '<p class="muted small">Cada assunto só aparece depois de 3 respostas, para proteger quem avalia.</p>' : ''}`;
   return psheet(place.name, `<div class="prow2"><span class="sgl big av${hue(place.name)}">${esc(sigla(place.name))}</span>${ring(place.geral, 58)}</div>
     <h3 class="ptitle">${esc(place.name)}</h3><div class="muted small">${KIND_NAME[place.kind] || ''} · ${place.raters} ${place.raters === 1 ? 'avaliação' : 'avaliações'} · ${d.companies.length} ${d.companies.length === 1 ? 'empresa contrata' : 'empresas contratam'} aqui</div>
@@ -2400,6 +2504,7 @@ function modalCompany() {
     <div class="row gap8" style="margin:12px 0"><button class="btn out" style="flex:1" data-action="watch" data-kind="company" data-id="${company.id}">${d.watching ? 'Acompanhando' : 'Acompanhar'}</button></div>
     ${alertBoxes(topics, COM)}${vinculoBar(d.vinculos)}<div class="tps">${COM.map((m) => topicBar(m, topics[m[0]])).join('')}</div>
     ${company.geral == null ? '<p class="muted small">Cada assunto só aparece depois de 3 respostas, para proteger quem avalia.</p>' : ''}
+    ${'delays' in d ? `<div class="usec">Atrasos</div>${muralAtrasosHtml(d.delays, 'empresa', company.id)}` : ''}
     <div class="usec">Onde atua</div>${d.places.map((pl) => `<button class="lrow" data-action="open-place" data-id="${pl.id}"><span><b>${esc(pl.name)}</b><br><span class="muted small">${KIND_NAME[pl.kind] || ''}</span></span>${ic('chev', 18)}</button>`).join('') || '<p class="muted small">Ainda sem locais.</p>'}`);
 }
 /* avaliar: primeiro escolhe o local e quem contrata, depois uma pergunta por tela */
@@ -2482,7 +2587,7 @@ function modalDemandNew() {
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" data-action="send-demand">Publicar cobrança</button></div>`);
 }
-async function openPlace(id) { ui.place = null; ui.ptab = 'resumo'; openOver('place'); ui.place = await Store.place(id); if (ui.modal === 'place') render(); }
+async function openPlace(id, pt) { ui.place = null; ui.ptab = pt === 'atrasos' ? 'atrasos' : 'resumo'; openOver('place'); ui.place = await Store.place(id); if (ui.modal === 'place') render(); }
 async function refreshLists() {
   try { const sc = scopeOf(ui.view === 'seguindo' ? 'mine' : ui.view); const [a, b] = await Promise.all([Store.places(sc), Store.companies()]); ui.places = a.places; ui.companies = b.companies; } catch { /* ignorado */ }
 }
@@ -3924,15 +4029,41 @@ function delayCalHtml() {
 function modalDelay() {
   const c = delayCalHtml();
   return sheet('Relatar atraso', `<form data-form="delay" novalidate>
-    <label>Hospital ou clínica <i class="req">*</i><input name="hospital" required maxlength="80" placeholder="Nome do local"></label>
-    <label>O que aconteceu <i class="req">*</i><select name="type">${DELAY_TYPES.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>
+    ${ui.mo && !ui.mo.off ? `<div id="mopick">${moPickHtml()}</div>` : '<label>Hospital ou clínica <i class="req">*</i><input name="hospital" required maxlength="80" placeholder="Nome do local"></label>'}
+    <label>O que aconteceu <i class="req">*</i><select name="type">${DELAY_TYPES.map((t) => `<option${ui.mo && ui.mo.type === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     <div class="field">Meses em atraso <i class="req">*</i> <span class="muted small">(toque nos meses e depois informe os dias)</span>
       <div class="yearbar"><button type="button" data-action="dyear" data-d="-1" aria-label="Ano anterior">${ic('chev', 20)}</button><b id="dyear">${c.y}</b><button type="button" data-action="dyear" data-d="1" id="dnext" aria-label="Próximo ano" ${c.canNext ? '' : 'disabled'}>${ic('chev', 20)}</button></div>
       <div class="mgrid" id="mgrid">${c.grid}</div></div>
     <div id="drows">${c.rows}</div>
-    <p class="muted small">Seu relato aparece só somado aos outros, sem seu nome. Relate só fatos e nada de dados de pacientes.</p>
+    <p class="muted small">${ui.mo && !ui.mo.off ? 'Seu relato nunca mostra seu nome. O local só aparece quando 2 pessoas diferentes relatarem. Relate só fatos e nada de dados de pacientes.' : 'Seu relato aparece só somado aos outros, sem seu nome. Relate só fatos e nada de dados de pacientes.'}</p>
+    ${ui.mo && !ui.mo.off ? `<p class="muted small maviso">${MURAL_AVISO}</p>` : ''}
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Enviar relato</button></div></form>`);
+}
+/* escolher o local (e a empresa, se quiser) só da lista; o que falta vira pedido de inclusão para o Painel */
+function moLista(k) {
+  const mo = ui.mo, src = k === 'pl' ? mo.places : mo.companies, q = normQ(k === 'pl' ? mo.q || '' : mo.cq || '');
+  const it = (q ? src.filter((x) => normQ(x.name).includes(q)) : src).slice(0, 6);
+  return it.map((x) => `<button type="button" class="lrow" data-action="mo-pick" data-k="${k}" data-id="${x.id}"><span><b>${esc(x.name)}</b>${x.kind ? `<br><span class="muted small">${KIND_NAME[x.kind] || ''}</span>` : ''}</span>${ic('chev', 18)}</button>`).join('')
+    || `<p class="muted small">${src.length ? 'Nenhum nome encontrado.' : k === 'pl' ? 'Ainda não há locais da sua região na lista.' : 'Ainda não há empresas na lista.'}</p>`;
+}
+function moPickHtml() {
+  const mo = ui.mo; if (!mo.places) return '<p class="muted small" role="status">Carregando locais…</p>';
+  const fixo = (lbl, v, k) => `<div class="field">${lbl}<div class="mpick"><b>${esc(v.name)}</b><button type="button" class="linkbtn" data-action="mo-clear" data-k="${k}">Trocar</button></div></div>`;
+  return `${mo.pl ? fixo('Local <i class="req">*</i>', mo.pl, 'pl') : `<label>Local <i class="req">*</i><input id="moQ" type="search" placeholder="Procure o hospital ou a clínica" value="${esc(mo.q || '')}" autocomplete="off"></label><div class="molist" id="moPl">${moLista('pl')}</div>`}
+    ${mo.co ? fixo('Empresa terceirizada <span class="muted small">(opcional)</span>', mo.co, 'co') : `<label>Empresa terceirizada <span class="muted small">(opcional)</span><input id="moC" type="search" placeholder="Se você é de empresa terceirizada" value="${esc(mo.cq || '')}" autocomplete="off"></label>${mo.cq ? `<div class="molist" id="moCo">${moLista('co')}</div>` : '<div class="molist" id="moCo"></div>'}`}
+    <button type="button" class="linkbtn mopedir" data-action="mo-pedir">Não achou o local ou a empresa? Peça para incluir</button>`;
+}
+MODAIS_EXTRA.mopedido = () => modalMoPedido(); VOLTA_UM.add('mopedido');
+const moRefresh = () => { const b = document.getElementById('mopick'); if (b) b.innerHTML = moPickHtml(); };
+function modalMoPedido() {
+  const k = ui.moPed || 'hospital';
+  return sheet('Pedir inclusão', `<form data-form="mopedido" novalidate>
+    <p class="muted small">A equipe do UniRad confere o nome e inclui na lista. Depois é só relatar.</p>
+    <div class="chips" role="group" aria-label="O que falta">${[...['hospital', 'upa', 'clinica', 'outro'].map((v) => [v, KIND_NAME[v]]), ['empresa', 'Empresa terceirizada']].map(([v, l]) => `<button type="button" class="chip2 ${k === v ? 'on' : ''}" data-action="mo-pedk" data-v="${v}">${l}</button>`).join('')}</div>
+    <label>Nome <i class="req">*</i><input name="name" maxlength="80" required placeholder="${k === 'empresa' ? 'Nome da empresa' : 'Nome do local'}" autocomplete="off"></label>
+    <div class="error" id="formError" role="alert"></div>
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Enviar pedido</button></div></form>`);
 }
 function updateDelayCal() {
   const c = delayCalHtml();
@@ -4321,7 +4452,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -4463,6 +4594,7 @@ function render() {
   let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
+  if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
   setAtuar(atuOn()); document.body.classList.toggle('atu', atuOn());
   document.body.classList.toggle('est', !!(ui.user && ui.user.student));
   const bodyA = atuOn() ? body.replace(/^(\s*<main[^>]*>)/, (m) => m + atuBar('d')) : body; /* no computador a faixa fica no topo da coluna central */
@@ -4515,7 +4647,7 @@ async function refresh({ quiet = false } = {}) {
     } else if (ui.tab === 'atrasos') {
       const [stats, pl, co] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] }))]);
       if (seq !== ui.seq) return;
-      ui.stats = stats; ui.places = pl.places; ui.companies = co.companies;
+      ui.stats = stats; ui.muralSim = !!(stats.delays && stats.delays.min); ui.places = pl.places; ui.companies = co.companies;
     } else if (ui.tab === 'perfil') {
       if (Store.mode === 'api') { try { const u = await Store.init(); if (seq !== ui.seq) return; if (u && ui.user) Object.assign(ui.user, u); } catch { /* ignorado */ } }
       ui.myPosts = null; ui.mySaved = null; render(); return;
@@ -4557,6 +4689,8 @@ async function openGo(go) {
   if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
   if (k === 'aviso') return goAviso();
+  if (k === 'local' && /^[0-9a-f-]{36}$/.test(id || '')) return openPlace(id, 'atrasos');
+  if (k === 'empresa' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.company = null; openOver('company'); ui.company = await Store.company(id, ''); if (ui.modal === 'company') render(); return; }
   if (k === 'post' && /^[0-9a-f-]{36}$/.test(id || '')) { if (/^[0-9a-f-]{36}$/.test(cid || '')) ui.pvGoto = { cid }; return openPost(id); }
 }
 function openPendingGo() { const g = ui.pendingGo; if (!g || !ui.user) return; ui.pendingGo = null; openGo(g); }
@@ -4869,7 +5003,7 @@ document.addEventListener('click', async (ev) => {
       if (cd && rt.vinculo) { await Store.rateCompany(rt.companyId, rt.placeId, 'vinculo', rt.vinculo); rt.mineC.vinculo = rt.vinculo; }
       rt.steps = buildSteps(rt); rt.i = 0; ui.modal = 'rate'; return render();
     }
-    if (a === 'open-place') { return openPlace(el.dataset.id); }
+    if (a === 'open-place') { return openPlace(el.dataset.id, el.dataset.pt); }
     if (a === 'open-company') { ui.company = null; openOver('company'); ui.company = await Store.company(el.dataset.id, el.dataset.place || ''); if (ui.modal === 'company') render(); return; }
     if (a === 'ptab') { ui.ptab = el.dataset.v; return render(); }
     if (a === 'watch') {
@@ -5098,6 +5232,15 @@ document.addEventListener('click', async (ev) => {
     if (a === 'adm-agd-img') { const it = (ui.adm.agd || []).find((x) => x.id === el.dataset.id); if (!it) return; try { await Store.adminAgendaImg(it.id, await agdImagem(it)); toast('Imagem guardada.'); } catch (e) { toast(e.message); } admLoad('agd'); return; }
     if (a === 'adm-agd-pub') { if (!confirm('Publicar este post agora, como UniRad?')) return; try { const r = await Store.adminAgendaPub(el.dataset.id); toast(r.publicados ? 'Publicado.' : 'Não foi publicado. Tente de novo.'); } catch (e) { toast(e.message); } admLoad('agd'); refresh({ quiet: true }); return; }
     if (a === 'adm-agd-del') { if (!confirm('Apagar este post programado?')) return; try { await Store.adminAgendaDel(el.dataset.id); } catch (e) { toast(e.message); } admLoad('agd'); return; }
+    if (a === 'mur-t') { ui.adm.murT = el.dataset.v; ui.adm.murDe = ui.adm.murPara = ''; return render(); }
+    if (a === 'mur-ped') { try { await Store.adminMuralPedido(el.dataset.id, el.dataset.ok === '1'); toast(el.dataset.ok === '1' ? 'Incluído na lista.' : 'Pedido recusado.'); } catch (e) { toast(e.message); } return admLoad('mur'); }
+    if (a === 'mur-juntar') {
+      const A = ui.adm, de = (document.getElementById('murDe') || {}).value, para = (document.getElementById('murPara') || {}).value;
+      A.murDe = de; A.murPara = para;
+      if (!de || !para || de === para) { toast('Escolha dois nomes diferentes.'); return; }
+      if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para juntar'; return; }
+      try { await Store.adminMuralJuntar({ tipo: A.murT || 'local', de, para }); A.murDe = A.murPara = ''; toast('Nomes juntados.'); } catch (e) { toast(e.message); } return admLoad('mur');
+    }
     if (a === 'adm-tab') { ui.adm.tab = el.dataset.v; render(); admLoad(el.dataset.v); return; }
     if (a === 'adm-pq') { el.disabled = true; try { await Store.adminPerguntaPostar(); toast('Pergunta publicada no feed.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
     if (a === 'adm-backup') { el.disabled = true; el.textContent = 'Fazendo backup…'; try { await Store.adminBackupNow(); toast('Backup feito.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
@@ -5654,7 +5797,19 @@ document.addEventListener('click', async (ev) => {
     if (a === 'view') { ui.view = el.dataset.v; return refresh(); }
     if (a === 'notif-vaga') { closeModal(); ui.tab = 'inicio'; ui.cat = 'vagas'; return refresh({ quiet: true }); }
     if (a === 'cat') { ui.cat = el.dataset.c; return refresh({ quiet: true }); }
-    if (a === 'new-delay') { ui.dsel = {}; ui.dy = new Date().getFullYear(); return openModal('delay'); }
+    if (a === 'new-delay') {
+      ui.dsel = {}; ui.dy = new Date().getFullYear();
+      ui.mo = Store.mode === 'api' ? { places: null, companies: null, pl: null, co: null, q: '', cq: '' } : null;
+      const mo = ui.mo, doLocal = ui.modal === 'place' && ui.place && ui.place.place ? ui.place.place.id : ''; openModal('delay');
+      if (mo) { try { const r = await Store.muralOpcoes(); mo.places = r.places; mo.companies = r.companies; if (doLocal && !mo.pl) mo.pl = r.places.find((x) => x.id === doLocal) || null; } catch { mo.off = true; } if (ui.mo === mo && ui.modal === 'delay') { if (mo.off) render(); else moRefresh(); } }
+      return;
+    }
+    if (a === 'mo-pick') { const mo = ui.mo; if (!mo) return; const k = el.dataset.k, x = (k === 'pl' ? mo.places : mo.companies).find((y) => y.id === el.dataset.id); if (x) mo[k] = x; return moRefresh(); }
+    if (a === 'mo-clear') { const mo = ui.mo; if (!mo) return; mo[el.dataset.k] = null; if (el.dataset.k === 'pl') mo.q = ''; else mo.cq = ''; return moRefresh(); }
+    if (a === 'mo-pedir') { const ts = document.querySelector('[data-form=delay] select[name=type]'); if (ts && ui.mo) ui.mo.type = ts.value; ui.moPed = 'hospital'; return openOver('mopedido'); }
+    if (a === 'mo-pedk') { const i = document.querySelector('[data-form=mopedido] input[name=name]'); const v = i ? i.value : ''; ui.moPed = el.dataset.v; render(); const j = document.querySelector('[data-form=mopedido] input[name=name]'); if (j) j.value = v; return; }
+    if (a === 'mural-empresa') { ui.company = null; openOver('company'); ui.company = await Store.company(el.dataset.id, ''); if (ui.modal === 'company') render(); return; }
+    if (a === 'mural-share') return openMuralShare(el.dataset.k, el.dataset.id);
     if (a === 'open-agenda') { ui.agenda = null; ui.agScope = 'regiao'; openModal('agenda'); loadAgenda(); return; }
     if (a === 'ag-more') {
       if (ui.agBusy || !ui.agenda) return; ui.agBusy = true; render();
@@ -5970,13 +6125,22 @@ document.addEventListener('submit', async (ev) => {
       ui.tab = 'inicio'; ui.view = 'mine';
       return refresh();
     }
+    if (kind === 'mopedido') {
+      const name = String(d.get('name') || '').trim().replace(/\s+/g, ' ');
+      if (name.length < 3) return err('Digite o nome.');
+      busy(f, true);
+      try { await Store.muralPedido({ kind: ui.moPed || 'hospital', name }); } finally { busy(f, false); }
+      closeModal(); toast('Pedido enviado. Avisamos na lista quando for incluído.'); return;
+    }
     if (kind === 'delay') {
-      const hospital = String(d.get('hospital') || '').trim();
-      if (!hospital) return err('Informe o hospital ou a clínica.');
+      const mo = ui.mo && !ui.mo.off ? ui.mo : null;
+      const hospital = mo ? '' : String(d.get('hospital') || '').trim();
+      if (mo && !mo.pl) return err('Escolha o local na lista.');
+      if (!mo && !hospital) return err('Informe o hospital ou a clínica.');
       const items = Object.entries(ui.dsel).map(([month, days]) => ({ month, days: Math.max(0, Math.min(31, Number(days) || 0)) }));
       if (!items.length) return err('Marque pelo menos um mês em atraso.');
       busy(f, true);
-      try { await Store.addDelay({ hospital, type: String(d.get('type')), items }); }
+      try { await Store.addDelay(mo ? { placeId: mo.pl.id, companyId: mo.co ? mo.co.id : '', type: String(d.get('type')), items } : { hospital, type: String(d.get('type')), items }); }
       finally { busy(f, false); }
       if (ui.modal) { ui.modal = null; popSilently(); } toast('Relato enviado.');
       return refresh();
@@ -6336,6 +6500,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('input', (ev) => {
   const id = ev.target.id;
   if (id === 'aq') { ui.aq = ev.target.value; const l = document.getElementById('alist'); if (l) l.innerHTML = entityList(); return; }
+  if ((id === 'moQ' || id === 'moC') && ui.mo) { if (id === 'moQ') ui.mo.q = ev.target.value; else ui.mo.cq = ev.target.value; const l = document.getElementById(id === 'moQ' ? 'moPl' : 'moCo'); if (l) l.innerHTML = id === 'moC' && !ui.mo.cq ? '' : moLista(id === 'moQ' ? 'pl' : 'co'); return; }
   if (id !== 'pickName' && id !== 'pickCo') return;
   const rt = ui.rt; if (!rt) return;
   if (id === 'pickName') { rt.pname = ev.target.value; rt.placeId = null; const q = normQ(rt.pname), box = document.getElementById('pickSug'); if (box) box.innerHTML = (q.length >= 2 ? (ui.places || []).filter((p) => normQ(p.name).includes(q)).slice(0, 4) : []).map((p) => `<button type="button" class="lrow" data-action="pick-existing" data-id="${p.id}"><span><b>${esc(p.name)}</b><br><span class="muted small">${KIND_NAME[p.kind] || ''} · já avaliado</span></span>${ic('chev', 18)}</button>`).join(''); }
@@ -6610,3 +6775,4 @@ for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, (
 document.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - ringLong.x) + Math.abs(e.clientY - ringLong.y) > 12) clearTimeout(ringLong.t); });
 document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-action="ring-open"]')) e.preventDefault(); });
 document.addEventListener('change', (e) => { const t = e.target; if (t && t.matches && t.matches('[data-action="nr-pick"]')) { ui.nrPick = Number(t.value) || 0; render(); } });
+document.addEventListener('change', (e) => { const t = e.target; if (t && t.id === 'murR' && ui.adm) { ui.adm.murR = Number(t.value) || 0; ui.adm.mur = null; render(); admLoad('mur'); } });

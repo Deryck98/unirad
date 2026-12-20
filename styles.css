@@ -389,6 +389,15 @@ body.hh .vtabs{top:0}
 .lrow svg{color:#8a94a8;flex:none}
 .lrow.danger{color:var(--red)}
 .lrow.static{align-items:flex-start;padding:12px 14px}
+/* mural de atrasos, fase 1 */
+.mrow .mlocal{display:inline;padding:0;font-weight:700;color:var(--link);text-align:left;min-height:0}.mrow .mlocal.emp{display:block;margin-top:2px;font-weight:600;font-size:var(--fs2)}
+.mespera{display:inline-block;font-size:var(--fs1);color:var(--muted);font-style:italic}
+.mtop{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line)}.mtop:first-of-type{border-top:0}
+.mtopn{flex:1;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;padding:6px 0;text-align:left}.mtopn small{display:block;font-size:var(--fs1)}.mtopn>b{white-space:nowrap;flex:none}
+.mshare{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--link);border-radius:50%}
+.maviso{font-size:var(--fs1);margin-top:10px}
+.mpick b{flex:1;min-width:0}.mpick .linkbtn{flex:none;width:auto;margin:0}.mpick{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px;min-height:48px;padding:8px 12px;border:1px solid var(--line2);border-radius:var(--r);background:var(--card)}
+.molist{margin:6px 0 4px}.molist .lrow{min-height:48px}.mopedir{display:block;margin:4px 0 10px;text-align:left}
 .redtxt{color:var(--red);font-weight:600;font-size:var(--fs2);white-space:nowrap}
 .acc2 summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:8px 14px;font-weight:600;font-size:var(--fs3);cursor:pointer;list-style:none}
 .acc2 summary::-webkit-details-marker{display:none}
