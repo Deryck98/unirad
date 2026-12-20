@@ -576,6 +576,12 @@ body:not(.dark-welcome){background:var(--soft)}
 .rnav{margin-top:14px}
 .linkbtn{min-height:44px;padding:0 8px;color:var(--navy);font-weight:600;font-size:var(--fs3)}
 .linkbtn[disabled]{opacity:.35}
+/* relatos sobre o conselho */
+.crelbox{margin:4px 0 12px;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}.crelbox p{margin:4px 0 10px}
+.crelver{margin-top:8px}.crelver .lrow{padding:8px 0}
+.crelopts{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}
+.crelbars{margin:12px 0 6px}.crb{margin:10px 0}.crtrk{height:10px;border-radius:5px;background:var(--line);margin-top:6px;overflow:hidden}.crtrk i{display:block;height:100%;border-radius:5px;background:var(--red)}
+.maviso{font-size:var(--fs1);margin-top:10px}
 
 /* links externos */
 .lk{display:flex;align-items:stretch;border:1px solid var(--line2);border-radius:var(--r-s);overflow:hidden;margin:8px 0;background:var(--card);max-width:100%}
