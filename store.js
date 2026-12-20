@@ -84,7 +84,7 @@ const api = {
   adminMsgReports() { return call('GET', '/admin/msg-reports'); },
   adminMsgReportDo(id, act) { return call('POST', `/admin/msg-reports/${id}/${act}`); },
   chats() { return call('GET', '/chats'); },
-  chatPeople() { return call('GET', '/chats/people'); },
+  chatPeople(q) { return call('GET', '/chats/people' + (q ? '?q=' + encodeURIComponent(q) : '')); },
   chatWith(userId) { return call('POST', '/chats', { userId }); },
   suporte() { return call('POST', '/chats/suporte'); },
   /* só leitura: pode ter tempo limite (nunca usado em envio, para não duplicar mensagem) */
