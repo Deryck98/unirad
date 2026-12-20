@@ -16,3 +16,24 @@
 
 ## Observação do dono sobre "Salvar rascunho"
 - A opção "Salvar rascunho" do Instagram vale para quando a pessoa publica a própria foto no status. No compartilhar um post no status (este editor) ela não entra.
+
+## Como ficou o PR 7b (votar, resultados e marcação)
+- Banco: a tabela `story_votes` (status, pessoa, opção, hora; um voto por pessoa por status) foi aplicada na produção com aprovação do dono. Nada mais mudou no banco.
+- **Quem vê o status** toca numa opção. O voto vai na hora e as porcentagens aparecem nas barras; dá para trocar de opção. O status não passa para o próximo com esse toque. Quem não votou não vê porcentagem nenhuma. Quem não é dono nunca recebe nomes nem número de votos, só as porcentagens.
+- **O dono**:
+  - ao abrir o próprio status, vê as porcentagens;
+  - deslizando para cima, vê "Resultados da enquete" (barra, porcentagem e número de votos), depois "Votantes" (quem votou em quê) e, abaixo, "Quem viu";
+  - no status anônimo, quem publicou também vê os votantes;
+  - o dono não vota.
+- **O servidor recusa o voto**:
+  - em status vencido ou apagado;
+  - de quem não pode ver o status: perfil privado sem pedido aprovado, bloqueio nos dois sentidos, ou status anônimo de outra região;
+  - acima de 20 votos ou trocas por minuto por pessoa.
+- **Os votos somem** quando o status é apagado, quando vence (na limpeza) e quando a conta é apagada.
+- **Marcação**:
+  - quem foi marcado recebe no sino "Fulano marcou você num status", ou "UniRad marcou você num status";
+  - no status anônimo, o aviso fica "Marcaram você num status anônimo", sem quem marcou e só com a hora cheia;
+  - não há aviso se um bloqueou o outro, nem para quem não pode ver o status;
+  - no máximo 10 marcados por status;
+  - tocar no aviso abre o status, se ele ainda estiver no ar.
+- **Hora do status anônimo**: para quem vê o status de outra pessoa, aparece só a hora cheia ("há menos de 1 h", "há 3 h"), como já acontece nos posts anônimos. O minuto exato não sai do servidor. Quem publicou continua vendo a hora exata do próprio status.

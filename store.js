@@ -117,6 +117,8 @@ const api = {
   async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },
   zapStory(id, reaction) { return call('POST', `/stories/${id}/zap`, reaction ? { reaction } : undefined); },
   storyViews(id) { return call('GET', `/stories/${id}/views`); },
+  storyVotes(id) { return call('GET', `/stories/${id}/votes`); },
+  voteStory(id, opt) { return call('POST', `/stories/${id}/vote`, { opt }); },
   deleteStory(id) { return call('DELETE', `/stories/${id}`); },
   repost(id) { return call('POST', `/posts/${id}/repost`); },
   setPrivate(v) { return call('PATCH', '/me', { private: v }); },
