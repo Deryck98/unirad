@@ -1151,6 +1151,8 @@ async function cuCarrega(mais) {
   s.busy = false; if (ui.modal === 'cursos') render();
 }
 function abreVitrine() { ui.cu = { m: 'todos', list: null }; if (ui.modal) openOver('cursos'); else openModal('cursos'); cuCarrega(); }
+/* só abre endereço https:// (o servidor já recusa os outros; aqui é a segunda trava) */
+const cuHref = (l) => (/^https:\/\/[^\s]+$/i.test(String(l || '')) ? String(l) : '#');
 function modalCurso() {
   const v = ui.cuv || {}, c = v.c;
   if (!c) return sheet('Curso', `<p class="muted center" style="padding:30px 0" role="status">${v.err ? esc(v.err) : 'Carregando…'}</p>`);
@@ -1160,7 +1162,7 @@ function modalCurso() {
     <h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b>
     <p class="cudd">${esc(c.descricao)}</p>
     <button type="button" class="cudv" data-action="view-user" data-id="${esc(c.vendedor.id)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}</span></button>
-    <a class="btn big gold" href="${esc(c.link)}" target="_blank" rel="noopener noreferrer nofollow" data-action="cu-ver" data-id="${c.id}">${ic('out', 20)} Ver curso</a>
+    <a class="btn big gold" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow" data-action="cu-ver" data-id="${c.id}">${ic('out', 20)} Ver curso</a>
     <button class="btn big out" data-action="cu-share">${ic('share', 20)} Compartilhar curso</button>
     <p class="muted small cunota">A compra é feita no site de quem vende. O UniRad não participa do pagamento nem da entrega do curso.</p></div>`);
 }
@@ -1201,7 +1203,7 @@ async function cursoEnviar(f, d) {
   if (b.titulo.length < 5) return err('Dê um título de pelo menos 5 letras.');
   if (b.descricao.length < 10) return err('Escreva uma descrição curta (pelo menos 10 letras).');
   if (b.modalidade === 'presencial' && b.cidade.length < 2) return err('Curso presencial: informe a cidade.');
-  if (!/^https?:\/\/\S+\.\S+/i.test(b.link)) return err('Coloque o link de compra completo, começando com https://');
+  if (!/^https:\/\/\S+\.\S+/i.test(b.link)) return err('Coloque o link de compra completo, começando com https://');
   busy(f, true);
   const E = ui.cuEdit;
   try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); else if (E && E.imagem) b.imagem = E.imagem; if (E) await Store.cursoEditar(E.id, b); else await Store.cursoNovo(b); } catch (e) { busy(f, false); return err(e.message); }
@@ -1365,7 +1367,7 @@ function cursosPanel(A) {
   const mot = A.cuMot;
   const fila = d.fila.length ? d.fila.map((c) => `<div class="acard cufila">${c.imagem ? `<img class="aimg" src="${imgUrl(c.imagem)}" alt="" loading="lazy">` : ''}<b>${esc(c.titulo)}</b>
     <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · por ${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</small>
-    <p class="small" style="margin:6px 0">${esc(c.descricao)}</p><a class="small culk" href="${esc(c.link)}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.link)}</a>
+    <p class="small" style="margin:6px 0">${esc(c.descricao)}</p><a class="small culk" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.link)}</a>
     ${mot && mot.id === c.id ? `<div class="lnkbox"><p class="muted small">${mot.acao === 'recusar' ? 'Motivo da recusa (quem vende recebe no sino):' : 'O que precisa corrigir (quem vende recebe no sino):'}</p><textarea id="cuMotTx" rows="2" maxlength="200" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="${mot.acao}">Cancelar</button><button class="btn small" data-action="adm-cu-env">${mot.acao === 'recusar' ? 'Recusar' : 'Pedir correção'}</button></div></div>`
       : `<div class="arow gap8"><button class="btn small" data-action="adm-cu-ok" data-id="${c.id}">Aprovar</button><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="corrigir">Pedir correção</button><button class="btn out small danger" data-action="adm-cu-mot" data-id="${c.id}" data-acao="recusar">Recusar</button></div>`}</div>`).join('') : '<p class="muted small">Nenhum curso esperando aprovação.</p>';
   const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" inputmode="decimal" maxlength="14" placeholder="Ex.: 29,90 (vazio: a definir)" value="${d.preco != null ? esc((d.preco / 100).toFixed(2).replace('.', ',')) : ''}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;

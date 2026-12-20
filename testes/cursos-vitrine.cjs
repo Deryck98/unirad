@@ -54,6 +54,15 @@ const fotoPng = (pg, cor) => pg.evaluate(async (cor) => { const c = document.cre
   const r2 = await api(V.pg, 'POST', '/api/cursos', { titulo: 'Curso Inventado Sem Cidade', descricao: 'Presencial sem cidade.', modalidade: 'presencial', link: LINK });
   const r3 = await api(V.pg, 'POST', '/api/cursos', { titulo: 'Curso Inventado Preço Ruim', descricao: 'Preço com letras.', modalidade: 'online', link: LINK, preco: 'cem reais' });
   check('recusa link inválido, presencial sem cidade e preço inválido', r.s === 400 && r2.s === 400 && r3.s === 400, [r.s, r2.s, r3.s].join(','));
+  /* link de compra: só https:// */
+  const ruins = ['http://cursos.exemplo.com/x', 'data:text/html,<b>oi</b>', 'javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'ftp://cursos.exemplo.com/x', '//cursos.exemplo.com/x', 'cursos.exemplo.com/x'];
+  const rs = []; for (const lk of ruins) rs.push((await api(V.pg, 'POST', '/api/cursos', { titulo: 'Curso Inventado Link Ruim', descricao: 'Link que não começa com https.', modalidade: 'online', link: lk })).s);
+  check('link de compra: recusa http://, data:, javascript:, ftp: e o que não começa com https://', rs.every((x) => x === 400), JSON.stringify(rs));
+  /* HTML colado pelo vendedor vira texto */
+  const XT = `<img src=x id=cuxss> Curso <b>Inventado</b> ${stamp % 100000}`;
+  r = await api(V.pg, 'POST', '/api/cursos', { titulo: XT, descricao: '<script>window.cuxss=1</script><i id=cuxss2>descrição</i> com HTML', modalidade: 'online', link: LINK, cidade: '<u id=cuxss3>x</u>' });
+  check('curso com HTML no título e na descrição é aceito como texto', r.s === 201, r.tx.slice(0, 160));
+  const SX = r.d && r.d.slug;
   r = await api(C.pg, 'GET', '/api/cursos');
   check('curso em análise não aparece na vitrine', r.s === 200 && !r.d.cursos.some((c) => c.slug === S1), r.tx.slice(0, 160));
   r = await api(C.pg, 'GET', `/api/cursos/s/${S1}`); const rv = await api(V.pg, 'GET', `/api/cursos/s/${S1}`);
@@ -61,7 +70,7 @@ const fotoPng = (pg, cor) => pg.evaluate(async (cor) => { const c = document.cre
   r = await (await fetch(`${B}/api/pub/curso/${S1}`)).status;
   check('página pública: curso em análise não aparece', r === 404, String(r));
   /* aprovação (o painel do fundador vem no próximo PR) e Destaque / selo do vendedor, só no banco local */
-  sql(`UPDATE cursos SET estado = 'aprovado' WHERE slug IN ('${S1}', '${S2}', '${S3}')`);
+  sql(`UPDATE cursos SET estado = 'aprovado' WHERE slug IN ('${S1}', '${S2}', '${S3}', '${SX}')`);
   sql(`INSERT INTO vendedores (user_id, conferido_at, destaque_ate) VALUES ('${Bi.id}', NULL, ${Date.now() + 30 * 86400000}) ON CONFLICT (user_id) DO UPDATE SET destaque_ate = excluded.destaque_ate`);
   sql(`INSERT INTO vendedores (user_id, conferido_at, destaque_ate) VALUES ('${V.id}', ${Date.now()}, ${Date.now() - 86400000}) ON CONFLICT (user_id) DO UPDATE SET conferido_at = excluded.conferido_at, destaque_ate = excluded.destaque_ate`);
   r = await api(C.pg, 'GET', '/api/cursos');
@@ -117,10 +126,16 @@ const fotoPng = (pg, cor) => pg.evaluate(async (cor) => { const c = document.cre
     f = await pg.evaluate(() => [...document.querySelectorAll('.cucard')].map((e) => e.textContent));
     check(`${n}: filtro Presencial mostra a cidade e "A combinar"`, f.length >= 1 && f.some((t) => /Presencial · Cidade Inventada/.test(t) && /A combinar/.test(t)), JSON.stringify(f).slice(0, 200));
     await X.tap('[data-action="cu-filtro"][data-v="todos"]'); await sleep(900);
+    const xs = await pg.evaluate((sx) => { const c = document.querySelector(`.cucard[data-s="${sx}"]`); return { tem: !!c, txt: c ? c.textContent : '', inj: !!document.getElementById('cuxss') }; }, SX);
+    check(`${n}: HTML no título aparece como texto (nada é montado na tela)`, xs.tem && xs.txt.includes('<img src=x id=cuxss>') && !xs.inj, JSON.stringify(xs).slice(0, 200));
+    await X.tap(`.cucard[data-s="${SX}"]`); await pg.waitForSelector('.cudet', { timeout: 8000 }).catch(() => {}); await sleep(400);
+    const xd = await pg.evaluate(() => ({ t: (document.querySelector('.cudt') || {}).textContent || '', corpo: (document.querySelector('.cudet') || {}).textContent || '', inj: !!(document.getElementById('cuxss') || document.getElementById('cuxss2') || document.getElementById('cuxss3') || window.cuxss) }));
+    check(`${n}: curso aberto: título e descrição com HTML aparecem como texto`, xd.t.includes('<img src=x id=cuxss>') && xd.corpo.includes('<script>window.cuxss=1</script>') && !xd.inj, JSON.stringify(xd).slice(0, 200));
+    await pg.goBack(); await sleep(700);
     /* abrir o curso compacto e tocar em "Ver curso" */
     await X.tap(`.cucard[data-s="${S1}"]`); await pg.waitForSelector('.cudet', { timeout: 8000 }).catch(() => {}); await sleep(400);
-    const d = await pg.evaluate(() => { const a = document.querySelector('.cudet a[data-action="cu-ver"]'); return { t: (document.querySelector('.cudt') || {}).textContent, pr: (document.querySelector('.cudpr') || {}).textContent, href: a && a.href, alvo: a && a.target, conf: !!document.querySelector('.cudet .cuconf'), share: !!document.querySelector('[data-action="cu-share"]'), img: !!document.querySelector('.cudimg') }; });
-    check(`${n}: o curso abre com título, preço, foto, "Vendedor conferido", "Ver curso" e "Compartilhar"`, d.t && d.t.startsWith('Curso Inventado de Proteção') && d.pr === 'R$ 199,90' && d.href === LINK && d.alvo === '_blank' && d.conf && d.share && d.img, JSON.stringify(d));
+    const d = await pg.evaluate(() => { const a = document.querySelector('.cudet a[data-action="cu-ver"]'); return { t: (document.querySelector('.cudt') || {}).textContent, pr: (document.querySelector('.cudpr') || {}).textContent, href: a && a.href, alvo: a && a.target, rel: a && a.getAttribute('rel'), conf: !!document.querySelector('.cudet .cuconf'), share: !!document.querySelector('[data-action="cu-share"]'), img: !!document.querySelector('.cudimg') }; });
+    check(`${n}: o curso abre com título, preço, foto, "Vendedor conferido", "Ver curso" e "Compartilhar"`, d.t && d.t.startsWith('Curso Inventado de Proteção') && d.pr === 'R$ 199,90' && d.href === LINK && d.alvo === '_blank' && /\bnoopener\b/.test(d.rel) && /\bnoreferrer\b/.test(d.rel) && d.conf && d.share && d.img, JSON.stringify(d));
     if (CAP && (n === '390 claro' || n === '360 escuro')) await pg.screenshot({ path: path.join(PREV, `curso-${nomeCap(n)}.png`) });
     const antes = rows(`SELECT cliques FROM cursos WHERE id = '${ID1}'`)[0].cliques;
     const popup = X.c.waitForEvent('page', { timeout: 6000 }).catch(() => null);
