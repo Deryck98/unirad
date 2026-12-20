@@ -1151,6 +1151,8 @@ async function cuCarrega(mais) {
   s.busy = false; if (ui.modal === 'cursos') render();
 }
 function abreVitrine() { ui.cu = { m: 'todos', list: null }; if (ui.modal) openOver('cursos'); else openModal('cursos'); cuCarrega(); }
+/* só abre endereço https:// (o servidor já recusa os outros; aqui é a segunda trava) */
+const cuHref = (l) => (/^https:\/\/[^\s]+$/i.test(String(l || '')) ? String(l) : '#');
 function modalCurso() {
   const v = ui.cuv || {}, c = v.c;
   if (!c) return sheet('Curso', `<p class="muted center" style="padding:30px 0" role="status">${v.err ? esc(v.err) : 'Carregando…'}</p>`);
@@ -1160,7 +1162,7 @@ function modalCurso() {
     <h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b>
     <p class="cudd">${esc(c.descricao)}</p>
     <button type="button" class="cudv" data-action="view-user" data-id="${esc(c.vendedor.id)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}</span></button>
-    <a class="btn big gold" href="${esc(c.link)}" target="_blank" rel="noopener noreferrer nofollow" data-action="cu-ver" data-id="${c.id}">${ic('out', 20)} Ver curso</a>
+    <a class="btn big gold" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow" data-action="cu-ver" data-id="${c.id}">${ic('out', 20)} Ver curso</a>
     <button class="btn big out" data-action="cu-share">${ic('share', 20)} Compartilhar curso</button>
     <p class="muted small cunota">A compra é feita no site de quem vende. O UniRad não participa do pagamento nem da entrega do curso.</p></div>`);
 }
@@ -1199,7 +1201,7 @@ async function cursoEnviar(f, d) {
   if (b.titulo.length < 5) return err('Dê um título de pelo menos 5 letras.');
   if (b.descricao.length < 10) return err('Escreva uma descrição curta (pelo menos 10 letras).');
   if (b.modalidade === 'presencial' && b.cidade.length < 2) return err('Curso presencial: informe a cidade.');
-  if (!/^https?:\/\/\S+\.\S+/i.test(b.link)) return err('Coloque o link de compra completo, começando com https://');
+  if (!/^https:\/\/\S+\.\S+/i.test(b.link)) return err('Coloque o link de compra completo, começando com https://');
   busy(f, true);
   try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); await Store.cursoNovo(b); } catch (e) { busy(f, false); return err(e.message); }
   busy(f, false); ui.cuFoto = null; ui.cuFotoUrl = null;
