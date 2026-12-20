@@ -2313,3 +2313,19 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 /* deslizar para baixo nas janelas do editor: o gesto é do app (a lista de pessoas continua rolando) */
 .sed-folha,.sed-ted,.sed-enq{touch-action:none}
 .sed-folha .sed-lista{touch-action:pan-y}
+/* editor de status com foto minha (galeria ou câmera): parte de baixo com Refazer, Anônimo e quem publica (desenho aprovado) */
+.sed.foto{--sed-baixo:calc(158px + env(safe-area-inset-bottom))}
+.sed.foto.tira{--sed-baixo:calc(250px + env(safe-area-inset-bottom))}
+.sed-minha{cursor:default}
+.sed-minha .sed-img{max-height:calc(100dvh - var(--sed-baixo) - 48px)}
+.sed-opc{display:flex;gap:8px;margin:2px 0 10px}
+.sed-chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:17px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:14px;font-weight:600;border:0}
+.sed-sw{width:30px;height:18px;border-radius:9px;background:rgba(255,255,255,.35);position:relative;flex:none}
+.sed-sw::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.sed-sw.on{background:#3b5bfd}.sed-sw.on::after{left:14px}
+.sed-quem{display:flex;gap:8px;min-width:0}
+.sed.foto .sed-base .sed-pilula{border:2px solid transparent;padding:4px 12px 4px 4px;color:#fff;font:inherit;font-size:13px;font-weight:600}
+.sed.foto .sed-base .sed-pilula.on{border-color:#fff;background:rgba(255,255,255,.22)}
+.sed.foto .sed-pilula .avofc{display:inline-flex;width:28px;height:28px;flex:none}
+.sed.foto .sn-strip{padding-top:6px}
+.sed.arrastando .sed-opc{opacity:0}
