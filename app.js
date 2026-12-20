@@ -510,6 +510,7 @@ const SED_IC = {
   voltar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   enquete: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
   subir: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  seguir: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
   enviar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   lixo: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>'
@@ -586,25 +587,24 @@ function modalStEdit() {
   /* legenda confirmada: bolhinha clara lá embaixo à esquerda, no lugar do campo, logo acima da pílula (como no Instagram); tocar reabre a folha */
   const leg = (ui.stCap || '').trim();
   const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
-  const base = panel ? '' : `<div class="sed-baixo">${sn ? snTira(sn) : ''}${leg ? `<div class="sed-legw">${bolha}</div>` : '<div class="sed-legw"><button type="button" class="sed-leg sed-legbtn" data-action="stedit-leg">Adicione uma legenda…</button></div>'}
-    ${sn ? stFotoOpc(sn) : ''}<div class="sed-base">${sn ? stFotoQuem(sn) : `<span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>`}${ui.stEnviando ? '<span class="sed-envst" role="status">Enviando…</span>' : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${SED_IC.enviar}</button></div></div>`;
+  const legw = leg ? `<div class="sed-legw">${bolha}</div>` : '<div class="sed-legw"><button type="button" class="sed-leg sed-legbtn" data-action="stedit-leg">Adicione uma legenda…</button></div>';
+  const enviar = `${ui.stEnviando ? '<span class="sed-envst" role="status">Enviando…</span>' : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${sn ? SED_IC.seguir : SED_IC.enviar}</button>`;
+  /* foto minha (como no Instagram): a legenda fica por cima da foto, no canto de baixo à esquerda; embaixo, uma linha só */
+  const base = panel ? '' : sn ? `<div class="sed-legsobre">${legw}</div><div class="sed-baixo">${snTira(sn)}<div class="sed-base">${stFotoQuem(sn)}${enviar}</div></div>`
+    : `<div class="sed-baixo">${legw}
+    <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>${enviar}</div></div>`;
   return `<div class="overlay sed${panel ? ' com-painel' : ''}${panel === 'leg' ? ' legenda' : ''}${sn ? ' foto' + (sn.parts && sn.parts.length > 1 ? ' tira' : '') : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
     <div class="sed-palco" id="sedPalco">${cartao}${ades}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
     <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ferr}${base}${sn ? '<input type="file" id="snFile" accept="image/*" multiple hidden>' : ''}${stPanelHtml(panel)}${ui.stSair ? `<div class="sed-aviso" data-action="stedit-sair-nao"><div class="sed-avbox" role="alertdialog" aria-modal="true" aria-labelledby="sedAvT" data-action="stedit-nada"><b id="sedAvT">Descartar edição?</b><p>Se voltar agora, você perderá sua edição.</p><button type="button" class="sed-avdesc" data-action="stedit-sair-sim">Descartar</button><button type="button" data-action="stedit-sair-nao">Continuar editando</button></div></div>` : ''}</div>`;
 }
-/* foto minha: opções da tela antiga na parte de baixo (desenho aprovado): Refazer e Anônimo numa linha; abaixo, quem publica
-   (o próprio nome ou UniRad, só para quem já tinha essa escolha) e a seta. Oficial nunca é anônimo. */
-const SED_REFAZ = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>';
-function stFotoOpc(n) {
-  return `<div class="sed-opc"><button type="button" class="sed-chip" data-action="stedit-refazer">${SED_REFAZ} Refazer</button>${n.asOfc ? '' : `<button type="button" class="sed-chip" data-action="stedit-anon" aria-pressed="${!!n.anon}">${sic('user', 18)} Anônimo <i class="sed-sw${n.anon ? ' on' : ''}" aria-hidden="true"></i></button>`}</div>`;
-}
+/* foto minha: uma linha só embaixo. Quem publica segue o modo "Atuando como UniRad" do app (liga com senha, só neste aparelho):
+   ligado, a pílula mostra o logo e "Como UniRad" e a chave Anônimo some (a conta oficial nunca é anônima); desligado, a minha
+   foto e "Seu status", com a chave Anônimo. Nenhuma das pílulas tem toque. */
 function stFotoQuem(n) {
-  const eu = ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : '', ofc = `<span class="avofc">${logo(28, 'sedq')}</span>`;
-  if (atuOn()) return `<span class="sed-pilula on" role="status">${ofc}Como UniRad</span>`;
-  if (ui.user && ui.user.admin) return `<div class="sed-quem" role="group" aria-label="Publicar como"><button type="button" class="sed-pilula${n.asOfc ? '' : ' on'}" data-action="stedit-quem" data-v="eu" aria-pressed="${!n.asOfc}">${eu}${esc(ui.user.name.split(' ')[0])}</button><button type="button" class="sed-pilula${n.asOfc ? ' on' : ''}" data-action="stedit-quem" data-v="ofc" aria-pressed="${!!n.asOfc}">${ofc}UniRad</button></div>`;
-  return `<span class="sed-pilula">${eu}Seu status</span>`;
+  if (atuOn()) return `<span class="sed-pilula sed-ofc" role="status"><span class="avofc">${logo(32, 'sedq')}</span><span class="sed-pnome">Como UniRad</span></span>`;
+  return `<span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span class="sed-pnome">Seu status</span></span><button type="button" class="sed-pilula sed-anon" data-action="stedit-anon" role="switch" aria-checked="${!!n.anon}"><span class="sed-pnome">Anônimo</span><i class="sed-sw${n.anon ? ' on' : ''}" aria-hidden="true"></i></button>`;
 }
 /* liga os campos do editor (só eventos do próprio app, nada dentro do HTML) */
 /* linhas da folha Marcar (a lista inicial e o resultado da busca usam a mesma) */
@@ -1640,7 +1640,7 @@ function modalStoryNew() {
   const n = ui.sn; if (!n) return '';
   /* o fundador escolhe: publicar com o próprio nome ou como UniRad (oficial). Oficial nunca é anônimo. */
   const anon = n.asOfc ? `<span class="sn-anon sn-asofc" role="status"><span class="avofc">${logo(20, 'sn')}</span> Como UniRad</span>` : `<button type="button" class="sn-anon ${n.anon ? 'on' : ''}" data-action="sn-anon" aria-pressed="${n.anon}">${sic('user', 16)} Anônimo<i></i></button>`;
-  const who = ui.user && ui.user.admin && !atuOn() ? `<div class="sn-who" role="group" aria-label="Publicar como"><button type="button" class="${n.asOfc ? '' : 'on'}" data-action="sn-who" data-v="eu">${esc(ui.user.name.split(' ')[0])}</button><button type="button" class="${n.asOfc ? 'on' : ''}" data-action="sn-who" data-v="ofc">UniRad</button></div>` : '';
+  const who = ui.user && ui.user.admin && !atuOn() && n.mode === 'texto' ? `<div class="sn-who" role="group" aria-label="Publicar como"><button type="button" class="${n.asOfc ? '' : 'on'}" data-action="sn-who" data-v="eu">${esc(ui.user.name.split(' ')[0])}</button><button type="button" class="${n.asOfc ? 'on' : ''}" data-action="sn-who" data-v="ofc">UniRad</button></div>` : '';
   const modes = `<div class="sn-modes" role="group" aria-label="Tipo de status"><button class="${n.mode === 'foto' ? 'on' : ''}" data-action="sn-mode" data-v="foto">Foto</button><button class="${n.mode === 'texto' ? 'on' : ''}" data-action="sn-mode" data-v="texto">Texto</button></div>`;
   const files = '<input type="file" id="snFile" accept="image/*" multiple hidden><input type="file" id="snCap" accept="image/*" capture="environment" hidden>';
   let frame, bar;
@@ -5125,9 +5125,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'stedit-nada') return;
     if (a === 'stedit-sair-nao') { if(!ui.stSair)return; ui.stSair=false; popSilently(); return render(); }
     if (a === 'stedit-sair-sim') { ui.stSair=false; ui.skipPop=1; history.go(-2); if(ui.stFoto){ snLimpa(); ui.modal='snew'; return render(); } ui.modal=null; ui.stk=[]; return render(); }
-    if (a === 'stedit-refazer') { if(ui.stPanel||ui.stEnviando)return; if(stEditado()){ ui.stSair=true; pushH(); return render(); } return closeModal(); }
-    if (a === 'stedit-anon') { if(!ui.sn||ui.sn.asOfc)return; ui.sn.anon=!ui.sn.anon; return render(); }
-    if (a === 'stedit-quem') { if(!ui.sn||atuOn())return; ui.sn.asOfc=el.dataset.v==='ofc'&&!!(ui.user&&ui.user.admin); if(ui.sn.asOfc)ui.sn.anon=false; return render(); }
+    if (a === 'stedit-anon') { if(!ui.sn||atuOn())return; ui.sn.anon=!ui.sn.anon; return render(); }
     if (a === 'stedit-text') { if(Date.now()-(ui.stArrastouEm||0)<250)return; stPanelSet(ui.stPanel==='text'?'':'text'); setTimeout(()=>{const i=document.getElementById('sttextin'); if(i){i.focus(); const n=i.value.length; i.setSelectionRange(n,n);}},50); return; }
     /* cor e fonte mudam na hora, sem redesenhar (o texto não perde o foco e o teclado continua aberto) */
     if (a === 'stedit-color') { stSave(); ui.stColor=el.dataset.c; el.parentNode.querySelectorAll('button').forEach((b)=>b.classList.toggle('on', b===el)); const t=document.getElementById('sttextin'); if(t){t.style.color=ui.stColor; t.focus({preventScroll:true});} return; }
@@ -5150,7 +5148,7 @@ document.addEventListener('click', async (ev) => {
       if (p.foto) {
         /* foto minha: o mesmo envio da tela antiga (mesma foto já reduzida, mesmo upload, anônimo e "como UniRad" como antes) */
         const n=ui.sn; if(!n||!n.blob){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
-        try { const image=await Store.upload(n.blob); await Store.createStory({text:extra.trim(),bg:0,image,anon:!n.asOfc&&!!n.anon,asOfc:!!n.asOfc}); }
+        try { const image=await Store.upload(n.blob); const ofc=atuOn(); await Store.createStory({text:extra.trim(),bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
         ui.stEnviando=false; if(n.url)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }

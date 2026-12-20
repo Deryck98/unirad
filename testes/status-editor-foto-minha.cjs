@@ -37,7 +37,7 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
   const CAP = process.env.CAPTURA; const fotos = {};
   const rodadas = [['claro', EU, 'comum'], ['escuro', EU, 'comum'], ['claro', ADM, 'adm']];
   for (const [tema, P, tipo] of rodadas) {
-    const n = `${tipo === 'adm' ? 'pode publicar como UniRad' : 'conta comum'}, ${tema}`;
+    const n = `${tipo === 'adm' ? 'fundador no modo normal' : 'conta comum'}, ${tema}`;
     const c = await br.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' }); await c.addCookies(await P.c.cookies());
     await c.addInitScript((t) => { try { localStorage.setItem('unirad-tema', t); localStorage.setItem('unirad-install-x', '1'); } catch {} }, tema);
     const pg = await c.newPage(); const bloqueios = [], erros = [];
@@ -52,32 +52,31 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     const abreCamera = async () => { await pg.$eval('.stbar .stitem [data-action="new-story"]', (e) => e.click()); await pg.waitForSelector('#snew', { timeout: 8000 }); await sleep(600); };
     const escolhe = async (arqs) => { await pg.setInputFiles('#snFile', arqs); await pg.waitForSelector('#sed #sedCartao img', { timeout: 10000 }); await sleep(700); };
     const est = () => pg.evaluate(() => { const q = (s) => document.querySelector(s);
-      return { sed: !!q('#sed'), foto: !!q('#sed.foto'), snew: !!q('#snew'), cam: !!q('#snew .sn-ctl'), img: (q('#sedCartao img') || {}).src || '', fundo: !!q('#sed .sed-fundo img'), ferr: [...document.querySelectorAll('#sed .sed-ferr button')].map((b) => b.getAttribute('aria-label')), refazer: !!q('#sed .sed-chip[data-action="stedit-refazer"]'), anon: q('#sed .sed-chip[data-action="stedit-anon"]') ? q('#sed .sed-chip[data-action="stedit-anon"]').getAttribute('aria-pressed') : null, pilulas: [...document.querySelectorAll('#sed .sed-base .sed-pilula')].map((x) => x.lastChild.textContent.trim() + (x.classList.contains('on') ? '*' : '')), aviso: (q('#sed .sed-avbox b') || {}).textContent || '', autor: !!q('#sed .sed-autor'), modal: !!q('#sed, #snew') }; });
+      return { sed: !!q('#sed'), foto: !!q('#sed.foto'), snew: !!q('#snew'), cam: !!q('#snew .sn-ctl'), img: (q('#sedCartao img') || {}).src || '', fundo: !!q('#sed .sed-fundo img'), ferr: [...document.querySelectorAll('#sed .sed-ferr button')].map((b) => b.getAttribute('aria-label')), refazer: !!q('#sed [data-action="stedit-refazer"]'), anon: q('#sed .sed-anon') ? q('#sed .sed-anon').getAttribute('aria-checked') : null, pilulas: [...document.querySelectorAll('#sed .sed-base .sed-pilula:not(.sed-anon)')].map((x) => x.lastChild.textContent.trim() + (x.classList.contains('on') ? '*' : '')), aviso: (q('#sed .sed-avbox b') || {}).textContent || '', autor: !!q('#sed .sed-autor'), modal: !!q('#sed, #snew') }; });
     /* 1. a foto da galeria abre no editor novo */
     await abreCamera(); await escolhe(F1);
     let e = await est();
     check(`${n}: a foto escolhida abre no editor novo (imagem, fundo, Aa, @ e enquete), não na tela antiga`, e.sed && e.foto && !e.snew && /^blob:/.test(e.img) && e.fundo && e.ferr.join() === 'Texto,Marcar pessoas,Enquete' && !e.autor, JSON.stringify(e));
-    if (tipo === 'comum') check(`${n}: embaixo: Refazer, Anônimo (desligado) e "Seu status"`, e.refazer && e.anon === 'false' && e.pilulas.join() === 'Seu status', JSON.stringify(e));
-    else check(`${n}: embaixo: Refazer, Anônimo e as pílulas Caio e UniRad (Caio escolhido)`, e.refazer && e.anon === 'false' && e.pilulas.join() === 'Caio*,UniRad', JSON.stringify(e));
+    /* desde o editor 9:16: sem Refazer e sem escolha de quem publica (quem publica segue o modo "Atuando como UniRad") */
+    check(`${n}: embaixo: "Seu status" e Anônimo (desligado), sem Refazer e sem escolha de quem publica`, !e.refazer && e.anon === 'false' && e.pilulas.join() === 'Seu status', JSON.stringify(e));
     if (CAP) fotos[`${tema}-${tipo}`] = await pg.screenshot();
     /* 2. gestos: a foto arrasta */
     const c0 = await centro('#sedCartao'); await arrasta(c0, [c0[0] - 40, c0[1] + 50]); const c1 = await centro('#sedCartao');
     check(`${n}: a foto arrasta com o dedo, como no editor do post`, Math.abs(c1[0] - c0[0] + 40) < 3 && Math.abs(c1[1] - c0[1] - 50) < 3, JSON.stringify({ c0, c1 }));
     if (tipo === 'adm') {
-      /* 3a. publicar como UniRad: o Anônimo some (oficial nunca é anônimo) */
-      await tap('#sed .sed-chip[data-action="stedit-anon"]'); await tap('#sed [data-action="stedit-quem"][data-v="ofc"]');
-      e = await est(); check(`${n}: escolhendo UniRad, a pílula fica marcada e o Anônimo some`, e.anon === null && e.pilulas.join() === 'Caio,UniRad*', JSON.stringify(e));
-      if (CAP) fotos[`${tema}-adm-unirad`] = await pg.screenshot();
+      /* 3a. fundador fora do modo UniRad: publica como ele mesmo; a chave Anônimo funciona */
+      await tap('#sed .sed-anon');
+      e = await est(); check(`${n}: tocar em Anônimo liga a chave`, e.anon === 'true', JSON.stringify(e));
     } else {
-      await tap('#sed .sed-chip[data-action="stedit-anon"]');
+      await tap('#sed .sed-anon');
       e = await est(); check(`${n}: tocar em Anônimo liga a chave`, e.anon === 'true' && !!(await pg.$('#sed .sed-sw.on')), JSON.stringify(e));
       if (CAP && tema === 'escuro') fotos[`${tema}-anonimo`] = await pg.screenshot();
       /* 3b. voltar com edição pergunta; Descartar volta para a câmera */
       await pg.goBack(); await sleep(500);
       e = await est(); check(`${n}: com edição, o voltar do aparelho pergunta "Descartar edição?"`, e.sed && e.aviso === 'Descartar edição?', JSON.stringify(e));
       await tap('#sed .sed-avbox [data-action="stedit-sair-nao"]');
-      await tap('#sed .sed-chip[data-action="stedit-refazer"]');
-      e = await est(); check(`${n}: Refazer com edição também pergunta antes`, e.aviso === 'Descartar edição?', JSON.stringify(e));
+      await tap('#sed .sed-voltar');
+      e = await est(); check(`${n}: a seta de voltar, com edição, também pergunta antes`, e.aviso === 'Descartar edição?', JSON.stringify(e));
       await tap('#sed .sed-avdesc'); await sleep(400);
       e = await est(); check(`${n}: "Descartar" volta para a câmera para trocar a foto`, !e.sed && e.snew && e.cam, JSON.stringify(e));
       /* 3c. sem edição, o voltar volta direto para a câmera */
@@ -106,8 +105,8 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     e = await est(); const tst = await pg.evaluate(() => (document.getElementById('toast') || {}).textContent);
     const u0 = ups[0] || {}, s0 = sts[0] || {};
     check(`${n}: a foto vai como antes: JPEG reduzido a 1280 px no lado maior`, ups.length === 1 && u0.tipo === 'image/jpeg' && u0.tam && Math.max(...u0.tam) <= 1280, JSON.stringify(ups));
-    const esperado = tipo === 'adm' ? s0.asOfc === true && s0.anon === false : s0.asOfc === false && s0.anon === true;
-    check(`${n}: três toques rápidos publicam uma vez só, com foto, legenda e ${tipo === 'adm' ? '"como UniRad"' : 'anônimo'}`, sts.length === 1 && !!s0.image && /Plantão tranquilo/.test(s0.text) && esperado, JSON.stringify(sts));
+    const esperado = s0.asOfc === false && s0.anon === true;
+    check(`${n}: três toques rápidos publicam uma vez só, com foto, legenda e anônimo (como eu mesmo)`, sts.length === 1 && !!s0.image && /Plantão tranquilo/.test(s0.text) && esperado, JSON.stringify(sts));
     check(`${n}: fecha tudo e confirma "Status publicado."`, !e.modal && /Status publicado/.test(tst), JSON.stringify({ e, tst }));
     check(`${n}: nenhum bloqueio da regra de segurança e nenhum erro`, !bloqueios.length && !erros.length, bloqueios.concat(erros).join(' | '));
     await c.close();

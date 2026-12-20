@@ -2313,22 +2313,33 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 /* deslizar para baixo nas janelas do editor: o gesto é do app (a lista de pessoas continua rolando) */
 .sed-folha,.sed-ted,.sed-enq{touch-action:none}
 .sed-folha .sed-lista{touch-action:pan-y}
-/* editor de status com foto minha (galeria ou câmera): parte de baixo com Refazer, Anônimo e quem publica (desenho aprovado) */
-.sed.foto{--sed-baixo:calc(158px + env(safe-area-inset-bottom))}
-.sed.foto.tira{--sed-baixo:calc(250px + env(safe-area-inset-bottom))}
+/* editor de status com foto minha (galeria ou câmera), como no Instagram: área 9:16 de ponta a ponta, colada no alto, com
+   cantos arredondados; a foto fica inteira dentro dela (o fundo desfocado só preenche o que sobra); a legenda fica por cima
+   da foto, no canto de baixo à esquerda; embaixo, uma linha só (quem publica, Anônimo e a seta). Post compartilhado não muda. */
+.sed.foto,html[data-theme=dark] .sed.foto{background:#000}
+.sed.foto{--sed-linha:74px;--tela:min(calc(100vw * 16 / 9),calc(100dvh - 4px - var(--sed-linha) - env(safe-area-inset-bottom)))}
+.sed.foto.tira{--sed-linha:150px}
+.sed.foto .sed-fundo,.sed.foto .sed-palco{left:0;right:0;top:4px;bottom:auto;height:var(--tela);border-radius:16px;overflow:hidden}
+.sed.foto.legenda .sed-fundo,.sed.foto.legenda .sed-palco{height:auto;bottom:calc(var(--sed-tec,0px) + 84px)}
 .sed-minha{cursor:default}
-/* foto minha como no Instagram: preenche a largura toda e quase toda a altura acima da parte de baixo, sem cortar
-   (proporção --ar); o fundo desfocado só preenche o que sobra. Post compartilhado continua no cartão. */
-.sed-minha .sed-img{width:min(100vw,calc((100dvh - var(--sed-baixo) - 8px) * var(--ar)));height:auto;aspect-ratio:var(--ar);max-width:none;max-height:none;object-fit:contain;border-radius:12px}
+.sed-minha .sed-img{width:min(100vw,calc(var(--tela) * var(--ar)));height:auto;aspect-ratio:var(--ar);max-width:none;max-height:none;object-fit:contain;border-radius:0;box-shadow:none}
 .sed-minha.sem-ar{opacity:0}
-.sed-opc{display:flex;gap:8px;margin:2px 0 10px}
-.sed-chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:17px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:14px;font-weight:600;border:0}
-.sed-sw{width:30px;height:18px;border-radius:9px;background:rgba(255,255,255,.35);position:relative;flex:none}
+.sed-legsobre{position:absolute;left:12px;right:84px;top:calc(4px + var(--tela) - 8px);transform:translateY(-100%);z-index:4;display:flex;align-items:flex-end}
+.sed-legsobre .sed-legw{width:auto;max-width:100%;flex:none}
+.sed-legsobre .sed-legbtn{width:auto;padding:10px 4px;color:rgba(255,255,255,.82);font-size:15px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.sed-legsobre .sed-legbol{margin:0;max-width:100%}
+.sed.arrastando .sed-legsobre{opacity:0;pointer-events:none}
+.sed.foto .sed-baixo{top:calc(4px + var(--tela) + 14px);bottom:auto;padding:0 13px}
+.sed.foto .sn-strip{padding:0 0 4px}
+.sed.foto .sed-base{gap:7px}
+.sed.foto .sed-base .sed-pilula{flex:1 1 0;max-width:calc(50% - 31px);min-width:0;height:48px;box-sizing:border-box;gap:8px;padding:0 14px 0 8px;border:0;border-radius:24px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:15px;font-weight:600}
+.sed.foto .sed-pnome{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.sed.foto .sed-pilula .avatar{width:32px;height:32px;flex:none}
+.sed.foto .sed-pilula .avofc{display:inline-flex;width:32px;height:32px;flex:none}
+.sed.foto .sed-base .sed-ofc{flex:0 1 auto;max-width:calc(100% - 62px)}
+.sed.foto .sed-anon{padding:0 12px 0 16px}
+.sed.foto .sed-anon .sed-sw{margin-left:auto}
+.sed-sw{width:28px;height:18px;border-radius:9px;background:rgba(255,255,255,.35);position:relative;flex:none}
 .sed-sw::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
-.sed-sw.on{background:#3b5bfd}.sed-sw.on::after{left:14px}
-.sed-quem{display:flex;gap:8px;min-width:0}
-.sed.foto .sed-base .sed-pilula{border:2px solid transparent;padding:4px 12px 4px 4px;color:#fff;font:inherit;font-size:13px;font-weight:600}
-.sed.foto .sed-base .sed-pilula.on{border-color:#fff;background:rgba(255,255,255,.22)}
-.sed.foto .sed-pilula .avofc{display:inline-flex;width:28px;height:28px;flex:none}
-.sed.foto .sn-strip{padding-top:6px}
-.sed.arrastando .sed-opc{opacity:0}
+.sed-sw.on{background:#3b5bfd}.sed-sw.on::after{left:12px}
+.sed.foto .sed-enviar{width:48px;height:48px;background:#4f5bf7}

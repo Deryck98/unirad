@@ -64,8 +64,8 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     check(`${n}: o texto vira adesivo por cima da foto`, ad && ad.t === 'Bom dia' && ad.cima, JSON.stringify(ad));
     /* 4. legenda e parte de baixo continuam */
     await tap('#sed .sed-legbtn'); await pg.waitForFunction(() => document.activeElement && document.activeElement.id === 'stcapin'); await pg.keyboard.type('Sol de manhã', { delay: 10 }); await tap('#stlegok');
-    const lg = await pg.evaluate(() => ({ b: (document.querySelector('#sed .sed-legbol span') || {}).textContent, chips: document.querySelectorAll('#sed .sed-chip').length, env: !!document.querySelector('#sed .sed-enviar') }));
-    check(`${n}: legenda, Refazer, Anônimo e a seta continuam embaixo`, lg.b === 'Sol de manhã' && lg.chips === 2 && lg.env, JSON.stringify(lg));
+    const lg = await pg.evaluate(() => ({ b: (document.querySelector('#sed .sed-legbol span') || {}).textContent, chips: document.querySelectorAll('#sed .sed-anon').length + document.querySelectorAll('#sed [data-action="stedit-refazer"]').length * 10, env: !!document.querySelector('#sed .sed-enviar') }));
+    check(`${n}: legenda, Anônimo e a seta continuam (sem Refazer, desde o editor 9:16)`, lg.b === 'Sol de manhã' && lg.chips === 1 && lg.env, JSON.stringify(lg));
     /* 5. a foto arrasta; na lixeira volta para a câmera (pergunta nada: lixeira é escolha) */
     const c0 = await centro('#sedCartao'); await arrasta([c0[0] - 80, c0[1] + 40], [c0[0] - 110, c0[1] + 80]); const c1 = await centro('#sedCartao');
     check(`${n}: a foto cheia arrasta com o dedo`, Math.abs(c1[0] - c0[0] + 30) < 3 && Math.abs(c1[1] - c0[1] - 40) < 3, JSON.stringify({ c0, c1 }));
@@ -75,7 +75,7 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     check(`${n}: arrastar a foto cheia para a lixeira volta para a câmera`, !lv.sed && lv.cam, JSON.stringify(lv));
     /* 6. foto em pé 3:4: quase toda a altura acima da parte de baixo, inteira */
     await pg.setInputFiles('#snFile', PE34); await pg.waitForSelector('#sed .sed-minha:not(.sem-ar) img', { timeout: 10000 }); await sleep(600); m = await med();
-    check(`${n}: foto em pé (3:4) ocupa quase toda a altura acima da parte de baixo, inteira e sem passar da largura`, m.img.h >= m.palco.h - 10 && m.img.b <= m.palco.b && m.img.t >= m.palco.t && m.img.w <= m.W && Math.abs(m.img.w / m.img.h - 0.75) < 0.02, JSON.stringify(m));
+    check(`${n}: foto em pé (3:4) preenche a largura ou a altura da área da foto, inteira e sem passar da largura`, (m.img.h >= m.palco.h - 10 || m.img.w >= m.W - 1) && m.img.b <= m.palco.b && m.img.t >= m.palco.t && m.img.w <= m.W && Math.abs(m.img.w / m.img.h - 0.75) < 0.02, JSON.stringify(m));
     if (CAP) fotos[tema + '-empe'] = await pg.screenshot();
     check(`${n}: nenhum bloqueio da regra de segurança e nenhum erro`, !bloqueios.length && !erros.length, bloqueios.concat(erros).join(' | '));
     await c.close();
