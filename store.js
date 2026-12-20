@@ -134,6 +134,7 @@ const api = {
   presencaVista() { return call('PATCH', '/me', { presencaVista: true }); },
   presenca(ids) { return call('GET', '/presenca?ids=' + encodeURIComponent(ids.join(','))); },
   adminOnline() { return call('GET', '/admin/online'); },
+  adminPainel(q) { return call('GET', '/admin/painel/' + q); },
   requests() { return call('GET', '/follow-requests'); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
   notifs(box, full) { const q = [box === 'unirad' ? 'box=unirad' : '', full ? 'full=1' : ''].filter(Boolean).join('&'); return call('GET', '/notifications' + (q ? '?' + q : '')); },
