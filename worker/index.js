@@ -2783,6 +2783,12 @@ async function handle(req, env, ctx) {
       if (p === '/api/agendados' && m === 'POST') return await agendarPost(req, env, user);
       if (p.startsWith('/api/agendados/') && m === 'PATCH') return await editarAgendado(req, env, user, p.slice(15));
       if (p.startsWith('/api/agendados/') && m === 'DELETE') return await cancelarAgendado(env, user, p.slice(15));
+      if (p === '/api/mural/relatei' && m === 'GET') {
+        /* convite do Início: a pessoa já relatou algum atraso? Lê pelo índice da região (idx_delays_region) e para no primeiro.
+           O app só pergunta quando o convite ia aparecer, no máximo 1 vez por semana, e guarda o "sim" no aparelho. */
+        const r = await env.DB.prepare('SELECT 1 AS x FROM delays WHERE region = ? AND user_id = ? LIMIT 1').bind(user.region, user.id).first();
+        return json({ sim: !!r });
+      }
       if (p.startsWith('/api/mural/')) { if (!(await hasMural(env))) throw new HttpError(503, 'O mural novo abre em breve.'); const mr = await muralRotas(req, env, user, p, m, url); if (mr) return mr; }
       if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);

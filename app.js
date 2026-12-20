@@ -878,6 +878,8 @@ function modalShareOut() {
     : `<img class="soimg" src="${s.src}" alt="${s.alt || 'Imagem da publicação para compartilhar'}">
       ${s.copied ? `<p class="sotip ok">${ic('check', 16)}<span><b>Link copiado!</b> No Instagram, toque no adesivo, escolha <b>Link</b> e cole.</span></p>`
         : `<p class="sotip">${ic('bolt', 16)}<span>No Instagram, toque no adesivo, escolha <b>Link</b> e cole o link ${s.outro || 'do post'}.</span></p>`}
+      ${s.wa ? `<a class="btn big wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(s.wa)}">${ic('share', 20)} Enviar no WhatsApp</a>` : ''}
+      ${s.st ? `<button class="btn big out" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar como status'}</button>` : ''}
       ${s.copyFail ? `<button class="btn big socopy" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 20)} Copiar link</button>` : ''}
       ${s.canFiles ? `<button class="btn big ${s.copyFail ? 'out' : ''}" data-action="so-share">${ic('out', 20)} Compartilhar</button>` : ''}
       <div class="row gap8"><a class="btn ${s.canFiles || s.copyFail ? 'out' : ''}" href="${s.src}" download="${s.arq || 'unirad-publicacao.png'}" data-action="so-dl">${ic('download', 18)} Baixar imagem</a>${s.copyFail ? '' : `<button class="btn out" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 18)} Copiar link</button>`}</div>`;
@@ -1019,7 +1021,8 @@ async function muralImage(d, dark) {
   return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
 }
 async function openMuralShare(kind, id) {
-  ui.shareOut = { id, url: `${SITE}/?go=${kind === 'empresa' ? 'empresa' : 'local'}:${id}`, alt: 'Imagem com os números do mural para compartilhar', outro: 'do mural', arq: 'unirad-mural.png' };
+  const url = `${SITE}/?go=${kind === 'empresa' ? 'empresa' : 'local'}:${id}`;
+  ui.shareOut = { id, url, alt: 'Imagem com os números do mural para compartilhar', outro: 'do mural', arq: 'unirad-mural.png', st: true, wa: `${MURAL_CHAMADA}. Veja os números no mural de atrasos do UniRad: ${url}` };
   soCopy(ui.shareOut);
   openOver('shareout');
   const s = ui.shareOut;
@@ -1028,12 +1031,91 @@ async function openMuralShare(kind, id) {
     if (!d.delays) throw new Error('Os números aparecem quando 2 pessoas diferentes relatarem.');
     const blob = await muralImage(d, document.documentElement.dataset.theme === 'dark');
     if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
-    s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
+    s.blob = blob; s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
+/* Mural inteiro: cartão 9:16 só com números da região (relatos, atraso médio, profissionais unidos) e a chamada para relatar.
+   Nunca mostra local nem nada de quem relatou. */
+const MURAL_CHAMADA = 'Seu pagamento atrasou? Relate sem se expor';
+async function muralGeralImage(d, dark) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', red: '#ff7b72', amber: '#f5b301', line: '#27324a' }
+    : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', red: '#c62828', amber: '#a86b00', line: '#e3e8f0' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 250, 84, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, W / 2 - 80, 170, 160, 160);
+  x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 416);
+  /* chamada grande */
+  x.font = `800 74px ${SANS}`; const ch = wrapLines(x, MURAL_CHAMADA, W - 160).slice(0, 3);
+  let y = 470; for (const l of ch) { y += 88; x.fillText(l, W / 2, y); }
+  const CX = 72, CW = W - 144, P = 64;
+  const linhas = [[String(d.total), d.total === 1 ? 'relato de atraso' : 'relatos de atraso', C.red], [d.avgDays ? `${d.avgDays} dias` : '—', 'atraso médio', C.amber], [Number(d.members || 0).toLocaleString('pt-BR'), 'profissionais unidos', C.text]];
+  const CY = y + 70, chh = P + 50 + linhas.length * 190 + P - 40;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, chh, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  x.textAlign = 'left'; y = CY + P + 30;
+  x.fillStyle = C.muted; x.font = `600 36px ${SANS}`; let rg = `MURAL DE ATRASOS · ${String(d.regiao || '').toUpperCase()}`; while (x.measureText(rg).width > CW - 2 * P && rg.length > 20) rg = rg.slice(0, -2); x.fillText(rg, CX + P, y);
+  linhas.forEach(([n, l, cor], i) => {
+    if (i) { x.strokeStyle = C.line; x.lineWidth = 2; x.beginPath(); x.moveTo(CX + P, y + 40); x.lineTo(CX + CW - P, y + 40); x.stroke(); }
+    y += 150; x.fillStyle = cor; x.font = `800 110px ${SANS}`; x.fillText(n, CX + P, y);
+    const tw = x.measureText(n).width; x.fillStyle = C.text; x.font = `500 40px ${SANS}`; let tt = l; while (x.measureText(tt).width > CW - 2 * P - tw - 24 && tt.length > 8) tt = tt.slice(0, -2); x.fillText(tt === l ? tt : tt + '…', CX + P + tw + 24, y); y += 40;
+  });
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Seu relato é anônimo. Veja e relate em', W / 2, 1640);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1714);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1744, 120, 8);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+}
+async function openMuralGeralShare() {
+  const url = `${SITE}/?go=mural`;
+  ui.shareOut = { id: 'mural', url, alt: 'Imagem com os números do mural de atrasos para compartilhar', outro: 'do mural', arq: 'unirad-mural.png', wa: `${MURAL_CHAMADA} no mural de atrasos do UniRad: ${url}`, st: Store.mode === 'api' };
+  soCopy(ui.shareOut);
+  openOver('shareout');
+  const s = ui.shareOut;
+  try {
+    const v = ui.view === 'seguindo' ? 'mine' : ui.view;
+    const st = ui.tab === 'atrasos' && ui.stats ? ui.stats : await Store.stats(scopeOf(v));
+    const blob = await muralGeralImage({ regiao: viewName(v), total: st.delays ? st.delays.total : 0, avgDays: st.delays ? st.delays.avgDays : 0, members: st.members }, document.documentElement.dataset.theme === 'dark');
+    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.blob = blob; s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
+    s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* abre "Relatar atraso" (do mural, de um local ou do convite do Início) */
+async function abreRelato() {
+  ui.dsel = {}; ui.dy = new Date().getFullYear();
+  ui.mo = Store.mode === 'api' ? { places: null, companies: null, pl: null, co: null, q: '', cq: '' } : null;
+  const mo = ui.mo, doLocal = ui.modal === 'place' && ui.place && ui.place.place ? ui.place.place.id : ''; openModal('delay');
+  if (mo) { try { const r = await Store.muralOpcoes(); mo.places = r.places; mo.companies = r.companies; if (doLocal && !mo.pl) mo.pl = r.places.find((x) => x.id === doLocal) || null; } catch { mo.off = true; } if (ui.mo === mo && ui.modal === 'delay') { if (mo.off) render(); else moRefresh(); } }
+}
+/* convite discreto no Início: técnico ou tecnólogo que ainda não relatou. Fechar esconde por 7 dias; fica só no aparelho. */
+const MCONV_X = 'unirad_mconv_x', MCONV_OK = 'unirad_relatou', MCONV_CHK = 'unirad_mconv_chk';
+const lsN = (k) => { try { return Number(localStorage.getItem(k) || 0); } catch { return 0; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* ignorado */ } };
+function muralConvite() {
+  const u = ui.user;
+  if (Store.mode !== 'api' || !u || u.student || atuOn() || !['Técnico em Radiologia', 'Tecnólogo em Radiologia'].includes(u.role)) return '';
+  if (lsN(MCONV_OK) || Date.now() - lsN(MCONV_X) < 7 * 86400000) return '';
+  /* pergunta ao servidor se já relatou (em outro aparelho) no máximo 1 vez por semana; até responder, não mostra */
+  if (Date.now() - lsN(MCONV_CHK) > 7 * 86400000) {
+    if (!ui.mconvAsk) { ui.mconvAsk = true; Store.muralRelatei().then((r) => { if (r && r.sim) lsSet(MCONV_OK, Date.now()); lsSet(MCONV_CHK, Date.now()); }).catch(() => {}).finally(() => { if (ui.tab === 'inicio' && !ui.modal) render(); }); }
+    return '';
+  }
+  return `<section class="mconv" aria-label="Convite para relatar atraso"><span class="mconvic">${ic('alert', 20)}</span><span class="mconvt"><b>Seu pagamento já atrasou? Relate de forma anônima</b></span><button class="btn sm" data-action="mconv-relatar">Relatar atraso</button><button class="sgx" data-action="mconv-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
+}
+/* depois do relato: agradece e convida a compartilhar o mural */
+function modalDelayOk() {
+  return sheet('Relato enviado', `<div class="dlyok"><span class="dlyokic">${ic('check', 28)}</span><b>Obrigado! Seu relato conta para a categoria</b><p class="muted small">Chame colegas para relatar também. Quanto mais relatos, mais força.</p>
+    <button class="btn big" data-action="mural-geral-share">${ic('out', 20)} Compartilhar mural</button><button class="btn big out" data-action="close-modal">Agora não</button></div>`);
+}
+MODAIS_EXTRA.delayok = () => modalDelayOk();
 /* página pública do post (/s/ID) para quem ainda não tem conta */
 function screenPubPost() {
   const v = ui.pubView || {};
@@ -2329,6 +2411,7 @@ function screenHome() {
   return `<main class="feed">
     ${storyBar()}
     ${installBar()}
+    ${muralConvite()}
     ${viewSwitch(Store.mode === 'api')}
     ${shortcuts()}
     ${composer()}
@@ -2358,7 +2441,7 @@ function screenDelays() {
       ${showBar ? `<div class="small">Próxima meta do Brasil: ${meta.toLocaleString('pt-BR')} (${national.toLocaleString('pt-BR')} hoje)</div>
       <div class="bar"><i style="width:${pct}%"></i></div>` : `<div class="small">Cada cadastro fortalece a categoria. <a href="#" data-action="invite" style="color:#fff;font-weight:700;display:inline-block;padding:8px 0">Convide seus colegas</a>.</div>`}
     </section>
-    <h3 class="sec">Mural de atrasos</h3>
+    <div class="row between mhd"><h3 class="sec">Mural de atrasos</h3>${Store.mode === 'api' ? `<button class="linkbtn mshare" data-action="mural-geral-share">${ic('out', 16)} Compartilhar mural</button>` : ''}</div>
     <div class="grid2">
       <div class="stat red"><div class="small">Relatos</div><div class="n">${delays.total}</div></div>
       <div class="stat amber"><div class="small">Atraso médio</div><div class="n">${delays.avgDays ? delays.avgDays + ' dias' : '—'}</div></div>
@@ -2638,7 +2721,8 @@ async function crelImage(d, dark) {
   return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
 }
 async function openCrelShare(id) {
-  ui.shareOut = { id, url: `${SITE}/?go=conselho:${id}`, alt: 'Imagem dos relatos sobre o conselho para compartilhar', outro: 'do resumo', arq: 'unirad-conselho.png' };
+  const url = `${SITE}/?go=conselho:${id}`;
+  ui.shareOut = { id, url, alt: 'Imagem dos relatos sobre o conselho para compartilhar', outro: 'do resumo', arq: 'unirad-conselho.png', st: true, wa: `Relatos sobre o ${crelNome(id)} no UniRad. Problema com o conselho? Relate sem se expor: ${url}` };
   soCopy(ui.shareOut); openOver('shareout');
   const s = ui.shareOut;
   try {
@@ -2646,7 +2730,64 @@ async function openCrelShare(id) {
     if (!d.topics.length) throw new Error('Os assuntos aparecem quando 2 pessoas diferentes relatarem.');
     const blob = await crelImage(d, document.documentElement.dataset.theme === 'dark');
     if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
-    s.file = new File([blob], 'unirad-conselho.png', { type: 'image/png' });
+    s.blob = blob; s.file = new File([blob], 'unirad-conselho.png', { type: 'image/png' });
+    s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* Nota do CRTR ou do CONTER: cartão 9:16 com a nota geral, quantas avaliações e os assuntos que já têm 3 respostas.
+   Nunca mostra quem avaliou. */
+const nota1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+async function councilImage(c, dark) {
+  const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', trk: '#27324a' }
+    : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', trk: '#e3e8f0' };
+  const COR = { bad: '#e24b4a', mid: '#ef9f27', good: '#639922', '': '#93a1bb' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 250, 84, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, W / 2 - 80, 170, 160, 160);
+  x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 416);
+  x.font = `600 40px ${SANS}`; x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText('Como a categoria avalia o', W / 2, 520);
+  x.fillStyle = '#fff'; x.font = `800 76px ${SANS}`; x.fillText(councilName(c), W / 2, 610);
+  const tp = COUNCIL_META.filter((m) => c.topics[m[0]] && c.topics[m[0]].visible).slice(0, 5);
+  const CX = 72, CW = W - 144, P = 64, IW = CW - 2 * P, cls = scoreCls(c.geral);
+  const ch = P + 130 + 60 + tp.length * 112 + P;
+  const CY = 680;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, ch, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  let y = CY + P + 110; x.textAlign = 'left';
+  x.fillStyle = COR[cls]; x.font = `800 140px ${SANS}`; const nt = nota1(c.geral); x.fillText(nt, CX + P, y);
+  const tw = x.measureText(nt).width; x.fillStyle = C.text; x.font = `700 46px ${SANS}`; x.fillText(`de 5 · ${wordOf(c.geral)}`, CX + P + tw + 20, y - 50);
+  x.fillStyle = C.muted; x.font = `400 36px ${SANS}`; x.fillText(`${c.raters} ${c.raters === 1 ? 'avaliação' : 'avaliações'}`, CX + P + tw + 20, y); y += 40;
+  for (const m of tp) {
+    const t = c.topics[m[0]], k = scoreCls(t.avg);
+    y += 60; x.fillStyle = C.text; x.font = `400 36px ${SANS}`; let lb = m[1]; while (x.measureText(lb).width > IW - 200 && lb.length > 8) lb = lb.slice(0, -2); x.fillText(lb === m[1] ? lb : lb + '…', CX + P, y);
+    x.textAlign = 'right'; x.fillStyle = COR[k]; x.font = `700 36px ${SANS}`; x.fillText(wordOf(t.avg), CX + CW - P, y); x.textAlign = 'left';
+    y += 22; rrect(x, CX + P, y, IW, 20, 10); x.fillStyle = C.trk; x.fill(); rrect(x, CX + P, y, Math.max(20, Math.round(IW * t.avg / 5)), 20, 10); x.fillStyle = COR[k]; x.fill(); y += 30;
+  }
+  x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = `800 54px ${SANS}`;
+  let yc = CY + ch + 130; for (const l of wrapLines(x, 'Avalie o seu conselho. É anônimo.', W - 160).slice(0, 2)) { x.fillText(l, W / 2, yc); yc += 66; }
+  x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Veja e avalie em', W / 2, 1660);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1734);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1764, 120, 8);
+  return await new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
+}
+async function openCouncilShare(id) {
+  const c = (ui.councils || []).find((x) => x.id === id); if (!c) return;
+  const url = `${SITE}/?go=nota:${id}`;
+  ui.shareOut = { id, url, alt: `Imagem com a nota do ${councilName(c)} para compartilhar`, outro: 'da nota', arq: 'unirad-nota-conselho.png', st: true,
+    wa: c.geral != null ? `Como a categoria avalia o ${councilName(c)}: nota ${nota1(c.geral)} de 5 (${wordOf(c.geral)}). Avalie você também, é anônimo: ${url}` : '' };
+  soCopy(ui.shareOut); openOver('shareout');
+  const s = ui.shareOut;
+  try {
+    if (c.geral == null) throw new Error('A nota aparece depois de 3 respostas em cada assunto.');
+    const blob = await councilImage(c, document.documentElement.dataset.theme === 'dark');
+    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.blob = blob; s.file = new File([blob], 'unirad-nota-conselho.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
@@ -2658,6 +2799,7 @@ function modalCouncil() {
   return psheet(councilName(c), `<div class="prow2"><span class="sgl big av${c.id === 'conter' ? 0 : 2}">${c.id === 'conter' ? 'CT' : 'CR'}</span>${ring(c.geral, 58)}</div>
     <h3 class="ptitle">${esc(councilName(c))}</h3><div class="muted small">${councilSub(c)} · ${c.raters} ${c.raters === 1 ? 'avaliação' : 'avaliações'}</div>
     <div class="row gap8" style="margin:12px 0"><button class="btn gold" style="flex:1" data-action="rate-council" data-id="${c.id}">Avaliar</button><button class="btn out" style="flex:1" data-action="open-demands">Cobranças</button></div>
+    ${c.geral != null && Store.mode === 'api' ? `<button class="btn out cshare" data-action="council-share" data-id="${c.id}">${ic('out', 18)} Compartilhar nota</button>` : ''}
     ${alertBoxes(c.topics, COUNCIL_META)}<div class="tps">${COUNCIL_META.map((m) => topicBar(m, c.topics[m[0]])).join('')}</div>
     ${c.geral == null ? '<p class="muted small">Cada assunto só aparece depois de 3 respostas, para proteger quem avalia.</p>' : ''}`);
 }
@@ -4780,6 +4922,13 @@ async function openGo(go) {
   if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
   if (k === 'aviso') return goAviso();
+  if (k === 'nota' && /^(conter|crtr-\d{1,2})$/.test(id || '')) {
+    /* nota do conselho: o CRTR de outra região não aparece para quem é de outra; mostra a nota do seu */
+    if (!ui.councils) { try { ui.councils = (await Store.councils()).councils; } catch { return; } }
+    let c = ui.councils.find((x) => x.id === id); if (!c) { c = ui.councils.find((x) => x.id !== 'conter'); if (c) toast('Este link é do CRTR de outra região. Esta é a nota do seu.'); }
+    if (!c) return; ui.councilSel = c.id; return openOver('council');
+  }
+  if (k === 'mural') { ui.asub = 'mural'; if (ui.tab !== 'atrasos') { const b = document.querySelector('[data-action=tab][data-t=atrasos]'); if (b) b.click(); } else render(); return; }
   if (k === 'local' && /^[0-9a-f-]{36}$/.test(id || '')) return openPlace(id, 'atrasos');
   if (k === 'empresa' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.company = null; openOver('company'); ui.company = await Store.company(id, ''); if (ui.modal === 'company') render(); return; }
   if (k === 'post' && /^[0-9a-f-]{36}$/.test(id || '')) { if (/^[0-9a-f-]{36}$/.test(cid || '')) ui.pvGoto = { cid }; return openPost(id); }
@@ -5134,6 +5283,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'crel-open') return openCrel(el.dataset.id);
     if (a === 'crel-share') return openCrelShare(el.dataset.id);
+    if (a === 'council-share') return openCouncilShare(el.dataset.id);
     if (a === 'open-council') { ui.councilSel = el.dataset.id; return openOver('council'); }
     if (a === 'rate-council') {
       const c = ui.councils.find((x) => x.id === el.dataset.id);
@@ -5437,6 +5587,20 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     if (a === 'so-dl') { toast('Imagem salva. O link está em "Copiar link".'); return; }
+    if (a === 'mural-geral-share') return openMuralGeralShare();
+    if (a === 'so-status') {
+      /* publica o cartão como status: envia a imagem e abre o editor de status com ela (como "Compartilhar resultados") */
+      const s = ui.shareOut; if (!s || !s.blob || s.stBusy) return;
+      s.stBusy = true; render();
+      try {
+        const key = await Store.upload(s.blob, { w: 1080, h: 1920 });
+        stZera(); ui.stFoto = false; ui.stRes = null;
+        ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
+        s.stBusy = false; return openOver('stedit');
+      } catch (e) { s.stBusy = false; toast(e.message); return render(); }
+    }
+    if (a === 'mconv-x') { lsSet(MCONV_X, Date.now()); return render(); }
+    if (a === 'mconv-relatar') return abreRelato();
     if (a === 'share-post') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openModal('sharepost'); }
     if (a === 'repost') {
       const p = ui.sharePost; if (!p) return;
@@ -5901,13 +6065,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'view') { ui.view = el.dataset.v; return refresh(); }
     if (a === 'notif-vaga') { closeModal(); ui.tab = 'inicio'; ui.cat = 'vagas'; return refresh({ quiet: true }); }
     if (a === 'cat') { ui.cat = el.dataset.c; return refresh({ quiet: true }); }
-    if (a === 'new-delay') {
-      ui.dsel = {}; ui.dy = new Date().getFullYear();
-      ui.mo = Store.mode === 'api' ? { places: null, companies: null, pl: null, co: null, q: '', cq: '' } : null;
-      const mo = ui.mo, doLocal = ui.modal === 'place' && ui.place && ui.place.place ? ui.place.place.id : ''; openModal('delay');
-      if (mo) { try { const r = await Store.muralOpcoes(); mo.places = r.places; mo.companies = r.companies; if (doLocal && !mo.pl) mo.pl = r.places.find((x) => x.id === doLocal) || null; } catch { mo.off = true; } if (ui.mo === mo && ui.modal === 'delay') { if (mo.off) render(); else moRefresh(); } }
-      return;
-    }
+    if (a === 'new-delay') return abreRelato();
     if (a === 'mo-pick') { const mo = ui.mo; if (!mo) return; const k = el.dataset.k, x = (k === 'pl' ? mo.places : mo.companies).find((y) => y.id === el.dataset.id); if (x) mo[k] = x; return moRefresh(); }
     if (a === 'mo-clear') { const mo = ui.mo; if (!mo) return; mo[el.dataset.k] = null; if (el.dataset.k === 'pl') mo.q = ''; else mo.cq = ''; return moRefresh(); }
     if (a === 'mo-pedir') { const ts = document.querySelector('[data-form=delay] select[name=type]'); if (ts && ui.mo) ui.mo.type = ts.value; ui.moPed = 'hospital'; return openOver('mopedido'); }
@@ -6246,6 +6404,8 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { await Store.addDelay(mo ? { placeId: mo.pl.id, companyId: mo.co ? mo.co.id : '', type: String(d.get('type')), items } : { hospital, type: String(d.get('type')), items }); }
       finally { busy(f, false); }
+      lsSet(MCONV_OK, Date.now()); /* já relatou: o convite do Início não aparece mais */
+      if (ui.modal === 'delay') { ui.modal = 'delayok'; render(); refresh({ quiet: true }); return; }
       if (ui.modal) { ui.modal = null; popSilently(); } toast('Relato enviado.');
       return refresh();
     }
@@ -6495,6 +6655,8 @@ function showSplash() {
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
   if (ui.user) { ui.pubView = null; await refresh(); initPush(); presConvite(); return; }
+  /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
+  if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
   if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
   render();
 })();

@@ -86,6 +86,7 @@ const api = {
   adminMuralJuntar(d) { return call('POST', '/admin/mural/juntar', d); },
   adminMuralPedido(id, ok) { return call('POST', `/admin/mural/pedido/${id}`, { ok }); },
   muralOpcoes() { return call('GET', '/mural/opcoes'); },
+  muralRelatei() { return call('GET', '/mural/relatei'); },
   muralPedido(d) { return call('POST', '/mural/pedido', d); },
   muralDe(kind, id) { return call('GET', `/mural/${kind === 'empresa' ? 'empresa' : 'local'}/${id}`); },
   adminDelCommunity(id) { return call('DELETE', `/admin/communities/${id}`); },

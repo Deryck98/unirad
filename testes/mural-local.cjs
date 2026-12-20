@@ -136,6 +136,8 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     const n0 = rows(`SELECT COUNT(*) AS n FROM delays WHERE user_id = '${U.id}' AND place_id = '${P}'`)[0].n;
     await S.tap('.sheet form[data-form="delay"] button[type="submit"]'); await sleep(1200);
     check(`${n}: enviar grava o relato com o local escolhido e fecha a folha`, rows(`SELECT COUNT(*) AS n FROM delays WHERE user_id = '${U.id}' AND place_id = '${P}'`)[0].n === n0 + 1 && (await pg.evaluate(() => !document.querySelector('.sheet form[data-form="delay"]'))));
+    /* desde dez/2026 o relato termina no "Obrigado!" (mural-compartilhar.cjs); voltar fecha */
+    if (await pg.$('.sheet [data-action="mural-geral-share"]')) { await pg.goBack(); await sleep(600); }
     /* pedido de inclusão e voltar */
     await S.tap('main [data-action="new-delay"]'); await pg.waitForSelector('.sheet #moQ', { timeout: 6000 }).catch(() => {});
     await S.tap('.sheet [data-action="mo-pedir"]'); await pg.waitForSelector('.sheet form[data-form="mopedido"]', { timeout: 4000 }).catch(() => {});
