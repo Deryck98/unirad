@@ -508,10 +508,13 @@ const SED_IC = {
 function stPanelHtml(panel) {
   const fonte = ui.stFont || 'padrao', cor = ui.stColor || '#ffffff';
   if (panel === 'text') {
+    /* tela de texto como no Instagram: fundo escuro desfocado, o texto aparece enquanto digita, ✓ em cima à direita,
+       barra vertical de tamanho à esquerda, fontes e cores acima do teclado (a altura do teclado vem do bindStEdit) */
     const ff = (ST_FONTS.find((f) => f[0] === fonte) || ST_FONTS[0])[2];
     return `<div class="sed-ted" role="dialog" aria-label="Texto sobre a imagem">
-      <button type="button" class="sed-tedok" data-action="stedit-text-ok" aria-label="Pronto">${SED_IC.ok}</button>
-      <input id="sttextin" class="sed-tedin" maxlength="80" placeholder="Escreva…" autocomplete="off" value="${esc(ui.stText || '')}" style="color:${cor};font-family:${ff}">
+      <button type="button" class="sed-tedok" data-action="stedit-text-ok" aria-label="Concluir">${SED_IC.ok}</button>
+      <div class="sed-tam"><input type="range" id="stsize" min="16" max="56" step="1" value="${ui.stSize || 28}" aria-label="Tamanho do texto"></div>
+      <textarea id="sttextin" class="sed-tedin" maxlength="80" rows="1" placeholder="Escreva…" autocomplete="off" aria-label="Texto" style="color:${cor};font-family:${ff};font-size:${ui.stSize || 28}px">${esc(ui.stText || '')}</textarea>
       <div class="sed-tedbar"><div class="sed-fontes">${ST_FONTS.map((f) => `<button type="button" data-action="stedit-font" data-f="${f[0]}" class="${fonte === f[0] ? 'on' : ''}" style="font-family:${f[2]}">${f[1]}</button>`).join('')}</div>
       <div class="sed-cores">${ST_CORES.map((c) => `<button type="button" data-action="stedit-color" data-c="${c}" class="${cor === c ? 'on' : ''}" style="background:${c}" aria-label="Cor do texto"></button>`).join('')}</div></div>
     </div>`;
@@ -537,6 +540,12 @@ function stPanelHtml(panel) {
 /* posição, tamanho e giro de cada objeto do editor (só na tela; salvar no status publicado fica para o PR 7) */
 const ST_POS0 = () => ({ img: { x: 0, y: 0, s: 1, r: 0 }, text: { x: 0, y: -120, s: 1, r: 0 }, poll: { x: 0, y: 90, s: 1, r: 0 } });
 const stTf = (k) => { const p = (ui.stPos || {})[k] || { x: 0, y: 0, s: 1, r: 0 }; return `translate(-50%,-50%) translate(${p.x}px,${p.y}px) rotate(${p.r}deg) scale(${p.s})`; };
+/* houve edição? (texto, legenda, marcação, enquete ou objeto movido). Sem edição, o voltar sai direto, sem perguntar */
+function stEditado() {
+  stSave(); const p0 = ST_POS0(), p = ui.stPos || p0;
+  const mexeu = Object.keys(p0).some((k) => p[k] && ['x', 'y', 's', 'r'].some((c) => Math.abs((p[k][c] || 0) - p0[k][c]) > 0.5));
+  return !!((ui.stText || '').trim() || (ui.stCap || '').trim() || (ui.stMentions || []).length || ui.stPoll || mexeu);
+}
 function modalStEdit() {
   const p = ui.sharePost; if (!p) return '';
   const img = p.image ? thumbUrl(p.image) : '';
@@ -552,7 +561,7 @@ function modalStEdit() {
   const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
   /* adesivos: arrastar com um dedo, pinça e giro com dois (bindStGestos) */
-  const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" data-g="text" style="transform:${stTf('text')};color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
+  const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" data-g="text" data-action="stedit-text" role="button" aria-label="Editar texto" style="font-size:${ui.stSize || 28}px;transform:${stTf('text')};color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
     + (ui.stPoll ? `<div class="sed-ades sed-aenq" data-g="poll" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>` : '');
   const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button><button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button></div>`;
   const base = panel ? '' : `<div class="sed-baixo"><input id="stcapin" class="sed-leg" maxlength="120" placeholder="Adicione uma legenda…" autocomplete="off" value="${esc(ui.stCap || '')}" aria-label="Legenda">
@@ -561,7 +570,7 @@ function modalStEdit() {
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
     <div class="sed-palco" id="sedPalco">${cartao}${ades}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
-    <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ferr}${base}${stPanelHtml(panel)}</div>`;
+    <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ferr}${base}${stPanelHtml(panel)}${ui.stSair ? `<div class="sed-aviso" data-action="stedit-sair-nao"><div class="sed-avbox" role="alertdialog" aria-modal="true" aria-labelledby="sedAvT" data-action="stedit-nada"><b id="sedAvT">Descartar edição?</b><p>Se voltar agora, você perderá sua edição.</p><button type="button" class="sed-avdesc" data-action="stedit-sair-sim">Descartar</button><button type="button" data-action="stedit-sair-nao">Continuar editando</button></div></div>` : ''}</div>`;
 }
 /* liga os campos do editor (só eventos do próprio app, nada dentro do HTML) */
 /* linhas da folha Marcar (a lista inicial e o resultado da busca usam a mesma) */
@@ -626,6 +635,11 @@ function bindStGestos(ov) {
     a.classList.toggle('on', !!g.tr);
     if (g.tr) { const r = g.el.getBoundingClientRect(), P = palco.getBoundingClientRect(); a.style.left = (r.left + r.width / 2 - P.left) + 'px'; a.style.top = (r.top + r.height / 2 - P.top) + 'px'; a.style.transform = `translate(-50%,-50%) rotate(${g.alvo % 180}deg)`; }
   };
+  /* tocar numa área vazia (fora da imagem, dos adesivos e dos botões) abre a tela de texto, como no Instagram */
+  palco.addEventListener('click', (e) => {
+    if (e.target !== palco || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250) return;
+    stPanelSet('text'); setTimeout(() => { const i = document.getElementById('sttextin'); if (i) i.focus(); }, 50);
+  });
   palco.addEventListener('pointerdown', (e) => {
     if (ui.stPanel) return;
     dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -667,12 +681,26 @@ function bindStGestos(ov) {
   };
   palco.addEventListener('pointerup', solta); palco.addEventListener('pointercancel', solta);
 }
+/* o campo de texto cresce com o que foi escrito (várias linhas), sem barra de rolagem */
+function stTextoAltura(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function bindStEdit() {
   const ov = document.getElementById('sed'); if (!ov || ov.dataset.bound) return; ov.dataset.bound = '1';
   bindStGestos(ov);
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('input', fn); };
   on('stcapin', (e) => { ui.stCap = e.target.value; });
-  on('sttextin', (e) => { ui.stText = e.target.value; });
+  on('sttextin', (e) => { ui.stText = e.target.value; stTextoAltura(e.target); });
+  on('stsize', (e) => { ui.stSize = +e.target.value; const t = document.getElementById('sttextin'); if (t) { t.style.fontSize = ui.stSize + 'px'; stTextoAltura(t); } });
+  const sz = document.getElementById('stsize'); if (sz) sz.addEventListener('change', () => { const t = document.getElementById('sttextin'); if (t) t.focus({ preventScroll: true }); });
+  /* tocar nas fontes e cores não tira o foco do texto (o teclado não fecha) */
+  ov.querySelectorAll('.sed-tedbar button').forEach((b) => { b.addEventListener('mousedown', (e) => e.preventDefault()); b.addEventListener('pointerdown', (e) => e.preventDefault()); });
+  const ti = document.getElementById('sttextin'); if (ti) stTextoAltura(ti);
+  /* fontes e cores ficam logo acima do teclado: a altura do teclado vem da área visível da tela */
+  if (window.visualViewport && !window.stTecLigado) {
+    window.stTecLigado = true;
+    const tec = () => { const o = document.getElementById('sed'); if (!o) return; const v = window.visualViewport; o.style.setProperty('--sed-tec', Math.max(0, window.innerHeight - v.height - v.offsetTop) + 'px'); };
+    window.visualViewport.addEventListener('resize', tec); window.visualViewport.addEventListener('scroll', tec);
+  }
+  if (window.visualViewport) { const v = window.visualViewport; ov.style.setProperty('--sed-tec', Math.max(0, window.innerHeight - v.height - v.offsetTop) + 'px'); }
   on('stpq', stSave); on('stpa', stSave); on('stpb', stSave);
   /* busca de pessoas: filtra na hora, sem redesenhar (o teclado não fecha) */
   /* busca de pessoas: filtra na hora o que já está na tela; com 2 letras ou mais, 350 ms depois de parar de digitar,
@@ -3895,13 +3923,15 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
 window.addEventListener('popstate', () => {
   if (ui.skipPop) { ui.skipPop = 0; return; }
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
+  /* editor de status sem painel e com edição: o voltar do aparelho pergunta antes de sair (repõe o passo do editor e o da caixa) */
+  if (ui.modal === 'stedit' && !ui.stPanel && !ui.stSair && stEditado()) { ui.stSair = true; pushH(); pushH(); return render(); }
   if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; return render(); }
   if (!ui.user) {
     ui.pre = Math.max(0, (ui.pre || 0) - 1);
@@ -4973,7 +5003,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
-      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; return openModal('stedit');
+      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; return openModal('stedit');
       return;
     }
     if (a === 'stedit-desc') {
@@ -4985,10 +5015,15 @@ document.addEventListener('click', async (ev) => {
       const d = document.querySelector('#sed .sed-dica'); if (d) d.remove();
       return;
     }
-    if (a === 'stedit-back') { if(ui.stPanel)return stPanelSet(''); return closeModal(); }
-    if (a === 'stedit-text') { stPanelSet(ui.stPanel==='text'?'':'text'); setTimeout(()=>{const i=document.getElementById('sttextin'); if(i)i.focus();},50); return; }
-    if (a === 'stedit-color') { stSave(); ui.stColor=el.dataset.c; render(); return; }
-    if (a === 'stedit-font') { stSave(); ui.stFont=el.dataset.f; render(); return; }
+    /* voltar: com painel aberto fecha só o painel; sem painel e com edição, pergunta antes ("Descartar edição?") */
+    if (a === 'stedit-back') { if(ui.stPanel)return stPanelSet(''); if(stEditado()){ ui.stSair=true; pushH(); return render(); } return closeModal(); }
+    if (a === 'stedit-nada') return;
+    if (a === 'stedit-sair-nao') { if(!ui.stSair)return; ui.stSair=false; popSilently(); return render(); }
+    if (a === 'stedit-sair-sim') { ui.stSair=false; ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); return render(); }
+    if (a === 'stedit-text') { if(Date.now()-(ui.stArrastouEm||0)<250)return; stPanelSet(ui.stPanel==='text'?'':'text'); setTimeout(()=>{const i=document.getElementById('sttextin'); if(i){i.focus(); const n=i.value.length; i.setSelectionRange(n,n);}},50); return; }
+    /* cor e fonte mudam na hora, sem redesenhar (o texto não perde o foco e o teclado continua aberto) */
+    if (a === 'stedit-color') { stSave(); ui.stColor=el.dataset.c; el.parentNode.querySelectorAll('button').forEach((b)=>b.classList.toggle('on', b===el)); const t=document.getElementById('sttextin'); if(t){t.style.color=ui.stColor; t.focus({preventScroll:true});} return; }
+    if (a === 'stedit-font') { stSave(); ui.stFont=el.dataset.f; el.parentNode.querySelectorAll('button').forEach((b)=>b.classList.toggle('on', b===el)); const t=document.getElementById('sttextin'); if(t){t.style.fontFamily=(ST_FONTS.find((f)=>f[0]===ui.stFont)||ST_FONTS[0])[2]; stTextoAltura(t); t.focus({preventScroll:true});} return; }
     if (a === 'stedit-text-ok') { stSave(); return stPanelSet(''); }
     if (a === 'stedit-mention') { if(ui.stPanel!=='mention')ui.stSel=[...(ui.stMentions||[])]; stPanelSet(ui.stPanel==='mention'?'':'mention'); if(ui.stPeople==null){try{const r=await Store.stSugeridos(); ui.stPeople=r.people||[];}catch{ui.stPeople=[];} if(ui.modal==='stedit')render();} setTimeout(()=>{const i=document.getElementById('stmin'); if(i)i.focus();},50); return; }
     if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } stMarcaUi(); toast(tira?'Marcação removida':`Você marcou ${n}`, false, 2000); return; }
