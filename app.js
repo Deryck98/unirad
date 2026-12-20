@@ -502,6 +502,7 @@ const SED_IC = {
   voltar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   enquete: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
   enviar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  lixo: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>'
 };
 function stPanelHtml(panel) {
@@ -533,6 +534,9 @@ function stPanelHtml(panel) {
   }
   return '';
 }
+/* posição, tamanho e giro de cada objeto do editor (só na tela; salvar no status publicado fica para o PR 7) */
+const ST_POS0 = () => ({ img: { x: 0, y: 0, s: 1, r: 0 }, text: { x: 0, y: -120, s: 1, r: 0 }, poll: { x: 0, y: 90, s: 1, r: 0 } });
+const stTf = (k) => { const p = (ui.stPos || {})[k] || { x: 0, y: 0, s: 1, r: 0 }; return `translate(-50%,-50%) translate(${p.x}px,${p.y}px) rotate(${p.r}deg) scale(${p.s})`; };
 function modalStEdit() {
   const p = ui.sharePost; if (!p) return '';
   const img = p.image ? thumbUrl(p.image) : '';
@@ -543,19 +547,20 @@ function modalStEdit() {
   const cab = `<div class="sed-cab">${p.official ? `<span class="avofc">${logo(28, 'sed' + p.id)}</span>` : avatar(quem, p.authorAvatar, 'sm')}<b>${esc(quem)}</b></div>`;
   const texto = String(p.text || '').replace(/\s+/g, ' ').trim();
   const mini = img && texto ? `<p class="sed-mini"><b>${esc(quem)}</b> ${esc(texto.slice(0, 90))}${texto.length > 90 ? '… <span>mais</span>' : ''}</p>` : '';
-  const cartao = `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
+  const cartao = `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
     ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cab}${img ? `<img class="sed-img" src="${img}" alt="Imagem do post" draggable="false">` : `<div class="sed-txt">${esc(texto.slice(0, 220))}</div>`}${mini}<p class="sed-autor">@${esc(quem)}</p></div>`;
   const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
-  /* adesivos (o arrastar, a pinça e o giro chegam no próximo PR) */
-  const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" style="top:18%;color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
-    + (ui.stPoll ? `<div class="sed-ades sed-aenq" style="top:62%"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>` : '');
+  /* adesivos: arrastar com um dedo, pinça e giro com dois (bindStGestos) */
+  const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" data-g="text" style="transform:${stTf('text')};color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
+    + (ui.stPoll ? `<div class="sed-ades sed-aenq" data-g="poll" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>` : '');
   const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button><button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button></div>`;
   const base = panel ? '' : `<div class="sed-baixo"><input id="stcapin" class="sed-leg" maxlength="120" placeholder="Adicione uma legenda…" autocomplete="off" value="${esc(ui.stCap || '')}" aria-label="Legenda">
     <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span><button type="button" class="sed-enviar" data-action="stedit-send" aria-label="Compartilhar no seu status">${SED_IC.enviar}</button></div></div>`;
   return `<div class="overlay sed${panel ? ' com-painel' : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
-    <div class="sed-palco" id="sedPalco">${cartao}${ades}</div>
+    <div class="sed-palco" id="sedPalco">${cartao}${ades}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i></div></div>
+    <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
     <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ferr}${base}${stPanelHtml(panel)}</div>`;
 }
 /* liga os campos do editor (só eventos do próprio app, nada dentro do HTML) */
@@ -570,8 +575,77 @@ function stMarcaUi() {
 }
 const stDobra = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 let stBuscaT = 0, stBuscaN = 0;
+/* Gestos do editor (tudo por eventos ligados aqui; nada dentro do HTML, por causa da regra de segurança):
+   um dedo arrasta; dois dedos aumentam, diminuem e giram ao mesmo tempo. Enquanto mexe, somem as bolinhas e a parte de baixo
+   e aparecem a lixeira e as linhas guia azul-claras (centro e bordas), com um "grude" leve perto delas. Soltar na lixeira
+   exclui o adesivo; a imagem do post na lixeira fecha o editor e volta para a folha "Compartilhar". Tocar sem arrastar
+   continua mostrando ou escondendo a descrição do cartão. */
+const ST_GRUDE = 8, ST_BORDA = 8, ST_LIXO_R = 52, ST_MOVE = 8;
+function bindStGestos(ov) {
+  const palco = document.getElementById('sedPalco'); if (!palco) return;
+  const dedos = new Map(); let g = null;
+  const lixo = ov.querySelector('.sed-lixo');
+  const pos = (k) => { ui.stPos = ui.stPos || ST_POS0(); return (ui.stPos[k] = ui.stPos[k] || { x: 0, y: 0, s: 1, r: 0 }); };
+  const aplica = () => { g.el.style.transform = stTf(g.k); };
+  const guia = (c, on) => { const e = palco.querySelector('.sed-' + c); if (e) e.classList.toggle('on', !!on); };
+  const semGuias = () => ['gv', 'gh', 'gl', 'gr', 'gt', 'gb'].forEach((c) => guia(c, false));
+  const noLixo = (x, y) => { const r = lixo.querySelector('b').getBoundingClientRect(); return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < ST_LIXO_R; };
+  const dois = () => { const [a, b] = [...dedos.values()]; return { d: Math.hypot(b.x - a.x, b.y - a.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+  /* o dedo só fica preso ao palco quando o gesto começa de verdade: num toque simples o clique ainda chega ao cartão */
+  const prende = () => { for (const id of dedos.keys()) { try { palco.setPointerCapture(id); } catch { /* ok */ } } };
+  const comeca = () => { const p = pos(g.k); g.p0 = { ...p }; if (dedos.size >= 2) { g.duplo = dois(); } else { const d = dedos.get(g.id); g.x0 = d.x; g.y0 = d.y; } };
+  const encaixa = () => {
+    const p = pos(g.k); const r = g.el.getBoundingClientRect(), P = palco.getBoundingClientRect();
+    const cx = r.left + r.width / 2 - (P.left + P.width / 2), cy = r.top + r.height / 2 - (P.top + P.height / 2);
+    let v = false, h = false, l = false, d = false, t = false, b = false;
+    if (Math.abs(cx) < ST_GRUDE) { p.x -= cx; v = true; } else if (Math.abs(r.left - (P.left + ST_BORDA)) < ST_GRUDE) { p.x += P.left + ST_BORDA - r.left; l = true; } else if (Math.abs(r.right - (P.right - ST_BORDA)) < ST_GRUDE) { p.x += P.right - ST_BORDA - r.right; d = true; }
+    if (Math.abs(cy) < ST_GRUDE) { p.y -= cy; h = true; } else if (Math.abs(r.top - (P.top + ST_BORDA)) < ST_GRUDE) { p.y += P.top + ST_BORDA - r.top; t = true; } else if (Math.abs(r.bottom - (P.bottom - ST_BORDA)) < ST_GRUDE) { p.y += P.bottom - ST_BORDA - r.bottom; b = true; }
+    aplica(); guia('gv', v); guia('gh', h); guia('gl', l); guia('gr', d); guia('gt', t); guia('gb', b);
+  };
+  palco.addEventListener('pointerdown', (e) => {
+    if (ui.stPanel) return;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!g) { const el = e.target.closest && e.target.closest('[data-g]'); if (!el || !palco.contains(el)) { dedos.delete(e.pointerId); return; } g = { el, k: el.dataset.g, id: e.pointerId, mexeu: false }; }
+    comeca();
+  });
+  palco.addEventListener('pointermove', (e) => {
+    const d = dedos.get(e.pointerId); if (!d || !g) return;
+    d.x = e.clientX; d.y = e.clientY; const p = pos(g.k);
+    if (dedos.size >= 2 && g.duplo) {
+      const n = dois(), o = g.duplo;
+      p.s = Math.min(4, Math.max(0.3, g.p0.s * n.d / o.d)); p.r = g.p0.r + (n.a - o.a) * 180 / Math.PI;
+      p.x = g.p0.x + n.mx - o.mx; p.y = g.p0.y + n.my - o.my;
+      if (!g.mexeu) { g.mexeu = true; ov.classList.add('arrastando'); }
+      prende(); aplica(); return;
+    }
+    if (e.pointerId !== g.id) return;
+    const dx = d.x - g.x0, dy = d.y - g.y0;
+    if (!g.mexeu && Math.hypot(dx, dy) < ST_MOVE) return;
+    if (!g.mexeu) { g.mexeu = true; ov.classList.add('arrastando'); prende(); }
+    p.x = g.p0.x + dx; p.y = g.p0.y + dy; aplica(); encaixa();
+    const sobre = noLixo(d.x, d.y); lixo.classList.toggle('on', sobre); g.el.classList.toggle('no-lixo', sobre);
+  });
+  const solta = (e) => {
+    const d = dedos.get(e.pointerId); if (!d) return; dedos.delete(e.pointerId);
+    if (!g) return;
+    if (dedos.size === 1) { /* saiu um dos dois dedos: continua arrastando com o que ficou */ g.id = [...dedos.keys()][0]; g.duplo = null; comeca(); return; }
+    if (dedos.size) return;
+    const fim = g; g = null; semGuias();
+    if (!fim.mexeu) return; /* foi um toque: o clique segue para "stedit-desc" */
+    ui.stArrastouEm = Date.now();
+    const apagar = e.type === 'pointerup' && lixo.classList.contains('on');
+    ov.classList.remove('arrastando'); lixo.classList.remove('on'); fim.el.classList.remove('no-lixo');
+    if (!apagar) return;
+    if (fim.k === 'img') { ui.modal = 'sharepost'; popSilently(); return render(); }
+    if (fim.k === 'text') { ui.stText = ''; ui.stPos.text = ST_POS0().text; }
+    if (fim.k === 'poll') { ui.stPoll = null; ui.stPos.poll = ST_POS0().poll; }
+    render();
+  };
+  palco.addEventListener('pointerup', solta); palco.addEventListener('pointercancel', solta);
+}
 function bindStEdit() {
   const ov = document.getElementById('sed'); if (!ov || ov.dataset.bound) return; ov.dataset.bound = '1';
+  bindStGestos(ov);
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('input', fn); };
   on('stcapin', (e) => { ui.stCap = e.target.value; });
   on('sttextin', (e) => { ui.stText = e.target.value; });
@@ -4875,12 +4949,13 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
-      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos={img:{x:0,y:0,s:1,r:0},text:{x:0,y:-120,s:1,r:0},mention:{x:0,y:60,s:1,r:0},poll:{x:0,y:90,s:1,r:0}}; return openModal('stedit');
+      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; return openModal('stedit');
       return;
     }
     if (a === 'stedit-desc') {
       /* toque no cartão: mostra ou esconde o cabeçalho e a mini descrição (só muda o cartão, sem redesenhar a tela) */
       const p = ui.sharePost; if (!p || !p.image) return;
+      if (Date.now() - (ui.stArrastouEm || 0) < 250) return; /* foi um arrastar, não um toque */
       ui.stDesc = !ui.stDesc; ui.stDicaVista = true;
       el.classList.toggle('desc', ui.stDesc); el.setAttribute('aria-expanded', String(ui.stDesc));
       const d = document.querySelector('#sed .sed-dica'); if (d) d.remove();
