@@ -1534,7 +1534,7 @@ async function storyRings(env, user, only = null) {
 const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key]) ? { ...x, ring: rings.get(x[key]) } : x));
 /* status com nome de uma pessoa, para abrir pelo anel da foto (nunca traz status anônimo) */
 async function userStories(env, user, uid) {
-  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, u.name, u.avatar,
+  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers, u.name, u.avatar,
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
@@ -1544,7 +1544,7 @@ async function userStories(env, user, uid) {
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers) };
     if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -1560,7 +1560,7 @@ async function listStories(env, user, ctx) {
   }
   const since = Date.now() - STORY_TTL;
   const rows = await env.DB.prepare(
-    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id,
+    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers,
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
@@ -1590,7 +1590,7 @@ async function listStories(env, user, ctx) {
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen, zapped: !!r.zapped, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, t: r.created_at, seen: !!r.seen, zapped: !!r.zapped, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers) };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -1610,8 +1610,47 @@ async function listStories(env, user, ctx) {
   return json({ mine, groups: list });
 }
 
+/* PR 7a: adesivos do status (texto e enquete; na foto minha também a posição da foto). Posição em fração do palco do editor
+   (x e y a partir do centro), tamanho (s), giro (r) e ordem (z); w e h guardam o tamanho do palco, para quem abre o status
+   ver tudo na mesma proporção em qualquer tela. "men" são os ids de quem foi marcado (só para o aviso; nunca volta para a tela).
+   Tudo é conferido aqui; a lista inteira tem no máximo 4 KB. */
+const STK_MAX = 4096, STK_FONTS = ['padrao', 'serif', 'script', 'forte'], UUID_RE = /^[0-9a-f-]{36}$/;
+function storyStickers(b, foto) {
+  if (b == null) return null;
+  if (typeof b !== 'object' || Array.isArray(b)) throw bad('Adesivos inválidos.');
+  const num = (v, a, z) => { const n = Number(v); if (!Number.isFinite(n)) throw bad('Adesivos inválidos.'); return Math.max(a, Math.min(z, Math.round(n * 10000) / 10000)); };
+  const items = Array.isArray(b.items) ? b.items : [];
+  if (items.length > 6) throw bad('Adesivos demais.');
+  const out = []; const vistos = {};
+  for (const x of items) {
+    const k = x && x.k;
+    if (!['text', 'poll', 'img'].includes(k)) throw bad('Adesivos inválidos.');
+    if (vistos[k]) throw bad('Adesivos inválidos.'); vistos[k] = 1;
+    const o = { k, x: num(x.x, -1, 1), y: num(x.y, -1, 1), s: num(x.s, 0.2, 8), r: num(x.r, -720, 720), z: out.length };
+    if (k === 'text') {
+      const t = str(x.t, 80); if (!t) continue;
+      out.push({ ...o, t, c: /^#[0-9a-f]{6}$/i.test(x.c) ? String(x.c).toLowerCase() : '#ffffff', f: STK_FONTS.includes(x.f) ? x.f : 'padrao', fs: num(x.fs, 10, 80) });
+    } else if (k === 'poll') {
+      const q = str(x.q, 80), ops = (Array.isArray(x.ops) ? x.ops : []).slice(0, 4).map((y) => str(y, 25));
+      if (!q || ops.length < 2 || ops.some((y) => !y)) throw bad('Enquete inválida.');
+      out.push({ ...o, q, ops });
+    } else if (foto) out.push(o);
+  }
+  const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
+  if (!out.length && !men.length) return null;
+  const js = JSON.stringify({ w: num(b.w, 100, 4000), h: num(b.h, 100, 8000), items: out, ...(men.length ? { men } : {}) });
+  if (js.length > STK_MAX) throw bad('Adesivos demais neste status.');
+  return js;
+}
+/* o que a tela recebe: os adesivos sem a lista de marcados */
+function stickersOut(v) {
+  if (!v) return null;
+  try { const o = JSON.parse(v); return o && Array.isArray(o.items) && o.items.length ? { w: o.w, h: o.h, items: o.items } : null; } catch { return null; }
+}
+
 async function createStory(req, env, user) {
   const b = await readJson(req);
+  const caption = str(b.caption, 200);
   let text = str(b.text, 200);
   let postId = null;
   const bg = Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
@@ -1631,6 +1670,7 @@ async function createStory(req, env, user) {
   let image = null;
   if (b.image) { image = str(b.image, 60); await ownUpload(env, user, image); }
   if (!image && text.length < 2) throw bad('Escreva algo ou escolha uma foto.');
+  const stickers = storyStickers(b.stickers, !!image && !postId); /* confere antes de contar no limite diário */
   /* "Publicar como UniRad": só o fundador; nunca anônimo; aparece para todos */
   const asOfc = !!b.asOfc;
   if (asOfc && !user.is_admin) throw new HttpError(403, 'Só o fundador publica pela conta oficial.');
@@ -1639,8 +1679,8 @@ async function createStory(req, env, user) {
   if (n >= 10) throw new HttpError(429, asOfc ? 'O UniRad já publicou 10 status hoje. Aguarde um deles expirar.' : 'Você já publicou 10 status hoje. Aguarde um deles expirar.');
   await rateLimit(env, 'stories', user.id, 20, DAY);
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, Date.now(), postId).run();
+  await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, Date.now(), postId, caption, stickers).run();
   if (!(!asOfc && b.anon)) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   return json({ id }, 201);
 }
