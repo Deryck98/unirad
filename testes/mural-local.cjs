@@ -22,6 +22,8 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
 (async () => {
   check('sw.js v264 ou mais nova', Number((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/unirad-v(\d+)/) || [])[1]) >= 264);
   try { sql('DELETE FROM pw_log'); } catch {}
+  /* só no banco local: apaga o que testes anteriores deste arquivo deixaram (senão ocupam o "top 5") */
+  try { sql("DELETE FROM delays WHERE hospital LIKE 'Hospital Inventado %' OR hospital LIKE 'Hosp Inventado %' OR hospital LIKE 'Clinica Sozinha %' OR hospital LIKE 'Clinica Pedida %'"); sql("DELETE FROM places WHERE name LIKE 'Hospital Inventado %' OR name LIKE 'Hosp Inventado %' OR name LIKE 'Clinica Sozinha %' OR name LIKE 'Clinica Pedida %'"); sql("DELETE FROM companies WHERE name LIKE 'Empresa Ficticia %'"); } catch {}
   const br = await chromium.launch(); const stamp = Date.now(); let k = 0;
   const sfx = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
   const num = () => String(100000 + Math.floor(Math.random() * 800000));
