@@ -570,6 +570,7 @@ function stAdesPedido(foto) {
   if (foto) items.push({ k: 'img', ...fr('img') });
   if ((ui.stText || '').trim()) items.push({ k: 'text', ...fr('text'), t: ui.stText, c: ui.stColor || '#ffffff', f: ui.stFont || 'padrao', fs: ui.stSize || 28 });
   if (ui.stPoll) items.push({ k: 'poll', ...fr('poll'), q: ui.stPoll.q, ops: ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b] });
+  if (ui.stRes) items.push({ k: 'res', ...fr('poll'), q: ui.stRes.q, ops: ui.stRes.ops, pct: ui.stRes.pct });
   const men = (ui.stMentions || []).map((n) => (ui.stMenId || {})[n]).filter(Boolean);
   const fotoMexeu = foto && ['x', 'y', 'r'].some((c) => Math.abs((P.img || {})[c] || 0) > 0.5) || foto && Math.abs(((P.img || {}).s || 1) - 1) > 0.01;
   if (items.length === (foto ? 1 : 0) && !men.length && !fotoMexeu) return null;
@@ -597,8 +598,9 @@ function modalStEdit() {
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
   /* adesivos: arrastar com um dedo, pinça e giro com dois (bindStGestos) */
   const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" data-g="text" data-action="stedit-text" role="button" aria-label="Editar texto" style="font-size:${ui.stSize || 28}px;transform:${stTf('text')};color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
+    + (ui.stRes ? `<div class="sed-ades sed-aenq stenq stresul" data-g="poll" role="group" aria-label="Resultado da enquete: ${esc(ui.stRes.q)}" style="transform:${stTf('poll')}"><b>${esc(ui.stRes.q)}</b><div>${stResOps(ui.stRes)}</div></div>` : '')
     + (ui.stPoll && panel !== 'poll' ? `<div class="sed-ades sed-aenq" data-g="poll" data-action="stedit-poll" role="button" aria-label="Editar enquete" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div>${(ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b]).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>` : '');
-  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button><button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button></div>`;
+  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button>${ui.stRes ? '' : `<button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button>`}</div>`;
   /* legenda confirmada: bolhinha clara lá embaixo à esquerda, no lugar do campo, logo acima da pílula (como no Instagram); tocar reabre a folha */
   const leg = (ui.stCap || '').trim();
   const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
@@ -725,9 +727,9 @@ function bindStGestos(ov) {
     const apagar = e.type === 'pointerup' && lixo.classList.contains('on');
     ov.classList.remove('arrastando'); lixo.classList.remove('on'); fim.el.classList.remove('no-lixo');
     if (!apagar) return;
-    if (fim.k === 'img') { if (ui.stFoto) { snLimpa(); ui.modal = 'snew'; } else ui.modal = 'sharepost'; popSilently(); return render(); }
+    if (fim.k === 'img') { if (ui.stRes) return closeModal(); if (ui.stFoto) { snLimpa(); ui.modal = 'snew'; } else ui.modal = 'sharepost'; popSilently(); return render(); }
     if (fim.k === 'text') { ui.stText = ''; ui.stPos.text = ST_POS0().text; }
-    if (fim.k === 'poll') { ui.stPoll = null; ui.stPos.poll = ST_POS0().poll; }
+    if (fim.k === 'poll') { ui.stPoll = null; ui.stRes = null; ui.stPos.poll = ST_POS0().poll; }
     render();
   };
   palco.addEventListener('pointerup', solta); palco.addEventListener('pointercancel', solta);
@@ -1542,7 +1544,7 @@ function modalStory() {
   const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard"><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${pc.image ? `<img src="${thumbUrl(pc.image)}" alt="" decoding="async">` : ''}<div class="stcb"><div class="stca">${pc.ofc ? `<span class="avofc sm">${logo(28, 'stc')}</span>` : avatar(pc.author, pc.avatar || null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div><button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
-  const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}` : '';
+  const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
   const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? loadingBox : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
   const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${votH}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
@@ -1561,6 +1563,7 @@ function stAdesHtml(sk, image, s = null) {
   const h = it.map((a, i) => {
     if (a.k === 'img') return image ? `<img class="stad stad-img" data-i="${i}" src="${imgUrl(image)}" alt="" decoding="async">` : '';
     if (a.k === 'text') { const ff = (ST_FONTS.find((f) => f[0] === a.f) || ST_FONTS[0])[2]; return `<p class="stad sed-atxt" data-i="${i}" style="font-size:${+a.fs || 28}px;color:${/^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#fff'};font-family:${ff};max-width:${Math.max(120, (+sk.w || 390) - 132)}px">${esc(a.t)}</p>`; }
+    if (a.k === 'res') return `<div class="stad sed-aenq stenq stresul" data-i="${i}" role="group" aria-label="Resultado da enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${stResOps(a)}</div></div>`;
     if (a.k === 'poll') return s ? stEnqHtml(a, i, s) : `<div class="stad sed-aenq" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${(a.ops || []).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>`;
     return '';
   }).join('');
@@ -1578,6 +1581,8 @@ function stEnqHtml(a, i, s) {
   }).join('');
   return `<div class="stad sed-aenq stenq${ver ? ' res' : ''}" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${ops}</div></div>`;
 }
+/* PR 8: adesivo "resultado da enquete" (compartilhado pelo dono): pergunta, barras e só as porcentagens; sem votos nem nomes */
+const stResOps = (a) => (a.ops || []).map((o, j) => { const p = Math.max(0, Math.min(100, +(a.pct || [])[j] || 0)); return `<span class="stvo"><i class="stvb" style="width:${p}%"></i><em>${esc(o)}</em><small>${p}%</small></span>`; }).join('');
 const stTemEnq = (s) => !!(s && s.stickers && (s.stickers.items || []).some((x) => x.k === 'poll'));
 /* repinta só a enquete (o status não recomeça) */
 function stEnqPinta(s) {
@@ -1588,9 +1593,9 @@ function stEnqPinta(s) {
 /* porcentagens (e, para o dono, os votantes): só quando já votei ou quando o status é meu */
 async function stEnqCarrega(s, forca) {
   if (!stTemEnq(s) || s.votesLoading || (!forca && s.votes && (!s.mine || s.votes.voters)) || !(s.mine || s.myVote != null)) return;
-  s.votesLoading = true;
+  s.votesLoading = true; const antes = JSON.stringify(s.votes || null);
   try { const r = await Store.storyVotes(s.id); s.votes = r; if (r.my != null) s.myVote = r.my; } catch { /* sem resultado: a enquete fica como está */ }
-  s.votesLoading = false; stEnqPinta(s);
+  s.votesLoading = false; if (JSON.stringify(s.votes || null) === antes) return; /* nada mudou: não redesenha (um toque em andamento não se perde) */ stEnqPinta(s);
   if (s.mine && ui.sv && ui.sv.panel) { const c = curStory(), o = document.getElementById('stv'); if (c && c.s === s && o) { o.outerHTML = modalStory(); bindStory(); } }
 }
 function stAdesFit() {
@@ -1851,7 +1856,7 @@ function snSetBlob(blob) {
 }
 /* foto minha (galeria ou câmera) pronta: abre no mesmo editor do compartilhar post (imagem inteira, fundo desfocado,
    Aa, @, enquete, gestos, lixeira, legenda, voltar com aviso). As regras de foto e envio continuam as de antes. */
-function stZera() { ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; }
+function stZera() { ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; ui.stRes=null; }
 function snMostra() {
   if (ui.modal === 'stedit' && ui.stFoto) return render();
   if (ui.modal !== 'snew') return snRender();
@@ -4159,7 +4164,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -4817,6 +4822,15 @@ document.addEventListener('click', async (ev) => {
       try { const x = await Store.zapStory(s.id, r === 'haha' ? 'haha' : null); s.zapped = x.zapped; s.zrx = x.rx === 'haha' ? 'haha' : null; } catch (e) { Object.assign(s, antes); toast(e.message); }
       pinta(); return;
     }
+    if (a === 'st-res-share') {
+      /* PR 8: abre o editor com a MESMA foto do status e a enquete como adesivo com o resultado (só porcentagens) */
+      const c = curStory(); if (!c || !c.s.mine || !c.s.image || !c.s.votes || !c.s.votes.pct) return;
+      const s = c.s, enq = (s.stickers.items || []).find((x) => x.k === 'poll'); if (!enq) return;
+      const url = imgUrl(s.image); let ar = null; try { const im = await loadImg(url); ar = im.naturalWidth / im.naturalHeight || null; } catch { /* sem a proporção: o editor ajusta */ }
+      stZera(); ui.stRes = { q: enq.q, ops: [...enq.ops], pct: [...s.votes.pct] }; ui.stFoto = false;
+      ui.sn = { url, key: s.image, ar, anon: !!s.anon }; ui.sharePost = { id: null, foto: true };
+      return openOver('stedit');
+    }
     if (a === 'st-vote') {
       const c = curStory(); if (!c || c.s.mine) return; const s = c.s, o = +el.dataset.o, antes = s.votes, mv = s.myVote;
       s.votes = { my: o, pct: antes && antes.pct ? antes.pct : null }; s.myVote = o; stEnqPinta(s);
@@ -5302,10 +5316,10 @@ document.addEventListener('click', async (ev) => {
       ui.stEnviando=true; render();
       if (p.foto) {
         /* foto minha: o mesmo envio da tela antiga (mesma foto já reduzida, mesmo upload, anônimo e "como UniRad" como antes) */
-        const n=ui.sn; if(!n||!n.blob){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
-        try { const image=await Store.upload(n.blob); const ofc=atuOn(); await Store.createStory({text:caption,caption,stickers,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
+        const n=ui.sn; if(!n||!(n.blob||n.key)){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
+        try { const image=n.key||await Store.upload(n.blob); /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn(); await Store.createStory({text:caption,caption,stickers,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
-        ui.stEnviando=false; if(n.url)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
+        ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
       try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),caption,stickers}); ui.stEnviando=false; closeModal(); toast('Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }

@@ -1634,7 +1634,7 @@ function storyStickers(b, foto) {
   const out = []; const vistos = {};
   for (const x of items) {
     const k = x && x.k;
-    if (!['text', 'poll', 'img'].includes(k)) throw bad('Adesivos inválidos.');
+    if (!['text', 'poll', 'img', 'res'].includes(k)) throw bad('Adesivos inválidos.');
     if (vistos[k]) throw bad('Adesivos inválidos.'); vistos[k] = 1;
     const o = { k, x: num(x.x, -1, 1), y: num(x.y, -1, 1), s: num(x.s, 0.2, 8), r: num(x.r, -720, 720), z: out.length };
     if (k === 'text') {
@@ -1644,6 +1644,11 @@ function storyStickers(b, foto) {
       const q = str(x.q, 80), ops = (Array.isArray(x.ops) ? x.ops : []).slice(0, 4).map((y) => str(y, 25));
       if (!q || ops.length < 2 || ops.some((y) => !y)) throw bad('Enquete inválida.');
       out.push({ ...o, q, ops });
+    } else if (k === 'res') {
+      /* PR 8: resultado da enquete compartilhado pelo dono: pergunta, opções e só as porcentagens (sem votos nem nomes) */
+      const q = str(x.q, 80), ops = (Array.isArray(x.ops) ? x.ops : []).slice(0, 4).map((y) => str(y, 25)), pct = Array.isArray(x.pct) ? x.pct.slice(0, ops.length).map((y) => Math.round(num(y, 0, 100))) : [];
+      if (!q || ops.length < 2 || ops.some((y) => !y) || pct.length !== ops.length) throw bad('Resultado inválido.');
+      out.push({ ...o, q, ops, pct });
     } else if (foto) out.push(o);
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);

@@ -2425,3 +2425,5 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 .stres small{font-weight:700;color:var(--muted)}
 .stres > i{grid-column:1 / -1;grid-row:2;height:8px;border-radius:999px;background:var(--line2);overflow:hidden;display:block}
 .stres > i > i{display:block;height:100%;background:#f5b301;border-radius:inherit}
+/* PR 8: "Compartilhar resultados" no painel do dono */
+.stpanel .stresbtn{width:100%;margin:8px 0 4px}
