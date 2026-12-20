@@ -94,6 +94,23 @@ export async function chatApi(req, env, user, p, m, h) {
 
   /* quem posso chamar: todo mundo (menos bloqueios), em ordem alfabética */
   if (p === '/api/chats/people' && m === 'GET') {
+    /* busca por parte do nome (folha Marcar do status), sem diferenciar maiúscula, minúscula ou acento, em todas as contas.
+       O SQLite não ignora acento, então o filtro é feito aqui; o banco lê a tabela de pessoas uma vez (igual a um LIKE '%x%').
+       Devolve no máximo 20. O app só chama com 2 letras ou mais, 350 ms depois de a pessoa parar de digitar. */
+    const q = String(new URL(req.url).searchParams.get('q') || '').trim().slice(0, 40);
+    if (q) {
+      if (q.length < 2) return json({ people: [] });
+      const dobra = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+      const nq = dobra(q);
+      const r = await env.DB.prepare(
+        `SELECT u.id, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde FROM users u WHERE u.suspended = 0 AND u.id != ?1
+           AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
+         ORDER BY u.name`
+      ).bind(user.id).all();
+      const achou = r.results.filter((u) => dobra(u.name).includes(nq));
+      achou.sort((a, b) => (dobra(a.name).startsWith(nq) ? 0 : 1) - (dobra(b.name).startsWith(nq) ? 0 : 1));
+      return json({ people: achou.slice(0, 20).map((u) => comVerde({ id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified }, u.verde)) });
+    }
     const r = await env.DB.prepare(
       `SELECT u.id, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde FROM users u WHERE u.suspended = 0 AND u.id != ?1
          AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)

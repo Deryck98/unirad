@@ -2217,11 +2217,14 @@ html[data-theme=dark] .sed-busca{background:#2a2e37}
 .sed-pes{display:flex;align-items:center;gap:10px;padding:8px 0;border:0;background:none;color:inherit;font-size:15px;text-align:left;width:100%}
 .sed-pes[hidden]{display:none}
 .sed-pnome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sed-ck{flex:none;width:22px;height:22px;border-radius:5px;border:2px solid #9aa1ab;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
+.sed-ck{flex:none;width:24px;height:24px;border-radius:6px;border:2px solid #9aa1ab;display:flex;align-items:center;justify-content:center;color:#fff;background:transparent}
+.sed-ck svg{width:18px;height:18px;visibility:hidden}
 .sed-pes.on .sed-ck{background:#0b5ed7;border-color:#0b5ed7}
+.sed-pes.on .sed-ck svg{visibility:visible}
 .sed-vazio{margin:0;color:#6b7280;text-align:center;padding:12px 0}
 .sed-azul{flex:none;width:100%;border:0;border-radius:10px;background:#0b5ed7;color:#fff;font-weight:700;font-size:15px;padding:13px}
-.sed-azul:disabled{opacity:.45}
+.sed-azul:disabled{background:#d5d8dd;color:#8a9099}
+html[data-theme=dark] .sed-azul:disabled{background:#2d323b;color:#6f7682}
 .sed-tit{text-align:center;font-size:16px}
 .sed-campo{width:100%;box-sizing:border-box;border:1px solid #d3d7dd;border-radius:10px;padding:11px;font-size:16px;background:none;color:inherit}
 html[data-theme=dark] .sed-campo{border-color:#3a404c}
