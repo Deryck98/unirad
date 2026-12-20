@@ -76,12 +76,13 @@ const NOMES = ['Helena Duarte', 'Otávio Reis', 'Bruna Sales', 'Igor Peixoto', '
     if (CAP) await pg.screenshot({ path: path.join(PREV, `sino-${n.replace(/\W+/g, '-')}.png`) });
     /* aprovar pelo sino */
     const marca = (nome, v) => pg.evaluate(({ nome, v }) => { document.querySelectorAll('[data-teste]').forEach((x) => x.removeAttribute('data-teste')); const r = [...document.querySelectorAll('.nrow')].find((x) => x.querySelector('.ntxt2') && x.querySelector('.ntxt2').textContent.includes(nome)); const b = r && r.querySelector(`.nreqb [data-v="${v}"]`); if (b) b.setAttribute('data-teste', '1'); return !!b; }, { nome, v });
-    await marca(A.nome, 'approve'); await V.tap('[data-teste="1"]');
+    const espera = (nome, re) => pg.waitForFunction(({ nome, re }) => [...document.querySelectorAll('.nrow .ntxt2')].some((t) => t.textContent.includes(nome) && new RegExp(re).test(t.textContent)), { nome, re }, { timeout: 5000 }).catch(() => {});
+    await marca(A.nome, 'approve'); await V.tap('[data-teste="1"]'); await espera(A.nome, 'começou a seguir');
     a = await linha(A.nome);
     const fa = linhas(`SELECT status FROM follows WHERE follower_id = '${A.id}' AND followee_id = '${DONO.id}'`);
     check(`${n}: Aprovar no sino: aceita o pedido e o aviso vira "começou a seguir você" com "Seguir de volta"`, a && /começou a seguir você/.test(a.txt) && a.bts.map((b) => b.t).join() === 'Seguir de volta' && fa.length === 1 && fa[0].status === 'ok', JSON.stringify({ a, fa }));
     /* recusar pelo sino */
-    await marca(R.nome, 'decline'); await V.tap('[data-teste="1"]');
+    await marca(R.nome, 'decline'); await V.tap('[data-teste="1"]'); await espera(R.nome, 'Recusado');
     const rr = await linha(R.nome), fr = linhas(`SELECT status FROM follows WHERE follower_id = '${R.id}' AND followee_id = '${DONO.id}'`);
     check(`${n}: Recusar no sino: apaga o pedido e o aviso mostra só "Recusado"`, rr && /Recusado/.test(rr.txt) && !rr.bts.length && !fr.length, JSON.stringify({ rr, fr }));
     if (CAP && n === 'iPhone 13 claro') await pg.screenshot({ path: path.join(PREV, 'sino-depois-de-aprovar-e-recusar.png') });
