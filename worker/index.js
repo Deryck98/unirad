@@ -5,6 +5,7 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
+import { hasCursos, cursosApi, cursoPublico, cursoOut } from './cursos.js';
 import { COMENTARIO_MAX } from '../limites.js';
 import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
@@ -556,6 +557,7 @@ async function deleteAccount(req, env, user) {
     ]);
   }
   try { await env.DB.prepare('DELETE FROM agendados WHERE user_id = ?').bind(id).run(); } catch { /* posts agendados: tabela ainda não criada */ }
+  if (await hasCursos(env)) await env.DB.batch([env.DB.prepare('DELETE FROM curso_cliques WHERE user_id = ? OR curso_id IN (SELECT id FROM cursos WHERE user_id = ?)').bind(id, id), env.DB.prepare('DELETE FROM cursos WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM vendedores WHERE user_id = ?').bind(id)]);
   await apagarGostos(env, id);
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
@@ -1264,6 +1266,7 @@ async function purgeOldReports(env) {
 }
 /* a foto ainda é usada em outro lugar? (a mesma chave pode ter ido em outra mensagem, post, status ou perfil) */
 async function imageInUse(env, key) {
+  if ((await hasCursos(env)) && (await env.DB.prepare('SELECT 1 AS x FROM cursos WHERE imagem = ? LIMIT 1').bind(key).first())) return true; /* foto de curso */
   return !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE image = ?1 UNION ALL SELECT 1 FROM messages WHERE image = ?1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM stories WHERE image = ?1 UNION ALL SELECT 1 FROM users WHERE avatar = ?1 LIMIT 1').bind(key).first());
 }
 
@@ -2549,6 +2552,33 @@ async function profilePage(req, env, url, id) {
   const r = rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }));
   return r;
 }
+/* ---------- link de curso (/curso/NOME): prévia no WhatsApp com título, preço e foto do curso aprovado ---------- */
+const precoTxt = (c) => (c == null ? 'Preço a combinar' : c === 0 ? 'Grátis' : 'R$ ' + (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+async function cursoPage(req, env, url, slug) {
+  const c = await cursoPublico(env, slug).catch(() => null);
+  const idx = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
+  const site = siteUrl(env, url);
+  const title = c ? `${c.titulo} · Cursos UniRad` : 'UniRad';
+  const desc = c ? `${precoTxt(c.preco)} · ${c.modalidade === 'ebook' ? 'E-book' : c.modalidade === 'online' ? 'Online' : 'Presencial' + (c.cidade ? ' em ' + c.cidade : '')}. ${c.descricao}`.slice(0, 200) : 'A força da radiologia unida';
+  const img = c && c.imagem ? `${site}/curso/${c.slug}/foto` : `${site}/icons/og-square2.png`;
+  const rw = new HTMLRewriter()
+    .on('head', { element(e) { e.prepend('<base href="/">', { html: true }); } })
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
+    .on('meta[property="og:description"]', { element(e) { e.setAttribute('content', desc); } })
+    .on('meta[property="og:url"]', { element(e) { e.setAttribute('content', `${site}/curso/${slug}`); } })
+    .on('meta[property="og:image"]', { element(e) { e.setAttribute('content', img); } })
+    .on('meta[property="og:image:width"]', { element(e) { e.remove(); } })
+    .on('meta[property="og:image:height"]', { element(e) { e.remove(); } });
+  return rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }));
+}
+async function cursoFoto(env, slug) {
+  const c = await cursoPublico(env, slug).catch(() => null);
+  if (!c || !c.imagem || !KEY_RE.test(c.imagem)) return new Response('Não encontrado', { status: 404 });
+  const obj = await env.PHOTOS.get(c.imagem);
+  if (!obj) return new Response('Não encontrado', { status: 404 });
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
+}
 async function profilePhoto(env, id) {
   const u = await profileRow(env, id);
   if (!u || !u.avatar || u.is_private || !KEY_RE.test(u.avatar)) return new Response('Não encontrado', { status: 404 });
@@ -2641,6 +2671,8 @@ async function handle(req, env, ctx) {
     }
     const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)(\/foto)?$/);
     if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
+    const cpm = url.pathname.match(/^\/curso\/([a-z0-9-]{1,80})(\/foto)?\/?$/);
+    if (cpm && req.method === 'GET') return cpm[2] ? await cursoFoto(env, cpm[1]) : await cursoPage(req, env, url, cpm[1]);
     const sm = url.pathname.match(/^\/s\/([0-9a-f-]{36})(?:\/(foto|autor))?$/);
     if (sm && req.method === 'GET') return sm[2] ? await postSharePhoto(req, env, sm[1], sm[2]) : await postSharePage(req, env, url, sm[1]);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
@@ -2671,6 +2703,13 @@ async function handle(req, env, ctx) {
         const po = await sharePostRow(env, pub[1], user);
         if (!po) throw new HttpError(404, 'Esta publicação não pode ser compartilhada.');
         return json({ post: pubPost(po), url: `${siteUrl(env, url)}/s/${po.id}` }, 200, { 'cache-control': 'no-store' });
+      }
+      /* curso aprovado para a página pública /curso/NOME (sem conta: sem o link de compra, que fica para depois do cadastro) */
+      const pcu = p.match(/^\/api\/pub\/curso\/([a-z0-9-]{1,80})$/);
+      if (pcu && m === 'GET') {
+        const r = await cursoPublico(env, pcu[1]);
+        if (!r) throw new HttpError(404, 'Este curso não está disponível.');
+        return json({ curso: cursoOut(r, { conta: false }), url: `${siteUrl(env, url)}/curso/${r.slug}` }, 200, { 'cache-control': 'no-store' });
       }
       if (p === '/api/me' && m === 'GET') {
         if (!user) return json({ user: null });
@@ -2706,6 +2745,8 @@ async function handle(req, env, ctx) {
       /* atuando como UniRad, o chat é o da conta oficial (o servidor confere fundador + senha das últimas 24 h a cada pedido);
          as conversas pessoais do fundador não aparecem e nada sai pela conta pessoal */
       const chatUser = p.startsWith('/api/chats') && (await actingOfc(req, env, user)) ? { id: OFC, name: 'UniRad', show_presence: 0, is_admin: 0 } : user;
+      const cursoRes = await cursosApi(req, env, user, p, m, url, { json, bad, readJson, str, HttpError, pwAllow, ownUpload });
+      if (cursoRes) return cursoRes;
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
         dropOwnImage: async (key, uid) => { if ((await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(key, uid).first()) && !(await imageInUse(env, key))) await dropImage(env, key); } });
       if (chatRes) return chatRes;
