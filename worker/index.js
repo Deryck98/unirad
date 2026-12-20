@@ -314,6 +314,33 @@ async function becomeCrtr(req, env, user) {
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newcrtr', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
   return json({ ok: true, role });
 }
+/* técnico/tecnólogo corrige o próprio CRTR: mesmas travas do cadastro; volta para "a conferir" (sem selo azul) e o fundador é avisado */
+async function corrigeCrtr(req, env, user, m) {
+  if (!ROLES.includes(user.role)) throw new HttpError(403, 'Esta opção é para quem tem CRTR.');
+  const atual = await env.DB.prepare('SELECT crtr, region, role, is_admin FROM users WHERE id = ?').bind(user.id).first();
+  if (!atual || atual.is_admin) throw new HttpError(403, 'Conta de administrador: corrija pelo Painel.');
+  if (m === 'GET') return json({ crtr: String(atual.crtr || '').replace(/[TN]$/, '').replace(/^0+(?=\d{3})/, ''), region: atual.region, role: atual.role });
+  if (m !== 'POST') throw new HttpError(405, 'Método não permitido.');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  if (!(await pwAllow(env, 'cft:' + user.id, 10, 3600000)) || !(await pwAllow(env, 'cfti:' + ip, 20, 3600000))) throw new HttpError(429, 'Muitas tentativas. Tente de novo mais tarde.');
+  const b = await readJson(req);
+  const mm = /^(\d{3,6})([TN])$/.exec(str(b.crtr, 12).toUpperCase().replace(/[\s.\-\/]/g, ''));
+  if (!mm) throw bad('Digite o número do CRTR (só os números) e escolha a função.');
+  const region = Number(b.region);
+  if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
+  const crtr = mm[1].padStart(5, '0') + mm[2], role = mm[2] === 'N' ? 'Tecnólogo em Radiologia' : 'Técnico em Radiologia';
+  if (crtr === atual.crtr && region === atual.region) throw bad('Esse já é o CRTR da sua conta.');
+  if (await env.DB.prepare('SELECT 1 AS x FROM users WHERE region = ? AND crtr = ? AND id <> ?').bind(region, crtr, user.id).first()) throw new HttpError(409, CRTR_DUP);
+  /* no máximo 3 correções por dia (conta só as que valeram) */
+  const dia = Date.now() - DAY;
+  if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM pw_log WHERE k = ? AND t > ?').bind('crtrfix:' + user.id, dia).first()).n >= 3) throw new HttpError(429, 'Você já corrigiu o CRTR 3 vezes hoje. Tente de novo amanhã.');
+  try { await env.DB.prepare('UPDATE users SET role = ?, crtr = ?, region = ?, verified = 0 WHERE id = ?').bind(role, crtr, region, user.id).run(); }
+  catch (e) { if (/UNIQUE/i.test(String(e))) throw new HttpError(409, CRTR_DUP); throw e; }
+  await env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind('crtrfix:' + user.id, Date.now()).run();
+  if (region !== atual.region) await regiaoGostos(env, user.id, region);
+  try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'crtrfix', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
+  return json({ ok: true, role });
+}
 const currentUserById = (env, id) => env.DB.prepare('SELECT id, name, role, region, anon_default, bio, trainings, experience, avatar FROM users WHERE id = ?').bind(id).first();
 
 async function login(req, env) {
@@ -1927,6 +1954,8 @@ async function adminApi(req, env, user, p, m, url) {
   /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
      Conta todas as pessoas (não suspensas). Uma leitura do cadastro, guardada 1 minuto no servidor. */
   if (p === '/api/admin/online' && m === 'GET') return json(await contaOnline(env, now));
+  const pq = p.match(/^\/api\/admin\/painel\/(acao|cadastros|alertas|atividade)$/);
+  if (pq && m === 'GET') return json(await painelQuadro(env, pq[1], now));
   if (p === '/api/admin/overview' && m === 'GET') {
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
     const rows = (await env.DB.prepare('SELECT CAST((? - created_at) / ? AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE created_at > ? GROUP BY d').bind(now, DAY, now - days * DAY).all()).results;
@@ -2047,7 +2076,8 @@ async function adminApi(req, env, user, p, m, url) {
     const t = await env.DB.prepare('SELECT id, suspended FROM users WHERE id = ?').bind(nt[1]).first();
     if (!t) throw new HttpError(404, 'Usuário não encontrado.');
     if (t.id === user.id) throw bad('Esse é você mesmo.');
-    await notify(env, { to: t.id, type: 'notice', ref: crypto.randomUUID(), snippet: text });
+    /* pedido de correção (texto que aponta "Corrigir …" no Perfil): ref começa com "fix:" para o Painel contar pelo índice idx_notif_ref */
+    await notify(env, { to: t.id, type: 'notice', ref: (/Corrigir (dados de estudante|meu CRTR)/.test(text) ? 'fix:' : '') + crypto.randomUUID(), snippet: text });
     return json({ ok: true });
   }
   const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend|review)$/);
@@ -2062,6 +2092,63 @@ async function adminApi(req, env, user, p, m, url) {
   throw new HttpError(404, 'Não encontrado.');
 }
 
+/* Painel do fundador: quadros que só carregam quando o fundador toca (somente leitura). */
+async function painelQuadro(env, q, now) {
+  const all = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results;
+  const one = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()) || {};
+  const ec = await hasEst(env);
+  if (q === 'acao') {
+    let sus = 0;
+    if (ec) for (const u of await all('SELECT est_mat FROM users WHERE est_mat IS NOT NULL AND role = ? AND suspended = 0', ROLE_EST)) if (matErro(u.est_mat)) sus++;
+    const fix = await all("SELECT n.created_at AS t, u.id, u.name FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.ref >= 'fix:' AND n.ref < 'fix;' AND n.created_at > ? ORDER BY n.created_at DESC LIMIT 20", now - 30 * DAY);
+    return {
+      crtr: (await one("SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> ?", ROLE_EST)).n,
+      est: ec ? (await one('SELECT COUNT(*) AS n FROM users WHERE role = ? AND est_ok_at IS NULL AND suspended = 0', ROLE_EST)).n : 0,
+      sus,
+      posts: (await one('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)')).n,
+      msgs: (await one('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => ({ n: 0 }))).n || 0,
+      pw: (await one('SELECT COUNT(*) AS n FROM users WHERE pw_requested_at IS NOT NULL')).n,
+      fix: [...new Map(fix.map((x) => [x.id, { id: x.id, name: x.name, t: x.t }])).values()] /* uma vez por pessoa */
+    };
+  }
+  if (q === 'cadastros') {
+    /* uma leitura da tabela de cadastros dos últimos 30 dias; as contas são feitas aqui */
+    const rs = await all('SELECT role, region, created_at AS t FROM users WHERE created_at > ?', now - 30 * DAY);
+    const tipo = (r) => (r === ROLE_EST ? 'est' : r === 'Tecnólogo em Radiologia' ? 'tecnologo' : 'tecnico');
+    const per = { hoje: now - DAY, d7: now - 7 * DAY, d30: now - 30 * DAY }, out = {};
+    for (const [k, t0] of Object.entries(per)) {
+      const xs = rs.filter((x) => x.t > t0), por = { tecnico: 0, tecnologo: 0, est: 0 }, reg = {};
+      for (const x of xs) { por[tipo(x.role)]++; reg[x.region] = (reg[x.region] || 0) + 1; }
+      out[k] = { n: xs.length, por, reg: Object.entries(reg).map(([r, n]) => ({ r: +r, n })).sort((a, b) => b.n - a.n) };
+    }
+    const dias = Array.from({ length: 30 }, () => 0); for (const x of rs) { const d = Math.floor((now - x.t) / DAY); if (d >= 0 && d < 30) dias[29 - d]++; }
+    return { ...out, dias };
+  }
+  if (q === 'alertas') {
+    const ult = await all('SELECT id, name, email, created_at AS t FROM users WHERE created_at > ? ORDER BY created_at DESC', now - 7 * DAY);
+    /* pico: na última hora, ou no último dia bem acima da média da semana */
+    const h1 = ult.filter((x) => x.t > now - 3600000).length, d1 = ult.filter((x) => x.t > now - DAY).length, med = ult.length / 7;
+    const pico = h1 >= 10 || (d1 >= 10 && d1 >= med * 3) ? { h1, d1, med: Math.round(med * 10) / 10 } : null;
+    /* e-mails parecidos: mesmo começo sem números, pontos e "+etiqueta" */
+    const raiz = (e) => { const [l, d] = String(e).toLowerCase().split('@'); return l.replace(/\+.*$/, '').replace(/[.\d_-]/g, '') + '@' + (d || ''); };
+    const gr = {}; for (const x of ult) { const k = raiz(x.email); if (k.length > 4) (gr[k] = gr[k] || []).push({ id: x.id, name: x.name }); }
+    const emails = Object.values(gr).filter((v) => v.length > 1).slice(0, 10);
+    const mats = ec ? await all('SELECT est_mat AS v, COUNT(*) AS n FROM users WHERE est_mat IS NOT NULL GROUP BY est_mat HAVING COUNT(*) > 1 ORDER BY n DESC LIMIT 10') : [];
+    const crtrs = await all("SELECT crtr AS v, COUNT(*) AS n FROM users WHERE role <> ? AND crtr NOT LIKE 'E-%' GROUP BY crtr HAVING COUNT(*) > 1 ORDER BY n DESC LIMIT 10", ROLE_EST);
+    const links = await all("SELECT u.id, u.name, COUNT(*) AS n FROM users u JOIN posts p ON p.user_id = u.id WHERE u.created_at > ? AND p.created_at < u.created_at + ? AND (p.text LIKE '%http%' OR p.text LIKE '%www.%' OR p.text LIKE '%.com%') GROUP BY u.id ORDER BY n DESC LIMIT 10", now - 7 * DAY, DAY);
+    const susp = await all('SELECT id, name, created_at AS t FROM users WHERE suspended = 1 ORDER BY created_at DESC LIMIT 10');
+    return { pico, emails, mats, crtrs, links, susp };
+  }
+  /* atividade: por dia nos últimos 14 dias; ativos; crescimento por semana (8 semanas) */
+  const porDia = async (tab) => { const d = Array.from({ length: 14 }, () => 0); for (const x of await all(`SELECT CAST((? - created_at) / ? AS INTEGER) AS d, COUNT(*) AS n FROM ${tab} WHERE created_at > ? GROUP BY d`, now, DAY, now - 14 * DAY)) if (x.d >= 0 && x.d < 14) d[13 - x.d] = x.n; return d; };
+  const sem = Array.from({ length: 8 }, () => 0);
+  for (const x of await all('SELECT CAST((? - created_at) / ? AS INTEGER) AS w, COUNT(*) AS n FROM users WHERE created_at > ? GROUP BY w', now, 7 * DAY, now - 56 * DAY)) if (x.w >= 0 && x.w < 8) sem[7 - x.w] = x.n;
+  return {
+    posts: await porDia('posts'), comments: await porDia('comments'), delays: await porDia('delays'),
+    hoje: (await one('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', now - DAY)).n, d7: (await one('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', now - 7 * DAY)).n,
+    sem, total: (await one('SELECT COUNT(*) AS n FROM users')).n
+  };
+}
 async function setSuspended(env, admin, id, on) {
   if (id === admin.id) throw bad('Você não pode suspender a si mesmo.');
   const t = await env.DB.prepare('SELECT is_admin FROM users WHERE id = ?').bind(id).first();
@@ -2569,6 +2656,7 @@ async function handle(req, env, ctx) {
       if (seloRes) return seloRes;
 
       if (p === '/api/me/crtr' && m === 'POST') return await becomeCrtr(req, env, user);
+      if (p === '/api/me/crtrfix') return await corrigeCrtr(req, env, user, m);
       if (p === '/api/me/estudante') return await meuEstudante(req, env, user, m);
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
