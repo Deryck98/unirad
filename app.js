@@ -492,8 +492,16 @@ function stSave() {
   const g = (id) => document.getElementById(id);
   const c = g('stcapin'); if (c) ui.stCap = c.value;
   const t = g('sttextin'); if (t) ui.stText = t.value;
-  const q = g('stpq'); if (q && q.value.trim()) ui.stPoll = { q: q.value.trim(), a: (g('stpa').value || 'Sim').trim() || 'Sim', b: (g('stpb').value || 'Não').trim() || 'Não' };
+  /* enquete: guarda o rascunho; se estiver válida (pergunta e 2 opções ou mais), vira (ou atualiza) o adesivo */
+  const q = g('stpq'); if (q) { ui.stPollRasc = stEnqLe(); if (stEnqValida(ui.stPollRasc)) ui.stPoll = stEnqLimpa(ui.stPollRasc); }
 }
+/* enquete (só criar e mostrar na tela; salvar e votar ficam para o PR 7): pergunta até 80 letras, até 4 opções de até 25 */
+const ST_ENQ_Q = 80, ST_ENQ_OP = 25, ST_ENQ_MAX = 4, ST_LEG_MAX = 200;
+const stEnqLe = () => ({ q: ((document.getElementById('stpq') || {}).value || ''), ops: [...document.querySelectorAll('#sed .sed-opin')].map((i) => i.value) });
+const stEnqLimpa = (r) => { const ops = r.ops.map((o) => o.trim()).filter(Boolean).slice(0, ST_ENQ_MAX); return { q: r.q.trim(), ops, a: ops[0], b: ops[1] }; };
+const stEnqValida = (r) => !!(r && r.q.trim() && r.ops.filter((o) => o.trim()).length >= 2);
+/* contador que só aparece perto do limite (faltando 20 % ou menos) */
+function stConta(inp) { const c = inp.parentNode && inp.parentNode.querySelector('.sed-cnt'); if (!c) return; const max = +inp.maxLength, n = inp.value.length; const perto = n >= Math.floor(max * 0.8); c.hidden = !perto; c.textContent = perto ? `${n}/${max}` : ''; }
 function stPanelSet(name) { stSave(); const was = ui.stPanel || ''; ui.stPanel = name; if (name && !was) pushH(); if (!name && was) popSilently(); render(); }
 const ST_FONTS = [['padrao', 'Moderna', 'inherit'], ['serif', 'Clássica', 'Georgia,serif'], ['script', 'Manuscrita', '"Segoe Script",cursive'], ['forte', 'Forte', '"Arial Black",Arial,sans-serif']];
 const ST_CORES = ['#ffffff', '#000000', '#f5b301', '#ff4d6d', '#22c55e', '#0095f6'];
@@ -529,11 +537,14 @@ function stPanelHtml(panel) {
       <button type="button" class="sed-azul" data-action="stedit-mention-add" ${sel.length ? '' : 'disabled'}>Adicionar${sel.length ? ` (${sel.length})` : ''}</button></div>`;
   }
   if (panel === 'poll') {
-    const pq = ui.stPoll || {};
-    return `<div class="sed-folha" role="dialog" aria-label="Enquete"><div class="sed-alca"></div><b class="sed-tit">Enquete</b>
-      <input id="stpq" class="sed-campo" maxlength="80" placeholder="Faça uma pergunta…" value="${esc(pq.q || '')}">
-      <div class="sed-ops"><input id="stpa" class="sed-campo" maxlength="30" placeholder="Opção 1" value="${esc(pq.a || 'Sim')}"><input id="stpb" class="sed-campo" maxlength="30" placeholder="Opção 2" value="${esc(pq.b || 'Não')}"></div>
-      <button type="button" class="sed-azul" data-action="stedit-poll-ok">Pronto</button></div>`;
+    /* cartão como no Instagram: topo escuro "Pergunte…", opções "Sim" e "Não" já preenchidas e "Adicionar outra opção…" */
+    const r = ui.stPollRasc || { q: '', ops: ['Sim', 'Não'] };
+    const op = (v, i, add) => `<div class="sed-op${add ? ' sed-opadd' : ''}"><input class="sed-opin" maxlength="${ST_ENQ_OP}" autocomplete="off" aria-label="${add ? 'Adicionar outra opção' : 'Opção ' + (i + 1)}" placeholder="${add ? 'Adicionar outra opção…' : 'Opção ' + (i + 1)}" value="${esc(v)}"><span class="sed-cnt" hidden></span></div>`;
+    return `<div class="sed-enq" role="dialog" aria-label="Enquete">
+      <button type="button" class="sed-tedok" id="stpok" data-action="stedit-poll-ok" aria-label="Concluir" ${stEnqValida(r) ? '' : 'disabled'}>${SED_IC.ok}</button>
+      <div class="sed-enqc"><div class="sed-enqtop"><textarea id="stpq" rows="1" maxlength="${ST_ENQ_Q}" placeholder="Pergunte…" autocomplete="off" aria-label="Pergunta">${esc(r.q)}</textarea><span class="sed-cnt" hidden></span></div>
+      <div class="sed-enqops" id="stpops">${r.ops.map((v, i) => op(v, i)).join('')}${r.ops.length < ST_ENQ_MAX ? op('', r.ops.length, true) : ''}</div></div>
+    </div>`;
   }
   return '';
 }
@@ -562,10 +573,10 @@ function modalStEdit() {
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
   /* adesivos: arrastar com um dedo, pinça e giro com dois (bindStGestos) */
   const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" data-g="text" data-action="stedit-text" role="button" aria-label="Editar texto" style="font-size:${ui.stSize || 28}px;transform:${stTf('text')};color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
-    + (ui.stPoll ? `<div class="sed-ades sed-aenq" data-g="poll" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>` : '');
+    + (ui.stPoll && panel !== 'poll' ? `<div class="sed-ades sed-aenq" data-g="poll" data-action="stedit-poll" role="button" aria-label="Editar enquete" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div>${(ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b]).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>` : '');
   const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button><button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button></div>`;
-  const base = panel ? '' : `<div class="sed-baixo"><input id="stcapin" class="sed-leg" maxlength="120" placeholder="Adicione uma legenda…" autocomplete="off" value="${esc(ui.stCap || '')}" aria-label="Legenda">
-    <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span><button type="button" class="sed-enviar" data-action="stedit-send" aria-label="Compartilhar no seu status">${SED_IC.enviar}</button></div></div>`;
+  const base = panel ? '' : `<div class="sed-baixo"><div class="sed-legw"><input id="stcapin" class="sed-leg" maxlength="${ST_LEG_MAX}" placeholder="Adicione uma legenda…" autocomplete="off" value="${esc(ui.stCap || '')}" aria-label="Legenda"><span class="sed-cnt" hidden></span></div>
+    <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>${ui.stEnviando ? '<span class="sed-envst" role="status">Enviando…</span>' : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${SED_IC.enviar}</button></div></div>`;
   return `<div class="overlay sed${panel ? ' com-painel' : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
     <div class="sed-palco" id="sedPalco">${cartao}${ades}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
@@ -637,7 +648,8 @@ function bindStGestos(ov) {
   };
   /* tocar numa área vazia (fora da imagem, dos adesivos e dos botões) abre a tela de texto, como no Instagram */
   palco.addEventListener('click', (e) => {
-    if (e.target !== palco || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250) return;
+    /* com a legenda aberta, o primeiro toque fora só fecha o teclado (como no Instagram), não abre o texto */
+    if (e.target !== palco || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250 || Date.now() - (ui.stLegSaiu || 0) < 500) return;
     stPanelSet('text'); setTimeout(() => { const i = document.getElementById('sttextin'); if (i) i.focus(); }, 50);
   });
   palco.addEventListener('pointerdown', (e) => {
@@ -681,6 +693,37 @@ function bindStGestos(ov) {
   };
   palco.addEventListener('pointerup', solta); palco.addEventListener('pointercancel', solta);
 }
+/* teclado aberto: mede quanto da tela ele ocupa e guarda em --sed-tec. Com a legenda em foco, a área da imagem fica entre
+   o alto da tela e a barra da legenda (acima do teclado) e diminui a imagem se for preciso, para nada ficar por baixo.
+   Se o teclado for fechado pelo próprio aparelho, a legenda sai do modo de edição. */
+function stTeclado() {
+  const o = document.getElementById('sed'); if (!o) return;
+  const v = window.visualViewport, tec = v ? Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop)) : 0;
+  o.style.setProperty('--sed-tec', tec + 'px');
+  const palco = document.getElementById('sedPalco'), cartao = document.getElementById('sedCartao'); if (!palco) return;
+  palco.style.scale = '';
+  if (!o.classList.contains('legenda')) return;
+  if (tec > 80) ui.stTecVisto = true; else if (ui.stTecVisto) { ui.stTecVisto = false; const c = document.getElementById('stcapin'); if (c) c.blur(); return; }
+  if (cartao) { const P = palco.getBoundingClientRect(), C = cartao.getBoundingClientRect(); const k = Math.min(1, (P.height - 24) / C.height, (P.width - 24) / C.width); if (k < 1) palco.style.scale = String(Math.max(0.3, k)); }
+}
+/* deslizar para baixo numa janela do editor: ela acompanha o dedo; passou de 80 px, fecha (como o voltar) */
+function stDeslizar(el) {
+  let y0 = 0, x0 = 0, on = false, mov = false, id = null;
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('input,textarea,button,.sed-lista')) return; y0 = e.clientY; x0 = e.clientX; on = true; mov = false; id = e.pointerId; });
+  el.addEventListener('pointermove', (e) => {
+    if (!on || e.pointerId !== id) return; const dy = e.clientY - y0, dx = e.clientX - x0;
+    if (!mov && (dy < 12 || Math.abs(dx) > dy)) return;
+    if (!mov) { mov = true; try { el.setPointerCapture(id); } catch { /* ok */ } }
+    el.style.transition = 'none'; el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  });
+  const fim = (e) => {
+    if (!on || e.pointerId !== id) return; on = false; if (!mov) return;
+    const dy = e.clientY - y0;
+    if (dy > 80 && ui.stPanel) return stPanelSet('');
+    el.style.transition = 'transform .2s'; el.style.transform = '';
+  };
+  el.addEventListener('pointerup', fim); el.addEventListener('pointercancel', fim);
+}
 /* o campo de texto cresce com o que foi escrito (várias linhas), sem barra de rolagem */
 function stTextoAltura(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function bindStEdit() {
@@ -694,14 +737,33 @@ function bindStEdit() {
   /* tocar nas fontes e cores não tira o foco do texto (o teclado não fecha) */
   ov.querySelectorAll('.sed-tedbar button').forEach((b) => { b.addEventListener('mousedown', (e) => e.preventDefault()); b.addEventListener('pointerdown', (e) => e.preventDefault()); });
   const ti = document.getElementById('sttextin'); if (ti) stTextoAltura(ti);
-  /* fontes e cores ficam logo acima do teclado: a altura do teclado vem da área visível da tela */
-  if (window.visualViewport && !window.stTecLigado) {
-    window.stTecLigado = true;
-    const tec = () => { const o = document.getElementById('sed'); if (!o) return; const v = window.visualViewport; o.style.setProperty('--sed-tec', Math.max(0, window.innerHeight - v.height - v.offsetTop) + 'px'); };
-    window.visualViewport.addEventListener('resize', tec); window.visualViewport.addEventListener('scroll', tec);
+  /* teclado: a altura dele vem da área visível da tela (stTeclado); fontes, cores, legenda e enquete ficam logo acima */
+  if (window.visualViewport && !window.stTecLigado) { window.stTecLigado = true; window.visualViewport.addEventListener('resize', stTeclado); window.visualViewport.addEventListener('scroll', stTeclado); }
+  stTeclado();
+  /* legenda: ao tocar, a barra sobe com o teclado, a imagem escurece e as bolinhas apagam; ao sair, tudo volta */
+  const cap = document.getElementById('stcapin');
+  if (cap) {
+    cap.addEventListener('focus', () => { ov.classList.add('legenda'); ui.stTecVisto = false; stTeclado(); });
+    cap.addEventListener('blur', () => { ov.classList.remove('legenda'); ui.stLegSaiu = Date.now(); stTeclado(); });
+    cap.addEventListener('input', () => stConta(cap)); stConta(cap);
   }
-  if (window.visualViewport) { const v = window.visualViewport; ov.style.setProperty('--sed-tec', Math.max(0, window.innerHeight - v.height - v.offsetTop) + 'px'); }
-  on('stpq', stSave); on('stpa', stSave); on('stpb', stSave);
+  /* deslizar para baixo fecha a folha Marcar, a tela de texto e a da enquete, mantendo a edição (igual ao voltar) */
+  ov.querySelectorAll('.sed-folha, .sed-ted, .sed-enq').forEach(stDeslizar);
+  /* enquete: contadores, ✓ só com pergunta e 2 opções, e "Adicionar outra opção…" vira opção ao digitar (até 4) */
+  const pq = document.getElementById('stpq');
+  if (pq) {
+    const ok = () => { const b = document.getElementById('stpok'); if (b) b.disabled = !stEnqValida(stEnqLe()); };
+    const liga = (inp) => inp.addEventListener('input', () => {
+      stConta(inp); const box = inp.parentNode;
+      if (box.classList.contains('sed-opadd') && inp.value) {
+        box.classList.remove('sed-opadd'); const n = ov.querySelectorAll('.sed-opin').length; inp.placeholder = 'Opção ' + n; inp.setAttribute('aria-label', 'Opção ' + n);
+        if (n < ST_ENQ_MAX) { const d = document.createElement('div'); d.className = 'sed-op sed-opadd'; d.innerHTML = `<input class="sed-opin" maxlength="${ST_ENQ_OP}" autocomplete="off" aria-label="Adicionar outra opção" placeholder="Adicionar outra opção…"><span class="sed-cnt" hidden></span>`; box.parentNode.appendChild(d); liga(d.querySelector('input')); }
+      }
+      ok();
+    });
+    pq.addEventListener('input', () => { stConta(pq); stTextoAltura(pq); ok(); }); stTextoAltura(pq);
+    ov.querySelectorAll('.sed-opin').forEach(liga); ok();
+  }
   /* busca de pessoas: filtra na hora, sem redesenhar (o teclado não fecha) */
   /* busca de pessoas: filtra na hora o que já está na tela; com 2 letras ou mais, 350 ms depois de parar de digitar,
      pergunta ao servidor, que procura em todas as contas (até 20), sem diferenciar maiúscula, minúscula ou acento */
@@ -5003,7 +5065,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
-      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; return openModal('stedit');
+      ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; return openModal('stedit');
       return;
     }
     if (a === 'stedit-desc') {
@@ -5028,9 +5090,19 @@ document.addEventListener('click', async (ev) => {
     if (a === 'stedit-mention') { if(ui.stPanel!=='mention')ui.stSel=[...(ui.stMentions||[])]; stPanelSet(ui.stPanel==='mention'?'':'mention'); if(ui.stPeople==null){try{const r=await Store.stSugeridos(); ui.stPeople=r.people||[];}catch{ui.stPeople=[];} if(ui.modal==='stedit')render();} setTimeout(()=>{const i=document.getElementById('stmin'); if(i)i.focus();},50); return; }
     if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } stMarcaUi(); toast(tira?'Marcação removida':`Você marcou ${n}`, false, 2000); return; }
     if (a === 'stedit-mention-add') { ui.stMentions=[...(ui.stSel||[])]; ui.stMention=ui.stMentions[0]||''; return stPanelSet(''); }
-    if (a === 'stedit-poll') { stPanelSet(ui.stPanel==='poll'?'':'poll'); setTimeout(()=>{const i=document.getElementById('stpq'); if(i)i.focus();},50); return; }
-    if (a === 'stedit-poll-ok') { const q=(document.getElementById('stpq')||{}).value||''; if(!q.trim())return toast('Escreva a pergunta da enquete.'); ui.stPoll={q:q.trim(),a:((document.getElementById('stpa')||{}).value||'Sim').trim()||'Sim',b:((document.getElementById('stpb')||{}).value||'Não').trim()||'Não'}; return stPanelSet(''); }
-    if (a === 'stedit-send') { const p=ui.sharePost; if(!p)return; stSave(); const cap=(document.getElementById('stcapin')||{}).value||ui.stCap||''; const extra=[ui.stText,cap,(ui.stMentions&&ui.stMentions.length?ui.stMentions.map(m=>'@'+m).join(' '):ui.stMention?'@'+ui.stMention:''),ui.stPoll?`Enquete: ${ui.stPoll.q} (${ui.stPoll.a} ou ${ui.stPoll.b})`:''].filter(Boolean).join(' '); try{await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),text:extra}); closeModal(); toast('Compartilhado no seu status.'); loadStories();}catch(e){toast(e.message);} return; }
+    if (a === 'stedit-poll') { if(Date.now()-(ui.stArrastouEm||0)<250)return; if(ui.stPanel!=='poll') ui.stPollRasc = ui.stPoll ? { q: ui.stPoll.q, ops: [...(ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b])] } : { q: '', ops: ['Sim', 'Não'] }; stPanelSet(ui.stPanel==='poll'?'':'poll'); setTimeout(()=>{const i=document.getElementById('stpq'); if(i)i.focus();},50); return; }
+    if (a === 'stedit-poll-ok') { const r=stEnqLe(); if(!stEnqValida(r))return; ui.stPoll=stEnqLimpa(r); ui.stPollRasc=null; return stPanelSet(''); }
+    /* enviar: um envio por vez ("Enviando…"); deu certo, fecha e confirma; falhou, mostra o erro e mantém tudo para tentar de novo.
+       Legenda e enquete ainda vão como hoje, no texto do pedido (salvar de verdade fica para o PR 7). */
+    if (a === 'stedit-send') {
+      const p=ui.sharePost; if(!p||ui.stEnviando)return; stSave();
+      const cap=(document.getElementById('stcapin')||{}).value||ui.stCap||'';
+      const extra=[ui.stText,cap,(ui.stMentions&&ui.stMentions.length?ui.stMentions.map(m=>'@'+m).join(' '):ui.stMention?'@'+ui.stMention:''),ui.stPoll?`Enquete: ${ui.stPoll.q} (${(ui.stPoll.ops||[ui.stPoll.a,ui.stPoll.b]).join(' ou ')})`:''].filter(Boolean).join(' ');
+      ui.stEnviando=true; render();
+      try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),text:extra}); ui.stEnviando=false; closeModal(); toast('Compartilhado no seu status.', false, 2500, true); loadStories(); }
+      catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
+      return;
+    }
     if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
     if (a === 'shareto-send') {
       const sh = ui.shareTo; if (!sh) return;

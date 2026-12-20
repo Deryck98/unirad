@@ -2186,7 +2186,7 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .sed-aenq b{display:block;font-size:15px;margin-bottom:10px}
 .sed-aenq div{display:flex;gap:8px}.sed-aenq span{flex:1;padding:9px 4px;border-radius:10px;background:#f1f3f6;font-weight:700;color:#0b5ed7}
 /* parte de baixo: legenda discreta, pílula e seta azul */
-.sed-baixo{position:absolute;left:0;right:0;bottom:0;padding:0 12px calc(10px + env(safe-area-inset-bottom))}
+.sed-baixo{position:absolute;left:0;right:0;bottom:var(--sed-tec,0px);z-index:4;transition:bottom .12s;padding:0 12px calc(10px + env(safe-area-inset-bottom))}
 .sed-leg{display:block;width:100%;box-sizing:border-box;background:none;border:0;outline:0;color:#fff;font-size:15px;padding:8px 2px 12px}
 .sed-leg::placeholder{color:rgba(255,255,255,.75)}
 .sed-base{display:flex;align-items:center;gap:8px}
@@ -2235,7 +2235,7 @@ html[data-theme=dark] .sed textarea.sed-tedin{background:none;border:0}
 html[data-theme=dark] .sed .sed-busca input{background:none;border:0;color:inherit}
 html[data-theme=dark] .sed input.sed-campo{background:none;border-color:#3a404c;color:inherit}
 /* folha Marcar do status: o aviso de sempre sobe para o alto da tela (acima da folha), sem cobrir a lista nem o "Adicionar" */
-body:has(#sed .sed-folha) #toast{bottom:auto;top:calc(64px + env(safe-area-inset-top));z-index:95}
+body:has(#sed) #toast{bottom:auto;top:calc(64px + env(safe-area-inset-top));z-index:95}
 /* editor de status: gestos (PR 2). Enquanto mexe: somem as bolinhas e a parte de baixo; aparecem a lixeira e as guias */
 .sed .sed-voltar,.sed .sed-ferr,.sed .sed-baixo{transition:opacity .15s}
 .sed.arrastando .sed-voltar,.sed.arrastando .sed-ferr,.sed.arrastando .sed-baixo,.sed.arrastando .sed-dica{opacity:0;pointer-events:none}
@@ -2265,3 +2265,40 @@ html[data-theme=dark] .sed-avbox{background:#262a33;color:#fff}
 html[data-theme=dark] .sed-avbox p{color:#c9cdd4}
 html[data-theme=dark] .sed-avbox button{border-top-color:#3a404c;color:#fff}
 html[data-theme=dark] .sed-avbox .sed-avdesc{color:#ff4d57}
+/* editor de status, PR 4: legenda com teclado, envio, enquete */
+.sed-legw{position:relative}
+.sed-cnt{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:rgba(255,255,255,.8);pointer-events:none}
+.sed-legw .sed-leg{padding-right:64px}
+.sed.legenda .sed-palco{bottom:calc(var(--sed-tec,0px) + var(--sed-baixo));filter:brightness(.4);transition:filter .15s}
+.sed.legenda .sed-fundo{filter:brightness(.5)}
+.sed.legenda .sed-ferr,.sed.legenda .sed-voltar{opacity:.3;pointer-events:none}
+.sed.legenda .sed-base{display:none}
+.sed.legenda .sed-baixo{background:#0b0f17;padding-top:6px;padding-bottom:8px}
+.sed-envst{font-size:13px;font-weight:600;margin-left:auto;opacity:.9}
+.sed-envst + .sed-enviar{margin-left:10px}
+.sed-enviar.enviando{opacity:.6}
+.sed-enviar:disabled{cursor:default}
+.sed-enq{position:absolute;inset:0 0 var(--sed-tec,0px) 0;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);z-index:3;display:flex;align-items:center;justify-content:center;padding:64px 20px 16px;overflow:hidden;box-sizing:border-box}
+/* com o teclado aberto, o cartão cabe no espaço que sobra e rola por dentro; o ✓ fica sempre visível */
+.sed-enq .sed-enqc{max-height:100%;overflow-y:auto;overscroll-behavior:contain}
+.sed-enq .sed-tedok:disabled{opacity:.35}
+.sed-enqc{width:min(300px,100%);border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.sed-enqtop{position:relative;background:#0b0f17;padding:18px 16px}
+.sed-enqtop textarea{display:block;width:100%;box-sizing:border-box;background:none;border:0;outline:0;resize:none;overflow:hidden;color:#fff;text-align:center;font-family:"Arial Narrow","Roboto Condensed",Arial,sans-serif;font-weight:800;font-size:22px;line-height:1.2;text-transform:uppercase;padding:0 26px}
+.sed-enqtop textarea::placeholder{color:#fff}
+.sed-enqops{padding:12px;display:flex;flex-direction:column;gap:10px}
+.sed-op{position:relative}
+.sed-opin{display:block;width:100%;box-sizing:border-box;border:0;outline:0;border-radius:999px;background:#eef0f4;color:#111;font-size:16px;font-weight:600;padding:13px 60px 13px 18px}
+.sed-opadd .sed-opin{font-weight:500}
+.sed-opin::placeholder{color:#111;opacity:.85}
+.sed-op .sed-cnt,.sed-enqtop .sed-cnt{color:#8a9099}
+.sed-enqtop .sed-cnt{color:rgba(255,255,255,.7);top:auto;bottom:4px;transform:none}
+html[data-theme=dark] .sed input.sed-opin{background:#eef0f4;border:0;color:#111}
+html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#fff}
+.sed-aenq{width:220px;padding:0;overflow:hidden}
+.sed-aenq b{background:#0b0f17;color:#fff;padding:12px;margin:0;font-family:"Arial Narrow","Roboto Condensed",Arial,sans-serif;text-transform:uppercase;font-size:16px}
+.sed-aenq div{flex-direction:column;padding:10px}
+.sed-aenq span{border-radius:999px;background:#eef0f4;color:#111;text-align:left;padding:9px 14px}
+/* deslizar para baixo nas janelas do editor: o gesto é do app (a lista de pessoas continua rolando) */
+.sed-folha,.sed-ted,.sed-enq{touch-action:none}
+.sed-folha .sed-lista{touch-action:pan-y}

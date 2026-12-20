@@ -82,6 +82,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     check(`${n}: post sem foto vira cartão branco com o texto`, /255, 255, 255/.test(mt.branco) && /Post só de texto/.test(mt.txt) && mt.dentro, JSON.stringify(mt));
     /* campos: legenda, texto e busca agora recebem o que é digitado */
     await pg.tap('#stcapin'); await pg.keyboard.type('Bom plantão', { delay: 10 });
+    await pg.evaluate(() => document.activeElement.blur()); await sleep(600); /* com a legenda aberta as bolinhas ficam apagadas (PR 4): fecha o teclado antes */
     await pg.tap('[data-action="stedit-mention"]'); await pg.waitForSelector('#stmin', { timeout: 5000 });
     await pg.waitForFunction(() => document.querySelectorAll('#stplist .sed-pes').length >= 2, null, { timeout: 8000 });
     await pg.tap('#stmin'); await pg.keyboard.type('Clara', { delay: 15 }); await sleep(300);
