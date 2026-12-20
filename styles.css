@@ -1932,6 +1932,10 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .nthumb span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .nfol{flex:none;min-height:40px;background:var(--gold);color:var(--navy);font-weight:700;font-size:var(--fs1);border:0;border-radius:var(--r-s);padding:8px 12px;white-space:nowrap;cursor:pointer}
 .nfol.on{background:var(--soft);color:var(--text)}
+.nfol.nout{background:transparent;color:var(--text);box-shadow:inset 0 0 0 1.5px var(--line2)} /* Recusar: contorno, com o mesmo tamanho do Aprovar */
+.nreqb{flex:none;display:flex;gap:6px;align-items:center}
+@media (max-width:379px){.nreqb{flex-direction:column;align-items:stretch;gap:6px}} /* tela estreita: Aprovar em cima de Recusar, para o texto não ficar espremido */
+.nres{color:var(--muted)}
 .ntxt2 .nofc{display:inline}
 /* atalho do Painel do fundador no canto de cima da capa do Perfil (só o fundador) */
 .phero.ig{position:relative}

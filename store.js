@@ -111,7 +111,7 @@ const api = {
   adminVerify(id, on) { return call('POST', `/admin/users/${id}/verify`, { on }); },
   adminReview(id, on) { return call('POST', `/admin/users/${id}/review`, { on }); }, /* PRÉVIA estudante */
   adminSuspend(id, on) { return call('POST', `/admin/users/${id}/suspend`, { on }); },
-  stories() { return call('GET', '/stories'); },
+  stories(brasil) { return call('GET', '/stories' + (brasil ? '?v=brasil' : '')); },
   createStory(b) { return call('POST', '/stories', b); },
   viewStory(id) { return call('POST', `/stories/${id}/view`); },
   async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },

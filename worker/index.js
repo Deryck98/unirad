@@ -1551,7 +1551,7 @@ async function userStories(env, user, uid) {
   });
   return { userId: uid, name: ofc ? 'UniRad' : r.results[0].name, avatar: ofc ? null : r.results[0].avatar || null, anon: false, mine, official: ofc, stories, seen: stories.every((x) => x.seen) };
 }
-async function listStories(env, user, ctx) {
+async function listStories(env, user, ctx, brasil = false) {
   const now = Date.now();
   if (now - storyCleanAt > 5 * 60000) {
     storyCleanAt = now;
@@ -1560,30 +1560,34 @@ async function listStories(env, user, ctx) {
   }
   const since = Date.now() - STORY_TTL;
   const rows = await env.DB.prepare(
-    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers,
+    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
-       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views,
-       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) AS zaps,
+       /* quem viu: só nos meus status e nos do UniRad (os únicos em que o número aparece); poupa leituras na visão "Brasil todo" */
+       CASE WHEN s.user_id = ? OR s.user_id = 'unirad' THEN (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) END AS views,
+       CASE WHEN s.user_id = ? OR s.user_id = 'unirad' THEN (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) END AS zaps,
        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS seen,
        (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS zapped
      FROM (
        /* até STORY_MAX status: primeiro os meus, depois os de quem eu sigo, depois os da região; em cada grupo, os mais novos.
           Antes eram os 200 mais antigos, e os mais novos (até de quem eu sigo) sumiam quando havia mais de 200. */
        SELECT s.*, CASE WHEN s.user_id = ? THEN 0 WHEN s.user_id = 'unirad' THEN 1
-         WHEN s.anon = 0 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok') THEN 1 ELSE 2 END AS pri
+         WHEN s.anon = 0 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok') THEN 1
+         WHEN s.region = ? THEN 2 ELSE 3 END AS pri
        FROM stories s
        WHERE s.created_at > ? AND (
          s.user_id = ? OR s.user_id = 'unirad'
          OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok')
-         OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)))
+         OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0))
+         /* visão "Brasil todo": também status com nome de perfis públicos de outras regiões (anônimo continua só na região) */
+         OR (? = 1 AND s.anon = 0 AND (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0))
          AND (s.anon = 1 OR ${NOBLK('s.user_id')})
        ORDER BY pri ASC, s.created_at DESC LIMIT ${STORY_MAX}
      ) s
      ORDER BY s.created_at ASC`
-  ).bind(user.id, user.id, user.id, user.id, since, user.id, user.id, user.region, user.id, user.id).all();
+  ).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.region, since, user.id, user.id, user.region, brasil ? 1 : 0, user.id, user.id).all();
   const rel = await env.DB.prepare("SELECT follower_id, followee_id FROM follows WHERE status = 'ok' AND (follower_id = ?1 OR followee_id = ?1)").bind(user.id).all();
   const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
@@ -1599,14 +1603,17 @@ async function listStories(env, user, ctx) {
     if (r.anon) { if (!isMine) anon.stories.push(st); continue; }
     if (isMine) continue;
     let g = groups.get(r.user_id);
-    if (!g) { const ofc = r.user_id === OFC; g = { userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), stories: [] }; groups.set(r.user_id, g); }
+    if (!g) { const ofc = r.user_id === OFC; g = { tier: r.pri, userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), stories: [] }; groups.set(r.user_id, g); }
     if (r.user_id === OFC && user.is_admin) { st.mine = true; st.views = r.views; st.zaps = r.zaps; } /* o fundador vê quem viu e pode apagar */
     g.stories.push(st);
   }
   const list = [...groups.values()];
   if (anon.stories.length) list.push(anon);
+  anon.tier = 2; /* anônimos só vêm da minha região */
   for (const g of list) { g.seen = g.stories.every((x) => x.seen); g.last = g.stories[g.stories.length - 1].t; }
-  list.sort((a, b) => (a.seen - b.seen) || (b.last - a.last));
+  /* ordem da fileira: de quem eu sigo (e o UniRad), da minha região e por último do resto do Brasil; em cada grupo, não vistos e mais novos primeiro */
+  list.sort((a, b) => (a.tier - b.tier) || (a.seen - b.seen) || (b.last - a.last));
+  for (const g of list) delete g.tier;
   return json({ mine, groups: list });
 }
 
@@ -2744,7 +2751,7 @@ async function handle(req, env, ctx) {
         /* aviso de comentário, resposta ou menção anônimos: só a hora cheia (o minuto exato não sai do servidor) */
         const anonN = (r) => ['comment', 'reply', 'mention'].includes(r.type) && (!r.actor_id || (r.type === 'mention' && panon.get(r.ref) === r.actor_id));
         /* segunda pessoa dos avisos agrupados (2 fotos): uma leitura curta por grupo, só na tela de notificações */
-        const second = new Map(), ifollow = new Map();
+        const second = new Map(), ifollow = new Map(), reqSt = new Map();
         if (full) {
           const gs = rows.results.filter((r) => r.n > 1 && r.actor_id && ((((r.type === 'like' || r.type === 'haha') && r.ref) || (CLIKE_N.includes(r.type) && r.cref)) || (r.type === 'comment' && r.ref))).slice(0, 10);
           if (gs.length) {
@@ -2754,7 +2761,11 @@ async function handle(req, env, ctx) {
               : `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.user_id != ? AND c.anon = 0 ORDER BY c.created_at DESC LIMIT 1)`).join(' UNION ALL ');
             try { const sr = await env.DB.prepare(q).bind(...gs.flatMap((r) => [r.id, CLIKE_N.includes(r.type) ? r.cref : r.ref, r.actor_id])).all(); for (const x of sr.results) second.set(x.k, { id: x.id, name: x.name, avatar: x.avatar || null }); } catch { /* sem a segunda foto: fica uma só */ }
           }
-          const fa = [...new Set(rows.results.filter((r) => ['follow', 'followback', 'approved'].includes(r.type) && r.actor_id).map((r) => r.actor_id))];
+          const fa = [...new Set(rows.results.filter((r) => ['follow', 'followback', 'approved', 'request'].includes(r.type) && r.actor_id).map((r) => r.actor_id))];
+          /* pedido para seguir: o aviso mostra Aprovar e Recusar enquanto o pedido está aberto; aprovado, vira "começou a seguir você";
+             recusado (ou cancelado), só o resultado. Uma leitura curta pela chave (follower_id, followee_id), só na tela de notificações */
+          const ra = [...new Set(rows.results.filter((r) => r.type === 'request' && r.actor_id).map((r) => r.actor_id))];
+          if (ra.length) { try { const rr = await env.DB.prepare(`SELECT follower_id, status FROM follows WHERE followee_id = ? AND follower_id IN (${ra.map(() => '?').join(',')})`).bind(box, ...ra).all(); for (const x of rr.results) reqSt.set(x.follower_id, x.status === 'pending' ? 'pending' : 'ok'); } catch { /* sem o estado: aviso sem botões */ } }
           if (fa.length) { try { const fr = await env.DB.prepare(`SELECT followee_id, status FROM follows WHERE follower_id = ? AND followee_id IN (${fa.map(() => '?').join(',')})`).bind(box, ...fa).all(); for (const x of fr.results) ifollow.set(x.followee_id, x.status === 'pending' ? 'pending' : 'ok'); } catch { /* sem o estado: mostra "Seguir de volta" */ } }
         }
         let older;
@@ -2768,7 +2779,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['msgreact', 'welcome', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
@@ -2891,7 +2902,7 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p.startsWith('/api/admin/')) return await adminApi(req, env, user, p, m, url);
-      if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx);
+      if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx, url.searchParams.get('v') === 'brasil');
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views))?$/);
