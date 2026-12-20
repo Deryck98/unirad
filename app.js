@@ -1854,7 +1854,7 @@ async function loadSugg() {
 }
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
-  try { ui.stories = await Store.stories(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); } } else render(); } } catch { /* sem status */ }
+  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); } } else render(); } } catch { /* sem status */ }
 }
 
 /* ---- Início fluido: volta onde estava, novidades em silêncio, rolagem infinita e post novo no topo ---- */
@@ -3460,7 +3460,8 @@ function modalNotifs() {
       case 'mention': return w ? `${quem} mencionou você ${n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post ? 'em uma publicação' : 'em um comentário'}${s}` : esc(n.text) + s;
       case 'follow': return w ? `${quem} começou a seguir você` : esc(n.text);
       case 'followback': return w ? `${quem} seguiu você de volta` : esc(n.text);
-      case 'request': return w ? `${quem} pediu para seguir você` : esc(n.text);
+      /* pedido aprovado (aqui ou em outra tela) vira "começou a seguir você"; recusado mostra só o resultado */
+      case 'request': return !w ? esc(n.text) : n.req === 'ok' ? `${quem} começou a seguir você` : `${quem} pediu para seguir você${n.req === 'none' ? ' <span class="nres">· Recusado</span>' : ''}`;
       case 'approved': return w ? `${quem} aceitou seu pedido para seguir` : esc(n.text);
       case 'msgreact': return w ? `${quem} reagiu à sua mensagem` : esc(n.text);
       case 'ofcdm': return w ? `${quem} respondeu à mensagem do UniRad${s}` : esc(n.text) + s;
@@ -3470,7 +3471,9 @@ function modalNotifs() {
   /* direita: miniatura do post (foto, começo do texto ou a logo) ou "Seguir de volta" */
   const right = (n, act) => {
     if (SELO_RENOVA.includes(n.type)) return '<button class="nfol" data-action="selo-renovar">Renovar</button>';
-    if (['follow', 'followback', 'approved'].includes(n.type) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
+    /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
+    if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
+    if ((['follow', 'followback', 'approved'].includes(n.type) || (n.type === 'request' && n.req === 'ok')) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
     if (!n.ref || !['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
     return thumbBox(n.thumb, n.pt, !n.pt && OFCN.includes(n.type), 't' + n.id, act);
   };
@@ -4560,6 +4563,15 @@ document.addEventListener('click', async (ev) => {
       ui.sugg = ui.sugg.filter((x) => x.id !== id); render();
       try { await Store.follow(id); toast(`Você começou a seguir ${p.name.split(' ')[0]}.`); maybeAskPush(); } catch (e) { ui.sugg.unshift(p); render(); toast(e.message); }
       return;
+    }
+    /* aprovar ou recusar o pedido direto no aviso; a tela Pedidos (Perfil › Seguidores e seguindo) usa o mesmo pedido ao servidor */
+    if (a === 'n-req') {
+      const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); if (!n || !n.who || n.req !== 'pending' || n.reqBusy) return;
+      const v = el.dataset.v === 'approve' ? 'approve' : 'decline';
+      n.reqBusy = true; el.closest('.nreqb').querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      try { await Store.answerRequest(n.who.id, v); n.req = v === 'approve' ? 'ok' : 'none'; if (ui.user.pending) ui.user.pending--; if (ui.fol) ui.fol = null; }
+      catch (e) { toast(e.message); }
+      n.reqBusy = false; if (ui.modal === 'notifs') render(); return;
     }
     if (a === 'n-follow') {
       const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); if (!n) return;
