@@ -14,6 +14,37 @@ const IMG_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const ID_RE = /^[0-9a-f-]{36}$/;
 const STORY_TTL = 24 * 60 * 60 * 1000;
 
+/* Sugeridos da folha Marcar do status: até 20 pessoas com quem eu mais interajo, numa consulta só.
+   Cada sinal lê só um pedaço pequeno, por índice, com limite (nada de varrer a tabela de pessoas):
+     conversas no chat, as 15 mais recentes (idx_convs_a e idx_convs_b) ............. peso 6
+   (o D1 aceita no máximo 5 partes numa consulta com UNION; por isso as conversas são uma parte só)
+     segue e é seguido por mim, até 40 (chave de follows + idx_follows_followee) ...... peso 3
+     comentou nos meus 20 últimos posts, até 60 (idx_posts_user + idx_comments_post) .. peso 2 por comentário
+     reagiu com ⚡ aos meus 10 últimos status, até 60 (idx_stories_user + chave) ...... peso 2 por reação
+     reagiu nos meus 20 últimos posts, até 80 (idx_posts_user + chave de likes) ....... peso 1 por reação
+   Nada anônimo conta (post, comentário ou status anônimo não entram). Bloqueio nos dois sentidos e conta suspensa
+   ficam fora; conta privada só se eu a sigo. */
+export async function sugeridos(env, me) {
+  const r = await env.DB.prepare(`
+    WITH s(uid, w) AS (
+      SELECT * FROM (SELECT CASE WHEN user_a = ?1 THEN user_b ELSE user_a END, 6 FROM convs WHERE user_a = ?1 OR user_b = ?1 ORDER BY last_at DESC LIMIT 15)
+      UNION ALL SELECT * FROM (SELECT f.followee_id, 3 FROM follows f JOIN follows g ON g.follower_id = f.followee_id AND g.followee_id = ?1 AND g.status = 'ok'
+        WHERE f.follower_id = ?1 AND f.status = 'ok' LIMIT 40)
+      UNION ALL SELECT * FROM (SELECT c.user_id, 2 FROM comments c WHERE c.anon = 0 AND c.post_id IN
+        (SELECT id FROM posts WHERE user_id = ?1 AND anon = 0 ORDER BY created_at DESC LIMIT 20) LIMIT 60)
+      UNION ALL SELECT * FROM (SELECT v.user_id, 2 FROM story_views v WHERE v.zap = 1 AND v.story_id IN
+        (SELECT id FROM stories WHERE user_id = ?1 AND anon = 0 ORDER BY created_at DESC LIMIT 10) LIMIT 60)
+      UNION ALL SELECT * FROM (SELECT l.user_id, 1 FROM likes l WHERE l.post_id IN
+        (SELECT id FROM posts WHERE user_id = ?1 AND anon = 0 ORDER BY created_at DESC LIMIT 20) LIMIT 80)
+    )
+    SELECT u.id, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde, SUM(s.w) AS sc FROM s JOIN users u ON u.id = s.uid
+    WHERE u.suspended = 0 AND u.id != ?1
+      AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = u.id) OR (k.blocker_id = u.id AND k.blocked_id = ?1))
+      AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows fv WHERE fv.follower_id = ?1 AND fv.followee_id = u.id AND fv.status = 'ok'))
+    GROUP BY u.id ORDER BY sc DESC, u.name LIMIT 20`).bind(me).all();
+  return r.results.map((u) => comVerde({ id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, sug: 1 }, u.verde));
+}
+
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
 /* Conta oficial: não é uma linha em users. Quando o fundador atua como UniRad, o chat roda com user.id = 'unirad'
    (as conversas e mensagens ficam com 'unirad' no lugar do id pessoal; a pessoa nunca vê quem enviou de verdade).
@@ -92,11 +123,15 @@ export async function chatApi(req, env, user, p, m, h) {
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
 
-  /* quem posso chamar: todo mundo (menos bloqueios), em ordem alfabética */
+  /* quem posso chamar: todo mundo (menos bloqueios), em ordem alfabética. Com ?sug=1: Sugeridos da folha Marcar.
+     Com ?q=: busca por nome em todas as contas. */
   if (p === '/api/chats/people' && m === 'GET') {
     /* busca por parte do nome (folha Marcar do status), sem diferenciar maiúscula, minúscula ou acento, em todas as contas.
        O SQLite não ignora acento, então o filtro é feito aqui; o banco lê a tabela de pessoas uma vez (igual a um LIKE '%x%').
-       Devolve no máximo 20. O app só chama com 2 letras ou mais, 350 ms depois de a pessoa parar de digitar. */
+       Devolve no máximo 20. O app só chama com 2 letras ou mais, 350 ms depois de a pessoa parar de digitar.
+       Privacidade (igual às sugestões de @menção): nunca quem está bloqueado, nos dois sentidos; conta privada só se eu a sigo. */
+    const sp = new URL(req.url).searchParams;
+    if (sp.get('sug') === '1') return json({ people: await sugeridos(env, user.id) });
     const q = String(new URL(req.url).searchParams.get('q') || '').trim().slice(0, 40);
     if (q) {
       if (q.length < 2) return json({ people: [] });
@@ -105,6 +140,7 @@ export async function chatApi(req, env, user, p, m, h) {
       const r = await env.DB.prepare(
         `SELECT u.id, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde FROM users u WHERE u.suspended = 0 AND u.id != ?1
            AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
+           AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows fv WHERE fv.follower_id = ?1 AND fv.followee_id = u.id AND fv.status = 'ok'))
          ORDER BY u.name`
       ).bind(user.id).all();
       const achou = r.results.filter((u) => dobra(u.name).includes(nq));
