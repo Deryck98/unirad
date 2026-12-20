@@ -611,6 +611,47 @@ async function stats(url, env) {
   return json({ members, national, delays: { total, avgDays: avg ? Math.round(avg) : 0, top: top.results, recent: recent.results.map((r) => ({ type: r.type, days: r.days, month: r.from_month, months: r.months, t: r.t })) } });
 }
 
+/* ---------- Relatos sobre o conselho ----------
+   Assunto fixo, sem texto livre e sem nome de ninguém. Quem relatou nunca aparece (nem para o fundador).
+   Uma pessoa conta 1 vez por assunto por conselho a cada 30 dias; no máximo 3 relatos por dia.
+   O assunto só aparece com 2 pessoas diferentes; abaixo disso entra só no total. */
+let crelCols = false;
+/* tabela dos relatos sobre o conselho (migração 0046): sem ela, o botão não aparece */
+async function hasCrel(env) { if (!crelCols) { try { await env.DB.prepare('SELECT council, topic FROM council_reports LIMIT 0').all(); crelCols = true; } catch { /* ainda sem a migração */ } } return crelCols; }
+const CREL_TOPICS = ['fisc', 'demora', 'transp', 'cobranca', 'eleicao', 'outro'];
+const CREL_MIN = 2;
+const crelId = (id) => /^(conter|crtr-([1-9]|1[0-9]))$/.test(id) && (id === 'conter' || Number(id.slice(5)) <= REGION_MAX);
+async function crelResumo(env, council) {
+  /* índice idx_creports_council (council, topic) */
+  const r = await env.DB.prepare('SELECT topic, COUNT(DISTINCT user_id) AS p FROM council_reports WHERE council = ? GROUP BY topic').bind(council).all();
+  const total = (await env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM council_reports WHERE council = ?').bind(council).first()).n;
+  return { id: council, total, min: CREL_MIN, topics: r.results.filter((x) => x.p >= CREL_MIN).map((x) => ({ topic: x.topic, p: x.p })).sort((a, b) => b.p - a.p) };
+}
+async function conselhoRelatos(req, env, user, p, m) {
+  if (!(await hasCrel(env))) { if (p === '/api/conselho/estado') return json({ on: false }); throw new HttpError(503, 'Os relatos sobre o conselho abrem em breve.'); }
+  if (p === '/api/conselho/estado' && m === 'GET') return json({ on: true, pode: ROLES.includes(user.role) });
+  const rm = p.match(/^\/api\/conselho\/(conter|crtr-\d{1,2})$/);
+  if (rm && m === 'GET') { if (!crelId(rm[1])) throw bad('Conselho inválido.'); return json(await crelResumo(env, rm[1])); }
+  if (p === '/api/conselho/relatar' && m === 'POST') {
+    noEst(user);
+    if (!ROLES.includes(user.role)) throw new HttpError(403, 'Só técnico ou tecnólogo com CRTR relata.');
+    const b = await readJson(req);
+    const council = b.council === 'conter' ? 'conter' : b.council === `crtr-${user.region}` ? `crtr-${user.region}` : '';
+    if (!council) throw bad('Escolha o CONTER ou o CRTR da sua região.');
+    const topic = str(b.topic, 12);
+    if (!CREL_TOPICS.includes(topic)) throw bad('Escolha o assunto.');
+    const now = Date.now();
+    /* índice idx_creports_user (user_id, created_at) */
+    const ja = await env.DB.prepare('SELECT 1 AS x FROM council_reports WHERE user_id = ? AND created_at > ? AND council = ? AND topic = ?').bind(user.id, now - 30 * DAY, council, topic).first();
+    if (ja) throw new HttpError(409, 'Você já relatou esse assunto sobre este conselho nos últimos 30 dias. Ele já está contado.');
+    const hoje = (await env.DB.prepare('SELECT COUNT(*) AS n FROM council_reports WHERE user_id = ? AND created_at > ?').bind(user.id, now - DAY).first()).n;
+    if (hoje >= 3) throw new HttpError(429, 'Você já fez 3 relatos hoje. Tente de novo amanhã.');
+    await env.DB.prepare('INSERT INTO council_reports (id, user_id, council, topic, created_at) VALUES (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), user.id, council, topic, now).run();
+    return json({ ok: true, resumo: await crelResumo(env, council) }, 201);
+  }
+  return null;
+}
+
 /* Sugestões de colegas. Os "em comum" (quantas pessoas que eu sigo seguem cada um, e o nome da primeira delas)
    são calculados UMA vez, a partir de quem eu sigo (mf), e não mais uma vez por usuário do app: mesma lista e
    mesma ordem de antes, lendo muito menos linhas. mutname = a de menor id entre as que eu sigo (a mesma que a
@@ -2218,47 +2259,6 @@ async function createDelay(req, env, user) {
     env.DB.prepare('INSERT INTO delays (id, user_id, region, hospital, type, month, days, created_at, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(crypto.randomUUID(), user.id, user.region, hospital, type, it.month, it.days, now, batch)));
   return json({ ok: true }, 201);
-}
-
-/* ---------- Relatos sobre o conselho ----------
-   Assunto fixo, sem texto livre e sem nome de ninguém. Quem relatou nunca aparece (nem para o fundador).
-   Uma pessoa conta 1 vez por assunto por conselho a cada 30 dias; no máximo 3 relatos por dia.
-   O assunto só aparece com 2 pessoas diferentes; abaixo disso entra só no total. */
-let crelCols = false;
-/* tabela dos relatos sobre o conselho (migração 0046): sem ela, o botão não aparece */
-async function hasCrel(env) { if (!crelCols) { try { await env.DB.prepare('SELECT council, topic FROM council_reports LIMIT 0').all(); crelCols = true; } catch { /* ainda sem a migração */ } } return crelCols; }
-const CREL_TOPICS = ['fisc', 'demora', 'transp', 'cobranca', 'eleicao', 'outro'];
-const CREL_MIN = 2;
-const crelId = (id) => /^(conter|crtr-([1-9]|1[0-9]))$/.test(id) && (id === 'conter' || Number(id.slice(5)) <= REGION_MAX);
-async function crelResumo(env, council) {
-  /* índice idx_creports_council (council, topic) */
-  const r = await env.DB.prepare('SELECT topic, COUNT(DISTINCT user_id) AS p FROM council_reports WHERE council = ? GROUP BY topic').bind(council).all();
-  const total = (await env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM council_reports WHERE council = ?').bind(council).first()).n;
-  return { id: council, total, min: CREL_MIN, topics: r.results.filter((x) => x.p >= CREL_MIN).map((x) => ({ topic: x.topic, p: x.p })).sort((a, b) => b.p - a.p) };
-}
-async function conselhoRelatos(req, env, user, p, m) {
-  if (!(await hasCrel(env))) { if (p === '/api/conselho/estado') return json({ on: false }); throw new HttpError(503, 'Os relatos sobre o conselho abrem em breve.'); }
-  if (p === '/api/conselho/estado' && m === 'GET') return json({ on: true, pode: ROLES.includes(user.role) });
-  const rm = p.match(/^\/api\/conselho\/(conter|crtr-\d{1,2})$/);
-  if (rm && m === 'GET') { if (!crelId(rm[1])) throw bad('Conselho inválido.'); return json(await crelResumo(env, rm[1])); }
-  if (p === '/api/conselho/relatar' && m === 'POST') {
-    noEst(user);
-    if (!ROLES.includes(user.role)) throw new HttpError(403, 'Só técnico ou tecnólogo com CRTR relata.');
-    const b = await readJson(req);
-    const council = b.council === 'conter' ? 'conter' : b.council === `crtr-${user.region}` ? `crtr-${user.region}` : '';
-    if (!council) throw bad('Escolha o CONTER ou o CRTR da sua região.');
-    const topic = str(b.topic, 12);
-    if (!CREL_TOPICS.includes(topic)) throw bad('Escolha o assunto.');
-    const now = Date.now();
-    /* índice idx_creports_user (user_id, created_at) */
-    const ja = await env.DB.prepare('SELECT 1 AS x FROM council_reports WHERE user_id = ? AND created_at > ? AND council = ? AND topic = ?').bind(user.id, now - 30 * DAY, council, topic).first();
-    if (ja) throw new HttpError(409, 'Você já relatou esse assunto sobre este conselho nos últimos 30 dias. Ele já está contado.');
-    const hoje = (await env.DB.prepare('SELECT COUNT(*) AS n FROM council_reports WHERE user_id = ? AND created_at > ?').bind(user.id, now - DAY).first()).n;
-    if (hoje >= 3) throw new HttpError(429, 'Você já fez 3 relatos hoje. Tente de novo amanhã.');
-    await env.DB.prepare('INSERT INTO council_reports (id, user_id, council, topic, created_at) VALUES (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), user.id, council, topic, now).run();
-    return json({ ok: true, resumo: await crelResumo(env, council) }, 201);
-  }
-  return null;
 }
 
 /* ---------- link de perfil (cartão no WhatsApp) ---------- */

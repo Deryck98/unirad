@@ -979,54 +979,6 @@ async function openShareOut(id, swap) {
   } catch (e) { s.err = e.message || 'Esta publicação não pode ser compartilhada.'; }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
-/* cartão 9:16 dos relatos sobre o conselho: só o nome do órgão, assuntos e número de pessoas */
-async function crelImage(d, dark) {
-  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', bar: '#ff7b72', trk: '#27324a' }
-    : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', bar: '#c62828', trk: '#e3e8f0' };
-  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
-  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 310, 84, 0, Math.PI * 2); x.fill();
-  if (em) x.drawImage(em, W / 2 - 80, 230, 160, 160);
-  x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 476);
-  const CX = 72, CW = W - 144, P = 64, IW = CW - 2 * P, tp = d.topics.slice(0, 6), mx = Math.max(1, ...tp.map((t) => t.p));
-  const ch = P + 34 + 30 + 72 + 40 + 120 + 40 + tp.length * 120 + 30 + 80 + P;
-  const CY = Math.max(540, Math.round(540 + (1560 - 540 - ch) / 2));
-  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, ch, 44); x.fillStyle = C.card; x.fill(); x.restore();
-  let y = CY + P + 34; x.textAlign = 'left';
-  x.fillStyle = C.muted; x.font = `600 36px ${SANS}`; x.fillText('RELATOS SOBRE O CONSELHO', CX + P, y); y += 30 + 72;
-  x.fillStyle = C.text; x.font = `800 62px ${SANS}`; x.fillText(crelNome(d.id), CX + P, y); y += 40 + 110;
-  x.fillStyle = C.bar; x.font = `800 120px ${SANS}`; x.fillText(String(d.total), CX + P, y);
-  const tw = x.measureText(String(d.total)).width; x.font = `600 44px ${SANS}`; x.fillText(d.total === 1 ? ' pessoa relatou' : ' pessoas relataram', CX + P + tw, y); y += 40;
-  for (const t of tp) {
-    y += 56; x.fillStyle = C.text; x.font = `400 38px ${SANS}`; x.fillText((CREL.find((k) => k[0] === t.topic) || [0, t.topic])[1], CX + P, y);
-    x.textAlign = 'right'; x.font = `700 38px ${SANS}`; x.fillText(String(t.p), CX + CW - P, y); x.textAlign = 'left';
-    y += 24; rrect(x, CX + P, y, IW, 22, 11); x.fillStyle = C.trk; x.fill(); rrect(x, CX + P, y, Math.max(22, Math.round(IW * t.p / mx)), 22, 11); x.fillStyle = C.bar; x.fill(); y += 40;
-  }
-  y += 10; x.fillStyle = C.muted; x.font = `400 28px ${SANS}`; for (const l of wrapLines(x, CREL_AVISO, IW).slice(0, 3)) { y += 38; x.fillText(l, CX + P, y); }
-  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Veja e relate em', W / 2, 1610);
-  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1684);
-  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1714, 120, 8);
-  return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
-}
-async function openCrelShare(id) {
-  ui.shareOut = { id, url: `${SITE}/?go=conselho:${id}`, alt: 'Imagem dos relatos sobre o conselho para compartilhar', outro: 'do resumo', arq: 'unirad-conselho.png' };
-  soCopy(ui.shareOut); openOver('shareout');
-  const s = ui.shareOut;
-  try {
-    const d = ui.crel && ui.crel.id === id && ui.crel.d ? ui.crel.d : await Store.crelResumo(id);
-    if (!d.topics.length) throw new Error('Os assuntos aparecem quando 2 pessoas diferentes relatarem.');
-    const blob = await crelImage(d, document.documentElement.dataset.theme === 'dark');
-    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
-    s.file = new File([blob], 'unirad-conselho.png', { type: 'image/png' });
-    s.src = URL.createObjectURL(blob);
-    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
-  if (ui.shareOut === s && ui.modal === 'shareout') render();
-}
 /* página pública do post (/s/ID) para quem ainda não tem conta */
 function screenPubPost() {
   const v = ui.pubView || {};
@@ -2501,6 +2453,54 @@ async function openCrel(id, swap) {
   const C = ui.crel;
   try { C.d = await Store.crelResumo(id); } catch (e) { C.err = e.message; }
   if (ui.crel === C && ui.modal === 'crel') render();
+}
+/* cartão 9:16 dos relatos sobre o conselho: só o nome do órgão, assuntos e número de pessoas */
+async function crelImage(d, dark) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', bar: '#ff7b72', trk: '#27324a' }
+    : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', bar: '#c62828', trk: '#e3e8f0' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 310, 84, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, W / 2 - 80, 230, 160, 160);
+  x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 476);
+  const CX = 72, CW = W - 144, P = 64, IW = CW - 2 * P, tp = d.topics.slice(0, 6), mx = Math.max(1, ...tp.map((t) => t.p));
+  const ch = P + 34 + 30 + 72 + 40 + 120 + 40 + tp.length * 120 + 30 + 80 + P;
+  const CY = Math.max(540, Math.round(540 + (1560 - 540 - ch) / 2));
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, ch, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  let y = CY + P + 34; x.textAlign = 'left';
+  x.fillStyle = C.muted; x.font = `600 36px ${SANS}`; x.fillText('RELATOS SOBRE O CONSELHO', CX + P, y); y += 30 + 72;
+  x.fillStyle = C.text; x.font = `800 62px ${SANS}`; x.fillText(crelNome(d.id), CX + P, y); y += 40 + 110;
+  x.fillStyle = C.bar; x.font = `800 120px ${SANS}`; x.fillText(String(d.total), CX + P, y);
+  const tw = x.measureText(String(d.total)).width; x.font = `600 44px ${SANS}`; x.fillText(d.total === 1 ? ' pessoa relatou' : ' pessoas relataram', CX + P + tw, y); y += 40;
+  for (const t of tp) {
+    y += 56; x.fillStyle = C.text; x.font = `400 38px ${SANS}`; x.fillText((CREL.find((k) => k[0] === t.topic) || [0, t.topic])[1], CX + P, y);
+    x.textAlign = 'right'; x.font = `700 38px ${SANS}`; x.fillText(String(t.p), CX + CW - P, y); x.textAlign = 'left';
+    y += 24; rrect(x, CX + P, y, IW, 22, 11); x.fillStyle = C.trk; x.fill(); rrect(x, CX + P, y, Math.max(22, Math.round(IW * t.p / mx)), 22, 11); x.fillStyle = C.bar; x.fill(); y += 40;
+  }
+  y += 10; x.fillStyle = C.muted; x.font = `400 28px ${SANS}`; for (const l of wrapLines(x, CREL_AVISO, IW).slice(0, 3)) { y += 38; x.fillText(l, CX + P, y); }
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Veja e relate em', W / 2, 1610);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1684);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1714, 120, 8);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+}
+async function openCrelShare(id) {
+  ui.shareOut = { id, url: `${SITE}/?go=conselho:${id}`, alt: 'Imagem dos relatos sobre o conselho para compartilhar', outro: 'do resumo', arq: 'unirad-conselho.png' };
+  soCopy(ui.shareOut); openOver('shareout');
+  const s = ui.shareOut;
+  try {
+    const d = ui.crel && ui.crel.id === id && ui.crel.d ? ui.crel.d : await Store.crelResumo(id);
+    if (!d.topics.length) throw new Error('Os assuntos aparecem quando 2 pessoas diferentes relatarem.');
+    const blob = await crelImage(d, document.documentElement.dataset.theme === 'dark');
+    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.file = new File([blob], 'unirad-conselho.png', { type: 'image/png' });
+    s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 function modalCouncil() {
   const c = (ui.councils || []).find((x) => x.id === ui.councilSel);
