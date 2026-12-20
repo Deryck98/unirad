@@ -559,7 +559,7 @@ function modalStEdit() {
     <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span><button type="button" class="sed-enviar" data-action="stedit-send" aria-label="Compartilhar no seu status">${SED_IC.enviar}</button></div></div>`;
   return `<div class="overlay sed${panel ? ' com-painel' : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
-    <div class="sed-palco" id="sedPalco">${cartao}${ades}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i></div></div>
+    <div class="sed-palco" id="sedPalco">${cartao}${ades}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
     <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ferr}${base}${stPanelHtml(panel)}</div>`;
 }
@@ -580,7 +580,10 @@ let stBuscaT = 0, stBuscaN = 0;
    e aparecem a lixeira e as linhas guia azul-claras (centro e bordas), com um "grude" leve perto delas. Soltar na lixeira
    exclui o adesivo; a imagem do post na lixeira fecha o editor e volta para a folha "Compartilhar". Tocar sem arrastar
    continua mostrando ou escondendo a descrição do cartão. */
-const ST_GRUDE = 8, ST_BORDA = 8, ST_LIXO_R = 52, ST_MOVE = 8;
+/* imã suave: perto do centro ou da borda (8 px) o objeto para na linha azul e só solta quando o dedo passa de 12 px;
+   no giro, perto de 0°, 90°, 180° e 270° (4°) ele para no ângulo reto e mostra a linha; passou de 4°, solta.
+   Nada trava: dá sempre para deixar torto ou fora do centro. Ao encaixar, uma vibração curta onde o aparelho permite. */
+const ST_GRUDE = 8, ST_SOLTA = 12, ST_GIRO = 4, ST_BORDA = 8, ST_LIXO_R = 52, ST_MOVE = 8;
 function bindStGestos(ov) {
   const palco = document.getElementById('sedPalco'); if (!palco) return;
   const dedos = new Map(); let g = null;
@@ -588,19 +591,40 @@ function bindStGestos(ov) {
   const pos = (k) => { ui.stPos = ui.stPos || ST_POS0(); return (ui.stPos[k] = ui.stPos[k] || { x: 0, y: 0, s: 1, r: 0 }); };
   const aplica = () => { g.el.style.transform = stTf(g.k); };
   const guia = (c, on) => { const e = palco.querySelector('.sed-' + c); if (e) e.classList.toggle('on', !!on); };
-  const semGuias = () => ['gv', 'gh', 'gl', 'gr', 'gt', 'gb'].forEach((c) => guia(c, false));
+  const semGuias = () => ['gv', 'gh', 'gl', 'gr', 'gt', 'gb', 'ga'].forEach((c) => guia(c, false));
+  const vibra = () => { try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* aparelho sem vibração: ignora */ } };
   const noLixo = (x, y) => { const r = lixo.querySelector('b').getBoundingClientRect(); return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < ST_LIXO_R; };
   const dois = () => { const [a, b] = [...dedos.values()]; return { d: Math.hypot(b.x - a.x, b.y - a.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
   /* o dedo só fica preso ao palco quando o gesto começa de verdade: num toque simples o clique ainda chega ao cartão */
   const prende = () => { for (const id of dedos.keys()) { try { palco.setPointerCapture(id); } catch { /* ok */ } } };
-  const comeca = () => { const p = pos(g.k); g.p0 = { ...p }; if (dedos.size >= 2) { g.duplo = dois(); } else { const d = dedos.get(g.id); g.x0 = d.x; g.y0 = d.y; } };
+  const comeca = () => { const p = pos(g.k); g.p0 = { ...p }; g.tx = g.ty = null; g.tr = false; guia('ga', false); if (dedos.size >= 2) { g.duplo = dois(); } else { const d = dedos.get(g.id); g.x0 = d.x; g.y0 = d.y; } };
+  /* um eixo do imã: linhas candidatas {nome: distância}; segura a linha atual até ST_SOLTA, pega uma nova abaixo de ST_GRUDE */
+  const eixo = (atual, dist) => {
+    if (atual && Math.abs(dist[atual]) <= ST_SOLTA) return atual;
+    let melhor = null; for (const k in dist) if (Math.abs(dist[k]) < ST_GRUDE && (!melhor || Math.abs(dist[k]) < Math.abs(dist[melhor]))) melhor = k;
+    if (melhor && melhor !== atual) vibra();
+    return melhor;
+  };
   const encaixa = () => {
     const p = pos(g.k); const r = g.el.getBoundingClientRect(), P = palco.getBoundingClientRect();
-    const cx = r.left + r.width / 2 - (P.left + P.width / 2), cy = r.top + r.height / 2 - (P.top + P.height / 2);
-    let v = false, h = false, l = false, d = false, t = false, b = false;
-    if (Math.abs(cx) < ST_GRUDE) { p.x -= cx; v = true; } else if (Math.abs(r.left - (P.left + ST_BORDA)) < ST_GRUDE) { p.x += P.left + ST_BORDA - r.left; l = true; } else if (Math.abs(r.right - (P.right - ST_BORDA)) < ST_GRUDE) { p.x += P.right - ST_BORDA - r.right; d = true; }
-    if (Math.abs(cy) < ST_GRUDE) { p.y -= cy; h = true; } else if (Math.abs(r.top - (P.top + ST_BORDA)) < ST_GRUDE) { p.y += P.top + ST_BORDA - r.top; t = true; } else if (Math.abs(r.bottom - (P.bottom - ST_BORDA)) < ST_GRUDE) { p.y += P.bottom - ST_BORDA - r.bottom; b = true; }
-    aplica(); guia('gv', v); guia('gh', h); guia('gl', l); guia('gr', d); guia('gt', t); guia('gb', b);
+    const dx = { gv: r.left + r.width / 2 - (P.left + P.width / 2), gl: r.left - (P.left + ST_BORDA), gr: r.right - (P.right - ST_BORDA) };
+    const dy = { gh: r.top + r.height / 2 - (P.top + P.height / 2), gt: r.top - (P.top + ST_BORDA), gb: r.bottom - (P.bottom - ST_BORDA) };
+    g.tx = eixo(g.tx, dx); g.ty = eixo(g.ty, dy);
+    if (g.tx) p.x -= dx[g.tx]; if (g.ty) p.y -= dy[g.ty];
+    aplica(); ['gv', 'gl', 'gr'].forEach((c) => guia(c, g.tx === c)); ['gh', 'gt', 'gb'].forEach((c) => guia(c, g.ty === c));
+  };
+  /* giro: perto de um ângulo reto, para nele e mostra a linha azul passando pelo objeto, no mesmo ângulo */
+  const encaixaGiro = () => {
+    const p = pos(g.k); const n = ((p.r % 360) + 360) % 360, alvo = Math.round(n / 90) * 90, dif = n - alvo;
+    const preso = Math.abs(dif) < ST_GIRO;
+    if (preso) p.r -= dif;
+    if (preso && !g.tr) vibra();
+    g.tr = preso; g.alvo = alvo;
+  };
+  const linhaGiro = () => {
+    const a = palco.querySelector('.sed-ga'); if (!a) return;
+    a.classList.toggle('on', !!g.tr);
+    if (g.tr) { const r = g.el.getBoundingClientRect(), P = palco.getBoundingClientRect(); a.style.left = (r.left + r.width / 2 - P.left) + 'px'; a.style.top = (r.top + r.height / 2 - P.top) + 'px'; a.style.transform = `translate(-50%,-50%) rotate(${g.alvo % 180}deg)`; }
   };
   palco.addEventListener('pointerdown', (e) => {
     if (ui.stPanel) return;
@@ -616,7 +640,7 @@ function bindStGestos(ov) {
       p.s = Math.min(4, Math.max(0.3, g.p0.s * n.d / o.d)); p.r = g.p0.r + (n.a - o.a) * 180 / Math.PI;
       p.x = g.p0.x + n.mx - o.mx; p.y = g.p0.y + n.my - o.my;
       if (!g.mexeu) { g.mexeu = true; ov.classList.add('arrastando'); }
-      prende(); aplica(); return;
+      prende(); encaixaGiro(); aplica(); encaixa(); linhaGiro(); return;
     }
     if (e.pointerId !== g.id) return;
     const dx = d.x - g.x0, dy = d.y - g.y0;
