@@ -31,8 +31,8 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const ATU = { 'x-atuar': 'unirad' };
   const F = await conta('Fundador Raio'); rows(`UPDATE users SET is_admin = 1, verified = 1 WHERE id = '${F.id}'`);
   const A = await conta('Autora Post'), V = await conta('Vera Verificada'), An = await conta('Anita Escondida', { anon: true });
-  const E = await conta('Estela Estudante', { kind: 'estudante', mat: `QR${tag.toUpperCase()}1`, school: 'Escola Técnica Teste', decl: true, crtr: undefined, role: undefined });
-  const Ea = await conta('Eduarda Estanon', { kind: 'estudante', mat: `QR${tag.toUpperCase()}2`, school: 'Escola Técnica Teste', decl: true, crtr: undefined, role: undefined, anon: true });
+  const E = await conta('Estela Estudante', { kind: 'estudante', mat: `QR${tag.toUpperCase()}1`, school: 'Escola Técnica Teste', course: 'Técnico em Radiologia', decl: true, crtr: undefined, role: undefined });
+  const Ea = await conta('Eduarda Estanon', { kind: 'estudante', mat: `QR${tag.toUpperCase()}2`, school: 'Escola Técnica Teste', course: 'Técnico em Radiologia', decl: true, crtr: undefined, role: undefined, anon: true });
   const S = await conta('Sergio Suspenso'), D = await conta('Davi Apagado'), Bk = await conta('Bia Bloqueou'), O = await conta('Olavo Olhador');
   check('dados prontos', [F, A, V, An, E, Ea, S, D, Bk, O].every((x) => x.r.s === 201), [F, A, V, An, E, Ea, S, D, Bk, O].map((x) => x.r.s).join(' '));
   rows(`UPDATE users SET verified = 1 WHERE id = '${V.id}'`);

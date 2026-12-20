@@ -46,9 +46,9 @@ const NOMES = ['Bruna Teles', 'Davi Rocha', 'Elisa Prado', 'Fábio Nunes', 'Gil 
 
   /* ---- servidor ---- */
   let r = await api(V2.pg, 'GET', `/api/stories/${S1}/votes`);
-  check('antes de votar: nada de porcentagem', r.s === 200 && r.d.my === null && !r.d.pct, r.tx);
+  check('antes de votar: sem voto, sem nomes e sem contagem por opção (porcentagens e total só para a conta imediata; a tela não mostra)', r.s === 200 && r.d.my === null && !r.d.voters && !('n' in r.d), r.tx);
   r = await api(V2.pg, 'POST', `/api/stories/${S1}/vote`, { opt: 0 });
-  check('quem pode ver vota e recebe só porcentagens (sem nomes nem contagem)', r.s === 200 && r.d.my === 0 && JSON.stringify(r.d.pct) === '[100,0]' && !('n' in r.d) && !('voters' in r.d) && !('total' in r.d), r.tx);
+  check('quem pode ver vota e recebe só porcentagens e o total (sem nomes nem contagem por opção)', r.s === 200 && r.d.my === 0 && JSON.stringify(r.d.pct) === '[100,0]' && !('n' in r.d) && !('voters' in r.d), r.tx);
   r = await api(V1.pg, 'POST', `/api/stories/${S1}/vote`, { opt: 1 });
   check('segundo voto: 50% e 50%', r.s === 200 && JSON.stringify(r.d.pct) === '[50,50]', r.tx);
   r = await api(V2.pg, 'POST', `/api/stories/${S1}/vote`, { opt: 1 });
@@ -117,11 +117,11 @@ const NOMES = ['Bruna Teles', 'Davi Rocha', 'Elisa Prado', 'Fábio Nunes', 'Gil 
     const A = await ctx(V2), pg = A.pg;
     await pg.$eval('.stbar [data-action="st-open"][aria-label="Status de Bruna Teles"]', (e) => e.click()); await pg.waitForSelector('#stv .stenq', { timeout: 8000 });
     await pg.evaluate(() => document.getElementById('stv').classList.add('paused')); await sleep(500);
-    const vis = () => pg.evaluate(() => ({ ops: [...document.querySelectorAll('#stv .stenq .stvo')].map((b) => ({ tag: b.tagName, eu: b.classList.contains('eu'), pct: b.querySelector('small') ? b.querySelector('small').textContent : null, bar: b.querySelector('.stvb') ? b.querySelector('.stvb').style.width : null })), id: document.querySelector('#stv [data-cur]') && document.querySelector('#stv .sthead b').textContent, nomes: /Davi Rocha/.test(document.getElementById('stv').innerHTML) }));
+    const vis = () => pg.evaluate(() => ({ ops: [...document.querySelectorAll('#stv .stenq .stvo')].map((b) => ({ tag: b.tagName, eu: b.classList.contains('eu'), pct: b.querySelector('small') && b.querySelector('small').textContent ? b.querySelector('small').textContent : null, bar: b.querySelector('.stvb') ? b.querySelector('.stvb').style.width : null })), id: document.querySelector('#stv [data-cur]') && document.querySelector('#stv .sthead b').textContent, nomes: /Davi Rocha/.test(document.getElementById('stv').innerHTML) }));
     let e = await vis();
     check(`${n}: antes de votar: opções tocáveis, sem porcentagem`, e.ops.length === 2 && e.ops.every((o) => o.tag === 'BUTTON' && o.pct === null), JSON.stringify(e));
     const head0 = e.id;
-    await tapEm(pg, '#stv .stenq .stvo[data-o="0"]'); await pg.waitForFunction(() => document.querySelectorAll('#stv .stenq .stvo small').length === 2, null, { timeout: 6000 }).catch(() => {}); await sleep(300);
+    await tapEm(pg, '#stv .stenq .stvo[data-o="0"]'); await pg.waitForFunction(() => [...document.querySelectorAll('#stv .stenq .stvo small')].filter((x) => x.textContent).length === 2, null, { timeout: 6000 }).catch(() => {}); await sleep(300);
     e = await vis();
     check(`${n}: tocar em "Sim" vota e mostra as porcentagens (50% e 50%); o status não passa`, e.ops[0].eu && e.ops[0].pct === '50%' && e.ops[1].pct === '50%' && e.ops[0].bar === '50%' && e.id === head0 && !e.nomes, JSON.stringify(e));
     if (CAP && n === '390 claro') await pg.screenshot({ path: path.join(PREV, 'votou-390-claro.png') });
@@ -134,7 +134,7 @@ const NOMES = ['Bruna Teles', 'Davi Rocha', 'Elisa Prado', 'Fábio Nunes', 'Gil 
     const D = await ctx(AUT), pd = D.pg;
     await pd.$eval('.stbar [data-action="st-open"]', (e) => e.click()); await pd.waitForSelector('#stv .stenq', { timeout: 8000 });
     await pd.evaluate(() => document.getElementById('stv').classList.add('paused'));
-    await pd.waitForFunction(() => document.querySelectorAll('#stv .stenq .stvo small').length === 2, null, { timeout: 6000 }).catch(() => {});
+    await pd.waitForFunction(() => [...document.querySelectorAll('#stv .stenq .stvo small')].filter((x) => x.textContent).length === 2, null, { timeout: 6000 }).catch(() => {});
     e = await pd.evaluate(() => [...document.querySelectorAll('#stv .stenq .stvo')].map((b) => ({ tag: b.tagName, pct: b.querySelector('small') && b.querySelector('small').textContent })));
     check(`${n}: o dono vê as porcentagens ao abrir (sem botão de votar)`, e.length === 2 && e.every((o) => o.tag === 'SPAN') && e[0].pct === '0%' && e[1].pct === '100%', JSON.stringify(e));
     /* deslizar para cima */

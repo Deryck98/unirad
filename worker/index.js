@@ -1791,7 +1791,9 @@ async function storyAction(env, user, id, action, m, req) {
     }
     if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
     const my = await env.DB.prepare('SELECT opt FROM story_votes WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
-    return json(my ? { my: my.opt, pct: v.pct } : { my: null }); /* porcentagens só depois de votar; nunca nomes nem contagem */
+    /* porcentagens e total (sem nomes, sem contagem por opção): a tela só mostra depois do voto, mas já tem os números
+       para mostrar o resultado na hora em que a pessoa toca */
+    return json({ my: my ? my.opt : null, pct: v.pct, total: v.tot });
   }
   if (action === 'vote' && m === 'POST') {
     if (storyOwner(user, st.user_id)) throw new HttpError(403, 'Quem publicou vê os resultados, mas não vota.');
@@ -1806,7 +1808,7 @@ async function storyAction(env, user, id, action, m, req) {
     svTrocas.set(k, [...(svTrocas.get(k) || []).filter((t) => agora - t < 60000), agora]); if (svTrocas.size > 5000) svTrocas.clear();
     await env.DB.prepare('INSERT INTO story_votes (story_id, user_id, opt, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (story_id, user_id) DO UPDATE SET opt = excluded.opt, created_at = excluded.created_at').bind(id, user.id, opt, agora).run();
     const v = await votosStory(env, id, poll.ops.length);
-    return json({ my: opt, pct: v.pct });
+    return json({ my: opt, pct: v.pct, total: v.tot });
   }
   if (storyOwner(user, st.user_id)) {
     /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
