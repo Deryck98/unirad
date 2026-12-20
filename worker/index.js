@@ -35,6 +35,9 @@ const PAY_POLL = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[o�
 /* as colunas de estudante (migração 0037) já existem? Enquanto não, o resto do app e o Painel seguem como hoje.
    Consulta sem ler linhas (LIMIT 0); guarda só o "sim". */
 let estCols = false;
+let muralCols = false;
+/* colunas do mural novo (migração 0045): sem elas, o mural continua como antes */
+async function hasMural(env) { if (!muralCols) { try { await env.DB.prepare('SELECT place_id, company_id FROM delays LIMIT 0').all(); muralCols = true; } catch { /* ainda sem a migração */ } } return muralCols; }
 async function hasEst(env) { if (!estCols) { try { await env.DB.prepare('SELECT est_mat, est_ok_at FROM users LIMIT 0').all(); estCols = true; } catch { /* ainda sem a migração */ } } return estCols; }
 /* boas-vindas no sino para o estudante (quem tem CRTR recebe o texto de sempre) */
 const WELCOME_EST = 'Que bom ter você aqui! O UniRad é a rede da radiologia do Brasil, e estudantes fazem parte dela. Seu selo amarelo mostra que você é estudante. Toque para ver o que você pode fazer no app.';
@@ -309,6 +312,33 @@ async function becomeCrtr(req, env, user) {
   await regiaoGostos(env, user.id, region); /* os gostos acompanham a região nova */
   /* o fundador recebe o aviso de CRTR novo para conferir, marcando que veio de estudante; nunca derruba a troca */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newcrtr', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
+  return json({ ok: true, role });
+}
+/* técnico/tecnólogo corrige o próprio CRTR: mesmas travas do cadastro; volta para "a conferir" (sem selo azul) e o fundador é avisado */
+async function corrigeCrtr(req, env, user, m) {
+  if (!ROLES.includes(user.role)) throw new HttpError(403, 'Esta opção é para quem tem CRTR.');
+  const atual = await env.DB.prepare('SELECT crtr, region, role, is_admin FROM users WHERE id = ?').bind(user.id).first();
+  if (!atual || atual.is_admin) throw new HttpError(403, 'Conta de administrador: corrija pelo Painel.');
+  if (m === 'GET') return json({ crtr: String(atual.crtr || '').replace(/[TN]$/, '').replace(/^0+(?=\d{3})/, ''), region: atual.region, role: atual.role });
+  if (m !== 'POST') throw new HttpError(405, 'Método não permitido.');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  if (!(await pwAllow(env, 'cft:' + user.id, 10, 3600000)) || !(await pwAllow(env, 'cfti:' + ip, 20, 3600000))) throw new HttpError(429, 'Muitas tentativas. Tente de novo mais tarde.');
+  const b = await readJson(req);
+  const mm = /^(\d{3,6})([TN])$/.exec(str(b.crtr, 12).toUpperCase().replace(/[\s.\-\/]/g, ''));
+  if (!mm) throw bad('Digite o número do CRTR (só os números) e escolha a função.');
+  const region = Number(b.region);
+  if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
+  const crtr = mm[1].padStart(5, '0') + mm[2], role = mm[2] === 'N' ? 'Tecnólogo em Radiologia' : 'Técnico em Radiologia';
+  if (crtr === atual.crtr && region === atual.region) throw bad('Esse já é o CRTR da sua conta.');
+  if (await env.DB.prepare('SELECT 1 AS x FROM users WHERE region = ? AND crtr = ? AND id <> ?').bind(region, crtr, user.id).first()) throw new HttpError(409, CRTR_DUP);
+  /* no máximo 3 correções por dia (conta só as que valeram) */
+  const dia = Date.now() - DAY;
+  if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM pw_log WHERE k = ? AND t > ?').bind('crtrfix:' + user.id, dia).first()).n >= 3) throw new HttpError(429, 'Você já corrigiu o CRTR 3 vezes hoje. Tente de novo amanhã.');
+  try { await env.DB.prepare('UPDATE users SET role = ?, crtr = ?, region = ?, verified = 0 WHERE id = ?').bind(role, crtr, region, user.id).run(); }
+  catch (e) { if (/UNIQUE/i.test(String(e))) throw new HttpError(409, CRTR_DUP); throw e; }
+  await env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind('crtrfix:' + user.id, Date.now()).run();
+  if (region !== atual.region) await regiaoGostos(env, user.id, region);
+  try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'crtrfix', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
   return json({ ok: true, role });
 }
 const currentUserById = (env, id) => env.DB.prepare('SELECT id, name, role, region, anon_default, bio, trainings, experience, avatar FROM users WHERE id = ?').bind(id).first();
@@ -602,6 +632,7 @@ async function stats(url, env) {
   }
   const total = (await env.DB.prepare(`SELECT COUNT(DISTINCT COALESCE(batch_id, id)) AS n FROM delays WHERE ${dWhere}`).bind(...args).first()).n;
   const avg = (await env.DB.prepare(`SELECT AVG(days) AS a FROM delays WHERE ${dWhere} AND type = 'Salário atrasado' AND days > 0`).bind(...args).first()).a;
+  if (await hasMural(env)) return json({ members, national, delays: { total, avgDays: avg ? Math.round(avg) : 0, ...(await muralDados(env, dWhere, args)) } });
   const top = await env.DB.prepare(
     `SELECT MIN(hospital) AS hospital, COUNT(DISTINCT COALESCE(batch_id, id)) AS n FROM delays WHERE ${dWhere} GROUP BY LOWER(TRIM(hospital)) HAVING COUNT(DISTINCT COALESCE(batch_id, id)) >= ? ORDER BY n DESC LIMIT 5`
   ).bind(...args, MIN_FOR_HOSPITAL).all();
@@ -1964,6 +1995,8 @@ async function adminApi(req, env, user, p, m, url) {
   /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
      Conta todas as pessoas (não suspensas). Uma leitura do cadastro, guardada 1 minuto no servidor. */
   if (p === '/api/admin/online' && m === 'GET') return json(await contaOnline(env, now));
+  const pq = p.match(/^\/api\/admin\/painel\/(acao|cadastros|alertas|atividade)$/);
+  if (pq && m === 'GET') return json(await painelQuadro(env, pq[1], now));
   if (p === '/api/admin/overview' && m === 'GET') {
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 7;
     const rows = (await env.DB.prepare('SELECT CAST((? - created_at) / ? AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE created_at > ? GROUP BY d').bind(now, DAY, now - days * DAY).all()).results;
@@ -2008,6 +2041,7 @@ async function adminApi(req, env, user, p, m, url) {
     await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE id = ?').bind(mrm[1]).run();
     return json({ ok: true, gone });
   }
+  if (p.startsWith('/api/admin/mural')) { if (!(await hasMural(env))) throw new HttpError(503, 'Falta aplicar a migração do mural.'); const mr = await muralAdmin(req, env, user, p, m, url); if (mr) return mr; }
   if (p === '/api/admin/feedback' && m === 'GET') {
     const r = await env.DB.prepare('SELECT f.id, f.kind, f.text, f.created_at, (SELECT name FROM users u WHERE u.id = f.user_id) AS who FROM feedback f WHERE f.done = 0 ORDER BY f.created_at DESC LIMIT 50').all();
     return json({ items: r.results.map((f) => ({ id: f.id, kind: f.kind, text: f.text, t: f.created_at, who: f.who || 'Conta removida' })) });
@@ -2090,7 +2124,8 @@ async function adminApi(req, env, user, p, m, url) {
     const t = await env.DB.prepare('SELECT id, suspended FROM users WHERE id = ?').bind(nt[1]).first();
     if (!t) throw new HttpError(404, 'Usuário não encontrado.');
     if (t.id === user.id) throw bad('Esse é você mesmo.');
-    await notify(env, { to: t.id, type: 'notice', ref: crypto.randomUUID(), snippet: text });
+    /* pedido de correção (texto que aponta "Corrigir …" no Perfil): ref começa com "fix:" para o Painel contar pelo índice idx_notif_ref */
+    await notify(env, { to: t.id, type: 'notice', ref: (/Corrigir (dados de estudante|meu CRTR)/.test(text) ? 'fix:' : '') + crypto.randomUUID(), snippet: text });
     return json({ ok: true });
   }
   const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend|review)$/);
@@ -2105,6 +2140,63 @@ async function adminApi(req, env, user, p, m, url) {
   throw new HttpError(404, 'Não encontrado.');
 }
 
+/* Painel do fundador: quadros que só carregam quando o fundador toca (somente leitura). */
+async function painelQuadro(env, q, now) {
+  const all = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results;
+  const one = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()) || {};
+  const ec = await hasEst(env);
+  if (q === 'acao') {
+    let sus = 0;
+    if (ec) for (const u of await all('SELECT est_mat FROM users WHERE est_mat IS NOT NULL AND role = ? AND suspended = 0', ROLE_EST)) if (matErro(u.est_mat)) sus++;
+    const fix = await all("SELECT n.created_at AS t, u.id, u.name FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.ref >= 'fix:' AND n.ref < 'fix;' AND n.created_at > ? ORDER BY n.created_at DESC LIMIT 20", now - 30 * DAY);
+    return {
+      crtr: (await one("SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> ?", ROLE_EST)).n,
+      est: ec ? (await one('SELECT COUNT(*) AS n FROM users WHERE role = ? AND est_ok_at IS NULL AND suspended = 0', ROLE_EST)).n : 0,
+      sus,
+      posts: (await one('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)')).n,
+      msgs: (await one('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => ({ n: 0 }))).n || 0,
+      pw: (await one('SELECT COUNT(*) AS n FROM users WHERE pw_requested_at IS NOT NULL')).n,
+      fix: [...new Map(fix.map((x) => [x.id, { id: x.id, name: x.name, t: x.t }])).values()] /* uma vez por pessoa */
+    };
+  }
+  if (q === 'cadastros') {
+    /* uma leitura da tabela de cadastros dos últimos 30 dias; as contas são feitas aqui */
+    const rs = await all('SELECT role, region, created_at AS t FROM users WHERE created_at > ?', now - 30 * DAY);
+    const tipo = (r) => (r === ROLE_EST ? 'est' : r === 'Tecnólogo em Radiologia' ? 'tecnologo' : 'tecnico');
+    const per = { hoje: now - DAY, d7: now - 7 * DAY, d30: now - 30 * DAY }, out = {};
+    for (const [k, t0] of Object.entries(per)) {
+      const xs = rs.filter((x) => x.t > t0), por = { tecnico: 0, tecnologo: 0, est: 0 }, reg = {};
+      for (const x of xs) { por[tipo(x.role)]++; reg[x.region] = (reg[x.region] || 0) + 1; }
+      out[k] = { n: xs.length, por, reg: Object.entries(reg).map(([r, n]) => ({ r: +r, n })).sort((a, b) => b.n - a.n) };
+    }
+    const dias = Array.from({ length: 30 }, () => 0); for (const x of rs) { const d = Math.floor((now - x.t) / DAY); if (d >= 0 && d < 30) dias[29 - d]++; }
+    return { ...out, dias };
+  }
+  if (q === 'alertas') {
+    const ult = await all('SELECT id, name, email, created_at AS t FROM users WHERE created_at > ? ORDER BY created_at DESC', now - 7 * DAY);
+    /* pico: na última hora, ou no último dia bem acima da média da semana */
+    const h1 = ult.filter((x) => x.t > now - 3600000).length, d1 = ult.filter((x) => x.t > now - DAY).length, med = ult.length / 7;
+    const pico = h1 >= 10 || (d1 >= 10 && d1 >= med * 3) ? { h1, d1, med: Math.round(med * 10) / 10 } : null;
+    /* e-mails parecidos: mesmo começo sem números, pontos e "+etiqueta" */
+    const raiz = (e) => { const [l, d] = String(e).toLowerCase().split('@'); return l.replace(/\+.*$/, '').replace(/[.\d_-]/g, '') + '@' + (d || ''); };
+    const gr = {}; for (const x of ult) { const k = raiz(x.email); if (k.length > 4) (gr[k] = gr[k] || []).push({ id: x.id, name: x.name }); }
+    const emails = Object.values(gr).filter((v) => v.length > 1).slice(0, 10);
+    const mats = ec ? await all('SELECT est_mat AS v, COUNT(*) AS n FROM users WHERE est_mat IS NOT NULL GROUP BY est_mat HAVING COUNT(*) > 1 ORDER BY n DESC LIMIT 10') : [];
+    const crtrs = await all("SELECT crtr AS v, COUNT(*) AS n FROM users WHERE role <> ? AND crtr NOT LIKE 'E-%' GROUP BY crtr HAVING COUNT(*) > 1 ORDER BY n DESC LIMIT 10", ROLE_EST);
+    const links = await all("SELECT u.id, u.name, COUNT(*) AS n FROM users u JOIN posts p ON p.user_id = u.id WHERE u.created_at > ? AND p.created_at < u.created_at + ? AND (p.text LIKE '%http%' OR p.text LIKE '%www.%' OR p.text LIKE '%.com%') GROUP BY u.id ORDER BY n DESC LIMIT 10", now - 7 * DAY, DAY);
+    const susp = await all('SELECT id, name, created_at AS t FROM users WHERE suspended = 1 ORDER BY created_at DESC LIMIT 10');
+    return { pico, emails, mats, crtrs, links, susp };
+  }
+  /* atividade: por dia nos últimos 14 dias; ativos; crescimento por semana (8 semanas) */
+  const porDia = async (tab) => { const d = Array.from({ length: 14 }, () => 0); for (const x of await all(`SELECT CAST((? - created_at) / ? AS INTEGER) AS d, COUNT(*) AS n FROM ${tab} WHERE created_at > ? GROUP BY d`, now, DAY, now - 14 * DAY)) if (x.d >= 0 && x.d < 14) d[13 - x.d] = x.n; return d; };
+  const sem = Array.from({ length: 8 }, () => 0);
+  for (const x of await all('SELECT CAST((? - created_at) / ? AS INTEGER) AS w, COUNT(*) AS n FROM users WHERE created_at > ? GROUP BY w', now, 7 * DAY, now - 56 * DAY)) if (x.w >= 0 && x.w < 8) sem[7 - x.w] = x.n;
+  return {
+    posts: await porDia('posts'), comments: await porDia('comments'), delays: await porDia('delays'),
+    hoje: (await one('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', now - DAY)).n, d7: (await one('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', now - 7 * DAY)).n,
+    sem, total: (await one('SELECT COUNT(*) AS n FROM users')).n
+  };
+}
 async function setSuspended(env, admin, id, on) {
   if (id === admin.id) throw bad('Você não pode suspender a si mesmo.');
   const t = await env.DB.prepare('SELECT is_admin FROM users WHERE id = ?').bind(id).first();
@@ -2239,7 +2331,15 @@ async function deletePost(env, user, id) {
 
 async function createDelay(req, env, user) {
   const b = await readJson(req);
-  const hospital = str(b.hospital, 80);
+  const mural = await hasMural(env);
+  let hospital = str(b.hospital, 80), placeId = null, companyId = null;
+  if (mural) {
+    /* o local vem só da lista (sem digitar); a empresa é opcional e também da lista */
+    const pl = await muralAlvo(env, 'places', String(b.placeId || ''));
+    if (!pl) throw bad('Escolha o local na lista.');
+    placeId = pl.id; hospital = pl.name;
+    if (b.companyId) { const co = await muralAlvo(env, 'companies', String(b.companyId)); if (!co) throw bad('Escolha a empresa na lista.'); companyId = co.id; }
+  }
   const type = str(b.type, 40);
   const raw = Array.isArray(b.items) ? b.items : [{ month: b.month, days: b.days }];
   if (!hospital) throw bad('Informe o hospital ou a clínica.');
@@ -2255,10 +2355,163 @@ async function createDelay(req, env, user) {
   await rateLimit(env, 'delays', user.id, 40, DAY);
   const batch = crypto.randomUUID();
   const now = Date.now();
-  await env.DB.batch(items.map((it) =>
-    env.DB.prepare('INSERT INTO delays (id, user_id, region, hospital, type, month, days, created_at, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  await env.DB.batch(items.map((it) => mural
+    ? env.DB.prepare('INSERT INTO delays (id, user_id, region, hospital, type, month, days, created_at, batch_id, place_id, company_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), user.id, user.region, hospital, type, it.month, it.days, now, batch, placeId, companyId)
+    : env.DB.prepare('INSERT INTO delays (id, user_id, region, hospital, type, month, days, created_at, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(crypto.randomUUID(), user.id, user.region, hospital, type, it.month, it.days, now, batch)));
   return json({ ok: true }, 201);
+}
+
+/* ---------- Mural de atrasos, fase 1 ----------
+   Um local (ou empresa) só aparece com relatos de pelo menos MURAL_MIN PESSOAS DIFERENTES (conta gente, não relatos).
+   Abaixo disso o relato entra nos números, mas sem o nome do local. Nunca sai quem relatou, e a hora vem só em horas. */
+const MURAL_MIN = 2;
+const UUID = /^[0-9a-f-]{36}$/;
+/* local ou empresa da lista; se foi juntado a outro, vale o nome que ficou */
+async function muralAlvo(env, tab, id) {
+  for (let i = 0; i < 4 && UUID.test(id); i++) {
+    const r = await env.DB.prepare(`SELECT id, name, merged_into FROM ${tab} WHERE id = ?`).bind(id).first();
+    if (!r) return null;
+    if (!r.merged_into) return r;
+    id = r.merged_into;
+  }
+  return null;
+}
+/* quantas pessoas diferentes relataram cada local/empresa (índices idx_delays_place e idx_delays_company) */
+async function muralPessoas(env, col, ids) {
+  const u = [...new Set(ids.filter(Boolean))];
+  if (!u.length) return new Map();
+  const r = await env.DB.prepare(`SELECT ${col} AS k, COUNT(DISTINCT user_id) AS p, COUNT(DISTINCT COALESCE(batch_id, id)) AS n FROM delays WHERE ${col} IN (${u.map(() => '?').join(',')}) GROUP BY ${col}`).bind(...u).all();
+  return new Map(r.results.map((x) => [x.k, x]));
+}
+async function muralNomes(env, tab, ids) {
+  const u = [...new Set(ids.filter(Boolean))];
+  if (!u.length) return new Map();
+  const r = await env.DB.prepare(`SELECT id, name, kind FROM ${tab === 'places' ? 'places' : '(SELECT id, name, NULL AS kind FROM companies)'} WHERE id IN (${u.map(() => '?').join(',')})`).bind(...u).all();
+  return new Map(r.results.map((x) => [x.id, x]));
+}
+/* locais liberados de cada empresa (o local precisa ter 2 pessoas, para não expor quem relatou sozinho) */
+async function muralLocaisDaEmpresa(env, cids) {
+  if (!cids.length) return new Map();
+  const r = await env.DB.prepare(`SELECT company_id AS c, place_id AS pl FROM delays WHERE company_id IN (${cids.map(() => '?').join(',')}) AND place_id IS NOT NULL GROUP BY company_id, place_id`).bind(...cids).all();
+  const pp = await muralPessoas(env, 'place_id', r.results.map((x) => x.pl));
+  const nm = await muralNomes(env, 'places', r.results.filter((x) => (pp.get(x.pl) || {}).p >= MURAL_MIN).map((x) => x.pl));
+  const out = new Map();
+  for (const x of r.results) {
+    const o = out.get(x.c) || { locais: [], outros: 0 }; out.set(x.c, o);
+    if (nm.has(x.pl)) o.locais.push(nm.get(x.pl).name); else o.outros++;
+  }
+  return out;
+}
+const horasAtras = (t) => Math.max(0, Math.floor((Date.now() - t) / 3600000));
+async function muralDados(env, dWhere, args) {
+  const top = await env.DB.prepare(`SELECT place_id AS id, COUNT(DISTINCT COALESCE(batch_id, id)) AS n, COUNT(DISTINCT user_id) AS p FROM delays WHERE ${dWhere} AND place_id IS NOT NULL GROUP BY place_id HAVING p >= ? ORDER BY n DESC LIMIT 5`).bind(...args, MURAL_MIN).all();
+  const topC = await env.DB.prepare(`SELECT company_id AS id, COUNT(DISTINCT COALESCE(batch_id, id)) AS n, COUNT(DISTINCT user_id) AS p FROM delays WHERE ${dWhere} AND company_id IS NOT NULL GROUP BY company_id HAVING p >= ? ORDER BY n DESC LIMIT 5`).bind(...args, MURAL_MIN).all();
+  const recent = await env.DB.prepare(
+    `SELECT type, MAX(days) AS days, MIN(month) AS from_month, COUNT(*) AS months, MAX(created_at) AS t, MAX(place_id) AS pl, MAX(company_id) AS co FROM delays WHERE ${dWhere} GROUP BY COALESCE(batch_id, id) ORDER BY t DESC LIMIT 8`
+  ).bind(...args).all();
+  const pp = await muralPessoas(env, 'place_id', recent.results.map((r) => r.pl));
+  const cp = await muralPessoas(env, 'company_id', recent.results.map((r) => r.co));
+  const okP = (id) => id && (pp.get(id) || {}).p >= MURAL_MIN, okC = (id) => id && (cp.get(id) || {}).p >= MURAL_MIN;
+  const pn = await muralNomes(env, 'places', [...top.results.map((x) => x.id), ...recent.results.filter((r) => okP(r.pl)).map((r) => r.pl)]);
+  const cn = await muralNomes(env, 'companies', [...topC.results.map((x) => x.id), ...recent.results.filter((r) => okC(r.co)).map((r) => r.co)]);
+  const cl = await muralLocaisDaEmpresa(env, topC.results.map((x) => x.id));
+  const nome = (m, id) => (m.get(id) || {}).name || '';
+  return {
+    min: MURAL_MIN,
+    top: top.results.map((x) => ({ id: x.id, kind: 'local', hospital: nome(pn, x.id), n: x.n })),
+    topC: topC.results.map((x) => ({ id: x.id, kind: 'empresa', name: nome(cn, x.id), n: x.n, ...(cl.get(x.id) || { locais: [], outros: 0 }) })),
+    recent: recent.results.map((r) => ({
+      type: r.type, days: r.days, month: r.from_month, months: r.months, h: horasAtras(r.t),
+      place: okP(r.pl) ? { id: r.pl, name: nome(pn, r.pl) } : null,
+      company: okC(r.co) ? { id: r.co, name: nome(cn, r.co) } : null,
+      espera: !!(r.pl && !okP(r.pl))
+    }))
+  };
+}
+/* números de um local ou empresa (para a tela e para o cartão de compartilhar): só se já tem 2 pessoas */
+async function muralDe(env, col, id) {
+  const r = await env.DB.prepare(`SELECT COUNT(DISTINCT COALESCE(batch_id, id)) AS n, COUNT(DISTINCT user_id) AS p, AVG(CASE WHEN type = 'Salário atrasado' AND days > 0 THEN days END) AS a FROM delays WHERE ${col} = ?`).bind(id).first();
+  if (!r || r.p < MURAL_MIN) return null;
+  const tp = await env.DB.prepare(`SELECT type, COUNT(DISTINCT COALESCE(batch_id, id)) AS n FROM delays WHERE ${col} = ? GROUP BY type ORDER BY n DESC`).bind(id).all();
+  return { total: r.n, avgDays: r.a ? Math.round(r.a) : 0, tipos: tp.results.map((x) => ({ type: x.type, n: x.n })) };
+}
+async function muralRotas(req, env, user, p, m, url) {
+  if (p === '/api/mural/opcoes' && m === 'GET') {
+    /* lista para escolher: locais da região de quem relata e empresas (sem os que foram juntados a outro nome) */
+    const pl = await env.DB.prepare('SELECT id, name, kind FROM places WHERE region = ? AND merged_into IS NULL ORDER BY name LIMIT 500').bind(user.region).all();
+    const co = await env.DB.prepare('SELECT id, name FROM companies WHERE merged_into IS NULL ORDER BY name LIMIT 500').all();
+    return json({ places: pl.results, companies: co.results });
+  }
+  if (p === '/api/mural/pedido' && m === 'POST') {
+    noEst(user);
+    const b = await readJson(req);
+    const kind = str(b.kind, 10), name = str(b.name, 80).replace(/\s+/g, ' ');
+    if (![...KINDS, 'empresa'].includes(kind)) throw bad('Escolha o tipo.');
+    if (name.length < 3 || normKey(name).length < 3) throw bad('Digite o nome.');
+    await rateLimit(env, 'place_requests', user.id, 3, DAY);
+    await env.DB.prepare('INSERT INTO place_requests (id, user_id, region, kind, name, status, created_at) VALUES (?, ?, ?, ?, ?, \'pend\', ?)').bind(crypto.randomUUID(), user.id, user.region, kind, name, Date.now()).run();
+    return json({ ok: true }, 201);
+  }
+  const mm = p.match(/^\/api\/mural\/(local|empresa)\/([0-9a-f-]{36})$/);
+  if (mm && m === 'GET') {
+    const al = await muralAlvo(env, mm[1] === 'local' ? 'places' : 'companies', mm[2]);
+    if (!al) throw new HttpError(404, 'Não encontrado.');
+    const d = await muralDe(env, mm[1] === 'local' ? 'place_id' : 'company_id', al.id);
+    const extra = mm[1] === 'empresa' && d ? (await muralLocaisDaEmpresa(env, [al.id])).get(al.id) || { locais: [], outros: 0 } : {};
+    return json({ id: al.id, name: al.name, kind: mm[1], min: MURAL_MIN, delays: d ? { ...d, ...extra } : null });
+  }
+  return null;
+}
+/* Painel > Relatos: tudo, mesmo abaixo de 2 pessoas (só o fundador vê); juntar nomes; aprovar pedidos de inclusão */
+async function muralAdmin(req, env, user, p, m, url) {
+  if (p === '/api/admin/mural' && m === 'GET') {
+    const r = Number(url.searchParams.get('r') || 0);
+    const w = Number.isInteger(r) && r >= 1 && r <= REGION_MAX ? 'WHERE d.region = ?' : '';
+    const rel = await env.DB.prepare(`SELECT COALESCE(d.batch_id, d.id) AS b, d.region, MAX(d.hospital) AS hospital, MAX(pl.name) AS place, MAX(co.name) AS company, d.type, MAX(d.days) AS days, MIN(d.month) AS month, COUNT(*) AS months, MAX(d.created_at) AS t
+      FROM delays d LEFT JOIN places pl ON pl.id = d.place_id LEFT JOIN companies co ON co.id = d.company_id ${w} GROUP BY COALESCE(d.batch_id, d.id) ORDER BY t DESC LIMIT 100`).bind(...(w ? [r] : [])).all();
+    const req2 = await env.DB.prepare("SELECT id, region, kind, name, created_at FROM place_requests WHERE status = 'pend' ORDER BY created_at DESC LIMIT 50").all();
+    const pls = await env.DB.prepare('SELECT id, name, region, (SELECT COUNT(*) FROM delays d WHERE d.place_id = places.id) AS n FROM places WHERE merged_into IS NULL ORDER BY name LIMIT 500').all();
+    const cos = await env.DB.prepare('SELECT id, name, (SELECT COUNT(*) FROM delays d WHERE d.company_id = companies.id) AS n FROM companies WHERE merged_into IS NULL ORDER BY name LIMIT 500').all();
+    return json({ relatos: rel.results.map((x) => ({ region: x.region, place: x.place || '', hospital: x.place ? '' : x.hospital, company: x.company || '', type: x.type, days: x.days, month: x.month, months: x.months, t: x.t })), pedidos: req2.results, places: pls.results, companies: cos.results });
+  }
+  if (p === '/api/admin/mural/juntar' && m === 'POST') {
+    const b = await readJson(req);
+    const loc = b.tipo === 'local', tab = loc ? 'places' : 'companies';
+    const de = String(b.de || ''), para = String(b.para || '');
+    if (!UUID.test(de) || !UUID.test(para) || de === para) throw bad('Escolha dois nomes diferentes.');
+    const a = await env.DB.prepare(`SELECT id FROM ${tab} WHERE id = ? AND merged_into IS NULL`).bind(de).first();
+    const z = await env.DB.prepare(`SELECT id FROM ${tab} WHERE id = ? AND merged_into IS NULL`).bind(para).first();
+    if (!a || !z) throw new HttpError(404, 'Nome não encontrado.');
+    /* o nome que some passa a apontar para o que fica; relatos e avaliações vão junto (o histórico é mantido) */
+    await env.DB.batch(loc ? [
+      env.DB.prepare('UPDATE places SET merged_into = ? WHERE id = ?').bind(para, de),
+      env.DB.prepare('UPDATE delays SET place_id = ? WHERE place_id = ?').bind(para, de),
+      env.DB.prepare('UPDATE OR IGNORE place_rates SET place_id = ? WHERE place_id = ?').bind(para, de),
+      env.DB.prepare('UPDATE OR IGNORE company_rates SET place_id = ? WHERE place_id = ?').bind(para, de)
+    ] : [
+      env.DB.prepare('UPDATE companies SET merged_into = ? WHERE id = ?').bind(para, de),
+      env.DB.prepare('UPDATE delays SET company_id = ? WHERE company_id = ?').bind(para, de),
+      env.DB.prepare('UPDATE OR IGNORE company_rates SET company_id = ? WHERE company_id = ?').bind(para, de)
+    ]);
+    return json({ ok: true });
+  }
+  const pm = p.match(/^\/api\/admin\/mural\/pedido\/([0-9a-f-]{36})$/);
+  if (pm && m === 'POST') {
+    const b = await readJson(req);
+    const rq = await env.DB.prepare("SELECT * FROM place_requests WHERE id = ? AND status = 'pend'").bind(pm[1]).first();
+    if (!rq) throw new HttpError(404, 'Pedido não encontrado.');
+    if (b.ok) {
+      const name = str(b.name, 80).replace(/\s+/g, ' ') || rq.name, key = normKey(name);
+      if (name.length < 3 || key.length < 3) throw bad('Digite o nome.');
+      if (rq.kind === 'empresa') await env.DB.prepare('INSERT OR IGNORE INTO companies (id, name, name_key, user_id, created_at) VALUES (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), name, key, rq.user_id, Date.now()).run();
+      else await env.DB.prepare('INSERT OR IGNORE INTO places (id, name, name_key, kind, region, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), name, key, rq.kind, rq.region, rq.user_id, Date.now()).run();
+    }
+    await env.DB.prepare('UPDATE place_requests SET status = ? WHERE id = ?').bind(b.ok ? 'ok' : 'no', pm[1]).run();
+    return json({ ok: true });
+  }
+  return null;
 }
 
 /* ---------- link de perfil (cartão no WhatsApp) ---------- */
@@ -2451,6 +2704,7 @@ async function handle(req, env, ctx) {
       if (seloRes) return seloRes;
 
       if (p === '/api/me/crtr' && m === 'POST') return await becomeCrtr(req, env, user);
+      if (p === '/api/me/crtrfix') return await corrigeCrtr(req, env, user, m);
       if (p === '/api/me/estudante') return await meuEstudante(req, env, user, m);
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
@@ -2525,6 +2779,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/agendados' && m === 'POST') return await agendarPost(req, env, user);
       if (p.startsWith('/api/agendados/') && m === 'PATCH') return await editarAgendado(req, env, user, p.slice(15));
       if (p.startsWith('/api/agendados/') && m === 'DELETE') return await cancelarAgendado(env, user, p.slice(15));
+      if (p.startsWith('/api/mural/')) { if (!(await hasMural(env))) throw new HttpError(503, 'O mural novo abre em breve.'); const mr = await muralRotas(req, env, user, p, m, url); if (mr) return mr; }
       if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);
       const im = p.match(/^\/api\/img\/([0-9a-f-]{36}(?:_\d{2,5}x\d{2,5})?\.[a-z]{3,4})$/);
@@ -2648,6 +2903,7 @@ async function handle(req, env, ctx) {
         const sc = url.searchParams.get('scope') || 'brasil';
         let where = '1=1'; const a = [];
         if (sc !== 'brasil') { const r = Number(sc); if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.'); where = 'region = ?'; a.push(r); }
+        if (await hasMural(env)) where += ' AND merged_into IS NULL'; /* nome juntado a outro some da lista */
         const pl = await env.DB.prepare(`SELECT id, name, kind, region, (SELECT COUNT(DISTINCT user_id) FROM place_rates r WHERE r.place_id = places.id) AS raters FROM places WHERE ${where} ORDER BY raters DESC, created_at DESC LIMIT 60`).bind(...a).all();
         const ids = pl.results.map((x) => x.id);
         const rates = ids.length ? await env.DB.prepare(`${RATE_SQL} WHERE place_id IN (${ids.map(() => '?').join(',')}) GROUP BY place_id, topic`).bind(...ids).all() : { results: [] };
@@ -2684,8 +2940,9 @@ async function handle(req, env, ctx) {
         const companies = cos.results.map((c) => { const cs = summarize(cby[c.id] || []); return { id: c.id, name: c.name, geral: cs.geral, crit: cs.crit, topics: cs.topics }; });
         const my = await env.DB.prepare('SELECT c.id, c.name FROM company_rates r JOIN companies c ON c.id = r.company_id WHERE r.place_id = ? AND r.user_id = ? LIMIT 1').bind(plm[1], user.id).first();
         const watching = !!(await env.DB.prepare("SELECT 1 AS x FROM watch WHERE user_id = ? AND kind = 'place' AND ref = ?").bind(user.id, plm[1]).first());
-        const dl = await env.DB.prepare('SELECT COUNT(DISTINCT COALESCE(batch_id, id)) AS n, AVG(CASE WHEN type = \'Salário atrasado\' AND days > 0 THEN days END) AS a FROM delays WHERE LOWER(TRIM(hospital)) = LOWER(TRIM(?))').bind(pl.name).first();
-        const delays = dl.n >= MIN_FOR_HOSPITAL ? { total: dl.n, avgDays: dl.a ? Math.round(dl.a) : 0 } : null;
+        let delays;
+        if (await hasMural(env)) delays = await muralDe(env, 'place_id', pl.id);
+        else { const dl = await env.DB.prepare('SELECT COUNT(DISTINCT COALESCE(batch_id, id)) AS n, AVG(CASE WHEN type = \'Salário atrasado\' AND days > 0 THEN days END) AS a FROM delays WHERE LOWER(TRIM(hospital)) = LOWER(TRIM(?))').bind(pl.name).first(); delays = dl.n >= MIN_FOR_HOSPITAL ? { total: dl.n, avgDays: dl.a ? Math.round(dl.a) : 0 } : null; }
         return json({ place: { ...pl, raters, geral: sm.geral, crit: sm.crit }, topics: sm.topics, mine: Object.fromEntries(mine.results.map((r) => [r.topic, r.value])), companies, myCompany: my || null, watching, delays });
       }
       if (plm && plm[2] && m === 'PUT') {
@@ -2704,7 +2961,7 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p === '/api/companies' && m === 'GET') {
-        const cl = await env.DB.prepare('SELECT id, name, (SELECT COUNT(DISTINCT user_id) FROM company_rates r WHERE r.company_id = companies.id) AS raters, (SELECT COUNT(DISTINCT place_id) FROM company_rates r WHERE r.company_id = companies.id) AS places FROM companies ORDER BY raters DESC, created_at DESC LIMIT 60').all();
+        const cl = await env.DB.prepare(`SELECT id, name, (SELECT COUNT(DISTINCT user_id) FROM company_rates r WHERE r.company_id = companies.id) AS raters, (SELECT COUNT(DISTINCT place_id) FROM company_rates r WHERE r.company_id = companies.id) AS places FROM companies ${(await hasMural(env)) ? 'WHERE merged_into IS NULL ' : ''}ORDER BY raters DESC, created_at DESC LIMIT 60`).all();
         const ids = cl.results.map((x) => x.id);
         const rs = ids.length ? await env.DB.prepare(`SELECT company_id AS place_id, topic, COUNT(*) AS n, AVG(value) AS avg, SUM(value = 1) AS nao, SUM(value = 5) AS sim FROM company_rates WHERE company_id IN (${ids.map(() => '?').join(',')}) GROUP BY company_id, topic`).bind(...ids).all() : { results: [] };
         const by = {}; for (const r of rs.results) (by[r.place_id] ||= []).push(r);
@@ -2735,7 +2992,9 @@ async function handle(req, env, ctx) {
         const vr = await env.DB.prepare("SELECT value, COUNT(*) AS n FROM company_rates WHERE company_id = ? AND topic = 'vinculo' GROUP BY value").bind(cpm[1]).all();
         const vt = vr.results.reduce((a, r) => a + r.n, 0);
         const vinculos = vt >= MIN_RATES ? { total: vt, ...Object.fromEntries([1, 2, 3, 4].map((k) => [k, Math.round(((vr.results.find((r) => r.value === k) || { n: 0 }).n / vt) * 100)])) } : null;
-        return json({ company: { ...c, raters, geral: sm.geral, crit: sm.crit }, vinculos, topics: sm.topics, places: pls.results, mine: Object.fromEntries(mine.results.map((r) => [r.topic, r.value])), watching });
+        const cdl = (await hasMural(env)) ? await muralDe(env, 'company_id', c.id) : null;
+        const delays = cdl ? { ...cdl, ...((await muralLocaisDaEmpresa(env, [c.id])).get(c.id) || { locais: [], outros: 0 }) } : null;
+        return json({ company: { ...c, raters, geral: sm.geral, crit: sm.crit }, delays, vinculos, topics: sm.topics, places: pls.results, mine: Object.fromEntries(mine.results.map((r) => [r.topic, r.value])), watching });
       }
       if (cpm && cpm[2] && m === 'PUT') {
         noEst(user);

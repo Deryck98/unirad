@@ -100,6 +100,7 @@ export function textFor(type, actor, n = 1) {
     case 'dm': return `${who} enviou uma mensagem`;
     case 'ofcdm': return `${who} respondeu à mensagem do UniRad`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
+    case 'crtrfix': return `CRTR corrigido para conferir: ${actor || 'um profissional'}`;
     case 'newcrtr': return `CRTR novo para conferir: ${actor || 'um profissional'} (veio de estudante)`;
     case 'selo5': return 'Seu selo verde vence em 5 dias';
     case 'selo0': return 'Seu selo verde vence hoje';
