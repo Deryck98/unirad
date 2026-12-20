@@ -10,8 +10,13 @@
    - Abrir um curso: 1 leitura pelo índice idx_cursos_slug.
    - Publicar um curso: 2 leituras (nome do link) e 1 gravação, mais o limite de 10 por dia.
    - "Ver curso": 1 gravação em curso_cliques (chave curso + pessoa); só quando passaram 24 horas desde o último
-     clique daquela pessoa naquele curso, mais 1 gravação que soma no curso. Vários toques no mesmo dia: só a primeira. */
+     clique daquela pessoa naquele curso, mais 1 gravação que soma no curso. Vários toques no mesmo dia: só a primeira.
+   - Meus cursos (painel do vendedor): 1 consulta pelo índice idx_cursos_user (só os cursos dele) e 1 leitura em vendedores.
+   - Painel do fundador, aba Cursos (só quando ele abre): fila pelo índice idx_cursos_estado ('analise'); vendedores e
+     cliques numa leitura de todos os cursos (até 1000), agrupada aqui; preço do plano: 1 leitura em config.
+   - Aprovar, recusar ou pedir correção: 1 leitura, 1 gravação e o aviso no sino de quem vende. */
 import { VERDE } from './selo.js';
+import { notify } from './notify.js';
 
 const DAY = 86400000;
 export const MODS = ['online', 'presencial', 'ebook'];
@@ -20,6 +25,10 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const KEY_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const ROLE_EST = 'Estudante de Radiologia';
 const POR_PAGINA = 30;
+const MES = 30 * DAY;
+const CFG_PRECO = 'cursos:destaque_preco'; /* preço do plano Destaque (centavos), escolhido pelo fundador; nada é cobrado nesta fase */
+const ESTADOS = { aprovar: 'aprovado', recusar: 'recusado', corrigir: 'correcao' };
+async function precoDestaque(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PRECO).first(); const n = r ? Number(r.v) : NaN; return Number.isInteger(n) && n >= 0 ? n : null; }
 
 let cursosCols = false;
 /* a migração 0047 já foi aplicada? Antes dela, a vitrine mostra "em breve" e nada é gravado. */
@@ -135,6 +144,87 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     const contou = !!(r.meta && r.meta.changes);
     if (contou) await env.DB.prepare('UPDATE cursos SET cliques = cliques + 1 WHERE id = ?').bind(cm[1]).run();
     return json({ ok: true, contou });
+  }
+  /* ---- painel do vendedor: Meus cursos (estado, motivo e cliques de cada um), editar e apagar ---- */
+  if (p === '/api/cursos/meus' && m === 'GET') {
+    const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.user_id = ? ORDER BY c.created_at DESC LIMIT 100`).bind(user.id).all();
+    const v = await env.DB.prepare('SELECT conferido_at, destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(user.id).first();
+    return json({ cursos: r.results.map((x) => cursoOut(x, { dono: true })), vendedor: { conferido: !!(v && v.conferido_at), destaque: v && v.destaque_ate > now ? v.destaque_ate : null, gratis: !(v && v.gratis_usado) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
+  }
+  const em = p.match(/^\/api\/cursos\/([0-9a-f-]{36})$/);
+  if (em && (m === 'PUT' || m === 'DELETE')) {
+    const cur = await env.DB.prepare('SELECT id, user_id, imagem FROM cursos WHERE id = ?').bind(em[1]).first();
+    if (!cur || (cur.user_id !== user.id && !(m === 'DELETE' && user.is_admin))) throw new HttpError(404, 'Curso não encontrado.');
+    if (m === 'DELETE') {
+      await env.DB.batch([env.DB.prepare('DELETE FROM curso_cliques WHERE curso_id = ?').bind(cur.id), env.DB.prepare('DELETE FROM cursos WHERE id = ?').bind(cur.id)]);
+      if (cur.imagem && h.soltaFoto) await h.soltaFoto(cur.imagem);
+      return json({ ok: true });
+    }
+    if (user.role === ROLE_EST) throw new HttpError(403, 'Estudante não vende cursos. Divulgar curso é para quem tem CRTR.');
+    const c = limpa(await readJson(req), { str, bad });
+    if (c.imagem && c.imagem !== cur.imagem) await ownUpload(env, user, c.imagem);
+    /* editar volta para a análise (o fundador confere de novo); o link /curso/nome não muda */
+    await env.DB.prepare("UPDATE cursos SET titulo = ?, descricao = ?, imagem = ?, modalidade = ?, preco = ?, link = ?, cidade = ?, estado = 'analise', motivo = NULL, updated_at = ? WHERE id = ?")
+      .bind(c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, now, cur.id).run();
+    if (cur.imagem && cur.imagem !== c.imagem && h.soltaFoto) await h.soltaFoto(cur.imagem);
+    return json({ ok: true, estado: 'analise' });
+  }
+  /* ---- painel do fundador ---- */
+  if (p.startsWith('/api/cursos/admin') || /^\/api\/cursos\/[0-9a-f-]{36}\/decisao$/.test(p) || p.startsWith('/api/cursos/vendedor/')) {
+    if (!user.is_admin) throw new HttpError(403, 'Só o fundador aprova cursos.');
+    if (p === '/api/cursos/admin' && m === 'GET') {
+      const fila = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.estado = 'analise' ORDER BY c.updated_at ASC LIMIT 50`).all();
+      const todos = await env.DB.prepare(`SELECT c.id, c.slug, c.user_id, c.titulo, c.estado, c.cliques, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde, v.conferido_at, v.destaque_ate, v.gratis_usado ${FROM} ORDER BY c.created_at DESC LIMIT 1000`).all();
+      const vend = new Map();
+      for (const x of todos.results) {
+        let a = vend.get(x.user_id);
+        if (!a) vend.set(x.user_id, (a = { id: x.user_id, name: x.name, ...(x.avatar ? { avatar: x.avatar } : {}), verified: !!x.verified, ...(x.verde ? { verde: x.verde } : {}), conferido: !!x.conferido_at, destaque: x.destaque_ate > now ? x.destaque_ate : null, gratis: !x.gratis_usado, cliques: 0, cursos: [] }));
+        a.cliques += x.cliques; a.cursos.push({ id: x.id, slug: x.slug, titulo: x.titulo, estado: x.estado, cliques: x.cliques });
+      }
+      return json({ fila: fila.results.map((x) => cursoOut(x, { dono: true })), vendedores: [...vend.values()].sort((a, b) => b.cliques - a.cliques || a.name.localeCompare(b.name)), preco: await precoDestaque(env) });
+    }
+    if (p === '/api/cursos/admin/preco' && m === 'PUT') {
+      const b = await readJson(req);
+      const c = precoDe(b.preco);
+      if (c == null) { await env.DB.prepare('DELETE FROM config WHERE k = ?').bind(CFG_PRECO).run(); return json({ ok: true, preco: null }); }
+      if (Number.isNaN(c)) throw bad('Preço inválido. Exemplo: 29,90.');
+      await env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(CFG_PRECO, String(c)).run();
+      return json({ ok: true, preco: c });
+    }
+    const dm = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/decisao$/);
+    if (dm && m === 'POST') {
+      const b = await readJson(req), estado = ESTADOS[b.acao], motivo = str(b.motivo, 200);
+      if (!estado) throw bad('Escolha: aprovar, recusar ou pedir correção.');
+      if (estado !== 'aprovado' && motivo.length < 3) throw bad(estado === 'recusado' ? 'Escreva o motivo da recusa.' : 'Escreva o que precisa corrigir.');
+      const cur = await env.DB.prepare('SELECT id, user_id, titulo, slug FROM cursos WHERE id = ?').bind(dm[1]).first();
+      if (!cur) throw new HttpError(404, 'Curso não encontrado.');
+      await env.DB.prepare('UPDATE cursos SET estado = ?, motivo = ?, updated_at = ? WHERE id = ?').bind(estado, estado === 'aprovado' ? null : motivo, now, cur.id).run();
+      const t = `“${cur.titulo.slice(0, 60)}”`;
+      await notify(env, { to: cur.user_id, type: 'notice', snippet: estado === 'aprovado' ? `Seu curso ${t} foi aprovado e já aparece na aba Cursos.` : estado === 'recusado' ? `Seu curso ${t} não foi aprovado. Motivo: ${motivo}` : `Seu curso ${t} precisa de uma correção: ${motivo}. Corrija na aba Cursos, em Meus cursos.` }).catch(() => {});
+      return json({ ok: true, estado });
+    }
+    const vm = p.match(/^\/api\/cursos\/vendedor\/([0-9a-f-]{36})$/);
+    if (vm && m === 'POST') {
+      const b = await readJson(req), uid = vm[1];
+      const u = await env.DB.prepare('SELECT id, role FROM users WHERE id = ?').bind(uid).first();
+      if (!u) throw new HttpError(404, 'Pessoa não encontrada.');
+      if (u.role === ROLE_EST) throw bad('Estudante não vende cursos.');
+      const v = (await env.DB.prepare('SELECT conferido_at, destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(uid).first()) || { conferido_at: null, destaque_ate: null, gratis_usado: 0 };
+      if (typeof b.conferido === 'boolean') {
+        v.conferido_at = b.conferido ? now : null;
+        if (b.conferido) await notify(env, { to: uid, type: 'notice', snippet: 'Você ganhou o selo Vendedor conferido. Ele aparece nos seus cursos da aba Cursos.' }).catch(() => {});
+      }
+      let gratis = false;
+      if (b.destaque === 'ativar') {
+        /* 1 mês a partir de hoje (ou do fim do Destaque que ainda está valendo); o primeiro é o mês grátis do vendedor novo */
+        gratis = !v.gratis_usado; v.destaque_ate = Math.max(now, v.destaque_ate || 0) + MES; v.gratis_usado = 1;
+        await notify(env, { to: uid, type: 'notice', snippet: `Seus cursos estão em Destaque${gratis ? ' (1 mês grátis)' : ''}: aparecem primeiro na aba Cursos.` }).catch(() => {});
+      } else if (b.destaque === 'tirar') v.destaque_ate = null;
+      await env.DB.prepare('INSERT INTO vendedores (user_id, conferido_at, destaque_ate, gratis_usado) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET conferido_at = excluded.conferido_at, destaque_ate = excluded.destaque_ate, gratis_usado = excluded.gratis_usado')
+        .bind(uid, v.conferido_at, v.destaque_ate, v.gratis_usado ? 1 : 0).run();
+      return json({ ok: true, conferido: !!v.conferido_at, destaque: v.destaque_ate && v.destaque_ate > now ? v.destaque_ate : null, gratis });
+    }
+    throw new HttpError(404, 'Não encontrado.');
   }
   if (ID_RE.test(p.split('/')[3] || '')) throw new HttpError(404, 'Não encontrado.');
   return null;
