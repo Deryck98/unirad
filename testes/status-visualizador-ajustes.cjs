@@ -81,7 +81,7 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
     const vt = Math.max(e.cv.t, 0), vb = Math.min(e.cv.b, e.pil.t), cy = e.emo && (e.emo[0].t + e.emo[5].b) / 2, cx = e.emo && (e.emo[0].l + e.emo[2].r) / 2;
     check(`${n}: emojis soltos (sem caixa) no meio da imagem, 2 fileiras de 3`, e.emo && e.emo.length === 6 && transp(e.emoBg) && e.emo.every((x) => transp(x.bg) && x.bd === '0px') && Math.abs(cy - (vt + vb) / 2) <= 14 && Math.abs(cx - e.W / 2) <= 3 && e.emo[0].t === e.emo[2].t && e.emo[3].t === e.emo[5].t && e.emo[3].t >= e.emo[0].b, JSON.stringify({ cy, meio: (vt + vb) / 2, cx, emo: e.emo && e.emo.map((x) => [x.l, x.t]) }));
     const desl = e.emo && e.emo[3].l - e.emo[0].l;
-    check(`${n}: a segunda fileira fica levemente deslocada`, desl >= 8 && desl <= 30, String(desl));
+    check(`${n}: a segunda fileira fica exatamente embaixo da primeira (grade reta, dez/2026)`, Math.abs(desl) < 0.5, String(desl));
     check(`${n}: a pílula fica logo acima do teclado, sem espaço entre os dois`, e.pil && e.H - e.pil.b >= 0 && e.H - e.pil.b <= 4, JSON.stringify({ H: e.H, pil: e.pil }));
     if (CAP && (n === '390 claro' || n === '360 escuro')) await pg.screenshot({ path: path.join(PREV, `teclado-${n.replace(' ', '-')}.png`) });
     /* tocar num emoji */

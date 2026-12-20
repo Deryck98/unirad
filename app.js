@@ -1589,11 +1589,14 @@ function stAdesHtml(sk, image, s = null) {
 }
 /* PR 7b: enquete no status aberto. Quem vê toca numa opção: o voto vai na hora (pode trocar) e aparecem as porcentagens.
    O dono vê as porcentagens e, deslizando para cima, quem votou em quê. Ninguém mais vê nomes nem contagem. */
+/* porcentagens aparecem só para o dono e para quem já votou (o resto chega antes, só para a conta ser imediata) */
+const stEnqVer = (s) => !!(s.votes && s.votes.pct && (s.mine || s.votes.my != null));
+const ST_OK = '<svg class="stvk" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function stEnqHtml(a, i, s) {
-  const v = s.votes, ver = !!(v && v.pct), pode = !s.mine;
+  const v = s.votes, ver = stEnqVer(s), pode = !s.mine;
   const ops = (a.ops || []).map((o, j) => {
     const p = ver ? v.pct[j] || 0 : 0, eu = !!v && v.my === j;
-    const inner = `${ver ? `<i class="stvb" style="width:${p}%"></i>` : ''}<em>${esc(o)}</em>${ver ? `<small>${p}%</small>` : ''}`;
+    const inner = `<i class="stvb" style="width:${p}%"></i>${ST_OK}<em>${esc(o)}</em><small>${ver ? p + '%' : ''}</small>`;
     return pode ? `<button type="button" class="stvo${eu ? ' eu' : ''}" data-action="st-vote" data-o="${j}" aria-pressed="${eu}" aria-label="${esc(o)}${ver ? `, ${p}%` : ''}">${inner}</button>` : `<span class="stvo">${inner}</span>`;
   }).join('');
   return `<div class="stad sed-aenq stenq${ver ? ' res' : ''}" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${ops}</div></div>`;
@@ -1605,13 +1608,32 @@ const stTemEnq = (s) => !!(s && s.stickers && (s.stickers.items || []).some((x) 
 function stEnqPinta(s) {
   const c = curStory(), e = document.querySelector('#stades .stenq'); if (!c || c.s !== s || !e) return;
   const it = [...(s.stickers.items || [])].sort((a, b) => (a.z || 0) - (b.z || 0)), i = +e.dataset.i, a = it[i]; if (!a || a.k !== 'poll') return;
-  e.outerHTML = stEnqHtml(a, i, s); stAdesFit();
+  /* atualiza no lugar (sem recriar): as barras deslizam da largura antiga até a nova */
+  const bs = e.querySelectorAll('.stvo'), v = s.votes, ver = stEnqVer(s);
+  if (bs.length !== (a.ops || []).length || !e.querySelector('.stvb')) { e.outerHTML = stEnqHtml(a, i, s); stAdesFit(); return; }
+  e.classList.toggle('res', ver);
+  bs.forEach((b, j) => {
+    const p = ver ? v.pct[j] || 0 : 0, eu = !!v && v.my === j;
+    b.classList.toggle('eu', eu);
+    if (b.tagName === 'BUTTON') { b.setAttribute('aria-pressed', String(eu)); b.setAttribute('aria-label', String(a.ops[j]) + (ver ? `, ${p}%` : '')); }
+    b.querySelector('.stvb').style.width = p + '%'; b.querySelector('small').textContent = ver ? p + '%' : '';
+  });
+}
+/* voto na hora: refaz as contas com o que já se sabe (porcentagens e total) e já mostra; o servidor confirma depois */
+function stVotoCalc(v, nOps, de, para) {
+  const tot = (v && v.total) || 0; let n = Array(nOps).fill(0);
+  if (v && v.pct && tot) { n = v.pct.map((p) => Math.round((p * tot) / 100)); let d = tot - n.reduce((x, y) => x + y, 0); for (let j = 0; d && j < nOps * 2; j++) { const k = j % nOps; if (d > 0) { n[k]++; d--; } else if (n[k] > 0) { n[k]--; d++; } } }
+  if (de != null && de >= 0 && de < nOps && n[de] > 0) n[de]--;
+  n[para]++; const t = n.reduce((x, y) => x + y, 0);
+  const pct = n.map((x) => Math.floor((x * 100) / t)); let falta = 100 - pct.reduce((x, y) => x + y, 0);
+  n.map((x, j) => [(x * 100) % t, j]).sort((a, b) => b[0] - a[0]).forEach(([, j]) => { if (falta > 0) { pct[j]++; falta--; } });
+  return { my: para, pct, total: t };
 }
 /* porcentagens (e, para o dono, os votantes): só quando já votei ou quando o status é meu */
 async function stEnqCarrega(s, forca) {
-  if (!stTemEnq(s) || s.votesLoading || (!forca && s.votes && (!s.mine || s.votes.voters)) || !(s.mine || s.myVote != null)) return;
-  s.votesLoading = true; const antes = JSON.stringify(s.votes || null);
-  try { const r = await Store.storyVotes(s.id); s.votes = r; if (r.my != null) s.myVote = r.my; } catch { /* sem resultado: a enquete fica como está */ }
+  if (!stTemEnq(s) || s.votesLoading || (!forca && s.votes && (!s.mine || s.votes.voters))) return;
+  s.votesLoading = true; const antes = JSON.stringify(s.votes || null), seq = s.voteSeq || 0;
+  try { const r = await Store.storyVotes(s.id); if (!s.votePend && (s.voteSeq || 0) === seq) { s.votes = r; if (r.my != null) s.myVote = r.my; } } catch { /* sem resultado: a enquete fica como está */ }
   s.votesLoading = false; if (JSON.stringify(s.votes || null) === antes) return; /* nada mudou: não redesenha (um toque em andamento não se perde) */ stEnqPinta(s);
   if (s.mine && ui.sv && ui.sv.panel) { const c = curStory(), o = document.getElementById('stv'); if (c && c.s === s && o) { o.outerHTML = modalStory(); bindStory(); } }
 }
@@ -1700,13 +1722,12 @@ function stPrev() {
   sv.panel = false; showStory();
 }
 function curStory() { const g = ui.sv && storyList()[ui.sv.g]; return g ? { g, s: g.stories[ui.sv.i] } : null; }
-const storySnip = (s) => { const t = String(s.text || '').replace(/\s+/g, ' ').trim(); return t ? (t.length > 80 ? t.slice(0, 79) + '…' : t) : '📷 Foto'; };
 async function stReply(rapido) {
   const c = curStory(), inp = document.getElementById('strin'); if (!c || !inp || c.g.anon || c.g.mine) return;
-  if (rapido) { try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { text: `↩ Respondeu ao seu status: “${storySnip(c.s)}”\n${rapido}` }); } catch (e) { toast(e.message); } return; }
+  if (rapido) { try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: rapido }); } catch (e) { toast(e.message); } return; }
   const msg = inp.value.trim(); if (!msg) return;
   inp.disabled = true;
-  try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { text: `↩ Respondeu ao seu status: “${storySnip(c.s)}”\n${msg}` }); inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(e.message); }
+  try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: msg }); inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(e.message); }
   inp.disabled = false;
 }
 /* mostra/esconde o balão "Veja o post ›"; enquanto aparece, o status fica pausado; some sozinho em 4 s */
@@ -3248,6 +3269,7 @@ function chatMsgsHtml() {
     const d = dayLabel(m.t); if (d !== day) { out += `<div class="chday"><span>${d}</span></div>`; day = d; }
     const nx = t.msgs[t.msgs.indexOf(m) + 1], lastOfRun = !nx || nx.mine !== m.mine || dayLabel(nx.t) !== d;
     const wrapOt = (h) => m.mine ? h : `<div class="brow">${lastOfRun && t.other.id ? `<button type="button" class="bav" data-action="view-user" data-id="${t.other.id}" aria-label="Ver perfil de ${esc(fname(t.other.name))}">${chatAv(t.other, 'sm')}</button>` : '<span class="bav"></span>'}${h}</div>`;
+    if (m.stre && !m.deleted) { out += stReHtml(m, t) + rxRowHtml(m); continue; }
     if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
@@ -3262,6 +3284,17 @@ function chatMsgsHtml() {
     out += rxRowHtml(m);
   }
   return out;
+}
+/* reação ou resposta a um status, como no Instagram: linha cinza, miniatura 9:16, emoji grande na quina ou o texto num balão */
+const soEmoji = (t) => /^\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*$/u.test(String(t || '').trim());
+function stReHtml(m, t) {
+  const so = m.story, reac = soEmoji(m.text), raio = m.text.trim() === '⚡';
+  const lab = m.mine ? (reac ? 'Você reagiu ao status' : 'Você respondeu ao status') : (reac ? 'Reagiu ao seu status' : 'Respondeu ao seu status');
+  const th = !so || so.gone ? '<span class="strth gone"><i>Status indisponível</i></span>'
+    : `<button type="button" class="strth sb${so.image ? 'x' : so.bg}" data-action="chat-story" data-id="${m.id}" aria-label="Abrir o status">${so.image ? `<img src="${thumbUrl(so.image)}" alt="" loading="lazy">` : `<span class="strtx">${esc((so.post ? so.post.text : so.text).slice(0, 80))}</span>`}</button>`;
+  const emo = reac ? `<span class="stremo${raio ? ' raio' : ''}" aria-label="${raio ? 'Raio' : esc(m.text)}">${raio ? ic('bolt', 40) : esc(m.text.trim())}</span>` : '';
+  const corpo = `<div class="stre ${m.mine ? 'me' : 'ot'}" data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"><small class="strl">${lab}</small><div class="strw">${th}${emo}</div>${reac ? '' : `<div class="bub ${m.mine ? 'me' : 'ot'} strb"><span class="bt">${esc(m.text)}</span></div>`}<small class="strh">${hm(m.t)}${m.mine ? msgTick(m, t) : ''}</small></div>`;
+  return m.mine ? corpo : `<div class="brow strow">${t.other.id ? `<button type="button" class="bav" data-action="view-user" data-id="${t.other.id}" aria-label="Ver perfil de ${esc(fname(t.other.name))}">${chatAv(t.other, 'sm')}</button>` : '<span class="bav"></span>'}${corpo}</div>`;
 }
 function rxRowHtml(m) {
   if (!m.reactions || !m.reactions.length) return '';
@@ -4905,7 +4938,11 @@ document.addEventListener('click', async (ev) => {
       const mesma = s.zapped && (s.zrx === 'haha' ? 'haha' : 'raio') === r;
       s.zapped = !mesma; s.zrx = !mesma && r === 'haha' ? 'haha' : null; pinta(true);
       try { const x = await Store.zapStory(s.id, r === 'haha' ? 'haha' : null); s.zapped = x.zapped; s.zrx = x.rx === 'haha' ? 'haha' : null; } catch (e) { Object.assign(s, antes); toast(e.message); }
-      pinta(); return;
+      pinta();
+      /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
+      const g = storyList()[ui.sv.g];
+      if (s.zapped && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: s.zrx === 'haha' ? '😂' : '⚡' })).catch(() => { s.zapMsg = false; }); }
+      return;
     }
     if (a === 'st-res-share') {
       /* PR 8: abre o editor com a MESMA foto do status e a enquete como adesivo com o resultado (só porcentagens) */
@@ -4918,9 +4955,18 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-vote') {
       const c = curStory(); if (!c || c.s.mine) return; const s = c.s, o = +el.dataset.o, antes = s.votes, mv = s.myVote;
-      s.votes = { my: o, pct: antes && antes.pct ? antes.pct : null }; s.myVote = o; stEnqPinta(s);
-      try { const r = await Store.voteStory(s.id, o); s.votes = r; s.myVote = r.my; } catch (e) { s.votes = antes; s.myVote = mv; toast(e.message); }
-      stEnqPinta(s); return;
+      if (antes && antes.my === o) return; /* já é o meu voto */
+      const nOps = el.closest('.stenq').querySelectorAll('.stvo').length;
+      /* na hora, sem esperar o servidor */
+      const seq = (s.voteSeq || 0) + 1; s.voteSeq = seq; s.votePend = (s.votePend || 0) + 1;
+      s.votes = stVotoCalc(antes, nOps, antes ? antes.my : null, o); s.myVote = o; stEnqPinta(s);
+      try {
+        const r = await Store.voteStory(s.id, o);
+        if (s.voteSeq === seq) { s.votes = r; s.myVote = r.my; stEnqPinta(s); } /* um voto mais novo já está a caminho: fica o dele */
+      } catch (e) {
+        if (s.voteSeq === seq) { s.votes = antes; s.myVote = mv; stEnqPinta(s); toast('Voto não enviado. Tente de novo.'); }
+      } finally { s.votePend--; }
+      return;
     }
     if (a === 'notif-story') {
       /* aviso de marcação: abre o status (se ainda estiver no ar e eu puder ver) */

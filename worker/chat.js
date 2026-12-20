@@ -236,7 +236,7 @@ export async function chatApi(req, env, user, p, m, h) {
     const miss = [...new Set(rows.filter((x) => x.reply_to && !x.deleted_at && !byId.has(x.reply_to)).map((x) => x.reply_to))];
     const live1 = (x) => !x.deleted_at && x.ref;
     const uniq = (k) => [...new Set(rows.filter((x) => x.kind === k && live1(x)).map((x) => x.ref))].slice(0, 30);
-    const pRefs = uniq('profile'), poRefs = uniq('post'), sRefs = uniq('story');
+    const pRefs = uniq('profile'), poRefs = uniq('post'), sRefs = [...new Set([...uniq('story'), ...uniq('stre')])].slice(0, 40);
     const J = JSON.stringify, IN = 'IN (SELECT value FROM json_each(?))';
     const none = { results: [] };
     const [rx, rep, pu, po, so] = await Promise.all([
@@ -290,7 +290,8 @@ export async function chatApi(req, env, user, p, m, h) {
           reply: x.reply_to && !x.deleted_at ? (r && !r.deleted_at ? { id: r.id, mine: r.sender_id === user.id, text: (r.text || (r.image ? '📷 Foto' : r.kind === 'profile' ? '👤 Perfil' : r.kind === 'post' ? '📰 Publicação' : r.kind === 'story' ? '⚡ Status' : '')).slice(0, 90) } : { id: x.reply_to, gone: true }) : null,
           card: !x.deleted_at && x.kind === 'profile' ? (cards.get(x.ref) || { gone: true, why: 'unavailable' }) : null,
           post: !x.deleted_at && x.kind === 'post' ? (pcards.get(x.ref) || { gone: true, why: 'deleted' }) : null,
-          story: !x.deleted_at && x.kind === 'story' ? (scards.get(x.ref) || { gone: true, why: 'expired' }) : null,
+          story: !x.deleted_at && (x.kind === 'story' || x.kind === 'stre') ? (scards.get(x.ref) || { gone: true, why: 'expired' }) : null,
+          ...(x.kind === 'stre' && !x.deleted_at ? { stre: true } : {}), /* reação ou resposta a um status: miniatura + texto */
           reactions: x.deleted_at ? [] : Object.entries(counts).map(([e, n]) => ({ e, n })), myReaction: mine ? mine.emoji : ''
         };
       })
@@ -307,7 +308,7 @@ export async function chatApi(req, env, user, p, m, h) {
     const text = str(body.text, MAX_TEXT + 1);
     const image = str(body.image, 80), replyTo = str(body.replyTo, 40), kind = str(body.kind, 10), ref = str(body.ref, 40);
     if (text.length > MAX_TEXT) throw bad(`A mensagem pode ter até ${MAX_TEXT} letras.`);
-    if (kind && kind !== 'profile' && kind !== 'post' && kind !== 'story') throw bad('Tipo de mensagem inválido.');
+    if (kind && kind !== 'profile' && kind !== 'post' && kind !== 'story' && kind !== 'stre') throw bad('Tipo de mensagem inválido.');
     if (image && !IMG_RE.test(image)) throw bad('Foto inválida.');
     if (kind === 'profile') {
       if (ref !== 'unirad') {
@@ -331,6 +332,14 @@ export async function chatApi(req, env, user, p, m, h) {
       if (so.anon) throw bad('Status anônimo não pode ser enviado.');
       if (so.is_private && so.user_id !== user.id) throw bad('Status de perfil privado não pode ser enviado.');
       if (await blockedWith(env, user.id, so.user_id)) throw bad('Este status não está disponível.');
+    }
+    if (kind === 'stre') {
+      /* reação/resposta ao status de quem está do outro lado da conversa: status no ar, com nome (anônimo nunca), visível para quem reage */
+      if (!ID_RE.test(ref)) throw bad('Status inválido.');
+      if (!text.trim() || image) throw bad('Escreva a resposta.');
+      const so = await env.DB.prepare('SELECT s.user_id, s.anon, s.created_at, u.is_private FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id = ?').bind(ref).first();
+      if (!so || so.created_at < Date.now() - STORY_TTL || so.anon || so.user_id !== other) throw bad('Este status não está mais no ar.');
+      if (so.is_private && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, so.user_id).first())) throw bad('Este status não está disponível.');
     }
     if (image) {
       const own = await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(image, h.realId || user.id).first();

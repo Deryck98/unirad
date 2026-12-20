@@ -2403,23 +2403,30 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
   .stsombra{display:block;position:absolute;left:0;right:0;top:0;height:128px;background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.18) 55%,rgba(0,0,0,0));z-index:2;pointer-events:none}
   .stv.digitando .stcanvas::after{background:rgba(0,0,0,.66)}
   .stv.digitando .stfoot{bottom:calc(var(--st-tec,0px) + 2px)}
-  .stv.digitando .stemo{top:var(--st-emo,40%);bottom:auto;transform:translate(-50%,-50%);row-gap:22px}
+  /* grade reta 3×2: colunas do tamanho do botão e o mesmo espaço na horizontal e na vertical */
+  .stv.digitando .stemo{top:var(--st-emo,40%);bottom:auto;transform:translate(-50%,-50%);grid-template-columns:repeat(3,72px);grid-auto-rows:72px;gap:20px}
   .stemo button{filter:drop-shadow(0 2px 8px rgba(0,0,0,.4))}
-  .stemo button:nth-child(n+4){translate:16px 0}
 }
 /* ---- PR 7b: enquete do status (votar e porcentagens) e votantes do dono ---- */
 .sed-aenq .stvo{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;margin:0;border:0;border-radius:999px;background:#eef0f4;color:#111;font:inherit;font-weight:700;text-align:left;padding:9px 14px;overflow:hidden;pointer-events:auto;-webkit-tap-highlight-color:transparent}
 .sed-aenq span.stvo{pointer-events:none}
 .sed-aenq .stvo em{position:relative;flex:1;font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sed-aenq .stvo small{position:relative;font-size:14px;font-weight:800}
-.sed-aenq .stvb{position:absolute;left:0;top:0;bottom:0;background:rgba(245,179,1,.35);border-radius:inherit;transition:width .35s ease-out}
+.sed-aenq .stvb{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(11,15,23,.12);border-radius:inherit;transition:width .25s cubic-bezier(.2,.7,.3,1)}
 .sed-aenq .stvo.eu{box-shadow:inset 0 0 0 2px #f5b301}
-.sed-aenq .stvo.eu .stvb{background:rgba(245,179,1,.6)}
-.sed-aenq .stvo:active{transform:scale(.98)}
+.sed-aenq .stvo.eu .stvb{background:#f5b301}
+.sed-aenq .stvk{position:relative;flex:none;display:none;color:#111}
+.sed-aenq .stvo.eu .stvk{display:block}
+.sed-aenq .stvo{transition:transform .12s ease-out}
+.sed-aenq .stvo:active{transform:scale(.96)}
+/* enquete do status: cartão bem arredondado com sombra suave */
+.stenq.sed-aenq{border-radius:22px;box-shadow:0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12)}
+.stenq.sed-aenq b{letter-spacing:.02em;text-align:center}
+.stenq.sed-aenq .stvo small{font-weight:900;min-width:2.6em;text-align:right}
 .sed-aenq .stvo:focus-visible{outline:3px solid #f5b301;outline-offset:2px}
 .stv-row .stvop{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:var(--fs2);padding:4px 10px;border-radius:999px;background:rgba(245,179,1,.18)}
 .stpanel > b + .stv-row.stvt{margin-top:4px}
-@media (prefers-reduced-motion:reduce){.sed-aenq .stvb{transition:none}}
+@media (prefers-reduced-motion:reduce){.sed-aenq .stvb,.sed-aenq .stvo{transition:none}.sed-aenq .stvo:active{transform:none}}
 .stres{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:6px 0}
 .stres span{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stres small{font-weight:700;color:var(--muted)}
@@ -2438,3 +2445,22 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 .sed-filab .btn{min-height:44px;padding:0 18px;width:auto}
 .sed-filab .btn.out{color:#fff;border-color:rgba(255,255,255,.7);background:transparent}
 .sed-filab .sed-envst{margin-right:auto;color:#fff;font-weight:600}
+/* reação/resposta a status na conversa (como no Instagram): linha cinza, miniatura 9:16, emoji grande na quina */
+.stre{display:flex;flex-direction:column;gap:4px;max-width:70%;margin:6px 0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}
+.stre.me{align-self:flex-end;align-items:flex-end}
+.stre.ot{align-self:flex-start;align-items:flex-start}
+.strl{font-size:var(--fs1);color:var(--muted)}
+.strw{position:relative;width:118px;padding:0 0 14px}
+.stre.ot .strw{margin-right:22px}.stre.me .strw{margin-left:22px}
+.strth{display:block;width:118px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;border:0;padding:0;position:relative;color:#fff;font:inherit}
+.strth img{width:100%;height:100%;object-fit:cover;display:block}
+.strtx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:10px;font-weight:800;font-size:13px;line-height:1.25;text-align:center;overflow:hidden;word-break:break-word}
+.strth.gone{background:var(--soft);border:1px solid var(--line);color:var(--muted);display:flex;align-items:center;justify-content:center;text-align:center;font-size:var(--fs2);padding:8px}
+.stremo{position:absolute;bottom:0;font-size:44px;line-height:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}
+.stre.ot .stremo{right:-24px}.stre.me .stremo{left:-24px}
+.stremo.raio{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#f5b301;color:#111;bottom:-2px}
+.stremo.raio svg{width:30px;height:30px}
+.stre .strb{max-width:100%}
+.strh{font-size:var(--fs1);color:var(--muted)}
+.brow.strow{align-items:flex-end}
+.brow.strow .stre{margin-bottom:0}
