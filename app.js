@@ -575,7 +575,7 @@ function modalStEdit() {
   const cab = `<div class="sed-cab">${p.official ? `<span class="avofc">${logo(28, 'sed' + p.id)}</span>` : avatar(quem, p.authorAvatar, 'sm')}<b>${esc(quem)}</b></div>`;
   const texto = String(p.text || '').replace(/\s+/g, ' ').trim();
   const mini = img && texto ? `<p class="sed-mini"><b>${esc(quem)}</b> ${esc(texto.slice(0, 90))}${texto.length > 90 ? '… <span>mais</span>' : ''}</p>` : '';
-  const cartao = sn ? `<div class="sed-cartao sed-minha" id="sedCartao" data-g="img" style="transform:${stTf('img')}"><img class="sed-img" src="${img}" alt="Sua foto" draggable="false"></div>` : `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
+  const cartao = sn ? `<div class="sed-cartao sed-minha${sn.ar ? '' : ' sem-ar'}" id="sedCartao" data-g="img" style="transform:${stTf('img')};--ar:${sn.ar || 1}"><img class="sed-img" src="${img}" alt="Sua foto" draggable="false"></div>` : `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
     ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cab}${img ? `<img class="sed-img" src="${img}" alt="Imagem do post" draggable="false">` : `<div class="sed-txt">${esc(texto.slice(0, 220))}</div>`}${mini}<p class="sed-autor">@${esc(quem)}</p></div>`;
   const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
@@ -671,7 +671,9 @@ function bindStGestos(ov) {
   };
   /* tocar numa área vazia (fora da imagem, dos adesivos e dos botões) abre a tela de texto, como no Instagram */
   palco.addEventListener('click', (e) => {
-    if (e.target !== palco || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250) return;
+    /* foto minha ocupa quase a tela toda: tocar nela (sem arrastar) também abre o texto */
+    const naFoto = ui.stFoto && e.target.closest && e.target.closest('.sed-minha');
+    if ((e.target !== palco && !naFoto) || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250) return;
     stPanelSet('text'); setTimeout(() => { const i = document.getElementById('sttextin'); if (i) i.focus(); }, 50);
   });
   palco.addEventListener('pointerdown', (e) => {
@@ -762,6 +764,9 @@ function bindStEdit() {
   /* teclado: a altura dele vem da área visível da tela (stTeclado); fontes, cores, legenda e enquete ficam logo acima */
   if (window.visualViewport && !window.stTecLigado) { window.stTecLigado = true; window.visualViewport.addEventListener('resize', stTeclado); window.visualViewport.addEventListener('scroll', stTeclado); }
   stTeclado();
+  /* foto minha em tela cheia: a proporção da foto (largura ÷ altura) decide o tamanho; fica guardada para não piscar ao redesenhar */
+  const fm = ui.stFoto && ov.querySelector('.sed-minha'), fmi = fm && fm.querySelector('img');
+  if (fmi) { const poe = () => { if (!fmi.naturalWidth || !ui.sn) return; ui.sn.ar = fmi.naturalWidth / fmi.naturalHeight; fm.style.setProperty('--ar', ui.sn.ar); fm.classList.remove('sem-ar'); }; if (fmi.complete) poe(); else fmi.addEventListener('load', poe); }
   /* foto minha: o + da colagem escolhe mais fotos da galeria (mesmas regras de antes) */
   const sf = document.getElementById('snFile'); if (sf && ui.stFoto) sf.addEventListener('change', () => snPick(sf));
   /* folha da legenda: contador perto do limite; a bolinha azul aparece quando há texto; "Concluído" do teclado confirma */
@@ -1703,7 +1708,7 @@ async function snRebuild() {
   if (n.parts.length === 1) { const p = n.parts[0]; n.parts = null; n.sel = null; return snSetBlob(p.blob); }
   const bl = await collageBlob(n.parts); if (!bl) throw new Error('Não consegui montar a colagem.');
   if (n.url) URL.revokeObjectURL(n.url);
-  n.blob = bl; n.url = URL.createObjectURL(bl); stopCam(); snMostra();
+  n.blob = bl; n.url = URL.createObjectURL(bl); n.ar = null; stopCam(); snMostra();
 }
 async function snAddParts(files) {
   const n = ui.sn; if (!n) return;
@@ -1715,7 +1720,7 @@ async function snAddParts(files) {
 function snSetBlob(blob) {
   const n = ui.sn; if (!n) return;
   if (n.url) URL.revokeObjectURL(n.url);
-  n.blob = blob; n.url = URL.createObjectURL(blob); n.text = ''; stopCam(); snMostra();
+  n.blob = blob; n.url = URL.createObjectURL(blob); n.ar = null; n.text = ''; stopCam(); snMostra();
 }
 /* foto minha (galeria ou câmera) pronta: abre no mesmo editor do compartilhar post (imagem inteira, fundo desfocado,
    Aa, @, enquete, gestos, lixeira, legenda, voltar com aviso). As regras de foto e envio continuam as de antes. */

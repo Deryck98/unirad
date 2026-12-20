@@ -2317,7 +2317,10 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 .sed.foto{--sed-baixo:calc(158px + env(safe-area-inset-bottom))}
 .sed.foto.tira{--sed-baixo:calc(250px + env(safe-area-inset-bottom))}
 .sed-minha{cursor:default}
-.sed-minha .sed-img{max-height:calc(100dvh - var(--sed-baixo) - 48px)}
+/* foto minha como no Instagram: preenche a largura toda e quase toda a altura acima da parte de baixo, sem cortar
+   (proporção --ar); o fundo desfocado só preenche o que sobra. Post compartilhado continua no cartão. */
+.sed-minha .sed-img{width:min(100vw,calc((100dvh - var(--sed-baixo) - 8px) * var(--ar)));height:auto;aspect-ratio:var(--ar);max-width:none;max-height:none;object-fit:contain;border-radius:12px}
+.sed-minha.sem-ar{opacity:0}
 .sed-opc{display:flex;gap:8px;margin:2px 0 10px}
 .sed-chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:17px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:14px;font-weight:600;border:0}
 .sed-sw{width:30px;height:18px;border-radius:9px;background:rgba(255,255,255,.35);position:relative;flex:none}
