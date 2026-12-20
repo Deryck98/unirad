@@ -81,15 +81,16 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     const mt = await pg.evaluate(() => { const cd = document.getElementById('sedCartao'), r = cd.getBoundingClientRect(); return { branco: getComputedStyle(cd).backgroundColor, txt: (cd.querySelector('.sed-txt') || {}).textContent || '', dentro: r.left >= 0 && r.right <= innerWidth }; });
     check(`${n}: post sem foto vira cartão branco com o texto`, /255, 255, 255/.test(mt.branco) && /Post só de texto/.test(mt.txt) && mt.dentro, JSON.stringify(mt));
     /* campos: legenda, texto e busca agora recebem o que é digitado */
-    await pg.tap('#stcapin'); await pg.keyboard.type('Bom plantão', { delay: 10 });
-    await pg.evaluate(() => document.activeElement.blur()); await sleep(600); /* com a legenda aberta as bolinhas ficam apagadas (PR 4): fecha o teclado antes */
+    /* legenda na folha (PR A): abre, digita e confirma na bolinha azul; ela vira bolhinha sobre a imagem */
+    await pg.tap('#sed .sed-legbtn'); await pg.waitForFunction(() => document.activeElement && document.activeElement.id === 'stcapin', null, { timeout: 5000 }); await pg.keyboard.type('Bom plantão', { delay: 10 });
+    await pg.tap('#stlegok'); await sleep(400);
     await pg.tap('[data-action="stedit-mention"]'); await pg.waitForSelector('#stmin', { timeout: 5000 });
     await pg.waitForFunction(() => document.querySelectorAll('#stplist .sed-pes').length >= 2, null, { timeout: 8000 });
     await pg.tap('#stmin'); await pg.keyboard.type('Clara', { delay: 15 }); await sleep(300);
     const fl = await pg.evaluate(() => [...document.querySelectorAll('#stplist .sed-pes')].filter((b) => !b.hidden).map((b) => b.dataset.name));
     check(`${n}: busca de pessoas filtra enquanto digita`, fl.length >= 1 && fl.every((x) => /Clara/.test(x)), JSON.stringify(fl));
     await pg.goBack(); await sleep(500);
-    const cap = await pg.evaluate(() => (document.getElementById('stcapin') || {}).value);
+    const cap = await pg.evaluate(() => (document.querySelector('#sed .sed-legbol span') || {}).textContent);
     check(`${n}: voltar fecha só o painel e a legenda digitada continua`, cap === 'Bom plantão' && !!(await pg.$('#sedCartao')), cap);
     await pg.tap('[data-action="stedit-text"]'); await pg.waitForSelector('#sttextin', { timeout: 5000 }); await sleep(200);
     await pg.keyboard.type('Partiu', { delay: 15 }); await pg.tap('[data-action="stedit-text-ok"]'); await sleep(500);

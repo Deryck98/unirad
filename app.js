@@ -509,11 +509,18 @@ const ST_CORES = ['#ffffff', '#000000', '#f5b301', '#ff4d6d', '#22c55e', '#0095f
 const SED_IC = {
   voltar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   enquete: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
+  subir: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   enviar: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   lixo: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>'
 };
 function stPanelHtml(panel) {
+  if (panel === 'leg') {
+    /* folha da legenda como no Instagram: escura, cantos arredondados, alça, foto da conta, campo e, com texto, a bolinha azul
+       com seta para cima (confirma e fecha o teclado). Fica colada em cima do teclado (--sed-tec) */
+    const v = ui.stCap || '';
+    return `<div class="sed-legf" role="dialog" aria-label="Legenda"><span class="sed-alca" aria-hidden="true"></span><div class="sed-legrow">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<div class="sed-legw"><input id="stcapin" class="sed-leg" maxlength="${ST_LEG_MAX}" placeholder="Adicione uma legenda…" autocomplete="off" enterkeyhint="done" value="${esc(v)}" aria-label="Legenda"><span class="sed-cnt" hidden></span></div><button type="button" class="sed-legok" id="stlegok" data-action="stedit-leg-ok" aria-label="Confirmar legenda"${v.trim() ? '' : ' hidden'}>${SED_IC.subir}</button></div></div>`;
+  }
   const fonte = ui.stFont || 'padrao', cor = ui.stColor || '#ffffff';
   if (panel === 'text') {
     /* tela de texto como no Instagram: fundo escuro desfocado, o texto aparece enquanto digita, ✓ em cima à direita,
@@ -575,9 +582,12 @@ function modalStEdit() {
   const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" data-g="text" data-action="stedit-text" role="button" aria-label="Editar texto" style="font-size:${ui.stSize || 28}px;transform:${stTf('text')};color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
     + (ui.stPoll && panel !== 'poll' ? `<div class="sed-ades sed-aenq" data-g="poll" data-action="stedit-poll" role="button" aria-label="Editar enquete" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div>${(ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b]).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>` : '');
   const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button><button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button></div>`;
-  const base = panel ? '' : `<div class="sed-baixo"><div class="sed-legw"><input id="stcapin" class="sed-leg" maxlength="${ST_LEG_MAX}" placeholder="Adicione uma legenda…" autocomplete="off" value="${esc(ui.stCap || '')}" aria-label="Legenda"><span class="sed-cnt" hidden></span></div>
+  /* legenda confirmada: bolhinha clara lá embaixo à esquerda, no lugar do campo, logo acima da pílula (como no Instagram); tocar reabre a folha */
+  const leg = (ui.stCap || '').trim();
+  const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
+  const base = panel ? '' : `<div class="sed-baixo">${leg ? `<div class="sed-legw">${bolha}</div>` : '<div class="sed-legw"><button type="button" class="sed-leg sed-legbtn" data-action="stedit-leg">Adicione uma legenda…</button></div>'}
     <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>${ui.stEnviando ? '<span class="sed-envst" role="status">Enviando…</span>' : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${SED_IC.enviar}</button></div></div>`;
-  return `<div class="overlay sed${panel ? ' com-painel' : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
+  return `<div class="overlay sed${panel ? ' com-painel' : ''}${panel === 'leg' ? ' legenda' : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
     <div class="sed-palco" id="sedPalco">${cartao}${ades}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
@@ -648,8 +658,7 @@ function bindStGestos(ov) {
   };
   /* tocar numa área vazia (fora da imagem, dos adesivos e dos botões) abre a tela de texto, como no Instagram */
   palco.addEventListener('click', (e) => {
-    /* com a legenda aberta, o primeiro toque fora só fecha o teclado (como no Instagram), não abre o texto */
-    if (e.target !== palco || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250 || Date.now() - (ui.stLegSaiu || 0) < 500) return;
+    if (e.target !== palco || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250) return;
     stPanelSet('text'); setTimeout(() => { const i = document.getElementById('sttextin'); if (i) i.focus(); }, 50);
   });
   palco.addEventListener('pointerdown', (e) => {
@@ -703,7 +712,7 @@ function stTeclado() {
   const palco = document.getElementById('sedPalco'), cartao = document.getElementById('sedCartao'); if (!palco) return;
   palco.style.scale = '';
   if (!o.classList.contains('legenda')) return;
-  if (tec > 80) ui.stTecVisto = true; else if (ui.stTecVisto) { ui.stTecVisto = false; const c = document.getElementById('stcapin'); if (c) c.blur(); return; }
+  if (tec > 80) ui.stTecVisto = true; else if (ui.stTecVisto) { ui.stTecVisto = false; if (ui.stPanel === 'leg') stPanelSet(''); return; }
   if (cartao) { const P = palco.getBoundingClientRect(), C = cartao.getBoundingClientRect(); const k = Math.min(1, (P.height - 24) / C.height, (P.width - 24) / C.width); if (k < 1) palco.style.scale = String(Math.max(0.3, k)); }
 }
 /* deslizar para baixo numa janela do editor: ela acompanha o dedo; passou de 80 px, fecha (como o voltar) */
@@ -740,15 +749,15 @@ function bindStEdit() {
   /* teclado: a altura dele vem da área visível da tela (stTeclado); fontes, cores, legenda e enquete ficam logo acima */
   if (window.visualViewport && !window.stTecLigado) { window.stTecLigado = true; window.visualViewport.addEventListener('resize', stTeclado); window.visualViewport.addEventListener('scroll', stTeclado); }
   stTeclado();
-  /* legenda: ao tocar, a barra sobe com o teclado, a imagem escurece e as bolinhas apagam; ao sair, tudo volta */
+  /* folha da legenda: contador perto do limite; a bolinha azul aparece quando há texto; "Concluído" do teclado confirma */
   const cap = document.getElementById('stcapin');
   if (cap) {
-    cap.addEventListener('focus', () => { ov.classList.add('legenda'); ui.stTecVisto = false; stTeclado(); });
-    cap.addEventListener('blur', () => { ov.classList.remove('legenda'); ui.stLegSaiu = Date.now(); stTeclado(); });
-    cap.addEventListener('input', () => stConta(cap)); stConta(cap);
+    cap.addEventListener('input', () => { stConta(cap); const b = document.getElementById('stlegok'); if (b) b.hidden = !cap.value.trim(); });
+    cap.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); stSave(); stPanelSet(''); } });
+    stConta(cap);
   }
   /* deslizar para baixo fecha a folha Marcar, a tela de texto e a da enquete, mantendo a edição (igual ao voltar) */
-  ov.querySelectorAll('.sed-folha, .sed-ted, .sed-enq').forEach(stDeslizar);
+  ov.querySelectorAll('.sed-folha, .sed-ted, .sed-enq, .sed-legf').forEach(stDeslizar);
   /* enquete: contadores, ✓ só com pergunta e 2 opções, e "Adicionar outra opção…" vira opção ao digitar (até 4) */
   const pq = document.getElementById('stpq');
   if (pq) {
@@ -5086,6 +5095,8 @@ document.addEventListener('click', async (ev) => {
     /* cor e fonte mudam na hora, sem redesenhar (o texto não perde o foco e o teclado continua aberto) */
     if (a === 'stedit-color') { stSave(); ui.stColor=el.dataset.c; el.parentNode.querySelectorAll('button').forEach((b)=>b.classList.toggle('on', b===el)); const t=document.getElementById('sttextin'); if(t){t.style.color=ui.stColor; t.focus({preventScroll:true});} return; }
     if (a === 'stedit-font') { stSave(); ui.stFont=el.dataset.f; el.parentNode.querySelectorAll('button').forEach((b)=>b.classList.toggle('on', b===el)); const t=document.getElementById('sttextin'); if(t){t.style.fontFamily=(ST_FONTS.find((f)=>f[0]===ui.stFont)||ST_FONTS[0])[2]; stTextoAltura(t); t.focus({preventScroll:true});} return; }
+    if (a === 'stedit-leg') { if(Date.now()-(ui.stArrastouEm||0)<250)return; ui.stTecVisto=false; stPanelSet('leg'); setTimeout(()=>{const i=document.getElementById('stcapin'); if(i){i.focus(); const n=i.value.length; i.setSelectionRange(n,n);}},50); return; }
+    if (a === 'stedit-leg-ok') { stSave(); return stPanelSet(''); }
     if (a === 'stedit-text-ok') { stSave(); return stPanelSet(''); }
     if (a === 'stedit-mention') { if(ui.stPanel!=='mention')ui.stSel=[...(ui.stMentions||[])]; stPanelSet(ui.stPanel==='mention'?'':'mention'); if(ui.stPeople==null){try{const r=await Store.stSugeridos(); ui.stPeople=r.people||[];}catch{ui.stPeople=[];} if(ui.modal==='stedit')render();} setTimeout(()=>{const i=document.getElementById('stmin'); if(i)i.focus();},50); return; }
     if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } stMarcaUi(); toast(tira?'Marcação removida':`Você marcou ${n}`, false, 2000); return; }
