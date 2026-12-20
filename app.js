@@ -546,10 +546,9 @@ function modalStEdit() {
   const cartao = `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
     ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cab}${img ? `<img class="sed-img" src="${img}" alt="Imagem do post" draggable="false">` : `<div class="sed-txt">${esc(texto.slice(0, 220))}</div>`}${mini}<p class="sed-autor">@${esc(quem)}</p></div>`;
   const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
-  const marcados = ui.stMentions || (ui.stMention ? [ui.stMention] : []);
+  /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
   /* adesivos (o arrastar, a pinça e o giro chegam no próximo PR) */
   const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" style="top:18%;color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
-    + (marcados.length ? `<p class="sed-ades sed-amar" style="top:78%">${marcados.map((m) => '@' + esc(m)).join(' ')}</p>` : '')
     + (ui.stPoll ? `<div class="sed-ades sed-aenq" style="top:62%"><b>${esc(ui.stPoll.q)}</b><div><span>${esc(ui.stPoll.a)}</span><span>${esc(ui.stPoll.b)}</span></div></div>` : '');
   const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button><button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button></div>`;
   const base = panel ? '' : `<div class="sed-baixo"><input id="stcapin" class="sed-leg" maxlength="120" placeholder="Adicione uma legenda…" autocomplete="off" value="${esc(ui.stCap || '')}" aria-label="Legenda">
@@ -4867,7 +4866,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'stedit-font') { stSave(); ui.stFont=el.dataset.f; render(); return; }
     if (a === 'stedit-text-ok') { stSave(); return stPanelSet(''); }
     if (a === 'stedit-mention') { if(ui.stPanel!=='mention')ui.stSel=[...(ui.stMentions||[])]; stPanelSet(ui.stPanel==='mention'?'':'mention'); if(ui.stPeople==null){try{const r=await Store.chatPeople(); ui.stPeople=r.people||[];}catch{ui.stPeople=[];} if(ui.modal==='stedit')render();} setTimeout(()=>{const i=document.getElementById('stmin'); if(i)i.focus();},50); return; }
-    if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; ui.stSel=ui.stSel.includes(n)?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; render(); return; }
+    if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } render(); return; }
     if (a === 'stedit-mention-add') { ui.stMentions=[...(ui.stSel||[])]; ui.stMention=ui.stMentions[0]||''; return stPanelSet(''); }
     if (a === 'stedit-poll') { stPanelSet(ui.stPanel==='poll'?'':'poll'); setTimeout(()=>{const i=document.getElementById('stpq'); if(i)i.focus();},50); return; }
     if (a === 'stedit-poll-ok') { const q=(document.getElementById('stpq')||{}).value||''; if(!q.trim())return toast('Escreva a pergunta da enquete.'); ui.stPoll={q:q.trim(),a:((document.getElementById('stpa')||{}).value||'Sim').trim()||'Sim',b:((document.getElementById('stpb')||{}).value||'Não').trim()||'Não'}; return stPanelSet(''); }

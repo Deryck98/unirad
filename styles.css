@@ -2182,7 +2182,6 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 /* adesivos (posição fixa por enquanto; arrastar, pinça e giro no próximo PR) */
 .sed-ades{position:absolute;left:50%;transform:translate(-50%,-50%);margin:0;max-width:calc(100vw - 132px);text-align:center;pointer-events:none}
 .sed-atxt{font-size:22px;font-weight:800;padding:4px 12px;border-radius:10px;background:rgba(0,0,0,.72);word-break:break-word}
-.sed-amar{font-size:15px;font-weight:800;padding:6px 12px;border-radius:10px;background:#fff;color:#0b5ed7}
 .sed-aenq{width:220px;background:#fff;color:#111;border-radius:16px;padding:12px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .sed-aenq b{display:block;font-size:15px;margin-bottom:10px}
 .sed-aenq div{display:flex;gap:8px}.sed-aenq span{flex:1;padding:9px 4px;border-radius:10px;background:#f1f3f6;font-weight:700;color:#0b5ed7}
