@@ -2427,3 +2427,14 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 .stres > i > i{display:block;height:100%;background:#f5b301;border-radius:inherit}
 /* PR 8: "Compartilhar resultados" no painel do dono */
 .stpanel .stresbtn{width:100%;margin:8px 0 4px}
+/* ---- PR D: várias fotos no status ---- */
+.sn-esc{position:absolute;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:12;display:flex;flex-direction:column;gap:10px;padding:18px 16px 12px;border-radius:var(--r-l);background:var(--card);color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.sn-esc b{font-size:var(--fs4);text-align:center}
+.sn-esc .btn{width:100%}
+.sn-esc p{text-align:center;margin:0}
+.sn-esc .ghost{align-self:center;min-height:44px;padding:0 18px}
+.sed-fila{position:absolute;top:calc(env(safe-area-inset-top) + 22px);left:50%;transform:translateX(-50%);z-index:6;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-weight:700;font-size:var(--fs2);white-space:nowrap;pointer-events:none}
+.sed-filab{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 12px 8px}
+.sed-filab .btn{min-height:44px;padding:0 18px;width:auto}
+.sed-filab .btn.out{color:#fff;border-color:rgba(255,255,255,.7);background:transparent}
+.sed-filab .sed-envst{margin-right:auto;color:#fff;font-weight:600}
