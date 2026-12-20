@@ -1554,9 +1554,12 @@ let storyCleanAt = 0;
 const RING_WHERE = `s.anon = 0 AND s.created_at > ?2 AND (s.user_id = 'unirad' OR (u.suspended = 0
   AND (s.user_id = ?1 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = s.user_id AND f.status = 'ok') OR (s.region = ?3 AND u.is_private = 0))
   AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = s.user_id) OR (k.blocker_id = s.user_id AND k.blocked_id = ?1))))`;
-/* quem conta como "viu": nunca o dono; nos status oficiais, nunca o fundador (é ele quem publica) */
-const VIEWER_OK = `v.user_id != s.user_id AND NOT (s.user_id = 'unirad' AND v.user_id IN (SELECT id FROM users WHERE is_admin = 1))`;
-const storyOwner = (user, uid) => uid === user.id || (uid === OFC && !!user.is_admin);
+/* quem conta como "viu": nunca o dono. Nos status oficiais, o fundador vendo no modo "Atuando como UniRad" fica gravado
+   com zap = -1 (só para o anel ficar cinza) e não conta; na conta pessoal ele é um membro comum e conta */
+const VIEWER_OK = `v.user_id != s.user_id AND v.zap >= 0`;
+/* dono do status: o próprio autor; nos status oficiais, o fundador SÓ quando está atuando como UniRad (user.rxId = OFC,
+   conferido a cada pedido: fundador + cabeçalho X-Atuar + senha das últimas 24 h). Na conta pessoal ele vota e reage como qualquer membro. */
+const storyOwner = (user, uid) => uid === user.id || (uid === OFC && !!user.is_admin && user.rxId === OFC);
 async function storyRings(env, user, only = null) {
   const r = await env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n, SUM(EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1)) AS vis
     FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE}${only ? ' AND s.user_id = ?4' : ''} GROUP BY s.user_id`).bind(...[user.id, Date.now() - STORY_TTL, user.region, ...(only ? [only] : [])]).all();
@@ -1577,7 +1580,7 @@ async function userStories(env, user, uid) {
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: !!x.zapped, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers) };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers) };
     if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -1629,7 +1632,7 @@ async function listStories(env, user, ctx, brasil = false) {
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
     /* status anônimo de outra pessoa: só a hora cheia (o minuto exato não sai do servidor, como nos posts anônimos) */
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: !!r.zapped, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers) };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers) };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -1639,7 +1642,7 @@ async function listStories(env, user, ctx, brasil = false) {
     if (isMine) continue;
     let g = groups.get(r.user_id);
     if (!g) { const ofc = r.user_id === OFC; g = { tier: r.pri, userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), stories: [] }; groups.set(r.user_id, g); }
-    if (r.user_id === OFC && user.is_admin) { st.mine = true; st.views = r.views; st.zaps = r.zaps; } /* o fundador vê quem viu e pode apagar */
+    if (r.user_id === OFC && storyOwner(user, OFC)) { st.mine = true; st.views = r.views; st.zaps = r.zaps; } /* o fundador vê quem viu e pode apagar */
     g.stories.push(st);
   }
   const list = [...groups.values()];
@@ -1812,12 +1815,13 @@ async function storyAction(env, user, id, action, m, req) {
   }
   if (storyOwner(user, st.user_id)) {
     /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
-    if (action === 'view' && m === 'POST') await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0)').bind(id, user.id, Date.now()).run();
+    if (action === 'view' && m === 'POST') await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), st.user_id === OFC ? -1 : 0).run();
     return json({ ok: true });
   }
   if (!st.anon && (await blockedPair(env, user.id, st.user_id))) throw new HttpError(404, 'Este status não está mais disponível.');
   if (action === 'view' && m === 'POST') {
-    await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0)').bind(id, user.id, Date.now()).run();
+    /* fundador na conta pessoal que já tinha visto como UniRad (zap -1): agora conta como visto por ele */
+    await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0) ON CONFLICT (story_id, user_id) DO UPDATE SET zap = 0, created_at = excluded.created_at WHERE story_views.zap < 0').bind(id, user.id, Date.now()).run();
     return json({ ok: true });
   }
   if (action === 'zap' && m === 'POST') {
@@ -1825,7 +1829,7 @@ async function storyAction(env, user, id, action, m, req) {
     let want = 1;
     try { const b = req ? await req.json() : null; if (b && b.reaction === 'haha') want = 2; } catch { /* sem corpo = raio */ }
     const cur = await env.DB.prepare('SELECT zap FROM story_views WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
-    const was = cur ? cur.zap | 0 : 0, now = was === want ? 0 : want;
+    const was = cur ? Math.max(0, cur.zap | 0) : 0, now = was === want ? 0 : want;
     if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(now, id, user.id).run();
     else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), now).run();
     /* raio avisa como antes (só quando não havia reação); 😂 avisa ao chegar ou ao trocar para ele */

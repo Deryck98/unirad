@@ -229,6 +229,8 @@ const atuOn = () => !!(ui.asOfc && ui.user && ui.user.admin && Store && Store.mo
 function atuSet(on) {
   /* trocou de conta (pessoal ↔ UniRad): os raios "já dados" mudam; o feed é lido de novo, sem esqueleto */
   if (!!ui.asOfc !== !!on && ui.user && Store.mode === 'api' && ui.posts) setTimeout(() => refresh({ quiet: true }), 0);
+  /* status: na conta pessoal o fundador vota e reage nos status do UniRad; atuando como UniRad ele é o dono. Lê de novo. */
+  if (!!ui.asOfc !== !!on && ui.user && Store.mode === 'api' && ui.stories) { ui.stories = null; setTimeout(() => loadStories(), 0); }
   ui.asOfc = !!on; ui.ofcProf = null; ui.side = null; ui.ofcMsg = null; ui.chat = null; setAtuar(atuOn());
   try { if (on) sessionStorage.setItem(ATU_KEY, '1'); else sessionStorage.removeItem(ATU_KEY); } catch { /* ignorado */ }
 }
@@ -511,6 +513,9 @@ function stSave() {
 }
 /* enquete (só criar e mostrar na tela; salvar e votar ficam para o PR 7): pergunta até 80 letras, até 4 opções de até 25 */
 const ST_ENQ_Q = 80, ST_ENQ_OP = 25, ST_ENQ_MAX = 4, ST_LEG_MAX = 200;
+/* enquete como no Instagram: 70% da largura do status; a pinça vai de 60% a 100% da largura */
+const ST_ENQ_W = 0.7, ST_ENQ_SMIN = 0.6 / ST_ENQ_W, ST_ENQ_SMAX = 1 / ST_ENQ_W;
+const stEnqW = (sk) => `width:${Math.round((+sk.w || 390) * ST_ENQ_W)}px`;
 const stEnqLe = () => ({ q: ((document.getElementById('stpq') || {}).value || ''), ops: [...document.querySelectorAll('#sed .sed-opin')].map((i) => i.value) });
 const stEnqLimpa = (r) => { const ops = r.ops.map((o) => o.trim()).filter(Boolean).slice(0, ST_ENQ_MAX); return { q: r.q.trim(), ops, a: ops[0], b: ops[1] }; };
 const stEnqValida = (r) => !!(r && r.q.trim() && r.ops.filter((o) => o.trim()).length >= 2);
@@ -721,7 +726,7 @@ function bindStGestos(ov) {
     d.x = e.clientX; d.y = e.clientY; const p = pos(g.k);
     if (dedos.size >= 2 && g.duplo) {
       const n = dois(), o = g.duplo;
-      p.s = Math.min(4, Math.max(0.3, g.p0.s * n.d / o.d)); p.r = g.p0.r + (n.a - o.a) * 180 / Math.PI;
+      p.s = g.k === 'poll' ? Math.min(ST_ENQ_SMAX, Math.max(ST_ENQ_SMIN, g.p0.s * n.d / o.d)) : Math.min(4, Math.max(0.3, g.p0.s * n.d / o.d)); p.r = g.p0.r + (n.a - o.a) * 180 / Math.PI;
       p.x = g.p0.x + n.mx - o.mx; p.y = g.p0.y + n.my - o.my;
       if (!g.mexeu) { g.mexeu = true; ov.classList.add('arrastando'); }
       prende(); encaixaGiro(); aplica(); encaixa(); linhaGiro(); return;
@@ -1580,8 +1585,8 @@ function stAdesHtml(sk, image, s = null) {
   const h = it.map((a, i) => {
     if (a.k === 'img') return image ? `<img class="stad stad-img" data-i="${i}" src="${imgUrl(image)}" alt="" decoding="async">` : '';
     if (a.k === 'text') { const ff = (ST_FONTS.find((f) => f[0] === a.f) || ST_FONTS[0])[2]; return `<p class="stad sed-atxt" data-i="${i}" style="font-size:${+a.fs || 28}px;color:${/^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#fff'};font-family:${ff};max-width:${Math.max(120, (+sk.w || 390) - 132)}px">${esc(a.t)}</p>`; }
-    if (a.k === 'res') return `<div class="stad sed-aenq stenq stresul" data-i="${i}" role="group" aria-label="Resultado da enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${stResOps(a)}</div></div>`;
-    if (a.k === 'poll') return s ? stEnqHtml(a, i, s) : `<div class="stad sed-aenq" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${(a.ops || []).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>`;
+    if (a.k === 'res') return `<div class="stad sed-aenq stenq stresul" style="${stEnqW(sk)}" data-i="${i}" role="group" aria-label="Resultado da enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${stResOps(a)}</div></div>`;
+    if (a.k === 'poll') return s ? stEnqHtml(a, i, s, sk) : `<div class="stad sed-aenq" style="${stEnqW(sk)}" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${(a.ops || []).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>`;
     return '';
   }).join('');
   const temImg = image && !it.some((a) => a.k === 'img');
@@ -1592,14 +1597,14 @@ function stAdesHtml(sk, image, s = null) {
 /* porcentagens aparecem só para o dono e para quem já votou (o resto chega antes, só para a conta ser imediata) */
 const stEnqVer = (s) => !!(s.votes && s.votes.pct && (s.mine || s.votes.my != null));
 const ST_OK = '<svg class="stvk" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function stEnqHtml(a, i, s) {
+function stEnqHtml(a, i, s, sk = s.stickers || {}) {
   const v = s.votes, ver = stEnqVer(s), pode = !s.mine;
   const ops = (a.ops || []).map((o, j) => {
     const p = ver ? v.pct[j] || 0 : 0, eu = !!v && v.my === j;
     const inner = `<i class="stvb" style="width:${p}%"></i>${ST_OK}<em>${esc(o)}</em><small>${ver ? p + '%' : ''}</small>`;
     return pode ? `<button type="button" class="stvo${eu ? ' eu' : ''}" data-action="st-vote" data-o="${j}" aria-pressed="${eu}" aria-label="${esc(o)}${ver ? `, ${p}%` : ''}">${inner}</button>` : `<span class="stvo">${inner}</span>`;
   }).join('');
-  return `<div class="stad sed-aenq stenq${ver ? ' res' : ''}" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${ops}</div></div>`;
+  return `<div class="stad sed-aenq stenq${ver ? ' res' : ''}" style="${stEnqW(sk)}" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${ops}</div></div>`;
 }
 /* PR 8: adesivo "resultado da enquete" (compartilhado pelo dono): pergunta, barras e só as porcentagens; sem votos nem nomes */
 const stResOps = (a) => (a.ops || []).map((o, j) => { const p = Math.max(0, Math.min(100, +(a.pct || [])[j] || 0)); return `<span class="stvo"><i class="stvb" style="width:${p}%"></i><em>${esc(o)}</em><small>${p}%</small></span>`; }).join('');
