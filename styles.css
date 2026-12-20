@@ -2353,3 +2353,37 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 .sed-sw::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
 .sed-sw.on{background:#3b5bfd}.sed-sw.on::after{left:12px}
 .sed.foto .sed-enviar{width:48px;height:48px;background:#4f5bf7}
+/* ---- visualizador de status (celular), como no Instagram com o visual do UniRad ----
+   moldura 9:16 de ponta a ponta com cantos arredondados; em volta, a própria imagem desfocada; a moldura não se mexe com o
+   teclado (stLayout guarda a altura da tela sem teclado). No computador (1024 px ou mais) a moldura ocupa a janela, como antes. */
+.stcanvas{position:absolute;inset:0}
+.stblur,.stsub{display:none}
+.stemo{display:none}
+.stv.digitando .stemo{display:grid;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom) + var(--st-tec,0px) + 48px + 26px);grid-template-columns:repeat(3,92px);row-gap:14px;justify-items:center;z-index:6}
+.stemo button{width:72px;height:72px;padding:0;border:0;background:none;font-size:48px;line-height:1;display:grid;place-items:center;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
+.stemo button:active{transform:scale(.9)}
+@media (max-width:1023px){
+  .stv .stwrap{max-width:none}
+  .stv .stwrap:not(.sbx)::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.35)}
+  .stblur{display:block;position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;filter:blur(34px) brightness(.55);pointer-events:none}
+  .stcanvas{inset:auto;left:0;right:0;top:calc(var(--st-top,0px) + env(safe-area-inset-top));height:var(--st-h,100%);border-radius:14px;overflow:hidden;z-index:0}
+  .stcanvas .stblur{filter:blur(26px) brightness(.85)}
+  .stzone{padding:0}
+  .stimg{position:relative;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
+  .stprog{top:calc(var(--st-top,0px) + env(safe-area-inset-top) + 8px);left:8px;right:8px}
+  .sthead{top:calc(var(--st-top,0px) + env(safe-area-inset-top) + 18px);left:12px;right:4px;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+  .sthead .avatar{width:32px;height:32px;font-size:12px}
+  .sthead b{font-size:15px}
+  .sthead small{display:inline;margin-left:6px;font-size:14px}
+  .stsub{display:block;font-size:13px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stfoot{left:8px;right:8px;bottom:calc(12px + env(safe-area-inset-bottom) + var(--st-tec,0px));gap:2px}
+  .stfoot .stzap{width:44px;height:44px;border:0;background:none}
+  .stfoot .stzap.on{background:none;color:#f5b301}
+  .stfoot .stzap.sthaha.on{background:rgba(255,204,77,.28)}
+  .strep{background:none;border:1.5px solid rgba(255,255,255,.7);padding:0 5px 0 18px;margin-right:4px}
+  .strep .stsend{display:none}
+  .strep.tem .stsend{display:grid}
+  .stv.digitando .stfoot>:not(.strep){display:none}
+  .stv.digitando .strep{margin-right:0;border-color:#fff}
+  .stv.digitando .stcanvas::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:5;pointer-events:none}
+}

@@ -1527,7 +1527,7 @@ function modalStory() {
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return '';
   const head = g.anon ? `<div class="avatar anonst">${ic('user', 18)}</div><div><b>Anônimo</b><small>${ago(s.t)}</small></div>`
     : g.official ? `<span class="avofc"${tapU('unirad')}>${logo(36, 'sth')}</span><div${tapU('unirad')}><b>UniRad${obadgeS()}</b><small>${ago(s.t)}</small></div>`
-    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : esc(g.name)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small></div>`;
+    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : esc(g.name)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small>${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
   const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? 'cur' : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
@@ -1535,17 +1535,19 @@ function modalStory() {
   const body = s.post ? '' : s.image ? (sk && !s.postId ? stAdesHtml(sk, s.image) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button><button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}`
-    : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem…" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
+    : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
   const pc = s.post;
   /* publicação no status: como no Instagram, o 1º toque no cartão mostra "Veja o post ›" (e pausa); o 2º, no balão, abre */
   const pollH = pc && pc.poll && pc.poll.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${pc.poll.map((o) => `<i>${esc(o)}</i>`).join('')}</div>` : '';
   const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard"><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${pc.image ? `<img src="${thumbUrl(pc.image)}" alt="" decoding="async">` : ''}<div class="stcb"><div class="stca">${pc.ofc ? `<span class="avofc sm">${logo(28, 'stc')}</span>` : avatar(pc.author, pc.avatar || null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div><button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
   const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div><b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
-  return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}"><div class="stprog">${bars}</div>
+  /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
+  const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
+  return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
-    <div class="stzone" id="stzone">${body}</div>
-    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null) : '') + capH : ''}${!s.mine && g.chat && !g.anon ? `<div class="stqemojis" role="group" aria-label="Reações rápidas">${['😂','😮','😍','😢','👏','🔥'].map((e)=>`<button type="button" data-action="st-quick" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>` : ''}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
+    <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div>
+    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null) : '') + capH : ''}</div>${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
 }
 /* PR 7a: camada dos adesivos no status aberto. Uma caixa com a mesma proporção do palco do editor (w × h), encaixada na
    tela de quem vê; cada adesivo vai para a mesma fração da caixa, com o mesmo giro e o tamanho multiplicado pela proporção
@@ -1563,7 +1565,7 @@ function stAdesHtml(sk, image) {
   return `<div class="stades${image ? ' foto' : ''}" id="stades" data-w="${+sk.w || 390}" data-h="${+sk.h || 693}" data-it="${esc(JSON.stringify(it.map((a) => [a.x, a.y, a.s, a.r, a.k])))}">${temImg ? `<img class="stad stad-img" src="${imgUrl(image)}" alt="" decoding="async">` : ''}${h}</div>`;
 }
 function stAdesFit() {
-  const b = document.getElementById('stades'), wr = b && b.closest('.stwrap'); if (!b || !wr) return;
+  const b = document.getElementById('stades'), wr = b && (b.closest('.stcanvas') || b.closest('.stwrap')); if (!b || !wr) return;
   const W = +b.dataset.w || 390, H = +b.dataset.h || 693, R = wr.getBoundingClientRect(); if (!R.width) return;
   const k = Math.min(R.width / W, R.height / H), bw = W * k, bh = H * k;
   Object.assign(b.style, { width: bw + 'px', height: bh + 'px', left: (R.width - bw) / 2 + 'px', top: (R.height - bh) / 2 + 'px' });
@@ -1572,16 +1574,47 @@ function stAdesFit() {
     const a = it[+e.dataset.i]; if (!a) return; const [x, y, s, r, kk] = a;
     e.style.transform = `translate(-50%,-50%) translate(${x * bw}px,${y * bh}px) rotate(${r}deg) scale(${kk === 'img' ? s : s * k})`;
   });
-  const cap = wr.querySelector('.stcap'); if (cap && b.classList.contains('foto')) cap.style.bottom = Math.max(96, Math.round(R.height - (R.height + bh) / 2 + 12)) + 'px';
+  const cap = wr.querySelector('.stcap'); if (cap && b.classList.contains('foto')) { cap.dataset.fit = '1'; cap.style.bottom = Math.max(stCapMin(), Math.round(R.height - (R.height + bh) / 2 + 12)) + 'px'; }
+}
+/* respostas rápidas do status (acima do teclado): ☢️ e 💀 fixos e os 4 emojis usados mais recentemente neste aparelho
+   (o mesmo histórico das reações do app; nada vai para o banco); sem histórico: 😂 😮 😍 😢. O raio fica fora: é a reação, ao lado da barra */
+const STQ_FIXOS = ['☢️', '💀'], STQ_PADRAO = ['😂', '😮', '😍', '😢'];
+const stqLista = () => [...STQ_FIXOS, ...[...new Set([...rxHist(), ...STQ_PADRAO])].filter((e) => !STQ_FIXOS.includes(e) && e !== '⚡' && /\p{Extended_Pictographic}/u.test(e)).slice(0, 4)];
+const stqHtml = () => stqLista().map((e) => `<button type="button" data-action="st-quick" data-e="${e}" aria-label="Responder com ${e}">${e}</button>`).join('');
+/* celular: moldura 9:16 de ponta a ponta. A altura da tela é medida sem teclado e guardada: com o teclado aberto a moldura
+   não sobe, não desce e não encolhe; a barra e os emojis ficam por cima. Teclado fechado (até pelo voltar do aparelho):
+   o campo perde o foco e os emojis somem. No computador nada disso vale (a moldura ocupa a janela, como antes). */
+let stH0 = 0, stW0 = 0, stTecAberto = false;
+function stLayout() {
+  const ov = document.getElementById('stv'), wr = ov && ov.querySelector('.stwrap'); if (!wr) return;
+  const vv = window.visualViewport, hv = Math.round(vv ? vv.height : window.innerHeight), W = wr.clientWidth;
+  const inp = document.getElementById('strin'), dig = !!inp && document.activeElement === inp;
+  if (W !== stW0) { stW0 = W; stH0 = 0; }
+  if (!dig || !stH0) stH0 = Math.max(hv, dig ? window.innerHeight : 0);
+  if (dig) { if (hv < stH0 - 120) stTecAberto = true; else if (stTecAberto && hv >= stH0 - 60) { stTecAberto = false; inp.blur(); } }
+  else stTecAberto = false;
+  wr.style.setProperty('--st-tec', Math.max(0, Math.round(window.innerHeight - (vv ? vv.height + vv.offsetTop : window.innerHeight))) + 'px');
+  if (wide()) return;
+  const ch = Math.round(W * 16 / 9), barra = 76, top = Math.max(0, Math.round((stH0 - barra - ch) / 2));
+  wr.style.setProperty('--st-top', top + 'px'); wr.style.setProperty('--st-h', ch + 'px');
+  stAdesFit();
+  const cap = wr.querySelector('.stcap'); if (cap && !cap.dataset.fit) cap.style.bottom = stCapMin() + 'px';
+}
+/* legenda: acima da barra de mensagem (que pode ficar por cima da parte de baixo da moldura em tela baixa) */
+function stCapMin() {
+  if (wide()) return 96;
+  const cv = document.getElementById('stcanvas'), ft = document.querySelector('#stv .stfoot'); if (!cv || !ft) return 96;
+  const c = cv.getBoundingClientRect(), f = ft.getBoundingClientRect(); return Math.max(16, Math.round(c.bottom - f.top + 12));
 }
 /* legenda do status sempre dentro da foto: em foto deitada (mais baixa que a tela) ela sobe junto com a borda de baixo da foto */
 function stCapFit(img) {
   const cap = img && img.nextElementSibling; if (!cap || !cap.classList.contains('stcap')) return;
   const z = img.parentElement.getBoundingClientRect(), r = img.getBoundingClientRect(); if (!r.height) return;
-  cap.style.bottom = Math.max(96, Math.round(z.bottom - r.bottom + 12)) + 'px';
+  cap.dataset.fit = '1'; cap.style.bottom = Math.max(stCapMin(), Math.round(z.bottom - r.bottom + 12)) + 'px';
 }
 document.addEventListener('load', (e) => { if (e.target && e.target.classList && e.target.classList.contains('stimg')) stCapFit(e.target); }, true);
-window.addEventListener('resize', () => { const i = document.querySelector('.stimg'); if (i && i.complete) stCapFit(i); stAdesFit(); });
+window.addEventListener('resize', () => { stLayout(); const i = document.querySelector('.stimg'); if (i && i.complete) stCapFit(i); stAdesFit(); });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (ui.modal === 'story') stLayout(); });
 function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
@@ -1625,14 +1658,19 @@ function stCta(on) {
 }
 function bindStory() {
   const z = document.getElementById('stzone'), ov = document.getElementById('stv'); if (!z || !ov) return;
-  stAdesFit();
+  stLayout(); stAdesFit();
   const cur = ov.querySelector('[data-cur]');
   if (cur) cur.addEventListener('animationend', () => { if (ui.sv) stNext(); });
   if (ui.sv && ui.sv.panel) ov.classList.add('paused');
   const sin = ov.querySelector('#strin');
   if (sin) {
-    sin.addEventListener('focus', () => ov.classList.add('paused'));
-    sin.addEventListener('blur', () => { if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); });
+    /* escrevendo: a pílula ocupa a largura toda, os ícones somem e os emojis aparecem acima da barra; enviar só com texto */
+    const rep = sin.closest('.strep'), tem = () => rep.classList.toggle('tem', !!sin.value.trim());
+    sin.addEventListener('focus', () => { const em = ov.querySelector('.stemo'); if (em) em.innerHTML = stqHtml(); /* os recentes podem ter mudado */ ov.classList.add('paused', 'digitando'); stLayout(); });
+    sin.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== sin) { ov.classList.remove('digitando'); if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); stLayout(); } }, 150); });
+    sin.addEventListener('input', tem); tem();
+    /* tocar num emoji não tira o foco do campo (o teclado não pisca antes do envio) */
+    const emo = ov.querySelector('.stemo'); if (emo) emo.addEventListener('mousedown', (e) => e.preventDefault());
     sin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); stReply(); } });
   }
   const sp = ov.querySelector('.stpanel');
@@ -4710,7 +4748,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
     if (a === 'quick-emoji') { const ci=document.getElementById('cin'); if(ci){ci.value=(ci.value?ci.value+' ':'')+el.dataset.e; ci.focus(); cConta();} return; }
-    if (a === 'st-quick') { const inp=document.getElementById('strin'); if(inp){inp.value=el.dataset.e; return stReply();} return; }
+    if (a === 'st-quick') { const inp=document.getElementById('strin'); if(inp){ rxUsed(el.dataset.e); inp.value=el.dataset.e; return stReply(); } return; }
     if (a === 'st-reply') { if (atuOn()) { toast('Você está atuando como UniRad. Saia do modo para responder pelas suas mensagens pessoais.'); return; } return stReply(); }
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
