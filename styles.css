@@ -2442,6 +2442,20 @@ html[data-theme=dark] .sed .sed-enqtop textarea{background:none;border:0;color:#
 .stv-row .stvop{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:var(--fs2);padding:4px 10px;border-radius:999px;background:rgba(245,179,1,.18)}
 .stpanel > b + .stv-row.stvt{margin-top:4px}
 @media (prefers-reduced-motion:reduce){.sed-aenq .stvb,.sed-aenq .stvo{transition:none}.sed-aenq .stvo:active{transform:none}}
+/* enquete como no Instagram (dez/2026): 70% da largura do status, cartão branco de cantos bem arredondados e sombra suave,
+   cabeçalho escuro com a pergunta em maiúsculas (até 2 linhas) e as opções uma embaixo da outra, em pílulas cinza-claras
+   baixas, com o texto à esquerda (até 2 linhas). Vale no editor, no visualizador, no resultado do dono e no "Compartilhar resultados". */
+.sed-palco>.sed-aenq{width:70%;max-width:none;border-radius:20px;box-shadow:0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12)}
+.stenq.sed-aenq{border-radius:20px}
+.sed-aenq b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:8px 12px;font-size:14px;line-height:1.15;text-align:center;overflow-wrap:anywhere}
+.sed-aenq div{display:flex;flex-direction:column;gap:6px;padding:8px}
+.sed-aenq div>span,.sed-aenq .stvo{min-height:38px;padding:6px 14px;border-radius:19px;background:#eff0f4;color:#111;font-size:15px;font-weight:500;line-height:1.2}
+.sed-aenq div>span:not(.stvo){padding:10px 14px;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:left;overflow-wrap:anywhere;flex:none}
+.sed-aenq .stvo{gap:8px}
+.sed-aenq .stvo em{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.sed-aenq .stvo small{font-size:14px}
+.stenq.res .stvo small,.stresul .stvo small{min-width:2.6em}
+.sed-aenq .stvo small:empty{display:none}
 .stres{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:6px 0}
 .stres span{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stres small{font-weight:700;color:var(--muted)}
