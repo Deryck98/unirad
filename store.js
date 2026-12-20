@@ -161,6 +161,7 @@ const api = {
   async createPlace(name, kind) { return (await call('POST', '/places', { name, kind })).id; },
   ratePlace(id, topic, value) { return call('PUT', `/places/${id}/rate`, { topic, value }); },
   councils() { return call('GET', '/councils'); },
+  council(id) { return call('GET', `/councils/${id}`); },
   rateCouncil(id, topic, value) { return call('PUT', `/councils/${id}/rate`, { topic, value }); },
   demands() { return call('GET', '/demands'); },
   createDemand(body, text) { return call('POST', '/demands', { body, text }); },

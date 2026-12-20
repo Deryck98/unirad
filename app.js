@@ -242,7 +242,7 @@ const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user &&
 const ATU_FOLLOW = new Set(['follow', 'n-follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
 /* estudante: o que fica só para quem tem CRTR (o botão aparece apagado; o toque explica) */
 const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança', 'crel-new': 'Relatar problema com o conselho' };
-const ATU_PESSOAL = new Set(['repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
+const ATU_PESSOAL = new Set(['cv-rate', 'so-feed', 'repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
   const u = ui.user, on = atuOn();
@@ -371,8 +371,8 @@ function postCard(p) {
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
-      <p class="body">${richText(p.text, (p.mentions || []).map((x) => x.name), p.mentions)}</p>
-      ${pollHtml(p)}
+      <p class="body">${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}</p>
+      ${pollHtml(p)}${cvPost(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
@@ -594,6 +594,7 @@ function stAdesPedido(foto) {
   if ((ui.stText || '').trim()) items.push({ k: 'text', ...fr('text'), t: ui.stText, c: ui.stColor || '#ffffff', f: ui.stFont || 'padrao', fs: ui.stSize || 28 });
   if (ui.stPoll) items.push({ k: 'poll', ...fr('poll'), q: ui.stPoll.q, ops: ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b] });
   if (ui.stRes) items.push({ k: 'res', ...fr('poll'), q: ui.stRes.q, ops: ui.stRes.ops, pct: ui.stRes.pct });
+  if (ui.stNota) items.push({ k: 'nota', ...fr('poll'), id: ui.stNota.id });
   const men = (ui.stMentions || []).map((n) => (ui.stMenId || {})[n]).filter(Boolean);
   const fotoMexeu = foto && ['x', 'y', 'r'].some((c) => Math.abs((P.img || {})[c] || 0) > 0.5) || foto && Math.abs(((P.img || {}).s || 1) - 1) > 0.01;
   if (items.length === (foto ? 1 : 0) && !men.length && !fotoMexeu) return null;
@@ -622,8 +623,9 @@ function modalStEdit() {
   /* adesivos: arrastar com um dedo, pinça e giro com dois (bindStGestos) */
   const ades = (ui.stText && panel !== 'text' ? `<p class="sed-ades sed-atxt" data-g="text" data-action="stedit-text" role="button" aria-label="Editar texto" style="font-size:${ui.stSize || 28}px;transform:${stTf('text')};color:${ui.stColor || '#fff'};font-family:${ff}">${esc(ui.stText)}</p>` : '')
     + (ui.stRes ? `<div class="sed-ades sed-aenq stenq stresul" data-g="poll" role="group" aria-label="Resultado da enquete: ${esc(ui.stRes.q)}" style="transform:${stTf('poll')}"><b>${esc(ui.stRes.q)}</b><div>${stResOps(ui.stRes)}</div></div>` : '')
+    + (ui.stNota ? `<div class="sed-ades sed-anota" data-g="poll" role="group" aria-label="Avalie o ${esc(cvNome(ui.stNota.id))}" style="transform:${stTf('poll')}">${cvoteHtml(ui.stNota.id, ' st')}</div>` : '')
     + (ui.stPoll && panel !== 'poll' ? `<div class="sed-ades sed-aenq" data-g="poll" data-action="stedit-poll" role="button" aria-label="Editar enquete" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div>${(ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b]).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>` : '');
-  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button>${ui.stRes ? '' : `<button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button>`}</div>`;
+  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button>${ui.stRes || ui.stNota ? '' : `<button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button>`}</div>`;
   /* legenda confirmada: bolhinha clara lá embaixo à esquerda, no lugar do campo, logo acima da pílula (como no Instagram); tocar reabre a folha */
   const leg = (ui.stCap || '').trim();
   const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
@@ -755,7 +757,7 @@ function bindStGestos(ov) {
     if (!apagar) return;
     if (fim.k === 'img') { if (ui.stRes) return closeModal(); { const f = ui.sn && ui.sn.fila; if (f && f.itens.length > 1) { URL.revokeObjectURL(f.itens[f.i].url); f.itens.splice(f.i, 1); return filaAbre(Math.min(f.i, f.itens.length - 1)); } } if (ui.stFoto) { snLimpa(); ui.modal = 'snew'; } else ui.modal = 'sharepost'; popSilently(); return render(); }
     if (fim.k === 'text') { ui.stText = ''; ui.stPos.text = ST_POS0().text; }
-    if (fim.k === 'poll') { ui.stPoll = null; ui.stRes = null; ui.stPos.poll = ST_POS0().poll; }
+    if (fim.k === 'poll') { ui.stPoll = null; ui.stRes = null; ui.stNota = null; ui.stPos.poll = ST_POS0().poll; }
     render();
   };
   palco.addEventListener('pointerup', solta); palco.addEventListener('pointercancel', solta);
@@ -879,6 +881,7 @@ function modalShareOut() {
       ${s.copied ? `<p class="sotip ok">${ic('check', 16)}<span><b>Link copiado!</b> No Instagram, toque no adesivo, escolha <b>Link</b> e cole.</span></p>`
         : `<p class="sotip">${ic('bolt', 16)}<span>No Instagram, toque no adesivo, escolha <b>Link</b> e cole o link ${s.outro || 'do post'}.</span></p>`}
       ${s.wa ? `<a class="btn big wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(s.wa)}">${ic('share', 20)} Enviar no WhatsApp</a>` : ''}
+      ${s.feed ? `<button class="btn big out" data-action="so-feed">${ic('edit', 20)} Publicar no feed</button>` : ''}
       ${s.st ? `<button class="btn big out" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar como status'}</button>` : ''}
       ${s.copyFail ? `<button class="btn big socopy" data-action="copy-link" data-url="${esc(s.url)}">${ic('copy', 20)} Copiar link</button>` : ''}
       ${s.canFiles ? `<button class="btn big ${s.copyFail ? 'out' : ''}" data-action="so-share">${ic('out', 20)} Compartilhar</button>` : ''}
@@ -1783,6 +1786,7 @@ function stAdesHtml(sk, image, s = null) {
   const h = it.map((a, i) => {
     if (a.k === 'img') return image ? `<img class="stad stad-img" data-i="${i}" src="${imgUrl(image)}" alt="" decoding="async">` : '';
     if (a.k === 'text') { const ff = (ST_FONTS.find((f) => f[0] === a.f) || ST_FONTS[0])[2]; return `<p class="stad sed-atxt" data-i="${i}" style="font-size:${+a.fs || 28}px;color:${/^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#fff'};font-family:${ff};max-width:${Math.max(120, (+sk.w || 390) - 132)}px">${esc(a.t)}</p>`; }
+    if (a.k === 'nota') return `<div class="stad sed-anota" style="${stEnqW(sk)}" data-i="${i}">${cvoteHtml(a.id, ' st')}</div>`;
     if (a.k === 'res') return `<div class="stad sed-aenq stenq stresul" style="${stEnqW(sk)}" data-i="${i}" role="group" aria-label="Resultado da enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${stResOps(a)}</div></div>`;
     if (a.k === 'poll') return s ? stEnqHtml(a, i, s, sk) : `<div class="stad sed-aenq" style="${stEnqW(sk)}" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${(a.ops || []).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>`;
     return '';
@@ -1968,7 +1972,7 @@ function bindStory() {
   z.addEventListener('pointerdown', (e) => { swallow = !!(ui.sv && ui.sv.cta); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); });
   const up = (e) => {
     if (!t0) return;
-    if (e.target && e.target.closest && e.target.closest('.stvo')) { t0 = 0; if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
+    if (e.target && e.target.closest && e.target.closest('.stvo, .cvote')) { t0 = 0; if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
     if (swallow) { swallow = false; t0 = 0; stCta(false); return; } /* toque fora do cartão com o balão aberto: só fecha o balão */ const held = Date.now() - t0, dx = e.clientX - x0, dy = e.clientY - y0; t0 = 0;
     if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused');
     if (dy > 40 && Math.abs(dy) > Math.abs(dx)) return;
@@ -2125,7 +2129,7 @@ function snSetBlob(blob) {
 }
 /* foto minha (galeria ou câmera) pronta: abre no mesmo editor do compartilhar post (imagem inteira, fundo desfocado,
    Aa, @, enquete, gestos, lixeira, legenda, voltar com aviso). As regras de foto e envio continuam as de antes. */
-function stZera() { ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; ui.stRes=null; }
+function stZera() { ui.stNota=null; ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; ui.stRes=null; }
 function snMostra() {
   if (ui.modal === 'stedit' && ui.stFoto) return render();
   if (ui.modal !== 'snew') return snRender();
@@ -2739,7 +2743,7 @@ async function openCrelShare(id) {
 /* Nota do CRTR ou do CONTER: cartão 9:16 com a nota geral, quantas avaliações e os assuntos que já têm 3 respostas.
    Nunca mostra quem avaliou. */
 const nota1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
-async function councilImage(c, dark) {
+async function councilImage(c, dark, fundo = false) {
   const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d');
   const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', trk: '#27324a' }
@@ -2754,6 +2758,7 @@ async function councilImage(c, dark) {
   x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 416);
   x.font = `600 40px ${SANS}`; x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText('Como a categoria avalia o', W / 2, 520);
   x.fillStyle = '#fff'; x.font = `800 76px ${SANS}`; x.fillText(councilName(c), W / 2, 610);
+  if (fundo) return await new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
   const tp = COUNCIL_META.filter((m) => c.topics[m[0]] && c.topics[m[0]].visible).slice(0, 5);
   const CX = 72, CW = W - 144, P = 64, IW = CW - 2 * P, cls = scoreCls(c.geral);
   const ch = P + 130 + 60 + tp.length * 112 + P;
@@ -2776,10 +2781,41 @@ async function councilImage(c, dark) {
   x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1764, 120, 8);
   return await new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
 }
+/* votar dentro do compartilhamento: a nota do CRTR ou do CONTER vira um quadro com os 5 assuntos e as notas de 1 a 5,
+   no post do feed (link ?go=nota:ID no texto) e no status (adesivo "nota"). Anônimo; só pode avaliar quem é da região. */
+const NOTA_RE = /https?:\/\/\S*\?go=nota:(conter|crtr-\d{1,2})\b/;
+const cvNome = (id) => councilName({ id, region: id === 'conter' ? null : Number(String(id).slice(5)) });
+function cvoteHtml(id, st = '') {
+  const e = (ui.cv || {})[id], d = e && e.d, nome = cvNome(id);
+  if (!e) setTimeout(() => cvLoad(id), 0);
+  const quem = !d || d.pode ? '' : isEst() ? 'Estudante acompanha a nota. Avaliar é para quem tem CRTR.' : `Só quem é da ${regionLabel(d.region).split(' · ')[0]} avalia este CRTR.`;
+  const linhas = COUNCIL_META.map((m) => {
+    const t = d && d.topics[m[0]], meu = d && d.mine[m[0]];
+    const bts = d && d.pode ? [1, 2, 3, 4, 5].map((v) => `<button type="button" class="cvb${meu === v ? ' on' : ''}" data-action="cv-rate" data-id="${id}" data-t="${m[0]}" data-v="${v}" aria-pressed="${meu === v}" aria-label="${m[1]}: ${v}, ${WORDS[v - 1]}">${v}</button>`).join('')
+      : `<small class="cvw ${t && t.visible ? scoreCls(t.avg) : ''}">${t && t.visible ? wordOf(t.avg) : '—'}</small>`;
+    const pct = t && t.visible && t.pct != null ? `<em class="cvp">${t.pct}% bom ou ótimo</em><i class="cvbar"><i style="width:${t.pct}%"></i></i>` : `<em class="cvp cvp0">poucas respostas</em>`;
+    return `<div class="cvr"><span>${m[1]}${d ? pct : ''}</span><div class="cvbs">${bts}</div></div>`;
+  }).join('');
+  const nota = !d ? 'Carregando a nota…' : d.geral != null ? `Nota ${nota1(d.geral)} de 5 · ${wordOf(d.geral)} · ${d.raters} ${d.raters === 1 ? 'avaliação' : 'avaliações'}` : 'Ainda sem nota: cada assunto aparece com 3 respostas';
+  return `<div class="cvote${st}" data-cv="${id}" role="group" aria-label="Avalie o ${esc(nome)}"><b class="cvh">Avalie o ${esc(nome)}</b><div class="cvs">${nota}</div>${d && d.pode ? '<div class="cvleg"><span>1 = Péssimo</span><span>5 = Ótimo</span></div>' : ''}${linhas}<div class="cvf">${quem || 'Anônimo: ninguém vê a sua nota.'}</div></div>`;
+}
+async function cvLoad(id) {
+  ui.cv = ui.cv || {}; const e = ui.cv[id] || (ui.cv[id] = { d: null });
+  if (e.busy) return; e.busy = true;
+  try { e.d = await Store.council(id); } catch { e.d = e.d || { id, region: id === 'conter' ? null : Number(String(id).slice(5)), raters: 0, geral: null, topics: {}, mine: {}, pode: false }; }
+  e.busy = false; cvPinta(id);
+}
+/* troca só os quadros na tela (sem redesenhar o feed nem o status aberto) */
+function cvPinta(id) {
+  for (const el of document.querySelectorAll(`.cvote[data-cv="${id}"]`)) { const w = document.createElement('div'); w.innerHTML = cvoteHtml(id, el.classList.contains('st') ? ' st' : ''); el.replaceWith(w.firstElementChild); }
+}
+const cvPost = (p) => { const m = NOTA_RE.exec(p.text || ''); return m ? cvoteHtml(m[1]) : ''; };
+const semNotaLink = (t) => String(t || '').replace(NOTA_RE, '').replace(/\n{3,}/g, '\n\n').trim();
 async function openCouncilShare(id) {
   const c = (ui.councils || []).find((x) => x.id === id); if (!c) return;
   const url = `${SITE}/?go=nota:${id}`;
-  ui.shareOut = { id, url, alt: `Imagem com a nota do ${councilName(c)} para compartilhar`, outro: 'da nota', arq: 'unirad-nota-conselho.png', st: true,
+  ui.shareOut = { id, url, alt: `Imagem com a nota do ${councilName(c)} para compartilhar`, outro: 'da nota', arq: 'unirad-nota-conselho.png', st: true, nota: id,
+    feed: `Como você avalia o ${councilName(c)}? Vote aqui, é anônimo.\n${url}`,
     wa: c.geral != null ? `Como a categoria avalia o ${councilName(c)}: nota ${nota1(c.geral)} de 5 (${wordOf(c.geral)}). Avalie você também, é anônimo: ${url}` : '' };
   soCopy(ui.shareOut); openOver('shareout');
   const s = ui.shareOut;
@@ -4344,7 +4380,7 @@ function modalPost() {
   return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>
     <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].map(([v, l]) => est && v === 'vagas' ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga e salário: ${CRTR_ONLY}.</p>` : ''}
     <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
-    <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém"></textarea></label>
+    <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém">${esc(ui.postText || '')}</textarea></label>
     <div id="pmlist" class="mlist pml" hidden></div>
     <div id="vagaExtra" ${c === 'vagas' ? '' : 'hidden'}>
       <label>Local<input name="place" maxlength="80" placeholder="Hospital ou clínica"></label>
@@ -5593,11 +5629,28 @@ document.addEventListener('click', async (ev) => {
       const s = ui.shareOut; if (!s || !s.blob || s.stBusy) return;
       s.stBusy = true; render();
       try {
-        const key = await Store.upload(s.blob, { w: 1080, h: 1920 });
-        stZera(); ui.stFoto = false; ui.stRes = null;
+        /* nota do conselho: fundo com o nome do conselho e o adesivo para votar dentro do status */
+        const c = s.nota ? (ui.councils || []).find((x) => x.id === s.nota) : null;
+        const bl = c ? await councilImage(c, document.documentElement.dataset.theme === 'dark', true) : s.blob;
+        const key = await Store.upload(bl, { w: 1080, h: 1920 });
+        stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = c ? { id: c.id } : null;
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
         s.stBusy = false; return openOver('stedit');
       } catch (e) { s.stBusy = false; toast(e.message); return render(); }
+    }
+    if (a === 'so-feed') {
+      /* publicar no feed: abre "Nova publicação" com o texto e o link da nota; o post mostra o quadro para votar */
+      const s = ui.shareOut; if (!s || !s.feed) return;
+      ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null;
+      ui.postText = s.feed; ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
+    }
+    if (a === 'cv-rate') {
+      /* nota dentro do post ou do status: grava na hora (pode trocar); tocar de novo na mesma nota não muda nada */
+      const id = el.dataset.id, t = el.dataset.t, v = +el.dataset.v, e = (ui.cv || {})[id]; if (!e || !e.d || !e.d.pode) return;
+      const antes = e.d.mine[t]; if (antes === v) return;
+      e.d.mine[t] = v; cvPinta(id);
+      try { await Store.rateCouncil(id, t, v); ui.councils = null; } catch (er) { e.d.mine[t] = antes; cvPinta(id); toast(er.message); return; }
+      e.busy = false; return cvLoad(id);
     }
     if (a === 'mconv-x') { lsSet(MCONV_X, Date.now()); return render(); }
     if (a === 'mconv-relatar') return abreRelato();
@@ -5940,7 +5993,7 @@ document.addEventListener('click', async (ev) => {
         const n=ui.sn; if(!n||!(n.blob||n.key)){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
         try { const image=n.key||await Store.upload(n.blob); /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn(); await Store.createStory({text:caption,caption,stickers,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
-        ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
+        ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
       try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),caption,stickers}); ui.stEnviando=false; closeModal(); toast('Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
@@ -6120,8 +6173,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'comm-post') { ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.postComm = ui.commId; return openOver('post'); }
     if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
     if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade? Ele pode entrar de novo.')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
-    if (a === 'new-post') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
-    if (a === 'new-poll') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
+    if (a === 'new-post') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
+    if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
     if (a === 'estfix-open') {
       if (!isEst()) return;
       ui.estFix = null; openModal('estfix');
@@ -6479,7 +6532,8 @@ document.addEventListener('submit', async (ev) => {
         ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
       } finally { busy(f, false); }
       if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
-      if (ui.modal) { ui.modal = null; popSilently(); }
+      if (ui.postVolta) { const n = ui.postVolta; ui.postVolta = 0; ui.postText = ''; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); }
+      else if (ui.modal) { ui.modal = null; popSilently(); }
       const k0 = homeKey();
       ui.cat = 'tudo'; ui.view = ui.view === 'brasil' || /^\d+$/.test(String(ui.view)) ? ui.view : 'mine';
       return afterPublish(res && res.id, k0);
