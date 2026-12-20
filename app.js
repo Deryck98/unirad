@@ -993,6 +993,48 @@ function screenPubPost() {
   </main>`;
 }
 /* ---------- Painel do fundador ---------- */
+/* Visão: quadros que abrem ao tocar e só então carregam (para não pesar o banco) */
+const ADM_Q = [['acao', 'Precisa de você'], ['cadastros', 'Cadastros novos'], ['alertas', 'Alertas de risco'], ['atividade', 'Atividade']];
+function admQuadros(A) {
+  A.qo = A.qo || {}; A.qd = A.qd || {};
+  return `<div class="aqs">${ADM_Q.map(([k, l]) => { const on = !!A.qo[k], d = A.qd[k]; return `<div class="acard aq${on ? ' on' : ''}" id="aq-${k}"><button type="button" class="aqh" data-action="adm-q" data-v="${k}" aria-expanded="${on}"><b>${l}</b>${ic(on ? 'chevd' : 'chev', 18)}</button>${on ? `<div class="aqb">${!d ? '<p class="muted small">Carregando…</p>' : d.err ? `<p class="muted small">${esc(d.err)}</p>` : admQHtml(k, d, A)}</div>` : ''}</div>`; }).join('')}</div>`;
+}
+const aqBars = (xs, lab) => { const mx = Math.max(1, ...xs); return `<div class="aqbars" role="img" aria-label="${lab}">${xs.map((n) => `<i style="height:${Math.max(2, Math.round((n / mx) * 40))}px" title="${n}"></i>`).join('')}</div>`; };
+const aqNome = (x) => `<button type="button" class="aqn" data-action="adm-find" data-q="${esc(x.name)}">${esc(x.name)}</button>`;
+function admQHtml(k, d, A) {
+  if (k === 'acao') {
+    const it = [['CRTR para conferir', d.crtr, 'usr', 'pending'], ['Estudantes para revisar', d.est, 'usr', 'est'], ['Suspeitos (matrícula fora das regras)', d.sus, 'usr', 'suspeitos'], ['Denúncias de posts', d.posts, 'mod', ''], ['Denúncias de mensagens', d.msgs, 'mod', ''], ['Pedidos de senha', d.pw, 'usr', 'senha']];
+    const tot = it.reduce((s, x) => s + x[1], 0);
+    return `${tot ? '' : '<p class="aqok">Tudo em dia. Nada esperando você.</p>'}${it.map(([l, n, t, f]) => `<button type="button" class="aqrow${n ? ' tem' : ''}" data-action="adm-go" data-t="${t}" data-f="${f}"><span>${l}</span><b>${n}</b>${ic('chev', 16)}</button>`).join('')}
+      <div class="aqsub">Pedidos de correção enviados (30 dias): <b>${d.fix.length}</b> ${d.fix.length === 1 ? 'pessoa' : 'pessoas'}</div>${d.fix.length ? `<div class="aqnomes">${d.fix.map(aqNome).join('')}</div>` : ''}
+      <p class="muted small">Relatos de atraso não têm fila de aprovação: aparecem direto no mural.</p>`;
+  }
+  if (k === 'cadastros') {
+    const per = A.qper || 'd7', x = d[per], mx = Math.max(1, ...x.reg.map((r) => r.n));
+    return `<div class="segtabs adays">${[['hoje', 'Hoje'], ['d7', '7 dias'], ['d30', '30 dias']].map(([v, l]) => `<button type="button" class="${per === v ? 'on' : ''}" data-action="adm-qper" data-v="${v}">${l}</button>`).join('')}</div>
+      <div class="aqbig"><b>${x.n}</b> cadastros</div>
+      <div class="agrid aq3"><div class="astat"><div class="muted small">Técnicos</div><div class="av">${x.por.tecnico}</div></div><div class="astat"><div class="muted small">Tecnólogos</div><div class="av">${x.por.tecnologo}</div></div><div class="astat"><div class="muted small">Estudantes</div><div class="av">${x.por.est}</div></div></div>
+      <div class="aqsub">Por região</div>${x.reg.map((r) => `<div class="areg"><span>${esc(regionLabel(r.r).split(' · ')[0])}</span><div class="atrk"><div style="width:${Math.round((r.n / mx) * 100)}%"></div></div><b>${r.n}</b></div>`).join('') || '<p class="muted small">Ninguém nesse período.</p>'}
+      <div class="aqsub">Por dia (30 dias)</div>${aqBars(d.dias, 'Cadastros por dia nos últimos 30 dias')}`;
+  }
+  if (k === 'alertas') {
+    const sec = (t, h) => `<div class="aqal"><b>${ic('alert', 16)} ${t}</b>${h}</div>`;
+    const out = [];
+    if (d.pico) out.push(sec('Pico de cadastros', `<p class="small">${d.pico.h1} na última hora · ${d.pico.d1} nas últimas 24 h (média da semana: ${d.pico.med} por dia)</p>`));
+    if (d.emails.length) out.push(sec('E-mails parecidos (7 dias)', d.emails.map((g) => `<div class="aqnomes">${g.slice(0, 6).map(aqNome).join('')}${g.length > 6 ? `<span class="muted small">+${g.length - 6}</span>` : ''}</div>`).join('')));
+    if (d.mats.length) out.push(sec('Mesma matrícula em várias contas', `<p class="small">${d.mats.map((x) => `${esc(x.v)} (${x.n} contas)`).join(' · ')}</p>`));
+    if (d.crtrs.length) out.push(sec('Mesmo CRTR em várias contas', `<p class="small">${d.crtrs.map((x) => `${esc(x.v)} (${x.n} contas)`).join(' · ')}</p>`));
+    if (d.links.length) out.push(sec('Conta nova postando link no primeiro dia', `<div class="aqnomes">${d.links.map(aqNome).join('')}</div>`));
+    if (d.susp.length) out.push(sec('Contas suspensas (as mais novas)', `<div class="aqnomes">${d.susp.map(aqNome).join('')}</div>`));
+    return out.join('') || '<p class="aqok">Nenhum alerta agora.</p>';
+  }
+  const soma = (xs) => xs.reduce((s, n) => s + n, 0);
+  return `<div class="agrid aq3"><div class="astat"><div class="muted small">Ativos hoje</div><div class="av">${d.hoje}</div></div><div class="astat"><div class="muted small">Ativos 7 dias</div><div class="av">${d.d7}</div></div><div class="astat"><div class="muted small">Usuários</div><div class="av">${d.total}</div></div></div>
+    <div class="aqsub">Posts por dia (14 dias): <b>${soma(d.posts)}</b></div>${aqBars(d.posts, 'Posts por dia')}
+    <div class="aqsub">Comentários por dia (14 dias): <b>${soma(d.comments)}</b></div>${aqBars(d.comments, 'Comentários por dia')}
+    <div class="aqsub">Relatos de atraso por dia (14 dias): <b>${soma(d.delays)}</b></div>${aqBars(d.delays, 'Relatos por dia')}
+    <div class="aqsub">Cadastros por semana (8 semanas)</div>${aqBars(d.sem, 'Cadastros por semana')}`;
+}
 const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['selo', 'Selos'], ['agd', 'Agenda'], ['avi', 'Mais']];
 /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
    Atualiza sozinho a cada 1 minuto, só com o Painel aberto na Visão e o app à vista; o servidor guarda a conta 1 minuto. */
@@ -1054,7 +1096,7 @@ function modalAdmin() {
     if (!o) body = load; else {
       const mx = Math.max(1, ...o.series), tot = Math.max(1, ...o.regions.map((r) => r.n));
       const sec = o.adminFails >= 3 ? `<div class="acard secwarn"><b>⚠ Atenção à sua conta</b><p class="muted">${o.adminFails} tentativas erradas de senha em conta de administrador nas últimas 24h. Se não foi você, troque sua senha.</p></div>` : o.loginFails ? `<p class="muted secnote">${o.loginFails} tentativas de login erradas nas últimas 24h (bloqueadas automaticamente após 5).</p>` : '';
-      body = sec + admOnl(A.onl) + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
+      body = sec + admQuadros(A) + admOnl(A.onl) + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
       ${wide() ? '<div class="a2col">' : ''}<div class="acard"><div class="row between"><b>Crescimento</b><div class="segtabs adays">${[7, 30, 90].map((d) => `<button class="${(A.days || 7) === d ? 'on' : ''}" data-action="adm-days" data-v="${d}">${d} dias</button>`).join('')}</div></div>
         <div class="muted small" style="margin:6px 0">+${o.series.reduce((s, n) => s + n, 0)} cadastros em ${o.days || 7} dias · de ${o.before} para ${o.users} usuários</div>
         <div class="abars ${o.series.length > 10 ? 'dense' : ''}">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(3, Math.round((n / mx) * 56))}px"></i>${o.series.length > 10 ? '' : `<small>${n}</small>`}</div>`).join('')}</div>
@@ -5036,6 +5078,14 @@ document.addEventListener('click', async (ev) => {
     if (a === 'adm-tab') { ui.adm.tab = el.dataset.v; render(); admLoad(el.dataset.v); return; }
     if (a === 'adm-pq') { el.disabled = true; try { await Store.adminPerguntaPostar(); toast('Pergunta publicada no feed.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
     if (a === 'adm-backup') { el.disabled = true; el.textContent = 'Fazendo backup…'; try { await Store.adminBackupNow(); toast('Backup feito.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
+    if (a === 'adm-q') {
+      const A = ui.adm, k = el.dataset.v; A.qo = A.qo || {}; A.qd = A.qd || {}; A.qo[k] = !A.qo[k]; render();
+      if (A.qo[k] && !A.qd[k]) { try { A.qd[k] = await Store.adminPainel(k); } catch (e) { A.qd[k] = { err: e.message }; } if (ui.modal === 'admin' && ui.adm === A) render(); }
+      return;
+    }
+    if (a === 'adm-qper') { ui.adm.qper = el.dataset.v; render(); return; }
+    if (a === 'adm-go') { const A = ui.adm; A.tab = el.dataset.t; if (A.tab === 'usr') { A.f = el.dataset.f; A.q = ''; A.us = null; A.sel = null; } render(); admLoad(A.tab); return; }
+    if (a === 'adm-find') { const A = ui.adm; A.tab = 'usr'; A.f = 'all'; A.q = el.dataset.q; A.us = null; A.sel = null; render(); admLoad('usr'); return; }
     if (a === 'adm-f') { ui.adm.f = el.dataset.v; ui.adm.us = null; ui.adm.sel = null; render(); admLoad('usr'); return; }
     if (a === 'adm-sel') { ui.adm.sel = ui.adm.sel === el.dataset.id ? null : el.dataset.id; render(); return; }
     if (a === 'adm-mr') { try { await Store.adminMsgReportDo(el.dataset.id, el.dataset.act); ui.adm.mrep = ui.adm.mrep.filter((x) => x.id !== el.dataset.id); render(); toast(el.dataset.act === 'suspend' ? 'Autor suspenso.' : 'Denúncia descartada.'); } catch (e) { toast(e.message); } return; }
