@@ -125,6 +125,8 @@ const api = {
   setJobAlert(v) { return call('PATCH', '/me', { jobAlert: v }); },
   setRegion(region) { return call('PATCH', '/me', { region }); },
   becomeCrtr(d) { return call('POST', '/me/crtr', d); },
+  crtrFixGet() { return call('GET', '/me/crtrfix'); },
+  crtrFix(d) { return call('POST', '/me/crtrfix', d); },
   estudante() { return call('GET', '/me/estudante'); },
   estudanteSalva(d) { return call('POST', '/me/estudante', d); },
   async meNow() { return (await call('GET', '/me')).user; },

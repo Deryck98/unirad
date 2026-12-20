@@ -311,6 +311,33 @@ async function becomeCrtr(req, env, user) {
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newcrtr', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
   return json({ ok: true, role });
 }
+/* técnico/tecnólogo corrige o próprio CRTR: mesmas travas do cadastro; volta para "a conferir" (sem selo azul) e o fundador é avisado */
+async function corrigeCrtr(req, env, user, m) {
+  if (!ROLES.includes(user.role)) throw new HttpError(403, 'Esta opção é para quem tem CRTR.');
+  const atual = await env.DB.prepare('SELECT crtr, region, role, is_admin FROM users WHERE id = ?').bind(user.id).first();
+  if (!atual || atual.is_admin) throw new HttpError(403, 'Conta de administrador: corrija pelo Painel.');
+  if (m === 'GET') return json({ crtr: String(atual.crtr || '').replace(/[TN]$/, '').replace(/^0+(?=\d{3})/, ''), region: atual.region, role: atual.role });
+  if (m !== 'POST') throw new HttpError(405, 'Método não permitido.');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  if (!(await pwAllow(env, 'cft:' + user.id, 10, 3600000)) || !(await pwAllow(env, 'cfti:' + ip, 20, 3600000))) throw new HttpError(429, 'Muitas tentativas. Tente de novo mais tarde.');
+  const b = await readJson(req);
+  const mm = /^(\d{3,6})([TN])$/.exec(str(b.crtr, 12).toUpperCase().replace(/[\s.\-\/]/g, ''));
+  if (!mm) throw bad('Digite o número do CRTR (só os números) e escolha a função.');
+  const region = Number(b.region);
+  if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
+  const crtr = mm[1].padStart(5, '0') + mm[2], role = mm[2] === 'N' ? 'Tecnólogo em Radiologia' : 'Técnico em Radiologia';
+  if (crtr === atual.crtr && region === atual.region) throw bad('Esse já é o CRTR da sua conta.');
+  if (await env.DB.prepare('SELECT 1 AS x FROM users WHERE region = ? AND crtr = ? AND id <> ?').bind(region, crtr, user.id).first()) throw new HttpError(409, CRTR_DUP);
+  /* no máximo 3 correções por dia (conta só as que valeram) */
+  const dia = Date.now() - DAY;
+  if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM pw_log WHERE k = ? AND t > ?').bind('crtrfix:' + user.id, dia).first()).n >= 3) throw new HttpError(429, 'Você já corrigiu o CRTR 3 vezes hoje. Tente de novo amanhã.');
+  try { await env.DB.prepare('UPDATE users SET role = ?, crtr = ?, region = ?, verified = 0 WHERE id = ?').bind(role, crtr, region, user.id).run(); }
+  catch (e) { if (/UNIQUE/i.test(String(e))) throw new HttpError(409, CRTR_DUP); throw e; }
+  await env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind('crtrfix:' + user.id, Date.now()).run();
+  if (region !== atual.region) await regiaoGostos(env, user.id, region);
+  try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'crtrfix', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
+  return json({ ok: true, role });
+}
 const currentUserById = (env, id) => env.DB.prepare('SELECT id, name, role, region, anon_default, bio, trainings, experience, avatar FROM users WHERE id = ?').bind(id).first();
 
 async function login(req, env) {
@@ -2463,6 +2490,7 @@ async function handle(req, env, ctx) {
       if (seloRes) return seloRes;
 
       if (p === '/api/me/crtr' && m === 'POST') return await becomeCrtr(req, env, user);
+      if (p === '/api/me/crtrfix') return await corrigeCrtr(req, env, user, m);
       if (p === '/api/me/estudante') return await meuEstudante(req, env, user, m);
       if (p === '/api/me' && m === 'PATCH') {
         const b = await readJson(req);
