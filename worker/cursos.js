@@ -82,7 +82,7 @@ function limpa(b, { str, bad }) {
   if (descricao.length < 10) throw bad('Escreva uma descrição curta (pelo menos 10 letras).');
   if (!MODS.includes(modalidade)) throw bad('Escolha a modalidade: online, presencial ou e-book.');
   let u = null; try { u = new URL(link); } catch { /* inválido */ }
-  if (!u || !/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) throw bad('Coloque o link de compra completo, começando com https://');
+  if (!/^https:\/\//i.test(link) || !u || u.protocol !== 'https:' || !u.hostname.includes('.')) throw bad('Coloque o link de compra completo, começando com https://');
   if (modalidade === 'presencial' && cidade.length < 2) throw bad('Curso presencial: informe a cidade.');
   const preco = precoDe(b.preco);
   if (Number.isNaN(preco)) throw bad('Preço inválido. Exemplo: 199,90. Deixe vazio para "a combinar" ou 0 para grátis.');
