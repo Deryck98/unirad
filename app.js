@@ -239,7 +239,7 @@ function atuSet(on) {
 const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user && ui.user.unread) || 0);
 const ATU_FOLLOW = new Set(['follow', 'n-follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
 /* estudante: o que fica só para quem tem CRTR (o botão aparece apagado; o toque explica) */
-const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança' };
+const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança', 'crel-new': 'Relatar problema com o conselho' };
 const ATU_PESSOAL = new Set(['repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
@@ -1177,7 +1177,8 @@ function modalAdmin() {
     const pq = A.pq, pqCard = `<div class="acard"><b>Pergunta do dia</b><p class="muted small" style="margin:4px 0 10px">Sai sozinha todo dia às 7h (Manaus), como enquete do UniRad. Próxima da fila:</p>${!pq ? loadingBox : `<p class="small" style="margin:0 0 4px"><b>${esc(pq.text)}</b></p><p class="muted small" style="margin:0 0 10px">${pq.options.map(esc).join(' · ')}<br>Pergunta ${pq.index + 1} de ${pq.total}${pq.hoje ? ' · hoje já saiu uma' : ''}</p>`}<button class="btn out" data-action="adm-pq">Postar agora</button></div>`;
     const newsCard = `<div class="acard"><b>Notícia do dia</b><p class="muted small" style="margin:4px 0 10px">Você escreve e publica como UniRad, sempre com a fonte.</p><button class="btn" data-action="open-news">Escrever notícia</button></div>`;
     const offCard = `<div class="acard"><b>Publicações do UniRad</b><p class="muted small" style="margin:4px 0 10px">Não contam no seu perfil nem geram avisos para você. Os números de cada uma ficam aqui.</p>${!A.ct ? loadingBox : (A.ct.official || []).map((x) => `<div class="arow2"><span><b>${esc(x.text.slice(0, 90))}${x.text.length > 90 ? '…' : ''}</b><small class="muted"> ${ago(x.t)} · ⚡ ${x.likes} · 💬 ${x.comments} · ↻ ${x.reposts}</small></span><button class="btn out sm" data-action="adm-odel" data-id="${x.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma publicação do UniRad ainda.</p>'}</div>`;
-    body = pqCard + newsCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
+    const cr = A.crel, crCard = `<div class="acard"><b>Relatos do conselho</b><p class="muted small" style="margin:4px 0 10px">Tudo, mesmo abaixo de 2 pessoas. Quem relatou nunca aparece, nem aqui.</p>${!cr ? loadingBox : cr.off ? '<p class="muted small">Falta aplicar a migração dos relatos do conselho.</p>' : (cr.grupos.length ? cr.grupos.map((g) => `<div class="arow2"><span><b>${esc(crelNome(g.council))}</b><small> ${esc((CREL.find((k) => k[0] === g.topic) || [0, g.topic])[1])}</small></span><small class="muted">${pessoas(g.p)} · ${g.n} ${g.n === 1 ? 'relato' : 'relatos'}</small></div>`).join('') : '<p class="muted small">Nenhum relato ainda.</p>') + (cr.ultimos.length ? `<p class="muted small" style="margin:10px 0 4px">Últimos relatos</p>${cr.ultimos.slice(0, 20).map((u) => `<div class="arow2"><span><small>${esc(crelNome(u.council))} · ${esc((CREL.find((k) => k[0] === u.topic) || [0, u.topic])[1])}</small></span><small class="muted">${ago(u.created_at)}</small></div>`).join('')}` : '')}</div>`;
+    body = pqCard + newsCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
       <div class="acard"><b>Backup do banco de dados</b><p class="muted small" style="margin:4px 0 10px">Uma cópia automática todo dia (guarda as últimas ${bk ? bk.keep : 14}). Fica no seu Cloudflare, sem senhas de sessão.</p>
       ${!bk ? loadingBox : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
       <button class="btn out" data-action="adm-backup">Fazer backup agora</button></div>
@@ -1233,7 +1234,7 @@ async function admLoad(tab) {
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: e.message }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'selo') A.selos = await Store.adminSelos();
-    else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; }
+    else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; A.crel = await Store.adminCrel().catch(() => ({ off: true })); }
   } catch (e) { toast(e.message); }
   if (ui.modal === 'admin') render();
 }
@@ -2558,9 +2559,93 @@ function conselhoSection() {
     <p class="muted small">A nota é do órgão, nunca de uma pessoa. Cada assunto aparece com 3 respostas ou mais.</p>
     ${ui.councils.map(councilCard).join('')}
     <button class="btn out" data-action="open-demands" style="margin:2px 0 10px">Ver e fazer cobranças ao conselho</button>
+    ${ui.crelOn ? `<div class="crelbox"><b>Relatos sobre o conselho</b><p class="muted small">Problema com o órgão? Escolha o assunto. Sem texto e sem nome: ninguém vê quem relatou.</p>
+      <button class="btn gold" data-action="crel-new">Relatar problema com o conselho</button>
+      <div class="crelver">${ui.councils.map((c) => `<button class="lrow" data-action="crel-open" data-id="${c.id}"><span>Ver relatos · <b>${esc(councilName(c))}</b></span>${ic('chev', 18)}</button>`).join('')}</div></div>` : ''}
     <div class="unioncard elec plain"><b>Eleições do conselho</b>
       <p>Data, local e candidatos devem ser conferidos só em fonte oficial. Compare as propostas e vote.</p>
       <a class="btn out" target="_blank" rel="noopener noreferrer" href="https://www.conter.gov.br" style="text-align:center;text-decoration:none">Ver no site do CONTER</a></div>`;
+}
+/* Relatos sobre o conselho: assunto fixo, sem texto livre, sem nome; aparece com 2 pessoas diferentes */
+const CREL = [['fisc', 'Fiscalização que não funciona'], ['demora', 'Demora no atendimento'], ['transp', 'Falta de transparência'], ['cobranca', 'Cobrança de anuidade ou taxa'], ['eleicao', 'Eleições e votação'], ['outro', 'Outro']];
+const CREL_AVISO = 'Relatos feitos por membros sobre o órgão. A UniRad não verifica cada relato e não envia denúncias ao conselho.';
+const crelNome = (id) => (id === 'conter' ? 'CONTER' : councilName({ id, region: Number(String(id).slice(5)) }));
+const pessoas = (n) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
+function modalCrelNew() {
+  const c = ui.crn || {};
+  return sheet('Relatar problema com o conselho', `<div class="muted small">Qual conselho?</div>
+    <div class="chips" role="group" aria-label="Conselho">${(ui.councils || []).map((x) => `<button type="button" class="chip2 ${c.council === x.id ? 'on' : ''}" data-action="crn-c" data-v="${x.id}" aria-pressed="${c.council === x.id}">${esc(councilName(x))}</button>`).join('')}</div>
+    <div class="muted small" style="margin-top:12px">Qual o assunto?</div>
+    <div class="crelopts" role="group" aria-label="Assunto">${CREL.map(([k, l]) => `<button type="button" class="ropt ${c.topic === k ? 'on' : ''}" data-action="crn-t" data-v="${k}" aria-pressed="${c.topic === k}">${l}</button>`).join('')}</div>
+    <p class="muted small">É anônimo: ninguém vê quem relatou, nem a equipe do UniRad. Cada assunto conta você 1 vez por conselho a cada 30 dias.</p>
+    <p class="muted small maviso">${CREL_AVISO}</p>
+    <div class="error" id="formError" role="alert"></div>
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" data-action="crel-send">Enviar relato</button></div>`);
+}
+function modalCrel() {
+  const C = ui.crel; if (!C || !C.d) return sheet(C ? crelNome(C.id) : 'Conselho', C && C.err ? `<p class="muted">${esc(C.err)}</p>` : loadingBox);
+  const d = C.d, mx = Math.max(1, ...d.topics.map((t) => t.p));
+  const lbl = (k) => (CREL.find((x) => x[0] === k) || [k, k])[1];
+  return sheet(`Relatos · ${crelNome(d.id)}`, `<div class="stat red"><div class="small">Pessoas que relataram problemas</div><div class="n">${d.total}</div></div>
+    ${d.topics.length ? `<div class="crelbars">${d.topics.map((t) => `<div class="crb"><div class="row between"><span>${esc(lbl(t.topic))}</span><b>${pessoas(t.p)}</b></div><div class="crtrk"><i style="width:${Math.max(4, Math.round((t.p / mx) * 100))}%"></i></div></div>`).join('')}</div>` : ''}
+    <p class="muted small">Cada assunto aparece quando ${d.min} pessoas diferentes relatarem. Abaixo disso, conta só no total.</p>
+    ${d.topics.length ? `<button class="btn out" data-action="crel-share" data-id="${d.id}">${ic('out', 18)} Compartilhar</button>` : ''}
+    <p class="muted small maviso">${CREL_AVISO}</p>`);
+}
+MODAIS_EXTRA.crnew = () => modalCrelNew(); MODAIS_EXTRA.crel = () => modalCrel(); VOLTA_UM.add('crnew'); VOLTA_UM.add('crel');
+async function openCrel(id, swap) {
+  ui.crel = { id }; if (swap) { ui.modal = 'crel'; render(); } else openOver('crel');
+  const C = ui.crel;
+  try { C.d = await Store.crelResumo(id); } catch (e) { C.err = e.message; }
+  if (ui.crel === C && ui.modal === 'crel') render();
+}
+/* cartão 9:16 dos relatos sobre o conselho: só o nome do órgão, assuntos e número de pessoas */
+async function crelImage(d, dark) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', bar: '#ff7b72', trk: '#27324a' }
+    : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', bar: '#c62828', trk: '#e3e8f0' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 310, 84, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, W / 2 - 80, 230, 160, 160);
+  x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 476);
+  const CX = 72, CW = W - 144, P = 64, IW = CW - 2 * P, tp = d.topics.slice(0, 6), mx = Math.max(1, ...tp.map((t) => t.p));
+  const ch = P + 34 + 30 + 72 + 40 + 120 + 40 + tp.length * 120 + 30 + 80 + P;
+  const CY = Math.max(540, Math.round(540 + (1560 - 540 - ch) / 2));
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, ch, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  let y = CY + P + 34; x.textAlign = 'left';
+  x.fillStyle = C.muted; x.font = `600 36px ${SANS}`; x.fillText('RELATOS SOBRE O CONSELHO', CX + P, y); y += 30 + 72;
+  x.fillStyle = C.text; x.font = `800 62px ${SANS}`; x.fillText(crelNome(d.id), CX + P, y); y += 40 + 110;
+  x.fillStyle = C.bar; x.font = `800 120px ${SANS}`; x.fillText(String(d.total), CX + P, y);
+  const tw = x.measureText(String(d.total)).width; x.font = `600 44px ${SANS}`; x.fillText(d.total === 1 ? ' pessoa relatou' : ' pessoas relataram', CX + P + tw, y); y += 40;
+  for (const t of tp) {
+    y += 56; x.fillStyle = C.text; x.font = `400 38px ${SANS}`; x.fillText((CREL.find((k) => k[0] === t.topic) || [0, t.topic])[1], CX + P, y);
+    x.textAlign = 'right'; x.font = `700 38px ${SANS}`; x.fillText(String(t.p), CX + CW - P, y); x.textAlign = 'left';
+    y += 24; rrect(x, CX + P, y, IW, 22, 11); x.fillStyle = C.trk; x.fill(); rrect(x, CX + P, y, Math.max(22, Math.round(IW * t.p / mx)), 22, 11); x.fillStyle = C.bar; x.fill(); y += 40;
+  }
+  y += 10; x.fillStyle = C.muted; x.font = `400 28px ${SANS}`; for (const l of wrapLines(x, CREL_AVISO, IW).slice(0, 3)) { y += 38; x.fillText(l, CX + P, y); }
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Veja e relate em', W / 2, 1610);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1684);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1714, 120, 8);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+}
+async function openCrelShare(id) {
+  ui.shareOut = { id, url: `${SITE}/?go=conselho:${id}`, alt: 'Imagem dos relatos sobre o conselho para compartilhar', outro: 'do resumo', arq: 'unirad-conselho.png' };
+  soCopy(ui.shareOut); openOver('shareout');
+  const s = ui.shareOut;
+  try {
+    const d = ui.crel && ui.crel.id === id && ui.crel.d ? ui.crel.d : await Store.crelResumo(id);
+    if (!d.topics.length) throw new Error('Os assuntos aparecem quando 2 pessoas diferentes relatarem.');
+    const blob = await crelImage(d, document.documentElement.dataset.theme === 'dark');
+    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.file = new File([blob], 'unirad-conselho.png', { type: 'image/png' });
+    s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 function modalCouncil() {
   const c = (ui.councils || []).find((x) => x.id === ui.councilSel);
@@ -4653,7 +4738,7 @@ async function refresh({ quiet = false } = {}) {
       ui.myPosts = null; ui.mySaved = null; render(); return;
     } else if (ui.tab === 'direitos') {
       render(); nrLoad();
-      if (Store.mode === 'api') { try { const [u, cn] = await Promise.all([Store.union(), Store.councils().catch(() => ({ councils: [] }))]); ui.union = u; ui.councils = cn.councils; if (ui.tab === 'direitos') render(); } catch { /* ignorado */ } }
+      if (Store.mode === 'api') { try { const [u, cn, ce] = await Promise.all([Store.union(), Store.councils().catch(() => ({ councils: [] })), Store.crelEstado().catch(() => ({ on: false }))]); ui.union = u; ui.councils = cn.councils; ui.crelOn = !!ce.on; if (ui.tab === 'direitos') render(); } catch { /* ignorado */ } }
       return;
     } else { return render(); }
   } catch (e) {
@@ -4686,6 +4771,7 @@ async function openGo(go) {
   if (!go || !ui.user) return;
   const [k, id, cid] = String(go).split(':');
   if (k === 'chat' && /^[0-9a-f-]{8,40}$/.test(id || '')) { await openChat(id); return; }
+  if (k === 'conselho' && /^(conter|crtr-\d{1,2})$/.test(id || '')) return openCrel(id);
   if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
   if (k === 'aviso') return goAviso();
@@ -5030,6 +5116,19 @@ document.addEventListener('click', async (ev) => {
       if (same) { rt.lock = false; return; }
       setTimeout(go, 220); return;
     }
+    if (a === 'crel-new') { ui.crn = { council: `crtr-${ui.user.region}`, topic: '' }; return openOver('crnew'); }
+    if (a === 'crn-c') { ui.crn.council = el.dataset.v; return render(); }
+    if (a === 'crn-t') { ui.crn.topic = el.dataset.v; return render(); }
+    if (a === 'crel-send') {
+      const c = ui.crn; if (!c) return;
+      if (!c.topic) return err('Escolha o assunto.');
+      el.disabled = true;
+      try { const r = await Store.crelRelatar(c); toast('Relato enviado. Ninguém vê quem relatou.'); ui.crel = { id: c.council, d: r.resumo }; ui.modal = 'crel'; render(); }
+      catch (e) { el.disabled = false; err(e.message); }
+      return;
+    }
+    if (a === 'crel-open') return openCrel(el.dataset.id);
+    if (a === 'crel-share') return openCrelShare(el.dataset.id);
     if (a === 'open-council') { ui.councilSel = el.dataset.id; return openOver('council'); }
     if (a === 'rate-council') {
       const c = ui.councils.find((x) => x.id === el.dataset.id);
