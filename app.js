@@ -556,10 +556,25 @@ function stPanelHtml(panel) {
   }
   return '';
 }
-/* posição, tamanho e giro de cada objeto do editor (só na tela; salvar no status publicado fica para o PR 7) */
+/* posição, tamanho e giro de cada objeto do editor, em px a partir do centro do palco (o envio converte em fração: stAdesPedido) */
 const ST_POS0 = () => ({ img: { x: 0, y: 0, s: 1, r: 0 }, text: { x: 0, y: -120, s: 1, r: 0 }, poll: { x: 0, y: 90, s: 1, r: 0 } });
 const stTf = (k) => { const p = (ui.stPos || {})[k] || { x: 0, y: 0, s: 1, r: 0 }; return `translate(-50%,-50%) translate(${p.x}px,${p.y}px) rotate(${p.r}deg) scale(${p.s})`; };
 /* houve edição? (texto, legenda, marcação, enquete ou objeto movido). Sem edição, o voltar sai direto, sem perguntar */
+/* PR 7a: adesivos para salvar no status: posição em fração do palco, tamanho, giro e ordem; e os ids de quem foi marcado
+   (só para o aviso, sem nome sobre a imagem). Na foto minha vai também a posição da foto. */
+function stAdesPedido(foto) {
+  const pal = document.getElementById('sedPalco'), R = pal && pal.getBoundingClientRect(); if (!R || !R.width || !R.height) return null;
+  const P = ui.stPos || ST_POS0();
+  const fr = (k) => { const q = P[k] || { x: 0, y: 0, s: 1, r: 0 }; return { x: q.x / R.width, y: q.y / R.height, s: q.s, r: q.r }; };
+  const items = [];
+  if (foto) items.push({ k: 'img', ...fr('img') });
+  if ((ui.stText || '').trim()) items.push({ k: 'text', ...fr('text'), t: ui.stText, c: ui.stColor || '#ffffff', f: ui.stFont || 'padrao', fs: ui.stSize || 28 });
+  if (ui.stPoll) items.push({ k: 'poll', ...fr('poll'), q: ui.stPoll.q, ops: ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b] });
+  const men = (ui.stMentions || []).map((n) => (ui.stMenId || {})[n]).filter(Boolean);
+  const fotoMexeu = foto && ['x', 'y', 'r'].some((c) => Math.abs((P.img || {})[c] || 0) > 0.5) || foto && Math.abs(((P.img || {}).s || 1) - 1) > 0.01;
+  if (items.length === (foto ? 1 : 0) && !men.length && !fotoMexeu) return null;
+  return { w: Math.round(R.width), h: Math.round(R.height), items, men };
+}
 function stEditado() {
   stSave(); const p0 = ST_POS0(), p = ui.stPos || p0;
   const mexeu = Object.keys(p0).some((k) => p[k] && ['x', 'y', 's', 'r'].some((c) => Math.abs((p[k][c] || 0) - p0[k][c]) > 0.5));
@@ -1514,7 +1529,10 @@ function modalStory() {
     : g.official ? `<span class="avofc"${tapU('unirad')}>${logo(36, 'sth')}</span><div${tapU('unirad')}><b>UniRad${obadgeS()}</b><small>${ago(s.t)}</small></div>`
     : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : esc(g.name)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small></div>`;
   const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? 'cur' : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
-  const body = s.post ? '' : s.image ? `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">${s.text ? `<p class="stcap">${esc(s.text)}</p>` : ''}` : `<p class="sttext">${esc(s.text)}</p>`;
+  /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
+  const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
+  const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
+  const body = s.post ? '' : s.image ? (sk && !s.postId ? stAdesHtml(sk, s.image) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button><button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}`
     : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem…" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
@@ -1527,7 +1545,34 @@ function modalStory() {
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}"><div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stzone" id="stzone">${body}</div>
-    ${postBtn}${!s.mine && g.chat && !g.anon ? `<div class="stqemojis" role="group" aria-label="Reações rápidas">${['😂','😮','😍','😢','👏','🔥'].map((e)=>`<button type="button" data-action="st-quick" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>` : ''}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
+    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null) : '') + capH : ''}${!s.mine && g.chat && !g.anon ? `<div class="stqemojis" role="group" aria-label="Reações rápidas">${['😂','😮','😍','😢','👏','🔥'].map((e)=>`<button type="button" data-action="st-quick" data-e="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</div>` : ''}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
+}
+/* PR 7a: camada dos adesivos no status aberto. Uma caixa com a mesma proporção do palco do editor (w × h), encaixada na
+   tela de quem vê; cada adesivo vai para a mesma fração da caixa, com o mesmo giro e o tamanho multiplicado pela proporção
+   (stAdesFit). Na foto minha a foto também vai dentro da caixa, na posição em que ficou. Sem toque nenhum (o toque continua
+   passando para trás: avançar, voltar e pausar). */
+function stAdesHtml(sk, image) {
+  const it = [...(sk.items || [])].sort((a, b) => (a.z || 0) - (b.z || 0));
+  const h = it.map((a, i) => {
+    if (a.k === 'img') return image ? `<img class="stad stad-img" data-i="${i}" src="${imgUrl(image)}" alt="" decoding="async">` : '';
+    if (a.k === 'text') { const ff = (ST_FONTS.find((f) => f[0] === a.f) || ST_FONTS[0])[2]; return `<p class="stad sed-atxt" data-i="${i}" style="font-size:${+a.fs || 28}px;color:${/^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#fff'};font-family:${ff};max-width:${Math.max(120, (+sk.w || 390) - 132)}px">${esc(a.t)}</p>`; }
+    if (a.k === 'poll') return `<div class="stad sed-aenq" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${(a.ops || []).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>`;
+    return '';
+  }).join('');
+  const temImg = image && !it.some((a) => a.k === 'img');
+  return `<div class="stades${image ? ' foto' : ''}" id="stades" data-w="${+sk.w || 390}" data-h="${+sk.h || 693}" data-it="${esc(JSON.stringify(it.map((a) => [a.x, a.y, a.s, a.r, a.k])))}">${temImg ? `<img class="stad stad-img" src="${imgUrl(image)}" alt="" decoding="async">` : ''}${h}</div>`;
+}
+function stAdesFit() {
+  const b = document.getElementById('stades'), wr = b && b.closest('.stwrap'); if (!b || !wr) return;
+  const W = +b.dataset.w || 390, H = +b.dataset.h || 693, R = wr.getBoundingClientRect(); if (!R.width) return;
+  const k = Math.min(R.width / W, R.height / H), bw = W * k, bh = H * k;
+  Object.assign(b.style, { width: bw + 'px', height: bh + 'px', left: (R.width - bw) / 2 + 'px', top: (R.height - bh) / 2 + 'px' });
+  let it = []; try { it = JSON.parse(b.dataset.it || '[]'); } catch { it = []; }
+  b.querySelectorAll('.stad[data-i]').forEach((e) => {
+    const a = it[+e.dataset.i]; if (!a) return; const [x, y, s, r, kk] = a;
+    e.style.transform = `translate(-50%,-50%) translate(${x * bw}px,${y * bh}px) rotate(${r}deg) scale(${kk === 'img' ? s : s * k})`;
+  });
+  const cap = wr.querySelector('.stcap'); if (cap && b.classList.contains('foto')) cap.style.bottom = Math.max(96, Math.round(R.height - (R.height + bh) / 2 + 12)) + 'px';
 }
 /* legenda do status sempre dentro da foto: em foto deitada (mais baixa que a tela) ela sobe junto com a borda de baixo da foto */
 function stCapFit(img) {
@@ -1536,7 +1581,7 @@ function stCapFit(img) {
   cap.style.bottom = Math.max(96, Math.round(z.bottom - r.bottom + 12)) + 'px';
 }
 document.addEventListener('load', (e) => { if (e.target && e.target.classList && e.target.classList.contains('stimg')) stCapFit(e.target); }, true);
-window.addEventListener('resize', () => { const i = document.querySelector('.stimg'); if (i && i.complete) stCapFit(i); });
+window.addEventListener('resize', () => { const i = document.querySelector('.stimg'); if (i && i.complete) stCapFit(i); stAdesFit(); });
 function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
@@ -1580,6 +1625,7 @@ function stCta(on) {
 }
 function bindStory() {
   const z = document.getElementById('stzone'), ov = document.getElementById('stv'); if (!z || !ov) return;
+  stAdesFit();
   const cur = ov.querySelector('[data-cur]');
   if (cur) cur.addEventListener('animationend', () => { if (ui.sv) stNext(); });
   if (ui.sv && ui.sv.panel) ov.classList.add('paused');
@@ -1724,7 +1770,7 @@ function snSetBlob(blob) {
 }
 /* foto minha (galeria ou câmera) pronta: abre no mesmo editor do compartilhar post (imagem inteira, fundo desfocado,
    Aa, @, enquete, gestos, lixeira, legenda, voltar com aviso). As regras de foto e envio continuam as de antes. */
-function stZera() { ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; }
+function stZera() { ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; }
 function snMostra() {
   if (ui.modal === 'stedit' && ui.stFoto) return render();
   if (ui.modal !== 'snew') return snRender();
@@ -5134,25 +5180,25 @@ document.addEventListener('click', async (ev) => {
     if (a === 'stedit-leg-ok') { stSave(); return stPanelSet(''); }
     if (a === 'stedit-text-ok') { stSave(); return stPanelSet(''); }
     if (a === 'stedit-mention') { if(ui.stPanel!=='mention')ui.stSel=[...(ui.stMentions||[])]; stPanelSet(ui.stPanel==='mention'?'':'mention'); if(ui.stPeople==null){try{const r=await Store.stSugeridos(); ui.stPeople=r.people||[];}catch{ui.stPeople=[];} if(ui.modal==='stedit')render();} setTimeout(()=>{const i=document.getElementById('stmin'); if(i)i.focus();},50); return; }
-    if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } stMarcaUi(); toast(tira?'Marcação removida':`Você marcou ${n}`, false, 2000); return; }
+    if (a === 'stedit-mention-pick') { ui.stSel=ui.stSel||[]; const n=el.dataset.name; if(el.dataset.id){ ui.stMenId=ui.stMenId||{}; ui.stMenId[n]=el.dataset.id; } const tira=ui.stSel.includes(n); ui.stSel=tira?ui.stSel.filter(x=>x!==n):[...ui.stSel,n]; if(tira){ /* desmarcar vale na hora, mesmo sem "Adicionar" (que apaga quando ninguém fica marcado) */ ui.stMentions=(ui.stMentions||[]).filter(x=>x!==n); ui.stMention=ui.stMentions[0]||''; } stMarcaUi(); toast(tira?'Marcação removida':`Você marcou ${n}`, false, 2000); return; }
     if (a === 'stedit-mention-add') { ui.stMentions=[...(ui.stSel||[])]; ui.stMention=ui.stMentions[0]||''; return stPanelSet(''); }
     if (a === 'stedit-poll') { if(Date.now()-(ui.stArrastouEm||0)<250)return; if(ui.stPanel!=='poll') ui.stPollRasc = ui.stPoll ? { q: ui.stPoll.q, ops: [...(ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b])] } : { q: '', ops: ['Sim', 'Não'] }; stPanelSet(ui.stPanel==='poll'?'':'poll'); setTimeout(()=>{const i=document.getElementById('stpq'); if(i)i.focus();},50); return; }
     if (a === 'stedit-poll-ok') { const r=stEnqLe(); if(!stEnqValida(r))return; ui.stPoll=stEnqLimpa(r); ui.stPollRasc=null; return stPanelSet(''); }
     /* enviar: um envio por vez ("Enviando…"); deu certo, fecha e confirma; falhou, mostra o erro e mantém tudo para tentar de novo.
-       Legenda e enquete ainda vão como hoje, no texto do pedido (salvar de verdade fica para o PR 7). */
+       PR 7a: legenda e adesivos vão separados (stAdesPedido) e ficam salvos no status. */
     if (a === 'stedit-send') {
       const p=ui.sharePost; if(!p||ui.stEnviando)return; stSave();
       const cap=(document.getElementById('stcapin')||{}).value||ui.stCap||'';
-      const extra=[ui.stText,cap,(ui.stMentions&&ui.stMentions.length?ui.stMentions.map(m=>'@'+m).join(' '):ui.stMention?'@'+ui.stMention:''),ui.stPoll?`Enquete: ${ui.stPoll.q} (${(ui.stPoll.ops||[ui.stPoll.a,ui.stPoll.b]).join(' ou ')})`:''].filter(Boolean).join(' ');
+      const caption=cap.trim(), stickers=stAdesPedido(!!p.foto);
       ui.stEnviando=true; render();
       if (p.foto) {
         /* foto minha: o mesmo envio da tela antiga (mesma foto já reduzida, mesmo upload, anônimo e "como UniRad" como antes) */
         const n=ui.sn; if(!n||!n.blob){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
-        try { const image=await Store.upload(n.blob); const ofc=atuOn(); await Store.createStory({text:extra.trim(),bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
+        try { const image=await Store.upload(n.blob); const ofc=atuOn(); await Store.createStory({text:caption,caption,stickers,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
         ui.stEnviando=false; if(n.url)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
-      try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),text:extra}); ui.stEnviando=false; closeModal(); toast('Compartilhado no seu status.', false, 2500, true); loadStories(); }
+      try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),caption,stickers}); ui.stEnviando=false; closeModal(); toast('Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
       return;
     }
