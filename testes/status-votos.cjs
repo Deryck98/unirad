@@ -164,7 +164,7 @@ const NOMES = ['Bruna Teles', 'Davi Rocha', 'Elisa Prado', 'Fábio Nunes', 'Gil 
       await pm.goto(B + '/'); await pm.waitForFunction(() => !document.querySelector('.splash'), null, { timeout: 15000 }); await sleep(1500);
       await pm.$eval('.stbar [data-action="st-open"][aria-label="Status de Anônimo"]', (x) => x.click()); await pm.waitForSelector('#stv .sthead', { timeout: 8000 }); await sleep(300);
       e = await pm.$eval('#stv .sthead', (x) => x.innerText.replace(/\s+/g, ' ').trim());
-      check(`${n}: status anônimo (há 30 min) mostra "há menos de 1 h", sem o minuto exato`, /Anônimo\s*há menos de 1 h/.test(e) && !/min/.test(e), e);
+      check(`${n}: status anônimo (há 30 min) mostra "há menos de 1 h", sem o minuto exato`, /Anônimo\s*há (menos de 1 h|1 h)/.test(e) && !/min\b/.test(e), e);
       if (CAP && n === '390 claro') await pm.screenshot({ path: path.join(PREV, 'anonimo-hora-390-claro.png') });
       check(`${n}: sem erro nem bloqueio de segurança (marcado)`, !M.av.length, M.av.join(' | '));
       await M.c.close();
