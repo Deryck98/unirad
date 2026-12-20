@@ -1546,7 +1546,7 @@ function modalStory() {
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
-    <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div>
+    <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div><div class="stsombra" aria-hidden="true"></div>
     ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null) : '') + capH : ''}</div>${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
 }
 /* PR 7a: camada dos adesivos no status aberto. Uma caixa com a mesma proporção do palco do editor (w × h), encaixada na
@@ -1599,6 +1599,17 @@ function stLayout() {
   wr.style.setProperty('--st-top', top + 'px'); wr.style.setProperty('--st-h', ch + 'px');
   stAdesFit();
   const cap = wr.querySelector('.stcap'); if (cap && !cap.dataset.fit) cap.style.bottom = stCapMin() + 'px';
+  /* escrevendo: os emojis ficam soltos no meio da parte da imagem que aparece acima da pílula */
+  const cv = document.getElementById('stcanvas'), ft = wr.querySelector('.stfoot');
+  if (cv && ft && ov.classList.contains('digitando')) { const w0 = wr.getBoundingClientRect(), c = cv.getBoundingClientRect(), f = ft.getBoundingClientRect(); wr.style.setProperty('--st-emo', Math.round((Math.max(c.top, w0.top) + Math.min(c.bottom, f.top)) / 2 - w0.top) + 'px'); }
+}
+/* o emoji escolhido aparece grande em cima da imagem, sobe flutuando e some em ~1 s (com "reduzir movimento": parado, sem animação) */
+function stFlutua(e) {
+  const cv = document.getElementById('stcanvas'); if (!cv) return;
+  const r = cv.getBoundingClientRect(), d = document.createElement('div'), vh = window.innerHeight;
+  d.className = 'stflut'; d.textContent = e; d.setAttribute('aria-hidden', 'true');
+  d.style.left = Math.round(r.left + r.width / 2) + 'px'; d.style.top = Math.round((Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2) + 'px';
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1050);
 }
 /* legenda: acima da barra de mensagem (que pode ficar por cima da parte de baixo da moldura em tela baixa) */
 function stCapMin() {
@@ -1639,8 +1650,9 @@ function stPrev() {
 }
 function curStory() { const g = ui.sv && storyList()[ui.sv.g]; return g ? { g, s: g.stories[ui.sv.i] } : null; }
 const storySnip = (s) => { const t = String(s.text || '').replace(/\s+/g, ' ').trim(); return t ? (t.length > 80 ? t.slice(0, 79) + '…' : t) : '📷 Foto'; };
-async function stReply() {
+async function stReply(rapido) {
   const c = curStory(), inp = document.getElementById('strin'); if (!c || !inp || c.g.anon || c.g.mine) return;
+  if (rapido) { try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { text: `↩ Respondeu ao seu status: “${storySnip(c.s)}”\n${rapido}` }); } catch (e) { toast(e.message); } return; }
   const msg = inp.value.trim(); if (!msg) return;
   inp.disabled = true;
   try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { text: `↩ Respondeu ao seu status: “${storySnip(c.s)}”\n${msg}` }); inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(e.message); }
@@ -4748,7 +4760,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
     if (a === 'quick-emoji') { const ci=document.getElementById('cin'); if(ci){ci.value=(ci.value?ci.value+' ':'')+el.dataset.e; ci.focus(); cConta();} return; }
-    if (a === 'st-quick') { const inp=document.getElementById('strin'); if(inp){ rxUsed(el.dataset.e); inp.value=el.dataset.e; return stReply(); } return; }
+    if (a === 'st-quick') { const inp = document.getElementById('strin'), e = el.dataset.e; if (!inp) return; rxUsed(e); inp.blur(); stFlutua(e); return stReply(e); } /* envia, fecha o teclado, o status segue e o emoji sobe flutuando */
     if (a === 'st-reply') { if (atuOn()) { toast('Você está atuando como UniRad. Saia do modo para responder pelas suas mensagens pessoais.'); return; } return stReply(); }
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
