@@ -1741,7 +1741,7 @@ function storyStickers(b, foto) {
   const out = []; const vistos = {};
   for (const x of items) {
     const k = x && x.k;
-    if (!['text', 'poll', 'img', 'res'].includes(k)) throw bad('Adesivos inválidos.');
+    if (!['text', 'poll', 'img', 'res', 'nota'].includes(k)) throw bad('Adesivos inválidos.');
     if (vistos[k]) throw bad('Adesivos inválidos.'); vistos[k] = 1;
     const o = { k, x: num(x.x, -1, 1), y: num(x.y, -1, 1), s: num(x.s, 0.2, 8), r: num(x.r, -720, 720), z: out.length };
     if (k === 'text') {
@@ -1756,6 +1756,11 @@ function storyStickers(b, foto) {
       const q = str(x.q, 80), ops = (Array.isArray(x.ops) ? x.ops : []).slice(0, 4).map((y) => str(y, 25)), pct = Array.isArray(x.pct) ? x.pct.slice(0, ops.length).map((y) => Math.round(num(y, 0, 100))) : [];
       if (!q || ops.length < 2 || ops.some((y) => !y) || pct.length !== ops.length) throw bad('Resultado inválido.');
       out.push({ ...o, q, ops, pct });
+    } else if (k === 'nota') {
+      /* nota do CRTR ou do CONTER para votar dentro do status: só o conselho; a nota vem na hora, de quem abre */
+      const id = typeof x.id === 'string' && /^(conter|crtr-\d{1,2})$/.test(x.id) ? x.id : '';
+      if (!id) throw bad('Adesivos inválidos.');
+      out.push({ ...o, id });
     } else if (foto) out.push(o);
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
@@ -2783,6 +2788,12 @@ async function handle(req, env, ctx) {
       if (p === '/api/agendados' && m === 'POST') return await agendarPost(req, env, user);
       if (p.startsWith('/api/agendados/') && m === 'PATCH') return await editarAgendado(req, env, user, p.slice(15));
       if (p.startsWith('/api/agendados/') && m === 'DELETE') return await cancelarAgendado(env, user, p.slice(15));
+      if (p === '/api/mural/relatei' && m === 'GET') {
+        /* convite do Início: a pessoa já relatou algum atraso? Lê pelo índice da região (idx_delays_region) e para no primeiro.
+           O app só pergunta quando o convite ia aparecer, no máximo 1 vez por semana, e guarda o "sim" no aparelho. */
+        const r = await env.DB.prepare('SELECT 1 AS x FROM delays WHERE region = ? AND user_id = ? LIMIT 1').bind(user.region, user.id).first();
+        return json({ sim: !!r });
+      }
       if (p.startsWith('/api/mural/')) { if (!(await hasMural(env))) throw new HttpError(503, 'O mural novo abre em breve.'); const mr = await muralRotas(req, env, user, p, m, url); if (mr) return mr; }
       if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);
@@ -3051,6 +3062,20 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p.startsWith('/api/conselho/')) { const cr = await conselhoRelatos(req, env, user, p, m); if (cr) return cr; }
+      const cv1 = p.match(/^\/api\/councils\/(conter|crtr-\d{1,2})$/);
+      if (cv1 && m === 'GET') {
+        /* nota de um conselho (para votar dentro do post ou do status compartilhado): mesma conta da lista, para qualquer
+           CRTR; "pode" diz se esta pessoa pode avaliar (CONTER ou o CRTR da região dela, e nunca estudante).
+           Lê pela chave (council, user_id, topic) de council_rates: as linhas daquele conselho. */
+        const id = cv1[1];
+        const rs = await env.DB.prepare('SELECT council AS place_id, topic, COUNT(*) AS n, AVG(value) AS avg, SUM(value = 1) AS nao, SUM(value = 5) AS sim, SUM(value >= 4) AS bom FROM council_rates WHERE council = ? GROUP BY topic').bind(id).all();
+        const sm = summarize(rs.results);
+        /* percentual de cada assunto: quantos deram 4 ou 5 (bom ou ótimo); só com 3 respostas ou mais, como a nota */
+        for (const r of rs.results) { const t = sm.topics[r.topic]; if (t) t.pct = t.visible ? Math.round((r.bom / r.n) * 100) : null; }
+        const raters = (await env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM council_rates WHERE council = ?').bind(id).first()).n;
+        const mine = await env.DB.prepare('SELECT topic, value FROM council_rates WHERE council = ? AND user_id = ?').bind(id, user.id).all();
+        return json({ id, region: id === 'conter' ? null : Number(id.slice(5)), raters, geral: sm.geral, topics: sm.topics, mine: Object.fromEntries(mine.results.map((r) => [r.topic, r.value])), pode: user.role !== ROLE_EST && (id === 'conter' || id === `crtr-${user.region}`) });
+      }
       if (p === '/api/councils' && m === 'GET') {
         const ids = ['conter', `crtr-${user.region}`];
         const out = [];
