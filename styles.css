@@ -2879,3 +2879,15 @@ main.feed .atfil{background:var(--card)}
 .ffbt{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
 .ffbt .btn.sm,.muralvazio .btn.sm{width:auto;min-height:40px;margin:0}
 .grid2[hidden]{display:none}
+
+/* Lote 5: completar o perfil e primeiro dia */
+.pcomp{margin:10px 12px 0;padding:10px 12px;border-radius:var(--r);background:var(--card);border:1px solid var(--line)}
+.pcomph{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--fs2)}
+.pcbar{height:6px;margin:8px 0;border-radius:999px;background:var(--line);overflow:hidden}
+.pcbar i{display:block;height:100%;border-radius:999px;background:var(--gold)}
+.pcsteps{display:flex;gap:6px;flex-wrap:nowrap}
+.pcst{flex:1 1 auto;min-width:0;justify-content:center;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;min-height:40px;padding:0 6px;border-radius:999px;border:1px solid var(--line2);background:var(--card);color:var(--text);font-size:14px;font-weight:600}
+.pcst.ok{border-color:transparent;background:var(--soft);color:var(--muted)}
+.pcst.ok svg{color:#1a8a4a}
+.onbtodos{width:100%;margin:0 0 10px}
+.gapres{display:block;margin:8px auto 0}
