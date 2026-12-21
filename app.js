@@ -4715,7 +4715,7 @@ function screenProfile() {
       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
-      ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso quando sair vaga nova na sua região.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
+      ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso no sino e no celular quando sair vaga nova na sua região. No máximo 3 por dia.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
       <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
       ${api && !u.admin && !u.student ? `<button class="lrow" data-action="crtrfix-open"><span>Corrigir meu CRTR<small class="muted">Número, função ou região errados? Corrija aqui.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
@@ -5224,6 +5224,7 @@ function modalNotifs() {
     const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
     const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
     if (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad') return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
+    if (n.type === 'vaga') return '<span class="nav2 nanon nvaga" aria-hidden="true">💼</span>'; /* alerta de vaga: igual à prévia */
     if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
     return `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}${badge}</button>`;
@@ -5251,6 +5252,7 @@ function modalNotifs() {
       case 'approved': return w ? `${quem} aceitou seu pedido para seguir` : esc(n.text);
       case 'stmention': return w ? `${nm(w)} marcou você num status` : esc(n.text);
       case 'stcontagem': return `${esc(n.text)}: <b>${esc(n.snippet || '')}</b>`;
+      case 'vaga': return `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}`;
       case 'msgreact': return w ? `${quem} reagiu à sua mensagem` : esc(n.text);
       case 'ofcdm': return w ? `${quem} respondeu à mensagem do UniRad${s}` : esc(n.text) + s;
       default: return OFCN.includes(n.type) ? `<b class="nofc">UniRad${obadgeS()}</b> ${esc(n.text)}${s}` : SELON.includes(n.type) ? `<b>${esc(n.snippet || n.text)}</b>` : n.type === 'notice' || n.type === 'welcome' ? `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}` : `<b>${esc(n.text)}</b>${s}`;

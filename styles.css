@@ -1967,6 +1967,7 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .nav2{position:relative;flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;color:var(--navy)}
 .nav2>.avatar,.nav2>.avofc{width:44px;height:44px;font-size:15px}
 .nav2.nanon{border-radius:50%;background:var(--soft)}
+.nav2.nvaga{display:grid;place-items:center;font-size:22px;line-height:1;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif} /* alerta de vaga: 💼 como na prévia */
 .ndup .nb1,.ndup .nb2{position:absolute;width:32px;height:32px;border-radius:50%;display:flex}
 .ndup .nb2{top:0;left:0}.ndup .nb1{right:0;bottom:0;box-shadow:0 0 0 2px var(--card);border-radius:50%}
 .ndup .avatar,.ndup .avofc{width:32px;height:32px;font-size:12px}
