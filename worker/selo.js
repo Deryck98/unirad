@@ -3,15 +3,22 @@
    Cores dos selos: azul = CRTR conferido pelo fundador; verde = plano pago ou Cortesia (e a conta oficial);
    amarelo = estudante. Anônimo nunca mostra selo. O verde só vale para quem tem o azul. */
 import { notify } from './notify.js';
+import { hasCursos, precoDestaque, destaquePago, destaqueDe } from './cursos.js';
 
 const DAY = 86400000;
+const PRAZO = 30 * DAY;
+const ROLE_EST = 'Estudante de Radiologia';
+/* chave Pix do UniRad: o fundador cadastra no Painel (nunca fica no código). Só chave aleatória (formato da chave EVP do Pix), nunca CPF, telefone ou e-mail. */
+const CFG_PIX = 'pix:chave';
+const PIX_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function chavePix(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PIX).first(); return r && PIX_RE.test(r.v) ? r.v.toLowerCase() : null; }
 const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília */
 
 /* Catálogo. Preço em centavos só para constar: nada é exibido nem cobrado agora.
    aberto: false = ninguém consegue pedir (o Básico abre quando suporte direto e agendar posts existirem;
    o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
 export const PLANOS = {
-  basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: false },
+  basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: true }, /* Pix manual: o membro paga, toca em "Já paguei" e o fundador confere */
   plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false }
 };
 
@@ -108,7 +115,7 @@ async function ativar(env, H, uid, plano, { meses = 1, gratis = false, pedido = 
   if (!u.verified) throw new H.HttpError(409, 'O selo verde só pode ser dado para quem já tem o selo azul.');
   const a = await env.DB.prepare("SELECT gratis_em FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(uid).first();
   if (gratis && a && a.gratis_em) throw new H.HttpError(409, 'Esta pessoa já usou o mês grátis.');
-  const now = Date.now(), ate = addMonth(Math.max(now, u.selo_ate || 0), meses);
+  const now = Date.now(), ate = Math.max(now, u.selo_ate || 0) + PRAZO * meses; /* 30 dias por mês pago (ou o grátis) */
   const base = u.cortesia === 2 ? 'cortesia' : null;
   const st = [
     env.DB.prepare(`INSERT INTO assinaturas (user_id, produto, plano, vence_em, base, gratis_em, avisado, criado_em, atualizado_em) VALUES (?, 'selo', ?, ?, ?, ?, NULL, ?, ?)
@@ -160,6 +167,9 @@ export async function avisosSelo(env, now = Date.now()) {
   return n;
 }
 
+/* quem pode comprar o selo: só quem já tem o selo azul (técnico ou tecnólogo conferido). Estudante, conta não conferida,
+   o fundador (já tem tudo) e a conta oficial (não é uma pessoa: nunca chega aqui) não compram. Devolve o motivo, ou null. */
+const podeSelo = (u) => (ehFundador(u) ? FUND_TEM : u.role === ROLE_EST ? 'O selo verde é para técnicos e tecnólogos com o CRTR conferido.' : !u.verified ? 'O selo verde é para quem já tem o selo azul. Ele chega depois que a equipe do UniRad confere o seu CRTR.' : u.suspended ? 'Conta suspensa.' : null);
 const FUND_TEM = 'A conta do fundador já tem todos os benefícios, para sempre. Não precisa de plano nem de Cortesia.';
 /* rotas do Painel (só o fundador) e da própria pessoa */
 export async function seloApi(req, env, user, p, m, H) {
@@ -183,12 +193,59 @@ export async function seloApi(req, env, user, p, m, H) {
     ]);
     return H.json({ ok: true });
   }
-  /* assinar (tela de compra): fechado nesta etapa. Quando abrir, cria o pedido "aguardando" com o código do Pix. */
+  /* Tela de compra (Perfil › Selo Básico; Meus cursos › Destaque): o que a pessoa pode fazer agora */
+  if (p === '/api/selo/compra' && m === 'GET') {
+    const [a, pe] = await env.DB.batch([
+      env.DB.prepare("SELECT gratis_em FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id),
+      env.DB.prepare("SELECT id, produto, plano, centavos, criado_em FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' ORDER BY criado_em DESC LIMIT 1").bind(user.id)
+    ]);
+    const cur = (await hasCursos(env)) && user.role !== ROLE_EST;
+    const ped = pe.results[0];
+    return H.json({
+      chave: await chavePix(env), pode: podeSelo(user), gratis: !a.results.length, plano: planoAtual(user), ate: (user.selo_ate || 0) > now ? user.selo_ate : null, cortesia: user.cortesia === 2,
+      planos: Object.fromEntries(Object.entries(PLANOS).filter(([, x]) => x.aberto).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
+      pedido: ped ? { id: ped.id, produto: ped.produto, plano: ped.plano, centavos: ped.centavos, t: ped.criado_em } : null,
+      ...(cur ? { destaque: { centavos: await precoDestaque(env), ...(await destaqueDe(env, user.id)) } } : {})
+    });
+  }
+  /* 1 mês grátis do Básico: uma única vez por pessoa, na primeira ativação (quem já teve qualquer plano não ganha) */
+  if (p === '/api/selo/gratis' && m === 'POST') {
+    const nao = podeSelo(user); if (nao) throw new H.HttpError(403, nao);
+    if (await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first()) throw new H.HttpError(409, 'Você já usou o mês grátis.');
+    const pe = await pedidoNovo(env, user.id, 'basico', user.id, { gratis: true, situacao: 'ativado' });
+    const ate = await ativar(env, H, user.id, 'basico', { gratis: true, pedido: pe.st });
+    await notify(env, { to: user.id, type: 'selook', snippet: `Seu mês grátis do selo Básico está ativo até ${dataBR(ate)}.` }).catch(() => {});
+    return H.json({ ok: true, ate });
+  }
+  /* "Já paguei": cria o pedido aguardando a conferência do fundador. Um pedido aberto por pessoa de cada vez. */
   if (p === '/api/selo/pedido' && m === 'POST') {
-    if (ehFundador(user)) throw new H.HttpError(409, FUND_TEM);
-    const b = await H.readJson(req), pl = PLANOS[String(b.plano || '')];
-    if (!pl || !pl.aberto) throw new H.HttpError(403, 'Os planos ainda não estão abertos. Em breve.');
-    throw new H.HttpError(403, 'Em breve.');
+    const b = await H.readJson(req), plano = String(b.plano || '');
+    const pagador = String(b.pagador || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    let centavos, produto;
+    if (plano === 'destaque') {
+      if (user.role === ROLE_EST) throw new H.HttpError(403, 'Estudante não vende cursos.');
+      if (!(await hasCursos(env))) throw new H.HttpError(409, 'Em breve.');
+      centavos = await precoDestaque(env); produto = 'curso';
+      if (centavos == null) throw new H.HttpError(409, 'O preço do Destaque ainda não foi definido. Em breve.');
+      if (!(await destaqueDe(env, user.id)).gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Pedir o Destaque".');
+    } else {
+      const pl = PLANOS[plano];
+      if (!pl || !pl.aberto) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
+      const nao = podeSelo(user); if (nao) throw new H.HttpError(403, nao);
+      if (plano === 'basico' && user.cortesia === 2) throw new H.HttpError(409, 'Você já tem o Básico para sempre, pela Cortesia UniRad.');
+      if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Ativar 1 mês grátis".');
+      centavos = pl.centavos; produto = pl.produto;
+    }
+    if (!(await chavePix(env))) throw new H.HttpError(409, 'O pagamento por Pix ainda não está aberto. Em breve.');
+    if (pagador.length < 3) throw H.bad('Escreva o nome de quem pagou o Pix.');
+    if (await env.DB.prepare("SELECT 1 AS x FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' LIMIT 1").bind(user.id).first()) throw new H.HttpError(409, 'Você já tem um pagamento aguardando a conferência. Assim que ele for conferido, você recebe um aviso.');
+    for (let i = 0; i < 5; i++) {
+      const id = novoCodigo();
+      if (await env.DB.prepare('SELECT 1 AS x FROM pedidos WHERE id = ?').bind(id).first()) continue;
+      await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?)").bind(id, user.id, produto, plano, centavos, pagador, now).run();
+      return H.json({ ok: true, pedido: { id, produto, plano, centavos, t: now } }, 201);
+    }
+    throw new Error('código de pedido');
   }
 
   if (!p.startsWith('/api/admin/selos')) return null;
@@ -197,7 +254,7 @@ export async function seloApi(req, env, user, p, m, H) {
   /* aba Selos do Painel: pedidos aguardando, quem tem selo (e quando vence), vencidos e Cortesias marcadas */
   if (p === '/api/admin/selos' && m === 'GET') {
     const [ped, as, marc] = await env.DB.batch([
-      env.DB.prepare("SELECT p.id, p.user_id, p.plano, p.centavos, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' ORDER BY p.criado_em LIMIT 100"),
+      env.DB.prepare("SELECT p.id, p.user_id, p.produto, p.plano, p.centavos, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' ORDER BY p.criado_em LIMIT 100"),
       env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.role, u.selo_plano, u.cortesia, u.selo_ate, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
       env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE cortesia = 1 ORDER BY name LIMIT 50')
     ]);
@@ -210,27 +267,44 @@ export async function seloApi(req, env, user, p, m, H) {
     com.sort((a, b) => (a.ate || Infinity) - (b.ate || Infinity));
     vencidos.sort((a, b) => b.ate - a.ate);
     return H.json({
-      pedidos: ped.results.map((r) => ({ id: r.id, user: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, plano: r.plano, gratis: !!r.gratis, pagador: r.pagador || '', t: r.criado_em })),
+      chave: await chavePix(env),
+      pedidos: ped.results.map((r) => ({ id: r.id, user: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, produto: r.produto, plano: r.plano, centavos: r.centavos, gratis: !!r.gratis, pagador: r.pagador || '', t: r.criado_em })),
       com, vencidos, marcadas: marc.results.map((r) => ({ id: r.id, name: r.name, avatar: r.avatar || '', blue: !!r.verified })),
       vence7: com.filter((x) => x.ate && x.ate - now <= 7 * DAY).length
     });
+  }
+  /* chave Pix do UniRad (só chave aleatória). Vazia: a compra mostra "Em breve". */
+  if (p === '/api/admin/selos/pix' && m === 'PUT') {
+    const c = String((await H.readJson(req)).chave || '').trim();
+    if (!c) { await env.DB.prepare('DELETE FROM config WHERE k = ?').bind(CFG_PIX).run(); return H.json({ ok: true, chave: null }); }
+    if (!PIX_RE.test(c)) throw H.bad('Use a chave aleatória do Pix (32 letras e números, com 4 tracinhos). Não use CPF, telefone nem e-mail.');
+    await env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(CFG_PIX, c.toLowerCase()).run();
+    return H.json({ ok: true, chave: c.toLowerCase() });
   }
   const b = m === 'POST' ? await H.readJson(req) : {};
   const uid = String(b.id || '');
   /* Ativar ou Recusar um pedido */
   if (p === '/api/admin/selos/pedido' && m === 'POST') {
-    const pe = await env.DB.prepare('SELECT id, user_id, plano, meses, gratis, situacao FROM pedidos WHERE id = ?').bind(uid).first();
+    const pe = await env.DB.prepare('SELECT id, user_id, produto, plano, meses, centavos, gratis, situacao FROM pedidos WHERE id = ?').bind(uid).first();
     if (!pe) throw new H.HttpError(404, 'Pedido não encontrado.');
     if (pe.situacao !== 'aguardando') throw new H.HttpError(409, 'Este pedido já foi resolvido.');
+    const nomeP = pe.produto === 'curso' ? 'Destaque' : (PLANOS[pe.plano] || {}).nome || pe.plano;
     if (b.acao === 'recusar') {
+      const motivo = String(b.motivo || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (motivo.length < 3) throw H.bad('Escreva o motivo, em poucas palavras.');
       await env.DB.prepare("UPDATE pedidos SET situacao = 'recusado', resolvido_em = ?, resolvido_por = ? WHERE id = ? AND situacao = 'aguardando'").bind(now, user.id, pe.id).run();
-      await notify(env, { to: pe.user_id, type: 'selorec', snippet: `Seu pedido ${pe.id} não foi confirmado. Se você já pagou, fale com a equipe do UniRad.` }).catch(() => {});
+      await notify(env, { to: pe.user_id, type: pe.produto === 'curso' ? 'notice' : 'selorec', snippet: `Seu pagamento do ${nomeP} (${pe.id}) não foi confirmado: ${motivo}` }).catch(() => {});
       return H.json({ ok: true });
     }
     if (b.acao !== 'ativar') throw H.bad('Ação desconhecida.');
-    const ate = await ativar(env, H, pe.user_id, pe.plano, { meses: pe.meses || 1, gratis: !!pe.gratis,
-      pedido: env.DB.prepare("UPDATE pedidos SET situacao = 'ativado', resolvido_em = ?, resolvido_por = ? WHERE id = ?").bind(now, user.id, pe.id) });
-    await notify(env, { to: pe.user_id, type: 'selook', snippet: `Seu selo verde está ativo até ${dataBR(ate)}.` }).catch(() => {});
+    const pago = env.DB.prepare("UPDATE pedidos SET situacao = 'ativado', resolvido_em = ?, resolvido_por = ? WHERE id = ?").bind(now, user.id, pe.id);
+    if (pe.produto === 'curso') {
+      const ate = await destaquePago(env, pe.user_id, pago);
+      await notify(env, { to: pe.user_id, type: 'notice', snippet: `Pagamento confirmado: seus cursos ficam em Destaque até ${dataBR(ate)}.` }).catch(() => {});
+      return H.json({ ok: true, ate });
+    }
+    const ate = await ativar(env, H, pe.user_id, pe.plano, { meses: pe.meses || 1, gratis: !!pe.gratis, pedido: pago });
+    await notify(env, { to: pe.user_id, type: 'selook', snippet: `Pagamento confirmado: seu ${nomeP} está ativo até ${dataBR(ate)}.` }).catch(() => {});
     return H.json({ ok: true, ate });
   }
   if (!uid) throw H.bad('Escolha a pessoa.');

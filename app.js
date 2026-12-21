@@ -1321,8 +1321,8 @@ function modalMeusCursos() {
   if (!M) return sheet('Meus cursos', loadingBox);
   if (M.err) return sheet('Meus cursos', `<p class="muted">${esc(M.err)}</p>`);
   const v = M.vendedor || {};
-  const dest = v.destaque ? `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small></div>`
-    : `<div class="cudest"><b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? ` ${cuPreco(M.preco)} por mês.` : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} Por enquanto o UniRad ativa para você: nada é cobrado no app.</small>${M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
+  const dest = v.destaque ? `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small>${!v.gratis && M.preco != null ? '<button class="btn out sm" data-action="pg-destaque">Renovar</button>' : ''}</div>`
+    : `<div class="cudest"><b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? ` ${cuPreco(M.preco)} por mês.` : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} ${v.gratis ? ' O UniRad ativa o mês grátis para você.' : ' Pagamento por Pix, conferido pelo UniRad.'}</small>${!v.gratis ? `<button class="btn out sm" data-action="pg-destaque"${M.preco == null ? ' disabled' : ''}>${M.preco == null ? 'Em breve' : 'Quero o Destaque'}</button>` : M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
   const item = (c) => `<div class="cumeu"><div class="row between gap8"><b class="cut">${esc(c.titulo)}</b>${cuEstTag(c.estado)}</div>
     ${c.motivo && c.estado !== 'aprovado' ? `<p class="small cumot">${c.estado === 'recusado' ? 'Motivo' : 'O que corrigir'}: ${esc(c.motivo)}</p>` : ''}
     <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · <b class="cucl">${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</b> em "Ver curso"</small>
@@ -3423,7 +3423,7 @@ const TR_NOMES = { 1: 'Distrito Federal', 2: 'Ceará', 3: 'Minas Gerais', 4: 'Ri
 const trLabel = (r) => `${r}ª Região · ${TR_NOMES[r] || ''}`;
 /* estudante que já tem CRTR: vira técnico ou tecnólogo na própria conta (mesmas regras do cadastro; sem volta) */
 /* ---------- Selo verde e Cortesia UniRad (sem cobrança nesta etapa) ---------- */
-const PLANO_NOME = { basico: 'Básico', plus: 'Plus', cortesia: 'Cortesia UniRad', fundador: 'Fundador UniRad' };
+const PLANO_NOME = { basico: 'Básico', plus: 'Plus', cortesia: 'Cortesia UniRad', fundador: 'Fundador UniRad', destaque: 'Destaque' };
 const diaMes = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 /* Perfil (só o dono vê): botão de resgatar a Cortesia, ou a situação do selo verde */
 function seloPerfil(sl) {
@@ -3462,6 +3462,82 @@ function modalCortesia() {
 function modalRenovar() {
   return sheet('Renovar selo verde', `<div class="onbhero cortg">${ic('check', 34)}</div><p class="onbp center">Em breve você vai poder renovar o seu selo verde por aqui.</p><p class="muted small center">Enquanto isso, nada muda no seu perfil. Se tiver alguma dúvida, fale com a equipe do UniRad.</p><button class="btn" style="width:100%;margin-top:10px" data-action="close-modal">Entendi</button>`);
 }
+/* ---------- Compra por Pix manual: selo Básico (Perfil) e Destaque dos cursos (Meus cursos) ----------
+   O membro vê os benefícios e o valor, copia a chave Pix do UniRad (cadastrada pelo fundador no Painel), paga no banco
+   dele e toca em "Já paguei" com o nome de quem pagou. O fundador confere e confirma no Painel › Selos.
+   Nada é cobrado pelo app: não existe cartão nem integração com banco nesta etapa. */
+const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
+const PAG_INFO = {
+  basico: { t: 'Selo Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Suporte direto', 'Conversa direta com a equipe do UniRad.'], ['Agendar posts', 'Escolha o dia e a hora e o post sai sozinho.']] },
+  destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e o selo "Em destaque".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
+};
+async function abrePagar(plano) {
+  ui.pg = { plano, d: null };
+  if (ui.modal) openOver('pagar'); else openModal('pagar');
+  try { ui.pg.d = await Store.seloCompra(); } catch (e) { ui.pg.err = e.message; }
+  if (ui.modal === 'pagar' || ui.modal === 'pagpix') render();
+}
+function pagValor(P) { const d = P.d; return P.plano === 'destaque' ? (d.destaque ? d.destaque.centavos : null) : d.planos[P.plano] ? d.planos[P.plano].centavos : null; }
+function modalPagar() {
+  const P = ui.pg || {}, I = PAG_INFO[P.plano] || PAG_INFO.basico;
+  if (P.err) return sheet(I.t, `<p class="muted">${esc(P.err)}</p>`);
+  if (!P.d) return sheet(I.t, loadingBox);
+  const d = P.d, v = pagValor(P), dest = P.plano === 'destaque';
+  const lista = `<ul class="pgben">${I.b.map(([t, s]) => `<li>${ic('check', 18)}<span><b>${t}</b><small class="muted">${s}</small></span></li>`).join('')}</ul>`;
+  const preco = `<p class="pgpreco">${v != null ? `<b>${reaisDe(v)}</b> por mês` : '<b>Preço a definir</b>'}</p>`;
+  const ped = d.pedido;
+  let acao;
+  const ativo = dest ? d.destaque && d.destaque.ate : d.ate && d.plano === P.plano;
+  if (!dest && d.pode) acao = `<p class="muted small pgnota">${esc(d.pode)}</p>`;
+  else if (!dest && d.cortesia && P.plano === 'basico') acao = '<p class="muted small pgnota">Você já tem o Básico para sempre, pela Cortesia UniRad.</p>';
+  else if (ped) acao = `<div class="pgesp">${ic('clock', 18)}<span><b>Pagamento aguardando conferência</b><small class="muted">${esc(PLANO_NOME[ped.plano] || ped.plano)} · ${reaisDe(ped.centavos)} · código ${esc(ped.id)}. Você recebe um aviso no sino quando for conferido.</small></span></div>`;
+  else if (!dest && d.gratis) acao = `<button class="btn big" data-action="pg-gratis"${P.busy ? ' disabled' : ''}>${P.busy ? 'Ativando…' : 'Ativar 1 mês grátis'}</button><p class="muted small pgnota">Os primeiros 30 dias são grátis, sem Pix, uma única vez. Depois, para continuar, é ${reaisDe(v)} por mês.</p>`;
+  else if (dest && !d.destaque) acao = '<p class="muted small pgnota">Em breve.</p>';
+  else if (dest && !d.destaque.gratisUsado) acao = '<p class="muted small pgnota">Seu primeiro mês de Destaque é grátis: peça em Meus cursos, no botão "Pedir o Destaque".</p>';
+  else if (!d.chave || v == null) acao = '<button class="btn big" disabled>Em breve</button>';
+  else acao = `<button class="btn big" data-action="pg-pix">${ativo ? 'Renovar por mais 30 dias' : dest ? 'Quero o Destaque' : 'Quero o selo Básico'}</button>`;
+  const sit = ativo ? `<p class="pgativo">${ic('check', 16)} Ativo até ${diaMes(dest ? d.destaque.ate : d.ate)}</p>` : '';
+  return sheet(I.t, `<div class="pghero">${dest ? ic('medal', 30) : OFC_SVG(34)}</div>${sit}${lista}${preco}${acao}`);
+}
+function modalPagPix() {
+  const P = ui.pg || {}, d = P.d;
+  if (!d || !d.chave) return sheet('Pagar por Pix', loadingBox);
+  const v = pagValor(P);
+  return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>
+    <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(v)}</b></div>
+    <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="pg-copiar">${ic('copy', 16)} Copiar chave</button></div>
+    <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(v)}</b> para essa chave.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
+    ${P.ja ? `<label>Nome de quem pagou <i class="req">*</i><input id="pgPag" maxlength="60" autocomplete="name" placeholder="Como aparece no comprovante"></label>
+      <div class="error" id="pgErr" role="alert"></div>
+      <button class="btn big" data-action="pg-enviar"${P.busy ? ' disabled' : ''}>${P.busy ? 'Enviando…' : 'Enviar para conferência'}</button>`
+    : '<button class="btn big" data-action="pg-ja">Já paguei</button>'}
+    <p class="muted small pgnota">O UniRad confere o pagamento e ativa. Você recebe um aviso no sino.</p>`);
+}
+MODAIS_EXTRA.pagar = () => modalPagar(); MODAIS_EXTRA.pagpix = () => modalPagPix(); VOLTA_UM.add('pagar'); VOLTA_UM.add('pagpix');
+async function pagAcao(a, el) {
+  const P = ui.pg;
+  if (a === 'pg-basico') { await abrePagar('basico'); return true; }
+  if (a === 'pg-destaque') { await abrePagar('destaque'); return true; }
+  if (!P) return false;
+  if (a === 'pg-pix') { P.ja = false; openOver('pagpix'); return true; }
+  if (a === 'pg-copiar') { try { await navigator.clipboard.writeText(P.d.chave); toast('Chave Pix copiada.'); } catch { toast(P.d.chave); } return true; }
+  if (a === 'pg-ja') { P.ja = true; render(); const i = document.getElementById('pgPag'); if (i) i.focus(); return true; }
+  if (a === 'pg-gratis') {
+    P.busy = true; render();
+    try { await Store.seloGratis(); toast('Pronto! Seu selo verde está ativo.'); ui.user = { ...ui.user, ...(await Store.meNow()) }; ui.posts = null; P.d = await Store.seloCompra(); } catch (e) { toast(e.message); }
+    P.busy = false; render(); return true;
+  }
+  if (a === 'pg-enviar') {
+    const nome = ((document.getElementById('pgPag') || {}).value || '').trim();
+    const er = document.getElementById('pgErr');
+    if (nome.length < 3) { if (er) er.textContent = 'Escreva o nome de quem pagou o Pix.'; return true; }
+    P.busy = true; render();
+    try { await Store.seloPedido(P.plano, nome); P.d = await Store.seloCompra(); P.busy = false; P.ja = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); }
+    catch (e) { P.busy = false; render(); const e2 = document.getElementById('pgErr'); if (e2) e2.textContent = e.message; }
+    return true;
+  }
+  return false;
+}
 /* Painel > Selos */
 function seloPanel(A) {
   const S = A.selos;
@@ -3470,14 +3546,18 @@ function seloPanel(A) {
   const who = (x, sub) => `<span class="selwho"${tapU(x.user || x.id, x.name)}>${avatar(x.name, x.avatar, 'sm')}<span><b>${esc(x.name)}${x.blue ? bluebadge() : ''}${x.verde ? gseal(x.verde) : ''}</b><small class="muted">${sub || ''}</small></span></span>`;
   const b = (act, id, label, cls = 'out') => `<button class="btn ${cls} small" data-action="${act}" data-id="${esc(id)}">${label}</button>`;
   const conv = (x) => b('adm-selo-conv', x.id || x.user, 'Conversar');
-  const ped = S.pedidos.length ? S.pedidos.map((x) => `<div class="selrow">${who(x, `${esc(x.id)} · ${PLANO_NOME[x.plano] || x.plano}${x.gratis ? ' · mês grátis' : ''}${x.pagador ? ' · pago por ' + esc(x.pagador) : ''} · ${ago(x.t)}`)}<div class="arow gap8">${b('adm-selo-ativar', x.id, 'Ativar', '')}${b('adm-selo-recusar', x.id, 'Recusar')}${b('adm-selo-conv', x.user, 'Conversar')}</div></div>`).join('') : '<p class="muted small">Nenhum pedido aguardando.</p>';
+  const quando = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const ped = S.pedidos.length ? S.pedidos.map((x) => `<div class="selrow pgrow">${who(x, `<b class="pgpl">${esc(PLANO_NOME[x.plano] || x.plano)} · ${reaisDe(x.centavos || 0)}</b><br>Pagador: ${esc(x.pagador || 'não informado')}<br>${quando(x.t)} · código ${esc(x.id)}`)}${A.recusa === x.id
+    ? `<div class="pgrec"><input id="selRecMot" maxlength="140" placeholder="Motivo (ex.: Pix não encontrado)"><div class="arow gap8">${b('adm-selo-recusa', '', 'Cancelar')}${b('adm-selo-recusar', x.id, 'Recusar pagamento', 'out danger')}</div></div>`
+    : `<div class="arow gap8">${b('adm-selo-ativar', x.id, 'Confirmar pagamento', '')}${b('adm-selo-recusa', x.id, 'Recusar')}${b('adm-selo-conv', x.user, 'Conversar')}</div>`}</div>`).join('') : '<p class="muted small">Nenhum pagamento para conferir.</p>';
   const tirar = (x) => (A.tirar === x.id ? b('adm-selo-tirar', x.id, 'Toque de novo para tirar', 'out danger') : b('adm-selo-tirar', x.id, 'Tirar selo', 'out danger'));
   const com = S.com.length ? S.com.map((x) => `<div class="selrow">${who(x, (x.blue ? 'Verificado · ' : 'Sem o azul · ') + (x.ate ? `${PLANO_NOME[x.plano] || x.plano} · vence ${diaMes(x.ate)}${x.cortesia ? ' · depois volta à Cortesia' : ''}${x.gratis ? ' · já usou o mês grátis' : ''}` : 'Cortesia · sem data'))}<div class="arow gap8">${x.ate ? b('adm-selo-renovar', x.id, 'Renovar', '') + b('adm-selo-lembrar', x.id, 'Lembrar') : ''}${conv(x)}${tirar(x)}</div></div>`).join('') : '<p class="muted small">Ninguém com selo verde ainda.</p>';
   const venc = S.vencidos.length ? `<div class="acard"><b>Venceram (últimos 60 dias)</b>${S.vencidos.map((x) => `<div class="selrow">${who(x, `${PLANO_NOME[x.plano] || x.plano} · venceu ${diaMes(x.ate)}`)}<div class="arow gap8">${b('adm-selo-renovar', x.id, 'Renovar', '')}${b('adm-selo-lembrar', x.id, 'Lembrar')}${conv(x)}</div></div>`).join('')}</div>` : '';
   const marc = S.marcadas.length ? S.marcadas.map((x) => `<div class="selrow">${who(x, 'Marcada · aguardando o resgate')}<div class="arow gap8">${conv(x)}${b('adm-cortesia', x.id, 'Desmarcar')}</div></div>`).join('') : '';
-  return `<div class="agrid">${stat('Com selo verde', S.com.length)}${stat('Vencem em 7 dias', S.vence7)}${stat('Pedidos aguardando', S.pedidos.length)}</div>
-    <p class="muted small">Nada é cobrado ainda: não existe tela de compra. O selo verde só vale para quem já tem o selo azul.</p>
-    <div class="acard"><b>Pedidos aguardando</b>${ped}</div>
+  return `<div class="agrid">${stat('Com selo verde', S.com.length)}${stat('Vencem em 7 dias', S.vence7)}${stat('Pagamentos para conferir', S.pedidos.length)}</div>
+    <p class="muted small">Pix manual: o membro paga na chave abaixo e toca em "Já paguei". Confira no extrato do banco antes de confirmar. O selo verde só vale para quem já tem o selo azul.</p>
+    <div class="acard"><b>Pagamentos para conferir</b>${ped}</div>
+    <div class="acard"><b>Chave Pix</b><p class="muted small" style="margin:4px 0 8px">Use a chave aleatória do Pix (nunca CPF, telefone ou e-mail). Vazia: a compra mostra "Em breve".</p><input id="pixIn" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Chave aleatória" value="${esc(S.chave || '')}"><div class="arow gap8" style="margin-top:8px">${b('adm-pix', '', 'Salvar chave', '')}</div></div>
     <div class="acard"><b>Com selo verde</b>${com}</div>${venc}
     <div class="acard"><b>Cortesia UniRad</b><p class="muted small" style="margin:4px 0 8px">Para marcar alguém, vá em Usuários, abra a pessoa (precisa ter o selo azul) e toque em "Marcar Cortesia UniRad". Ela vê no Perfil o botão para resgatar. A Cortesia dá o selo verde do Básico, sem data e sem mensalidade.</p>${marc || '<p class="muted small">Ninguém marcado esperando o resgate.</p>'}</div>`;
 }
@@ -3813,7 +3893,7 @@ function screenProfile() {
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api ? gAtalhos(u, true) : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
-      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}
+      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}${api && u.verified && !u.student && !(u.selo && (u.selo.verde || u.selo.convite)) ? `<button type="button" class="gselo pgent" data-action="pg-basico"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo Básico</b><small class="muted">Selo verde, suporte direto e agendar posts</small></span>${ic('chev', 16)}</button>` : ''}
     </section>
     ${api ? myPostsSection() : ''}
     <h4 class="usec" style="margin:18px 4px 6px">Configurações</h4>
@@ -5425,6 +5505,7 @@ document.addEventListener('click', async (ev) => {
     if (atuOn() && ATU_FOLLOW.has(a)) { toast('Saia do modo para seguir.'); return; }
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
+    if (a.startsWith('pg-') && (await pagAcao(a, el))) return; /* compra por Pix manual */
     if ((a.startsWith('cu-') || a.startsWith('adm-cu-')) && ((await cursoAcao(a, el)) || (await cursoAcao2(a, el)))) return; /* aba Cursos e Meus cursos; painel: aba Cursos */
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
@@ -5853,12 +5934,16 @@ document.addEventListener('click', async (ev) => {
       try { await Store.resgatarCortesia(); ui.user = { ...ui.user, ...(await Store.meNow()) }; ui.posts = null; c.i = 3; } catch (e) { toast(e.message); }
       c.busy = false; render(); return;
     }
-    if (a === 'selo-renovar') return ui.modal ? openOver('renovar') : openModal('renovar');
+    if (a === 'selo-renovar') return abrePagar('basico'); /* Renovar (Perfil e sino): tela do selo Básico, com o Pix */
+    if (a === 'adm-selo-recusa') { ui.adm.recusa = el.dataset.id || null; render(); const i = document.getElementById('selRecMot'); if (i) i.focus(); return; }
     if (a === 'adm-selo-ativar' || a === 'adm-selo-recusar') {
-      if (a === 'adm-selo-recusar' && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para recusar'; return; }
-      try { await Store.adminSelo('pedido', { id: el.dataset.id, acao: a === 'adm-selo-ativar' ? 'ativar' : 'recusar' }); toast(a === 'adm-selo-ativar' ? 'Selo verde ativado.' : 'Pedido recusado.'); } catch (e) { toast(e.message); }
+      const motivo = a === 'adm-selo-recusar' ? ((document.getElementById('selRecMot') || {}).value || '').trim() : '';
+      if (a === 'adm-selo-recusar' && motivo.length < 3) { toast('Escreva o motivo, em poucas palavras.'); return; }
+      el.disabled = true;
+      try { await Store.adminSelo('pedido', { id: el.dataset.id, acao: a === 'adm-selo-ativar' ? 'ativar' : 'recusar', motivo }); ui.adm.recusa = null; toast(a === 'adm-selo-ativar' ? 'Pagamento confirmado.' : 'Pagamento recusado.'); } catch (e) { el.disabled = false; toast(e.message); return; }
       return admLoad('selo');
     }
+    if (a === 'adm-pix') { try { const r = await Store.adminPix(((document.getElementById('pixIn') || {}).value || '').trim()); toast(r.chave ? 'Chave Pix salva.' : 'Chave apagada: a compra mostra "Em breve".'); } catch (e) { toast(e.message); return; } return admLoad('selo'); }
     if (a === 'adm-selo-renovar') { try { const r = await Store.adminSelo('renovar', { id: el.dataset.id }); toast('Renovado até ' + diaMes(r.ate) + '.'); } catch (e) { toast(e.message); } return admLoad('selo'); }
     if (a === 'adm-selo-lembrar') { try { await Store.adminSelo('lembrar', { id: el.dataset.id }); toast('Lembrete enviado no sino.'); } catch (e) { toast(e.message); } return; }
     if (a === 'adm-selo-tirar') {

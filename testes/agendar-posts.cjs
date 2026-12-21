@@ -39,7 +39,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
     return { c, pg, r, id: me && me.id };
   };
   const C = await conta('Carla Cortesia'), Pl = await conta('Paulo Plus'), N = await conta('Nina Semplano'), V = await conta('Vitor Vencido'), W = await conta('Wagner Vencera');
-  const E = await conta('Elisa Estudante', { kind: 'estudante', mat: `AG${stamp % 100000}`, school: 'Escola Técnica Teste', decl: true, crtr: undefined, role: undefined });
+  const E = await conta('Elisa Estudante', { kind: 'estudante', mat: `AG${stamp % 100000}`, school: 'Escola Técnica Teste', course: 'Técnico em Radiologia', decl: true, crtr: undefined, role: undefined });
   check('dados prontos', [C, Pl, N, V, W, E].every((x) => x.r.s === 201), [C, Pl, N, V, W, E].map((x) => x.r.s).join(' '));
   rows(`UPDATE users SET verified = 1, cortesia = 2 WHERE id = '${C.id}'`);
   rows(`UPDATE users SET verified = 1, selo_plano = 'plus', selo_ate = ${stamp + 30 * 86400000} WHERE id IN ('${Pl.id}', '${W.id}')`);

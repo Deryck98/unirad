@@ -85,6 +85,11 @@ const api = {
   adminSelos() { return call('GET', '/admin/selos'); },
   adminSelo(acao, d) { return call('POST', '/admin/selos/' + acao, d); },
   resgatarCortesia() { return call('POST', '/selo/cortesia', {}); },
+  /* compra por Pix manual (selo Básico e Destaque dos cursos) */
+  seloCompra() { return call('GET', '/selo/compra'); },
+  seloGratis() { return call('POST', '/selo/gratis', {}); },
+  seloPedido(plano, pagador) { return call('POST', '/selo/pedido', { plano, pagador }); },
+  adminPix(chave) { return call('PUT', '/admin/selos/pix', { chave }); },
   adminOverview(days) { return call('GET', '/admin/overview' + (days ? '?days=' + days : '')); },
   sendFeedback(kind, text) { return call('POST', '/feedback', { kind, text }); },
   adminCrel() { return call('GET', '/admin/conselho'); },
