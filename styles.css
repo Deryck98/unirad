@@ -2860,3 +2860,8 @@ html[data-theme=dark] .pills.atal .pill.atb.on .atic{background:var(--gold);bord
 .atfil{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px 6px;font-size:var(--fs2);color:var(--muted);background:var(--soft)}
 main.feed .atfil{background:var(--card)}
 .pplinv{width:auto;margin:0 0 10px}
+
+/* Lote 3: ao reagir, o número sobe num pulo curto (150 ms), no post, no comentário e na conversa */
+@keyframes numup{0%{transform:translateY(7px);opacity:.2}100%{transform:none;opacity:1}}
+.act.rxpop>span:not(.rxs):not(.rxem),.act.rxpop .qrn,.clike.rxpop>span:not(.rxem),.rx span.rxchip i{display:inline-block;animation:numup .15s ease-out}
+@media (prefers-reduced-motion:reduce){.act.rxpop>span:not(.rxs):not(.rxem),.act.rxpop .qrn,.clike.rxpop>span:not(.rxem),.rx span.rxchip i{animation:none}}

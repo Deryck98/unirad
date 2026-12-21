@@ -5096,10 +5096,22 @@ async function loadNotifs() {
   if (ui.modal === 'notifs') render();
   if (box === 'unirad' ? ui.user.ofcUnread : ui.user.unread) { if (box === 'unirad') ui.user.ofcUnread = 0; else ui.user.unread = 0; updateBell(); Store.readNotifs(box).catch(() => {}); }
 }
+/* Lote 3: junta os "seguiu você de volta" do mesmo período (Hoje, Esta semana, Anteriores) numa linha só.
+   Só junta quem tem nome (anônimo nunca aparece aqui) e só quando são 2 ou mais. Não muda nada no servidor. */
+function agrupaVolta(items, grp) {
+  const out = [], por = new Map();
+  for (const n of items) {
+    if (n.type !== 'followback' || !n.who || n.who.id === 'unirad') { out.push(n); continue; }
+    const g = grp(n.t), x = por.get(g);
+    if (!x) { const c = { ...n, n: 1 }; por.set(g, c); out.push(c); continue; }
+    x.n += 1; x.fbGrupo = true; if (!x.who2) x.who2 = n.who; if (!n.read) x.read = false;
+  }
+  return out;
+}
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
-  const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Notificações" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Notificações <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
+  const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Avisos" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Avisos <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
   const POSTREF = ['mention', 'like', 'haha', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'chaha', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
   const uni = ui.nbox === 'unirad';
@@ -5132,7 +5144,7 @@ function modalNotifs() {
       case 'reply': return w ? `${quem} respondeu ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text) + s;
       case 'mention': return w ? `${quem} mencionou você ${n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post ? 'em uma publicação' : 'em um comentário'}${s}` : esc(n.text) + s;
       case 'follow': return w ? `${quem} começou a seguir você` : esc(n.text);
-      case 'followback': return w ? `${quem} seguiu você de volta` : esc(n.text);
+      case 'followback': return w ? `${quem} ${pl ? 'seguiram' : 'seguiu'} você de volta` : esc(n.text);
       /* pedido aprovado (aqui ou em outra tela) vira "começou a seguir você"; recusado mostra só o resultado */
       case 'request': return !w ? esc(n.text) : n.req === 'ok' ? `${quem} começou a seguir você` : `${quem} pediu para seguir você${n.req === 'none' ? ' <span class="nres">· Recusado</span>' : ''}`;
       case 'approved': return w ? `${quem} aceitou seu pedido para seguir` : esc(n.text);
@@ -5148,6 +5160,7 @@ function modalNotifs() {
     if (SELO_RENOVA.includes(n.type)) return '<button class="nfol" data-action="selo-renovar">Renovar</button>';
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
+    if (n.fbGrupo) return ''; /* linha agrupada: cada perfil tem o seu botão na lista de seguidores */
     if ((['follow', 'followback', 'approved'].includes(n.type) || (n.type === 'request' && n.req === 'ok')) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
     if (!n.ref || !['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
     return thumbBox(n.thumb, n.pt, !n.pt && OFCN.includes(n.type), 't' + n.id, act);
@@ -5166,7 +5179,7 @@ function modalNotifs() {
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
   const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - 6 * D ? 'Esta semana' : 'Anteriores');
   let last = '', body = '';
-  for (const n of d.items) { const g = grp(n.t); if (g !== last) { body += `<h4 class="ngrp">${g}</h4>`; last = g; } body += row(n); }
+  for (const n of agrupaVolta(d.items, grp)) { const g = grp(n.t); if (g !== last) { body += `<h4 class="ngrp">${g}</h4>`; last = g; } body += row(n); }
   const adm = ui.user.admin && Store.mode === 'api', box = ui.nbox === 'unirad' && adm ? 'unirad' : 'eu';
   const nb = (n) => (n ? `<b class="ntb">${n > 9 ? '9+' : n}</b>` : '');
   const tabs = adm ? `<div class="segtabs ntabs" role="tablist" aria-label="Caixa de notificações"><button role="tab" aria-selected="${box === 'eu'}" class="${box === 'eu' ? 'on' : ''}" data-action="nbox" data-v="eu">Você${nb(box === 'eu' ? 0 : ui.user.unread)}</button><button role="tab" aria-selected="${box === 'unirad'}" class="${box === 'unirad' ? 'on' : ''}" data-action="nbox" data-v="unirad">UniRad${obadgeS()}${nb(box === 'unirad' ? 0 : ui.user.ofcUnread)}</button></div>` : '';
@@ -5771,7 +5784,7 @@ function nav() {
 }
 function header() {
   const api = Store.mode === 'api';
-  return `<header class="top topc"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b></button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Notificações">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${bellN() ? '' : 'hidden'}>${bellN() > 9 ? '9+' : bellN() || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms && !atuOn() ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
+  return `<header class="top topc"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b></button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${bellN() ? '' : 'hidden'}>${bellN() > 9 ? '9+' : bellN() || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms && !atuOn() ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
 }
 /* ---- botão voltar do celular: volta uma tela dentro do app ---- */
 const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pushState({ u: 1 }, ''); } catch { /* ignorado */ } };

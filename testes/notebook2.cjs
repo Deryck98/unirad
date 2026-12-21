@@ -57,7 +57,7 @@ const vis = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].some
       check(await p.evaluate((n) => !document.querySelector(`.rcol .rcf[data-id="${n}"]`), nome), `${L}: Seguir na coluna funciona e tira a pessoa da lista`, nome);
     } else check(false, `${L}: havia colega sugerido para seguir`);
     await clk(p, '.rcol .rcmore[data-action="open-notifs"]'); await p.waitForTimeout(700);
-    check(await p.evaluate(() => !!document.querySelector('.overlay [aria-label="Notificações"]')), `${L}: "Ver todos" dos avisos abre as notificações`);
+    check(await p.evaluate(() => !!document.querySelector('.overlay [aria-label="Avisos"]')), `${L}: "Ver todos" dos avisos abre as notificações`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await clk(p, '.rcol .rcmore[data-action="open-agenda"]'); await p.waitForTimeout(700);
     check(await p.evaluate(() => /Agenda/.test((document.querySelector('.overlay') || {}).innerText || '')), `${L}: "Ver agenda" abre a agenda`);
