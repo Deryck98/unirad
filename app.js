@@ -241,8 +241,8 @@ function atuSet(on) {
 const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user && ui.user.unread) || 0);
 const ATU_FOLLOW = new Set(['follow', 'n-follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
 /* estudante: o que fica só para quem tem CRTR (o botão aparece apagado; o toque explica) */
-const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança', 'crel-new': 'Relatar problema com o conselho' };
-const ATU_PESSOAL = new Set(['cv-rate', 'so-feed', 'repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
+const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança', 'crel-new': 'Relatar problema com o conselho', 'cu-novo': 'Divulgar curso' };
+const ATU_PESSOAL = new Set(['cu-novo', 'cv-rate', 'so-feed', 'repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
   const u = ui.user, on = atuOn();
@@ -1119,6 +1119,180 @@ function modalDelayOk() {
     <button class="btn big" data-action="mural-geral-share">${ic('out', 20)} Compartilhar mural</button><button class="btn big out" data-action="close-modal">Agora não</button></div>`);
 }
 MODAIS_EXTRA.delayok = () => modalDelayOk();
+/* ---------- UniRad Cursos (fase 1): vitrine ----------
+   O UniRad só mostra o curso: a compra é no link do vendedor. Todo curso passa pela aprovação do fundador antes de aparecer.
+   Curso de vendedor em Destaque vem primeiro, com cartão maior, borda amarela e a etiqueta "Em destaque". */
+const CU_MOD = { online: 'Online', presencial: 'Presencial', ebook: 'E-book' };
+const CU_FILTROS = [['todos', 'Todos'], ['online', 'Online'], ['presencial', 'Presencial'], ['ebook', 'E-books']];
+const cuPreco = (c) => (c == null ? 'A combinar' : c === 0 ? 'Grátis' : 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const cuLink = (slug) => `${SITE}/curso/${slug}`;
+const cuOnde = (c) => esc(CU_MOD[c.modalidade] || '') + (c.cidade ? ' · ' + esc(c.cidade) : '');
+const cuConf = (c) => (c.conferido ? `<span class="cuconf">${ic('check', 12)} Vendedor conferido</span>` : '');
+const cuVend = (c) => `<small class="cuv">${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</small>`;
+function cuCard(c) {
+  const img = c.imagem ? `<img src="${imgUrl(c.imagem)}" alt="" loading="lazy" decoding="async">` : `<span class="cuph">${ic('book', c.destaque ? 40 : 24)}</span>`;
+  if (c.destaque) return `<button type="button" class="cucard dest" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}<i class="cutag">Em destaque</i></span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><small class="cud">${esc(c.descricao)}</small><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
+  return `<button type="button" class="cucard" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}</span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
+}
+function modalCursos() {
+  const s = ui.cu || {}, l = s.list;
+  const topo = s.off ? '' : s.pode === false || isEst() ? `<p class="muted small cuest">${ic('cap', 14)} Estudante acompanha os cursos. Divulgar curso é para quem tem CRTR.</p>` : `<div class="shact"><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>`;
+  const lista = s.off ? emptyState('book', 'Cursos em breve', 'A vitrine de cursos do UniRad está chegando.') : !l ? loadingBox : l.length ? `<div class="culist">${l.map(cuCard).join('')}</div>` : emptyState('book', 'Nenhum curso por aqui ainda', s.m === 'todos' ? 'Os cursos aparecem aqui depois de conferidos pelo UniRad.' : 'Nenhum curso nesta modalidade por enquanto.');
+  return sheet('Cursos', `${topo}<div class="segtabs cufil" role="group" aria-label="Modalidade">${CU_FILTROS.map(([v, t]) => `<button class="${(s.m || 'todos') === v ? 'on' : ''}" data-action="cu-filtro" data-v="${v}" aria-pressed="${(s.m || 'todos') === v}">${t}</button>`).join('')}</div>
+    ${lista}${l && s.more ? `<button class="btn out" data-action="cu-mais"${s.busy ? ' disabled' : ''}>${s.busy ? 'Carregando…' : 'Ver mais cursos'}</button>` : ''}
+    <p class="muted small cunota">O UniRad só divulga: a compra é feita no site de quem vende.</p>
+    <button class="linkbtn cufeed" data-action="cu-feed">Ver indicações de cursos no feed</button>`);
+}
+async function cuCarrega(mais) {
+  const s = ui.cu; if (!s || s.busy) return;
+  s.busy = true; if (mais) render();
+  try { const r = await Store.cursos(s.m, mais ? s.list.length : 0); if (ui.cu !== s) return; s.list = mais ? s.list.concat(r.cursos) : r.cursos; s.more = !!r.more; s.off = !!r.off; s.pode = r.pode; }
+  catch (e) { toast(e.message); if (!s.list) s.list = []; }
+  s.busy = false; if (ui.modal === 'cursos') render();
+}
+function abreVitrine() { ui.cu = { m: 'todos', list: null }; if (ui.modal) openOver('cursos'); else openModal('cursos'); cuCarrega(); }
+/* só abre endereço https:// (o servidor já recusa os outros; aqui é a segunda trava) */
+const cuHref = (l) => (/^https:\/\/[^\s]+$/i.test(String(l || '')) ? String(l) : '#');
+function modalCurso() {
+  const v = ui.cuv || {}, c = v.c;
+  if (!c) return sheet('Curso', `<p class="muted center" style="padding:30px 0" role="status">${v.err ? esc(v.err) : 'Carregando…'}</p>`);
+  const est = c.estado && c.estado !== 'aprovado' ? `<p class="cuanal">${c.estado === 'analise' ? 'Em análise: só você vê este curso até o UniRad aprovar.' : c.estado === 'recusado' ? 'Recusado' + (c.motivo ? ': ' + esc(c.motivo) : '.') : 'Precisa de correção' + (c.motivo ? ': ' + esc(c.motivo) : '.')}</p>` : '';
+  return sheet('Curso', `<div class="cudet">${est}${c.imagem ? `<img class="cudimg" src="${imgUrl(c.imagem)}" alt="Foto do curso">` : ''}
+    <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? '<span class="cutag in">Em destaque</span>' : ''}</div>
+    <h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b>
+    <p class="cudd">${esc(c.descricao)}</p>
+    <button type="button" class="cudv" data-action="view-user" data-id="${esc(c.vendedor.id)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}</span></button>
+    <a class="btn big gold" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow" data-action="cu-ver" data-id="${c.id}">${ic('out', 20)} Ver curso</a>
+    <button class="btn big out" data-action="cu-share">${ic('share', 20)} Compartilhar curso</button>
+    <p class="muted small cunota">A compra é feita no site de quem vende. O UniRad não participa do pagamento nem da entrega do curso.</p></div>`);
+}
+async function abreCurso(slug) {
+  ui.cuv = { slug }; if (ui.modal) openOver('curso'); else openModal('curso');
+  const v = ui.cuv;
+  try { v.c = (await Store.curso(slug)).curso; } catch (e) { v.err = e.message || 'Este curso não está disponível.'; }
+  if (ui.cuv === v && ui.modal === 'curso') render();
+}
+function modalCursoNovo() {
+  const m = ui.cuMod || 'online';
+  return sheet('Divulgar meu curso', `<form data-form="cursonew" novalidate>
+    <label>Título <i class="req">*</i><input name="titulo" maxlength="80" required placeholder="Ex.: Curso de proteção radiológica"></label>
+    <label>Descrição curta <i class="req">*</i><textarea name="descricao" maxlength="300" rows="3" required placeholder="O que a pessoa aprende, carga horária, certificado…"></textarea></label>
+    <div class="chips" role="group" aria-label="Modalidade">${Object.entries(CU_MOD).map(([v, t]) => `<button type="button" class="chip2 ${m === v ? 'on' : ''}" data-action="cu-mod" data-v="${v}">${t}</button>`).join('')}</div>
+    <label ${m === 'presencial' ? '' : 'hidden'} id="cuCid">Cidade <i class="req">*</i><input name="cidade" maxlength="60" placeholder="Ex.: Cidade Inventada"></label>
+    <label>Preço <span class="muted small">(opcional)</span><input name="preco" inputmode="decimal" maxlength="14" placeholder="Ex.: 199,90"></label>
+    <p class="muted small cuhint">Vazio aparece "a combinar". Curso grátis: digite 0.</p>
+    <label>Link de compra <i class="req">*</i><input name="link" type="url" inputmode="url" maxlength="300" required placeholder="https://"></label>
+    <div class="cufoto"><input type="file" id="cuFotoIn" accept="image/*" hidden><img id="cuFotoPrev" alt="Foto escolhida" ${ui.cuFoto ? '' : 'hidden'}><button type="button" class="btn out sm" data-action="cu-foto">${ic('camera', 16)} ${ui.cuFoto ? 'Trocar foto' : 'Escolher foto'}</button></div>
+    <p class="muted small">O UniRad confere cada curso antes de aparecer na vitrine. A compra é feita no seu link: o UniRad não cobra nada nem participa da venda.</p>
+    <div class="error" id="formError" role="alert"></div>
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Enviar para análise</button></div></form>`);
+}
+function bindCursoNovo() {
+  const pin = document.getElementById('cuFotoIn'), pv = document.getElementById('cuFotoPrev'); if (!pin) return;
+  if (ui.cuFoto && pv) { if (!ui.cuFotoUrl) ui.cuFotoUrl = URL.createObjectURL(ui.cuFoto); pv.src = ui.cuFotoUrl; }
+  pin.addEventListener('change', async () => {
+    const f = pin.files && pin.files[0]; if (!f) return;
+    try { ui.cuFoto = await processImage(f, 1200, 0.85); if (ui.cuFotoUrl) URL.revokeObjectURL(ui.cuFotoUrl); ui.cuFotoUrl = URL.createObjectURL(ui.cuFoto); const p2 = document.getElementById('cuFotoPrev'); if (p2) { p2.src = ui.cuFotoUrl; p2.hidden = false; } } catch (e) { toast(e.message); }
+    pin.value = '';
+  });
+}
+async function cursoEnviar(f, d) {
+  const b = { titulo: String(d.get('titulo') || '').trim(), descricao: String(d.get('descricao') || '').trim(), modalidade: ui.cuMod || 'online', cidade: String(d.get('cidade') || '').trim(), preco: String(d.get('preco') || '').trim(), link: String(d.get('link') || '').trim() };
+  if (b.titulo.length < 5) return err('Dê um título de pelo menos 5 letras.');
+  if (b.descricao.length < 10) return err('Escreva uma descrição curta (pelo menos 10 letras).');
+  if (b.modalidade === 'presencial' && b.cidade.length < 2) return err('Curso presencial: informe a cidade.');
+  if (!/^https:\/\/\S+\.\S+/i.test(b.link)) return err('Coloque o link de compra completo, começando com https://');
+  busy(f, true);
+  try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); await Store.cursoNovo(b); } catch (e) { busy(f, false); return err(e.message); }
+  busy(f, false); ui.cuFoto = null; ui.cuFotoUrl = null;
+  closeModal(); toast('Curso enviado! Ele aparece na vitrine depois que o UniRad aprovar.');
+}
+/* compartilhar curso: as mesmas opções do compartilhar post (chat, status e outras redes, WhatsApp, copiar link) */
+function modalCursoShare() {
+  const c = ui.cuv && ui.cuv.c; if (!c) return '';
+  const url = cuLink(c.slug), txt = `${c.titulo} · ${cuPreco(c.preco)}\nVeja no UniRad: ${url}`;
+  return sheet('Compartilhar curso', `<button class="shrow" data-action="cu-chat"><span class="shic">${ic('send', 20)}</span><span><b>Enviar no chat</b><small class="muted">Para um colega, em conversa privada</small></span></button>
+    <button class="shrow" data-action="cu-out"><span class="shic">${ic('out', 20)}</span><span><b>Status, Stories e outras redes</b><small class="muted">Imagem do curso com o link</small></span></button>
+    <a class="shrow" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(txt)}" data-action="close-modal"><span class="shic">${ic('share', 20)}</span><span><b>Enviar por WhatsApp</b></span></a>
+    <button class="shrow" data-action="copy-link" data-url="${esc(url)}"><span class="shic">${ic('copy', 20)}</span><span><b>Copiar link do curso</b><small class="muted">Abre o curso, mesmo para quem não tem conta</small></span></button>`);
+}
+/* cartão 9:16 do curso: foto, título, modalidade, preço e quem vende, com o link unirad.app.br */
+async function cursoImage(c, dark) {
+  const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb' } : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const foto = c.imagem ? await loadImgSoft(imgUrl(c.imagem)) : null;
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 230, 74, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, W / 2 - 70, 160, 140, 140);
+  x.textAlign = 'center'; x.font = '800 70px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 386);
+  x.fillStyle = '#f5b301'; x.font = `700 38px ${SANS}`; x.fillText('CURSOS', W / 2, 446);
+  const CX = 72, CW = W - 144, P = 60, IW = CW - 2 * P, FH = foto ? Math.round(CW * 9 / 16) : 0;
+  x.font = `800 60px ${SANS}`; const tl = wrapLines(x, c.titulo, IW).slice(0, 3);
+  const ch = FH + P + tl.length * 74 + 30 + 60 + 100 + 60 + P;
+  const CY = 510 + Math.max(0, Math.round((1530 - 510 - ch) / 2));
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, ch, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  if (foto) { x.save(); rrect(x, CX, CY, CW, ch, 44); x.clip(); const r = Math.max(CW / foto.width, FH / foto.height), fw = foto.width * r, fh = foto.height * r; x.drawImage(foto, CX + (CW - fw) / 2, CY + (FH - fh) / 2, fw, fh); x.restore(); }
+  let y = CY + FH + P; x.textAlign = 'left'; x.fillStyle = C.text; x.font = `800 60px ${SANS}`;
+  for (const l of tl) { y += 64; x.fillText(l, CX + P, y); y += 10; }
+  y += 30 + 40; x.fillStyle = C.muted; x.font = `500 40px ${SANS}`; x.fillText((CU_MOD[c.modalidade] || '') + (c.cidade ? ' · ' + c.cidade : ''), CX + P, y);
+  y += 100; x.fillStyle = dark ? '#f5b301' : '#a86b00'; x.font = `800 76px ${SANS}`; x.fillText(cuPreco(c.preco), CX + P, y);
+  y += 60; x.fillStyle = C.muted; x.font = `400 36px ${SANS}`; let v = 'por ' + c.vendedor.name; while (x.measureText(v).width > IW && v.length > 8) v = v.slice(0, -2); x.fillText(v, CX + P, y);
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('Veja o curso em', W / 2, 1640);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1714);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1744, 120, 8);
+  return await new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
+}
+async function openCursoOut(c) {
+  const url = cuLink(c.slug);
+  ui.shareOut = { id: 'curso', url, alt: 'Imagem do curso para compartilhar', outro: 'do curso', arq: 'unirad-curso.png', st: true, wa: `${c.titulo} · ${cuPreco(c.preco)}\nVeja no UniRad: ${url}` };
+  soCopy(ui.shareOut);
+  ui.modal = 'shareout'; render(); /* troca no lugar da folha "Compartilhar curso" */
+  const s = ui.shareOut;
+  try {
+    const blob = await cursoImage(c, document.documentElement.dataset.theme === 'dark');
+    if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.blob = blob; s.file = new File([blob], 'unirad-curso.png', { type: 'image/png' });
+    s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* toques da aba Cursos; devolve true quando tratou */
+async function cursoAcao(a, el) {
+  if (a === 'cu-vitrine') { abreVitrine(); return true; }
+  if (a === 'cu-filtro') { const s = ui.cu; if (!s || s.m === el.dataset.v) return true; s.m = el.dataset.v; s.list = null; s.more = false; render(); cuCarrega(); return true; }
+  if (a === 'cu-mais') { cuCarrega(true); return true; }
+  if (a === 'cu-abrir') { abreCurso(el.dataset.s); return true; }
+  if (a === 'cu-ver') { Store.cursoClique(el.dataset.id).catch(() => {}); return true; } /* o link abre sozinho (não impede o toque) */
+  if (a === 'cu-share') { openOver('cushare'); return true; }
+  if (a === 'cu-out') { const c = ui.cuv && ui.cuv.c; if (c) await openCursoOut(c); return true; }
+  if (a === 'cu-chat') { const c = ui.cuv && ui.cuv.c; if (c) { openShareTo({ kind: 'curso', id: c.id, name: c.titulo, url: cuLink(c.slug), preco: cuPreco(c.preco) }); } return true; }
+  if (a === 'cu-novo') { ui.cuMod = 'online'; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
+  if (a === 'cu-mod') { ui.cuMod = el.dataset.v; for (const b of document.querySelectorAll('[data-action="cu-mod"]')) b.classList.toggle('on', b === el); const cid = document.getElementById('cuCid'); if (cid) cid.hidden = ui.cuMod !== 'presencial'; return true; }
+  if (a === 'cu-foto') { const pin = document.getElementById('cuFotoIn'); if (pin) pin.click(); return true; }
+  if (a === 'cu-feed') { ui.stk = []; ui.modal = null; popSilently(); ui.cat = 'cursos'; await refresh({ quiet: true }); return true; }
+  return false;
+}
+MODAIS_EXTRA.cursos = () => modalCursos(); MODAIS_EXTRA.curso = () => modalCurso(); MODAIS_EXTRA.cursonew = () => modalCursoNovo(); MODAIS_EXTRA.cushare = () => modalCursoShare();
+VOLTA_UM.add('cursos'); VOLTA_UM.add('curso'); VOLTA_UM.add('cursonew'); VOLTA_UM.add('cushare');
+/* página pública do curso (/curso/NOME) para quem ainda não tem conta: mostra o curso e leva ao cadastro */
+function screenPubCurso() {
+  const v = ui.pubCurso || {}, c = v.c;
+  const card = !c ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este curso não está disponível.' : 'Carregando…'}</p></div>`
+    : `<article class="pubcard cupub">${c.foto ? `<img class="cudimg" src="/curso/${esc(c.slug)}/foto" alt="Foto do curso">` : ''}<div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span></div><h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b><p class="cudd">${esc(c.descricao)}</p><p class="muted small">por ${esc(c.vendedor.name)}${c.conferido ? ' · Vendedor conferido' : ''}</p></article>`;
+  return `<main class="welcome pubpage">
+    <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
+    ${card}
+    <p class="lead">Veja o curso no UniRad</p>
+    <p class="muted center">Crie sua conta com seu CRTR para abrir o link do curso e ver outros cursos da radiologia.</p>
+    <button class="btn big" data-action="go-signup">Criar conta no UniRad</button>
+    <button class="btn out" data-action="go-login">Já tenho conta</button>
+  </main>`;
+}
 /* página pública do post (/s/ID) para quem ainda não tem conta */
 function screenPubPost() {
   const v = ui.pubView || {};
@@ -1727,7 +1901,7 @@ function screenSignup() {
 
 const SHORTCUTS = [['tudo', 'users', 'Tudo'], ['vagas', 'briefcase', 'Vagas'], ['cursos', 'book', 'Cursos'], ['enquete', 'poll', 'Enquetes']];
 function shortcuts() {
-  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button><button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" data-action="cat" data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
+  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button><button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" ${k === 'cursos' && Store.mode === 'api' ? 'data-action="cu-vitrine"' : 'data-action="cat"'} data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
 }
 
 /* ---------- Status (24 h) ---------- */
@@ -4854,7 +5028,7 @@ function render() {
   document.body.classList.toggle('dark-welcome', !ui.user);
   document.body.classList.toggle('noscroll', ui.modal === 'pview' || ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
-    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubView ? screenPubPost() : screenWelcome();
+    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubCurso ? screenPubCurso() : ui.pubView ? screenPubPost() : screenWelcome();
     bindSignup();
     return;
   }
@@ -4958,6 +5132,8 @@ async function openGo(go) {
   if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
   if (k === 'aviso') return goAviso();
+  if (k === 'cursos') return abreVitrine();
+  if (k === 'curso' && /^[a-z0-9-]{1,80}$/.test(id || '')) { ui.pubCurso = null; return abreCurso(id); }
   if (k === 'nota' && /^(conter|crtr-\d{1,2})$/.test(id || '')) {
     /* nota do conselho: o CRTR de outra região não aparece para quem é de outra; mostra a nota do seu */
     if (!ui.councils) { try { ui.councils = (await Store.councils()).councils; } catch { return; } }
@@ -5003,8 +5179,8 @@ function shareToList() {
 }
 function modalShareTo() {
   const sh = ui.shareTo;
-  const post = sh.kind === 'post', story = sh.kind === 'story';
-  return sheet(story ? 'Enviar status' : post ? 'Enviar publicação' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p><div class="chlist" id="sharelist">${shareToList()}</div>${post || story ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
+  const post = sh.kind === 'post', story = sh.kind === 'story', curso = sh.kind === 'curso';
+  return sheet(story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p><div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
 }
 async function shareProfileExternal(id, name, mine) {
   const url = profileLink(id);
@@ -5118,6 +5294,7 @@ function bindModal() {
   if (ui.modal === 'story') bindStory();
   if (ui.modal === 'snew') bindSn();
   if (ui.modal === 'stedit') bindStEdit();
+  if (ui.modal === 'cursonew') bindCursoNovo();
   if (ui.modal === 'zoom') bindSwipeDown($app.querySelector('.overlay.zoom'), closeModal);
   bindSheetDrag('msheet'); bindSheetDrag('csheet', 'clist'); bindSheetDrag('gsheet'); fitSheet();
   const pin = document.getElementById('photoIn');
@@ -5160,6 +5337,7 @@ document.addEventListener('click', async (ev) => {
     if (atuOn() && ATU_FOLLOW.has(a)) { toast('Saia do modo para seguir.'); return; }
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
+    if (a.startsWith('cu-') && (await cursoAcao(a, el))) return; /* aba Cursos */
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
       if (!ui.user) { closeRootModal(); return; }
@@ -6002,7 +6180,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
     if (a === 'shareto-send') {
       const sh = ui.shareTo; if (!sh) return;
-      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
+      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
       if (sh.kind === 'post') ui.stk = [];
       return closeModal();
     }
@@ -6469,6 +6647,7 @@ document.addEventListener('submit', async (ev) => {
       try { await Store.sendFeedback(String(d.get('kind')), text); } finally { busy(f, false); }
       closeModal(); toast('Enviado. Obrigado por ajudar o UniRad!'); return;
     }
+    if (kind === 'cursonew') return await cursoEnviar(f, d);
     if (kind === 'evnew') {
       const title = String(d.get('title') || '').trim();
       if (title.length < 3) return err('Dê um título para o evento.');
@@ -6701,6 +6880,7 @@ function showSplash() {
   try { ui.asOfc = sessionStorage.getItem(ATU_KEY) === '1'; } catch { /* ignorado */ }
   let rt = null;
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const cm = location.pathname.match(/^\/curso\/([a-z0-9-]{1,80})\/?$/); if (cm) { ui.pendingGo = 'curso:' + cm[1]; ui.pubCurso = { slug: cm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const sm = location.pathname.match(/^\/s\/([0-9a-f-]{36})$/); if (sm) { ui.pendingPost = sm[1]; ui.pubView = { id: sm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const pp = new URLSearchParams(location.search).get('post'); if (pp) { if (/^[0-9a-f-]{36}$/.test(pp)) ui.pendingPost = pp; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const g = new URLSearchParams(location.search).get('go'); if (g) { ui.pendingGo = g; history.replaceState(null, '', location.pathname); } } catch { /* ignorado */ }
@@ -6708,9 +6888,10 @@ function showSplash() {
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; await refresh(); initPush(); presConvite(); return; }
+  if (ui.user) { ui.pubView = null; ui.pubCurso = null; await refresh(); initPush(); presConvite(); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
+  if (ui.pubCurso && Store.mode === 'api') { const v = ui.pubCurso; render(); try { v.c = (await Store.pubCurso(v.slug)).curso; } catch { v.err = true; } if (ui.pubCurso === v && !ui.user) render(); return; }
   if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
   render();
 })();
