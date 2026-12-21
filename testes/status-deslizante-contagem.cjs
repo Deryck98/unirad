@@ -62,10 +62,9 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-desliz
   const ps = await pills(p0);
   check('a folha de Figurinhas tem Deslizante e Contagem', ps.includes('Deslizante') && ps.includes('Contagem'), ps.join());
   await p0.goBack(); await sleep(500);
-  /* deslizante: pergunta obrigatória; escolhe o emoji */
+  /* deslizante: a pergunta é opcional; escolhe o emoji */
   await figura(A0, 'sx-sld');
-  await A0.tap('[data-action="sx-sld-ok"]');
-  check('deslizante sem pergunta pede uma', /pergunta curta/.test(await p0.$eval('#sxSldErr', (e) => e.textContent).catch(() => '')), '');
+  check('deslizante: pergunta marcada como opcional', /opcional/.test(await p0.$eval('#sxSldQ', (e) => e.placeholder).catch(() => '')), '');
   await A0.tap('#sxSldQ'); await p0.keyboard.type('Quanto você ama plantão noturno?');
   await A0.tap('.sxsldemo [data-e="🔥"]');
   check('o emoji escolhido fica marcado (e a pergunta não se perde)', (await p0.$eval('.sxsldemo .on', (e) => e.dataset.e).catch(() => '')) === '🔥' && (await p0.$eval('#sxSldQ', (e) => e.value)) === 'Quanto você ama plantão noturno?', '');
@@ -153,7 +152,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-desliz
   /* ---------- servidor ---------- */
   console.log('\n== servidor ==');
   const base = (items) => ({ text: 'Status de teste', bg: 1, stickers: { w: 390, h: 693, items } });
-  const ruins = [['deslizante sem pergunta', [{ k: 'sld', x: 0, y: 0, s: 1, r: 0, q: '', e: '🔥' }]], ['deslizante com emoji inválido', [{ k: 'sld', x: 0, y: 0, s: 1, r: 0, q: 'Oi?', e: '<b>' }]], ['contagem no passado', [{ k: 'cnt', x: 0, y: 0, s: 1, r: 0, t: 'Evento', at: Date.now() - 1000 }]], ['contagem depois de 90 dias', [{ k: 'cnt', x: 0, y: 0, s: 1, r: 0, t: 'Evento', at: Date.now() + 91 * 86400000 }]], ['contagem sem nome', [{ k: 'cnt', x: 0, y: 0, s: 1, r: 0, t: '', at: Date.now() + 86400000 }]]];
+  const ruins = [['deslizante com emoji inválido', [{ k: 'sld', x: 0, y: 0, s: 1, r: 0, q: 'Oi?', e: '<b>' }]], ['contagem no passado', [{ k: 'cnt', x: 0, y: 0, s: 1, r: 0, t: 'Evento', at: Date.now() - 1000 }]], ['contagem depois de 90 dias', [{ k: 'cnt', x: 0, y: 0, s: 1, r: 0, t: 'Evento', at: Date.now() + 91 * 86400000 }]], ['contagem sem nome', [{ k: 'cnt', x: 0, y: 0, s: 1, r: 0, t: '', at: Date.now() + 86400000 }]]];
   for (const [nm, its] of ruins) { const r = await api(EU.pg, 'POST', '/api/stories', base(its)); check(`servidor recusa ${nm}`, r.s === 400, r.s + ' ' + r.tx.slice(0, 80)); }
   const dono = await api(EU.pg, 'POST', `/api/stories/${SID}/deslize`, { v: 50 });
   check('o dono não responde o próprio deslizante', dono.s === 403, String(dono.s));

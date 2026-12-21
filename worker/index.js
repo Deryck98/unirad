@@ -1844,12 +1844,12 @@ function storyStickers(b, foto) {
       out.push({ ...o, t, c: /^#[0-9a-f]{6}$/i.test(x.c) ? String(x.c).toLowerCase() : '#ffffff', f: STK_FONTS.includes(x.f) ? x.f : 'padrao', fs: num(x.fs, 10, 80) });
     } else if (k === 'poll') {
       const q = str(x.q, 80), ops = (Array.isArray(x.ops) ? x.ops : []).slice(0, 4).map((y) => str(y, 25));
-      if (!q || ops.length < 2 || ops.some((y) => !y)) throw bad('Enquete inválida.');
+      if (ops.length < 2 || ops.some((y) => !y)) throw bad('Enquete inválida.'); /* a pergunta é opcional */
       out.push({ ...o, q, ops });
     } else if (k === 'res') {
       /* PR 8: resultado da enquete compartilhado pelo dono: pergunta, opções e só as porcentagens (sem votos nem nomes) */
       const q = str(x.q, 80), ops = (Array.isArray(x.ops) ? x.ops : []).slice(0, 4).map((y) => str(y, 25)), pct = Array.isArray(x.pct) ? x.pct.slice(0, ops.length).map((y) => Math.round(num(y, 0, 100))) : [];
-      if (!q || ops.length < 2 || ops.some((y) => !y) || pct.length !== ops.length) throw bad('Resultado inválido.');
+      if (ops.length < 2 || ops.some((y) => !y) || pct.length !== ops.length) throw bad('Resultado inválido.');
       out.push({ ...o, q, ops, pct });
     } else if (k === 'nota') {
       /* nota do CRTR ou do CONTER para votar dentro do status: só o conselho; a nota vem na hora, de quem abre */
@@ -1877,7 +1877,7 @@ function storyStickers(b, foto) {
     } else if (k === 'sld') {
       /* Fase 6: deslizante de emoji (pergunta curta + emoji; as respostas ficam em story_deslizes) */
       const q = str(x.q, 60), e = emoOk(x.e);
-      if (!q) throw bad('Escreva a pergunta do deslizante.'); if (!e) throw bad('Emoji inválido.');
+      if (!e) throw bad('Emoji inválido.'); /* a pergunta é opcional */
       out.push({ ...o, q, e });
     } else if (k === 'cnt') {
       /* Fase 6: contagem regressiva (nome do evento + data e hora; no máximo 90 dias) */

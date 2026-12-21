@@ -2826,3 +2826,15 @@ button.stsldl{color:#4c3fd1;cursor:pointer;pointer-events:auto}
 .sxcntl{font-size:var(--fs2);color:var(--muted);margin-top:4px}
 .stsldr .stvop{font-weight:700}
 .stsldr .stvzan{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#6b7180;color:#fff;flex:none}
+/* caixinha e link como figurinhas da camada (arrastam no editor; no status ficam onde a pessoa deixou e são tocáveis) */
+.sed-ades.stask,.sed-ades.stlink,.stad.stask,.stad.stlink{bottom:auto;top:50%;left:50%;max-width:none;z-index:auto}
+.sed-ades.stask,.stad.stask{width:260px}
+.sed-ades.stask.prev,.sed-ades.stlink.prev{pointer-events:auto;touch-action:none}
+.stad.stask,.stad.stlink{pointer-events:auto}
+.stad.stlink{white-space:nowrap}
+/* a ordem das figurinhas no editor usa z-index (a mais nova por cima): o desenho e as guias continuam acima delas, como no status publicado */
+.sed-palco .sed-draw{z-index:900}
+.sed-palco .sed-draw.ativo{z-index:1000}
+.sed-palco .sed-guias{z-index:950}
+.sed-ades.stcnt{pointer-events:auto}
+.sed-palco{isolation:isolate}

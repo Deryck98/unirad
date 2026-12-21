@@ -58,7 +58,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-figuri
     await T.tap('#sed [data-action="sx-fig"]');
     const f = await pg.evaluate(() => ({ folha: !!document.querySelector('#sxFig .grab i'), q: (document.getElementById('sxFigQ') || {}).placeholder, ic: [...document.querySelectorAll('#sxFig .sxpil')].every((b) => b.querySelector('.sxpi svg, .sxpi b')) }));
     check(`${n}: Figurinhas abre a folha de baixo com alça, "Pesquisar" e pílulas com ícone`, f.folha && f.q === 'Pesquisar' && f.ic, JSON.stringify(f));
-    check(`${n}: opções: Sua vez, Pergunta aí, Link, Enquete, Marcar pessoas, Emoji, Foto, Hashtag`, (await pills(pg)).join() === 'Sua vez,Pergunta aí,Link,Enquete,Marcar pessoas,Emoji,Foto,Hashtag', (await pills(pg)).join());
+    check(`${n}: opções: Sua vez, Pergunta aí, Link, Enquete, Marcar pessoas, Emoji, Foto, Hashtag, Deslizante, Contagem`, (await pills(pg)).join() === 'Sua vez,Pergunta aí,Link,Enquete,Marcar pessoas,Emoji,Foto,Hashtag,Deslizante,Contagem', (await pills(pg)).join());
     if (n === '390 claro') await T.foto('figurinhas-390-claro');
     await T.tap('#sxFigQ'); await pg.keyboard.type('pergu'); await sleep(200);
     check(`${n}: "Pesquisar" filtra (sem acento também)`, (await pills(pg)).join() === 'Pergunta aí', (await pills(pg)).join());
