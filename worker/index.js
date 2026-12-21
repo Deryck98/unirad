@@ -1928,7 +1928,7 @@ async function createStory(req, env, user) {
     text = (body.length > room ? body.slice(0, room - 1).trimEnd() + '…' : body) + who;
   }
   let image = null;
-  if (b.image) { image = str(b.image, 60); await ownUpload(env, user, image); }
+  if (b.image) { image = str(b.image, 60); if (!(await vezFotoBase(env, user, b, image))) await ownUpload(env, user, image); }
   if (!image && text.length < 2) throw bad('Escreva algo ou escolha uma foto.');
   const stickers = storyStickers(b.stickers, !!image && !postId); /* confere antes de contar no limite diário */
   /* "Publicar como UniRad": só o fundador; nunca anônimo; aparece para todos */
@@ -2003,6 +2003,18 @@ async function createStory(req, env, user) {
    bloqueio, para não revelar quem escreveu); com nome: sem bloqueio nos dois sentidos e, se o perfil for privado, só quem
    segue com pedido aprovado. Um status de perfil público aparece para todos na visão "Brasil todo". */
 const svTrocas = new Map(); /* trocas de voto por pessoa no último minuto (neste servidor) */
+/* "Sua vez" com a foto do status em que a pessoa tocou: a mesma chave é reaproveitada (sem cópia nem envio novo) só se
+   aquele status ainda está no ar, é da mesma corrente, tem essa foto e a pessoa pode vê-lo (bloqueio, privado, anônimo
+   da região, conta suspensa). A foto só sai do armazenamento quando nenhum status a usa mais (imageInUse). */
+async function vezFotoBase(env, user, b, key) {
+  const sid = typeof b.vezBase === 'string' && UUID_RE.test(b.vezBase) ? b.vezBase : null;
+  const mid = b.vez && typeof b.vez.m === 'string' && UUID_RE.test(b.vez.m) ? b.vez.m : null;
+  if (!sid || !mid || b.fromPost || !(await hasVez(env))) return false;
+  const st = await env.DB.prepare('SELECT s.user_id, s.anon, s.image, s.created_at, s.region, s.modelo_id, u.suspended AS susp FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE s.id = ?').bind(sid).first();
+  if (!st || !st.image || st.image !== key || st.modelo_id !== mid || st.created_at < Date.now() - STORY_TTL) return false;
+  if (!st.anon && st.susp && st.user_id !== user.id) return false;
+  return podeVerStory(env, user.id, st);
+}
 async function podeVerStory(env, uid, st) {
   if (st.user_id === uid || st.user_id === OFC) return true;
   if (st.anon) { const u = await env.DB.prepare('SELECT region FROM users WHERE id = ?').bind(uid).first(); return !!u && u.region === st.region; }

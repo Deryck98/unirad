@@ -666,7 +666,7 @@ function modalStEdit() {
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
     <div class="sed-palco" id="sedPalco">${cartao}${ades}${sn && sn.vez ? `<div class="sed-ades sed-avez" data-g="vez" role="group" aria-label="Sua vez: ${esc(sn.vez.q)}" style="transform:${stTf('vez')}">${vezPilula({ q: sn.vez.q, prev: true })}</div>` : ''}${sn ? sedExtras() : ''}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
-    <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${panel ? '' : filaH}${ferr}${base}${sn ? '<input type="file" id="snFile" accept="image/*" multiple hidden><input type="file" id="sxFotoIn" accept="image/*" hidden>' : ''}${stPanelHtml(panel)}${vezAsk()}${stFaseDlg()}${ui.stSair ? `<div class="sed-aviso" data-action="stedit-sair-nao"><div class="sed-avbox" role="alertdialog" aria-modal="true" aria-labelledby="sedAvT" data-action="stedit-nada"><b id="sedAvT">Descartar edição?</b><p>Se voltar agora, você perderá sua edição.</p><button type="button" class="sed-avdesc" data-action="stedit-sair-sim">Descartar</button><button type="button" data-action="stedit-sair-nao">Continuar editando</button></div></div>` : ''}</div>`;
+    <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ui.stVezBase && sn && !panel ? `<button type="button" class="sed-troca" data-action="sed-troca">${ic('foto', 14)}<span>Trocar foto</span></button><input type="file" id="sedTrocaIn" accept="image/*" hidden>` : ''}${panel ? '' : filaH}${ferr}${base}${sn ? '<input type="file" id="snFile" accept="image/*" multiple hidden><input type="file" id="sxFotoIn" accept="image/*" hidden>' : ''}${stPanelHtml(panel)}${vezAsk()}${stFaseDlg()}${ui.stSair ? `<div class="sed-aviso" data-action="stedit-sair-nao"><div class="sed-avbox" role="alertdialog" aria-modal="true" aria-labelledby="sedAvT" data-action="stedit-nada"><b id="sedAvT">Descartar edição?</b><p>Se voltar agora, você perderá sua edição.</p><button type="button" class="sed-avdesc" data-action="stedit-sair-sim">Descartar</button><button type="button" data-action="stedit-sair-nao">Continuar editando</button></div></div>` : ''}</div>`;
 }
 /* foto minha: uma linha só embaixo. Quem publica segue o modo "Atuando como UniRad" do app (liga com senha, só neste aparelho):
    ligado, a pílula mostra o logo e "Como UniRad" e a chave Anônimo some (a conta oficial nunca é anônima); desligado, a minha
@@ -786,6 +786,7 @@ function bindStGestos(ov) {
     const apagar = e.type === 'pointerup' && lixo.classList.contains('on');
     ov.classList.remove('arrastando'); lixo.classList.remove('on'); fim.el.classList.remove('no-lixo');
     if (!apagar) return;
+    if (ui.stVezBase && (fim.k === 'img' || fim.k === 'vez')) { toast(fim.k === 'img' ? 'Para usar outra imagem, toque em "Trocar foto".' : 'O "Sua vez" fica neste status.'); return render(); }
     if (fim.k === 'img') { if (ui.stRes) return closeModal(); { const f = ui.sn && ui.sn.fila; if (f && f.itens.length > 1) { URL.revokeObjectURL(f.itens[f.i].url); f.itens.splice(f.i, 1); return filaAbre(Math.min(f.i, f.itens.length - 1)); } } if (ui.stFoto) { snLimpa(); ui.modal = 'snew'; } else ui.modal = 'sharepost'; popSilently(); return render(); }
     if (fim.k === 'text') { ui.stText = ''; ui.stPos.text = ST_POS0().text; }
     if (fim.k === 'poll') { ui.stPoll = null; ui.stRes = null; ui.stNota = null; ui.stPos.poll = ST_POS0().poll; }
@@ -853,6 +854,7 @@ function bindStEdit() {
   const fm = ui.stFoto && ov.querySelector('.sed-minha'), fmi = fm && fm.querySelector('img');
   if (fmi) { const poe = () => { if (!fmi.naturalWidth || !ui.sn) return; ui.sn.ar = fmi.naturalWidth / fmi.naturalHeight; fm.style.setProperty('--ar', ui.sn.ar); fm.classList.remove('sem-ar'); }; if (fmi.complete) poe(); else fmi.addEventListener('load', poe); }
   /* foto minha: o + da colagem escolhe mais fotos da galeria (mesmas regras de antes) */
+  const tf = document.getElementById('sedTrocaIn'); if (tf) tf.addEventListener('change', () => vezTroca(tf));
   const sf = document.getElementById('snFile'); if (sf && ui.stFoto) sf.addEventListener('change', () => snPick(sf));
   /* folha da legenda: contador perto do limite; a bolinha azul aparece quando há texto; "Concluído" do teclado confirma */
   const cap = document.getElementById('stcapin');
@@ -2133,6 +2135,24 @@ function vezEntra(m, q) {
   ui.stFoto = false; ui.sn = { mode: 'foto', bg: recentBgs()[0], anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn(), text: '', blob: null, url: null, facing: 'environment', camErr: false, vez: { m, q } };
   ui.stk = ui.stk || []; ui.stk.push(ui.modal); ui.snVez = true; return openModal('snew'); /* voltar: um passo (ao status ou ao mural) */
 }
+/* "Sua vez" num status com foto: o editor abre com a MESMA foto (a mesma chave, sem baixar nem enviar de novo), o "Sua vez"
+   já colocado e o botão "Trocar foto". Nada do autor do status original vai junto (vale para o anônimo). */
+async function vezSai() { const n = ui.sn; if (n && n.url && !n.key) URL.revokeObjectURL(n.url); ui.stVezBase = null; ui.sn = null; ui.sharePost = null; }
+async function vezComFoto(s, m, q) {
+  const url = imgUrl(s.image); let ar = null; try { const im = await loadImg(url); ar = im.naturalWidth / im.naturalHeight || null; } catch { /* sem a proporção: o editor ajusta */ }
+  stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = null;
+  ui.sn = { mode: 'foto', anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn(), text: '', blob: null, url, key: s.image, ar, vez: { m, q } };
+  ui.stVezBase = s.id; ui.sharePost = { id: null, foto: true };
+  return openOver('stedit');
+}
+async function vezTroca(inp) {
+  const f = inp.files && inp.files[0], n = ui.sn; if (!f || !n) return;
+  try {
+    const b = await processImage(f, 1280, 0.82), url = URL.createObjectURL(b), im = await loadImg(url);
+    if (n.url && !n.key) URL.revokeObjectURL(n.url);
+    n.blob = b; n.url = url; n.key = null; n.ar = im.naturalWidth / im.naturalHeight || null; ui.stPos.img = ST_POS0().img; render();
+  } catch (e) { toast(e.message || 'Não consegui abrir a foto.'); }
+}
 async function abreVezMural(m) {
   ui.vez = { m, d: null };
   if (ui.modal) openOver('vezmural'); else openModal('vezmural');
@@ -2160,7 +2180,9 @@ async function vezAcao(a, el) {
   }
   if (a === 'st-vez') {
     const m = el.dataset.m, c = ui.modal === 'story' ? curStory() : null, v = c && vezDe(c.s), q = v && v.m === m ? v.q : ui.vez && ui.vez.d && ui.vez.d.id === m ? ui.vez.d.q : '';
-    if (!q) return true; vezEntra(m, q); return true;
+    if (!q) return true;
+    if (c && c.s.image && v && v.m === m) { await vezComFoto(c.s, m, q); return true; } /* status com foto: o editor já abre com a mesma foto */
+    vezEntra(m, q); return true;
   }
   if (a === 'st-vez-mural' || a === 'vez-semana') { await abreVezMural(el.dataset.m); return true; }
   if (a === 'vez-abre') {
@@ -2976,7 +2998,7 @@ function snSetBlob(blob) {
 }
 /* foto minha (galeria ou câmera) pronta: abre no mesmo editor do compartilhar post (imagem inteira, fundo desfocado,
    Aa, @, enquete, gestos, lixeira, legenda, voltar com aviso). As regras de foto e envio continuam as de antes. */
-function stZera() { ui.stOrd={}; ui.stZc=0; ui.stSld=null; ui.stSldEd=null; ui.stCnt=null; ui.stCntEd=null; stFoto2Tira(); ui.stEmo=null; ui.stTag=null; ui.stTagEd=null; ui.stTagErr=''; ui.stAsk=null; ui.stLink=null; ui.stDraw=null; ui.stX=null; ui.stNota=null; ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; ui.stRes=null; }
+function stZera() { ui.stVezBase=null; ui.stOrd={}; ui.stZc=0; ui.stSld=null; ui.stSldEd=null; ui.stCnt=null; ui.stCntEd=null; stFoto2Tira(); ui.stEmo=null; ui.stTag=null; ui.stTagEd=null; ui.stTagErr=''; ui.stAsk=null; ui.stLink=null; ui.stDraw=null; ui.stX=null; ui.stNota=null; ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; ui.stRes=null; }
 function snMostra() {
   if (ui.modal === 'stedit' && ui.stFoto) return render();
   if (ui.modal !== 'snew') return snRender();
@@ -5742,7 +5764,7 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -7008,8 +7030,9 @@ document.addEventListener('click', async (ev) => {
     /* voltar: com painel aberto fecha só o painel; sem painel e com edição, pergunta antes ("Descartar edição?") */
     if (a === 'stedit-back') { if (ui.stX) { ui.stX = null; ui.stLinkEd = null; return render(); } if(ui.stPanel)return stPanelSet(''); if(filaVolta())return; if(stEditado()){ ui.stSair=true; pushH(); return render(); } return closeModal(); }
     if (a === 'stedit-nada') return;
+    if (a === 'sed-troca') { const i = document.getElementById('sedTrocaIn'); if (i) i.click(); return; }
     if (a === 'stedit-sair-nao') { if(!ui.stSair)return; ui.stSair=false; popSilently(); return render(); }
-    if (a === 'stedit-sair-sim') { ui.stSair=false; ui.skipPop=1; history.go(-2); if(ui.stFoto){ snLimpa(); ui.modal='snew'; return render(); } ui.modal=null; ui.stk=[]; return render(); }
+    if (a === 'stedit-sair-sim') { ui.stSair=false; ui.skipPop=1; history.go(-2); if(ui.stVezBase){ vezSai(); ui.modal=(ui.stk||[]).pop()||null; if(!ui.modal)ui.stk=[]; return render(); } if(ui.stFoto){ snLimpa(); ui.modal='snew'; return render(); } ui.modal=null; ui.stk=[]; return render(); }
     if (a === 'stedit-anon') { if(!ui.sn||atuOn())return; ui.sn.anon=!ui.sn.anon; return render(); }
     if (a === 'stedit-text') { if(Date.now()-(ui.stArrastouEm||0)<250)return; stPanelSet(ui.stPanel==='text'?'':'text'); setTimeout(()=>{const i=document.getElementById('sttextin'); if(i){i.focus(); const n=i.value.length; i.setSelectionRange(n,n);}},50); return; }
     /* cor e fonte mudam na hora, sem redesenhar (o texto não perde o foco e o teclado continua aberto) */
@@ -7036,9 +7059,9 @@ document.addEventListener('click', async (ev) => {
         try { const image=n.key||await Store.upload(n.blob); /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
           let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
           { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await Store.upload(f2.blob,{w:f2.w,h:f2.h}); } } /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
-          await Store.createStory({text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...vezPedido(n)}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
+          await Store.createStory({text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...vezPedido(n),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
-        ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
+        ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
       try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),caption,stickers}); ui.stEnviando=false; closeModal(); toast('Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }

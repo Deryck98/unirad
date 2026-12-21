@@ -120,7 +120,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-figuri
       check(`${n}: tocar na linha abre o mural da corrente`, (await pv2.evaluate(() => (document.getElementById('gsheet') || {}).ariaLabel)) === 'Sua vez', '');
       await pv2.goBack(); await sleep(700);
       await V.tap('#stv .stvzl .stvzb'); await sleep(700);
-      check(`${n}: "Sua vez" na figurinha abre o editor com a pergunta`, !!(await pv2.$('#snew')), '');
+      check(`${n}: "Sua vez" na figurinha (status com foto) abre o editor com a mesma foto e a pergunta`, !(await pv2.$('#snew')) && !!(await pv2.$('#sed .sed-troca')) && (await pv2.$eval('#sed .sed-avez .stvzq', (e) => e.textContent).catch(() => '')) === 'Mostre o seu plantão', '');
       check(`${n}: quem vê sem erros`, !V.av.length, V.av.join(' | '));
       await V.c.close();
       sql(`DELETE FROM stories WHERE id = '${R.d && R.d.id}'`);

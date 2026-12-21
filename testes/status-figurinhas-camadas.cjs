@@ -154,7 +154,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-figuri
     check(`${n}: Pedir aviso da contagem funciona`, /Aviso pedido/.test(await pv.$eval('#stv .stcntav', (e) => e.textContent).catch(() => '')), '');
     if (n === '360 escuro') await V.foto('visualizador-b-360-escuro');
     await V.tap('#stv .stvz [data-action="st-vez"]');
-    check(`${n}: tocar em "Sua vez" abre a câmera do status com a pergunta`, !!(await pv.$('#snew')), '');
+    check(`${n}: tocar em "Sua vez" (status com foto) abre o editor com a mesma foto e a pergunta`, !(await pv.$('#snew')) && !!(await pv.$('#sed .sed-troca')), '');
     check(`${n}: sem erros para quem vê (B)`, !V.av.length, V.av.join(' | ')); await V.c.close();
     sql(`DELETE FROM story_deslizes WHERE user_id = '${VE.id}'`); sql(`DELETE FROM story_votes WHERE user_id = '${VE.id}'`); sql(`DELETE FROM story_contagem_avisos WHERE user_id = '${VE.id}'`);
   }
