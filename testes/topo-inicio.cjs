@@ -74,7 +74,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --
     check(`${rot}: tema aplicado`, t.tema === (tema === 'claro' ? 'light' : 'dark'), t.tema);
     check(`${rot}: sem botão Painel no topo do Início`, !t.painelNoTopo && t.painelVisivel === 0, JSON.stringify(t));
     check(`${rot}: sem botão de tema no topo`, t.temaNoTopo === 0 && !t.topoBotoes.some((l) => /Apar[eê]ncia/.test(l || '')), JSON.stringify(t.topoBotoes));
-    check(`${rot}: topo com Buscar, Início, Notificações e Mensagens`, JSON.stringify(t.topoBotoes) === JSON.stringify(['Buscar', 'Ir para o início', 'Notificações', 'Mensagens']), JSON.stringify(t.topoBotoes));
+    check(`${rot}: topo com Buscar, Início, Avisos e Mensagens`, JSON.stringify(t.topoBotoes) === JSON.stringify(['Buscar', 'Ir para o início', 'Avisos', 'Mensagens']), JSON.stringify(t.topoBotoes));
     /* lote 2 (celular): a fileira é Pessoas, Cursos, Agenda, Comunidades, Vagas; Convidar colegas foi para o alto da janela Pessoas */
     check(`${rot}: Pessoas é o primeiro do topo, seguido de Cursos`, JSON.stringify(t.primeiros) === JSON.stringify(['open-people', 'cu-vitrine']), JSON.stringify(t.primeiros));
     check(`${rot}: "Pessoas" inteiro na tela (sem corte)`, !!(t.pessoas && t.pessoas.inteiro), JSON.stringify(t));
