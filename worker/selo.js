@@ -113,17 +113,29 @@ const ALF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const novoCodigo = () => 'UR-' + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => ALF[b & 31]).join('');
 const dataBR = (ms) => new Date(ms + BRT).toISOString().slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 
+/* Subir do Básico para o Plus (decisão do dono, opção a): os dias que faltam do Básico PAGO viram dias de Plus, na
+   proporção do preço (9,90 / 19,90). Os dias do mês grátis não convertem: o Plus começa no dia da confirmação, mais os
+   dias convertidos. Ex.: faltam 20 dias de Básico pago → viram 9 dias de Plus (20 × 9,90 ÷ 19,90 = 9,9, para baixo). */
+export function trocaPlus(u, gratisEm, now = Date.now()) {
+  if (u.selo_plano !== 'basico' || !((u.selo_ate || 0) > now)) return null;
+  const fimGratis = gratisEm ? gratisEm + PRAZO : 0, desde = Math.max(now, fimGratis);
+  const diasBasico = Math.floor((u.selo_ate - now) / DAY), diasPagos = Math.max(0, Math.floor((u.selo_ate - desde) / DAY));
+  return { diasBasico, diasPagos, diasGratis: Math.max(0, diasBasico - diasPagos), diasPlus: Math.floor((diasPagos * PLANOS.basico.centavos) / PLANOS.plus.centavos) };
+}
+
 /* Ativar ou renovar um plano pago: soma meses a partir do fim do prazo atual (se ainda não venceu) ou de hoje.
    Grava tudo junto (assinatura, cópia no usuário e o pedido): ou tudo, ou nada. */
 async function ativar(env, H, uid, plano, { meses = 1, gratis = false, pedido = null } = {}) {
   if (!PLANOS[plano] || PLANOS[plano].produto !== 'selo') throw H.bad('Plano desconhecido.');
   if (ehFundador({ id: uid })) throw new H.HttpError(409, FUND_TEM);
-  const u = await env.DB.prepare('SELECT verified, role, suspended, selo_ate, cortesia FROM users WHERE id = ?').bind(uid).first();
+  const u = await env.DB.prepare('SELECT verified, role, suspended, selo_ate, selo_plano, cortesia FROM users WHERE id = ?').bind(uid).first();
   if (!u) throw new H.HttpError(404, 'Conta não encontrada.');
   if (!u.verified) throw new H.HttpError(409, 'O selo verde só pode ser dado para quem já tem o selo azul.');
   const a = await env.DB.prepare("SELECT gratis_em FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(uid).first();
   if (gratis && a && a.gratis_em) throw new H.HttpError(409, 'Esta pessoa já usou o mês grátis.');
-  const now = Date.now(), ate = Math.max(now, u.selo_ate || 0) + PRAZO * meses; /* 30 dias por mês pago (ou o grátis) */
+  const now = Date.now(), tr = plano === 'plus' && !gratis ? trocaPlus(u, a && a.gratis_em, now) : null;
+  /* 30 dias por mês pago (ou o grátis), a partir do fim do prazo atual; do Básico para o Plus, a partir de hoje + dias convertidos */
+  const ate = (tr ? now + tr.diasPlus * DAY : Math.max(now, u.selo_ate || 0)) + PRAZO * meses;
   const base = u.cortesia === 2 ? 'cortesia' : null;
   const st = [
     env.DB.prepare(`INSERT INTO assinaturas (user_id, produto, plano, vence_em, base, gratis_em, avisado, criado_em, atualizado_em) VALUES (?, 'selo', ?, ?, ?, ?, NULL, ?, ?)
@@ -133,7 +145,7 @@ async function ativar(env, H, uid, plano, { meses = 1, gratis = false, pedido = 
   ];
   if (pedido) st.push(pedido);
   await env.DB.batch(st);
-  return ate;
+  return tr ? Object.assign(new Number(ate), { troca: tr }) : ate;
 }
 
 /* pedido criado pelo fundador (Renovar no Painel: por exemplo, quem pagou fora do app). Fica registrado como ativado. */
@@ -213,6 +225,7 @@ export async function seloApi(req, env, user, p, m, H) {
       chave: await chavePix(env), pode: podeSelo(user), gratis: !a.results.length, plano: planoAtual(user), ate: (user.selo_ate || 0) > now ? user.selo_ate : null, cortesia: user.cortesia === 2,
       planos: Object.fromEntries((await Promise.all(Object.entries(PLANOS).map(async ([k, x]) => [k, x, await planoAberto(env, k)]))).filter((e) => e[2]).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
       pedido: ped ? { id: ped.id, produto: ped.produto, plano: ped.plano, centavos: ped.centavos, t: ped.criado_em } : null,
+      ...(trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) ? { troca: trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) } : {}),
       ...(cur ? { destaque: { centavos: await precoDestaque(env), ...(await destaqueDe(env, user.id)) } } : {})
     });
   }
@@ -239,8 +252,6 @@ export async function seloApi(req, env, user, p, m, H) {
     } else {
       const pl = PLANOS[plano];
       if (!pl || !(await planoAberto(env, plano))) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
-      /* subir do Básico pago (ainda valendo) para o Plus: a regra do tempo que sobra ainda vai ser decidida pelo dono */
-      if (plano === 'plus' && user.selo_plano === 'basico' && (user.selo_ate || 0) > now) throw new H.HttpError(409, 'Para subir do Básico para o Plus, fale com a equipe do UniRad pelo suporte direto.');
       const nao = podeSelo(user); if (nao) throw new H.HttpError(403, nao);
       if (plano === 'basico' && user.cortesia === 2) throw new H.HttpError(409, 'Você já tem o Básico para sempre, pela Cortesia UniRad.');
       if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Ativar 1 mês grátis".');
@@ -313,9 +324,10 @@ export async function seloApi(req, env, user, p, m, H) {
       await notify(env, { to: pe.user_id, type: 'notice', snippet: `Pagamento confirmado: seus cursos ficam em Destaque até ${dataBR(ate)}.` }).catch(() => {});
       return H.json({ ok: true, ate });
     }
-    const ate = await ativar(env, H, pe.user_id, pe.plano, { meses: pe.meses || 1, gratis: !!pe.gratis, pedido: pago });
-    await notify(env, { to: pe.user_id, type: 'selook', snippet: `Pagamento confirmado: seu ${nomeP} está ativo até ${dataBR(ate)}.` }).catch(() => {});
-    return H.json({ ok: true, ate });
+    const r = await ativar(env, H, pe.user_id, pe.plano, { meses: pe.meses || 1, gratis: !!pe.gratis, pedido: pago }), ate = Number(r), tr = r.troca;
+    const extra = tr && tr.diasPlus ? ` (inclui ${tr.diasPlus} ${tr.diasPlus === 1 ? 'dia' : 'dias'} que vieram do seu Básico)` : '';
+    await notify(env, { to: pe.user_id, type: 'selook', snippet: `Pagamento confirmado: seu ${nomeP} está ativo até ${dataBR(ate)}${extra}.` }).catch(() => {});
+    return H.json({ ok: true, ate, ...(tr ? { troca: tr } : {}) });
   }
   if (!uid) throw H.bad('Escolha a pessoa.');
   if (ehFundador({ id: uid })) throw new H.HttpError(409, FUND_TEM); /* renovar, lembrar, tirar ou marcar Cortesia: nada se aplica */

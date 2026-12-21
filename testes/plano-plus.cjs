@@ -50,9 +50,32 @@ const LETRAS = 'abcdefghijklmnopqrstuvwxyz';
   r = await confirma(r.d.pedido.id);
   me = (await api(P.pg, 'GET', '/api/me')).d.user;
   check('Confirmar pagamento: Plus por 30 dias, selo verde', r.s === 200 && me.selo && me.selo.plano === 'plus' && Math.abs(me.selo.ate - (Date.now() + 30 * DAY)) < 120000 && /^plus:/.test(me.verde || ''), JSON.stringify(me.selo));
-  const Bb = await conta('Bia Basico'); await api(Bb.pg, 'POST', '/api/selo/gratis', {});
+  /* do Básico para o Plus (opção a do dono): os dias do Básico PAGO viram dias de Plus na proporção 9,90/19,90; os do mês grátis não */
+  const sobe = async (nome, gratisHa, faltam) => {
+    const w = await conta(nome); await api(w.pg, 'POST', '/api/selo/gratis', {});
+    rows(`UPDATE assinaturas SET gratis_em = ${Date.now() - gratisHa * DAY} WHERE user_id = '${w.id}'`); rows(`UPDATE users SET selo_ate = ${Date.now() + faltam * DAY + 3600000} WHERE id = '${w.id}'`);
+    return w;
+  };
+  const Bb = await sobe('Bia Basico', 40, 20);
+  r = await api(Bb.pg, 'GET', '/api/selo/compra');
+  check('Básico pago com 20 dias: a tela mostra a conta (20 dias pagos viram 9 dias de Plus)', r.d.troca && r.d.troca.diasPagos === 20 && r.d.troca.diasPlus === 9 && r.d.troca.diasGratis === 0, JSON.stringify(r.d.troca));
   r = await api(Bb.pg, 'POST', '/api/selo/pedido', { plano: 'plus', pagador: 'Bia Basico' });
-  check('quem tem o Básico pago ainda valendo não sobe sozinho (espera a regra do dono)', r.s === 409 && /suporte direto/.test(r.d.error), r.tx.slice(0, 160));
+  check('quem tem o Básico pago pode pedir o Plus pelo Pix (R$ 19,90)', r.s === 201 && r.d.pedido.centavos === 1990, r.tx.slice(0, 160));
+  r = await confirma(r.d.pedido.id);
+  let mb = (await api(Bb.pg, 'GET', '/api/me')).d.user;
+  check('confirmado: Plus por 30 dias + 9 dias convertidos, sem cobrar duas vezes', r.s === 200 && mb.selo.plano === 'plus' && Math.abs(mb.selo.ate - (Date.now() + 39 * DAY)) < 120000 && r.d.troca && r.d.troca.diasPlus === 9, JSON.stringify([mb.selo, r.d.troca]));
+  const nb = rows(`SELECT snippet FROM notifications WHERE user_id = '${Bb.id}' AND type = 'selook' ORDER BY created_at DESC LIMIT 1`);
+  check('o aviso do sino diz quantos dias vieram do Básico', nb[0] && /9 dias que vieram do seu Básico/.test(nb[0].snippet), JSON.stringify(nb));
+  const Cg = await sobe('Caio Gratis', 5, 25);
+  r = await api(Cg.pg, 'GET', '/api/selo/compra');
+  check('só mês grátis: nada converte (25 dias grátis, 0 de Plus)', r.d.troca && r.d.troca.diasPagos === 0 && r.d.troca.diasPlus === 0 && r.d.troca.diasGratis === 25, JSON.stringify(r.d.troca));
+  r = await api(Cg.pg, 'POST', '/api/selo/pedido', { plano: 'plus', pagador: 'Caio Gratis' }); r = await confirma(r.d.pedido.id);
+  mb = (await api(Cg.pg, 'GET', '/api/me')).d.user;
+  check('só mês grátis: o Plus vale 30 dias a partir da confirmação', r.s === 200 && mb.selo.plano === 'plus' && Math.abs(mb.selo.ate - (Date.now() + 30 * DAY)) < 120000, JSON.stringify(mb.selo));
+  const Mx = await sobe('Mara Mista', 10, 50);
+  r = await api(Mx.pg, 'GET', '/api/selo/compra');
+  check('grátis ainda correndo + 1 mês pago depois: só os 30 dias pagos convertem (viram 14)', r.d.troca && r.d.troca.diasPagos === 30 && r.d.troca.diasGratis === 20 && r.d.troca.diasPlus === 14, JSON.stringify(r.d.troca));
+  const Tt = await sobe('Tina Troca', 40, 20); /* para a tela */
   r = await api(E.pg, 'POST', '/api/selo/pedido', { plano: 'plus', pagador: 'Elo Estudante' });
   check('estudante não compra o Plus', r.s === 403, r.tx.slice(0, 120));
   /* busca */
@@ -155,6 +178,17 @@ const LETRAS = 'abcdefghijklmnopqrstuvwxyz';
     check(`${n}: o voltar volta um passo (Pix → Plus → Selo Básico)`, c1 === 'Plano Plus' && c2 === 'Selo Básico', JSON.stringify([c1, c2]));
     check(`${n}: sem erro nem bloqueio (compra)`, !Wn.av.length, Wn.av.join(' | '));
     await Wn.c.close();
+
+    /* 4b) Básico pago ativo: a tela do Plus mostra a conta antes de pagar */
+    { const Wt = await ctx(Tt, W, H, tema), pt = Wt.pg;
+      await Wt.perfil(); await pt.waitForSelector('[data-action="pg-plus"]', { timeout: 8000 }).catch(() => {});
+      await Wt.tap('[data-action="pg-plus"]'); await pt.waitForSelector('.pgtroca', { timeout: 8000 }).catch(() => {}); await sleep(300);
+      const tt = await tela(pt);
+      check(`${n}: subir do Básico: a conta aparece antes de pagar ("Faltam 20 dias de Básico pago, viram 9 dias de Plus")`, /Faltam 20 dias de Básico pago, viram 9 dias de Plus/.test(tt.txt) && /Quero o Plus/.test(tt.txt), tt.txt.slice(0, 400));
+      await Wt.tap('[data-action="pg-pix"]'); await pt.waitForSelector('.pgchave', { timeout: 6000 }).catch(() => {});
+      check(`${n}: a mesma conta aparece na tela do Pix, antes de enviar`, /viram 9 dias de Plus/.test((await tela(pt)).txt));
+      if (CAP && (n === '390 claro' || n === '360 escuro')) { await pt.goBack(); await sleep(500); await pt.screenshot({ path: path.join(PREV, `basico-para-plus-${nomeCap(n)}.png`) }); }
+      check(`${n}: sem erro (subir do Básico)`, !Wt.av.length, Wt.av.join(' | ')); await Wt.c.close(); }
 
     /* 5) busca na tela: o Plus vem primeiro */
     const S = await ctx(V, W, H, tema), ps = S.pg;

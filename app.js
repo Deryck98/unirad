@@ -3496,7 +3496,6 @@ function modalPagar(P0) {
   if (!dest && d.pode) acao = `<p class="muted small pgnota">${esc(d.pode)}</p>`;
   else if (!dest && d.cortesia && P.plano === 'basico') acao = '<p class="muted small pgnota">Você já tem o Básico para sempre, pela Cortesia UniRad.</p>';
   else if (ped) acao = `<div class="pgesp">${ic('clock', 18)}<span><b>Pagamento aguardando conferência</b><small class="muted">${esc(PLANO_NOME[ped.plano] || ped.plano)} · ${reaisDe(ped.centavos)} · código ${esc(ped.id)}. Você recebe um aviso no sino quando for conferido.</small></span></div>`;
-  else if (P.plano === 'plus' && d.plano === 'basico' && d.ate) acao = '<p class="muted small pgnota">Para subir do Básico para o Plus, fale com a equipe do UniRad pelo suporte direto.</p>';
   else if (P.plano === 'basico' && d.gratis) acao = `<button class="btn big" data-action="pg-gratis"${P.busy ? ' disabled' : ''}>${P.busy ? 'Ativando…' : 'Ativar 1 mês grátis'}</button><p class="muted small pgnota">Os primeiros 30 dias são grátis, sem Pix, uma única vez. Depois, para continuar, é ${reaisDe(v)} por mês.</p>`;
   else if (dest && !d.destaque) acao = '<p class="muted small pgnota">Em breve.</p>';
   else if (dest && !d.destaque.gratisUsado) acao = '<p class="muted small pgnota">Seu primeiro mês de Destaque é grátis: peça em Meus cursos, no botão "Pedir o Destaque".</p>';
@@ -3504,13 +3503,21 @@ function modalPagar(P0) {
   else acao = `<button class="btn big" data-action="pg-pix">${ativo ? 'Renovar por mais 30 dias' : dest ? 'Quero o Destaque' : P.plano === 'plus' ? 'Quero o Plus' : 'Quero o selo Básico'}</button>`;
   const sit = ativo ? `<p class="pgativo">${ic('check', 16)} Ativo até ${diaMes(dest ? d.destaque.ate : d.ate)}</p>` : '';
   const plusLk = P.plano === 'basico' && d.planos.plus && !d.pode ? `<button class="linkbtn" data-action="pg-plus">Conhecer o plano Plus (${reaisDe(d.planos.plus.centavos)} por mês)</button>` : '';
-  return sheet(I.t, `<div class="pghero">${dest ? ic('medal', 30) : OFC_SVG(34)}</div>${sit}${lista}${preco}${acao}${plusLk}`);
+  return sheet(I.t, `<div class="pghero">${dest ? ic('medal', 30) : OFC_SVG(34)}</div>${sit}${lista}${preco}${P.plano === 'plus' && !ped ? pagTroca(d) : ''}${acao}${plusLk}`);
+}
+/* subir do Básico para o Plus: a conta, em palavras simples, antes de pagar (os dias do mês grátis não convertem) */
+const diasTx = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+function pagTroca(d) {
+  const t = d && d.troca; if (!t) return '';
+  const conta = t.diasPagos ? `Faltam ${diasTx(t.diasPagos)} de Básico pago, ${t.diasPlus ? `viram ${diasTx(t.diasPlus)} de Plus` : 'que não chegam a 1 dia de Plus'}.` : '';
+  const gr = t.diasGratis ? `${conta ? ' ' : ''}Os ${diasTx(t.diasGratis)} que faltam do mês grátis não viram Plus.` : '';
+  return `<div class="pgesp pgtroca">${ic('clock', 18)}<span><b>Do Básico para o Plus</b><small class="muted">${conta}${gr} Com o pagamento, o Plus vale 30 dias${t.diasPlus ? ` + ${diasTx(t.diasPlus)}` : ''}, contados do dia da confirmação.</small></span></div>`;
 }
 function modalPagPix() {
   const P = ui.pgX || {}, d = P.d;
   if (!d || !d.chave) return sheet('Pagar por Pix', loadingBox);
   const v = pagValor(P);
-  return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>
+  return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>${P.plano === 'plus' ? pagTroca(d) : ''}
     <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(v)}</b></div>
     <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="pg-copiar">${ic('copy', 16)} Copiar chave</button></div>
     <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(v)}</b> para essa chave.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
