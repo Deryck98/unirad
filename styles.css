@@ -2787,3 +2787,15 @@ html[data-theme=dark] .cupr,html[data-theme=dark] .cudpr{color:var(--gold)}
 .sxfig .sxfigq input{height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff}
 .sxlk input,.sxlk input:focus{background:none;box-shadow:none;border-radius:0;padding:0 2px;color:#fff}
 .stvzb{display:inline-flex;align-items:center}
+/* Fase 5: emoji solto, foto por cima e hashtag (editor e visualizador) */
+.sed-aemo,.stad-emo{font-size:76px;line-height:1;max-width:none}
+.sed-aemo svg,.stad-emo svg{width:76px;height:76px;display:block}
+.sed-afoto{max-width:none}
+.sed-afoto img,.stad-foto{display:block;width:150px;height:auto;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none}
+.sed-atag,.stad-tag{display:inline-block;max-width:none;white-space:nowrap;background:#fff;color:#4c3fd1;font-weight:800;font-size:24px;line-height:1;padding:9px 14px;border:0;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.25);font-family:inherit}
+.stad-tag{pointer-events:auto;cursor:pointer}
+.sxemo .emsearch{background:#2c3038;color:#aab}
+.sxemo .emsearch input{height:auto;border:0;border-radius:0;background:none;box-shadow:none;color:#fff;padding:11px 0}
+.sxemo .emcat{color:#c3c7d0}
+.sxemo .emtabs{border-top-color:#3a3f49}
+.sxemo .emtabs button.on{background:#2c3038}
