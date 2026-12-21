@@ -87,9 +87,9 @@ const ICONS = {
 };
 const emptyState = (icon, title, text, act = '', label = '') => `<div class="empty"><span class="emic">${ic(icon, 28)}</span><b>${title}</b><p>${text}</p>${act ? `<button class="btn out sm" data-action="${act}">${label}</button>` : ''}</div>`;
 const ic = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
-const CATS = { geral: 'Geral', vagas: 'Vagas', cursos: 'Cursos', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade' };
+const CATS = { geral: 'Geral', vagas: 'Vagas', concursos: 'Concurso', cursos: 'Cursos', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade' };
 
-const CAT_NAME = { geral: 'Geral', vagas: 'Vaga', cursos: 'Curso', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade', direitos: 'Direitos' };
+const CAT_NAME = { geral: 'Geral', vagas: 'Vaga', concursos: 'Concurso', cursos: 'Curso', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade', direitos: 'Direitos' };
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const scopeOf = (v) => (v === 'mine' ? ui.user.region : v === 'brasil' ? 'brasil' : v === 'seguindo' ? 'seguindo' : Number(v));
 const viewName = (v) => (v === 'seguindo' ? 'Seguindo' : v === 'mine' ? regionLabel(ui.user.region).split(' · ')[0] : v === 'brasil' ? 'Brasil todo' : regionLabel(v).split(' · ')[0]);
@@ -374,7 +374,7 @@ function postCard(p) {
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
-      ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
+      ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
       <p class="body">${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}</p>
       ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official)}
@@ -1384,6 +1384,53 @@ async function openCursoOut(c) {
   } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
+/* ===== Concursos: tipo de post (cat 'concursos'), campos na coluna "concurso" ===== */
+const CC_MAX = { nome: 80, orgao: 80, edital: 300, ate: 10, vagas: 5 };
+const ccHttps = (u) => { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' && x.hostname.includes('.') && !x.username && !x.password ? x.href : ''; } catch { return ''; } };
+/* "15/01/2027" (ou 15/01/27) -> "2027-01-15"; vazio se não for uma data de verdade */
+function ccData(t) {
+  const m = String(t || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/); if (!m) return '';
+  const y = m[3].length === 2 ? 2000 + +m[3] : +m[3], mo = +m[2], d = +m[1], dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+const ccDdMm = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}` : ''; };
+function ccCampos(on) {
+  const f = (n, l, ph, req, extra = '') => `<label>${l}${req ? ' <i class="req">*</i>' : ' <span class="muted small">(opcional)</span>'}<input name="cc_${n}" maxlength="${CC_MAX[n]}" placeholder="${ph}" autocomplete="off"${extra}></label><span class="cc-cnt muted small" data-cc="${n}" aria-hidden="true">0/${CC_MAX[n]}</span>`;
+  return `<div id="concExtra" ${on ? '' : 'hidden'}>${f('nome', 'Nome do concurso', 'Ex.: Concurso Saúde 2027', 1)}${f('orgao', 'Órgão', 'Quem abriu o concurso', 1)}${f('vagas', 'Vagas', 'Ex.: 12', 0, ' inputmode="numeric"')}${f('ate', 'Inscrições até', 'dd/mm/aaaa', 1, ' inputmode="numeric"')}${f('edital', 'Link do edital', 'https://…', 1, ' type="url" inputmode="url"')}</div>`;
+}
+/* contador de caracteres em cada campo novo (o texto já tem limite e aviso próprios) */
+function ccContadores() {
+  document.querySelectorAll('#concExtra input').forEach((i) => { const o = i.parentNode.nextElementSibling; const up = () => { o.textContent = `${i.value.length}/${i.maxLength}`; }; i.addEventListener('input', up); up(); });
+}
+function ccDoForm(d) {
+  const g = (n) => String(d.get('cc_' + n) || '').trim();
+  if (g('nome').length < 3) return { erro: 'Escreva o nome do concurso.' };
+  if (g('orgao').length < 2) return { erro: 'Escreva o órgão do concurso.' };
+  const v = g('vagas'); if (v && !/^\d{1,5}$/.test(v)) return { erro: 'Em vagas, escreva só o número.' };
+  const ate = ccData(g('ate')); if (!ate) return { erro: 'Escreva até quando vão as inscrições (dd/mm/aaaa).' };
+  const ed = ccHttps(g('edital')); if (!ed) return { erro: 'O link do edital precisa começar com https://' };
+  return { nome: g('nome'), orgao: g('orgao'), vagas: v ? +v : null, ate, edital: ed };
+}
+function ccAbas() {
+  const t = (c, l) => `<button type="button" role="tab" class="cctab${ui.cat === c ? ' on' : ''}" aria-selected="${ui.cat === c}" data-action="cat" data-c="${c}">${l}</button>`;
+  return `<div class="cctabs" role="tablist" aria-label="Vagas e concursos">${t('vagas', '💼 Vagas')}${t('concursos', '🏛️ Concursos')}</div>`;
+}
+function ccCartao(p) {
+  const c = p.concurso;
+  if (!c) return `<span class="chip c-concursos">${CATS.concursos}</span>`;
+  return `<span class="cctag">🏛️ CONCURSO · ${esc(c.nome)}</span><div class="ccbox"><b class="ccnome">${esc(c.nome)}</b><span class="ccorg muted">${esc(c.orgao)}</span><div class="ccrow">${c.vagas ? `<span>${esc(String(c.vagas))} ${c.vagas === 1 ? 'vaga' : 'vagas'}</span>` : ''}<span class="ccprz">Inscrições até ${ccDdMm(c.ate)}</span></div>${ccHttps(c.edital) ? `<button type="button" class="cced" data-action="cc-edital" data-id="${esc(p.id)}">Ver edital ↗</button>` : ''}</div>`;
+}
+function modalSaindo() {
+  const u = ui.ccSai || '';
+  return sheet('Você está saindo do UniRad', `<p class="muted">O edital abre em outro site:</p><p class="ccurl"><b>${esc(u)}</b></p><p class="muted small">Confira se o endereço é o oficial antes de se inscrever ou pagar qualquer taxa.</p><div class="ccsaibt"><a class="btn big" href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-action="cc-sai-ok">Abrir edital</a><button type="button" class="btn out big" data-action="close-modal">Voltar</button></div>`);
+}
+MODAIS_EXTRA.saindo = () => modalSaindo(); VOLTA_UM.add('saindo');
+function ccAcao(a, el) {
+  if (a === 'cc-edital') { const p = findPost((x) => x.id === el.dataset.id); const u = p && p.concurso && ccHttps(p.concurso.edital); if (!u) return true; ui.ccSai = u; openOver('saindo'); return true; }
+  if (a === 'cc-sai-ok') { setTimeout(() => closeModal(), 0); return false; }
+  return false;
+}
 /* toques da aba Cursos; devolve true quando tratou */
 async function cursoAcao(a, el) {
   if (a === 'cu-vitrine') { abreVitrine(); return true; }
@@ -2114,14 +2161,14 @@ const SHORTCUTS = [['tudo', 'users', 'Tudo'], ['vagas', 'briefcase', 'Vagas'], [
 const ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cursos'], ['open-agenda', '📅', 'Agenda'], ['open-comms', '💬', 'Comunidades'], ['cat', '💼', 'Vagas']]; /* emojis coloridos (escolha do dono) */
 function shortcuts() {
   if (Store.mode === 'api' && !wide()) { /* computador: como antes */
-    const filtro = ui.cat !== 'tudo' ? `<div class="atfil"><span>Mostrando só <b>${esc((SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2])}</b></span><button type="button" class="linkname" data-action="cat" data-c="tudo">Ver tudo</button></div>` : '';
+    const filtro = ui.cat === 'vagas' || ui.cat === 'concursos' ? ccAbas() : ui.cat !== 'tudo' ? `<div class="atfil"><span>Mostrando só <b>${esc((SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2])}</b></span><button type="button" class="linkname" data-action="cat" data-c="tudo">Ver tudo</button></div>` : '';
     return `<div class="pills atal" role="group" aria-label="Atalhos">${ATALHOS.map(([a, i, l]) => {
-      const vg = a === 'cat', on = vg && ui.cat === 'vagas';
+      const vg = a === 'cat', on = vg && (ui.cat === 'vagas' || ui.cat === 'concursos');
       /* filtro ligado: anel azul discreto no círculo (tocar de novo desliga); o leitor de tela anuncia "filtro ligado" */
       return `<button type="button" class="pill atb${on ? ' on' : ''}" data-action="${a}"${vg ? ` data-c="${on ? 'tudo' : 'vagas'}" aria-pressed="${on}"${on ? ` aria-label="${l}: filtro ligado. Toque para desligar"` : ''}` : a === 'cu-vitrine' ? ' data-c="cursos"' : ''}><span class="atic" aria-hidden="true">${i}</span><span class="atl">${l}</span></button>`;
     }).join('')}</div>${filtro}`;
   }
-  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button><button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" ${k === 'cursos' && Store.mode === 'api' ? 'data-action="cu-vitrine"' : 'data-action="cat"'} data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
+  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button><button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k || (k === 'vagas' && ui.cat === 'concursos') ? 'on' : ''}" ${k === 'cursos' && Store.mode === 'api' ? 'data-action="cu-vitrine"' : 'data-action="cat"'} data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>${Store.mode === 'api' && (ui.cat === 'vagas' || ui.cat === 'concursos') ? ccAbas() : ''}`;
 }
 
 /* ---------- Status (24 h) ---------- */
@@ -5548,14 +5595,15 @@ function modalAgdEdit() {
 }
 function modalPost() {
   const est = !!(ui.user && ui.user.student);
-  if (est && ui.postCat === 'vagas') ui.postCat = 'geral';
+  if (est && (ui.postCat === 'vagas' || ui.postCat === 'concursos')) ui.postCat = 'geral';
   const c = ui.postCat;
   const inC = !!ui.postComm;
   return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>
-    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].map(([v, l]) => est && v === 'vagas' ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga e salário: ${CRTR_ONLY}.</p>` : ''}
-    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
+    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['concursos', '🏛️ Concurso'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].filter(([v]) => v !== 'concursos' || Store.mode === 'api').map(([v, l]) => est && (v === 'vagas' || v === 'concursos') ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga, concurso e salário: ${CRTR_ONLY}.</p>` : ''}
+    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>${Store.mode === 'api' ? `<option value="concursos" ${c === 'concursos' ? 'selected' : ''}>Concurso</option>` : ''}`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
     <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém">${esc(ui.postText || '')}</textarea></label>
     <div id="pmlist" class="mlist pml" hidden></div>
+    ${ccCampos(c === 'concursos')}
     <div id="vagaExtra" ${c === 'vagas' ? '' : 'hidden'}>
       <label>Local<input name="place" maxlength="80" placeholder="Hospital ou clínica"></label>
       <label>Salário<input name="salary" maxlength="30" placeholder="Ex.: R$ 3.500"></label>
@@ -6323,9 +6371,11 @@ function bindModal() {
     const hint = () => { if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? `Aparece como "${ui.user.student ? 'Estudante' : 'Profissional'} anônimo". Os colegas não saberão que foi você.` : `Aparece com seu nome: ${ui.user.name}`; };
     ac.addEventListener('change', hint); hint();
   }
+  ccContadores();
   const c = document.getElementById('catSel');
   if (c) c.addEventListener('change', () => {
     document.getElementById('vagaExtra').hidden = c.value !== 'vagas';
+    const ce = document.getElementById('concExtra'); if (ce) ce.hidden = c.value !== 'concursos';
     document.getElementById('pollExtra').hidden = c.value !== 'enquete';
     document.getElementById('textLabel').textContent = c.value === 'enquete' ? 'Pergunta' : 'Texto';
     if (ac) ac.dispatchEvent(new Event('change'));
@@ -6347,6 +6397,7 @@ document.addEventListener('click', async (ev) => {
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
     if (a.startsWith('pg-') && (await pagAcao(a, el))) return; /* compra por Pix manual */
     if (a.startsWith('cv-') && a !== 'cv-rate' && (await cvAcao(a, el))) return; /* currículo digital (Plus) */
+    if (a.startsWith('cc-') && ccAcao(a, el)) return;
     if ((a.startsWith('cu-') || a.startsWith('adm-cu-')) && ((await cursoAcao(a, el)) || (await cursoAcao2(a, el)))) return; /* aba Cursos e Meus cursos; painel: aba Cursos */
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
@@ -7743,13 +7794,15 @@ document.addEventListener('submit', async (ev) => {
       const cat = String(d.get('cat'));
       const poll = cat === 'enquete' ? [1, 2, 3, 4].map((n) => String(d.get('poll' + n) || '').trim()).filter(Boolean) : null;
       if (cat === 'enquete' && poll.length < 2) return err('A enquete precisa de pelo menos 2 opções.');
+      const concurso = cat === 'concursos' && !ui.postComm ? ccDoForm(d) : null;
+      if (concurso && concurso.erro) return err(concurso.erro);
       if (d.get('agendar')) {
         const quando = deManaus(d.get('agdDia'), d.get('agdHora')), e1 = agdConfere(quando);
         if (e1) return err(e1);
         busy(f, true);
         try {
           if (ui.photoBlob && !ui.photoKey) ui.photoKey = await uploadPostPhoto(ui.photoBlob);
-          await Store.agendar({ quando, cat, poll, image: ui.photoBlob ? ui.photoKey : null, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+          await Store.agendar({ quando, cat, poll, concurso, image: ui.photoBlob ? ui.photoKey : null, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
           ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
         } finally { busy(f, false); }
         try { localStorage.setItem('unirad-agd', '1'); } catch { /* sem armazenamento */ }
@@ -7763,7 +7816,7 @@ document.addEventListener('submit', async (ev) => {
         const image = ui.photoBlob ? ui.photoKey : null;
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
         if (d.get('official')) ui.ofcProf = null; /* o Perfil do UniRad recarrega com o post novo */
-        res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, image, scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+        res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
         ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
       } finally { busy(f, false); }
       if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
