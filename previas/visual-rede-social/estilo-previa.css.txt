@@ -1,0 +1,76 @@
+/* PRÉVIA "rede social": só celular (abaixo de 1024 px). Escala: espaço 4/8/12/16/24; letra 12/14/16/18; cantos 8/12/16/999. */
+@media (max-width:1023px){
+html.pv{--pv-ring:conic-gradient(from 210deg,#f5b301,#ff6a3d,#d6249f,#1f6feb,#f5b301);--pv-sh:0 1px 2px rgba(11,31,58,.06),0 4px 16px rgba(11,31,58,.06)}
+html.pv[data-theme=dark]{--pv-sh:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.25)}
+/* 4) topo e barra de baixo */
+html.pv .top{box-shadow:0 1px 0 rgba(255,255,255,.04),0 2px 12px rgba(11,31,58,.18)}
+html.pv .top .bell{width:44px;height:44px}
+html.pv .nav{box-shadow:0 -4px 20px rgba(11,31,58,.08);border-top:0;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+html.pv[data-theme=dark] .nav{box-shadow:0 -4px 20px rgba(0,0,0,.35)}
+html.pv .nav button:not(.navplus){position:relative;min-height:52px}
+html.pv .nav button.on:not(.navplus)::before{content:"";position:absolute;top:6px;left:50%;width:52px;height:32px;margin-left:-26px;border-radius:999px;background:color-mix(in srgb,var(--blue) 12%,transparent)}
+html.pv .nav button.on:not(.navplus) svg{position:relative;color:var(--blue)}
+html.pv[data-theme=dark] .nav button.on:not(.navplus) svg{color:#7aadff}
+html.pv .nav .navplus{width:56px;height:56px;min-height:56px;margin:-22px auto 0;border-radius:50%;background:var(--gold);color:#0b1f3a;box-shadow:0 6px 16px rgba(245,179,1,.45),0 0 0 4px var(--card)}
+/* 2) fileira de status */
+html.pv .stbar{gap:12px;padding:12px 16px 8px}
+html.pv .stav{width:68px;height:68px;padding:3px}
+html.pv .stav.ring{background:var(--pv-ring)}
+html.pv .stav.ring.seen{background:var(--line2)}
+html.pv .stav>img,html.pv .stav>.avatar,html.pv .stav>.avofc{border:3px solid var(--card)}
+html.pv .stname{font-size:12px;max-width:68px;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+html.pv .stav.add .stplus{width:24px;height:24px;background:var(--blue);color:#fff;border:3px solid var(--card)}
+/* 1) cartão de post */
+html.pv main.feed .post{margin:0 0 8px;padding:12px 16px 4px;border-radius:0;box-shadow:none;border:0}
+html.pv main.feed{background:var(--bg)}
+html.pv .post .pcol .avbtn,html.pv .post .pcol .avofc{width:48px;height:48px;padding:2px;border-radius:50%;background:var(--pv-ring)}
+html.pv .post .pcol .avbtn img,html.pv .post .pcol .avbtn .avatar{width:100%;height:100%;border-radius:50%;border:2px solid var(--card);object-fit:cover}
+html.pv .post .name,html.pv .post .name .linkname{font-size:16px;font-weight:700;display:inline-flex;align-items:center;gap:4px}
+html.pv .post .pmeta{font-size:12px;margin-top:0}
+html.pv .post p.body{font-size:16px;line-height:1.5;margin:8px 0 12px}
+html.pv .post .pimgwrap{border-radius:12px;overflow:hidden;margin:8px 0 4px;border:0}
+html.pv .post .pimgwrap img{border-radius:12px}
+html.pv .post .actions{border-top:0;margin-top:4px;gap:4px;justify-content:space-between}
+html.pv .post .actions .act{min-width:44px;min-height:44px;gap:6px;font-size:14px;font-weight:600;color:var(--muted)}
+html.pv .post .actions .act svg{width:22px;height:22px;stroke-width:1.9}
+/* 3) perfil */
+html.pv .uhero .pcover{height:120px;border-radius:16px 16px 0 0}
+html.pv .uhero .pcover+.pav,html.pv .uhero .pcover+.avatar{margin-top:-52px}
+html.pv .uhero .pav,html.pv .uhero>.avatar{box-shadow:0 0 0 4px var(--card),var(--pv-sh)}
+html.pv .uhero h3,html.pv .uhero .uname{font-size:18px;font-weight:800}
+html.pv .ustats{gap:0;width:100%;justify-content:space-around;padding:12px 0;margin:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+html.pv .ustats b{font-size:18px}
+html.pv .ustats span{font-size:12px}
+html.pv .uhero .btn{border-radius:12px;font-weight:700}
+html.pv .uhero .btn.out:not([data-action*="share"]){background:var(--blue);border-color:var(--blue);color:#fff}
+html.pv .segtabs{background:none;border-bottom:1px solid var(--line);border-radius:0;padding:0}
+html.pv .segtabs button{border-radius:0;min-height:44px;background:none!important;box-shadow:none!important;border-bottom:3px solid transparent;font-weight:600;color:var(--muted)}
+html.pv .segtabs button.on{border-bottom-color:var(--gold);color:var(--text)}
+/* 5) avisos e mensagens */
+html.pv .nrow{position:relative;gap:12px;padding:12px 8px 12px 16px;align-items:center;border-bottom:0;border-radius:12px}
+html.pv .nrow.new{background:color-mix(in srgb,var(--blue) 7%,transparent)}
+html.pv .nrow.new::before{content:"";position:absolute;left:4px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--blue)}
+html.pv .nrow .ntxt2{font-size:14px;line-height:1.4}
+html.pv .nrow .ntxt2 b{font-weight:700;color:var(--text)}
+html.pv .nrow .ntime{display:block;font-size:12px;margin-top:2px}
+html.pv .ngrp{font-size:14px;font-weight:800;margin:16px 8px 4px}
+html.pv .chrow{gap:12px;padding:12px 16px;border-bottom:0}
+html.pv .chrow .prw img,html.pv .chrow .prw .avatar{width:52px;height:52px}
+html.pv .chrow .chtx b{font-size:16px}
+html.pv .chrow .chtx small{font-size:14px}
+html.pv .chrow.unr .chtx small{color:var(--text);font-weight:600}
+html.pv .chrow .chmeta{align-self:stretch;justify-content:center;gap:6px}
+html.pv .chrow .chdot{min-width:10px;width:10px;height:10px;padding:0;font-size:0;background:var(--blue);border-radius:50%}
+/* 6) carregando e vazio */
+html.pv .sk{padding:16px 0;border-bottom:0;gap:12px}
+html.pv .sk i{width:48px;height:48px}
+html.pv .sk::after{content:"";display:none}
+html.pv .skel .sk:first-child div::after{content:"";display:block;height:180px;border-radius:12px;background:var(--soft);margin-top:12px;animation:shim 1.2s ease-in-out infinite}
+html.pv .empty{padding:24px 24px 32px;gap:8px}
+html.pv .empty .emic{width:96px;height:96px;background:radial-gradient(circle at 30% 30%,color-mix(in srgb,var(--gold) 35%,transparent),transparent 60%),color-mix(in srgb,var(--blue) 12%,var(--card));color:var(--blue);box-shadow:var(--pv-sh)}
+html.pv .empty .emic svg{width:44px;height:44px}
+html.pv .empty b{font-size:18px}
+html.pv .empty p{font-size:14px;max-width:280px}
+html.pv .empty .btn{min-height:44px;padding:0 24px;border-radius:999px;background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+}
+@media (prefers-reduced-motion:reduce){html.pv .skel .sk:first-child div::after{animation:none}}
