@@ -372,7 +372,7 @@ function postCard(p) {
       ${p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
       <p class="body">${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}</p>
-      ${pollHtml(p)}${cvPost(p)}
+      ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
@@ -1297,6 +1297,22 @@ function screenPubCurso() {
     <button class="btn out" data-action="go-login">Já tenho conta</button>
   </main>`;
 }
+/* ---------- aviso de link de venda no feed ----------
+   Post ou comentário com link de plataforma de curso ou de pagamento, ou com a palavra "curso" ou "e-book" junto de um
+   link, ganha um aviso discreto com atalho para a aba Cursos. Não bloqueia, não apaga e não esconde nada; não vale
+   para a conta oficial. Tudo no aparelho: nenhuma leitura nem gravação no banco. */
+const VENDA_DOM = ['hotmart.com', 'kiwify.com.br', 'kiwify.app', 'eduzz.com', 'monetizze.com.br', 'braip.com', 'perfectpay.com.br', 'ticto.com.br', 'greenn.com.br', 'udemy.com', 'sympla.com.br', 'mercadopago.com.br', 'mpago.la', 'pagseguro.uol.com.br', 'pag.ae', 'picpay.me', 'nubank.com.br/cobrar'];
+const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+|(?<![@\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com\.br|net\.br|org\.br|com|app|me|la|ae|net|org|io)(?![a-z0-9-])(?:\/[^\s<>"']*)?/gi;
+const VENDA_PAL = /(^|[^\p{L}])(cursos?|e-?books?)(?![\p{L}])/iu;
+function temLinkVenda(t) {
+  const txt = String(t || ''), links = txt.match(LINK_RE) || [];
+  if (!links.length) return false;
+  const ehVenda = (l) => { let u = l.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, ''); const host = u.split(/[/?#]/)[0]; return VENDA_DOM.some((d) => (d.endsWith('.') ? host.startsWith(d) : d.includes('/') ? u.startsWith(d) || u.includes('.' + d) : host === d || host.endsWith('.' + d))); };
+  if (links.some(ehVenda)) return true;
+  if (links.every((l) => /unirad\.app\.br/i.test(l))) return false; /* link do próprio UniRad (ex.: curso já na vitrine) */
+  return VENDA_PAL.test(txt.replace(LINK_RE, ' '));
+}
+const vendaAviso = (texto, oficial, cmt) => (Store.mode !== 'api' || oficial || !temLinkVenda(texto) ? '' : `<div class="vendaav${cmt ? ' cm' : ''}" role="note">${ic('book', cmt ? 13 : 15)}<span>Quer divulgar curso? Publique na aba Cursos</span><button type="button" class="linkbtn" data-action="cu-vitrine">Abrir Cursos</button></div>`);
 /* ---------- painel do vendedor: Meus cursos (estado, motivo, cliques), editar, apagar e o plano Destaque ---------- */
 const CU_EST = { analise: ['Em análise', 'warn'], aprovado: ['Aprovado', 'good'], recusado: ['Recusado', 'bad'], correcao: ['Precisa de correção', 'warn'] };
 const cuEstTag = (e) => { const [t, c] = CU_EST[e] || [e, '']; return `<span class="atag ${c}">${t}</span>`; };
@@ -1603,7 +1619,7 @@ function commentsList(p, full) {
     return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id ? ' cpin' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : c.verde ? gseal(c.verde) : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
-        ${ctx(c)}
+        ${ctx(c)}${vendaAviso(c.text, c.official, true)}
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
       <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${c.liked && c.myRx === 'haha' ? 'Sua reação: Haha' : 'Curtir comentário'}">${c.liked && c.myRx === 'haha' ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (c.liked && c.myRx === 'haha' ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span></button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
