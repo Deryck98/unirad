@@ -32,7 +32,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   };
   const ATU = { 'x-atuar': 'unirad' };
   const F = await conta('Fabio Fundador'), C = await conta('Carla Cortesia'), Pl = await conta('Paulo Plus'), N = await conta('Nina Semplano'), V = await conta('Vitor Vencido');
-  const E = await conta('Elisa Estudante', { kind: 'estudante', mat: `SD${stamp % 100000}`, school: 'Escola Técnica Teste', decl: true, crtr: undefined, role: undefined });
+  const E = await conta('Elisa Estudante', { kind: 'estudante', mat: `SD${stamp % 100000}`, school: 'Escola Técnica Teste', course: 'Técnico em Radiologia', decl: true, crtr: undefined, role: undefined });
   check('dados prontos', [F, C, Pl, N, V, E].every((x) => x.r.s === 201), [F, C, Pl, N, V, E].map((x) => x.r.s).join(' '));
   rows(`UPDATE users SET is_admin = 1, verified = 1 WHERE id = '${F.id}'`);
   rows(`UPDATE users SET verified = 1, cortesia = 2 WHERE id = '${C.id}'`); /* Cortesia = Básico para sempre */

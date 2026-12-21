@@ -102,12 +102,11 @@ const REG = 16, LINK = 'https://cursos.exemplo.com/painel';
     const mm = await pg.evaluate(() => ({ t: (document.querySelector('.sheet h3') || {}).textContent, itens: [...document.querySelectorAll('.cumeu')].map((e) => e.textContent.replace(/\s+/g, ' ')), dest: (document.querySelector('.cudest') || {}).textContent || '', conf: !!document.querySelector('.cuconfp .cuconf') }));
     const itA = mm.itens.find((t) => t.includes(`Aprovado ${sfx}`)) || '', itQ = mm.itens.find((t) => t.includes(`Fila ${n} ${sfx}`)) || '';
     check(`${n}: Meus cursos lista cada curso com o estado e os cliques`, mm.t === 'Meus cursos' && /Aprovado/.test(itA) && /1 clique em "Ver curso"/.test(itA) && /Em análise/.test(itQ) && /0 cliques/.test(itQ), JSON.stringify(mm).slice(0, 400));
-    check(`${n}: Plano Destaque com o preço do fundador e o selo Vendedor conferido`, /Plano Destaque/.test(mm.dest) && /R\$ 29,90 por mês/.test(mm.dest) && /nada é cobrado/.test(mm.dest) && mm.conf, mm.dest);
+    check(`${n}: Plano Destaque com o preço do fundador e o selo Vendedor conferido`, /Plano Destaque/.test(mm.dest) && /R\$ 29,90 por mês/.test(mm.dest) && /(nada é cobrado|Pagamento por Pix)/.test(mm.dest) && mm.conf, mm.dest);
     check(`${n}: Meus cursos sem rolagem para o lado`, (await larg(pg)) <= 0);
     if (CAP && (n === '390 claro' || n === '360 escuro')) await pg.screenshot({ path: path.join(PREV, `meus-cursos-${nomeCap(n)}.png`) });
-    await X.tap('[data-action="cu-pdest"]'); await sleep(900);
-    const fb = rows("SELECT COUNT(*) AS n FROM feedback WHERE text LIKE 'Quero o plano Destaque%'")[0].n;
-    check(`${n}: "Pedir o Destaque" chega ao fundador e mostra "Pedido enviado"`, fb === 1 && !!(await pg.$('.cupdok')), String(fb));
+    /* o mês grátis do Destaque já foi usado por este vendedor: em vez de "Pedir o Destaque", aparece o Pix (testes/pix-basico.cjs) */
+    check(`${n}: mês grátis já usado: "Quero o Destaque" pelo Pix, sem "Pedir o Destaque"`, !(await pg.$('[data-action="cu-pdest"]')) && !!(await pg.$('[data-action="pg-destaque"]')));
     /* editar */
     await X.tap(`[data-action="cu-editar"][data-id="${Q.id}"]`); await pg.waitForSelector('form[data-form="cursonew"]', { timeout: 6000 }).catch(() => {});
     const fe = await pg.evaluate(() => ({ t: (document.querySelector('.sheet h3') || {}).textContent, v: (document.querySelector('form[data-form="cursonew"] input[name="titulo"]') || {}).value, b: (document.querySelector('form[data-form="cursonew"] button[type="submit"]') || {}).textContent }));

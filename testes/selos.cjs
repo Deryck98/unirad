@@ -23,13 +23,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --command "${q}"`, { cwd: ROOT, stdio: 'pipe' }).toString();
 const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { return []; } };
 const DAY = 86400000;
-const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return d.getTime(); };
+const addMonth = (ms) => ms + 30 * DAY; /* cada mês pago (ou o grátis) vale 30 dias */
 
 (async () => {
   check('sw.js v213 ou mais nova', Number((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/unirad-v(\d+)/) || [])[1]) >= 213);
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   check('migração 0038 só acrescenta (sem DROP, DELETE ou UPDATE)', fs.existsSync(path.join(ROOT, 'migrations/0038_selos.sql')) && !/\b(DROP|DELETE|UPDATE)\b/i.test(fs.readFileSync(path.join(ROOT, 'migrations/0038_selos.sql'), 'utf8').replace(/--.*$/gm, '')));
-  const seloTxt = appJs.slice(appJs.indexOf('/* ---------- Selo verde e Cortesia UniRad'), appJs.indexOf('function modalCrtr()'));
+  const seloTxt = appJs.slice(appJs.indexOf('/* ---------- Selo verde e Cortesia UniRad'), appJs.indexOf('/* ---------- Compra por Pix manual')); /* preços do UniRad só nas telas de compra (Pix) */
   check('nenhum preço em reais nos textos novos do selo', seloTxt.length > 500 && !/R\$|\d+,\d{2}|9,90|19,90/.test(seloTxt));
   const ofcPath = (appJs.match(/const obadgeS = \(\) => `[^`]*?<path d="([^"]+)" fill="#1fa85a"/) || [])[1];
   check('selo verde usa exatamente o desenho do selo oficial (borda ondulada, #1fa85a, certo branco)', !!ofcPath && appJs.includes(`const OFC_SVG = (sz) => \`<svg viewBox="0 0 24 24" width="\${sz}" height="\${sz}" aria-hidden="true"><path d="${ofcPath}" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff"`));
@@ -51,13 +51,13 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   const me = async (X) => (await api(X.pg, 'GET', '/api/me')).d.user;
   const F = await conta('Fundador Selo'); rows(`UPDATE users SET is_admin = 1, verified = 1 WHERE id = '${F.id}'`);
   const A = await conta('Ana Cortesia'), Bp = await conta('Bruno Pago'), C = await conta('Caio Semazul'), O = await conta('Olga Comum');
-  const E = await conta('Eva Estudante', { kind: 'estudante', mat: `SL${tag.toUpperCase()}1`, school: 'Escola Técnica Teste', decl: true, crtr: undefined, role: undefined });
+  const E = await conta('Eva Estudante', { kind: 'estudante', mat: `SL${tag.toUpperCase()}1`, school: 'Escola Técnica Teste', course: 'Técnico em Radiologia', decl: true, crtr: undefined, role: undefined });
   check('dados prontos', [F, A, Bp, C, O, E].every((x) => x.r.s === 201), [F, A, Bp, C, O, E].map((x) => x.r.s).join(' '));
   for (const x of [A, Bp, O]) await api(F.pg, 'POST', `/api/admin/users/${x.id}/verify`, { on: true });
   const adm = (acao, d) => api(F.pg, 'POST', '/api/admin/selos/' + acao, d);
 
   /* ---- ninguém compra nada nesta etapa ---- */
-  check('pedir plano Básico é recusado (sem tela de compra, sem cobrança)', (await api(O.pg, 'POST', '/api/selo/pedido', { plano: 'basico' })).s === 403);
+  check('pedido do Básico sem o nome do pagador não entra', (await api(O.pg, 'POST', '/api/selo/pedido', { plano: 'basico' })).s >= 400);
   check('pedir plano Plus é recusado', (await api(O.pg, 'POST', '/api/selo/pedido', { plano: 'plus' })).s === 403);
   check('só o fundador abre a aba Selos', (await api(O.pg, 'GET', '/api/admin/selos')).s === 403 && (await adm('cortesia', { id: O.id, on: true }).then(() => api(O.pg, 'POST', '/api/admin/selos/tirar', { id: O.id }))).s === 403);
   await adm('cortesia', { id: O.id, on: false });
@@ -109,7 +109,7 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   const cod = (n) => 'UR-' + (tag.toUpperCase().slice(0, 3) + n).replace(/[^A-Z2-9]/g, 'Z');
   ped(cod('A'), C.id, 'basico', true);
   check('selo verde só para quem já tem o azul (Ativar recusado)', (await adm('pedido', { id: cod('A'), acao: 'ativar' })).s === 409);
-  await adm('pedido', { id: cod('A'), acao: 'recusar' });
+  await adm('pedido', { id: cod('A'), acao: 'recusar', motivo: 'Pix não encontrado' });
   check('Recusar: pedido fica recusado e a pessoa é avisada', (rows(`SELECT situacao FROM pedidos WHERE id = '${cod('A')}'`)[0] || {}).situacao === 'recusado' && ((await api(C.pg, 'GET', '/api/notifications')).d.items || []).some((n) => n.type === 'selorec'));
   ped(cod('B'), Bp.id, 'basico', true);
   S = (await api(F.pg, 'GET', '/api/admin/selos')).d;
@@ -121,7 +121,7 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
   check('plano pago: verde na hora, com data', bm.verde === 'basico:T' && bm.selo.plano === 'basico' && bm.selo.ate === r1.d.ate && !bm.selo.cortesia);
   ped(cod('C'), Bp.id, 'basico', true);
   check('mês grátis vale uma vez por pessoa', (await adm('pedido', { id: cod('C'), acao: 'ativar' })).s === 409);
-  await adm('pedido', { id: cod('C'), acao: 'recusar' });
+  await adm('pedido', { id: cod('C'), acao: 'recusar', motivo: 'Pix não encontrado' });
   const r2 = await adm('renovar', { id: Bp.id });
   check('Renovar antes de vencer: soma 1 mês a partir do fim do prazo', r2.s === 200 && r2.d.ate === addMonth(r1.d.ate), `${r2.d && r2.d.ate} vs ${addMonth(r1.d.ate)}`);
   check('Renovar pelo fundador fica registrado como pedido ativado', (rows(`SELECT situacao FROM pedidos WHERE id = '${r2.d.pedido}'`)[0] || {}).situacao === 'ativado' && /^UR-[A-Z2-9]{4}$/.test(r2.d.pedido));
@@ -212,9 +212,9 @@ const addMonth = (ms) => { const d = new Date(ms), day = d.getUTCDate(); d.setUT
     check('plano pago: Perfil mostra vencimento e Renovar', await pg.evaluate(() => /Vence em/.test(document.querySelector('main.prof .selobox')?.innerText || '') && !!document.querySelector('main.prof .selobox [data-action="selo-renovar"]')));
     await pg.evaluate(() => document.querySelector('[data-action="open-notifs"]')?.click()); await sleep(1500);
     check('sino: aviso de vencimento com botão Renovar', await pg.evaluate(() => !!document.querySelector('.nrow [data-action="selo-renovar"]')));
-    await pg.evaluate(() => document.querySelector('.nrow button.nfol[data-action="selo-renovar"]').click()); await sleep(700);
+    await pg.evaluate(() => document.querySelector('.nrow button.nfol[data-action="selo-renovar"]').click()); await pg.waitForSelector('.pgben', { timeout: 6000 }).catch(() => {}); await sleep(300);
     const rv = await pg.evaluate(() => document.querySelector('.sheet')?.innerText || '');
-    check('Renovar abre "em breve", sem preço', /Em breve/.test(rv) && !/R\$|\d+,\d{2}/.test(rv), rv.slice(0, 80));
+    check('Renovar abre a tela do selo Básico, com o valor', /Selo Básico/.test(rv) && /R\$ 9,90/.test(rv), rv.slice(0, 80));
   });
   await tela(F, async (pg) => {
     await pg.evaluate(() => document.querySelector('[data-action="open-admin"]')?.click()); await sleep(1500);

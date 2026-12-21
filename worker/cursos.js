@@ -28,7 +28,25 @@ const POR_PAGINA = 30;
 const MES = 30 * DAY;
 const CFG_PRECO = 'cursos:destaque_preco'; /* preço do plano Destaque (centavos), escolhido pelo fundador; nada é cobrado nesta fase */
 const ESTADOS = { aprovar: 'aprovado', recusar: 'recusado', corrigir: 'correcao' };
-async function precoDestaque(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PRECO).first(); const n = r ? Number(r.v) : NaN; return Number.isInteger(n) && n >= 0 ? n : null; }
+export async function precoDestaque(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PRECO).first(); const n = r ? Number(r.v) : NaN; return Number.isInteger(n) && n >= 0 ? n : null; }
+
+/* Destaque pago pelo Pix manual (Painel › Selos › "Confirmar pagamento"): mais 30 dias a partir de hoje, ou do fim do
+   Destaque que ainda está valendo. Grava junto o pedido como pago (ou tudo, ou nada). O mês grátis continua sendo pelo Painel › Cursos. */
+export async function destaquePago(env, uid, pedidoSt) {
+  const now = Date.now();
+  const v = await env.DB.prepare('SELECT destaque_ate FROM vendedores WHERE user_id = ?').bind(uid).first();
+  const ate = Math.max(now, (v && v.destaque_ate) || 0) + MES;
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO vendedores (user_id, destaque_ate, gratis_usado) VALUES (?, ?, 1) ON CONFLICT (user_id) DO UPDATE SET destaque_ate = excluded.destaque_ate').bind(uid, ate),
+    pedidoSt
+  ]);
+  return ate;
+}
+/* situação do Destaque de uma pessoa (para a tela de pagar) */
+export async function destaqueDe(env, uid) {
+  const v = await env.DB.prepare('SELECT destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(uid).first();
+  return { ate: v && v.destaque_ate > Date.now() ? v.destaque_ate : null, gratisUsado: !!(v && v.gratis_usado) };
+}
 
 let cursosCols = false;
 /* a migração 0047 já foi aplicada? Antes dela, a vitrine mostra "em breve" e nada é gravado. */
