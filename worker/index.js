@@ -594,6 +594,7 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM reports WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM poll_votes WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM reposts WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
+    ...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
     env.DB.prepare('DELETE FROM story_views WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM story_votes WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM stories WHERE user_id = ?').bind(id),
@@ -1606,6 +1607,12 @@ async function toggleLike(env, user, id, req) {
 }
 
 const STORY_TTL = DAY;
+/* comentários no status: até 120 caracteres, no máximo 5 por pessoa em cada status; somem com o status */
+const STCOM_MAX = 120, STCOM_POR = 5;
+let stComOk = false;
+async function hasStCom(env) { if (!stComOk) { try { await env.DB.prepare('SELECT 1 FROM story_comments LIMIT 0').all(); stComOk = true; } catch { /* migração 0049 ainda não aplicada */ } } return stComOk; }
+/* apagar os comentários de um status, junto com ele (só depois da migração) */
+const stComDel = async (env, id) => ((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE story_id = ?').bind(id)] : []);
 const STORY_MAX = 200; /* status que vão de uma vez para a barra */
 const STORY_BGS = 48;
 
@@ -1613,7 +1620,7 @@ const STORY_BGS = 48;
 async function dropExpiredStories(env, max = 30) {
   const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
-    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
+    await env.DB.batch([...(await stComDel(env, r.id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
     if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
   }
   return old.results.length;
@@ -1852,12 +1859,47 @@ async function votosStory(env, id, nOps) {
 }
 const pollDe = (stickers) => { try { const o = JSON.parse(stickers || 'null'); return (o && Array.isArray(o.items) && o.items.find((x) => x.k === 'poll')) || null; } catch { return null; } };
 
+/* Comentários no status. Comenta quem pode ver o status (o dono não comenta o próprio). O dono (e o UniRad, para quem
+   está atuando como UniRad) vê todos; os outros veem o mais recente e os próprios. Quem comentou num status anônimo não
+   fica sabendo de quem é o status. Bloqueio nos dois sentidos: o comentário de quem está bloqueado não aparece. */
+async function stComentarios(env, user, id, st, cid, m, req) {
+  if (!(await hasStCom(env))) throw new HttpError(404, 'Comentários ainda não estão disponíveis.');
+  const dono = storyOwner(user, st.user_id);
+  if (!dono && !(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+  if (cid && m === 'DELETE') {
+    const c = await env.DB.prepare('SELECT user_id FROM story_comments WHERE id = ? AND story_id = ?').bind(cid, id).first();
+    if (!c) throw new HttpError(404, 'Comentário não encontrado.');
+    if (!dono && c.user_id !== user.id) throw new HttpError(403, 'Só quem publicou o status ou quem comentou pode apagar.');
+    await env.DB.prepare('DELETE FROM story_comments WHERE id = ?').bind(cid).run();
+    return json({ ok: true });
+  }
+  if (cid) throw new HttpError(404, 'Não encontrado.');
+  const lista = async () => {
+    const q = 'SELECT c.id, c.user_id, c.text, c.created_at AS t, u.name, u.avatar FROM story_comments c JOIN users u ON u.id = c.user_id WHERE c.story_id = ? AND u.suspended = 0 AND ' + NOBLK('c.user_id');
+    const r = dono ? await env.DB.prepare(q + ' ORDER BY c.created_at DESC LIMIT 100').bind(id, user.id, user.id).all()
+      : await env.DB.prepare(q + ' AND (c.user_id = ? OR c.id = (SELECT c2.id FROM story_comments c2 WHERE c2.story_id = ? AND ' + NOBLK('c2.user_id') + ' ORDER BY c2.created_at DESC LIMIT 1)) ORDER BY c.created_at DESC LIMIT 6').bind(id, user.id, user.id, user.id, id, user.id, user.id).all();
+    return r.results.reverse().map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, text: x.text, t: x.t, eu: x.user_id === user.id, del: dono || x.user_id === user.id }));
+  };
+  if (m === 'GET') return json({ comments: await lista(), dono });
+  if (m !== 'POST') throw new HttpError(404, 'Não encontrado.');
+  if (dono || st.user_id === user.id) throw new HttpError(403, 'Quem publicou vê os comentários, mas não comenta o próprio status.');
+  let text = ''; try { const b = await req.json(); text = String((b && b.text) || '').replace(/\s+/g, ' ').trim(); } catch { /* sem corpo */ }
+  if (!text) throw bad('Escreva o comentário.');
+  if ([...text].length > STCOM_MAX) throw bad(`O comentário pode ter até ${STCOM_MAX} caracteres.`);
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM story_comments WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
+  if (n && n.n >= STCOM_POR) throw new HttpError(429, `Você já comentou ${STCOM_POR} vezes neste status.`);
+  await env.DB.prepare('INSERT INTO story_comments (id, story_id, user_id, text, created_at) VALUES (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), id, user.id, text, Date.now()).run();
+  /* um aviso por status para o dono, juntando os comentários ainda não lidos (sem nome: no anônimo o dono vê no status) */
+  if (st.user_id !== OFC) await notify(env, { to: st.user_id, type: 'stcomment', ref: id, snippet: 'status', by: user.id });
+  return json({ comments: await lista(), dono: false }, 201);
+}
+
 async function storyAction(env, user, id, action, m, req) {
   const st = await env.DB.prepare('SELECT user_id, anon, image, created_at, region, stickers FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
-    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
+    await env.DB.batch([...(await stComDel(env, id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
     return json({ ok: true });
   }
@@ -1866,6 +1908,7 @@ async function storyAction(env, user, id, action, m, req) {
     const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
     return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t })) });
   }
+  if (action === 'comments' || action.startsWith('comments/')) return await stComentarios(env, user, id, st, action.slice(9), m, req);
   if (action === 'votes' && m === 'GET') {
     const poll = pollDe(st.stickers); if (!poll) throw new HttpError(404, 'Este status não tem enquete.');
     const v = await votosStory(env, id, poll.ops.length);
@@ -2662,7 +2705,7 @@ function secure(res) {
   return r;
 }
 /* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
-const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory'];
+const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory', 'stcomment'];
 const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref é o id do comentário */
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
@@ -3422,7 +3465,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx, url.searchParams.get('v') === 'brasil');
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
-      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes))?$/);
+      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|comments|comments\/[0-9a-f-]{36}))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
       const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin))?$/);
       if (pm) {

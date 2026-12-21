@@ -2021,8 +2021,9 @@ function modalStory() {
   const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
   const body = s.post ? '' : s.image ? (sk && !s.postId ? stAdesHtml(sk, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button><button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
-    : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}`
-    : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
+    : sv.com ? `<div class="strep stcomf"><input id="stcin" type="text" maxlength="${STCOM_MAX}" placeholder="Comentar no status" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button class="stsend" data-action="st-com-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`
+    : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}${stComBtn()}`
+    : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}${stComBtn()}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
   const pc = s.post;
   /* publicação no status: como no Instagram, o 1º toque no cartão mostra "Veja o post ›" (e pausa); o 2º, no balão, abre */
   const pollH = pc && pc.poll && pc.poll.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${pc.poll.map((o) => `<i>${esc(o)}</i>`).join('')}</div>` : '';
@@ -2031,13 +2032,66 @@ function modalStory() {
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
   const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
   const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? loadingBox : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
-  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${votH}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
+  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${votH}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
     <div class="sthead">${head}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div><div class="stsombra" aria-hidden="true"></div>
-    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}</div>${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
+    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}</div>${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
+}
+/* ---------- Comentários no status ----------
+   Balão entre as reações e o enviar; tocar abre o campo (até STCOM_MAX letras). Os comentários sobem em balõezinhos no
+   canto de baixo à esquerda, com a foto de quem comentou, e somem sozinhos em alguns segundos. O dono vê todos (e a
+   lista inteira, com Apagar, ao deslizar para cima); os outros veem o mais recente e os próprios. Texto sempre escapado. */
+const STCOM_MAX = 120;
+const stComBtn = () => `<button class="stzap stcom" data-action="st-com" aria-label="Comentar">${ic('msg', 21)}</button>`;
+const stComApagar = (s, c) => !c.del ? '' : `<button class="stcx${ui.sv && ui.sv.comDel === c.id ? ' on' : ''}" data-action="st-com-del" data-id="${c.id}" aria-label="Apagar comentário">${ui.sv && ui.sv.comDel === c.id ? 'Apagar' : ic('x', 14)}</button>`;
+function stComBaloes(s) {
+  const l = (s.coms || []).slice(-6);
+  return l.map((c, k) => `<div class="stcb${ui.sv && ui.sv.comDel === c.id ? ' fixo' : ''}" style="animation-delay:${(k * 0.7).toFixed(1)}s">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('');
+}
+function stComPainel(s) {
+  if (!s.mine) return '';
+  const l = s.coms;
+  return `<b>Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
+}
+function stComPinta(s) {
+  const c = curStory(); if (!c || c.s !== s) return;
+  const b = document.getElementById('stcoms'); if (b) b.innerHTML = stComBaloes(s);
+  if (s.mine && ui.sv && ui.sv.panel) { const o = document.getElementById('stv'); if (o) { o.outerHTML = modalStory(); bindStory(); } }
+}
+async function stComCarrega(s) {
+  if (s.coms || s.comLoading || s.post) return;
+  s.comLoading = true;
+  try { const r = await Store.storyComments(s.id); s.coms = r.comments || []; } catch { s.coms = []; }
+  s.comLoading = false; if ((s.coms || []).length || s.mine) stComPinta(s);
+}
+function stComAbre(on) {
+  const sv = ui.sv, o = document.getElementById('stv'); if (!sv || !o) return;
+  sv.com = !!on; o.outerHTML = modalStory(); bindStory();
+  const o2 = document.getElementById('stv');
+  if (on) { o2.classList.add('paused', 'comentando'); const i = document.getElementById('stcin'); if (i) i.focus(); }
+}
+async function stComEnvia() {
+  const c = curStory(), i = document.getElementById('stcin'); if (!c || !i) return;
+  const t = i.value.replace(/\s+/g, ' ').trim(); if (!t) return;
+  i.disabled = true;
+  try { const r = await Store.storyComment(c.s.id, t); c.s.coms = r.comments || []; ui.sv.com = false; i.blur(); stComAbre(false); toast('Comentário publicado.'); }
+  catch (e) { i.disabled = false; toast(e.message); }
+}
+async function stComAcao(a, el) {
+  if (a === 'st-com') { stComAbre(true); return true; }
+  if (a === 'st-com-env') { await stComEnvia(); return true; }
+  if (a === 'st-com-del') {
+    const c = curStory(), id = el.dataset.id; if (!c || !ui.sv) return true;
+    if (ui.sv.comDel !== id) { ui.sv.comDel = id; const o = document.getElementById('stv'); if (o) o.classList.add('paused'); stComPinta(c.s); const b = document.getElementById('stcoms'); if (b && !(c.s.mine && ui.sv.panel)) b.innerHTML = stComBaloes(c.s); return true; }
+    ui.sv.comDel = null;
+    try { await Store.storyCommentDel(c.s.id, id); c.s.coms = (c.s.coms || []).filter((x) => x.id !== id); toast('Comentário apagado.'); } catch (e) { toast(e.message); }
+    stComPinta(c.s); const o = document.getElementById('stv'); if (o && !ui.sv.panel) o.classList.remove('paused');
+    return true;
+  }
+  return false;
 }
 /* PR 7a: camada dos adesivos no status aberto. Uma caixa com a mesma proporção do palco do editor (w × h), encaixada na
    tela de quem vê; cada adesivo vai para a mesma fração da caixa, com o mesmo giro e o tamanho multiplicado pela proporção
@@ -2130,7 +2184,7 @@ let stH0 = 0, stW0 = 0, stTecAberto = false;
 function stLayout() {
   const ov = document.getElementById('stv'), wr = ov && ov.querySelector('.stwrap'); if (!wr) return;
   const vv = window.visualViewport, hv = Math.round(vv ? vv.height : window.innerHeight), W = wr.clientWidth;
-  const inp = document.getElementById('strin'), dig = !!inp && document.activeElement === inp;
+  const inp = document.getElementById('strin') || document.getElementById('stcin'), dig = !!inp && document.activeElement === inp;
   if (W !== stW0) { stW0 = W; stH0 = 0; }
   if (!dig || !stH0) stH0 = Math.max(hv, dig ? window.innerHeight : 0);
   if (dig) { if (hv < stH0 - 120) stTecAberto = true; else if (stTecAberto && hv >= stH0 - 60) { stTecAberto = false; inp.blur(); } }
@@ -2172,7 +2226,7 @@ function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
   if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); if (!atuOn() || g.official) Store.viewStory(s.id).catch(() => {}); } /* o próprio status também: o anel fica cinza depois de visto */
-  sv.del = false; sv.cta = false; clearTimeout(sv.ctaT);
+  sv.del = false; sv.cta = false; sv.com = false; sv.comDel = null; clearTimeout(sv.ctaT);
   if (first) return;
   const ov = document.getElementById('stv'); if (!ov) return render();
   ov.outerHTML = modalStory(); bindStory();
@@ -2220,7 +2274,14 @@ function stCta(on) {
 function bindStory() {
   const z = document.getElementById('stzone'), ov = document.getElementById('stv'); if (!z || !ov) return;
   stLayout(); stAdesFit();
-  { const c = curStory(); if (c) stEnqCarrega(c.s); }
+  { const c = curStory(); if (c) { stEnqCarrega(c.s); stComCarrega(c.s); } }
+  const cin = ov.querySelector('#stcin');
+  if (cin) {
+    cin.addEventListener('focus', () => { ov.classList.add('paused', 'digitando', 'comentando'); stLayout(); });
+    cin.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== cin && ui.sv && ui.sv.com && !cin.value.trim() && !cin.disabled) stComAbre(false); else if (document.activeElement !== cin) { ov.classList.remove('digitando'); stLayout(); } }, 150); });
+    const rep = cin.closest('.strep'), tem = () => rep.classList.toggle('tem', !!cin.value.trim()); cin.addEventListener('input', tem); tem();
+    cin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); stComEnvia(); } });
+  }
   const cur = ov.querySelector('[data-cur]');
   if (cur) cur.addEventListener('animationend', () => { if (ui.sv) stNext(); });
   if (ui.sv && ui.sv.panel) ov.classList.add('paused');
@@ -4480,7 +4541,7 @@ function modalUser() {
 }
 
 const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) || n.actorId === 'unirad' ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
-const NIC = { stmention: 'users', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
+const NIC = { stmention: 'users', stcomment: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
   try { const d = await Store.notifs(box, true); if ((ui.nbox === 'unirad' ? 'unirad' : 'eu') !== box) return; ui.notifs = d; } catch (e) { toast(e.message); return; }
@@ -4518,6 +4579,7 @@ function modalNotifs() {
       case 'haha': return w ? `${quem} ${pl ? 'reagiram' : 'reagiu'} com ${HAHA} ${uni ? 'ao post do UniRad' : 'ao seu post'}` : esc(n.text).replace('😂', HAHA);
       case 'chaha': return w ? `${quem} ${pl ? 'reagiram' : 'reagiu'} com ${HAHA} ${uni ? 'ao comentário do UniRad' : 'ao seu comentário'}${s}` : esc(n.text).replace('😂', HAHA);
       case 'hahastory': return esc(n.text).replace('😂', HAHA);
+      case 'stcomment': return `<b>${esc(n.text)}</b>`;
       case 'comment': return w ? `${quem} ${pl ? 'comentaram' : 'comentou'}${s || ' ' + post}` : esc(n.text) + s;
       case 'reply': return w ? `${quem} respondeu ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text) + s;
       case 'mention': return w ? `${quem} mencionou você ${n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post ? 'em uma publicação' : 'em um comentário'}${s}` : esc(n.text) + s;
@@ -4547,7 +4609,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : n.type === 'stmention' && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div>${right(n, act)}</div>`;
@@ -5911,10 +5973,11 @@ document.addEventListener('click', async (ev) => {
       } finally { s.votePend--; }
       return;
     }
+    if (a.startsWith('st-com') && (await stComAcao(a, el))) return;
     if (a === 'notif-story') {
       /* aviso de marcação: abre o status (se ainda estiver no ar e eu puder ver) */
       const id = el.dataset.id; let d = null; try { d = await Store.stories(true); } catch (e) { return toast(e.message); }
-      const g = d && d.groups.find((x) => x.stories.some((y) => y.id === id));
+      const g = d && [...(d.mine && d.mine.stories.length ? [d.mine] : []), ...d.groups].find((x) => x.stories.some((y) => y.id === id));
       if (!g) return toast('Este status não está mais disponível.');
       ui.svOne = g; ui.sv = { g: 0, i: g.stories.findIndex((y) => y.id === id) };
       showStory(true); return ui.modal ? openOver('story') : openModal('story');
