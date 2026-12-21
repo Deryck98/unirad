@@ -595,6 +595,7 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM poll_votes WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM reposts WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     ...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
+    ...((await hasAsk(env)) ? [env.DB.prepare('DELETE FROM story_perguntas WHERE user_id = ? OR dono_id = ?').bind(id, id)] : []),
     ...((await hasVez(env)) ? [env.DB.prepare("UPDATE story_modelos SET user_id = '' WHERE user_id = ?").bind(id)] : []), /* a corrente segue para quem já entrou; o modelo não guarda mais quem lançou */
     env.DB.prepare('DELETE FROM story_views WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM story_votes WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
@@ -1612,6 +1613,19 @@ const STORY_TTL = DAY;
 const STCOM_MAX = 120, STCOM_POR = 5;
 let stComOk = false;
 async function hasStCom(env) { if (!stComOk) { try { await env.DB.prepare('SELECT 1 FROM story_comments LIMIT 0').all(); stComOk = true; } catch { /* migração 0049 ainda não aplicada */ } } return stComOk; }
+/* Caixinha de perguntas (Fase 2): migração 0051. Sem a tabela, a figurinha não é aceita e as rotas avisam "ainda não disponível" */
+let askOk = false;
+async function hasAsk(env) { if (!askOk) { try { await env.DB.prepare('SELECT 1 FROM story_perguntas LIMIT 0').all(); askOk = true; } catch { /* migração 0051 ainda não aplicada */ } } return askOk; }
+const ASK_MAX = 100, ASK_POR = 3, ASK_OFF = 'A caixinha de perguntas ainda não está disponível.';
+/* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
+const DEN_MOTIVOS = { ofensivo: 'Ofensivo ou discriminatório', assedio: 'Assédio ou ameaça', paciente: 'Expõe paciente ou dado de saúde', golpe: 'Golpe ou spam', falso: 'Informação falsa', outro: 'Outro motivo' };
+async function denuncia(env, user, texto) {
+  const nd = (await env.DB.prepare("SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND kind = 'denuncia' AND created_at > ?").bind(user.id, Date.now() - DAY).first()).n;
+  if (nd >= 10) throw new HttpError(429, 'Muitas denúncias hoje. Tente de novo amanhã.');
+  await env.DB.prepare('INSERT INTO feedback (id, user_id, kind, text, done, created_at) VALUES (?, ?, ?, ?, 0, ?)').bind(crypto.randomUUID(), user.id, 'denuncia', texto, Date.now()).run();
+}
+/* camada do desenho (Fase 4): uma imagem própria; some junto com o status */
+const drawKey = (stk) => { try { const o = JSON.parse(stk || 'null'); const d = o && (o.items || []).find((x) => x.k === 'draw'); return d && d.key ? d.key : null; } catch { return null; } };
 /* "Sua vez" (corrente): migração 0050 */
 let vezOk = false;
 async function hasVez(env) { if (!vezOk) { try { await env.DB.prepare('SELECT modelo_id FROM stories LIMIT 0').all(); await env.DB.prepare('SELECT 1 FROM story_modelos LIMIT 0').all(); vezOk = true; } catch { /* ainda sem a migração */ } } return vezOk; }
@@ -1653,16 +1667,17 @@ async function vezApi(env, user, m, acao, method, url) {
   return json({ id: m, q: mo.pergunta, n, itens });
 }
 /* apagar os comentários de um status, junto com ele (só depois da migração) */
-const stComDel = async (env, id) => ((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE story_id = ?').bind(id)] : []);
+const stComDel = async (env, id) => [...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE story_id = ?').bind(id)] : []), ...((await hasAsk(env)) ? [env.DB.prepare('DELETE FROM story_perguntas WHERE story_id = ?').bind(id)] : [])];
 const STORY_MAX = 200; /* status que vão de uma vez para a barra */
 const STORY_BGS = 48;
 
 /* apaga status vencidos (e a foto); devolve quantos apagou */
 async function dropExpiredStories(env, max = 30) {
-  const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
+  const old = await env.DB.prepare('SELECT id, image, stickers FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
     await env.DB.batch([...(await stComDel(env, r.id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
     if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
+    { const dk = drawKey(r.stickers); if (dk) await dropImage(env, dk).catch(() => {}); }
   }
   return old.results.length;
 }
@@ -1794,6 +1809,11 @@ async function listStories(env, user, ctx, brasil = false) {
    ver tudo na mesma proporção em qualquer tela. "men" são os ids de quem foi marcado (só para o aviso; nunca volta para a tela).
    Tudo é conferido aqui; a lista inteira tem no máximo 4 KB. */
 const STK_MAX = 4096, STK_FONTS = ['padrao', 'serif', 'script', 'forte'], UUID_RE = /^[0-9a-f-]{36}$/;
+/* link aceito no status: só https://, sem usuário e senha, com domínio de verdade */
+function linkSeguro(v) {
+  const t = String(v || '').trim(); if (!t || t.length > 300 || !/^https:\/\//i.test(t)) return '';
+  try { const u = new URL(t); if (u.protocol !== 'https:' || u.username || u.password || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname)) return ''; return u.href; } catch { return ''; }
+}
 function storyStickers(b, foto) {
   if (b == null) return null;
   if (typeof b !== 'object' || Array.isArray(b)) throw bad('Adesivos inválidos.');
@@ -1803,7 +1823,7 @@ function storyStickers(b, foto) {
   const out = []; const vistos = {};
   for (const x of items) {
     const k = x && x.k;
-    if (!['text', 'poll', 'img', 'res', 'nota'].includes(k)) throw bad('Adesivos inválidos.');
+    if (!['text', 'poll', 'img', 'res', 'nota', 'ask', 'link', 'draw'].includes(k)) throw bad('Adesivos inválidos.');
     if (vistos[k]) throw bad('Adesivos inválidos.'); vistos[k] = 1;
     const o = { k, x: num(x.x, -1, 1), y: num(x.y, -1, 1), s: num(x.s, 0.2, 8), r: num(x.r, -720, 720), z: out.length };
     if (k === 'text') {
@@ -1823,6 +1843,17 @@ function storyStickers(b, foto) {
       const id = typeof x.id === 'string' && /^(conter|crtr-\d{1,2})$/.test(x.id) ? x.id : '';
       if (!id) throw bad('Adesivos inválidos.');
       out.push({ ...o, id });
+    } else if (k === 'ask') {
+      /* Fase 2: caixinha "Pergunta aí" (só o convite; as perguntas ficam na tabela, só o dono vê) */
+      out.push({ ...o, q: str(x.q, 60) || 'Pergunta aí' });
+    } else if (k === 'link') {
+      /* Fase 3: link tocável, só https:// (http, javascript:, data: e afins são recusados) */
+      const u = linkSeguro(x.u); if (!u) throw bad('O link precisa começar com https://');
+      out.push({ ...o, u, t: str(x.t, 40) });
+    } else if (k === 'draw') {
+      /* Fase 4: camada do desenho (imagem enviada antes; o dono confere em createStory) */
+      const key = str(x.key, 90); if (!/^[0-9a-f-]{36}(_\d+x\d+)?\.png$/.test(key)) throw bad('Desenho inválido.');
+      out.push({ ...o, key });
     } else if (foto) out.push(o);
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
@@ -1887,6 +1918,29 @@ async function createStory(req, env, user) {
     o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length, q: vez.q, m: vez.m }];
     stk = JSON.stringify(o);
   }
+  /* Fases 2 a 4: caixinha, resposta a uma pergunta, nomes de quem foi marcado (para tocar e abrir o perfil) e desenho */
+  let respId = null;
+  {
+    const o = stk ? JSON.parse(stk) : { w: 390, h: 693, items: [] };
+    let mexeu = false;
+    const ks = new Set((o.items || []).map((x) => x.k));
+    if (ks.has('ask') && !(await hasAsk(env))) throw new HttpError(409, ASK_OFF);
+    if (ks.has('draw')) await ownUpload(env, user, o.items.find((x) => x.k === 'draw').key);
+    if (b.resp) {
+      if (!(await hasAsk(env))) throw new HttpError(409, ASK_OFF);
+      const pid = typeof b.resp === 'string' && UUID_RE.test(b.resp) ? b.resp : '';
+      const pq = pid ? await env.DB.prepare('SELECT id, texto, dono_id FROM story_perguntas WHERE id = ?').bind(pid).first() : null;
+      if (!pq || pq.dono_id !== owner) throw new HttpError(404, 'Pergunta não encontrada.');
+      o.items = [...(o.items || []).filter((x) => x.k !== 'resp'), { k: 'resp', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length, t: pq.texto }];
+      respId = pq.id; mexeu = true;
+    }
+    if (Array.isArray(o.men) && o.men.length) {
+      const r = await env.DB.prepare(`SELECT id, name FROM users WHERE suspended = 0 AND id IN (${o.men.map(() => '?').join(',')})`).bind(...o.men).all();
+      const pp = o.men.map((i) => r.results.find((x) => x.id === i)).filter(Boolean).slice(0, 6).map((x) => ({ i: x.id, n: String(x.name).slice(0, 40) }));
+      if (pp.length) { o.items = [...(o.items || []).filter((x) => x.k !== 'mtag'), { k: 'mtag', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length, p: pp }]; mexeu = true; }
+    }
+    if (mexeu) stk = JSON.stringify(o);
+  }
   const now0 = Date.now(), ins = env.DB.prepare(`INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers${vez ? ', modelo_id' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${vez ? ', ?' : ''})`)
     .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, now0, postId, caption, stk, ...(vez ? [vez.m] : []));
   if (vez && vez.novo) {
@@ -1894,6 +1948,7 @@ async function createStory(req, env, user) {
     if (vez.fixo) st.push(env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(VEZ_SEMANA, vez.m));
     await env.DB.batch(st);
   } else await ins.run();
+  if (respId) await env.DB.prepare('UPDATE story_perguntas SET estado = 1 WHERE id = ?').bind(respId).run();
   if (!(!asOfc && b.anon)) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   if (stickers) await avisaMarcados(env, user, { id, user_id: owner, anon: !asOfc && b.anon ? 1 : 0, region: asOfc ? 0 : user.region }, JSON.parse(stickers).men || []);
   return json({ id }, 201);
@@ -1968,6 +2023,46 @@ async function stComentarios(env, user, id, st, cid, m, req) {
   return json({ comments: await lista(), dono: false }, 201);
 }
 
+/* Caixinha de perguntas (Fase 2). Quem pode ver o status pergunta (até ASK_POR por status, ASK_MAX letras); o dono não
+   pergunta no próprio. Só o dono vê as perguntas e quem perguntou (também no anônimo: quem pergunta nunca descobre o dono).
+   O dono apaga, ignora ou denuncia; responder é publicar um status novo com a pergunta (createStory, b.resp). */
+async function stPerguntas(env, user, id, st, rest, m, req) {
+  if (!(await hasAsk(env))) throw new HttpError(503, ASK_OFF);
+  let tem = false; try { tem = ((JSON.parse(st.stickers || 'null') || {}).items || []).some((x) => x.k === 'ask'); } catch { /* sem adesivos */ }
+  if (!tem) throw new HttpError(404, 'Este status não tem caixinha de perguntas.');
+  const dono = storyOwner(user, st.user_id);
+  const [pid, acao] = rest ? rest.split('/') : [];
+  if (pid) {
+    if (!dono) throw new HttpError(403, 'Só quem publicou mexe nas perguntas.');
+    const q = await env.DB.prepare('SELECT id, texto FROM story_perguntas WHERE id = ? AND story_id = ?').bind(pid, id).first();
+    if (!q) throw new HttpError(404, 'Pergunta não encontrada.');
+    if (m === 'DELETE' && !acao) await env.DB.prepare('DELETE FROM story_perguntas WHERE id = ?').bind(pid).run();
+    else if (m === 'POST' && acao === 'ignorar') await env.DB.prepare('UPDATE story_perguntas SET estado = 2 WHERE id = ?').bind(pid).run();
+    else if (m === 'POST' && acao === 'denunciar') { await denuncia(env, user, `Pergunta denunciada na caixinha de um status: “${q.texto}” (status ${id})`); await env.DB.prepare('UPDATE story_perguntas SET estado = 2 WHERE id = ?').bind(pid).run(); }
+    else throw new HttpError(404, 'Não encontrado.');
+    return json({ ok: true });
+  }
+  if (m === 'GET') {
+    if (!dono) throw new HttpError(403, 'Só quem publicou vê as perguntas.');
+    /* índice idx_story_perguntas_story (story_id, created_at); sem quem está bloqueado nos dois sentidos */
+    const r = await env.DB.prepare('SELECT p.id, p.user_id, p.texto, p.estado, p.created_at AS t, u.name, u.avatar FROM story_perguntas p JOIN users u ON u.id = p.user_id WHERE p.story_id = ? AND p.estado <> 2 AND u.suspended = 0 AND ' + NOBLK('p.user_id') + ' ORDER BY p.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
+    return json({ perguntas: r.results.map((x) => ({ id: x.id, text: x.texto, t: x.t, uid: x.user_id, name: x.name, avatar: x.avatar || null, resp: x.estado === 1 })) });
+  }
+  if (m !== 'POST') throw new HttpError(404, 'Não encontrado.');
+  if (dono || st.user_id === user.id) throw new HttpError(403, 'Você não pergunta no próprio status.');
+  if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+  let text = ''; try { const b = await req.json(); text = String((b && b.text) || '').replace(/\s+/g, ' ').trim(); } catch { /* sem corpo */ }
+  if (!text) throw bad('Escreva a pergunta.');
+  if ([...text].length > ASK_MAX) throw bad(`A pergunta pode ter até ${ASK_MAX} caracteres.`);
+  /* índice idx_story_perguntas_user (user_id, story_id) */
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM story_perguntas WHERE user_id = ? AND story_id = ?').bind(user.id, id).first();
+  if (n && n.n >= ASK_POR) throw new HttpError(429, `Você já mandou ${ASK_POR} perguntas para este status.`);
+  await env.DB.prepare('INSERT INTO story_perguntas (id, story_id, dono_id, user_id, texto, estado, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)').bind(crypto.randomUUID(), id, st.user_id, user.id, text, Date.now()).run();
+  /* um aviso por status para o dono, juntando as perguntas; sem nome (no anônimo, ninguém liga a pergunta ao dono) */
+  if (st.user_id !== OFC) await notify(env, { to: st.user_id, type: 'stpergunta', ref: id, snippet: 'status', by: user.id });
+  return json({ ok: true }, 201);
+}
+
 async function storyAction(env, user, id, action, m, req) {
   const st = await env.DB.prepare('SELECT user_id, anon, image, created_at, region, stickers FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
@@ -1975,6 +2070,7 @@ async function storyAction(env, user, id, action, m, req) {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
     await env.DB.batch([...(await stComDel(env, id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
+    { const dk = drawKey(st.stickers); if (dk) await dropImage(env, dk).catch(() => {}); }
     return json({ ok: true });
   }
   if (action === 'views' && m === 'GET') {
@@ -1983,6 +2079,22 @@ async function storyAction(env, user, id, action, m, req) {
     return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t })) });
   }
   if (action === 'comments' || action.startsWith('comments/')) return await stComentarios(env, user, id, st, action.slice(9), m, req);
+  if (action === 'perguntas' || action.startsWith('perguntas/')) return await stPerguntas(env, user, id, st, action.slice(10), m, req);
+  if (action === 'denunciar' && m === 'POST') {
+    /* denúncia do status ou de um comentário dele: motivo fixo, sem texto livre; quem denunciou nunca aparece para o denunciado */
+    if (storyOwner(user, st.user_id)) throw new HttpError(403, 'Você não denuncia o próprio status.');
+    if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+    let b = {}; try { b = (await req.json()) || {}; } catch { /* sem corpo */ }
+    const mot = DEN_MOTIVOS[b.motivo]; if (!mot) throw bad('Escolha o motivo.');
+    if (b.comentario) {
+      if (!(await hasStCom(env)) || !UUID_RE.test(String(b.comentario))) throw new HttpError(404, 'Comentário não encontrado.');
+      const c = await env.DB.prepare('SELECT id, user_id, text FROM story_comments WHERE id = ? AND story_id = ?').bind(String(b.comentario), id).first();
+      if (!c) throw new HttpError(404, 'Comentário não encontrado.');
+      if (c.user_id === user.id) throw new HttpError(403, 'Você não denuncia o próprio comentário.');
+      await denuncia(env, user, `Comentário de status denunciado (${mot}): “${c.text}” (comentário ${c.id}, status ${id})`);
+    } else await denuncia(env, user, `Status denunciado (${mot}): status ${id}${st.anon ? ' (anônimo)' : ''}`);
+    return json({ ok: true });
+  }
   if (action === 'votes' && m === 'GET') {
     const poll = pollDe(st.stickers); if (!poll) throw new HttpError(404, 'Este status não tem enquete.');
     const v = await votosStory(env, id, poll.ops.length);
@@ -2779,7 +2891,7 @@ function secure(res) {
   return r;
 }
 /* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
-const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory', 'stcomment'];
+const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory', 'stcomment', 'stpergunta'];
 const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref é o id do comentário */
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
@@ -3540,7 +3652,7 @@ async function handle(req, env, ctx) {
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       { const vm = p.match(/^\/api\/stories\/vez\/([0-9a-f-]{36})(?:\/(denunciar))?$/); if (vm) return await vezApi(env, user, vm[1], vm[2] || '', m, url); }
-      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|comments|comments\/[0-9a-f-]{36}))?$/);
+      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
       const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin))?$/);
       if (pm) {
