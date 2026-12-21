@@ -1625,7 +1625,8 @@ async function denuncia(env, user, texto) {
   await env.DB.prepare('INSERT INTO feedback (id, user_id, kind, text, done, created_at) VALUES (?, ?, ?, ?, 0, ?)').bind(crypto.randomUUID(), user.id, 'denuncia', texto, Date.now()).run();
 }
 /* camada do desenho (Fase 4): uma imagem própria; some junto com o status */
-const drawKey = (stk) => { try { const o = JSON.parse(stk || 'null'); const d = o && (o.items || []).find((x) => x.k === 'draw'); return d && d.key ? d.key : null; } catch { return null; } };
+/* camadas de imagem do status (desenho e foto por cima): saem junto com o status */
+const camadaKeys = (stk) => { try { const o = JSON.parse(stk || 'null'); return ((o && o.items) || []).filter((x) => (x.k === 'draw' || x.k === 'foto') && x.key).map((x) => x.key); } catch { return []; } };
 /* "Sua vez" (corrente): migração 0050 */
 let vezOk = false;
 async function hasVez(env) { if (!vezOk) { try { await env.DB.prepare('SELECT modelo_id FROM stories LIMIT 0').all(); await env.DB.prepare('SELECT 1 FROM story_modelos LIMIT 0').all(); vezOk = true; } catch { /* ainda sem a migração */ } } return vezOk; }
@@ -1681,7 +1682,7 @@ async function dropExpiredStories(env, max = 30) {
   for (const r of old.results) {
     await env.DB.batch([...(await stComDel(env, r.id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
     if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
-    { const dk = drawKey(r.stickers); if (dk) await dropImage(env, dk).catch(() => {}); }
+    for (const dk of camadaKeys(r.stickers)) await dropImage(env, dk).catch(() => {});
   }
   return old.results.length;
 }
@@ -1827,7 +1828,7 @@ function storyStickers(b, foto) {
   const out = []; const vistos = {};
   for (const x of items) {
     const k = x && x.k;
-    if (!['text', 'poll', 'img', 'res', 'nota', 'ask', 'link', 'draw', 'vez'].includes(k)) throw bad('Adesivos inválidos.');
+    if (!['text', 'poll', 'img', 'res', 'nota', 'ask', 'link', 'draw', 'vez', 'emo', 'foto', 'tag'].includes(k)) throw bad('Adesivos inválidos.');
     if (vistos[k]) throw bad('Adesivos inválidos.'); vistos[k] = 1;
     const o = { k, x: num(x.x, -1, 1), y: num(x.y, -1, 1), s: num(x.s, 0.2, 8), r: num(x.r, -720, 720), z: out.length };
     if (k === 'text') {
@@ -1861,6 +1862,20 @@ function storyStickers(b, foto) {
       /* Fase 4: camada do desenho (imagem enviada antes; o dono confere em createStory) */
       const key = str(x.key, 90); if (!/^[0-9a-f-]{36}(_\d+x\d+)?\.png$/.test(key)) throw bad('Desenho inválido.');
       out.push({ ...o, key });
+    } else if (k === 'emo') {
+      /* Fase 5: emoji solto (um só, curto) */
+      const e = typeof x.e === 'string' ? x.e.trim() : '';
+      if (!e || e.length > 16 || /[<>&"'\s]/.test(e) || !/\p{Extended_Pictographic}/u.test(e)) throw bad('Emoji inválido.');
+      out.push({ ...o, e });
+    } else if (k === 'foto') {
+      /* Fase 5: foto por cima (enviada antes pelo mesmo envio de fotos; o dono confere em createStory) */
+      const key = str(x.key, 90); if (!/^[0-9a-f-]{36}(_\d+x\d+)?\.(jpg|png|webp)$/.test(key)) throw bad('Foto inválida.');
+      out.push({ ...o, key });
+    } else if (k === 'tag') {
+      /* Fase 5: hashtag tocável (abre a página da hashtag do feed) */
+      const t = String(x.t || '').replace(/^#/, '').trim();
+      if (!/^[\p{L}\d_]{2,30}$/u.test(t)) throw bad('Hashtag inválida.');
+      out.push({ ...o, t });
     } else if (foto) out.push(o);
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
@@ -1935,6 +1950,7 @@ async function createStory(req, env, user) {
     const ks = new Set((o.items || []).map((x) => x.k));
     if (ks.has('ask') && !(await hasAsk(env))) throw new HttpError(409, ASK_OFF);
     if (ks.has('draw')) await ownUpload(env, user, o.items.find((x) => x.k === 'draw').key);
+    if (ks.has('foto')) await ownUpload(env, user, o.items.find((x) => x.k === 'foto').key);
     if (b.resp) {
       if (!(await hasAsk(env))) throw new HttpError(409, ASK_OFF);
       const pid = typeof b.resp === 'string' && UUID_RE.test(b.resp) ? b.resp : '';
@@ -2079,7 +2095,7 @@ async function storyAction(env, user, id, action, m, req) {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
     await env.DB.batch([...(await stComDel(env, id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
-    { const dk = drawKey(st.stickers); if (dk) await dropImage(env, dk).catch(() => {}); }
+    for (const dk of camadaKeys(st.stickers)) await dropImage(env, dk).catch(() => {});
     return json({ ok: true });
   }
   if (action === 'views' && m === 'GET') {
