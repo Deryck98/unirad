@@ -150,6 +150,8 @@ const api = {
   zapStory(id, reaction) { return call('POST', `/stories/${id}/zap`, reaction ? { reaction } : undefined); },
   storyViews(id) { return call('GET', `/stories/${id}/views`); },
   storyVotes(id) { return call('GET', `/stories/${id}/votes`); },
+  vezVer(m, lista) { return call('GET', `/stories/vez/${m}${lista ? '?lista=1' : ''}`); },
+  vezDenunciar(m) { return call('POST', `/stories/vez/${m}/denunciar`); },
   storyComments(id) { return call('GET', `/stories/${id}/comments`); },
   storyComment(id, text) { return call('POST', `/stories/${id}/comments`, { text }); },
   storyCommentDel(id, cid) { return call('DELETE', `/stories/${id}/comments/${cid}`); },
