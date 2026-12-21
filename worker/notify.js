@@ -88,6 +88,7 @@ export function textFor(type, actor, n = 1) {
     case 'followback': return `${who} seguiu você de volta`;
     case 'request': return `${who} pediu para seguir você`;
     case 'zapstory': return n > 1 ? `${n} pessoas reagiram ao seu status` : 'Alguém reagiu ao seu status';
+    case 'stcomment': return n > 1 ? `${n} comentários novos no seu status` : 'Novo comentário no seu status';
     case 'repost': return n > 1 ? `${n} pessoas compartilharam sua publicação` : 'Alguém compartilhou sua publicação';
     case 'vaga': return 'Nova vaga na sua região';
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
@@ -122,7 +123,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   if (by && (await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(to, by, by, to).first())) return;
   const now = Date.now();
   let skipInsert = false;
-  if (['like', 'clike', 'placenew', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory'].includes(type)) {
+  if (['like', 'clike', 'placenew', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory', 'stcomment'].includes(type)) {
     const ex = await env.DB.prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND ref = ? AND read = 0').bind(to, type, ref).first();
     if (ex) { await env.DB.prepare('UPDATE notifications SET n = n + 1, created_at = ? WHERE id = ?').bind(now, ex.id).run(); return; }
   }
