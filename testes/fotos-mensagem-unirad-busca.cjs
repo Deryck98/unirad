@@ -140,7 +140,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const closeS = async () => { await Y.pg.evaluate(() => document.querySelector('[data-action="close-modal"]')?.click()); await Y.pg.waitForTimeout(400); };
   const linhas = (sel = '#srres') => Y.pg.evaluate((sel) => [...document.querySelectorAll(sel + ' .srhi')].map((x) => x.textContent.trim()), sel);
   await openS();
-  check('busca vazia sem histórico: igual a antes', await Y.pg.evaluate(() => !document.querySelector('.srhh') && /Busque no UniRad/.test(document.getElementById('srres').textContent)));
+  check('busca vazia sem histórico: sem recentes (lote 4: mostra Em alta e atalhos)', await Y.pg.evaluate(() => !document.querySelector('.srhi') && (!!document.querySelector('#srres .sratal') || /Busque no UniRad/.test(document.getElementById('srres').textContent))));
   /* a Yara segue a Paula: o "Seguindo" vem do perfil aberto */
   await api(Y.pg, 'POST', `/api/users/${P.id}/follow`);
   await Y.pg.fill('#srq', `Paula Foto ${tag}`); await Y.pg.waitForTimeout(1500);
@@ -183,7 +183,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   await Y.pg.evaluate(() => document.querySelector('[data-action="srh-clear"]').click()); await Y.pg.waitForTimeout(300);
   check('"Limpar" apaga tudo', await Y.pg.evaluate(() => !document.querySelector('.srhfs .srhi')));
   await Y.pg.evaluate(() => document.querySelector('.srhfs [data-action="close-modal"]').click()); await Y.pg.waitForTimeout(400);
-  check('de volta à busca vazia: igual a antes', await Y.pg.evaluate(() => !!document.getElementById('srres') && !document.querySelector('.srhh') && /Busque no UniRad/.test(document.getElementById('srres').textContent)));
+  check('de volta à busca vazia: sem recentes (lote 4: mostra Em alta e atalhos)', await Y.pg.evaluate(() => !!document.getElementById('srres') && !document.querySelector('.srhi') && (!!document.querySelector('#srres .sratal') || /Busque no UniRad/.test(document.getElementById('srres').textContent))));
   const keys = await Y.pg.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('unirad_srh')));
   check('guardado só no aparelho (nada vai para o servidor)', !reqs.some((u) => /srh|recent/i.test(u)), keys.join(','));
   check('separado por conta: outra conta no mesmo aparelho não vê', await Y.pg.evaluate((id) => !localStorage.getItem('unirad_srh:' + id), F.id));
