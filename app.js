@@ -1153,6 +1153,7 @@ function muralConvite() {
     if (!ui.mconvAsk) { ui.mconvAsk = true; Store.muralRelatei().then((r) => { if (r && r.sim) lsSet(MCONV_OK, Date.now()); lsSet(MCONV_CHK, Date.now()); }).catch(() => {}).finally(() => { if (ui.tab === 'inicio' && !ui.modal) render(); }); }
     return '';
   }
+  if (!wide()) return `<section class="mconv tcard" aria-label="Convite para relatar atraso"><span class="mconvic">${ic('alert', 18)}</span><span class="tct"><b>Pagamento atrasou?</b> Relate anônimo</span><button class="btn sm" data-action="mconv-relatar">Relatar</button><button class="sgx" data-action="mconv-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
   return `<section class="mconv" aria-label="Convite para relatar atraso"><span class="mconvic">${ic('alert', 20)}</span><span class="mconvt"><b>Seu pagamento já atrasou? Relate de forma anônima</b></span><button class="btn sm" data-action="mconv-relatar">Relatar atraso</button><button class="sgx" data-action="mconv-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
 }
 /* depois do relato: agradece e convida a compartilhar o mural */
@@ -1324,7 +1325,7 @@ async function cursoAcao(a, el) {
   return false;
 }
 MODAIS_EXTRA.cursos = () => modalCursos(); MODAIS_EXTRA.curso = () => modalCurso(); MODAIS_EXTRA.cursonew = () => modalCursoNovo(); MODAIS_EXTRA.cushare = () => modalCursoShare();
-VOLTA_UM.add('cursos'); VOLTA_UM.add('curso'); VOLTA_UM.add('cursonew'); VOLTA_UM.add('cushare');
+VOLTA_UM.add('invite'); VOLTA_UM.add('cursos'); VOLTA_UM.add('curso'); VOLTA_UM.add('cursonew'); VOLTA_UM.add('cushare');
 /* página pública do curso (/curso/NOME) para quem ainda não tem conta: mostra o curso e leva ao cadastro */
 function screenPubCurso() {
   const v = ui.pubCurso || {}, c = v.c;
@@ -2032,7 +2033,17 @@ function screenSignup() {
 }
 
 const SHORTCUTS = [['tudo', 'users', 'Tudo'], ['vagas', 'briefcase', 'Vagas'], ['cursos', 'book', 'Cursos'], ['enquete', 'poll', 'Enquetes']];
+/* Lote 2 (celular): Pessoas, Cursos, Agenda, Comunidades e Vagas numa fileira só, com ícone, sem rolar para o lado.
+   Vagas filtra o feed (toque de novo volta a tudo). Convidar colegas fica no alto da janela Pessoas. */
+const ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cursos'], ['open-agenda', '📅', 'Agenda'], ['open-comms', '💬', 'Comunidades'], ['cat', '💼', 'Vagas']]; /* emojis coloridos (escolha do dono) */
 function shortcuts() {
+  if (Store.mode === 'api' && !wide()) { /* computador: como antes */
+    const filtro = ui.cat !== 'tudo' ? `<div class="atfil"><span>Mostrando só <b>${esc((SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2])}</b></span><button type="button" class="linkname" data-action="cat" data-c="tudo">Ver tudo</button></div>` : '';
+    return `<div class="pills atal" role="group" aria-label="Atalhos">${ATALHOS.map(([a, i, l]) => {
+      const vg = a === 'cat', on = vg && ui.cat === 'vagas';
+      return `<button type="button" class="pill atb${on ? ' on' : ''}" data-action="${a}"${vg ? ` data-c="${on ? 'tudo' : 'vagas'}" aria-pressed="${on}"` : a === 'cu-vitrine' ? ' data-c="cursos"' : ''}><span class="atic" aria-hidden="true">${i}</span><span class="atl">${l}</span></button>`;
+    }).join('')}</div>${filtro}`;
+  }
   return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button><button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k ? 'on' : ''}" ${k === 'cursos' && Store.mode === 'api' ? 'data-action="cu-vitrine"' : 'data-action="cat"'} data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>`;
 }
 
@@ -3070,7 +3081,11 @@ function installBar() {
   if (Store.mode !== 'api' || standalone()) return '';
   let t = 0; try { t = Number(localStorage.getItem('unirad_inst_hide') || 0); } catch { /* ignorado */ }
   if (Date.now() < t) return '';
+  if (!wide()) return `<section class="instbar tcard" aria-label="Instalar o app"><span class="instic">${ic('download', 18)}</span><span class="tct"><b>Instale o UniRad</b> no celular</span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
   return `<section class="instbar" aria-label="Instalar o app"><span class="instic">${ic('download', 22)}</span><span class="instt"><b>Instale o UniRad no celular</b><small>Abre como app, direto da tela inicial, e recebe avisos.</small></span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
+}
+/* Lote 2: no topo do Início, um cartão fino só, um de cada vez: o convite do atraso (quando vale) ou o de instalar */
+function topoCartao() { if (wide()) return installBar() + muralConvite(); /* computador: como antes */ return muralConvite() || installBar();
 }
 function suggestBar() {
   if (Store.mode !== 'api' || ui.cat !== 'tudo' || atuOn()) return '';
@@ -3283,8 +3298,7 @@ function feedCards(posts) {
 function screenHome() {
   return `<main class="feed">
     ${storyBar()}
-    ${installBar()}
-    ${muralConvite()}
+    ${topoCartao()}
     ${viewSwitch(Store.mode === 'api')}
     ${shortcuts()}
     ${composer()}
@@ -5245,7 +5259,7 @@ function modalPeople() {
   const d = ui.ppl;
   if (!d) return sheet('Pessoas no UniRad', loadingBox);
   const btn = (p) => p.state === 'ok' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Seguindo</button>` : p.state === 'pending' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Pedido enviado</button>` : `<button class="btn sm" data-action="ppl-follow" data-id="${p.id}">Seguir</button>`;
-  return sheet('Pessoas no UniRad', `<p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${xbadge(p)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
+  return sheet('Pessoas no UniRad', `<button type="button" class="btn out sm pplinv" data-action="ppl-invite">${ic('share', 16)} Convidar colegas</button><p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${xbadge(p)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
 }
 /* contadores do perfil: "posts" rola até as publicações; seguidores/seguindo abrem a lista */
 const ustatsHtml = (u) => `<div class="ustats"><button type="button" data-action="u-posts"><b>${u.posts | 0}</b><span>posts</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="followers"><b id="ufollowers">${u.followers | 0}</b><span>seguidores</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="following"><b>${u.following | 0}</b><span>seguindo</span></button></div>`;
@@ -6948,6 +6962,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'srh-q') { const x = srhList()[Number(el.dataset.i)]; if (!x || !ui.sr) return; if (ui.modal === 'srhall') { closeModal(); await new Promise((r) => setTimeout(r, 0)); } ui.sr.q = x.q; srhAdd(x); const i = document.getElementById('srq'); if (i) i.value = x.q; return runSearch(0); }
     if (a === 'sr-type') { ui.sr.type = el.dataset.v; document.querySelectorAll('.srtabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === ui.sr.type)); return runSearch(0); }
     if (a === 'invite') { ev.preventDefault(); return openModal('invite'); }
+    if (a === 'ppl-invite') return openOver('invite');
     if (a === 'ofc-fb' && atuOn()) { ui.ofcMsg = null; openOver('ofcmsg'); loadOfcMsg(); return; }
     if (a === 'notif-ofcdm') { if (!atuOn()) { toast('Para responder, troque para UniRad em "Atuar como".'); return; } return openChat(el.dataset.id, { id: 'unirad-x', name: el.dataset.name || 'Conversa', avatar: '', verified: false }); }
     if (a === 'open-inbox') { const c = chatState(); c.view = 'list'; c.q = ''; openModal('inbox'); loadInbox(); return; }
