@@ -108,6 +108,8 @@ async function createSession(env, userId, days = SESSION_DAYS) {
 }
 
 const MANAUS = 4 * 3600000; /* UTC−4, sem horário de verão */
+/* Alerta de vaga: no máximo 3 avisos no celular por pessoa por dia (mude aqui). As vagas além disso aparecem só no sino. */
+const VAGA_AVISOS_DIA = 3;
 let onlineCache = null;
 async function contaOnline(env, now = Date.now()) {
   if (onlineCache && now - onlineCache.em < 60000) return onlineCache.r;
@@ -1468,9 +1470,14 @@ async function gravarPost(env, user, v, id) {
   if (official) { try { await notifyOfficial(env, id, text, user.id); } catch { /* aviso é opcional */ } }
   if (cat === 'vagas') {
     const job = (async () => {
-      const rs = await env.DB.prepare('SELECT id FROM users WHERE job_alert = 1 AND region = ? AND suspended = 0 AND id != ? LIMIT 300').bind(user.region, user.id).all().catch(() => ({ results: [] }));
-      const place = v.place;
-      for (const r of rs.results) await notify(env, { to: r.id, type: 'vaga', ref: id, snippet: place ? `${place}: ${text}` : text });
+      /* só quem ligou "Avisar de vagas" naquela região: lê pelo índice idx_users_jobalert (region, job_alert), sem varrer a tabela de pessoas */
+      const rs = await env.DB.prepare('SELECT id FROM users WHERE region = ? AND job_alert = 1 AND suspended = 0 AND id != ? LIMIT 300').bind(user.region, user.id).all().catch(() => ({ results: [] }));
+      const place = v.place, desde = Math.floor((nowT - MANAUS) / DAY) * DAY + MANAUS; /* meia-noite de Manaus */
+      for (const r of rs.results) {
+        /* limite diário: as primeiras VAGA_AVISOS_DIA vagas do dia avisam no celular; as outras ficam só no sino (idx_notif_user) */
+        const hoje = await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND created_at >= ? AND type = 'vaga'").bind(r.id, desde).first().catch(() => ({ n: 0 }));
+        await notify(env, { to: r.id, type: 'vaga', ref: id, snippet: place ? `${place}: ${text}` : text, push: (hoje && hoje.n) < VAGA_AVISOS_DIA });
+      }
     })().catch(() => {});
     if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;
   }
