@@ -4561,7 +4561,7 @@ function myPostsSection() {
   if (!list) loadMyPosts();
   const ft = ui.profTab === 'fotos';
   return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab')}
-    <div class="myposts">${!list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button></div>`}</div>`;
+    <div class="myposts">${!list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button><button class="linkbtn small gapres" data-action="post-apresento">Sugestão: “Me apresento…”</button></div>`}</div>`;
 }
 /* ---- Mensagens do UniRad (modo UniRad): o que chegou pelo "Fale com o UniRad"; as conversas pessoais ficam escondidas ---- */
 async function loadOfcMsg() {
@@ -4612,6 +4612,19 @@ function screenProfileOfc() {
     ${o.more ? `<div class="feedmore"><button class="btn out" data-action="ofc-more" ${o.busy ? 'disabled' : ''}>${o.busy ? 'Carregando…' : 'Ver mais publicações'}</button></div>` : ''}
   </main>`;
 }
+/* Lote 5: completar o perfil em 3 passos (foto, hobbies, capacitação). Só o que já existe; some quando os 3 estão feitos. */
+function perfilPassos(u) {
+  const l = [['foto', 'Foto', !!u.avatar, 'change-avatar']];
+  if (gOn()) l.push(['hobbies', 'Hobbies', gMeus().length > 0, 'gostos-edit']);
+  l.push(['cap', 'Capacitação', !!String(u.trainings || '').trim(), 'edit-profile']);
+  return l;
+}
+function perfilCompleta(u) {
+  if (Store.mode !== 'api' || !u || atuOn()) return '';
+  const l = perfilPassos(u), f = l.filter((x) => x[2]).length;
+  if (f === l.length) return '';
+  return `<section class="pcomp" aria-label="Complete seu perfil"><div class="pcomph"><b>Complete seu perfil</b><span class="muted small">${f} de ${l.length}</span></div><div class="pcbar" role="progressbar" aria-valuemin="0" aria-valuemax="${l.length}" aria-valuenow="${f}"><i style="width:${Math.round((f / l.length) * 100)}%"></i></div><div class="pcsteps">${l.map(([k, t, ok, a]) => ok ? `<span class="pcst ok" data-k="${k}">${ic('check', 14)} ${t}</span>` : `<button type="button" class="pcst" data-k="${k}" data-action="${a}">${ic('plus', 14)} ${t}</button>`).join('')}</div></section>`;
+}
 function screenProfile() {
   if (atuOn()) return screenProfileOfc();
   const u = ui.user, api = Store.mode === 'api';
@@ -4627,6 +4640,7 @@ function screenProfile() {
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
       ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}${api && u.verified && !u.student && !(u.selo && (u.selo.verde || u.selo.convite)) ? `<button type="button" class="gselo pgent" data-action="pg-basico"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo Básico</b><small class="muted">Selo verde, suporte direto e agendar posts</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && u.selo.verde && !u.selo.fundador && u.selo.plano !== 'plus' ? `<button type="button" class="gselo pgent" data-action="pg-plus"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Plano Plus</b><small class="muted">Primeiro na busca e currículo digital</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && (u.selo.plano === 'plus' || u.selo.fundador) ? `<button type="button" class="gselo pgent" data-action="cv-meu">${ic('briefcase', 18)}<span><b>Currículo digital</b><small class="muted">Seu link e quantas vezes ele foi aberto</small></span>${ic('chev', 16)}</button>` : ''}
     </section>
+    ${perfilCompleta(u)}
     ${api ? myPostsSection() : ''}
     <h4 class="usec" style="margin:18px 4px 6px">Configurações</h4>
     <div class="list">
@@ -5619,6 +5633,9 @@ function modalGuideEst() {
 }
 /* passo a passo do início: quem tem CRTR vê 4 telas; o estudante vê 5 (boas-vindas dele + "o que você pode fazer" + as mesmas 3 últimas) */
 const onbLast = () => (isEst() ? 4 : 3);
+/* quem da lista de sugestões é da minha região e ainda não sigo (a lista já vem limitada a 10 pelo servidor) */
+const ONB_TODOS_MAX = 10;
+const onbRegiao = (o) => (o.people || []).filter((p) => ui.user && p.region === ui.user.region && !o.fol.includes(p.id)).slice(0, ONB_TODOS_MAX);
 function modalOnb() {
   const o = ui.onb || { step: 0 }, est = isEst(), s0 = o.step;
   /* o estudante tem uma tela a mais (a 1); dali em diante as telas são as mesmas de quem tem CRTR */
@@ -5648,7 +5665,8 @@ function modalOnb() {
     btn = 'Começar';
   } else if (s === 1) {
     const l = o.people;
-    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${!l ? loadingBox : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name)}<span class="fname"${tapU(p.id, p.name)}>${esc(p.name)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
+    const reg = onbRegiao(o);
+    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${reg.length >= 2 && !o.todos ? `<button type="button" class="btn out sm onbtodos" data-action="onb-follow-all">${ic('users', 16)} Seguir todos da minha região (${reg.length})</button>` : ''}${!l ? loadingBox : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name)}<span class="fname"${tapU(p.id, p.name)}>${esc(p.name)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
     btn = 'Continuar';
   } else if (s === 2) {
     const l = o.comms;
@@ -5659,7 +5677,7 @@ function modalOnb() {
     body = `<div class="onbhero">${ic('bell', 40)}</div><h3 class="onbt">Fique por dentro de tudo</h3>
       <p class="onbp">Receba um aviso no celular, mesmo com o app fechado, quando:</p>
       <ul class="onbl"><li>alguém <b>marcar você</b> em um post ou comentário;</li><li>responderem ou <b>comentarem</b> nas suas publicações;</li><li>alguém <b>seguir você</b> ou mandar <b>mensagem</b>;</li><li>sair uma <b>vaga</b> na sua região.</li></ul>
-      <p class="muted small">${ui.pushOn ? 'Seus avisos já estão ligados.' : isIOS() && !standalone() ? 'No iPhone, instale o app na tela inicial para ligar os avisos.' : 'Você pode desligar quando quiser, no Perfil.'}</p>`;
+      <p class="muted small">${ui.pushOn ? 'Seus avisos já estão ligados.' : isIOS() && !standalone() ? 'No iPhone, instale o app na tela inicial para ligar os avisos.' : 'Você pode desligar quando quiser, no Perfil.'}</p><button type="button" class="linkbtn small gapres" data-action="post-apresento">Ou comece se apresentando: “Me apresento…”</button>`;
     btn = can ? 'Ativar avisos' : 'Entrar no UniRad';
   }
   return `<div class="overlay"><div class="sheet onb" role="dialog" aria-label="Primeiros passos" data-stop="1" id="gsheet"><div class="grab"><i></i></div>${dots}${body}
@@ -6594,6 +6612,14 @@ document.addEventListener('click', async (ev) => {
     if (a === 'onb-skip') { ui.onb = null; return closeModal(); }
     if (a === 'onb-next') { const o = ui.onb; if (o.step < onbLast()) { o.step++; return render(); } if (!ui.pushOn && !o.pushTried && pushSupported() && Notification.permission !== 'denied' && !(isIOS() && !standalone())) { o.pushTried = 1; try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } await enablePush(); } ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
     if (a === 'onb-finish') { ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
+    if (a === 'onb-follow-all') {
+      /* um toque só por cadastro; segue um de cada vez (as mesmas gravações de seguir normal; o servidor já limita 100 por hora) */
+      const o = ui.onb; if (!o || o.todos) return; o.todos = true; const l = onbRegiao(o);
+      l.forEach((p) => o.fol.push(p.id)); render();
+      let falhou = 0;
+      for (const p of l) { try { await Store.follow(p.id); } catch (e) { falhou++; o.fol = o.fol.filter((x) => x !== p.id); if (falhou === 1) toast(e.message); } }
+      if (ui.modal === 'onb') render(); return;
+    }
     if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); toast(e.message); } return; }
     if (a === 'onb-join') { const o = ui.onb, id = el.dataset.id; if (o.joined.includes(id)) return; o.joined.push(id); render(); try { await Store.joinCommunity(id); } catch (e) { o.joined = o.joined.filter((x) => x !== id); render(); toast(e.message); } return; }
     if (a === 'adm-days') { ui.adm.days = Number(el.dataset.v); ui.adm.ov = null; render(); admLoad('vis'); return; }
@@ -7295,6 +7321,14 @@ document.addEventListener('click', async (ev) => {
     if (a === 'comm-post') { ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.postComm = ui.commId; return openOver('post'); }
     if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
     if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade? Ele pode entrar de novo.')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
+    if (a === 'post-apresento') {
+      /* texto de partida, a pessoa edita antes de publicar; nada é publicado sozinho */
+      const u = ui.user || {}, oQue = u.student ? 'estudante de radiologia' : /Tecnólogo/.test(u.role || '') ? 'tecnólogo(a) em radiologia' : 'técnico(a) em radiologia';
+      const doOnb = ui.modal === 'onb';
+      ui.postText = `Me apresento: sou ${oQue}, da ${regionLabel(u.region).split(' · ')[0]}. Trabalho com … e gosto de … Bora trocar ideia!`; ui.postComm = null; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null;
+      if (doOnb) { ui.onb = null; ui.stk = []; ui.modal = 'post'; return render(); } /* toma o lugar do passo a passo: o voltar fecha e volta ao Início */
+      return openModal('post');
+    }
     if (a === 'new-post') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
     if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
     if (a === 'estfix-open') {
