@@ -2838,3 +2838,6 @@ button.stsldl{color:#4c3fd1;cursor:pointer;pointer-events:auto}
 .sed-palco .sed-guias{z-index:950}
 .sed-ades.stcnt{pointer-events:auto}
 .sed-palco{isolation:isolate}
+/* "Sua vez" com a foto do status: botão pequeno para usar outra imagem */
+.sed-troca{position:absolute;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:6px;height:34px;padding:0 13px;border:0;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font:600 13px/1 inherit;cursor:pointer}
+.sed.com-painel .sed-troca,#sed:has(.sed-drawbar) .sed-troca{visibility:hidden}
