@@ -230,6 +230,7 @@ const api = {
   editAgendado(id, p) { return call('PATCH', `/agendados/${encodeURIComponent(id)}`, p); },
   cancelAgendado(id) { return call('DELETE', `/agendados/${encodeURIComponent(id)}`); },
   pinPost(id) { return call('POST', `/posts/${id}/pin`); },
+  moverConcurso(id, concurso) { return call('POST', `/posts/${id}/concurso`, { concurso }); },
   events(scope, skip) { return call('GET', `/events?scope=${scope}${skip ? '&skip=' + skip : ''}`); },
   createEvent(b) { return call('POST', '/events', b); },
   goingEvent(id) { return call('POST', `/events/${id}/going`); },
