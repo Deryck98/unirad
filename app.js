@@ -7183,7 +7183,7 @@ document.addEventListener('click', async (ev) => {
       if (t === 'atrasos' && ui.view === 'seguindo') { ui.homeView = 'seguindo'; ui.view = 'mine'; }
       ui.tab = t; window.scrollTo(0, 0); return refresh();
     }
-    if (a === 'view') { ui.view = el.dataset.v; return refresh(); }
+    if (a === 'view') { ui.view = el.dataset.v; abaGuarda(); return refresh(); }
     if (a === 'notif-vaga') { closeModal(); ui.tab = 'inicio'; ui.cat = 'vagas'; return refresh({ quiet: true }); }
     if (a === 'cat') { ui.cat = el.dataset.c; return refresh({ quiet: true }); }
     if (a === 'new-delay') return abreRelato();
@@ -7497,7 +7497,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { ui.user = await Store.resetPassword(ui.resetToken, password); }
       finally { busy(f, false); }
-      ui.resetToken = null; ui.tab = 'inicio'; ui.view = 'mine';
+      ui.resetToken = null; ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
       toast('Senha nova salva. Você já está dentro.');
       return refresh();
     }
@@ -7505,7 +7505,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { ui.user = await Store.login(String(d.get('email') || '').trim(), String(d.get('password') || '')); }
       finally { busy(f, false); }
-      ui.tab = 'inicio'; ui.view = 'mine';
+      ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
       return refresh();
     }
     if (kind === 'mopedido') {
@@ -7757,15 +7757,28 @@ function showSplash() {
   if (reduce) el.querySelectorAll('.sname,.stag').forEach((n) => { n.style.opacity = 1; n.style.animation = 'none'; });
   document.body.appendChild(el);
   const svg = el.querySelector('svg');
-  if (!reduce) startSmil(svg);
-  let done = false;
+  /* Lote 1: a logo anima em toda abertura, mas sai assim que o app estiver pronto: no mínimo ~1,5 s e no máximo ~2,5 s.
+     Na primeira abertura do aparelho, a animação inteira (até ~3 s). Não segura o feed: ele carrega por trás. */
+  let primeira = false; try { primeira = !localStorage.getItem(SPLASH_KEY); localStorage.setItem(SPLASH_KEY, '1'); } catch { /* sem armazenamento: animação inteira */ primeira = true; }
+  const F = reduce || primeira ? 1 : 1.6; /* mais rápida nas outras aberturas: a mesma animação, em ~1,6 s */
+  if (!reduce) { startSmil(svg, { snake: 1.26 / F, text: 1.8 / F }); if (F !== 1) requestAnimationFrame(() => { try { el.getAnimations({ subtree: true }).forEach((a) => { a.playbackRate = F; }); } catch { /* navegador antigo: velocidade normal */ } }); }
+  const t0 = Date.now(), MIN = reduce ? 700 : primeira ? 2600 : 1500, MAX = reduce ? 1500 : primeira ? 3200 : 2500;
+  let done = false, pronto = false;
   const close = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => { el.remove(); verPinta(); verConfere(); }, 400); };
+  const talvez = () => { if (pronto && Date.now() - t0 >= MIN) close(); };
   el.addEventListener('click', close);
-  setTimeout(close, reduce ? 700 : 3000);
+  setTimeout(talvez, MIN); setTimeout(close, MAX);
+  return { pronto: () => { pronto = true; talvez(); } };
 }
 
+const SPLASH_KEY = 'unirad-abriu';
+/* Lote 1: a aba do feed (Minha região, Brasil todo ou Seguindo) fica guardada só neste aparelho, por conta */
+const ABA_KEY = 'unirad-aba-feed', ABAS_FEED = ['mine', 'brasil', 'seguindo'];
+function abaGuarda() { try { if (ui.user && ABAS_FEED.includes(ui.view)) localStorage.setItem(ABA_KEY, JSON.stringify({ u: ui.user.id, v: ui.view })); } catch { /* sem armazenamento */ } }
+function abaLembra() { try { const o = JSON.parse(localStorage.getItem(ABA_KEY) || 'null'); if (o && ui.user && o.u === ui.user.id && ABAS_FEED.includes(o.v)) ui.view = o.v; } catch { /* sem armazenamento */ } }
+let SPLASH = null;
 (async function start() {
-  showSplash();
+  SPLASH = showSplash();
   Store = await connect();
   try { ui.asOfc = sessionStorage.getItem(ATU_KEY) === '1'; } catch { /* ignorado */ }
   let rt = null;
@@ -7779,14 +7792,14 @@ function showSplash() {
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; await refresh(); initPush(); presConvite(); return; }
+  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; abaLembra(); await refresh(); initPush(); presConvite(); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
   if (ui.pubCv && Store.mode === 'api') { const v = ui.pubCv; render(); try { v.cv = (await Store.pubCv(v.slug)).cv; } catch { v.err = true; } if (ui.pubCv === v && !ui.user) render(); return; }
   if (ui.pubCurso && Store.mode === 'api') { const v = ui.pubCurso; render(); try { v.c = (await Store.pubCurso(v.slug)).curso; } catch { v.err = true; } if (ui.pubCurso === v && !ui.user) render(); return; }
   if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
   render();
-})();
+})().finally(() => { if (SPLASH) SPLASH.pronto(); }); /* pronto: o feed (ou a tela de entrada) já está desenhado */
 
 /* menções em posts: digitar @ busca pessoas */
 let pmT = null;
