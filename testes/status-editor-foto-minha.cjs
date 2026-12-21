@@ -56,7 +56,7 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     /* 1. a foto da galeria abre no editor novo */
     await abreCamera(); await escolhe(F1);
     let e = await est();
-    check(`${n}: a foto escolhida abre no editor novo (imagem, fundo, Aa, @ e enquete), não na tela antiga`, e.sed && e.foto && !e.snew && /^blob:/.test(e.img) && e.fundo && /^Texto,Marcar pessoas,(Sua vez,)?Caixinha de perguntas,Link,Desenhar,Enquete$/.test(e.ferr.join()) && !e.autor, JSON.stringify(e));
+    check(`${n}: a foto escolhida abre no editor novo (imagem, fundo, Aa, @ e enquete), não na tela antiga`, e.sed && e.foto && !e.snew && /^blob:/.test(e.img) && e.fundo && e.ferr.join() === 'Texto,Figurinhas,Desenhar' && !e.autor, JSON.stringify(e));
     /* desde o editor 9:16: sem Refazer e sem escolha de quem publica (quem publica segue o modo "Atuando como UniRad") */
     check(`${n}: embaixo: "Seu status" e Anônimo (desligado), sem Refazer e sem escolha de quem publica`, !e.refazer && e.anon === 'false' && e.pilulas.join() === 'Seu status', JSON.stringify(e));
     if (CAP) fotos[`${tema}-${tipo}`] = await pg.screenshot();

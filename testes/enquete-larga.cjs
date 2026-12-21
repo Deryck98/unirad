@@ -169,7 +169,7 @@ const OFC = { 'x-atuar': 'unirad' };
       await pg.$eval(`article.post[data-pid="${p.d.id}"] [data-action="share-post"]`, (e) => e.click()); await sleep(500);
       await pg.click('[data-action="post-to-status"]'); await pg.waitForSelector('#sed #sedCartao', { timeout: 8000 }); await sleep(700);
     }
-    await E.tap('#sed .sed-ferr [data-action="stedit-poll"]'); await sleep(300);
+    await E.tap('#sed [data-action="sx-fig"]'); await E.tap('#sxFig [data-action="stedit-poll"]'); await sleep(300);
     await pg.keyboard.type('Qual turno você prefere?', { delay: 10 });
     await E.tap('#sed .sed-opadd .sed-opin'); await pg.keyboard.type('Madrugada', { delay: 10 });
     await E.tap('#stpok'); await sleep(500);

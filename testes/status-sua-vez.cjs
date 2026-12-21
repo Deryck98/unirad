@@ -123,13 +123,13 @@ const sid = (r) => r && r.d && (r.d.id || (r.d.story && r.d.story.id));
     if (n === '390 claro' || n === '360 escuro') await cap(pg, 'fileira', n, { x: 0, y: 0, width: W, height: 250 }); /* só a fileira (o feed local tem contas de outros testes) */
     /* abrir o status do Caio (resposta da corrente) */
     await pg.$eval('.stbar [data-action="st-open"][aria-label="Status de Caio Responde"]', (e) => e.click()); await pg.waitForSelector('#stv #stcanvas', { timeout: 8000 }); await sleep(900);
-    await pg.waitForFunction(() => { const b = document.querySelector('#stv .stvezn'); return b && !b.hidden; }, null, { timeout: 6000 }).catch(() => {});
-    const c = await pg.evaluate(() => { const e = document.querySelector('#stv .stvez'); if (!e) return null; const r = e.getBoundingClientRect(); const nb = e.querySelector('.stvezn'); return { q: e.querySelector('b').textContent, html: !!e.querySelector('b b'), l: r.left, r: r.right, t: r.top, b: r.bottom, btn: !!e.querySelector('[data-action="st-vez"]'), n: nb && !nb.hidden ? nb.textContent : null, foot: document.querySelector('#stv .stfoot').getBoundingClientRect().top }; });
+    await pg.waitForFunction(() => { const b = document.querySelector('#stv .stvzi small'); return !!b; }, null, { timeout: 6000 }).catch(() => {});
+    const c = await pg.evaluate(() => { const e = document.querySelector('#stv .stvez'); if (!e) return null; const r = e.getBoundingClientRect(); const nb = e.querySelector('.stvzi small'); return { q: e.querySelector('b').textContent, html: !!e.querySelector('b b'), l: r.left, r: r.right, t: r.top, b: r.bottom, btn: !!e.querySelector('[data-action="st-vez"]'), n: nb && !nb.hidden ? nb.textContent : null, foot: document.querySelector('#stv .stfoot').getBoundingClientRect().top }; });
     check(`${n}: o cartão "Sua vez" aparece com a pergunta escapada`, c && c.q === Q && !c.html, JSON.stringify(c));
     check(`${n}: o cartão cabe na tela e não cobre o rodapé`, c && c.l >= 0 && c.r <= W && c.b <= c.foot, JSON.stringify(c));
-    check(`${n}: "+N status" conta só o que esta pessoa pode ver no ar (4: o de quem a bloqueou e o do perfil fechado ficam de fora)`, c && c.n === '+4 status', JSON.stringify(c && c.n));
+    check(`${n}: "+N" (figurinha desde o PR 2) conta só o que esta pessoa pode ver no ar (4: o de quem a bloqueou e o do perfil fechado ficam de fora)`, c && c.n === '+4', JSON.stringify(c && c.n));
     if (n === '390 escuro' || n === '360 claro') await cap(pg, 'cartao', n);
-    await T.tap('#stv .stvezn'); await pg.waitForSelector('.vezgrid .veztile', { timeout: 6000 }).catch(() => {}); await sleep(400);
+    await T.tap('#stv .stvzi'); await pg.waitForSelector('.vezgrid .veztile', { timeout: 6000 }).catch(() => {}); await sleep(400);
     const mu = await pg.evaluate(() => ({ q: (document.querySelector('.vezq') || {}).textContent, n: document.querySelectorAll('.vezgrid .veztile').length, nomes: [...document.querySelectorAll('.veztile b')].map((b) => b.textContent), sw: document.documentElement.scrollWidth }));
     check(`${n}: o mural abre com a pergunta e as respostas (anônimo sem nome)`, mu.q === Q && mu.n === 4 && mu.nomes.includes('Anônimo') && !mu.nomes.includes('Rita Lanca') && mu.sw <= W, JSON.stringify(mu));
     if (n === '390 claro' || n === '360 escuro') await cap(pg, 'mural', n);
@@ -167,7 +167,7 @@ const sid = (r) => r && r.d && (r.d.id || (r.d.story && r.d.story.id));
     const foco = await pg.evaluate(() => document.activeElement && document.activeElement.id);
     check('390 claro: "+ Sua vez" abre o campo da pergunta (até 80 caracteres)', foco === 'vezQ' && (await pg.$eval('#vezQ', (e) => e.maxLength)) === 80, String(foco));
     await pg.keyboard.type('Qual foi o <i>melhor</i> momento do plantão?'); await T.tap('.vezask [data-action="sn-vez-ok"]');
-    const pv = await pg.evaluate(() => { const e = document.querySelector('#snew .stvez.prev'); return e && { q: e.querySelector('b').textContent, x: !!e.querySelector('.stvezx'), i: !!e.querySelector('i') }; });
+    const pv = await pg.evaluate(() => { const e = document.querySelector('#snew .stvez.prev'); return e && { q: e.querySelector('b').textContent, x: !!e.querySelector('.stvezx'), i: !!e.querySelector('.stvzq i') }; });
     check('390 claro: a prévia mostra a pergunta escapada e dá para tirar', pv && pv.q.includes('<i>melhor</i>') && pv.x && !pv.i, JSON.stringify(pv));
     await pg.fill('#sntext', 'Lançando uma corrente'); await T.tap('#snew [data-action="sn-pub"]'); await sleep(1500);
     check('390 claro: publicar lança uma corrente nova', sql("SELECT COUNT(*) AS n FROM story_modelos WHERE pergunta LIKE 'Qual foi o %'")[0].n === 1);

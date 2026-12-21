@@ -73,7 +73,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     await abre();
     /* 1. ferramentas: só as que existem, numa coluna à direita */
     const ferr = await pg.$$eval('#sed .sed-ferr button', (b) => b.map((x) => ({ a: x.dataset.action, r: x.getBoundingClientRect().right })));
-    check(`${n}: coluna de bolinhas à direita só com Aa, @ e enquete (todas com ação)`, ferr.length === 3 && ferr.every((x) => x.a && x.r > 370), JSON.stringify(ferr));
+    check(`${n}: coluna de bolinhas à direita só com Aa e Figurinhas (o @ e a enquete ficam na folha de Figurinhas)`, ferr.map((x) => x.a).join() === 'stedit-text,sx-fig' && ferr.every((x) => x.a && x.r > 370), JSON.stringify(ferr));
     /* 2. tocar na imagem não abre o texto */
     await tap('#sedCartao'); let e1 = await est(); const desc1 = await pg.$eval('#sedCartao', (x) => x.classList.contains('desc'));
     check(`${n}: tocar na imagem não abre o texto (mostra a descrição)`, !e1.ted && desc1, JSON.stringify(e1));
@@ -113,7 +113,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     await pg.keyboard.type('!'); await tap('#sed .sed-tedok');
     check(`${n}: a edição vale no adesivo`, (await est()).adesivo === 'Bom dia equipe!');
     /* 7. voltar com painel aberto fecha só o painel, sem a caixa */
-    await tap('#sed .sed-ferr [data-action="stedit-mention"]'); await sleep(300);
+    await tap('#sed [data-action="sx-fig"]'); await tap('#sxFig [data-action="stedit-mention"]'); await sleep(300);
     await pg.goBack(); await sleep(500); let e5 = await est();
     check(`${n}: voltar do aparelho com a folha Marcar aberta fecha só a folha (sem caixa)`, e5.sed && !e5.folha && !e5.aviso && e5.adesivo === 'Bom dia equipe!', JSON.stringify(e5));
     await pg.touchscreen.tap(P.l + 40, P.b - 60); await sleep(500);

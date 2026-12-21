@@ -30,6 +30,7 @@ const agoA = (x) => (x && x.ta ? agoAnon(x.t) : ago(x.t));
 const logoMemo = new Map();
 const logo = (s = 36, k = '') => { const key = s + '|' + k; let v = logoMemo.get(key); if (!v) { if (logoMemo.size > 500) logoMemo.clear(); v = emblem({ size: s, text: false }); logoMemo.set(key, v); } return v; };
 const ICONS = {
+  fig: '<path d="M15 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h8l6-6V7a4 4 0 0 0-4-4z"/><path d="M15 21v-2a4 4 0 0 1 4-4h2"/><path d="M8.5 13a4.5 4.5 0 0 0 6 0"/><path d="M9 9h.01M14.5 9h.01"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   cap: '<path d="M22 9 12 4 2 9l10 5 10-5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/>',
@@ -580,7 +581,7 @@ function stPanelHtml(panel) {
   return '';
 }
 /* posição, tamanho e giro de cada objeto do editor, em px a partir do centro do palco (o envio converte em fração: stAdesPedido) */
-const ST_POS0 = () => ({ img: { x: 0, y: 0, s: 1, r: 0 }, text: { x: 0, y: -120, s: 1, r: 0 }, poll: { x: 0, y: 90, s: 1, r: 0 } });
+const ST_POS0 = () => ({ img: { x: 0, y: 0, s: 1, r: 0 }, text: { x: 0, y: -120, s: 1, r: 0 }, poll: { x: 0, y: 90, s: 1, r: 0 }, vez: { x: 0, y: 190, s: 1, r: 0 } });
 const stTf = (k) => { const p = (ui.stPos || {})[k] || { x: 0, y: 0, s: 1, r: 0 }; return `translate(-50%,-50%) translate(${p.x}px,${p.y}px) rotate(${p.r}deg) scale(${p.s})`; };
 /* houve edição? (texto, legenda, marcação, enquete ou objeto movido). Sem edição, o voltar sai direto, sem perguntar */
 /* PR 7a: adesivos para salvar no status: posição em fração do palco, tamanho, giro e ordem; e os ids de quem foi marcado
@@ -595,6 +596,7 @@ function stAdesPedido(foto) {
   if (ui.stPoll) items.push({ k: 'poll', ...fr('poll'), q: ui.stPoll.q, ops: ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b] });
   if (ui.stRes) items.push({ k: 'res', ...fr('poll'), q: ui.stRes.q, ops: ui.stRes.ops, pct: ui.stRes.pct });
   if (ui.stNota) items.push({ k: 'nota', ...fr('poll'), id: ui.stNota.id });
+  if (ui.sn && ui.sn.vez && ui.sharePost && ui.sharePost.foto) items.push({ k: 'vez', ...fr('vez') });
   items.push(...stFaseItens());
   const men = (ui.stMentions || []).map((n) => (ui.stMenId || {})[n]).filter(Boolean);
   const fotoMexeu = foto && ['x', 'y', 'r'].some((c) => Math.abs((P.img || {})[c] || 0) > 0.5) || foto && Math.abs(((P.img || {}).s || 1) - 1) > 0.01;
@@ -626,7 +628,8 @@ function modalStEdit() {
     + (ui.stRes ? `<div class="sed-ades sed-aenq stenq stresul" data-g="poll" role="group" aria-label="Resultado da enquete: ${esc(ui.stRes.q)}" style="transform:${stTf('poll')}"><b>${esc(ui.stRes.q)}</b><div>${stResOps(ui.stRes)}</div></div>` : '')
     + (ui.stNota ? `<div class="sed-ades sed-anota" data-g="poll" role="group" aria-label="Avalie o ${esc(cvNome(ui.stNota.id))}" style="transform:${stTf('poll')}">${cvoteHtml(ui.stNota.id, ' st')}</div>` : '')
     + (ui.stPoll && panel !== 'poll' ? `<div class="sed-ades sed-aenq" data-g="poll" data-action="stedit-poll" role="button" aria-label="Editar enquete" style="transform:${stTf('poll')}"><b>${esc(ui.stPoll.q)}</b><div>${(ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b]).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>` : '');
-  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="stedit-mention" aria-label="Marcar pessoas">@</button>${sn && !sn.vez ? '<button type="button" class="sed-vez" data-action="sn-vez" aria-label="Sua vez">Sua<br>vez</button>' : ''}${sn && !sn.fila && Store.mode === 'api' ? sedFerrNovas() : ''}${ui.stRes || ui.stNota ? '' : `<button type="button" data-action="stedit-poll" aria-label="Enquete">${SED_IC.enquete}</button>`}</div>`;
+  /* coluna da direita: só Texto, Figurinhas e Desenho; o resto fica na folha de Figurinhas (stFigOpcoes) */
+  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="sx-fig" aria-label="Figurinhas">${ic('fig', 22)}</button>${sn && !sn.fila && Store.mode === 'api' ? `<button type="button" class="sed-fx" data-action="sx-draw" aria-label="Desenhar">${ic('edit', 18)}</button>` : ''}</div>`;
   /* legenda confirmada: bolhinha clara lá embaixo à esquerda, no lugar do campo, logo acima da pílula (como no Instagram); tocar reabre a folha */
   const leg = (ui.stCap || '').trim();
   const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
@@ -641,7 +644,7 @@ function modalStEdit() {
     <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>${enviar}</div></div>`;
   return `<div class="overlay sed${panel ? ' com-painel' : ''}${panel === 'leg' ? ' legenda' : ''}${sn ? ' foto' + (sn.parts && sn.parts.length > 1 ? ' tira' : '') : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
-    <div class="sed-palco" id="sedPalco">${cartao}${ades}${sn && sn.vez ? vezPrev(sn) : ''}${sn ? sedExtras() : ''}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
+    <div class="sed-palco" id="sedPalco">${cartao}${ades}${sn && sn.vez ? `<div class="sed-ades sed-avez" data-g="vez" role="group" aria-label="Sua vez: ${esc(sn.vez.q)}" style="transform:${stTf('vez')}">${vezPilula({ q: sn.vez.q, prev: true })}</div>` : ''}${sn ? sedExtras() : ''}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
     <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${panel ? '' : filaH}${ferr}${base}${sn ? '<input type="file" id="snFile" accept="image/*" multiple hidden>' : ''}${stPanelHtml(panel)}${vezAsk()}${stFaseDlg()}${ui.stSair ? `<div class="sed-aviso" data-action="stedit-sair-nao"><div class="sed-avbox" role="alertdialog" aria-modal="true" aria-labelledby="sedAvT" data-action="stedit-nada"><b id="sedAvT">Descartar edição?</b><p>Se voltar agora, você perderá sua edição.</p><button type="button" class="sed-avdesc" data-action="stedit-sair-sim">Descartar</button><button type="button" data-action="stedit-sair-nao">Continuar editando</button></div></div>` : ''}</div>`;
 }
@@ -2016,9 +2019,10 @@ function storyBarOfc() {
 function modalStory() {
   const list = storyList(), sv = ui.sv; if (!sv) return '';
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return '';
-  const head = g.anon ? `<div class="avatar anonst">${ic('user', 18)}</div><div><b>Anônimo</b><small>${agoA(s)}</small></div>`
-    : g.official ? `<span class="avofc"${tapU('unirad')}>${logo(36, 'sth')}</span><div${tapU('unirad')}><b>UniRad${obadgeS()}</b><small>${ago(s.t)}</small></div>`
-    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : esc(g.name)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small>${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
+  const vz = vezDe(s), vezL = vz && vz.m && s.vezN !== 0 ? `<button type="button" class="stvezl" data-action="st-vez-mural" data-m="${esc(vz.m)}">${ic('repeat', 13)}<span>Modelo${s.vezN ? ` · ${s.vezN} status` : ''}</span></button>` : '';
+  const head = g.anon ? `<div class="avatar anonst">${ic('user', 18)}</div><div><b>Anônimo</b><small>${agoA(s)}</small>${vezL}</div>`
+    : g.official ? `<span class="avofc"${tapU('unirad')}>${logo(36, 'sth')}</span><div${tapU('unirad')}><b>UniRad${obadgeS()}</b><small>${ago(s.t)}</small>${vezL}</div>`
+    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : esc(g.name)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small>${vezL}${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
   const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? 'cur' : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
@@ -2049,9 +2053,24 @@ function modalStory() {
    mural (só o que quem olha poderia ver e que ainda está no ar). Anônimo continua anônimo. Texto sempre escapado. */
 const vezDe = (s) => (s && s.stickers && (s.stickers.items || []).find((x) => x.k === 'vez')) || null;
 const vezPedido = (n) => ({ ...(n && n.vez ? { vez: n.vez.m ? { m: n.vez.m } : { q: n.vez.q, semana: !!n.vez.semana } } : {}), ...(n && n.resp ? { resp: n.resp.pid } : {}) });
+/* "Sua vez" como figurinha: a pergunta escrita em cima; embaixo, a pílula branca com o ícone de repetir, as 3 últimas
+   miniaturas de quem entrou (anônimo = círculo genérico, nunca nome nem foto), "+N" em cinza e, depois da divisória,
+   o botão "Sua vez" em azul. o: { q, m, n, ult, mine, prev } */
+function vezMini(u) {
+  if (!u || u.anon) return `<i class="stvzan">${ic('user', 12)}</i>`;
+  if (u.ofc) return `<span class="avofc">${logo(22, 'vz' + Math.random().toString(36).slice(2, 6))}</span>`;
+  return avatar(u.name, u.avatar, 'sm');
+}
+function vezPilula(o) {
+  const th = (o.ult || []).slice(0, 3).map(vezMini).join('');
+  const meio = `${ic('repeat', 17)}${th ? `<span class="stvzth">${th}</span>` : ''}${o.n ? `<small>+${o.n}</small>` : ''}`;
+  const lado = o.prev ? `<span class="stvzi">${meio}</span><i class="stvzsep"></i><span class="stvzb">Sua vez</span>`
+    : `<button type="button" class="stvzi" data-action="st-vez-mural" data-m="${esc(o.m)}" aria-label="Ver a corrente${o.n ? `: ${o.n} status` : ''}">${meio}</button>${o.mine ? '' : `<i class="stvzsep"></i><button type="button" class="stvzb" data-action="st-vez" data-m="${esc(o.m)}">Sua vez</button>`}`;
+  return `<div class="stvz${o.prev ? ' prev' : ''}"><b class="stvzq">${esc(o.q)}</b><div class="stvzp">${lado}</div></div>`;
+}
 function vezPrev(n) {
   const v = n.vez;
-  return `<div class="stvez prev" role="group" aria-label="Sua vez: ${esc(v.q)}"><small>SUA VEZ</small><b>${esc(v.q)}</b>${v.m ? '' : `<button type="button" class="stvezx" data-action="sn-vez-x" aria-label="Tirar o Sua vez">${ic('x', 14)}</button>`}</div>`;
+  return `<div class="stvez prev" role="group" aria-label="Sua vez: ${esc(v.q)}">${vezPilula({ q: v.q, prev: true })}${v.m ? '' : `<button type="button" class="stvezx" data-action="sn-vez-x" aria-label="Tirar o Sua vez">${ic('x', 14)}</button>`}</div>`;
 }
 function vezAsk() {
   const a = ui.vezAsk; if (!a) return '';
@@ -2060,17 +2079,18 @@ function vezAsk() {
 }
 function stVezHtml(s) {
   const v = vezDe(s); if (!v || !v.m || s.vezN === 0) return ''; /* nada da corrente no ar: o cartão some */
-  const n = s.vezN;
-  return `<div class="stvez" role="group" aria-label="Sua vez: ${esc(v.q)}"><small>SUA VEZ</small><b>${esc(v.q)}</b><div class="stvezr">${s.mine ? '' : `<button type="button" class="stvezb" data-action="st-vez" data-m="${esc(v.m)}">${ic('plus', 14)} Sua vez</button>`}<button type="button" class="stvezn" data-action="st-vez-mural" data-m="${esc(v.m)}"${n ? '' : ' hidden'}>+${n || 0} status</button></div></div>`;
+  if (s.image && s.stickers && !s.postId) return ''; /* foto: a figurinha vai na camada, onde a pessoa deixou */
+  return `<div class="stvez" role="group" aria-label="Sua vez: ${esc(v.q)}">${vezPilula({ q: v.q, m: v.m, n: s.vezN, ult: s.vezUlt, mine: s.mine })}</div>`;
 }
 async function stVezCarrega(s) {
   const v = vezDe(s); if (!v || !v.m || s.vezN != null || s.vezLoad) return;
   s.vezLoad = true;
-  try { const r = await Store.vezVer(v.m); s.vezN = r.n || 0; } catch { s.vezN = 0; }
+  try { const r = await Store.vezVer(v.m); s.vezN = r.n || 0; s.vezUlt = r.ult || []; } catch { s.vezN = 0; }
   s.vezLoad = false;
   const c = curStory(); if (!c || c.s !== s) return;
-  if (!s.vezN) { const e = document.querySelector('#stv .stvez'); if (e) e.remove(); return; }
-  const b = document.querySelector('#stv .stvezn'); if (b) { b.textContent = `+${s.vezN} status`; b.hidden = !s.vezN; }
+  if (!s.vezN) { document.querySelectorAll('#stv .stvez, #stv .stvzl, #stv .stvezl').forEach((e) => e.remove()); return; }
+  document.querySelectorAll('#stv .stvz').forEach((e) => { e.outerHTML = vezPilula({ q: v.q, m: v.m, n: s.vezN, ult: s.vezUlt, mine: s.mine }); });
+  const l = document.querySelector('#stv .stvezl span'); if (l) l.textContent = `Modelo · ${s.vezN} status`;
 }
 /* abrir o editor de status já com a pergunta da corrente */
 function vezEntra(m, q) {
@@ -2126,6 +2146,19 @@ async function vezAcao(a, el) {
 const stItem = (s, k) => (s && s.stickers && (s.stickers.items || []).find((x) => x.k === k)) || null;
 const stHost = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 /* link aceito: só https://, com domínio de verdade (o servidor confere de novo) */
+/* link digitado: sem "https://" (ex.: meusite.com.br) completa sozinho; http://, javascript:, data:, ftp: e outros são
+   recusados com o motivo. Devolve { u } ou { err } */
+function linkNorm(v) {
+  let t = String(v || '').trim().replace(/\s+/g, '');
+  if (!t) return { err: 'Digite o endereço do link.' };
+  const m = t.match(/^([a-z][a-z0-9+-]*):/i);
+  if (m && !/^\d+$/.test(t.slice(m[0].length).split('/')[0])) {
+    const sc = m[1].toLowerCase();
+    if (sc === 'http') return { err: 'Links com http:// não são aceitos. Use um endereço seguro, que comece com https://' };
+    if (sc !== 'https') return { err: `Links do tipo "${sc}:" não são aceitos. Use um endereço da internet, como https://exemplo.com` };
+  } else t = 'https://' + t.replace(/^\/+/, '');
+  const u = linkOk(t); return u ? { u } : { err: 'Esse endereço não parece um site. Confira e tente de novo (ex.: https://exemplo.com).' };
+}
 const linkOk = (v) => { const t = String(v || '').trim(); if (!/^https:\/\//i.test(t)) return ''; try { const u = new URL(t); return u.protocol === 'https:' && !u.username && !u.password && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname) ? u.href : ''; } catch { return ''; } };
 function stExtrasHtml(s) {
   const resp = stItem(s, 'resp'), ask = stItem(s, 'ask'), link = stItem(s, 'link'), mt = stItem(s, 'mtag');
@@ -2134,7 +2167,7 @@ function stExtrasHtml(s) {
   if (resp) h += `<div class="stresp" role="note"><small>PERGUNTA</small><b>${esc(resp.t)}</b></div>`;
   if (ask) h += s.mine ? `<button type="button" class="stask dono" data-action="st-ask-lista"><small>${esc(ask.q)}</small><span>Ver perguntas${s.asks ? ` (${s.asks.length})` : ''}</span></button>`
     : `<button type="button" class="stask" data-action="st-ask"><small>${esc(ask.q)}</small><span>Escreva sua pergunta</span></button>`;
-  if (link && link.u) h += `<button type="button" class="stlink" data-action="st-link" data-u="${esc(link.u)}">${ic('out', 15)}<span>${esc(link.t || stHost(link.u))}</span></button>`;
+  if (link && link.u) h += `<button type="button" class="stlink" data-action="st-link" data-u="${esc(link.u)}">${ic('link', 15)}<span>${esc(link.t || stHost(link.u))}</span></button>`;
   return h;
 }
 /* dono: perguntas no painel (deslizar para cima). Quem perguntou só o dono vê */
@@ -2167,12 +2200,15 @@ const DRAW_CORES = ['#ffffff', '#111111', '#f5b301', '#e53935', '#1d9e75', '#2e5
 function stFaseDlg() {
   const x = ui.stX; if (!x) return '';
   if (x === 'ask') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Pergunta aí"><b>Caixinha de perguntas</b><p class="muted small">Colegas mandam perguntas. Só você vê quem perguntou, e pode responder num status novo.</p><input id="sxAsk" maxlength="60" value="${esc((ui.stAsk && ui.stAsk.q) || 'Pergunta aí')}" autocomplete="off"><button type="button" class="btn" data-action="sx-ask-ok">Pronto</button>${ui.stAsk ? '<button type="button" class="btn out" data-action="sx-ask-tira">Tirar a caixinha</button>' : ''}<button type="button" class="btn out" data-action="sx-cancel">Cancelar</button></div>`;
-  if (x === 'link') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Link"><b>Link</b><p class="muted small">Só endereços que começam com https:// são aceitos.</p><input id="sxLink" maxlength="300" inputmode="url" placeholder="https://" value="${esc((ui.stLink && ui.stLink.u) || '')}" autocomplete="off"><p class="sxerr" id="sxErr" role="alert"></p><button type="button" class="btn" data-action="sx-link-ok">Pronto</button>${ui.stLink ? '<button type="button" class="btn out" data-action="sx-link-tira">Tirar o link</button>' : ''}<button type="button" class="btn out" data-action="sx-cancel">Cancelar</button></div>`;
+  if (x === 'fig') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig" id="sxFig" role="dialog" aria-modal="true" aria-label="Figurinhas"><div class="grab"><i></i></div><label class="sxfigq">${ic('search', 18)}<input id="sxFigQ" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar figurinhas"></label><div class="sxfigl" id="sxFigL">${stFigOpcoes().map(([a, nome, ico, cor]) => `<button type="button" class="sxpil" data-action="${a}" data-fig="1" data-n="${esc(semAcento(nome))}"><span class="sxpi" style="--c:${cor}">${ico.length > 1 ? ic(ico, 18) : `<b>${ico}</b>`}</span>${esc(nome)}</button>`).join('')}<p class="muted small sxfig0" hidden>Nenhuma figurinha com esse nome.</p></div></div>`;
+  if (x === 'link') {
+    const L = ui.stLinkEd || {}, txt = L.txt || (ui.stLink && ui.stLink.t);
+    return `<div class="sxlk" role="dialog" aria-modal="true" aria-label="Adicionar link"><div class="sxlkh"><button type="button" class="sxlkb" data-action="sx-cancel" aria-label="Voltar">${ic('back', 22)}</button><b>Adicionar link</b><button type="button" class="sxlkok" data-action="sx-link-ok" aria-label="Confirmar link">${ic('check', 20)}</button></div><label class="sxlkl" for="sxLink">URL</label><input id="sxLink" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder="https://exemplo.com" value="${esc(L.u != null ? L.u : (ui.stLink && ui.stLink.u) || '')}" autocomplete="off"><p class="sxerr" id="sxErr" role="alert">${esc(L.err || '')}</p><p class="muted small">As pessoas que virem o seu status poderão tocar na figurinha para acessar esse link.</p>${txt ? `<label class="sxlkl" for="sxLinkT">Texto da figurinha</label><input id="sxLinkT" maxlength="40" placeholder="Ex.: Inscreva-se" value="${esc(L.t != null ? L.t : (ui.stLink && ui.stLink.t) || '')}" autocomplete="off">` : `<button type="button" class="sxlkp" data-action="sx-link-txt">${ic('plus', 16)} Personalizar o texto da figurinha</button>`}${ui.stLink ? '<button type="button" class="btn out sxlkx" data-action="sx-link-tira">Tirar o link</button>' : ''}</div>`;
+  }
   const d = ui.stDraw || (ui.stDraw = { strokes: [] }), c = d.c || DRAW_CORES[2], w = d.w || DRAW_ESP[1];
   return `<div class="sed-drawbar" role="toolbar" aria-label="Desenhar">${DRAW_CORES.map((k) => `<button type="button" class="sxcor${k === c ? ' on' : ''}" data-action="sx-cor" data-v="${k}" style="--c:${k}" aria-label="Cor ${k}"></button>`).join('')}<span class="sxsep"></span>${DRAW_ESP.map((k) => `<button type="button" class="sxesp${k === w ? ' on' : ''}" data-action="sx-esp" data-v="${k}" aria-label="Espessura ${k}"><i style="--w:${k}px"></i></button>`).join('')}<button type="button" class="sxbtn" data-action="sx-desfaz" ${d.strokes.length ? '' : 'disabled'}>Desfazer</button><button type="button" class="sxbtn ok" data-action="sx-cancel">Pronto</button></div>`;
 }
-const sedExtras = () => `${ui.stAsk ? `<div class="stask prev" aria-hidden="true"><small>${esc(ui.stAsk.q)}</small><span>Escreva sua pergunta</span></div>` : ''}${ui.stLink ? `<div class="stlink prev" aria-hidden="true">${ic('out', 15)}<span>${esc(stHost(ui.stLink.u))}</span></div>` : ''}<canvas class="sed-draw${ui.stX === 'draw' ? ' ativo' : ''}" id="sedDraw" aria-hidden="true"></canvas>`;
-const sedFerrNovas = () => `<button type="button" class="sed-fx" data-action="sx-ask" aria-label="Caixinha de perguntas">?</button><button type="button" class="sed-fx" data-action="sx-link" aria-label="Link">${ic('out', 18)}</button><button type="button" class="sed-fx" data-action="sx-draw" aria-label="Desenhar">${ic('edit', 18)}</button>`;
+const sedExtras = () => `${ui.stAsk ? `<div class="stask prev" aria-hidden="true"><small>${esc(ui.stAsk.q)}</small><span>Escreva sua pergunta</span></div>` : ''}${ui.stLink ? `<div class="stlink prev" aria-hidden="true">${ic('link', 15)}<span>${esc(ui.stLink.t || stHost(ui.stLink.u))}</span></div>` : ''}<canvas class="sed-draw${ui.stX === 'draw' ? ' ativo' : ''}" id="sedDraw" aria-hidden="true"></canvas>`;
 function drawPinta(cv) {
   const d = ui.stDraw; if (!cv) return; const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
@@ -2203,15 +2239,38 @@ async function drawCamada(W, H) {
   return blob ? Store.upload(blob, { w: cv.width, h: cv.height }) : null;
 }
 /* itens novos que vão junto com os adesivos (posição fixa na tela, como o cartão do "Sua vez") */
-const stFaseItens = () => [...(ui.stAsk ? [{ k: 'ask', x: 0, y: 0, s: 1, r: 0, q: ui.stAsk.q }] : []), ...(ui.stLink ? [{ k: 'link', x: 0, y: 0, s: 1, r: 0, u: ui.stLink.u }] : [])];
+const stFaseItens = () => [...(ui.stAsk ? [{ k: 'ask', x: 0, y: 0, s: 1, r: 0, q: ui.stAsk.q }] : []), ...(ui.stLink ? [{ k: 'link', x: 0, y: 0, s: 1, r: 0, u: ui.stLink.u, ...(ui.stLink.t ? { t: ui.stLink.t } : {}) }] : [])];
+/* folha de Figurinhas: [ação, nome, ícone, cor]; cada uma abre o que já existia (só mudou de lugar) */
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function stFigOpcoes() {
+  const sn = ui.sharePost && ui.sharePost.foto ? ui.sn : null, so = !!(sn && !sn.fila && Store.mode === 'api');
+  return [sn && !sn.vez ? ['sn-vez', 'Sua vez', 'repeat', '#d6336c'] : null, so ? ['sx-ask', 'Pergunta aí', '?', '#7048e8'] : null, so ? ['sx-link', 'Link', 'link', '#1f6feb'] : null,
+    ui.stRes || ui.stNota ? null : ['stedit-poll', 'Enquete', 'poll', '#0c8599'], ['stedit-mention', 'Marcar pessoas', '@', '#e8590c']].filter(Boolean);
+}
+function bindFig() {
+  const q = document.getElementById('sxFigQ');
+  if (q && !q.dataset.b) {
+    q.dataset.b = '1';
+    q.addEventListener('input', () => { const t = semAcento(q.value.trim()); let n = 0; document.querySelectorAll('#sxFigL .sxpil').forEach((b) => { const ok = !t || b.dataset.n.includes(t); b.hidden = !ok; if (ok) n++; }); const z = document.querySelector('#sxFigL .sxfig0'); if (z) z.hidden = !!n; });
+    bindSheetDrag('sxFig', 'sxFigL', () => { ui.stX = null; render(); });
+  }
+  const l = document.getElementById('sxLink');
+  if (l && !l.dataset.b) { l.dataset.b = '1'; l.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('[data-action="sx-link-ok"]'); if (b) b.click(); } }); }
+}
 async function stFaseAcao(a, el) {
   /* editor */
-  if (a === 'sx-ask' || a === 'sx-link' || a === 'sx-draw') { ui.stX = a.slice(3); render(); const i = document.getElementById(a === 'sx-ask' ? 'sxAsk' : 'sxLink'); if (i) i.focus(); return true; }
-  if (a === 'sx-cancel') { ui.stX = null; render(); return true; }
+  if (a === 'sx-fig') { ui.stX = 'fig'; render(); return true; }
+  if (a === 'sx-ask' || a === 'sx-link' || a === 'sx-draw') { ui.stX = a.slice(3); ui.stLinkEd = null; render(); const i = document.getElementById(a === 'sx-ask' ? 'sxAsk' : 'sxLink'); if (i) i.focus(); return true; }
+  if (a === 'sx-link-txt') { ui.stLinkEd = { u: (document.getElementById('sxLink') || {}).value || '', txt: true }; render(); const i = document.getElementById('sxLinkT'); if (i) i.focus(); return true; }
+  if (a === 'sx-cancel') { ui.stX = null; ui.stLinkEd = null; render(); return true; }
   if (a === 'sx-ask-ok') { const q = String((document.getElementById('sxAsk') || {}).value || '').replace(/\s+/g, ' ').trim(); ui.stAsk = { q: q || 'Pergunta aí' }; ui.stX = null; render(); return true; }
   if (a === 'sx-ask-tira') { ui.stAsk = null; ui.stX = null; render(); return true; }
-  if (a === 'sx-link-ok') { const u = linkOk((document.getElementById('sxLink') || {}).value); if (!u) { const e = document.getElementById('sxErr'); if (e) e.textContent = 'Use um endereço que comece com https://'; return true; } ui.stLink = { u }; ui.stX = null; render(); return true; }
-  if (a === 'sx-link-tira') { ui.stLink = null; ui.stX = null; render(); return true; }
+  if (a === 'sx-link-ok') {
+    const i = document.getElementById('sxLink'), tt = document.getElementById('sxLinkT'), r = linkNorm(i && i.value), t = tt ? tt.value.replace(/\s+/g, ' ').trim().slice(0, 40) : (ui.stLink && ui.stLink.t) || '';
+    if (r.err) { ui.stLinkEd = { u: i ? i.value : '', t: tt ? tt.value : undefined, txt: !!tt, err: r.err }; render(); const j = document.getElementById('sxLink'); if (j) j.focus(); return true; }
+    ui.stLink = { u: r.u, ...(t ? { t } : {}) }; ui.stLinkEd = null; ui.stX = null; render(); return true;
+  }
+  if (a === 'sx-link-tira') { ui.stLink = null; ui.stLinkEd = null; ui.stX = null; render(); return true; }
   if (a === 'sx-cor') { ui.stDraw.c = el.dataset.v; document.querySelectorAll('.sxcor').forEach((b) => b.classList.toggle('on', b === el)); return true; }
   if (a === 'sx-esp') { ui.stDraw.w = Number(el.dataset.v); document.querySelectorAll('.sxesp').forEach((b) => b.classList.toggle('on', b === el)); return true; }
   if (a === 'sx-desfaz') { ui.stDraw.strokes.pop(); drawPinta(document.getElementById('sedDraw')); el.disabled = !ui.stDraw.strokes.length; return true; }
@@ -2366,6 +2425,7 @@ function stAdesHtml(sk, image, s = null) {
     if (a.k === 'img') return image ? `<img class="stad stad-img" data-i="${i}" src="${imgUrl(image)}" alt="" decoding="async">` : '';
     if (a.k === 'text') { const ff = (ST_FONTS.find((f) => f[0] === a.f) || ST_FONTS[0])[2]; return `<p class="stad sed-atxt" data-i="${i}" style="font-size:${+a.fs || 28}px;color:${/^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#fff'};font-family:${ff};max-width:${Math.max(120, (+sk.w || 390) - 132)}px">${esc(a.t)}</p>`; }
     if (a.k === 'draw') return a.key ? `<img class="stdraw" src="${imgUrl(a.key)}" alt="" decoding="async">` : ''; /* Fase 4: camada do desenho, do tamanho do palco */
+    if (a.k === 'vez') { if (!s || !a.m || s.vezN === 0) return ''; return `<div class="stad stvzl" data-i="${i}" role="group" aria-label="Sua vez: ${esc(a.q)}">${vezPilula({ q: a.q, m: a.m, n: s.vezN, ult: s.vezUlt, mine: s.mine })}</div>`; }
     if (a.k === 'nota') return `<div class="stad sed-anota" style="${stEnqW(sk)}" data-i="${i}">${cvoteHtml(a.id, ' st')}</div>`;
     if (a.k === 'res') return `<div class="stad sed-aenq stenq stresul" style="${stEnqW(sk)}" data-i="${i}" role="group" aria-label="Resultado da enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${stResOps(a)}</div></div>`;
     if (a.k === 'poll') return s ? stEnqHtml(a, i, s, sk) : `<div class="stad sed-aenq" style="${stEnqW(sk)}" data-i="${i}" role="group" aria-label="Enquete: ${esc(a.q)}"><b>${esc(a.q)}</b><div>${(a.ops || []).map((o) => `<span>${esc(o)}</span>`).join('')}</div></div>`;
@@ -2568,7 +2628,7 @@ function bindStory() {
   z.addEventListener('pointerdown', (e) => { swallow = !!(ui.sv && ui.sv.cta); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); });
   const up = (e) => {
     if (!t0) return;
-    if (e.target && e.target.closest && e.target.closest('.stvo, .cvote')) { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
+    if (e.target && e.target.closest && e.target.closest('.stvo, .cvote, .stvz button')) { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
     if (swallow) { swallow = false; t0 = 0; stCta(false); return; } /* toque fora do cartão com o balão aberto: só fecha o balão */ const held = Date.now() - t0, dx = e.clientX - x0, dy = e.clientY - y0; t0 = 0;
     if (!stPausa()) ov.classList.remove('paused');
     if (dy > 40 && Math.abs(dy) > Math.abs(dx)) return;
@@ -5505,6 +5565,7 @@ window.addEventListener('popstate', () => {
   if (ui.skipPop) { ui.skipPop = 0; return; }
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
   /* editor de status sem painel e com edição: o voltar do aparelho pergunta antes de sair (repõe o passo do editor e o da caixa) */
+  if (ui.modal === 'stedit' && ui.stX) { ui.stX = null; ui.stLinkEd = null; pushH(); return render(); } /* folha de Figurinhas, link, caixinha ou desenho: o voltar fecha só ela */
   if (ui.modal === 'stedit' && filaVolta()) { pushH(); return; } /* várias fotos: volta para a anterior e repõe o passo */
   if (ui.modal === 'stedit' && !ui.stPanel && !ui.stSair && stEditado()) { ui.stSair = true; pushH(); pushH(); return render(); }
   if (ui.modal === 'story' && ui.sv && ui.sv.cjan) { stCJan(false, true); return; } /* janela de comentários: o voltar fecha só ela */
@@ -5898,7 +5959,7 @@ function bindModal() {
   if (ui.modal === 'crtr' || (ui.modal === 'crtrfix' && ui.crtrFix)) bindSignup(); /* mesma busca de região e mesma letra automática do cadastro */
   if (ui.modal === 'story') bindStory();
   if (ui.modal === 'snew') bindSn();
-  if (ui.modal === 'stedit') { bindStEdit(); bindDraw(); }
+  if (ui.modal === 'stedit') { bindStEdit(); bindDraw(); bindFig(); }
   if (ui.modal === 'cursonew') bindCursoNovo();
   if (ui.modal === 'zoom') bindSwipeDown($app.querySelector('.overlay.zoom'), closeModal);
   bindSheetDrag('msheet'); bindSheetDrag('csheet', 'clist'); bindSheetDrag('gsheet'); fitSheet();
@@ -5937,6 +5998,7 @@ document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  if (el.dataset.fig && ui.stX === 'fig') ui.stX = null; /* opção da folha de Figurinhas: fecha a folha e abre a opção */
   try {
     /* modo UniRad: seguir, repostar e as ações pessoais (Atrasos, Direitos, Comunidades, avaliar, Agenda) pedem para sair do modo; ler continua liberado */
     if (atuOn() && ATU_FOLLOW.has(a)) { toast('Saia do modo para seguir.'); return; }
@@ -6759,7 +6821,7 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     /* voltar: com painel aberto fecha só o painel; sem painel e com edição, pergunta antes ("Descartar edição?") */
-    if (a === 'stedit-back') { if(ui.stPanel)return stPanelSet(''); if(filaVolta())return; if(stEditado()){ ui.stSair=true; pushH(); return render(); } return closeModal(); }
+    if (a === 'stedit-back') { if (ui.stX) { ui.stX = null; ui.stLinkEd = null; return render(); } if(ui.stPanel)return stPanelSet(''); if(filaVolta())return; if(stEditado()){ ui.stSair=true; pushH(); return render(); } return closeModal(); }
     if (a === 'stedit-nada') return;
     if (a === 'stedit-sair-nao') { if(!ui.stSair)return; ui.stSair=false; popSilently(); return render(); }
     if (a === 'stedit-sair-sim') { ui.stSair=false; ui.skipPop=1; history.go(-2); if(ui.stFoto){ snLimpa(); ui.modal='snew'; return render(); } ui.modal=null; ui.stk=[]; return render(); }

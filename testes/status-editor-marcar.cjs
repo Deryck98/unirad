@@ -43,7 +43,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     await pg.$eval(`article.post[data-pid="${pid}"] [data-action="share-post"]`, (e) => e.click()); await sleep(500);
     await pg.click('[data-action="post-to-status"]'); await pg.waitForSelector('#sed #sedCartao', { timeout: 8000 }); await sleep(700);
     const toca = async (sel) => { const b = await (await pg.$(sel)).boundingBox(); await pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await sleep(450); };
-    const abreMarcar = async () => { await toca('#sed [data-action="stedit-mention"]'); await pg.waitForSelector(pessoa, { state: 'attached', timeout: 8000 }); await pg.fill('#stmin', 'Aarão Prat'); await sleep(300); };
+    const abreMarcar = async () => { await toca('#sed [data-action="sx-fig"]'); await toca('#sxFig [data-action="stedit-mention"]'); await pg.waitForSelector(pessoa, { state: 'attached', timeout: 8000 }); await pg.fill('#stmin', 'Aarão Prat'); await sleep(300); };
     const pessoa = '#stplist .sed-pes[data-name="Aarão Prates"]';
     const estado = () => pg.evaluate((sel) => { const p = document.querySelector(sel), ad = document.querySelector('#sed .sed-azul');
       const texto = [...document.querySelectorAll('#sed .sed-ades, #sed .sed-palco *')].map((e) => e.textContent).join(' ');
