@@ -596,6 +596,8 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM reposts WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     ...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
     ...((await hasAsk(env)) ? [env.DB.prepare('DELETE FROM story_perguntas WHERE user_id = ? OR dono_id = ?').bind(id, id)] : []),
+    ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
+    ...((await hasCnt(env)) ? [env.DB.prepare('DELETE FROM story_contagem_avisos WHERE user_id = ? OR dono_id = ?').bind(id, id)] : []),
     ...((await hasVez(env)) ? [env.DB.prepare("UPDATE story_modelos SET user_id = '' WHERE user_id = ?").bind(id)] : []), /* a corrente segue para quem já entrou; o modelo não guarda mais quem lançou */
     env.DB.prepare('DELETE FROM story_views WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM story_votes WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
@@ -1617,6 +1619,12 @@ async function hasStCom(env) { if (!stComOk) { try { await env.DB.prepare('SELEC
 let askOk = false;
 async function hasAsk(env) { if (!askOk) { try { await env.DB.prepare('SELECT 1 FROM story_perguntas LIMIT 0').all(); askOk = true; } catch { /* migração 0051 ainda não aplicada */ } } return askOk; }
 const ASK_MAX = 100, ASK_POR = 3, ASK_OFF = 'A caixinha de perguntas ainda não está disponível.';
+/* Fase 6: deslizante de emoji e contagem regressiva (migração 0052). Sem a tabela, avisa "ainda não disponível" e nada quebra */
+let sldOk = false, cntOk = false;
+async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 FROM story_deslizes LIMIT 0').all(); sldOk = true; } catch { /* 0052 ainda não aplicada */ } } return sldOk; }
+async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
+const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
+const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 const DEN_MOTIVOS = { ofensivo: 'Ofensivo ou discriminatório', assedio: 'Assédio ou ameaça', paciente: 'Expõe paciente ou dado de saúde', golpe: 'Golpe ou spam', falso: 'Informação falsa', outro: 'Outro motivo' };
 async function denuncia(env, user, texto) {
@@ -1680,7 +1688,7 @@ const STORY_BGS = 48;
 async function dropExpiredStories(env, max = 30) {
   const old = await env.DB.prepare('SELECT id, image, stickers FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
-    await env.DB.batch([...(await stComDel(env, r.id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
+    await env.DB.batch([...(await stComDel(env, r.id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(r.id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
     if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
     for (const dk of camadaKeys(r.stickers)) await dropImage(env, dk).catch(() => {});
   }
@@ -1828,7 +1836,7 @@ function storyStickers(b, foto) {
   const out = []; const vistos = {};
   for (const x of items) {
     const k = x && x.k;
-    if (!['text', 'poll', 'img', 'res', 'nota', 'ask', 'link', 'draw', 'vez', 'emo', 'foto', 'tag'].includes(k)) throw bad('Adesivos inválidos.');
+    if (!['text', 'poll', 'img', 'res', 'nota', 'ask', 'link', 'draw', 'vez', 'emo', 'foto', 'tag', 'sld', 'cnt'].includes(k)) throw bad('Adesivos inválidos.');
     if (vistos[k]) throw bad('Adesivos inválidos.'); vistos[k] = 1;
     const o = { k, x: num(x.x, -1, 1), y: num(x.y, -1, 1), s: num(x.s, 0.2, 8), r: num(x.r, -720, 720), z: out.length };
     if (k === 'text') {
@@ -1864,9 +1872,19 @@ function storyStickers(b, foto) {
       out.push({ ...o, key });
     } else if (k === 'emo') {
       /* Fase 5: emoji solto (um só, curto) */
-      const e = typeof x.e === 'string' ? x.e.trim() : '';
-      if (!e || e.length > 16 || /[<>&"'\s]/.test(e) || !/\p{Extended_Pictographic}/u.test(e)) throw bad('Emoji inválido.');
+      const e = emoOk(x.e); if (!e) throw bad('Emoji inválido.');
       out.push({ ...o, e });
+    } else if (k === 'sld') {
+      /* Fase 6: deslizante de emoji (pergunta curta + emoji; as respostas ficam em story_deslizes) */
+      const q = str(x.q, 60), e = emoOk(x.e);
+      if (!q) throw bad('Escreva a pergunta do deslizante.'); if (!e) throw bad('Emoji inválido.');
+      out.push({ ...o, q, e });
+    } else if (k === 'cnt') {
+      /* Fase 6: contagem regressiva (nome do evento + data e hora; no máximo 90 dias) */
+      const t = str(x.t, 40), at = Math.round(Number(x.at)), agora = Date.now();
+      if (!t) throw bad('Dê um nome ao evento da contagem.');
+      if (!Number.isFinite(at) || at < agora + 60000 || at > agora + CNT_MAX) throw bad('A data da contagem precisa ser no futuro, em até 90 dias.');
+      out.push({ ...o, t, at });
     } else if (k === 'foto') {
       /* Fase 5: foto por cima (enviada antes pelo mesmo envio de fotos; o dono confere em createStory) */
       const key = str(x.key, 90); if (!/^[0-9a-f-]{36}(_\d+x\d+)?\.(jpg|png|webp)$/.test(key)) throw bad('Foto inválida.');
@@ -1949,6 +1967,8 @@ async function createStory(req, env, user) {
     if (!vez && (o.items || []).some((x) => x.k === 'vez')) { o.items = o.items.filter((x) => x.k !== 'vez'); mexeu = true; }
     const ks = new Set((o.items || []).map((x) => x.k));
     if (ks.has('ask') && !(await hasAsk(env))) throw new HttpError(409, ASK_OFF);
+    if (ks.has('sld') && !(await hasSld(env))) throw new HttpError(409, SLD_OFF);
+    if (ks.has('cnt') && !(await hasCnt(env))) throw new HttpError(409, CNT_OFF);
     if (ks.has('draw')) await ownUpload(env, user, o.items.find((x) => x.k === 'draw').key);
     if (ks.has('foto')) await ownUpload(env, user, o.items.find((x) => x.k === 'foto').key);
     if (b.resp) {
@@ -2010,6 +2030,20 @@ async function votosStory(env, id, nOps) {
   const tot = n.reduce((a, b) => a + b, 0); let pct = n.map((v) => (tot ? Math.floor((v * 100) / tot) : 0));
   if (tot) { const falta = 100 - pct.reduce((a, b) => a + b, 0); const rest = n.map((v, i) => [(v * 100) % tot, i]).sort((a, b) => b[0] - a[0]); for (let k = 0; k < falta; k++) pct[rest[k][1]]++; }
   return { n, tot, pct };
+}
+const stItemDe = (stickers, k) => { try { const o = JSON.parse(stickers || 'null'); return (o && Array.isArray(o.items) && o.items.find((x) => x.k === k)) || null; } catch { return null; } };
+/* Fase 6: avisos das contagens que chegaram ao fim. Roda junto com o agendamento de 10 em 10 min que já existe (nenhum
+   agendamento novo): uma consulta pelo índice de "quando"; sem nada vencido, não lê nenhuma linha. Até 200 por vez */
+async function contagemAvisos(env, agora = Date.now()) {
+  if (!(await hasCnt(env))) return 0;
+  const r = await env.DB.prepare('SELECT a.story_id, a.user_id, a.evento, a.dono_id, a.dono_anon, u.name AS dono_nome FROM story_contagem_avisos a LEFT JOIN users u ON u.id = a.dono_id WHERE a.quando <= ? ORDER BY a.quando LIMIT 200').bind(agora).all();
+  for (const x of r.results) {
+    /* apaga antes de avisar: se algo falhar no meio, ninguém recebe o mesmo aviso duas vezes */
+    await env.DB.prepare('DELETE FROM story_contagem_avisos WHERE story_id = ? AND user_id = ?').bind(x.story_id, x.user_id).run();
+    const ofc = x.dono_id === OFC, anon = !!x.dono_anon;
+    await notify(env, { to: x.user_id, type: 'stcontagem', actorId: anon ? null : x.dono_id, actorName: anon ? null : ofc ? 'UniRad' : x.dono_nome, ref: x.story_id, snippet: x.evento, by: x.dono_id }).catch(() => {});
+  }
+  return r.results.length;
 }
 const pollDe = (stickers) => { try { const o = JSON.parse(stickers || 'null'); return (o && Array.isArray(o.items) && o.items.find((x) => x.k === 'poll')) || null; } catch { return null; } };
 
@@ -2093,7 +2127,8 @@ async function storyAction(env, user, id, action, m, req) {
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
-    await env.DB.batch([...(await stComDel(env, id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
+    /* o dono apagou: as respostas do deslizante e os avisos pedidos da contagem saem junto */
+    await env.DB.batch([...(await stComDel(env, id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(id)] : []), ...((await hasCnt(env)) ? [env.DB.prepare('DELETE FROM story_contagem_avisos WHERE story_id = ?').bind(id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
     for (const dk of camadaKeys(st.stickers)) await dropImage(env, dk).catch(() => {});
     return json({ ok: true });
@@ -2133,6 +2168,50 @@ async function storyAction(env, user, id, action, m, req) {
     /* porcentagens e total (sem nomes, sem contagem por opção): a tela só mostra depois do voto, mas já tem os números
        para mostrar o resultado na hora em que a pessoa toca */
     return json({ my: my ? my.opt : null, pct: v.pct, total: v.tot });
+  }
+  /* Fase 6: deslizante de emoji. Uma resposta por pessoa (pode trocar). O dono vê a média e quem respondeu (anônimo sem nome);
+     quem respondeu vê a média. Sem a tabela: { off } e a tela avisa "ainda não disponível" */
+  if (action === 'deslize') {
+    const sl = stItemDe(st.stickers, 'sld'); if (!sl) throw new HttpError(404, 'Este status não tem deslizante.');
+    if (!(await hasSld(env))) { if (m === 'GET') return json({ off: SLD_OFF }); throw new HttpError(409, SLD_OFF); }
+    const media = async () => { const a = await env.DB.prepare('SELECT COUNT(*) AS n, AVG(valor) AS m FROM story_deslizes WHERE story_id = ?').bind(id).first(); return { total: a.n || 0, media: a.n ? Math.round(a.m) : null }; };
+    if (m === 'GET') {
+      if (storyOwner(user, st.user_id)) {
+        const r = await env.DB.prepare('SELECT d.user_id AS id, d.valor, d.anon, d.created_at AS t, u.name, u.avatar FROM story_deslizes d JOIN users u ON u.id = d.user_id WHERE d.story_id = ? AND u.suspended = 0 AND ' + NOBLK('d.user_id') + ' ORDER BY d.created_at DESC LIMIT 200').bind(id, user.id, user.id).all();
+        return json({ ...(await media()), lista: r.results.map((x) => (x.anon ? { anon: true, v: x.valor } : { id: x.id, name: x.name, avatar: x.avatar || null, v: x.valor })) });
+      }
+      if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+      const my = await env.DB.prepare('SELECT valor FROM story_deslizes WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
+      return json(my ? { my: my.valor, ...(await media()) } : { my: null });
+    }
+    if (m === 'POST') {
+      if (storyOwner(user, st.user_id)) throw new HttpError(403, 'Quem publicou vê a média, mas não responde.');
+      if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+      let v = -1; try { const b = await req.json(); v = Number(b && b.v); } catch { /* sem corpo */ }
+      if (!Number.isFinite(v) || v < 0 || v > 100) throw bad('Valor inválido.');
+      const k = 'svote:' + user.id, agora = Date.now();
+      if ((svTrocas.get(k) || []).filter((t) => agora - t < 60000).length >= 20) throw new HttpError(429, 'Muitas respostas em pouco tempo. Tente de novo daqui a pouco.');
+      svTrocas.set(k, [...(svTrocas.get(k) || []).filter((t) => agora - t < 60000), agora]); if (svTrocas.size > 5000) svTrocas.clear();
+      await env.DB.prepare('INSERT INTO story_deslizes (story_id, user_id, valor, anon, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (story_id, user_id) DO UPDATE SET valor = excluded.valor, anon = excluded.anon, created_at = excluded.created_at').bind(id, user.id, Math.round(v), user.anon_default ? 1 : 0, agora).run();
+      return json({ my: Math.round(v), ...(await media()) });
+    }
+  }
+  /* Fase 6: contagem regressiva. "Pedir aviso" guarda a pessoa; quando a hora chega, o agendamento de 10 em 10 min avisa no sino */
+  if (action === 'contagem') {
+    const ct = stItemDe(st.stickers, 'cnt'); if (!ct) throw new HttpError(404, 'Este status não tem contagem.');
+    if (!(await hasCnt(env))) { if (m === 'GET') return json({ off: CNT_OFF }); throw new HttpError(409, CNT_OFF); }
+    if (storyOwner(user, st.user_id)) {
+      if (m !== 'GET') throw new HttpError(403, 'Quem publicou já sabe a hora.');
+      return json({ n: (await env.DB.prepare('SELECT COUNT(*) AS n FROM story_contagem_avisos WHERE story_id = ?').bind(id).first()).n });
+    }
+    if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+    if (m === 'GET') return json({ on: !!(await env.DB.prepare('SELECT 1 AS x FROM story_contagem_avisos WHERE story_id = ? AND user_id = ?').bind(id, user.id).first()) });
+    if (m === 'DELETE') { await env.DB.prepare('DELETE FROM story_contagem_avisos WHERE story_id = ? AND user_id = ?').bind(id, user.id).run(); return json({ on: false }); }
+    if (m === 'POST') {
+      if (ct.at <= Date.now()) throw new HttpError(410, 'Esta contagem já terminou.');
+      await env.DB.prepare('INSERT OR IGNORE INTO story_contagem_avisos (story_id, user_id, quando, evento, dono_id, dono_anon, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, user.id, ct.at, ct.t, st.user_id, st.anon ? 1 : 0, Date.now()).run();
+      return json({ on: true });
+    }
   }
   if (action === 'vote' && m === 'POST') {
     if (storyOwner(user, st.user_id)) throw new HttpError(403, 'Quem publicou vê os resultados, mas não vota.');
@@ -2922,7 +3001,7 @@ const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref 
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -3677,7 +3756,7 @@ async function handle(req, env, ctx) {
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       { const vm = p.match(/^\/api\/stories\/vez\/([0-9a-f-]{36})(?:\/(denunciar))?$/); if (vm) return await vezApi(env, user, vm[1], vm[2] || '', m, url); }
-      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
+      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|deslize|contagem|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
       const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin))?$/);
       if (pm) {

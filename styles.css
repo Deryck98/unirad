@@ -2799,3 +2799,30 @@ html[data-theme=dark] .cupr,html[data-theme=dark] .cudpr{color:var(--gold)}
 .sxemo .emcat{color:#c3c7d0}
 .sxemo .emtabs{border-top-color:#3a3f49}
 .sxemo .emtabs button.on{background:#2c3038}
+/* Fase 6: deslizante de emoji e contagem regressiva (editor e visualizador) */
+.stsld,.stcnt{width:240px;max-width:none;background:#fff;color:#111;border-radius:22px;padding:14px 16px 12px;box-shadow:0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12);text-align:center}
+.stsld{pointer-events:auto}
+.stsld>b,.stcnt>b{display:block;font-size:17px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.stsldt{position:relative;height:30px;margin:12px 6px 2px;touch-action:none;cursor:pointer}
+.stsldt::before{content:"";position:absolute;left:0;right:0;top:50%;height:8px;margin-top:-4px;border-radius:99px;background:#e6e8ee}
+.stsldb{position:absolute;left:0;top:50%;height:8px;margin-top:-4px;border-radius:99px;background:linear-gradient(90deg,#f783ac,#e64980)}
+.stsldm{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;border:3px solid #4c3fd1;box-sizing:border-box}
+.stsldk{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:30px;line-height:1;transition:transform .12s}
+.stsldk svg{width:30px;height:30px;display:block}
+.stsldt.arrasta .stsldk{transform:translate(-50%,-50%) scale(1.35)}
+.stsldl{display:block;margin:6px auto 0;font-size:13px;color:#5a6070;font-weight:600;background:none;border:0;padding:2px 6px;font-family:inherit}
+button.stsldl{color:#4c3fd1;cursor:pointer;pointer-events:auto}
+.stcnt{pointer-events:none;background:linear-gradient(160deg,#0b7285,#1c4f8a);color:#fff}
+.stcntk{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.85;margin-bottom:6px}
+.stcntt{display:block;white-space:nowrap;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;margin:6px 0 2px;letter-spacing:.02em}
+.stcntq{display:block;font-size:12px;opacity:.8}
+.stcntn{display:block;margin-top:8px;font-size:13px;font-weight:600;opacity:.9}
+.stcntav{pointer-events:auto;margin-top:10px;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border:0;border-radius:999px;background:#fff;color:#0b5160;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}
+.stcntav.on{background:rgba(255,255,255,.2);color:#fff}
+.sxsldemo{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.sxsldemo button{width:40px;height:40px;border-radius:12px;border:2px solid transparent;background:var(--soft);font-size:22px;display:flex;align-items:center;justify-content:center}
+.sxsldemo button svg{width:24px;height:24px}
+.sxsldemo button.on{border-color:#e64980;background:#fff0f6}
+.sxcntl{font-size:var(--fs2);color:var(--muted);margin-top:4px}
+.stsldr .stvop{font-weight:700}
+.stsldr .stvzan{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#6b7180;color:#fff;flex:none}
