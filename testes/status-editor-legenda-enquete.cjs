@@ -87,7 +87,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     /* 3. enquete */
     await tap('#sed [data-action="sx-fig"]'); await tap('#sxFig [data-action="stedit-poll"]'); await sleep(300);
     const E = await pg.evaluate(() => ({ ph: document.getElementById('stpq').placeholder, foco: document.activeElement.id, ops: [...document.querySelectorAll('#sed .sed-opin')].map((i) => [i.value, i.placeholder]), ok: document.getElementById('stpok').disabled, topo: getComputedStyle(document.querySelector('#sed .sed-enqtop')).backgroundColor }));
-    check(`${n}: enquete abre o cartão: topo escuro "Pergunte…", "Sim" e "Não" preenchidos e "Adicionar outra opção…"; ✓ apagado sem pergunta`, E.ph === 'Pergunte…' && E.foco === 'stpq' && E.ops.length === 3 && E.ops[0][0] === 'Sim' && E.ops[1][0] === 'Não' && E.ops[2][1] === 'Adicionar outra opção…' && E.ok && E.topo === 'rgb(11, 15, 23)', JSON.stringify(E));
+    check(`${n}: enquete abre o cartão: topo escuro "Pergunte…", "Sim" e "Não" preenchidos e "Adicionar outra opção…"; pergunta opcional, ✓ já aceso com 2 opções`, E.ph === 'Pergunte… (opcional)' && E.foco === 'stpq' && E.ops.length === 3 && E.ops[0][0] === 'Sim' && E.ops[1][0] === 'Não' && E.ops[2][1] === 'Adicionar outra opção…' && !E.ok && E.topo === 'rgb(11, 15, 23)', JSON.stringify(E));
     await pg.keyboard.type('Plantão no fim de semana?', { delay: 20 });
     const okOn = await pg.$eval('#stpok', (b) => b.disabled);
     await pg.fill('#sed .sed-op:nth-child(2) .sed-opin', ''); const ok1 = await pg.$eval('#stpok', (b) => b.disabled);
