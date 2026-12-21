@@ -1497,7 +1497,7 @@ function modalAdmin() {
     if (!o) body = load; else {
       const mx = Math.max(1, ...o.series), tot = Math.max(1, ...o.regions.map((r) => r.n));
       const sec = o.adminFails >= 3 ? `<div class="acard secwarn"><b>⚠ Atenção à sua conta</b><p class="muted">${o.adminFails} tentativas erradas de senha em conta de administrador nas últimas 24h. Se não foi você, troque sua senha.</p></div>` : o.loginFails ? `<p class="muted secnote">${o.loginFails} tentativas de login erradas nas últimas 24h (bloqueadas automaticamente após 5).</p>` : '';
-      body = sec + admQuadros(A) + admOnl(A.onl) + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
+      body = sec + admFila(A) + admQuadros(A) + admOnl(A.onl) + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
       ${wide() ? '<div class="a2col">' : ''}<div class="acard"><div class="row between"><b>Crescimento</b><div class="segtabs adays">${[7, 30, 90].map((d) => `<button class="${(A.days || 7) === d ? 'on' : ''}" data-action="adm-days" data-v="${d}">${d} dias</button>`).join('')}</div></div>
         <div class="muted small" style="margin:6px 0">+${o.series.reduce((s, n) => s + n, 0)} cadastros em ${o.days || 7} dias · de ${o.before} para ${o.users} usuários</div>
         <div class="abars ${o.series.length > 10 ? 'dense' : ''}">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(3, Math.round((n / mx) * 56))}px"></i>${o.series.length > 10 ? '' : `<small>${n}</small>`}</div>`).join('')}</div>
@@ -1576,10 +1576,12 @@ function agendaPanel(A) {
     <div class="acard"><b>Na fila e publicados</b>${list}</div>`;
 }
 async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); return cartaz(it); }
+/* fila "Pagamentos para conferir" sempre à vista do fundador, no topo da Visão (o detalhe fica na aba Selos) */
+const admFila = (A) => { const n = A.selos && A.selos.pedidos ? A.selos.pedidos.length : null; return n === null ? '' : `<div class="acard admfila${n ? ' tem' : ''}"><b>Pagamentos para conferir</b><p class="muted small">${n ? `${n} aguardando a sua conferência.` : 'Nenhum pagamento aguardando.'}</p><button class="btn ${n ? '' : 'out '}small" data-action="adm-tab" data-v="selo">Abrir a fila</button></div>`; };
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   try {
-    if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
+    if (tab === 'vis') { Store.adminSelos().then((r) => { A.selos = r; if (ui.modal === 'admin' && A.tab === 'vis') render(); }).catch(() => {}); let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'cur') { try { A.cur = await Store.adminCursos(); } catch (e) { A.cur = { err: e.message }; } }
@@ -2021,7 +2023,7 @@ function modalStory() {
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
   const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
   const body = s.post ? '' : s.image ? (sk && !s.postId ? stAdesHtml(sk, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : `<p class="sttext">${esc(s.text)}</p>`;
-  const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button><button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
+  const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button>${s.post ? '' : `<button class="stbtn stcomn" data-action="st-com-lista" aria-label="Comentários">${ic('msg', 18)} <span id="stcomn">${(s.coms || []).length}</span></button>`}<button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
     : sv.com ? `<div class="strep stcomf"><input id="stcin" type="text" maxlength="${STCOM_MAX}" placeholder="Comentar no status" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button class="stsend" data-action="st-com-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}${stComBtn()}`
     : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}${stComBtn()}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
@@ -2132,11 +2134,12 @@ function stComBaloes(s) {
 function stComPainel(s) {
   if (!s.mine) return '';
   const l = s.coms;
-  return `<b>Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
+  return `<b class="stcomlista">Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
 }
 function stComPinta(s) {
   const c = curStory(); if (!c || c.s !== s) return;
   const b = document.getElementById('stcoms'); if (b) b.innerHTML = stComBaloes(s);
+  const n = document.getElementById('stcomn'); if (n) n.textContent = (s.coms || []).length;
   if (s.mine && ui.sv && ui.sv.panel) { const o = document.getElementById('stv'); if (o) { o.outerHTML = modalStory(); bindStory(); } }
 }
 async function stComCarrega(s) {
@@ -2252,8 +2255,8 @@ function stAdesFit() {
 }
 /* respostas rápidas do status (acima do teclado): ☢️ e 💀 fixos e os 4 emojis usados mais recentemente neste aparelho
    (o mesmo histórico das reações do app; nada vai para o banco); sem histórico: 😂 😮 😍 😢. O raio fica fora: é a reação, ao lado da barra */
-const STQ_FIXOS = ['☢️', '💀'], STQ_PADRAO = ['😂', '😮', '😍', '😢'];
-const stqLista = () => [...STQ_FIXOS, ...[...new Set([...rxHist(), ...STQ_PADRAO])].filter((e) => !STQ_FIXOS.includes(e) && e !== '⚡' && /\p{Extended_Pictographic}/u.test(e)).slice(0, 4)];
+const STQ_FIXOS = ['☢️', '💀', '😂'], STQ_PADRAO = ['😂', '😮', '😍', '😢'];
+const stqLista = () => [...STQ_FIXOS, ...[...new Set([...rxHist(), ...STQ_PADRAO])].filter((e) => !STQ_FIXOS.includes(e) && e !== '⚡' && /\p{Extended_Pictographic}/u.test(e)).slice(0, 3)];
 const stqHtml = () => stqLista().map((e) => `<button type="button" data-action="st-quick" data-e="${e}" aria-label="Responder com ${e}">${e}</button>`).join('');
 /* celular: moldura 9:16 de ponta a ponta. A altura da tela é medida sem teclado e guardada: com o teclado aberto a moldura
    não sobe, não desce e não encolhe; a barra e os emojis ficam por cima. Teclado fechado (até pelo voltar do aparelho):
@@ -4180,7 +4183,7 @@ function screenProfile() {
 const REACTS = ['❤️', '😂', '🩻', '⚡', '🦴', '☢️', '👏'];
 const HAHA_N = ['haha', 'chaha', 'hahastory'];
 /* status: raio e 😂 lado a lado (uma reação por pessoa: tocar na outra troca, tocar na mesma tira) */
-const stRx = (s) => `<button class="stzap ${s.zapped && s.zrx !== 'haha' ? 'on' : ''}" data-action="st-zap" data-r="raio" aria-label="Reagir com raio">${ic('bolt', 22)}</button><button class="stzap sthaha ${s.zapped && s.zrx === 'haha' ? 'on' : ''}" data-action="st-zap" data-r="haha" aria-label="Reagir com haha">${HAHA}</button>`;
+const stRx = (s) => `<button class="stzap ${s.zapped && s.zrx !== 'haha' ? 'on' : ''}" data-action="st-zap" data-r="raio" aria-label="Reagir com raio">${ic('bolt', 22)}</button>`; /* o 😂 fica na grade de emojis de "Enviar mensagem" */
 const RXH = 'unirad_rxhist';
 const rxHist = () => { try { const l = JSON.parse(localStorage.getItem(RXH) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 function rxUsed(e) { try { localStorage.setItem(RXH, JSON.stringify([e, ...rxHist().filter((x) => x !== e)].slice(0, 12))); } catch { /* ignorado */ } }
@@ -6063,6 +6066,10 @@ document.addEventListener('click', async (ev) => {
       if (!g) return toast('Este status não está mais disponível.');
       ui.svOne = g; ui.sv = { g: 0, i: g.stories.findIndex((y) => y.id === id) };
       showStory(true); return ui.modal ? openOver('story') : openModal('story');
+    }
+    if (a === 'st-com-lista') { /* dono: o balão abre a lista de comentários (a mesma do deslizar para cima) */
+      const sv = ui.sv; if (!sv) return; if (!sv.panel) { const b = document.querySelector('#stv [data-action="st-views"]'); if (b) b.click(); }
+      setTimeout(() => { const t = document.querySelector('#stv .stcomlista'); if (t) t.scrollIntoView({ block: 'start' }); }, 60); return;
     }
     if (a === 'st-views') {
       const sv = ui.sv; sv.panel = !sv.panel; sv.viewers = null; const s = storyList()[sv.g].stories[sv.i];

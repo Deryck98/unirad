@@ -114,7 +114,7 @@ const OFC = { 'x-atuar': 'unirad' };
     const V = await abrir(C1, W, H, tema), pg = V.pg;
     await pg.$eval('.stbar [data-action="st-open"][aria-label="Status de Lara Dona"]', (e) => e.click()); await pg.waitForSelector('#stv #stcanvas', { timeout: 8000 }); await sleep(900);
     const ordem = await pg.$$eval('#stv .stfoot > button', (bs) => bs.map((b) => b.dataset.action + (b.dataset.r ? ':' + b.dataset.r : '')));
-    check(`${n}: balão de comentar entre as reações e o enviar`, ordem.join() === 'st-zap:raio,st-zap:haha,st-com,st-share', ordem.join());
+    check(`${n}: balão de comentar entre as reações e o enviar`, ordem.join() === 'st-zap:raio,st-com,st-share', ordem.join());
     const caixa = await pg.$eval('#stv .stfoot', (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, sw: document.documentElement.scrollWidth }; });
     check(`${n}: o rodapé cabe na tela com o botão novo`, caixa.l >= 0 && caixa.r <= W + 0.5 && caixa.sw <= W, JSON.stringify(caixa));
     await V.tap('[data-action="st-com"]'); await sleep(300);
