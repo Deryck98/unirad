@@ -2636,3 +2636,13 @@ html[data-theme=dark] .cupr,html[data-theme=dark] .cudpr{color:var(--gold)}
 .pgrow .pgpl{color:var(--text)}
 .pgrec{margin-top:8px}.pgrec input{width:100%;font-size:16px}.pgrec .arow{margin-top:8px}
 #pixIn{width:100%;font-size:16px}
+/* plano Plus: currículo digital */
+.gselo.pgent>svg:first-child{flex:none;color:var(--muted)}
+.cvtop{display:flex;gap:12px;align-items:center;margin-bottom:8px}.cvtop .avatar.xl{width:64px;height:64px;flex:none;border-radius:50%;object-fit:cover}
+.cvnome{margin:0 0 2px;font-size:20px}
+.cvbio{margin:6px 0;font-size:var(--fs2)}
+.cvsec{margin:14px 0 6px;font-size:var(--fs2)}
+.cvlist{margin:0;padding-left:18px}.cvlist li{margin:3px 0}
+.cvchk{display:flex;gap:10px;align-items:center;min-height:40px;padding:4px 0;border-top:1px solid var(--line2);font-size:var(--fs2)}.cvchk input{width:20px;height:20px;flex:none}
+.cvvis{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}.cvvis small{width:100%}
+.pubcard.cvcard{text-align:left}

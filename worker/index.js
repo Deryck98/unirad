@@ -6,8 +6,9 @@ import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut } from './cursos.js';
+import { hasCv, cvApi, cvPublico, cvFoto } from './cv.js';
 import { COMENTARIO_MAX } from '../limites.js';
-import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano } from './selo.js';
+import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
 
@@ -558,6 +559,7 @@ async function deleteAccount(req, env, user) {
   }
   try { await env.DB.prepare('DELETE FROM agendados WHERE user_id = ?').bind(id).run(); } catch { /* posts agendados: tabela ainda não criada */ }
   if (await hasCursos(env)) await env.DB.batch([env.DB.prepare('DELETE FROM curso_cliques WHERE user_id = ? OR curso_id IN (SELECT id FROM cursos WHERE user_id = ?)').bind(id, id), env.DB.prepare('DELETE FROM cursos WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM vendedores WHERE user_id = ?').bind(id)]);
+  if (await hasCv(env)) await env.DB.prepare('DELETE FROM curriculos WHERE user_id = ?').bind(id).run(); /* currículo digital (Plus) */
   await apagarGostos(env, id);
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
@@ -744,7 +746,7 @@ async function searchAll(url, env, user) {
   const type = url.searchParams.get('type') || 'tudo';
   const out = { people: [], posts: [] };
   if (type === 'tudo' || type === 'pessoas') {
-    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
+    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
     out.people = r.results.map((u) => comVerde({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }, u.verde));
     /* a conta oficial também aparece na busca ("unirad", "uni rad", "oficial") */
     const nq = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
@@ -2572,6 +2574,21 @@ async function cursoPage(req, env, url, slug) {
     .on('meta[property="og:image:height"]', { element(e) { e.remove(); } });
   return rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }));
 }
+/* ---------- currículo digital (/cv/NOME): prévia no WhatsApp com o nome e a função (sem foto nem dados marcados) ---------- */
+async function cvPage(req, env, url, slug) {
+  const c = await cvPublico(env, slug).catch(() => null);
+  const idx = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
+  const site = siteUrl(env, url);
+  const title = c ? `${c.nome} · Currículo UniRad` : 'UniRad';
+  const desc = c ? `${c.funcao}. Currículo digital no UniRad.` : 'A força da radiologia unida';
+  const rw = new HTMLRewriter()
+    .on('head', { element(e) { e.prepend('<base href="/">', { html: true }); } })
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
+    .on('meta[property="og:description"]', { element(e) { e.setAttribute('content', desc); } })
+    .on('meta[property="og:url"]', { element(e) { e.setAttribute('content', `${site}/cv/${slug}`); } });
+  return rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }));
+}
 async function cursoFoto(env, slug) {
   const c = await cursoPublico(env, slug).catch(() => null);
   if (!c || !c.imagem || !KEY_RE.test(c.imagem)) return new Response('Não encontrado', { status: 404 });
@@ -2671,6 +2688,8 @@ async function handle(req, env, ctx) {
     }
     const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)(\/foto)?$/);
     if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
+    const cvm = url.pathname.match(/^\/cv\/([a-z0-9-]{1,60})(\/foto)?\/?$/);
+    if (cvm && req.method === 'GET') { if (seloReady() || (await hasSelo(env))) await carregaFundador(env); return cvm[2] ? await cvFoto(env, cvm[1]) : await cvPage(req, env, url, cvm[1]); }
     const cpm = url.pathname.match(/^\/curso\/([a-z0-9-]{1,80})(\/foto)?\/?$/);
     if (cpm && req.method === 'GET') return cpm[2] ? await cursoFoto(env, cpm[1]) : await cursoPage(req, env, url, cpm[1]);
     const sm = url.pathname.match(/^\/s\/([0-9a-f-]{36})(?:\/(foto|autor))?$/);
@@ -2705,6 +2724,13 @@ async function handle(req, env, ctx) {
         return json({ post: pubPost(po), url: `${siteUrl(env, url)}/s/${po.id}` }, 200, { 'cache-control': 'no-store' });
       }
       /* curso aprovado para a página pública /curso/NOME (sem conta: sem o link de compra, que fica para depois do cadastro) */
+      /* currículo digital (/cv/NOME) para quem abre sem conta: conta a visita */
+      const pcv = p.match(/^\/api\/pub\/cv\/([a-z0-9-]{1,60})$/);
+      if (pcv && m === 'GET') {
+        const cv = await cvPublico(env, pcv[1], { contar: true });
+        if (!cv) throw new HttpError(404, 'Este currículo não está disponível.');
+        return json({ cv, url: `${siteUrl(env, url)}/cv/${cv.slug}` }, 200, { 'cache-control': 'no-store' });
+      }
       const pcu = p.match(/^\/api\/pub\/curso\/([a-z0-9-]{1,80})$/);
       if (pcu && m === 'GET') {
         const r = await cursoPublico(env, pcu[1]);
@@ -2720,7 +2746,7 @@ async function handle(req, env, ctx) {
           env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
+        return json({ user: { ...publicUser(user), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await hasCv(env)) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
       /* presença de quem aparece na tela agora (até 30 pessoas por vez); nunca uma lista de "quem está online" */
@@ -2745,6 +2771,8 @@ async function handle(req, env, ctx) {
       /* atuando como UniRad, o chat é o da conta oficial (o servidor confere fundador + senha das últimas 24 h a cada pedido);
          as conversas pessoais do fundador não aparecem e nada sai pela conta pessoal */
       const chatUser = p.startsWith('/api/chats') && (await actingOfc(req, env, user)) ? { id: OFC, name: 'UniRad', show_presence: 0, is_admin: 0 } : user;
+      const cvRes = await cvApi(req, env, user, p, m, { json, bad, readJson, HttpError });
+      if (cvRes) return cvRes;
       const cursoRes = await cursosApi(req, env, user, p, m, url, { json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
       if (cursoRes) return cursoRes;
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,

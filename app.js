@@ -3469,17 +3469,22 @@ function modalRenovar() {
 const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const PAG_INFO = {
   basico: { t: 'Selo Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Suporte direto', 'Conversa direta com a equipe do UniRad.'], ['Agendar posts', 'Escolha o dia e a hora e o post sai sozinho.']] },
+  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Selo verde, suporte direto e agendar posts.'], ['Primeiro na busca', 'Você aparece antes nos resultados da busca de pessoas.'], ['Currículo digital', 'Uma página sua para compartilhar, só com o que você marcar.'], ['Visitas do currículo', 'Veja quantas vezes o seu link foi aberto. Só você vê.']] },
   destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e o selo "Em destaque".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
 };
+/* cada plano tem a sua janela (o Plus abre por cima do Básico e o voltar volta para ele) */
+const PAG_MODAL = { plus: ['pagplus', 'pgP'] };
 async function abrePagar(plano) {
-  ui.pg = { plano, d: null };
-  if (ui.modal) openOver('pagar'); else openModal('pagar');
-  try { ui.pg.d = await Store.seloCompra(); } catch (e) { ui.pg.err = e.message; }
-  if (ui.modal === 'pagar' || ui.modal === 'pagpix') render();
+  const [mo, key] = PAG_MODAL[plano] || ['pagar', 'pg'];
+  const P = (ui[key] = { plano, d: null });
+  if (ui.modal) openOver(mo); else openModal(mo);
+  try { P.d = await Store.seloCompra(); } catch (e) { P.err = e.message; }
+  if (['pagar', 'pagplus', 'pagpix'].includes(ui.modal)) render();
 }
+const pagAtual = () => (ui.modal === 'pagpix' ? ui.pgX : ui.modal === 'pagplus' ? ui.pgP : ui.pg);
 function pagValor(P) { const d = P.d; return P.plano === 'destaque' ? (d.destaque ? d.destaque.centavos : null) : d.planos[P.plano] ? d.planos[P.plano].centavos : null; }
-function modalPagar() {
-  const P = ui.pg || {}, I = PAG_INFO[P.plano] || PAG_INFO.basico;
+function modalPagar(P0) {
+  const P = P0 || ui.pg || {}, I = PAG_INFO[P.plano] || PAG_INFO.basico;
   if (P.err) return sheet(I.t, `<p class="muted">${esc(P.err)}</p>`);
   if (!P.d) return sheet(I.t, loadingBox);
   const d = P.d, v = pagValor(P), dest = P.plano === 'destaque';
@@ -3491,19 +3496,28 @@ function modalPagar() {
   if (!dest && d.pode) acao = `<p class="muted small pgnota">${esc(d.pode)}</p>`;
   else if (!dest && d.cortesia && P.plano === 'basico') acao = '<p class="muted small pgnota">Você já tem o Básico para sempre, pela Cortesia UniRad.</p>';
   else if (ped) acao = `<div class="pgesp">${ic('clock', 18)}<span><b>Pagamento aguardando conferência</b><small class="muted">${esc(PLANO_NOME[ped.plano] || ped.plano)} · ${reaisDe(ped.centavos)} · código ${esc(ped.id)}. Você recebe um aviso no sino quando for conferido.</small></span></div>`;
-  else if (!dest && d.gratis) acao = `<button class="btn big" data-action="pg-gratis"${P.busy ? ' disabled' : ''}>${P.busy ? 'Ativando…' : 'Ativar 1 mês grátis'}</button><p class="muted small pgnota">Os primeiros 30 dias são grátis, sem Pix, uma única vez. Depois, para continuar, é ${reaisDe(v)} por mês.</p>`;
+  else if (P.plano === 'basico' && d.gratis) acao = `<button class="btn big" data-action="pg-gratis"${P.busy ? ' disabled' : ''}>${P.busy ? 'Ativando…' : 'Ativar 1 mês grátis'}</button><p class="muted small pgnota">Os primeiros 30 dias são grátis, sem Pix, uma única vez. Depois, para continuar, é ${reaisDe(v)} por mês.</p>`;
   else if (dest && !d.destaque) acao = '<p class="muted small pgnota">Em breve.</p>';
   else if (dest && !d.destaque.gratisUsado) acao = '<p class="muted small pgnota">Seu primeiro mês de Destaque é grátis: peça em Meus cursos, no botão "Pedir o Destaque".</p>';
   else if (!d.chave || v == null) acao = '<button class="btn big" disabled>Em breve</button>';
-  else acao = `<button class="btn big" data-action="pg-pix">${ativo ? 'Renovar por mais 30 dias' : dest ? 'Quero o Destaque' : 'Quero o selo Básico'}</button>`;
+  else acao = `<button class="btn big" data-action="pg-pix">${ativo ? 'Renovar por mais 30 dias' : dest ? 'Quero o Destaque' : P.plano === 'plus' ? 'Quero o Plus' : 'Quero o selo Básico'}</button>`;
   const sit = ativo ? `<p class="pgativo">${ic('check', 16)} Ativo até ${diaMes(dest ? d.destaque.ate : d.ate)}</p>` : '';
-  return sheet(I.t, `<div class="pghero">${dest ? ic('medal', 30) : OFC_SVG(34)}</div>${sit}${lista}${preco}${acao}`);
+  const plusLk = P.plano === 'basico' && d.planos.plus && !d.pode ? `<button class="linkbtn" data-action="pg-plus">Conhecer o plano Plus (${reaisDe(d.planos.plus.centavos)} por mês)</button>` : '';
+  return sheet(I.t, `<div class="pghero">${dest ? ic('medal', 30) : OFC_SVG(34)}</div>${sit}${lista}${preco}${P.plano === 'plus' && !ped ? pagTroca(d) : ''}${acao}${plusLk}`);
+}
+/* subir do Básico para o Plus: a conta, em palavras simples, antes de pagar (os dias do mês grátis não convertem) */
+const diasTx = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+function pagTroca(d) {
+  const t = d && d.troca; if (!t) return '';
+  const conta = t.diasPagos ? `Faltam ${diasTx(t.diasPagos)} de Básico pago, ${t.diasPlus ? `viram ${diasTx(t.diasPlus)} de Plus` : 'que não chegam a 1 dia de Plus'}.` : '';
+  const gr = t.diasGratis ? `${conta ? ' ' : ''}Os ${diasTx(t.diasGratis)} que faltam do mês grátis não viram Plus.` : '';
+  return `<div class="pgesp pgtroca">${ic('clock', 18)}<span><b>Do Básico para o Plus</b><small class="muted">${conta}${gr} Com o pagamento, o Plus vale 30 dias${t.diasPlus ? ` + ${diasTx(t.diasPlus)}` : ''}, contados do dia da confirmação.</small></span></div>`;
 }
 function modalPagPix() {
-  const P = ui.pg || {}, d = P.d;
+  const P = ui.pgX || {}, d = P.d;
   if (!d || !d.chave) return sheet('Pagar por Pix', loadingBox);
   const v = pagValor(P);
-  return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>
+  return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>${P.plano === 'plus' ? pagTroca(d) : ''}
     <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(v)}</b></div>
     <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="pg-copiar">${ic('copy', 16)} Copiar chave</button></div>
     <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(v)}</b> para essa chave.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
@@ -3513,13 +3527,14 @@ function modalPagPix() {
     : '<button class="btn big" data-action="pg-ja">Já paguei</button>'}
     <p class="muted small pgnota">O UniRad confere o pagamento e ativa. Você recebe um aviso no sino.</p>`);
 }
-MODAIS_EXTRA.pagar = () => modalPagar(); MODAIS_EXTRA.pagpix = () => modalPagPix(); VOLTA_UM.add('pagar'); VOLTA_UM.add('pagpix');
+MODAIS_EXTRA.pagar = () => modalPagar(ui.pg); MODAIS_EXTRA.pagplus = () => modalPagar(ui.pgP); MODAIS_EXTRA.pagpix = () => modalPagPix(); VOLTA_UM.add('pagar'); VOLTA_UM.add('pagplus'); VOLTA_UM.add('pagpix');
 async function pagAcao(a, el) {
-  const P = ui.pg;
+  const P = pagAtual();
   if (a === 'pg-basico') { await abrePagar('basico'); return true; }
   if (a === 'pg-destaque') { await abrePagar('destaque'); return true; }
+  if (a === 'pg-plus') { await abrePagar('plus'); return true; }
   if (!P) return false;
-  if (a === 'pg-pix') { P.ja = false; openOver('pagpix'); return true; }
+  if (a === 'pg-pix') { P.ja = false; ui.pgX = P; openOver('pagpix'); return true; }
   if (a === 'pg-copiar') { try { await navigator.clipboard.writeText(P.d.chave); toast('Chave Pix copiada.'); } catch { toast(P.d.chave); } return true; }
   if (a === 'pg-ja') { P.ja = true; render(); const i = document.getElementById('pgPag'); if (i) i.focus(); return true; }
   if (a === 'pg-gratis') {
@@ -3537,6 +3552,84 @@ async function pagAcao(a, el) {
     return true;
   }
   return false;
+}
+/* ---------- Plano Plus: currículo digital (unirad.app.br/cv/NOME) e contador de visitas ----------
+   Perfil › "Currículo digital" (só com o Plus): o dono marca o que fica público, copia o link e vê quantas vezes ele
+   foi aberto (só ele vê o número). Quem abre o link com conta vê o currículo aqui; sem conta, vê e é levado ao cadastro. */
+const cvLink = (slug) => `${location.origin}/cv/${slug}`;
+function cvCartao(cv, foto) {
+  const sec = (t, l) => (l.length ? `<h4 class="cvsec">${t}</h4><ul class="cvlist">${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  return `<div class="cvtop">${foto ? `<img class="avatar xl" src="${esc(foto)}" alt="">` : `<div class="avatar xl ini av${hue(cv.nome)}">${esc(initials(cv.nome))}</div>`}
+    <div><h3 class="cvnome">${esc(cv.nome)}</h3><div class="muted">${esc(cv.funcao)}${cv.regiao ? ' · ' + esc(regionLabel(cv.regiao).split(' · ')[0]) : ''}</div></div></div>
+    ${cv.bio ? `<p class="cvbio">${esc(cv.bio)}</p>` : ''}${sec('Formação', cv.formacao || [])}${sec('Locais de trabalho', cv.locais || [])}
+    ${!(cv.formacao || []).length && !(cv.locais || []).length && !cv.bio ? '<p class="muted small">Nada marcado para mostrar ainda.</p>' : ''}`;
+}
+async function abreCvMeu() {
+  ui.cvm = null; if (ui.modal) openOver('cvmeu'); else openModal('cvmeu');
+  try { ui.cvm = await Store.cvMeu(); } catch (e) { ui.cvm = { err: e.message }; }
+  if (ui.modal === 'cvmeu') render();
+}
+function modalCvMeu() {
+  const M = ui.cvm;
+  if (!M) return sheet('Currículo digital', loadingBox);
+  if (M.err) return sheet('Currículo digital', `<p class="muted">${esc(M.err)}</p>`);
+  if (!M.plus) return sheet('Currículo digital', '<p class="muted">O currículo digital é um benefício do plano Plus.</p>');
+  const o = M.opcoes, x = M.mostrar;
+  const chk = (k, v, label, on) => `<label class="cvchk"><input type="checkbox" data-cvk="${k}" value="${esc(v)}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+  const link = M.slug ? `<div class="pgchave"><small class="muted">Seu link</small><code>${esc(cvLink(M.slug))}</code><div class="arow gap8"><button class="btn out sm" data-action="cv-copiar">${ic('copy', 16)} Copiar link</button><button class="btn out sm" data-action="cv-ver">Ver meu currículo</button></div></div>
+    <p class="cvvis">${ic('eye', 18)} <span>Aberto <b>${M.visitas}</b> ${M.visitas === 1 ? 'vez' : 'vezes'}</span><small class="muted">Só você vê este número.</small></p>`
+    : '<p class="muted small">Marque o que quer mostrar e toque em Salvar para criar o seu link.</p>';
+  return sheet('Currículo digital', `${link}
+    <h4 class="cvsec">O que fica público</h4><p class="muted small" style="margin:0 0 6px">Seu nome e sua função sempre aparecem. O resto, só o que você marcar.</p>
+    ${o.foto ? chk('a', '1', 'Foto do perfil', x.a) : ''}${chk('r', '1', 'Região', x.r)}${o.bio ? chk('b', '1', 'Bio', x.b) : ''}
+    <h4 class="cvsec">Formação</h4>${o.formacao.length ? o.formacao.map((l) => chk('f', l, l, x.f.includes(l))).join('') : '<p class="muted small">Adicione capacitações em Editar perfil.</p>'}
+    <h4 class="cvsec">Locais de trabalho</h4>${o.local ? chk('w', '1', o.local + ' (atual)', x.w) : ''}${o.locais.length ? o.locais.map((l) => chk('t', l, l, x.t.includes(l))).join('') : o.local ? '' : '<p class="muted small">Adicione experiências em Editar perfil.</p>'}
+    <button class="btn big" style="margin-top:12px" data-action="cv-salvar"${M.busy ? ' disabled' : ''}>${M.busy ? 'Salvando…' : 'Salvar'}</button>`);
+}
+function modalCv() {
+  const v = ui.cvv || {};
+  if (v.err) return sheet('Currículo', `<p class="muted">${esc(v.err)}</p>`);
+  if (!v.cv) return sheet('Currículo', loadingBox);
+  return sheet('Currículo', `<div class="cvcard">${cvCartao(v.cv, v.cv.foto ? `/cv/${v.cv.slug}/foto` : '')}</div>
+    <button class="btn out" style="width:100%;margin-top:10px" data-action="cv-share" data-s="${esc(v.cv.slug)}">${ic('share', 18)} Compartilhar</button>`);
+}
+async function abreCv(slug) {
+  ui.cvv = {}; if (ui.modal) openOver('cv'); else openModal('cv');
+  try { ui.cvv.cv = (await Store.cvVer(slug)).cv; } catch (e) { ui.cvv.err = e.message; }
+  if (ui.modal === 'cv') render();
+}
+MODAIS_EXTRA.cvmeu = () => modalCvMeu(); MODAIS_EXTRA.cv = () => modalCv(); VOLTA_UM.add('cvmeu'); VOLTA_UM.add('cv');
+async function cvAcao(a, el) {
+  if (a === 'cv-meu') { await abreCvMeu(); return true; }
+  if (a === 'cv-copiar' || a === 'cv-share') {
+    const url = cvLink(el.dataset.s || (ui.cvm && ui.cvm.slug));
+    if (a === 'cv-share' && navigator.share) { try { await navigator.share({ title: 'Meu currículo no UniRad', url }); } catch { /* cancelado */ } return true; }
+    try { await navigator.clipboard.writeText(url); toast('Link do currículo copiado.'); } catch { toast(url); } return true;
+  }
+  if (a === 'cv-ver') { ui.cvv = { cv: ui.cvm && ui.cvm.cv }; openOver('cv'); return true; } /* o dono vendo não conta visita */
+  if (a === 'cv-salvar') {
+    const M = ui.cvm; if (!M) return true;
+    const m = { a: false, r: false, b: false, w: false, f: [], t: [] };
+    document.querySelectorAll('input[data-cvk]').forEach((i) => { if (!i.checked) return; const k = i.dataset.cvk; if (k === 'f' || k === 't') m[k].push(i.value); else m[k] = true; });
+    M.busy = true; render();
+    try { ui.cvm = await Store.cvSalvar(m); toast('Currículo salvo.'); } catch (e) { M.busy = false; toast(e.message); }
+    render(); return true;
+  }
+  return false;
+}
+/* página pública do currículo (/cv/NOME) para quem ainda não tem conta */
+function screenPubCv() {
+  const v = ui.pubCv || {}, cv = v.cv;
+  const card = !cv ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este currículo não está disponível.' : 'Carregando…'}</p></div>`
+    : `<article class="pubcard cvcard">${cvCartao(cv, cv.foto ? `/cv/${cv.slug}/foto` : '')}</article>`;
+  return `<main class="welcome pubpage">
+    <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
+    ${card}
+    <p class="lead">Currículo no UniRad</p>
+    <p class="muted center">A rede dos profissionais da radiologia. Crie sua conta com seu CRTR.</p>
+    <button class="btn big" data-action="go-signup">Criar conta no UniRad</button>
+    <button class="btn out" data-action="go-login">Já tenho conta</button>
+  </main>`;
 }
 /* Painel > Selos */
 function seloPanel(A) {
@@ -3893,7 +3986,7 @@ function screenProfile() {
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api ? gAtalhos(u, true) : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
-      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}${api && u.verified && !u.student && !(u.selo && (u.selo.verde || u.selo.convite)) ? `<button type="button" class="gselo pgent" data-action="pg-basico"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo Básico</b><small class="muted">Selo verde, suporte direto e agendar posts</small></span>${ic('chev', 16)}</button>` : ''}
+      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}${api && u.verified && !u.student && !(u.selo && (u.selo.verde || u.selo.convite)) ? `<button type="button" class="gselo pgent" data-action="pg-basico"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo Básico</b><small class="muted">Selo verde, suporte direto e agendar posts</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && u.selo.verde && !u.selo.fundador && u.selo.plano !== 'plus' ? `<button type="button" class="gselo pgent" data-action="pg-plus"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Plano Plus</b><small class="muted">Primeiro na busca e currículo digital</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && (u.selo.plano === 'plus' || u.selo.fundador) ? `<button type="button" class="gselo pgent" data-action="cv-meu">${ic('briefcase', 18)}<span><b>Currículo digital</b><small class="muted">Seu link e quantas vezes ele foi aberto</small></span>${ic('chev', 16)}</button>` : ''}
     </section>
     ${api ? myPostsSection() : ''}
     <h4 class="usec" style="margin:18px 4px 6px">Configurações</h4>
@@ -5196,7 +5289,7 @@ function render() {
   document.body.classList.toggle('dark-welcome', !ui.user);
   document.body.classList.toggle('noscroll', ui.modal === 'pview' || ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
-    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubCurso ? screenPubCurso() : ui.pubView ? screenPubPost() : screenWelcome();
+    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubCurso ? screenPubCurso() : ui.pubCv ? screenPubCv() : ui.pubView ? screenPubPost() : screenWelcome();
     bindSignup();
     return;
   }
@@ -5302,6 +5395,7 @@ async function openGo(go) {
   if (k === 'aviso') return goAviso();
   if (k === 'cursos') return abreVitrine();
   if (k === 'curso' && /^[a-z0-9-]{1,80}$/.test(id || '')) { ui.pubCurso = null; return abreCurso(id); }
+  if (k === 'cv' && /^[a-z0-9-]{1,60}$/.test(id || '')) { ui.pubCv = null; return abreCv(id); }
   if (k === 'nota' && /^(conter|crtr-\d{1,2})$/.test(id || '')) {
     /* nota do conselho: o CRTR de outra região não aparece para quem é de outra; mostra a nota do seu */
     if (!ui.councils) { try { ui.councils = (await Store.councils()).councils; } catch { return; } }
@@ -5506,6 +5600,7 @@ document.addEventListener('click', async (ev) => {
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
     if (a.startsWith('pg-') && (await pagAcao(a, el))) return; /* compra por Pix manual */
+    if (a.startsWith('cv-') && a !== 'cv-rate' && (await cvAcao(a, el))) return; /* currículo digital (Plus) */
     if ((a.startsWith('cu-') || a.startsWith('adm-cu-')) && ((await cursoAcao(a, el)) || (await cursoAcao2(a, el)))) return; /* aba Cursos e Meus cursos; painel: aba Cursos */
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
@@ -7053,6 +7148,7 @@ function showSplash() {
   try { ui.asOfc = sessionStorage.getItem(ATU_KEY) === '1'; } catch { /* ignorado */ }
   let rt = null;
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const vm = location.pathname.match(/^\/cv\/([a-z0-9-]{1,60})\/?$/); if (vm) { ui.pendingGo = 'cv:' + vm[1]; ui.pubCv = { slug: vm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const cm = location.pathname.match(/^\/curso\/([a-z0-9-]{1,80})\/?$/); if (cm) { ui.pendingGo = 'curso:' + cm[1]; ui.pubCurso = { slug: cm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const sm = location.pathname.match(/^\/s\/([0-9a-f-]{36})$/); if (sm) { ui.pendingPost = sm[1]; ui.pubView = { id: sm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const pp = new URLSearchParams(location.search).get('post'); if (pp) { if (/^[0-9a-f-]{36}$/.test(pp)) ui.pendingPost = pp; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
@@ -7061,9 +7157,10 @@ function showSplash() {
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; ui.pubCurso = null; await refresh(); initPush(); presConvite(); return; }
+  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; await refresh(); initPush(); presConvite(); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
+  if (ui.pubCv && Store.mode === 'api') { const v = ui.pubCv; render(); try { v.cv = (await Store.pubCv(v.slug)).cv; } catch { v.err = true; } if (ui.pubCv === v && !ui.user) render(); return; }
   if (ui.pubCurso && Store.mode === 'api') { const v = ui.pubCurso; render(); try { v.c = (await Store.pubCurso(v.slug)).curso; } catch { v.err = true; } if (ui.pubCurso === v && !ui.user) render(); return; }
   if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
   render();
