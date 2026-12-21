@@ -117,15 +117,16 @@ const OFC = { 'x-atuar': 'unirad' };
     check(`${n}: balão de comentar entre as reações e o enviar`, ordem.join() === 'st-zap:raio,st-com,st-share', ordem.join());
     const caixa = await pg.$eval('#stv .stfoot', (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, sw: document.documentElement.scrollWidth }; });
     check(`${n}: o rodapé cabe na tela com o botão novo`, caixa.l >= 0 && caixa.r <= W + 0.5 && caixa.sw <= W, JSON.stringify(caixa));
-    await V.tap('[data-action="st-com"]'); await sleep(300);
-    const f = await pg.evaluate(() => { const i = document.getElementById('stcin'); return i && { foco: document.activeElement === i, max: i.maxLength, ph: i.placeholder }; });
-    check(`${n}: tocar no balão abre o campo pronto para digitar (até 120 caracteres)`, f && f.foco && f.max === 120, JSON.stringify(f));
+    /* desde o PR da janela de comentários: o balão abre a janela; o campo fica nela */
+    await V.tap('[data-action="st-com"]'); await sleep(300); await V.tap('#stcjin');
+    const f = await pg.evaluate(() => { const i = document.getElementById('stcjin'); return i && { foco: document.activeElement === i, max: i.maxLength, ph: i.placeholder }; });
+    check(`${n}: tocar no balão abre a janela com o campo para digitar (até 120 caracteres)`, f && f.foco && f.max === 120, JSON.stringify(f));
     const txt = `<i>oi</i> ${n}`;
-    await pg.keyboard.type(txt); await pg.keyboard.press('Enter'); await pg.waitForSelector('#stcoms .stcb', { timeout: 6000 }).catch(() => {});
-    const b = await pg.evaluate((txt) => { const l = [...document.querySelectorAll('#stcoms .stcb')]; const e = l.find((x) => x.textContent.includes(txt)); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, b: r.bottom, w: r.width, foto: !!e.querySelector('.avatar'), html: !!e.querySelector('i'), an: getComputedStyle(e).animationName, dur: getComputedStyle(e).animationDuration, campo: !!document.getElementById('stcin') }; }, txt);
+    await pg.keyboard.type(txt); await pg.keyboard.press('Enter'); await sleep(800); await pg.touchscreen.tap(Math.round(W / 2), 120); await pg.waitForSelector('#stcoms .stcb', { timeout: 6000 }).catch(() => {});
+    const b = await pg.evaluate((txt) => { const l = [...document.querySelectorAll('#stcoms .stcb')]; const e = l.find((x) => x.textContent.includes(txt)); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, b: r.bottom, w: r.width, foto: !!e.querySelector('.avatar'), html: !!e.querySelector('i'), an: getComputedStyle(e).animationName, dur: getComputedStyle(e).animationDuration, campo: !!document.getElementById('stcjan') }; }, txt);
     check(`${n}: o comentário aparece num balãozinho com a foto, embaixo à esquerda`, b && b.foto && b.l < W * 0.2 && b.b > H * 0.6 && b.b < H, JSON.stringify(b));
     check(`${n}: texto escapado (nada de HTML do comentário vira formatação)`, b && !b.html);
-    check(`${n}: o balãozinho some sozinho (animação de alguns segundos) e o campo fecha`, b && /stcsome/.test(b.an) && parseFloat(b.dur) >= 4 && parseFloat(b.dur) <= 10 && !b.campo, JSON.stringify(b));
+    check(`${n}: o balãozinho some sozinho (animação de alguns segundos) e a janela fecha ao tocar fora`, b && /stcsome/.test(b.an) && parseFloat(b.dur) >= 4 && parseFloat(b.dur) <= 10 && !b.campo, JSON.stringify(b));
     if (primeira) { await sleep(7800); const op = await pg.$eval('#stcoms .stcb:last-child', (e) => getComputedStyle(e).opacity).catch(() => 'x'); check(`${n}: depois de alguns segundos o balãozinho sumiu`, op === '0', op); primeira = false; }
     if (CAP && (n === '390 claro' || n === '360 escuro')) {
       await pg.evaluate(() => { const c = document.getElementById('stcoms'); if (c) c.querySelectorAll('.stcb').forEach((e) => { e.style.animation = 'none'; e.style.opacity = '1'; }); });
