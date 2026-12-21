@@ -2900,3 +2900,23 @@ main.feed .atfil{background:var(--card)}
 .retroinv .rix{flex:none;width:40px;height:44px;margin:-6px 0;border:0;background:none;color:#fff;display:grid;place-items:center}
 .soimg.retroimg{max-height:min(56vh,560px)}
 .retronota{margin:10px 0 0}
+/* Concursos: abas Vagas | Concursos, etiqueta e cartão do concurso, aviso de saída */
+.cctabs{display:flex;gap:8px;padding:4px 16px 8px;background:var(--card)}
+.cctab{flex:1;min-height:44px;border-radius:999px;border:1px solid var(--line2);background:var(--card);color:var(--text);font:inherit;font-weight:600;font-size:var(--fs2)}
+.cctab.on{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue);font-weight:800}
+.cctag{display:inline-block;max-width:100%;padding:4px 8px;border-radius:8px;background:#1d4f8f;color:#fff;font-weight:800;font-size:var(--fs1);letter-spacing:.3px;margin:4px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme=dark] .cctag{background:#2b63b8}
+.chip.c-concursos{background:#e3ecfa;color:#1d4f8f}
+html[data-theme=dark] .chip.c-concursos{background:#1d3357;color:#cfe0ff}
+.ccbox{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line2);border-radius:12px;padding:12px;margin:0 0 8px;background:var(--card)}
+.ccnome{font-size:var(--fs3);line-height:1.3;overflow-wrap:anywhere}
+.ccorg{font-size:var(--fs2);overflow-wrap:anywhere}
+.ccrow{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}
+.ccrow span{font-size:var(--fs1);font-weight:700;padding:4px 8px;border-radius:999px;background:var(--soft);color:var(--text)}
+.ccrow .ccprz{background:#fdecb8;color:#5c4300}
+html[data-theme=dark] .ccrow .ccprz{background:#4a3a0c;color:#ffe08a}
+.cced{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1px solid var(--link);color:var(--link);background:none;font:inherit;font-weight:700;font-size:var(--fs2);width:100%;margin-top:4px}
+.cc-cnt{display:block;text-align:right;margin:-4px 0 4px}
+.ccurl{overflow-wrap:anywhere;margin:0 0 8px}
+.ccsaibt{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.ccsaibt .btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
