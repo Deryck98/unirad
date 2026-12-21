@@ -1655,7 +1655,11 @@ async function vezApi(env, user, m, acao, method, url) {
   if (acao || method !== 'GET') throw new HttpError(404, 'Não encontrado.');
   const n = await vezConta(env, user, m);
   if (!n) return json({ id: m, q: mo.pergunta, n: 0, itens: [] }); /* nada no ar que eu possa ver: o cartão some */
-  if (url.searchParams.get('lista') !== '1') return json({ id: m, q: mo.pergunta, n });
+  if (url.searchParams.get('lista') !== '1') {
+    const u3 = await env.DB.prepare(`SELECT s.user_id, s.anon, u.name, u.avatar FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${VEZ_WHERE} ORDER BY s.created_at DESC LIMIT 3`).bind(m, Date.now() - STORY_TTL, user.id, user.region).all();
+    const ult = u3.results.map((x) => (x.anon ? { anon: true } : x.user_id === OFC ? { ofc: true } : { name: x.name || 'Profissional', avatar: x.avatar || null }));
+    return json({ id: m, q: mo.pergunta, n, ult });
+  }
   const r = await env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.region, s.created_at, s.caption, s.stickers, u.name, u.avatar, u.region AS ureg
     FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${VEZ_WHERE} ORDER BY s.created_at DESC LIMIT 60`).bind(m, Date.now() - STORY_TTL, user.id, user.region).all();
   const itens = r.results.map((x) => {
@@ -1819,11 +1823,11 @@ function storyStickers(b, foto) {
   if (typeof b !== 'object' || Array.isArray(b)) throw bad('Adesivos inválidos.');
   const num = (v, a, z) => { const n = Number(v); if (!Number.isFinite(n)) throw bad('Adesivos inválidos.'); return Math.max(a, Math.min(z, Math.round(n * 10000) / 10000)); };
   const items = Array.isArray(b.items) ? b.items : [];
-  if (items.length > 6) throw bad('Adesivos demais.');
+  if (items.filter((x) => !x || x.k !== 'vez').length > 6) throw bad('Adesivos demais.'); /* a posição do "Sua vez" não conta: quem manda nela é a corrente */
   const out = []; const vistos = {};
   for (const x of items) {
     const k = x && x.k;
-    if (!['text', 'poll', 'img', 'res', 'nota', 'ask', 'link', 'draw'].includes(k)) throw bad('Adesivos inválidos.');
+    if (!['text', 'poll', 'img', 'res', 'nota', 'ask', 'link', 'draw', 'vez'].includes(k)) throw bad('Adesivos inválidos.');
     if (vistos[k]) throw bad('Adesivos inválidos.'); vistos[k] = 1;
     const o = { k, x: num(x.x, -1, 1), y: num(x.y, -1, 1), s: num(x.s, 0.2, 8), r: num(x.r, -720, 720), z: out.length };
     if (k === 'text') {
@@ -1850,6 +1854,9 @@ function storyStickers(b, foto) {
       /* Fase 3: link tocável, só https:// (http, javascript:, data: e afins são recusados) */
       const u = linkSeguro(x.u); if (!u) throw bad('O link precisa começar com https://');
       out.push({ ...o, u, t: str(x.t, 40) });
+    } else if (k === 'vez') {
+      /* "Sua vez" como figurinha: aqui só a posição; a pergunta e a corrente vêm do servidor (createStory) */
+      out.push(o);
     } else if (k === 'draw') {
       /* Fase 4: camada do desenho (imagem enviada antes; o dono confere em createStory) */
       const key = str(x.key, 90); if (!/^[0-9a-f-]{36}(_\d+x\d+)?\.png$/.test(key)) throw bad('Desenho inválido.');
@@ -1915,7 +1922,8 @@ async function createStory(req, env, user) {
       vez = { m: crypto.randomUUID(), q, novo: true, fixo: asOfc && !!b.vez.semana ? 1 : 0 };
     }
     const o = stk ? JSON.parse(stk) : { w: 390, h: 693, items: [] };
-    o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length, q: vez.q, m: vez.m }];
+    const pv = (o.items || []).find((x) => x.k === 'vez'); /* a figurinha fica onde a pessoa deixou (foto); sem posição, no lugar de sempre */
+    o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: pv ? pv.x : 0, y: pv ? pv.y : 0, s: pv ? pv.s : 1, r: pv ? pv.r : 0, z: pv ? pv.z : (o.items || []).length, q: vez.q, m: vez.m }];
     stk = JSON.stringify(o);
   }
   /* Fases 2 a 4: caixinha, resposta a uma pergunta, nomes de quem foi marcado (para tocar e abrir o perfil) e desenho */
@@ -1923,6 +1931,7 @@ async function createStory(req, env, user) {
   {
     const o = stk ? JSON.parse(stk) : { w: 390, h: 693, items: [] };
     let mexeu = false;
+    if (!vez && (o.items || []).some((x) => x.k === 'vez')) { o.items = o.items.filter((x) => x.k !== 'vez'); mexeu = true; }
     const ks = new Set((o.items || []).map((x) => x.k));
     if (ks.has('ask') && !(await hasAsk(env))) throw new HttpError(409, ASK_OFF);
     if (ks.has('draw')) await ownUpload(env, user, o.items.find((x) => x.k === 'draw').key);

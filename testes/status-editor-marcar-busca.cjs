@@ -59,7 +59,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     const estado = (nome) => pg.evaluate((nome) => { const p = document.querySelector(`#stplist .sed-pes[data-name="${nome}"]`), ck = p && p.querySelector('.sed-ck'), sv = ck && ck.querySelector('svg'), ad = document.querySelector('#sed .sed-azul');
       const cs = ck && getComputedStyle(ck), as = ad && getComputedStyle(ad);
       return { marcada: !!p && p.getAttribute('aria-pressed') === 'true', fundo: cs && cs.backgroundColor, visto: !!sv && getComputedStyle(sv).visibility === 'visible', azul: !!ad && !ad.disabled, fundoBotao: as && as.backgroundColor, topo: document.getElementById('stplist').scrollTop }; }, nome);
-    await toca('#sed [data-action="stedit-mention"]'); await pg.waitForSelector('#stplist .sed-pes', { timeout: 8000 }); await sleep(400);
+    await toca('#sed [data-action="sx-fig"]'); await toca('#sxFig [data-action="stedit-mention"]'); await pg.waitForSelector('#stplist .sed-pes', { timeout: 8000 }); await sleep(400);
     /* marcar e desmarcar alguém no meio da lista: a caixinha e o botão mudam na hora, e a lista não volta para o topo */
     await pg.$eval('#stplist', (l) => { l.scrollTop = 300; }); await sleep(200);
     const meio = await pg.evaluate(() => { const l = document.getElementById('stplist').getBoundingClientRect(); const b = [...document.querySelectorAll('#stplist .sed-pes')].find((x) => { const r = x.getBoundingClientRect(); return r.top > l.top + 10 && r.bottom < l.bottom - 10; }); return b && b.dataset.name; });

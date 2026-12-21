@@ -75,7 +75,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     await tap('#stlegok'); await sleep(300);
     if (telaN === '360 px') { check(`${n}: sem bloqueio nem erro`, !bloqueios.length && !erros.length, bloqueios.concat(erros).join(' | ')); await c.close(); continue; }
     /* 2. deslizar para baixo fecha a folha Marcar, o texto e a enquete, sem perder a edição */
-    await tap('#sed .sed-ferr [data-action="stedit-mention"]'); await sleep(300);
+    await tap('#sed [data-action="sx-fig"]'); await tap('#sxFig [data-action="stedit-mention"]'); await sleep(300);
     const al = await centro('#sed .sed-folha .sed-alca'); await arrasta(al, [al[0], al[1] + 220]);
     let d1 = await pg.evaluate(() => ({ folha: !!document.querySelector('#sed .sed-folha'), sed: !!document.getElementById('sed'), cap: (document.querySelector('#sed .sed-legbol span') || {}).textContent || '' }));
     check(`${n}: deslizar para baixo fecha a folha Marcar e mantém a edição`, !d1.folha && d1.sed && d1.cap.length === 160, JSON.stringify(d1));
@@ -85,7 +85,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     let d2 = await pg.evaluate(() => ({ ted: !!document.querySelector('#sed .sed-ted'), ad: (document.querySelector('#sed .sed-atxt') || {}).textContent }));
     check(`${n}: deslizar para baixo fecha a tela de texto e o texto vira adesivo`, !d2.ted && d2.ad === 'Oi turma', JSON.stringify(d2));
     /* 3. enquete */
-    await tap('#sed .sed-ferr [data-action="stedit-poll"]'); await sleep(300);
+    await tap('#sed [data-action="sx-fig"]'); await tap('#sxFig [data-action="stedit-poll"]'); await sleep(300);
     const E = await pg.evaluate(() => ({ ph: document.getElementById('stpq').placeholder, foco: document.activeElement.id, ops: [...document.querySelectorAll('#sed .sed-opin')].map((i) => [i.value, i.placeholder]), ok: document.getElementById('stpok').disabled, topo: getComputedStyle(document.querySelector('#sed .sed-enqtop')).backgroundColor }));
     check(`${n}: enquete abre o cartão: topo escuro "Pergunte…", "Sim" e "Não" preenchidos e "Adicionar outra opção…"; ✓ apagado sem pergunta`, E.ph === 'Pergunte…' && E.foco === 'stpq' && E.ops.length === 3 && E.ops[0][0] === 'Sim' && E.ops[1][0] === 'Não' && E.ops[2][1] === 'Adicionar outra opção…' && E.ok && E.topo === 'rgb(11, 15, 23)', JSON.stringify(E));
     await pg.keyboard.type('Plantão no fim de semana?', { delay: 20 });

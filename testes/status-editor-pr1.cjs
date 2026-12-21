@@ -84,7 +84,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     /* legenda na folha (PR A): abre, digita e confirma na bolinha azul; ela vira bolhinha sobre a imagem */
     await pg.tap('#sed .sed-legbtn'); await pg.waitForFunction(() => document.activeElement && document.activeElement.id === 'stcapin', null, { timeout: 5000 }); await pg.keyboard.type('Bom plantão', { delay: 10 });
     await pg.tap('#stlegok'); await sleep(400);
-    await pg.tap('[data-action="stedit-mention"]'); await pg.waitForSelector('#stmin', { timeout: 5000 });
+    await pg.tap('#sed [data-action="sx-fig"]'); await pg.tap('#sxFig [data-action="stedit-mention"]'); await pg.waitForSelector('#stmin', { timeout: 5000 });
     await pg.waitForFunction(() => document.querySelectorAll('#stplist .sed-pes').length >= 2, null, { timeout: 8000 });
     await pg.tap('#stmin'); await pg.keyboard.type('Clara', { delay: 15 }); await sleep(300);
     const fl = await pg.evaluate(() => [...document.querySelectorAll('#stplist .sed-pes')].filter((b) => !b.hidden).map((b) => b.dataset.name));

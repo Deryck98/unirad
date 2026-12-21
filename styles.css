@@ -2743,3 +2743,47 @@ html[data-theme=dark] .cupr,html[data-theme=dark] .cudpr{color:var(--gold)}
 .stcjf .avatar{flex:none}
 .stcjf input{flex:1;min-width:0;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 16px;font-size:16px}
 .stcjenv{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--blue);color:#fff;display:grid;place-items:center;cursor:pointer}
+/* "Sua vez" como figurinha: pergunta em cima e pílula branca (repetir, 3 miniaturas, +N, divisória, botão azul) */
+.stvez{background:none;box-shadow:none;padding:0;width:auto;max-width:92%;gap:0}
+.stvz{display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto}
+.stvzq{display:block;max-width:300px;color:#fff;font-size:var(--fs3);font-weight:800;line-height:1.25;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.55);word-break:break-word}
+.stvzp{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 6px 0 12px;border-radius:999px;background:#fff;color:#14181f;box-shadow:0 4px 18px rgba(0,0,0,.28);white-space:nowrap}
+.stvzi{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:#d6336c;padding:0;font:inherit;height:100%;cursor:pointer}
+.stvzi small{color:#7a8294;font-size:var(--fs2);font-weight:700}
+.stvzth{display:inline-flex}
+.stvzth > *{width:24px!important;height:24px!important;min-width:24px;border-radius:50%;border:2px solid #fff;margin-left:-7px;font-size:10px!important;overflow:hidden;display:inline-grid;place-items:center;box-sizing:border-box}
+.stvzth > *:first-child{margin-left:0}
+.stvzan{background:#c9ced8;color:#fff}
+.stvzsep{width:1px;height:22px;background:#dfe3ea}
+.stvzb{border:0;background:none;color:#1f6feb;font-weight:800;font-size:var(--fs2);padding:0 10px;height:100%;cursor:pointer}
+.stvez.prev .stvzp{pointer-events:none}
+.sed-avez{position:absolute;left:50%;top:50%}
+.stvzl{pointer-events:auto}
+.stvezl{display:flex;align-items:center;gap:4px;border:0;background:none;color:#fff;opacity:.92;font-size:var(--fs1);font-weight:600;padding:2px 0 0;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+/* folha de Figurinhas (sobe de baixo; "Pesquisar" filtra) */
+.sxfig{position:absolute;left:0;right:0;bottom:0;z-index:40;max-height:78%;display:flex;flex-direction:column;background:#1f2228;color:#fff;border-radius:22px 22px 0 0;padding:0 14px calc(16px + env(safe-area-inset-bottom))}
+.sxfig .grab{padding:10px 0 8px}.sxfig .grab i{background:#6b7180}
+.sxfigq{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;background:#33373f;color:#c7ccd6;margin-bottom:14px}
+.sxfigq input{flex:1;min-width:0;border:0;background:none;color:#fff;font-size:16px;outline:none}
+.sxfigl{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 10px;overflow:auto;padding:4px 0 8px}
+.sxpil{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 12px;border:0;border-radius:14px;background:#fff;color:#14181f;font-size:var(--fs3);font-weight:600;cursor:pointer}
+.sxpil[hidden]{display:none}
+.sxpi{display:inline-grid;place-items:center;width:24px;height:24px;color:var(--c)}
+.sxpi b{font-size:20px;font-weight:900;line-height:1}
+.sxfig0{width:100%;text-align:center;color:#c7ccd6}
+/* tela "Adicionar link" */
+.sxlk{position:absolute;inset:0;z-index:45;background:#1f2228;color:#fff;display:flex;flex-direction:column;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 18px 20px}
+.sxlkh{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.sxlkh b{flex:1;text-align:center;font-size:var(--fs4)}
+.sxlkb{width:40px;height:40px;border:0;background:none;color:#fff;display:grid;place-items:center;cursor:pointer}
+.sxlkok{width:40px;height:40px;border:0;border-radius:50%;background:#1f6feb;color:#fff;display:grid;place-items:center;cursor:pointer}
+.sxlkl{font-size:var(--fs1);color:#c7ccd6;font-weight:600}
+.sxlk input{height:44px;border:0;border-bottom:1px solid #5b616d;background:none;color:#fff;font-size:16px;padding:0 2px;outline:none;border-radius:0}
+.sxlk input:focus{border-bottom-color:#1f6feb}
+.sxlk .sxerr{text-align:left;color:#ff8a8a}
+.sxlk .muted{color:#aab1bd}
+.sxlkp{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:#c7ccd6;font-size:var(--fs2);padding:8px 0;cursor:pointer}
+.sxlkx{margin-top:auto}
+.sxfig .sxfigq input{height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff}
+.sxlk input,.sxlk input:focus{background:none;box-shadow:none;border-radius:0;padding:0 2px;color:#fff}
+.stvzb{display:inline-flex;align-items:center}

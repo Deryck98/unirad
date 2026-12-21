@@ -177,11 +177,13 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-fases'
     const F = { name: 'plantao.png', mimeType: 'image/png', buffer: Buffer.from(await pg.evaluate(async () => { const c = document.createElement('canvas'); c.width = 1200; c.height = 1600; const x = c.getContext('2d'); x.fillStyle = '#2d6cdf'; x.fillRect(0, 0, 1200, 1600); x.fillStyle = '#fff'; x.beginPath(); x.arc(600, 800, 300, 0, 7); x.fill(); const b = await new Promise((r) => c.toBlob(r, 'image/png')); const a = new Uint8Array(await b.arrayBuffer()); let s = ''; for (const v of a) s += String.fromCharCode(v); return btoa(s); }), 'base64') };
     await pg.$eval('.stbar .stitem [data-action="new-story"]', (e) => e.click()); await pg.waitForSelector('#snew', { timeout: 8000 }); await sleep(600);
     await pg.setInputFiles('#snFile', F); await pg.waitForSelector('#sed #sedCartao', { timeout: 8000 }); await sleep(800);
+    /* desde o PR 2: Desenhar fica na coluna; Caixinha e Link na folha de Figurinhas */
     const ferr = await pg.$$eval('#sed .sed-fx', (bs) => bs.map((b) => b.getAttribute('aria-label')));
-    check('editor da foto: botões novos Caixinha de perguntas, Link e Desenhar', ferr.join() === 'Caixinha de perguntas,Link,Desenhar', ferr.join());
-    await T.tap('#sed [data-action="sx-ask"]'); await pg.fill('#sxAsk', 'Me pergunte sobre o plantão'); await T.tap('[data-action="sx-ask-ok"]');
+    await T.tap('#sed [data-action="sx-fig"]'); const fol = await pg.$$eval('#sxFig .sxpil', (bs) => bs.map((b) => b.dataset.action)); await pg.goBack(); await sleep(400);
+    check('editor da foto: Desenhar na coluna; Caixinha de perguntas e Link na folha de Figurinhas', ferr.join() === 'Desenhar' && fol.includes('sx-ask') && fol.includes('sx-link'), ferr.join() + ' | ' + fol.join());
+    await T.tap('#sed [data-action="sx-fig"]'); await T.tap('#sxFig [data-action="sx-ask"]'); await pg.fill('#sxAsk', 'Me pergunte sobre o plantão'); await T.tap('[data-action="sx-ask-ok"]');
     check('a caixinha aparece no editor', !!(await pg.$('#sed .stask.prev')), '');
-    await T.tap('#sed [data-action="sx-link"]'); await pg.fill('#sxLink', 'http://exemplo.com.br'); await T.tap('[data-action="sx-link-ok"]');
+    await T.tap('#sed [data-action="sx-fig"]'); await T.tap('#sxFig [data-action="sx-link"]'); await pg.fill('#sxLink', 'http://exemplo.com.br'); await T.tap('[data-action="sx-link-ok"]');
     const err = await pg.$eval('#sxErr', (e) => e.textContent).catch(() => '');
     check('editor: link com http:// mostra o aviso e não entra', /https:\/\//.test(err) && !(await pg.$('#sed .stlink.prev')), err);
     await pg.fill('#sxLink', 'javascript:alert(1)'); await T.tap('[data-action="sx-link-ok"]');

@@ -62,7 +62,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     await pg.$eval(`article.post[data-pid="${pid}"] [data-action="share-post"]`, (e) => e.click()); await sleep(500);
     await pg.click('[data-action="post-to-status"]'); await pg.waitForSelector('#sed #sedCartao', { timeout: 8000 }); await sleep(700);
     const toca = async (sel) => { const b = await (await pg.$(sel)).boundingBox(); await pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
-    await toca('#sed [data-action="stedit-mention"]'); await pg.waitForSelector('#stplist .sed-pes', { timeout: 8000 }); await sleep(500);
+    await toca('#sed [data-action="sx-fig"]'); await toca('#sxFig [data-action="stedit-mention"]'); await pg.waitForSelector('#stplist .sed-pes', { timeout: 8000 }); await sleep(500);
     const nomes = await pg.$$eval('#stplist .sed-pes', (b) => b.map((x) => x.dataset.id));
     check(`${n}: antes de digitar, a lista é dos Sugeridos (até 20), com a conversa recente entre os 3 primeiros`, nomes.length <= 20 && nomes.slice(0, 3).includes(CONV.id), JSON.stringify(nomes));
     check(`${n}: bloqueados e privada não seguida fora da lista`, !nomes.some((x) => [BLQ.id, BLQ2.id, PRIV.id].includes(x)));
