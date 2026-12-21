@@ -2575,6 +2575,25 @@ async function togglePin(env, user, id) {
   await env.DB.prepare('UPDATE users SET pinned_post_id = ? WHERE id = ?').bind(now, user.id).run();
   return json({ pinned: !!now });
 }
+/* ===== Seu 2026 no UniRad =====
+   Números da própria pessoa no ano, calculados na hora (sem tabela nova). Nada anônimo nem oficial entra: só posts e
+   comentários com o nome dela, raios nos posts com o nome dela e raios que ela deu (o índice idx_likes_user evita ler
+   a tabela de raios inteira). Relato de atraso é sempre anônimo, por isso não entra. O app guarda o resultado 1 dia. */
+const RETRO_ANO = 2026;
+async function retroAno(env, user) {
+  const ini = Date.UTC(RETRO_ANO, 0, 1) + MANAUS, fim = Date.UTC(RETRO_ANO + 1, 0, 1) + MANAUS, id = user.id;
+  const q = (s, ...b) => env.DB.prepare(s).bind(...b);
+  const r = await env.DB.batch([
+    q('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND created_at >= ? AND created_at < ? AND anon = 0 AND official = 0', id, ini, fim),
+    q("SELECT COUNT(*) AS n FROM posts p JOIN likes l ON l.post_id = p.id WHERE p.user_id = ? AND p.created_at >= ? AND p.created_at < ? AND p.anon = 0 AND p.official = 0 AND l.user_id != ? AND l.reaction = 'raio'", id, ini, fim, id),
+    q("SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post_id WHERE l.user_id = ? AND l.reaction = 'raio' AND p.user_id != ? AND p.created_at >= ? AND p.created_at < ?", id, id, ini, fim),
+    q("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok' AND created_at >= ? AND created_at < ?", id, ini, fim),
+    q('SELECT COUNT(*) AS n FROM comments WHERE user_id = ? AND anon = 0 AND created_at >= ? AND created_at < ?', id, ini, fim)
+  ]);
+  const [posts, raiosRecebidos, raiosDados, seguidores, comentarios] = r.map((x) => (x.results[0] && x.results[0].n) | 0);
+  const conquistas = badgesOf({ posts, bolts: raiosRecebidos, followers: seguidores, verified: !!user.verified && user.role !== ROLE_EST, created: user.created_at }).length;
+  return { ano: RETRO_ANO, nome: user.name, posts, raiosRecebidos, raiosDados, seguidores, comentarios, conquistas, ativo: posts + raiosRecebidos + raiosDados + seguidores + comentarios > 0 };
+}
 function badgesOf({ posts, bolts, followers, verified, created }) {
   const b = [];
   if (verified) b.push(['verificado', 'Verificado', 'CRTR conferido']);
@@ -3094,6 +3113,7 @@ async function handle(req, env, ctx) {
         return json({ user: { ...publicUser(user), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await hasCv(env)) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
+      if (p === '/api/retro' && m === 'GET') return json(await retroAno(env, user)); /* Seu 2026 no UniRad */
       /* presença de quem aparece na tela agora (até 30 pessoas por vez); nunca uma lista de "quem está online" */
       if (p === '/api/presenca' && m === 'GET') {
         if (!(await presenceReady(env))) return json({ p: {} });

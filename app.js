@@ -683,7 +683,7 @@ function modalStEdit() {
    foto e "Seu status", com a chave Anônimo. Nenhuma das pílulas tem toque. */
 function stFotoQuem(n) {
   if (atuOn()) return `<span class="sed-pilula sed-ofc" role="status"><span class="avofc">${logo(32, 'sedq')}</span><span class="sed-pnome">Como UniRad</span></span>`;
-  return `<span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span class="sed-pnome">Seu status</span></span><button type="button" class="sed-pilula sed-anon" data-action="stedit-anon" role="switch" aria-checked="${!!n.anon}"><span class="sed-pnome">Anônimo</span><i class="sed-sw${n.anon ? ' on' : ''}" aria-hidden="true"></i></button>`;
+  return `<span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span class="sed-pnome">Seu status</span></span>${n.semAnon ? '' : `<button type="button" class="sed-pilula sed-anon" data-action="stedit-anon" role="switch" aria-checked="${!!n.anon}"><span class="sed-pnome">Anônimo</span><i class="sed-sw${n.anon ? ' on' : ''}" aria-hidden="true"></i></button>`}`;
 }
 /* liga os campos do editor (só eventos do próprio app, nada dentro do HTML) */
 /* linhas da folha Marcar (a lista inicial e o resultado da busca usam a mesma) */
@@ -1142,6 +1142,72 @@ async function openMuralGeralShare() {
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* ===== Seu 2026 no UniRad: convite no Início e cartão 9:16 com os números da própria pessoa =====
+   Só aparece para quem teve atividade com o próprio nome em 2026 (nada anônimo entra). O resultado fica guardado no
+   aparelho por 1 dia (não repete a leitura). Fechar o convite: ele não volta mais neste aparelho. Só no celular. */
+const RETRO_X = 'unirad_retro2026_x', RETRO_DE = Date.UTC(2026, 11, 1) + 4 * 3600e3, RETRO_ATE = Date.UTC(2027, 1, 1) + 4 * 3600e3;
+const retroKey = () => 'unirad_retro2026_' + (ui.user ? ui.user.id : '');
+function retroGuardado() { try { const c = JSON.parse(localStorage.getItem(retroKey()) || 'null'); return c && c.d && Date.now() - c.em < 86400000 ? c.d : null; } catch { return null; } }
+async function retroBusca() {
+  const c = retroGuardado(); if (c) return c;
+  const d = await Store.retro(); lsSet(retroKey(), JSON.stringify({ em: Date.now(), d })); return d;
+}
+function retroConvite() {
+  if (Store.mode !== 'api' || !ui.user || wide() || atuOn() || lsN(RETRO_X)) return '';
+  const t = Date.now(); if (t < RETRO_DE || t >= RETRO_ATE) return '';
+  const d = retroGuardado();
+  if (!d) { if (!ui.retroBusca) { ui.retroBusca = true; retroBusca().then((x) => { if (x && x.ativo && ui.tab === 'inicio') render(); }).catch(() => {}); } return ''; }
+  if (!d.ativo) return '';
+  return `<section class="retroinv" aria-label="Seu 2026 no UniRad"><span class="rie" aria-hidden="true">✨</span><span class="rit"><b>Seu 2026 no UniRad</b><small>Seus números do ano estão prontos</small></span><button type="button" class="rigo" data-action="retro-open">Ver</button><button type="button" class="rix" data-action="retro-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
+}
+const RETRO_ITENS = [['raiosRecebidos', '⚡', 'raios recebidos'], ['raiosDados', '⚡', 'raios que você deu'], ['posts', '📝', 'publicações'], ['seguidores', '👥', 'novos seguidores'], ['comentarios', '💬', 'comentários'], ['conquistas', '🏅', 'conquistas']];
+const retroAlt = (d) => `Seu 2026 no UniRad: ${RETRO_ITENS.map(([k, , l]) => `${d[k] | 0} ${l}`).join(', ')}.`;
+async function retroImage(d) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); if (!x) return null;
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji"';
+  const g = x.createLinearGradient(0, 0, W * 0.6, H); g.addColorStop(0, '#0b1f3a'); g.addColorStop(0.5, '#1f3a8a'); g.addColorStop(1, '#6d28d9');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.textAlign = 'left'; x.fillStyle = 'rgba(255,255,255,.85)'; x.font = `700 42px ${SANS}, ${EMO}`; x.fillText('⚡ UniRad', 90, 180);
+  x.fillStyle = '#fff'; x.font = `900 116px ${SANS}`; x.fillText('Seu 2026', 90, 350); x.fillText('no UniRad', 90, 478);
+  x.font = `600 46px ${SANS}`; x.fillStyle = 'rgba(255,255,255,.9)';
+  let nome = String(d.nome || ''); while (nome.length > 3 && x.measureText(nome).width > W - 180) nome = nome.slice(0, -2).trimEnd() + '…';
+  x.fillText(nome, 90, 566);
+  const TW = (W - 180 - 30) / 2, TH = 290;
+  RETRO_ITENS.forEach(([k, e, l], i) => {
+    const tx = 90 + (i % 2) * (TW + 30), ty = 650 + Math.floor(i / 2) * (TH + 30);
+    x.fillStyle = 'rgba(255,255,255,.13)'; x.beginPath(); if (x.roundRect) x.roundRect(tx, ty, TW, TH, 36); else x.rect(tx, ty, TW, TH); x.fill();
+    x.fillStyle = '#fff'; x.font = `800 112px ${SANS}`; x.fillText(Number(d[k] | 0).toLocaleString('pt-BR'), tx + 40, ty + 150);
+    x.font = `500 36px ${SANS}, ${EMO}`; x.fillStyle = 'rgba(255,255,255,.92)'; x.fillText(`${e} ${l}`, tx + 40, ty + 225);
+  });
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.8)'; x.font = `400 34px ${SANS}`; x.fillText('Só entra o que você fez com seu nome. Nada anônimo.', W / 2, 1664);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1770);
+  x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1800, 120, 8);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.9)); /* JPEG: cabe no limite de envio de foto do status */
+}
+async function openRetro() {
+  ui.shareOut = { id: 'retro', retro: true, semAnon: true, url: SITE, alt: 'Seu 2026 no UniRad', outro: 'do UniRad', arq: 'unirad-2026.jpg', st: Store.mode === 'api' };
+  openOver('retro');
+  const s = ui.shareOut;
+  try {
+    const d = await retroBusca();
+    if (!d || !d.ativo) throw new Error('Seus números aparecem quando você tiver atividade com o seu nome em 2026.');
+    const blob = await retroImage(d); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.d = d; s.alt = retroAlt(d); s.blob = blob; s.file = new File([blob], 'unirad-2026.jpg', { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = e.message || 'Não deu para abrir agora.'; }
+  if (ui.shareOut === s && ui.modal === 'retro') render();
+}
+function modalRetro() {
+  const s = ui.shareOut; if (!s || !s.retro) return '';
+  const body = s.err ? `<p class="muted">${esc(s.err)}</p>`
+    : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Montando seu cartão…</p>'
+    : `<img class="soimg retroimg" src="${s.src}" alt="${esc(s.alt)}">
+      ${s.st ? `<button class="btn big" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar como status'}</button>` : ''}
+      <button class="btn big out" data-action="retro-share">${ic('out', 20)} Compartilhar</button>
+      <p class="muted small center retronota">Só entra o que você fez com seu nome. Nada anônimo.</p>`;
+  return sheet('Seu 2026 no UniRad', `<div class="sobox">${body}</div>`);
 }
 /* abre "Relatar atraso" (do mural, de um local ou do convite do Início) */
 async function abreRelato() {
@@ -3319,6 +3385,7 @@ function screenHome() {
     ${topoCartao()}
     ${viewSwitch(Store.mode === 'api')}
     ${shortcuts()}
+    ${retroConvite()}
     ${composer()}
     ${!ui.posts ? loadingBox : feedCards(ui.posts) || (ui.view === 'seguindo' ? emptyState('users', 'Você ainda não segue ninguém', 'Toque no nome de um colega e escolha Seguir para ver as publicações dele aqui.', 'open-search', 'Buscar colegas') : catEmpty())}
     ${moreHtml()}
@@ -5970,7 +6037,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -6772,6 +6839,7 @@ document.addEventListener('click', async (ev) => {
         const key = await Store.upload(bl, { w: 1080, h: 1920 });
         stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = c ? { id: c.id } : null;
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
+        if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
         s.stBusy = false; return openOver('stedit');
       } catch (e) { s.stBusy = false; toast(e.message); return render(); }
     }
@@ -6788,6 +6856,13 @@ document.addEventListener('click', async (ev) => {
       e.d.mine[t] = v; cvPinta(id);
       try { await Store.rateCouncil(id, t, v); ui.councils = null; } catch (er) { e.d.mine[t] = antes; cvPinta(id); toast(er.message); return; }
       e.busy = false; return cvLoad(id);
+    }
+    if (a === 'retro-open') return openRetro();
+    if (a === 'retro-x') { lsSet(RETRO_X, Date.now()); return render(); }
+    if (a === 'retro-share') {
+      const s = ui.shareOut; if (!s || !s.file) return;
+      if (s.canFiles) { try { await navigator.share({ files: [s.file], text: 'Meu 2026 no UniRad' }); } catch { /* cancelado */ } return; }
+      soCopy(s); ui.modal = 'shareout'; return render(); /* sem compartilhar arquivo: a folha "Compartilhar" de sempre (baixar a imagem) */
     }
     if (a === 'mconv-x') { lsSet(MCONV_X, Date.now()); return render(); }
     if (a === 'mconv-relatar') return abreRelato();
@@ -7114,7 +7189,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'sed-troca') { const i = document.getElementById('sedTrocaIn'); if (i) i.click(); return; }
     if (a === 'stedit-sair-nao') { if(!ui.stSair)return; ui.stSair=false; popSilently(); return render(); }
     if (a === 'stedit-sair-sim') { ui.stSair=false; ui.skipPop=1; history.go(-2); if(ui.stVezBase){ vezSai(); ui.modal=(ui.stk||[]).pop()||null; if(!ui.modal)ui.stk=[]; return render(); } if(ui.stFoto){ snLimpa(); ui.modal='snew'; return render(); } ui.modal=null; ui.stk=[]; return render(); }
-    if (a === 'stedit-anon') { if(!ui.sn||atuOn())return; ui.sn.anon=!ui.sn.anon; return render(); }
+    if (a === 'stedit-anon') { if(!ui.sn||atuOn()||ui.sn.semAnon)return; ui.sn.anon=!ui.sn.anon; return render(); }
     if (a === 'stedit-text') { if(Date.now()-(ui.stArrastouEm||0)<250)return; stPanelSet(ui.stPanel==='text'?'':'text'); setTimeout(()=>{const i=document.getElementById('sttextin'); if(i){i.focus(); const n=i.value.length; i.setSelectionRange(n,n);}},50); return; }
     /* cor e fonte mudam na hora, sem redesenhar (o texto não perde o foco e o teclado continua aberto) */
     if (a === 'stedit-color') { stSave(); ui.stColor=el.dataset.c; el.parentNode.querySelectorAll('button').forEach((b)=>b.classList.toggle('on', b===el)); const t=document.getElementById('sttextin'); if(t){t.style.color=ui.stColor; t.focus({preventScroll:true});} return; }
