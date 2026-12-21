@@ -113,6 +113,7 @@ export function textFor(type, actor, n = 1) {
     case 'cortesia': return 'Um presente do UniRad para você 💚';
     case 'approved': return `${who} aceitou seu pedido para seguir`;
     case 'stmention': return actor ? `${actor} marcou você num status` : 'Marcaram você num status anônimo';
+    case 'stcontagem': return actor ? `A contagem de ${actor} chegou ao fim` : 'Uma contagem que você acompanhava chegou ao fim';
     default: return 'Novo aviso';
   }
 }
@@ -140,7 +141,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
-    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia)/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
+    const payload = { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia)/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;
