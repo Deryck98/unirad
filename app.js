@@ -461,7 +461,17 @@ function srhRows(l) {
 }
 function srhHtml() {
   const l = srhList(); if (!l.length) return '';
-  return `<div class="srhh"><span class="srh">Recentes</span>${l.length > SRH_TOP ? '<button class="lnk" data-action="srh-all">Ver tudo</button>' : ''}</div>${srhRows(l.slice(0, SRH_TOP))}`;
+  if (ui.srhAsk && ui.modal === 'search') return `<div class="srhh srhask" role="alert"><span>Apagar todas as pesquisas recentes?</span><span class="srhbt"><button class="btn out small" data-action="srh-no">Cancelar</button><button class="btn small" data-action="srh-clear">Limpar</button></span></div>`;
+  return `<div class="srhh"><span class="srh">Recentes</span><span class="srhbt">${l.length > SRH_TOP ? '<button class="lnk" data-action="srh-all">Ver tudo</button>' : ''}<button class="lnk" data-action="srh-ask">Limpar tudo</button></span></div>${srhRows(l.slice(0, SRH_TOP))}`;
+}
+/* Lote 4: busca vazia que sugere: recentes, "Em alta" (o mesmo do Início) e atalhos. Custo zero no banco. */
+const SR_ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cursos'], ['vagas', '💼', 'Vagas'], ['open-comms', '💬', 'Comunidades'], ['open-agenda', '📅', 'Agenda']];
+function srVazia() {
+  const tr = (ui.trend || []).slice(0, 8);
+  const alta = tr.length ? `<div class="srhh"><span class="srh">Em alta</span></div><div class="srtags">${tr.map((t) => `<button class="htag" data-action="sr-tag" data-tag="${esc(t.tag)}">#${esc(t.tag)}</button>`).join('')}</div>` : '';
+  const at = Store.mode === 'api' ? `<div class="srhh"><span class="srh">Atalhos</span></div><div class="sratal">${SR_ATALHOS.map(([a, e, l]) => `<button type="button" class="sratb" data-action="sr-atalho" data-to="${a}"><span class="atic" aria-hidden="true">${e}</span><span class="atl">${l}</span></button>`).join('')}</div>` : '';
+  const rec = srhHtml();
+  return rec || alta || at ? rec + alta + at : emptyState('search', 'Busque no UniRad', 'Pessoas, posts, vagas e cursos. Digite pelo menos 2 letras.');
 }
 /* tela cheia "Pesquisas recentes" (Ver tudo) */
 function modalSrhAll() {
@@ -474,7 +484,7 @@ function modalSrhAll() {
 }
 function srResults() {
   const s = ui.sr; if (!s) return '';
-  if (s.q.trim().length < 2) return srhHtml() || emptyState('search', 'Busque no UniRad', 'Pessoas, posts, vagas e cursos. Digite pelo menos 2 letras.');
+  if (s.q.trim().length < 2) return srVazia();
   if (s.busy && !s.res) return '<p class="muted small center pad8">Buscando…</p>';
   const r = s.res || { people: [], posts: [] };
   if (!r.people.length && !r.posts.length) return emptyState('search', 'Nada encontrado', 'Tente outra palavra ou outro nome.');
@@ -3235,7 +3245,14 @@ async function afterPublish(id, k0) {
 }
 /* rolagem infinita: carrega mais perto do fim; se falhar, mostra "Tentar de novo" e não fica repetindo */
 let moreObs = null;
+/* Lote 4: fim do feed com convite (Brasil todo e Seguir colegas). Só quando a lista acabou de verdade. */
+function fimFeed() {
+  if (Store.mode !== 'api' || !ui.user || !ui.posts || !ui.posts.length || ui.cat !== 'tudo' || atuOn()) return '';
+  const mine = ui.view === 'mine';
+  return `<section class="feedfim" id="feedfim"><span class="ffic" aria-hidden="true">✅</span><b>${mine ? 'Você viu tudo da sua região' : 'Você viu tudo por aqui'}</b><p class="muted small">${mine ? 'Veja o que os colegas do Brasil todo estão contando ou siga mais gente.' : 'Siga mais colegas para ver mais publicações.'}</p><div class="ffbt">${mine ? '<button class="btn sm" data-action="view" data-v="brasil">Ver Brasil todo</button>' : ''}<button class="btn out sm" data-action="open-people">Seguir colegas</button></div></section>`;
+}
 function moreHtml() {
+  if (ui.posts && !ui.more && !ui.moreFail) return fimFeed();
   if (!ui.posts || (!ui.more && !ui.moreFail)) return '';
   return `<div class="feedmore" id="feedmore">${ui.moreFail ? '<span class="muted small">Não foi possível carregar mais publicações.</span><button class="btn out" data-action="load-more">Tentar de novo</button>' : '<span class="fmspin" role="status" aria-label="Carregando mais publicações"></span>'}</div>`;
 }
@@ -3247,7 +3264,7 @@ function setupMore() {
   moreObs = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: '0px 0px 800px 0px' });
   moreObs.observe(el);
 }
-function paintMore() { const el = document.getElementById('feedmore'); if (el) { el.outerHTML = moreHtml(); } setupMore(); }
+function paintMore() { const el = document.getElementById('feedmore'); if (el) { el.outerHTML = moreHtml() || ''; } setupMore(); }
 async function loadMore() {
   if (ui.moreBusy || !ui.more || !ui.posts || ui.tab !== 'inicio') return;
   ui.moreBusy = true;
@@ -3329,7 +3346,8 @@ function screenDelays() {
       <div class="bar"><i style="width:${pct}%"></i></div>` : `<div class="small">Cada cadastro fortalece a categoria. <a href="#" data-action="invite" style="color:#fff;font-weight:700;display:inline-block;padding:8px 0">Convide seus colegas</a>.</div>`}
     </section>
     <div class="row between mhd"><h3 class="sec">Mural de atrasos</h3>${Store.mode === 'api' ? `<button class="linkbtn mshare" data-action="mural-geral-share">${ic('out', 16)} Compartilhar mural</button>` : ''}</div>
-    <div class="grid2">
+    ${!delays.total && Store.mode === 'api' ? `<section class="muralvazio"><span class="ffic" aria-hidden="true">🤝</span><b>Ainda não há relatos aqui</b><p class="small">${isEst() ? 'Quando um colega relatar um atraso, aparece aqui. Ninguém vê quem relatou.' : 'Seja quem abre o caminho, de forma anônima. Ninguém vê quem relatou.'}</p>${isEst() ? '' : '<button class="btn sm" data-action="new-delay">Relatar atraso</button>'}</section>` : ''}
+    <div class="grid2" ${!delays.total && Store.mode === 'api' ? 'hidden' : ''}>
       <div class="stat red"><div class="small">Relatos</div><div class="n">${delays.total}</div></div>
       <div class="stat amber"><div class="small">Atraso médio</div><div class="n">${delays.avgDays ? delays.avgDays + ' dias' : '—'}</div></div>
     </div>
@@ -4719,7 +4737,7 @@ function updateDmBadge() {
 function chatRowsHtml() {
   const c = chatState();
   if (!c.list) return loadingBox;
-  if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Nenhuma conversa ainda', 'Toque no lápis para conversar com um colega que você segue.', 'chat-new', 'Nova conversa');
+  if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Puxe conversa com um colega', 'Mande um oi para quem você segue: pode ser uma dúvida de plantão, uma vaga ou só para trocar ideia.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
   return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
@@ -5076,6 +5094,7 @@ function modalUser() {
   const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
     ? ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
+    : ui.user && u.id === ui.user.id ? emptyState('msg', 'Você ainda não publicou', 'Conte como foi o plantão, divulgue uma vaga ou faça uma pergunta aos colegas.', 'new-post', 'Fazer a primeira publicação')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
   const gg = Store.mode === 'api' && u.gostos ? u.gostos : null;
@@ -6963,7 +6982,14 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'calc-dur') { ui.calc.dur = Number(el.dataset.v); document.querySelectorAll('#calcDur .chip2').forEach((b) => b.classList.toggle('on', b.dataset.v === el.dataset.v)); const out = document.getElementById('calcOut'); if (out) out.innerHTML = calcOutHtml(); return; }
     if (a === 'open-tag') { ui.sr = { q: '#' + el.dataset.tag, type: 'tudo', res: null, busy: false }; ui.modal = null; openModal('search'); return runSearch(0); }
-    if (a === 'open-search') { ui.sr = { q: '', type: 'tudo', res: null, busy: false }; ui.srhAsk = false; return openModal('search'); }
+    if (a === 'open-search') { ui.sr = { q: '', type: 'tudo', res: null, busy: false }; ui.srhAsk = false; if (!ui.trend && Store.mode === 'api' && ui.user) Store.trending().then((r) => { ui.trend = r.tags || []; const o = document.getElementById('srres'); if (o && ui.modal === 'search' && ui.sr && ui.sr.q.trim().length < 2) o.innerHTML = srResults(); }).catch(() => {}); return openModal('search'); }
+    if (a === 'sr-tag') { if (!ui.sr) return; ui.sr.q = '#' + el.dataset.tag; const i = document.getElementById('srq'); if (i) i.value = ui.sr.q; srhAdd({ k: 't', q: ui.sr.q }); return runSearch(0); }
+    if (a === 'sr-atalho') {
+      /* sai da busca e faz o mesmo que o atalho do Início; o voltar volta para onde estava antes da busca */
+      const to = el.dataset.to; closeModal(); await new Promise((r) => setTimeout(r, 0));
+      if (to === 'vagas') { if (ui.tab !== 'inicio') { leaveHome(); ui.tab = 'inicio'; } ui.cat = 'vagas'; window.scrollTo(0, 0); return refresh({ quiet: true }); }
+      const b = document.createElement('button'); b.dataset.action = to; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); return;
+    }
     if (a === 'sr-post') { if (ui.sr) srhAdd({ k: 't', q: ui.sr.q }); return openPost(el.dataset.id); }
     if (a === 'srh-all') { ui.srhAsk = false; return openOver('srhall'); }
     if (a === 'srh-ask' || a === 'srh-no' || a === 'srh-del' || a === 'srh-clear') {

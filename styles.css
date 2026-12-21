@@ -2865,3 +2865,17 @@ main.feed .atfil{background:var(--card)}
 @keyframes numup{0%{transform:translateY(7px);opacity:.2}100%{transform:none;opacity:1}}
 .act.rxpop>span:not(.rxs):not(.rxem),.act.rxpop .qrn,.clike.rxpop>span:not(.rxem),.rx span.rxchip i{display:inline-block;animation:numup .15s ease-out}
 @media (prefers-reduced-motion:reduce){.act.rxpop>span:not(.rxs):not(.rxem),.act.rxpop .qrn,.clike.rxpop>span:not(.rxem),.rx span.rxchip i{animation:none}}
+
+/* Lote 4: busca que sugere, fim do feed e telas vazias com convite */
+.srhh .srhbt{display:flex;gap:12px}
+.srtags{display:flex;flex-wrap:wrap;gap:8px;padding:4px 2px 10px}
+.sratal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);padding:4px 0 8px}
+.sratb{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0;background:none;border:0;color:var(--text);font-weight:600;min-width:0}
+.sratb .atic{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:1px solid var(--line2);font-size:22px;line-height:1;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
+.sratb .atl{font-size:12px;letter-spacing:-.1px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feedfim,.muralvazio{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin:12px;padding:18px 16px;border-radius:var(--r);background:var(--card);border:1px solid var(--line)}
+.feedfim p,.muralvazio p{margin:0}
+.ffic{font-size:28px;line-height:1;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
+.ffbt{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.ffbt .btn.sm,.muralvazio .btn.sm{width:auto;min-height:40px;margin:0}
+.grid2[hidden]{display:none}
