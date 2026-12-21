@@ -2190,6 +2190,14 @@ function stPrev() {
   if (sv.g > 0) { sv.g--; sv.i = list[sv.g].stories.length - 1; sv.panel = false; return showStory(); }
   sv.panel = false; showStory();
 }
+/* arrastar para o lado: a pessoa seguinte (←) ou a anterior (→); depois da última, fecha */
+function stGrupo(d) {
+  const list = storyList(), sv = ui.sv; if (!sv) return;
+  const n = sv.g + d; if (n < 0) return;
+  if (n >= list.length) return closeModal();
+  const g = list[n], k = g.mine ? -1 : g.stories.findIndex((x) => !x.seen);
+  sv.g = n; sv.i = k < 0 ? 0 : k; sv.panel = false; showStory();
+}
 function curStory() { const g = ui.sv && storyList()[ui.sv.g]; return g ? { g, s: g.stories[ui.sv.i] } : null; }
 async function stReply(rapido) {
   const c = curStory(), inp = document.getElementById('strin'); if (!c || !inp || c.g.anon || c.g.mine) return;
@@ -2242,20 +2250,24 @@ function bindStory() {
   };
   z.addEventListener('pointerup', up);
   z.addEventListener('pointercancel', () => { t0 = 0; if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); });
-  // deslizar para baixo em qualquer ponto da tela fecha o status (a tela acompanha o dedo)
-  const wrap = ov.querySelector('.stwrap'); let sy = 0, sx = 0, dragging = false, moved = false;
-  wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button,input,.stpanel')) return; sy = e.clientY; sx = e.clientX; dragging = true; moved = false; });
+  // deslizar para baixo em qualquer ponto da tela fecha o status (a tela acompanha o dedo);
+  // para o lado troca de pessoa; para cima abre "Quem viu" (dono) ou o campo "Enviar mensagem" (quem vê)
+  const wrap = ov.querySelector('.stwrap'); let sy = 0, sx = 0, dragging = false, moved = false, lado = false;
+  wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button,input,.stpanel')) return; sy = e.clientY; sx = e.clientX; dragging = true; moved = false; lado = false; });
   wrap.addEventListener('pointermove', (e) => {
     if (!dragging) return; const dy = e.clientY - sy, dx = e.clientX - sx;
+    if (!moved && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) && !(ui.sv && ui.sv.panel) && !wide()) { moved = lado = true; ov.classList.add('paused'); wrap.style.transition = 'none'; }
+    if (lado) { wrap.style.transform = `translateX(${dx}px)`; return; }
     if (!moved && (dy < 12 || Math.abs(dx) > dy)) return;
     moved = true; ov.classList.add('paused');
     wrap.style.transition = 'none'; wrap.style.transform = `translateY(${Math.max(0, dy)}px)`; wrap.style.opacity = String(Math.max(0.4, 1 - dy / 600));
   });
   const end = (e) => {
     if (!dragging) return; dragging = false;
-    const dy = e.clientY - sy;
+    const dy = e.clientY - sy, dx = e.clientX - sx;
+    if (lado) { lado = false; wrap.style.transition = ''; wrap.style.transform = ''; if (Math.abs(dx) > 60) return stGrupo(dx < 0 ? 1 : -1); if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); return; }
     if (moved && dy > 80) return closeModal();
-    if (!moved && dy < -70 && Math.abs(dy) > Math.abs(e.clientX - sx) && ui.sv && !ui.sv.panel) { const vb = ov.querySelector('.stfoot [data-action=st-views]'); if (vb) return vb.click(); }
+    if (!moved && dy < -70 && Math.abs(dy) > Math.abs(dx) && ui.sv && !ui.sv.panel) { const vb = ov.querySelector('.stfoot [data-action=st-views]'); if (vb) return vb.click(); const rin = ov.querySelector('#strin'); if (rin) return rin.focus(); }
     if (moved) { wrap.style.transition = 'transform .2s, opacity .2s'; wrap.style.transform = ''; wrap.style.opacity = ''; if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); }
   };
   wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
