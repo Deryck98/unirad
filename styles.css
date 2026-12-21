@@ -2636,3 +2636,55 @@ html[data-theme=dark] .cupr,html[data-theme=dark] .cudpr{color:var(--gold)}
 .pgrow .pgpl{color:var(--text)}
 .pgrec{margin-top:8px}.pgrec input{width:100%;font-size:16px}.pgrec .arow{margin-top:8px}
 #pixIn{width:100%;font-size:16px}
+/* plano Plus: currículo digital */
+.gselo.pgent>svg:first-child{flex:none;color:var(--muted)}
+.cvtop{display:flex;gap:12px;align-items:center;margin-bottom:8px}.cvtop .avatar.xl{width:64px;height:64px;flex:none;border-radius:50%;object-fit:cover}
+.cvnome{margin:0 0 2px;font-size:20px}
+.cvbio{margin:6px 0;font-size:var(--fs2)}
+.cvsec{margin:14px 0 6px;font-size:var(--fs2)}
+.cvlist{margin:0;padding-left:18px}.cvlist li{margin:3px 0}
+.cvchk{display:flex;gap:10px;align-items:center;min-height:40px;padding:4px 0;border-top:1px solid var(--line2);font-size:var(--fs2)}.cvchk input{width:20px;height:20px;flex:none}
+.cvvis{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}.cvvis small{width:100%}
+.pubcard.cvcard{text-align:left}
+/* comentários no status: balõezinhos no canto de baixo à esquerda, que somem sozinhos */
+.stcoms{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:4;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:74%;pointer-events:none}
+.stcb{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 6px;border-radius:18px;background:rgba(0,0,0,.5);color:#fff;font-size:var(--fs2);line-height:1.3;opacity:0;animation:stcsome 7s ease forwards}
+.stcb .avatar{width:26px;height:26px;font-size:11px;flex:none}
+.stcb span{min-width:0;overflow-wrap:anywhere}
+.stcb span b{display:block;font-size:var(--fs1);font-weight:700;opacity:.9}
+.stcb.fixo{animation:none;opacity:1}
+.stcx{pointer-events:auto;flex:none;min-width:26px;height:26px;border-radius:13px;border:0;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;padding:0 6px;font-size:var(--fs1);font-weight:700}
+.stcx.on{background:#e5484d}
+.stcrow span:nth-child(2){overflow-wrap:anywhere}
+.stcrow .stcx{background:var(--line2);color:inherit}.stcrow .stcx.on{background:#e5484d;color:#fff}
+.stv.digitando .stcoms,.stv.comentando .stemo{display:none}
+@keyframes stcsome{0%{opacity:0;transform:translateY(8px)}7%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){.stcb{animation-name:stcsomeR}@keyframes stcsomeR{0%,85%{opacity:1}100%{opacity:0;visibility:hidden}}}
+@media (max-width:380px){.stfoot:has(.stcom) .stzap{width:40px}}
+/* ---------- "Sua vez" (corrente de status) ---------- */
+.stvez{position:absolute;left:50%;transform:translateX(-50%);bottom:132px;z-index:4;width:min(78%,320px);box-sizing:border-box;padding:12px 14px;border-radius:var(--r-l);background:#fff;color:#14181f;box-shadow:0 6px 22px rgba(0,0,0,.28);display:flex;flex-direction:column;gap:6px;text-align:center}
+.stvez small{font-size:11px;font-weight:800;letter-spacing:.08em;color:#C23A8A}
+.stvez b{font-size:var(--fs3);line-height:1.3;word-break:break-word}
+.stvezr{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.stvezb,.stvezn{border:0;border-radius:999px;height:34px;padding:0 14px;font-weight:700;font-size:var(--fs2);display:inline-flex;align-items:center;gap:6px}
+.stvezb{background:linear-gradient(135deg,#C23A8A,#E8A317);color:#fff}
+.stvezn{background:#eef0f4;color:#14181f}
+.stvez.prev{bottom:auto;top:58%}
+.stvezx{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:50%;background:#eef0f4;color:#14181f;display:flex;align-items:center;justify-content:center}
+.sn-vezbtn{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;z-index:3;border:1px solid rgba(255,255,255,.75);background:rgba(0,0,0,.4);color:#fff;border-radius:999px;height:36px;padding:0 16px;font-weight:700;font-size:var(--fs2)}
+.sed-vez{font-size:10px!important;line-height:1.05;font-weight:800}
+.vezask input{height:44px;border:1px solid var(--line);border-radius:var(--r-s);padding:0 12px;font-size:16px;background:var(--soft);color:var(--text)}
+.vezask p{margin:0;text-align:center}
+.vezask label.vezsem{font-size:var(--fs2);display:flex;gap:8px;align-items:center}
+.vezq{font-size:var(--fs4);font-weight:700;margin:0 0 4px;word-break:break-word}
+.vezgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.veztile{border:0;background:none;padding:0;color:var(--text);display:flex;flex-direction:column;gap:3px;text-align:left;min-width:0}
+.veztile b,.veztile small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs1)}
+.vezth{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:9/14;border-radius:var(--r-s);overflow:hidden;color:#fff}
+.vezth:has(img){background:#141a24}
+.vezth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vezth i{font-style:normal;font-size:11px;font-weight:700;padding:6px;text-align:center;word-break:break-word}
+.vezden{display:block;margin:4px auto 0;color:var(--muted);font-size:var(--fs2)}
+.vezden.on{color:#d33}
+.stav.vezsem{background:linear-gradient(135deg,#C23A8A,#E8A317)}
+.vezbdg{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);font-style:normal;font-size:9px;font-weight:800;white-space:nowrap;padding:1px 6px;border-radius:999px;background:#C23A8A;color:#fff;border:2px solid var(--card)}

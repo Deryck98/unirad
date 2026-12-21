@@ -6,8 +6,9 @@ import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut } from './cursos.js';
+import { hasCv, cvApi, cvPublico, cvFoto } from './cv.js';
 import { COMENTARIO_MAX } from '../limites.js';
-import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano } from './selo.js';
+import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
 
@@ -558,6 +559,7 @@ async function deleteAccount(req, env, user) {
   }
   try { await env.DB.prepare('DELETE FROM agendados WHERE user_id = ?').bind(id).run(); } catch { /* posts agendados: tabela ainda não criada */ }
   if (await hasCursos(env)) await env.DB.batch([env.DB.prepare('DELETE FROM curso_cliques WHERE user_id = ? OR curso_id IN (SELECT id FROM cursos WHERE user_id = ?)').bind(id, id), env.DB.prepare('DELETE FROM cursos WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM vendedores WHERE user_id = ?').bind(id)]);
+  if (await hasCv(env)) await env.DB.prepare('DELETE FROM curriculos WHERE user_id = ?').bind(id).run(); /* currículo digital (Plus) */
   await apagarGostos(env, id);
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
@@ -592,6 +594,8 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM reports WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM poll_votes WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM reposts WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
+    ...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
+    ...((await hasVez(env)) ? [env.DB.prepare("UPDATE story_modelos SET user_id = '' WHERE user_id = ?").bind(id)] : []), /* a corrente segue para quem já entrou; o modelo não guarda mais quem lançou */
     env.DB.prepare('DELETE FROM story_views WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM story_votes WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM stories WHERE user_id = ?').bind(id),
@@ -744,7 +748,7 @@ async function searchAll(url, env, user) {
   const type = url.searchParams.get('type') || 'tudo';
   const out = { people: [], posts: [] };
   if (type === 'tudo' || type === 'pessoas') {
-    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
+    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
     out.people = r.results.map((u) => comVerde({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }, u.verde));
     /* a conta oficial também aparece na busca ("unirad", "uni rad", "oficial") */
     const nq = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
@@ -1604,6 +1608,52 @@ async function toggleLike(env, user, id, req) {
 }
 
 const STORY_TTL = DAY;
+/* comentários no status: até 120 caracteres, no máximo 5 por pessoa em cada status; somem com o status */
+const STCOM_MAX = 120, STCOM_POR = 5;
+let stComOk = false;
+async function hasStCom(env) { if (!stComOk) { try { await env.DB.prepare('SELECT 1 FROM story_comments LIMIT 0').all(); stComOk = true; } catch { /* migração 0049 ainda não aplicada */ } } return stComOk; }
+/* "Sua vez" (corrente): migração 0050 */
+let vezOk = false;
+async function hasVez(env) { if (!vezOk) { try { await env.DB.prepare('SELECT modelo_id FROM stories LIMIT 0').all(); await env.DB.prepare('SELECT 1 FROM story_modelos LIMIT 0').all(); vezOk = true; } catch { /* ainda sem a migração */ } } return vezOk; }
+const VEZ_SEMANA = 'vez:semana'; /* config: id do modelo da semana da conta oficial (fixo por 7 dias) */
+/* status da corrente que quem olha poderia ver e que ainda estão no ar (as mesmas regras de podeVerStory):
+   o meu e os do UniRad; anônimo, só da mesma região (sem conferir bloqueio, para não revelar quem escreveu);
+   com nome: conta ativa, sem bloqueio nos dois sentidos e perfil aberto ou seguido com pedido aprovado */
+const VEZ_WHERE = `s.modelo_id = ?1 AND s.created_at > ?2 AND (s.user_id = ?3 OR s.user_id = 'unirad'
+  OR (s.anon = 1 AND s.region = ?4)
+  OR (s.anon = 0 AND u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?3 AND k.blocked_id = s.user_id) OR (k.blocker_id = s.user_id AND k.blocked_id = ?3))
+      AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?3 AND f.followee_id = s.user_id AND f.status = 'ok'))))`;
+async function vezConta(env, user, m) {
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${VEZ_WHERE}`).bind(m, Date.now() - STORY_TTL, user.id, user.region).first();
+  return r ? r.n : 0;
+}
+async function vezApi(env, user, m, acao, method, url) {
+  if (!(await hasVez(env))) throw new HttpError(404, 'Em breve.');
+  const mo = await env.DB.prepare('SELECT id, pergunta, fixo, created_at FROM story_modelos WHERE id = ?').bind(m).first();
+  if (!mo) throw new HttpError(404, 'Esta corrente terminou.');
+  if (acao === 'denunciar' && method === 'POST') {
+    /* a pergunta pode ser denunciada como qualquer conteúdo: vai para o Painel (Problemas e sugestões), como denúncia */
+    const nd = (await env.DB.prepare("SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND kind = 'denuncia' AND created_at > ?").bind(user.id, Date.now() - DAY).first()).n;
+    if (nd >= 10) throw new HttpError(429, 'Muitas denúncias hoje. Tente de novo amanhã.');
+    await env.DB.prepare('INSERT INTO feedback (id, user_id, kind, text, done, created_at) VALUES (?, ?, ?, ?, 0, ?)').bind(crypto.randomUUID(), user.id, 'denuncia', `Pergunta da corrente "Sua vez" denunciada: “${mo.pergunta}” (modelo ${mo.id})`, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (acao || method !== 'GET') throw new HttpError(404, 'Não encontrado.');
+  const n = await vezConta(env, user, m);
+  if (!n) return json({ id: m, q: mo.pergunta, n: 0, itens: [] }); /* nada no ar que eu possa ver: o cartão some */
+  if (url.searchParams.get('lista') !== '1') return json({ id: m, q: mo.pergunta, n });
+  const r = await env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.region, s.created_at, s.caption, s.stickers, u.name, u.avatar, u.region AS ureg
+    FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${VEZ_WHERE} ORDER BY s.created_at DESC LIMIT 60`).bind(m, Date.now() - STORY_TTL, user.id, user.region).all();
+  const itens = r.results.map((x) => {
+    const ofc = x.user_id === OFC, eu = x.user_id === user.id;
+    /* anônimo: nunca nome, foto, região nem id de quem publicou; a hora só cheia (como na fileira) */
+    const quem = x.anon ? { anon: true, name: 'Anônimo' } : ofc ? { userId: OFC, name: 'UniRad', official: true } : { userId: x.user_id, name: x.name || 'Profissional', avatar: x.avatar || null, region: x.ureg || null };
+    return { id: x.id, text: x.text, bg: x.bg, image: x.image || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...quando(!!x.anon && !eu, x.created_at), mine: eu && !x.anon ? true : eu, ...quem };
+  });
+  return json({ id: m, q: mo.pergunta, n, itens });
+}
+/* apagar os comentários de um status, junto com ele (só depois da migração) */
+const stComDel = async (env, id) => ((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE story_id = ?').bind(id)] : []);
 const STORY_MAX = 200; /* status que vão de uma vez para a barra */
 const STORY_BGS = 48;
 
@@ -1611,13 +1661,14 @@ const STORY_BGS = 48;
 async function dropExpiredStories(env, max = 30) {
   const old = await env.DB.prepare('SELECT id, image FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
-    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
+    await env.DB.batch([...(await stComDel(env, r.id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
     if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
   }
   return old.results.length;
 }
 /* varredura completa, no horário agendado do servidor (até 2.000 por noite) */
 async function dropAllExpiredStories(env) {
+  if (await hasVez(env)) await env.DB.prepare('DELETE FROM story_modelos WHERE created_at < ? AND NOT EXISTS (SELECT 1 FROM stories s WHERE s.modelo_id = story_modelos.id)').bind(Date.now() - 8 * DAY).run().catch(() => {});
   for (let i = 0; i < 40; i++) if ((await dropExpiredStories(env, 50)) < 50) break;
 }
 /* quem abre a barra de status não espera a limpeza: ela roda depois da resposta, no máximo a cada 5 min por servidor */
@@ -1727,7 +1778,15 @@ async function listStories(env, user, ctx, brasil = false) {
   /* ordem da fileira: de quem eu sigo (e o UniRad), da minha região e por último do resto do Brasil; em cada grupo, não vistos e mais novos primeiro */
   list.sort((a, b) => (a.tier - b.tier) || (a.seen - b.seen) || (b.last - a.last));
   for (const g of list) delete g.tier;
-  return json({ mine, groups: list });
+  /* "Sua vez da semana" da conta oficial: fica no topo por 7 dias, enquanto houver status dela no ar que eu possa ver */
+  let vezSemana = null;
+  if (await hasVez(env)) {
+    const c = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(VEZ_SEMANA).first();
+    const mo = c && (await env.DB.prepare('SELECT id, pergunta FROM story_modelos WHERE id = ? AND fixo = 1 AND created_at > ?').bind(c.v, Date.now() - 7 * DAY).first());
+    const n = mo ? await vezConta(env, user, mo.id) : 0;
+    if (n) vezSemana = { id: mo.id, q: mo.pergunta, n };
+  }
+  return json({ mine, groups: list, ...(vezSemana ? { vezSemana } : {}) });
 }
 
 /* PR 7a: adesivos do status (texto e enquete; na foto minha também a posição da foto). Posição em fração do palco do editor
@@ -1809,8 +1868,32 @@ async function createStory(req, env, user) {
   if (n >= 10) throw new HttpError(429, asOfc ? 'O UniRad já publicou 10 status hoje. Aguarde um deles expirar.' : 'Você já publicou 10 status hoje. Aguarde um deles expirar.');
   await rateLimit(env, 'stories', user.id, 20, DAY);
   const id = crypto.randomUUID();
-  await env.DB.prepare('INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, Date.now(), postId, caption, stickers).run();
+  /* "Sua vez": entrar numa corrente (m = id do modelo; a pergunta é a do modelo, não a enviada) ou lançar uma nova */
+  let vez = null, stk = stickers;
+  if (b.vez && typeof b.vez === 'object') {
+    if (postId) throw bad('O "Sua vez" não vai em publicação compartilhada.');
+    if (!(await hasVez(env))) throw new HttpError(409, 'O "Sua vez" chega em breve.');
+    const mid = typeof b.vez.m === 'string' && UUID_RE.test(b.vez.m) ? b.vez.m : null;
+    if (mid) {
+      const mo = await env.DB.prepare('SELECT id, pergunta FROM story_modelos WHERE id = ?').bind(mid).first();
+      if (!mo || !(await vezConta(env, user, mid))) throw new HttpError(410, 'Esta corrente terminou: não há mais status dela no ar.');
+      vez = { m: mo.id, q: mo.pergunta, novo: false };
+    } else {
+      const q = str(b.vez.q, 80);
+      if (q.length < 3) throw bad('Escreva a pergunta do "Sua vez".');
+      vez = { m: crypto.randomUUID(), q, novo: true, fixo: asOfc && !!b.vez.semana ? 1 : 0 };
+    }
+    const o = stk ? JSON.parse(stk) : { w: 390, h: 693, items: [] };
+    o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length, q: vez.q, m: vez.m }];
+    stk = JSON.stringify(o);
+  }
+  const now0 = Date.now(), ins = env.DB.prepare(`INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers${vez ? ', modelo_id' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${vez ? ', ?' : ''})`)
+    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, now0, postId, caption, stk, ...(vez ? [vez.m] : []));
+  if (vez && vez.novo) {
+    const st = [env.DB.prepare('INSERT INTO story_modelos (id, story_id, user_id, pergunta, fixo, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(vez.m, id, owner, vez.q, vez.fixo, now0), ins];
+    if (vez.fixo) st.push(env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(VEZ_SEMANA, vez.m));
+    await env.DB.batch(st);
+  } else await ins.run();
   if (!(!asOfc && b.anon)) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   if (stickers) await avisaMarcados(env, user, { id, user_id: owner, anon: !asOfc && b.anon ? 1 : 0, region: asOfc ? 0 : user.region }, JSON.parse(stickers).men || []);
   return json({ id }, 201);
@@ -1850,12 +1933,47 @@ async function votosStory(env, id, nOps) {
 }
 const pollDe = (stickers) => { try { const o = JSON.parse(stickers || 'null'); return (o && Array.isArray(o.items) && o.items.find((x) => x.k === 'poll')) || null; } catch { return null; } };
 
+/* Comentários no status. Comenta quem pode ver o status (o dono não comenta o próprio). O dono (e o UniRad, para quem
+   está atuando como UniRad) vê todos; os outros veem o mais recente e os próprios. Quem comentou num status anônimo não
+   fica sabendo de quem é o status. Bloqueio nos dois sentidos: o comentário de quem está bloqueado não aparece. */
+async function stComentarios(env, user, id, st, cid, m, req) {
+  if (!(await hasStCom(env))) throw new HttpError(404, 'Comentários ainda não estão disponíveis.');
+  const dono = storyOwner(user, st.user_id);
+  if (!dono && !(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+  if (cid && m === 'DELETE') {
+    const c = await env.DB.prepare('SELECT user_id FROM story_comments WHERE id = ? AND story_id = ?').bind(cid, id).first();
+    if (!c) throw new HttpError(404, 'Comentário não encontrado.');
+    if (!dono && c.user_id !== user.id) throw new HttpError(403, 'Só quem publicou o status ou quem comentou pode apagar.');
+    await env.DB.prepare('DELETE FROM story_comments WHERE id = ?').bind(cid).run();
+    return json({ ok: true });
+  }
+  if (cid) throw new HttpError(404, 'Não encontrado.');
+  const lista = async () => {
+    const q = 'SELECT c.id, c.user_id, c.text, c.created_at AS t, u.name, u.avatar FROM story_comments c JOIN users u ON u.id = c.user_id WHERE c.story_id = ? AND u.suspended = 0 AND ' + NOBLK('c.user_id');
+    const r = dono ? await env.DB.prepare(q + ' ORDER BY c.created_at DESC LIMIT 100').bind(id, user.id, user.id).all()
+      : await env.DB.prepare(q + ' AND (c.user_id = ? OR c.id = (SELECT c2.id FROM story_comments c2 WHERE c2.story_id = ? AND ' + NOBLK('c2.user_id') + ' ORDER BY c2.created_at DESC LIMIT 1)) ORDER BY c.created_at DESC LIMIT 6').bind(id, user.id, user.id, user.id, id, user.id, user.id).all();
+    return r.results.reverse().map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, text: x.text, t: x.t, eu: x.user_id === user.id, del: dono || x.user_id === user.id }));
+  };
+  if (m === 'GET') return json({ comments: await lista(), dono });
+  if (m !== 'POST') throw new HttpError(404, 'Não encontrado.');
+  if (dono || st.user_id === user.id) throw new HttpError(403, 'Quem publicou vê os comentários, mas não comenta o próprio status.');
+  let text = ''; try { const b = await req.json(); text = String((b && b.text) || '').replace(/\s+/g, ' ').trim(); } catch { /* sem corpo */ }
+  if (!text) throw bad('Escreva o comentário.');
+  if ([...text].length > STCOM_MAX) throw bad(`O comentário pode ter até ${STCOM_MAX} caracteres.`);
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM story_comments WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
+  if (n && n.n >= STCOM_POR) throw new HttpError(429, `Você já comentou ${STCOM_POR} vezes neste status.`);
+  await env.DB.prepare('INSERT INTO story_comments (id, story_id, user_id, text, created_at) VALUES (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), id, user.id, text, Date.now()).run();
+  /* um aviso por status para o dono, juntando os comentários ainda não lidos (sem nome: no anônimo o dono vê no status) */
+  if (st.user_id !== OFC) await notify(env, { to: st.user_id, type: 'stcomment', ref: id, snippet: 'status', by: user.id });
+  return json({ comments: await lista(), dono: false }, 201);
+}
+
 async function storyAction(env, user, id, action, m, req) {
   const st = await env.DB.prepare('SELECT user_id, anon, image, created_at, region, stickers FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
-    await env.DB.batch([env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
+    await env.DB.batch([...(await stComDel(env, id)), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
     return json({ ok: true });
   }
@@ -1864,6 +1982,7 @@ async function storyAction(env, user, id, action, m, req) {
     const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
     return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t })) });
   }
+  if (action === 'comments' || action.startsWith('comments/')) return await stComentarios(env, user, id, st, action.slice(9), m, req);
   if (action === 'votes' && m === 'GET') {
     const poll = pollDe(st.stickers); if (!poll) throw new HttpError(404, 'Este status não tem enquete.');
     const v = await votosStory(env, id, poll.ops.length);
@@ -2572,6 +2691,21 @@ async function cursoPage(req, env, url, slug) {
     .on('meta[property="og:image:height"]', { element(e) { e.remove(); } });
   return rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }));
 }
+/* ---------- currículo digital (/cv/NOME): prévia no WhatsApp com o nome e a função (sem foto nem dados marcados) ---------- */
+async function cvPage(req, env, url, slug) {
+  const c = await cvPublico(env, slug).catch(() => null);
+  const idx = await env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
+  const site = siteUrl(env, url);
+  const title = c ? `${c.nome} · Currículo UniRad` : 'UniRad';
+  const desc = c ? `${c.funcao}. Currículo digital no UniRad.` : 'A força da radiologia unida';
+  const rw = new HTMLRewriter()
+    .on('head', { element(e) { e.prepend('<base href="/">', { html: true }); } })
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
+    .on('meta[property="og:description"]', { element(e) { e.setAttribute('content', desc); } })
+    .on('meta[property="og:url"]', { element(e) { e.setAttribute('content', `${site}/cv/${slug}`); } });
+  return rw.transform(new Response(idx.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } }));
+}
 async function cursoFoto(env, slug) {
   const c = await cursoPublico(env, slug).catch(() => null);
   if (!c || !c.imagem || !KEY_RE.test(c.imagem)) return new Response('Não encontrado', { status: 404 });
@@ -2645,7 +2779,7 @@ function secure(res) {
   return r;
 }
 /* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
-const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory'];
+const ANON_NOTIF = ['like', 'clike', 'repost', 'zapstory', 'haha', 'chaha', 'hahastory', 'stcomment'];
 const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref é o id do comentário */
 /* avisos de quem está bloqueado (nos dois sentidos) não aparecem; os que não mostram autor ficam (esconder revelaria quem foi) */
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
@@ -2671,6 +2805,8 @@ async function handle(req, env, ctx) {
     }
     const pm = url.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)(\/foto)?$/);
     if (pm && req.method === 'GET') return pm[2] ? await profilePhoto(env, pm[1]) : await profilePage(req, env, url, pm[1]);
+    const cvm = url.pathname.match(/^\/cv\/([a-z0-9-]{1,60})(\/foto)?\/?$/);
+    if (cvm && req.method === 'GET') { if (seloReady() || (await hasSelo(env))) await carregaFundador(env); return cvm[2] ? await cvFoto(env, cvm[1]) : await cvPage(req, env, url, cvm[1]); }
     const cpm = url.pathname.match(/^\/curso\/([a-z0-9-]{1,80})(\/foto)?\/?$/);
     if (cpm && req.method === 'GET') return cpm[2] ? await cursoFoto(env, cpm[1]) : await cursoPage(req, env, url, cpm[1]);
     const sm = url.pathname.match(/^\/s\/([0-9a-f-]{36})(?:\/(foto|autor))?$/);
@@ -2705,6 +2841,13 @@ async function handle(req, env, ctx) {
         return json({ post: pubPost(po), url: `${siteUrl(env, url)}/s/${po.id}` }, 200, { 'cache-control': 'no-store' });
       }
       /* curso aprovado para a página pública /curso/NOME (sem conta: sem o link de compra, que fica para depois do cadastro) */
+      /* currículo digital (/cv/NOME) para quem abre sem conta: conta a visita */
+      const pcv = p.match(/^\/api\/pub\/cv\/([a-z0-9-]{1,60})$/);
+      if (pcv && m === 'GET') {
+        const cv = await cvPublico(env, pcv[1], { contar: true });
+        if (!cv) throw new HttpError(404, 'Este currículo não está disponível.');
+        return json({ cv, url: `${siteUrl(env, url)}/cv/${cv.slug}` }, 200, { 'cache-control': 'no-store' });
+      }
       const pcu = p.match(/^\/api\/pub\/curso\/([a-z0-9-]{1,80})$/);
       if (pcu && m === 'GET') {
         const r = await cursoPublico(env, pcu[1]);
@@ -2720,7 +2863,7 @@ async function handle(req, env, ctx) {
           env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
+        return json({ user: { ...publicUser(user), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await hasCv(env)) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
       /* presença de quem aparece na tela agora (até 30 pessoas por vez); nunca uma lista de "quem está online" */
@@ -2745,6 +2888,8 @@ async function handle(req, env, ctx) {
       /* atuando como UniRad, o chat é o da conta oficial (o servidor confere fundador + senha das últimas 24 h a cada pedido);
          as conversas pessoais do fundador não aparecem e nada sai pela conta pessoal */
       const chatUser = p.startsWith('/api/chats') && (await actingOfc(req, env, user)) ? { id: OFC, name: 'UniRad', show_presence: 0, is_admin: 0 } : user;
+      const cvRes = await cvApi(req, env, user, p, m, { json, bad, readJson, HttpError });
+      if (cvRes) return cvRes;
       const cursoRes = await cursosApi(req, env, user, p, m, url, { json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
       if (cursoRes) return cursoRes;
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
@@ -3394,7 +3539,8 @@ async function handle(req, env, ctx) {
       if (p === '/api/stories' && m === 'GET') return await listStories(env, user, ctx, url.searchParams.get('v') === 'brasil');
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
-      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes))?$/);
+      { const vm = p.match(/^\/api\/stories\/vez\/([0-9a-f-]{36})(?:\/(denunciar))?$/); if (vm) return await vezApi(env, user, vm[1], vm[2] || '', m, url); }
+      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|comments|comments\/[0-9a-f-]{36}))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
       const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin))?$/);
       if (pm) {

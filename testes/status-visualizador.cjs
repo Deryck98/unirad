@@ -68,13 +68,13 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
     check(`${n}: a imagem preenche a largura toda (de ponta a ponta, 9:16, cantos arredondados) com o fundo desfocado da própria imagem`, e.cv && e.cv.l === 0 && e.cv.w === e.W && Math.abs(e.cv.h - Math.round(e.W * 16 / 9)) <= 1 && e.raio >= 10 && e.img && e.img.w === e.W && e.blur, JSON.stringify({ cv: e.cv, img: e.img, raio: e.raio, blur: e.blur }));
     check(`${n}: a pergunta da enquete aparece em maiúsculas no cabeçalho do adesivo`, e.enq && e.enq.t === 'Vai ter café no plantão?' && e.enq.tt === 'uppercase' && e.enq.vis === 'VAI TER CAFÉ NO PLANTÃO?', JSON.stringify(e.enq));
     const ic = e.icones.map((x) => x.a).join();
-    check(`${n}: barra: pílula "Enviar mensagem" sem corte e, fora dela e na mesma linha, raio, 😂 e compartilhar`, e.pil && e.ph && e.ph.cabe && e.ph.txt === 'Enviar mensagem' && ic === 'st-zap:raio,st-zap:haha,st-share' && e.icones.every((x) => x.l >= e.pil.r && Math.abs((x.t + x.b) / 2 - (e.pil.t + e.pil.b) / 2) <= 2 && x.r <= e.W) && e.pil.w >= e.W * 0.5 && !e.enviar && !e.emo, JSON.stringify({ pil: e.pil, ph: e.ph, ic: e.icones, env: e.enviar }));
+    check(`${n}: barra: pílula "Enviar mensagem" sem corte e, fora dela e na mesma linha, raio, comentar e compartilhar (o 😂 foi para a grade de emojis)`, e.pil && e.ph && e.ph.cabe && e.ph.txt === 'Enviar mensagem' && ic === 'st-zap:raio,st-com,st-share' && e.icones.every((x) => x.l >= e.pil.r && Math.abs((x.t + x.b) / 2 - (e.pil.t + e.pil.b) / 2) <= 2 && x.r <= e.W) && e.pil.w >= e.W * 0.45 && !e.enviar && !e.emo, JSON.stringify({ pil: e.pil, ph: e.ph, ic: e.icones, env: e.enviar }));
     if (CAP && (n === '390 claro' || n === '390 escuro' || n === '360 claro')) await pg.screenshot({ path: path.join(PREV, `normal-${n.replace(' ', '-')}.png`) });
     /* tocar em "Enviar mensagem" abre o teclado (simulado) */
     const cv0 = e.cv;
     await tap('#strin'); await pg.setViewportSize({ width: W, height: H - TEC }); await sleep(500);
     e = await m();
-    const esperado = n === '360 claro' ? ['☢️', '💀', '🔥', '👏', '😂', '😮'] : ['☢️', '💀', '😂', '😮', '😍', '😢'];
+    const esperado = n === '360 claro' ? ['☢️', '💀', '😂', '🔥', '👏', '😮'] : ['☢️', '💀', '😂', '😮', '😍', '😢']; /* o 😂 agora é fixo na grade (saiu do rodapé) */
     check(`${n}: com o teclado, os emojis aparecem grandes, 2 fileiras de 3, nesta ordem: ${esperado.join(' ')}${n === '360 claro' ? ' (os recentes; o raio não entra)' : ' (padrão)'}`, e.foco === 'strin' && e.emo && e.emo.map((x) => x.e).join() === esperado.join() && e.emo.every((x) => x.w >= 64) && e.emo[0].t === e.emo[2].t && e.emo[3].t === e.emo[5].t && e.emo[3].t > e.emo[0].b - 1, JSON.stringify(e.emo));
     const centro = e.emo && (e.emo[0].l + e.emo[2].r) / 2;
     check(`${n}: emojis centralizados acima da barra (desde os ajustes: soltos no meio da imagem)`, e.emo && Math.abs(centro - e.W / 2) <= 2 && e.emo[5].b <= e.pil.t, JSON.stringify({ centro, emo: e.emo && e.emo[5], pil: e.pil }));
@@ -97,7 +97,7 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
       await pg.setViewportSize({ width: W, height: H }); await sleep(500);
       await tap('#strin'); await pg.setViewportSize({ width: W, height: H - TEC }); await sleep(500);
       e = await m();
-      check(`${n}: o emoji usado vira o 1º dos recentes (☢️ 💀 😍 😂 😮 😢)`, e.emo && e.emo.map((x) => x.e).join() === ['☢️', '💀', '😍', '😂', '😮', '😢'].join(), JSON.stringify(e.emo && e.emo.map((x) => x.e)));
+      check(`${n}: o emoji usado vira o 1º dos recentes (☢️ 💀 😂 fixos, depois 😍 😮 😢)`, e.emo && e.emo.map((x) => x.e).join() === ['☢️', '💀', '😂', '😍', '😮', '😢'].join(), JSON.stringify(e.emo && e.emo.map((x) => x.e)));
       await pg.setViewportSize({ width: W, height: H }); await sleep(500);
     }
     /* anônimo: sem responder, só reagir */
@@ -105,7 +105,7 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
     if (await pg.$('#stv')) { await pg.$eval('#stv [data-action="close-modal"]', (x) => x.click()); await sleep(500); }
     await pg.$eval('.stbar [data-action="st-open"][aria-label="Status de Anônimo"]', (x) => x.click()); await pg.waitForSelector('#stv #stcanvas', { timeout: 8000 }); await sleep(600);
     e = await m();
-    check(`${n}: status anônimo: sem campo de mensagem e sem emojis, só o raio e o 😂`, !e.pil && !e.emo && e.icones.map((x) => x.a).join() === 'st-zap:raio,st-zap:haha', JSON.stringify(e.icones));
+    check(`${n}: status anônimo: sem campo de mensagem e sem emojis, só o raio e o comentar`, !e.pil && !e.emo && e.icones.map((x) => x.a).join() === 'st-zap:raio,st-com', JSON.stringify(e.icones));
     check(`${n}: sem erro nem bloqueio de segurança`, !avisos.length, avisos.join(' | '));
     await c.close();
   }

@@ -4,6 +4,7 @@
    amarelo = estudante. Anônimo nunca mostra selo. O verde só vale para quem tem o azul. */
 import { notify } from './notify.js';
 import { hasCursos, precoDestaque, destaquePago, destaqueDe } from './cursos.js';
+import { hasCv } from './cv.js';
 
 const DAY = 86400000;
 const PRAZO = 30 * DAY;
@@ -19,7 +20,7 @@ const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília 
    o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
 export const PLANOS = {
   basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: true }, /* Pix manual: o membro paga, toca em "Já paguei" e o fundador confere */
-  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false }
+  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false } /* abre sozinho quando o currículo digital existe (migração 0048): planoAberto */
 };
 
 let seloCols = false;
@@ -82,6 +83,13 @@ const planoAtual0 = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.
    o nome do plano direto: assim o fundador (acima de todos) já recebe qualquer benefício novo, de qualquer plano
    (inclusive dos que ainda vão existir), sem mexer de novo. Plano novo: acrescente aqui e em PLANOS. */
 const NIVEL = { basico: 1, plus: 2 };
+/* o Plus só abre com os três benefícios funcionando: prioridade na busca (sempre), currículo e contador (migração 0048) */
+async function planoAberto(env, k) { return !!PLANOS[k] && (PLANOS[k].aberto || (k === 'plus' && (await hasCv(env)))); }
+/* busca de pessoas: quem tem o Plus (e o Fundador, pela regra de sempre) vem primeiro; ninguém é escondido */
+export const PLUS_SQL = (a) => {
+  if (!seloCols) return '0';
+  return `(CASE ${fund ? `WHEN ${a}.id = '${String(fund.id).replace(/'/g, "''")}' THEN 1 ` : ''}WHEN ${a}.verified = 1 AND ${a}.selo_plano = 'plus' AND ${a}.selo_ate > ${Date.now()} THEN 1 ELSE 0 END)`;
+};
 export const temPlano = (u, minimo) => ehFundador(u) || (NIVEL[planoAtual(u)] || 0) >= (NIVEL[minimo] || Infinity);
 /* o que a própria pessoa vê sobre o selo dela (no /api/me) */
 export function meuSelo(u) {
@@ -105,17 +113,29 @@ const ALF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const novoCodigo = () => 'UR-' + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => ALF[b & 31]).join('');
 const dataBR = (ms) => new Date(ms + BRT).toISOString().slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 
+/* Subir do Básico para o Plus (decisão do dono, opção a): os dias que faltam do Básico PAGO viram dias de Plus, na
+   proporção do preço (9,90 / 19,90). Os dias do mês grátis não convertem: o Plus começa no dia da confirmação, mais os
+   dias convertidos. Ex.: faltam 20 dias de Básico pago → viram 9 dias de Plus (20 × 9,90 ÷ 19,90 = 9,9, para baixo). */
+export function trocaPlus(u, gratisEm, now = Date.now()) {
+  if (u.selo_plano !== 'basico' || !((u.selo_ate || 0) > now)) return null;
+  const fimGratis = gratisEm ? gratisEm + PRAZO : 0, desde = Math.max(now, fimGratis);
+  const diasBasico = Math.floor((u.selo_ate - now) / DAY), diasPagos = Math.max(0, Math.floor((u.selo_ate - desde) / DAY));
+  return { diasBasico, diasPagos, diasGratis: Math.max(0, diasBasico - diasPagos), diasPlus: Math.floor((diasPagos * PLANOS.basico.centavos) / PLANOS.plus.centavos) };
+}
+
 /* Ativar ou renovar um plano pago: soma meses a partir do fim do prazo atual (se ainda não venceu) ou de hoje.
    Grava tudo junto (assinatura, cópia no usuário e o pedido): ou tudo, ou nada. */
 async function ativar(env, H, uid, plano, { meses = 1, gratis = false, pedido = null } = {}) {
   if (!PLANOS[plano] || PLANOS[plano].produto !== 'selo') throw H.bad('Plano desconhecido.');
   if (ehFundador({ id: uid })) throw new H.HttpError(409, FUND_TEM);
-  const u = await env.DB.prepare('SELECT verified, role, suspended, selo_ate, cortesia FROM users WHERE id = ?').bind(uid).first();
+  const u = await env.DB.prepare('SELECT verified, role, suspended, selo_ate, selo_plano, cortesia FROM users WHERE id = ?').bind(uid).first();
   if (!u) throw new H.HttpError(404, 'Conta não encontrada.');
   if (!u.verified) throw new H.HttpError(409, 'O selo verde só pode ser dado para quem já tem o selo azul.');
   const a = await env.DB.prepare("SELECT gratis_em FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(uid).first();
   if (gratis && a && a.gratis_em) throw new H.HttpError(409, 'Esta pessoa já usou o mês grátis.');
-  const now = Date.now(), ate = Math.max(now, u.selo_ate || 0) + PRAZO * meses; /* 30 dias por mês pago (ou o grátis) */
+  const now = Date.now(), tr = plano === 'plus' && !gratis ? trocaPlus(u, a && a.gratis_em, now) : null;
+  /* 30 dias por mês pago (ou o grátis), a partir do fim do prazo atual; do Básico para o Plus, a partir de hoje + dias convertidos */
+  const ate = (tr ? now + tr.diasPlus * DAY : Math.max(now, u.selo_ate || 0)) + PRAZO * meses;
   const base = u.cortesia === 2 ? 'cortesia' : null;
   const st = [
     env.DB.prepare(`INSERT INTO assinaturas (user_id, produto, plano, vence_em, base, gratis_em, avisado, criado_em, atualizado_em) VALUES (?, 'selo', ?, ?, ?, ?, NULL, ?, ?)
@@ -125,7 +145,7 @@ async function ativar(env, H, uid, plano, { meses = 1, gratis = false, pedido = 
   ];
   if (pedido) st.push(pedido);
   await env.DB.batch(st);
-  return ate;
+  return tr ? Object.assign(new Number(ate), { troca: tr }) : ate;
 }
 
 /* pedido criado pelo fundador (Renovar no Painel: por exemplo, quem pagou fora do app). Fica registrado como ativado. */
@@ -203,8 +223,9 @@ export async function seloApi(req, env, user, p, m, H) {
     const ped = pe.results[0];
     return H.json({
       chave: await chavePix(env), pode: podeSelo(user), gratis: !a.results.length, plano: planoAtual(user), ate: (user.selo_ate || 0) > now ? user.selo_ate : null, cortesia: user.cortesia === 2,
-      planos: Object.fromEntries(Object.entries(PLANOS).filter(([, x]) => x.aberto).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
+      planos: Object.fromEntries((await Promise.all(Object.entries(PLANOS).map(async ([k, x]) => [k, x, await planoAberto(env, k)]))).filter((e) => e[2]).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
       pedido: ped ? { id: ped.id, produto: ped.produto, plano: ped.plano, centavos: ped.centavos, t: ped.criado_em } : null,
+      ...(trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) ? { troca: trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) } : {}),
       ...(cur ? { destaque: { centavos: await precoDestaque(env), ...(await destaqueDe(env, user.id)) } } : {})
     });
   }
@@ -230,7 +251,7 @@ export async function seloApi(req, env, user, p, m, H) {
       if (!(await destaqueDe(env, user.id)).gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Pedir o Destaque".');
     } else {
       const pl = PLANOS[plano];
-      if (!pl || !pl.aberto) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
+      if (!pl || !(await planoAberto(env, plano))) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
       const nao = podeSelo(user); if (nao) throw new H.HttpError(403, nao);
       if (plano === 'basico' && user.cortesia === 2) throw new H.HttpError(409, 'Você já tem o Básico para sempre, pela Cortesia UniRad.');
       if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Ativar 1 mês grátis".');
@@ -303,9 +324,10 @@ export async function seloApi(req, env, user, p, m, H) {
       await notify(env, { to: pe.user_id, type: 'notice', snippet: `Pagamento confirmado: seus cursos ficam em Destaque até ${dataBR(ate)}.` }).catch(() => {});
       return H.json({ ok: true, ate });
     }
-    const ate = await ativar(env, H, pe.user_id, pe.plano, { meses: pe.meses || 1, gratis: !!pe.gratis, pedido: pago });
-    await notify(env, { to: pe.user_id, type: 'selook', snippet: `Pagamento confirmado: seu ${nomeP} está ativo até ${dataBR(ate)}.` }).catch(() => {});
-    return H.json({ ok: true, ate });
+    const r = await ativar(env, H, pe.user_id, pe.plano, { meses: pe.meses || 1, gratis: !!pe.gratis, pedido: pago }), ate = Number(r), tr = r.troca;
+    const extra = tr && tr.diasPlus ? ` (inclui ${tr.diasPlus} ${tr.diasPlus === 1 ? 'dia' : 'dias'} que vieram do seu Básico)` : '';
+    await notify(env, { to: pe.user_id, type: 'selook', snippet: `Pagamento confirmado: seu ${nomeP} está ativo até ${dataBR(ate)}${extra}.` }).catch(() => {});
+    return H.json({ ok: true, ate, ...(tr ? { troca: tr } : {}) });
   }
   if (!uid) throw H.bad('Escolha a pessoa.');
   if (ehFundador({ id: uid })) throw new H.HttpError(409, FUND_TEM); /* renovar, lembrar, tirar ou marcar Cortesia: nada se aplica */

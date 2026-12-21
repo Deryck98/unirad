@@ -70,7 +70,7 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
     };
     let e = await m();
     pilula(e, 'fechada');
-    check(`${n}: fechada: raio, 😂 e compartilhar continuam fora da pílula`, e.icones.join() === 'st-zap:raio,st-zap:haha,st-share', e.icones.join());
+    check(`${n}: fechada: raio, comentar e compartilhar continuam fora da pílula`, e.icones.join() === 'st-zap:raio,st-com,st-share', e.icones.join());
     check(`${n}: sombra escura suave no alto da imagem, atrás da foto, do nome e das barrinhas`, e.so && /linear-gradient/.test(e.so.g) && Math.abs(e.so.t - e.cv.t) <= 1 && e.so.h >= 100 && e.nome.b <= e.so.b && e.prog.t >= e.so.t && e.av && e.av.b <= e.so.b, JSON.stringify({ so: e.so, nome: e.nome, prog: e.prog, cv: e.cv }));
     if (CAP && (n === '390 claro' || n === '390 escuro')) await pg.screenshot({ path: path.join(PREV, `normal-${n.replace(' ', '-')}.png`) });
     await tap('#strin'); await sleep(300); await pg.setViewportSize({ width: W, height: H - TEC }); await sleep(600);
