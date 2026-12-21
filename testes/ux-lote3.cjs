@@ -1,7 +1,7 @@
 /* Lote 3 (experiência): Avisos e reação.
    - A janela se chama "Avisos" (antes "Notificações"); o botão do topo continua com o raio ⚡ (marca do UniRad).
    - Vários "seguiu você de volta" do mesmo período viram uma linha só. As curtidas agrupadas continuam como estavam.
-   - Ao reagir, o número sobe num pulo curto (150 ms): no post, no comentário e na conversa.
+   - Ao reagir, o número sobe num pulo curto (150 ms; desde dez/2026, 250 a 300 ms): no post, no comentário e na conversa.
    Toque de verdade, 390 e 360 px, claro e escuro. Uso: node testes/ux-lote3.cjs (CAPTURA=1 salva em previas/ux-lote3) */
 const { chromium, devices } = require('playwright');
 const { execSync } = require('child_process');
@@ -71,9 +71,9 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'ux-lote3');
     if (await T.pg.$eval(sel, (b) => b.classList.contains('liked'))) { await T.tap(sel); await sleep(900); } /* já tinha reagido: tira antes */
     await T.tap(sel); await sleep(40);
     const an = await sobe(T.pg, sel);
-    check(`${tag}: post: tocar no raio faz o número subir (150 ms)`, /numup/.test(an), an);
+    check(`${tag}: post: tocar no raio faz o número subir (250 a 300 ms)`, /numup/.test(an), an);
     const dur = await T.pg.evaluate(() => { const d = document.createElement('span'); d.className = 'qrn'; const b = document.createElement('button'); b.className = 'act rxpop'; b.appendChild(d); document.body.appendChild(b); const v = getComputedStyle(d).animationDuration; b.remove(); return v; });
-    check(`${tag}: o pulo dura cerca de 150 ms`, dur === '0.15s', dur);
+    check(`${tag}: o pulo dura de 250 a 300 ms`, parseFloat(dur) >= 0.25 && parseFloat(dur) <= 0.3, dur);
     await sleep(500);
     /* comentário */
     await T.tap(`.post [data-action="comments"][data-id="${QID}"], .post [data-action="open-comments"][data-id="${QID}"]`).catch(() => {}); await T.pg.waitForSelector('.clike', { timeout: 8000 }).catch(() => {}); await sleep(500);

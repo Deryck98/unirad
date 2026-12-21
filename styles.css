@@ -1344,9 +1344,9 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 .rx.ot{margin-left:46px}
 
 /* curtir: animações curtas, só transform/opacity; desligadas em "reduzir movimento" */
-.act.rxpop>svg:first-child,.act.rxpop>.rxem{animation:rxpop .3s ease-out}
+.act.rxpop>svg:first-child,.act.rxpop>.rxem{animation:rxpop .28s cubic-bezier(.3,.7,.4,1);transform-origin:50% 50%}
 .act.rxpop::after{content:'';position:absolute;left:-1px;top:50%;width:34px;height:34px;margin-top:-17px;border-radius:50%;background:radial-gradient(circle,rgba(245,179,1,.55),rgba(245,179,1,0) 70%);opacity:0;pointer-events:none;animation:rxglow .32s ease-out}
-@keyframes rxpop{0%{transform:scale(1)}35%{transform:scale(1.35)}70%{transform:scale(.92)}100%{transform:scale(1)}}
+@keyframes rxpop{0%{transform:scale(1)}30%{transform:scale(1.4)}55%{transform:scale(.88)}75%{transform:scale(1.08)}90%{transform:scale(.98)}100%{transform:scale(1)}} /* pulo bem visível, com mola (ajuste dez/2026) */
 @keyframes rxglow{0%{opacity:.85;transform:scale(.4)}100%{opacity:0;transform:scale(1.9)}}
 .rxfly{position:fixed;z-index:310;font-size:26px;line-height:1;pointer-events:none;animation:rxfly .42s cubic-bezier(.3,.7,.4,1) forwards}
 @keyframes rxfly{0%{transform:translate(0,0) scale(1.3)}60%{transform:translate(calc(var(--dx) * .6),calc(var(--dy) * .6 - 24px)) scale(1.5)}100%{transform:translate(var(--dx),var(--dy)) scale(.75)}}
@@ -1357,8 +1357,8 @@ html[data-theme=dark] .nrow .ntxt b,html[data-theme=dark] .nrow .ntext{color:var
 
 /* chat: reação com animação curta (só transform/opacity) */
 .rx span{display:inline-block}
-.rx span.rxchip{animation:rxchip .38s ease-out}
-@keyframes rxchip{0%{transform:scale(0)}55%{transform:scale(1.35)}80%{transform:scale(.9)}100%{transform:scale(1)}}
+.rx span.rxchip{animation:rxchip .28s cubic-bezier(.3,.7,.4,1)}
+@keyframes rxchip{0%{transform:scale(.4)}35%{transform:scale(1.4)}60%{transform:scale(.88)}80%{transform:scale(1.08)}100%{transform:scale(1)}}
 .bub.me,.bub.ot{position:relative}
 .bburst{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;z-index:2;filter:drop-shadow(0 4px 10px rgba(0,0,0,.3));animation:bburst .6s ease-out forwards}
 @keyframes bburst{0%{opacity:0;transform:scale(.2)}30%{opacity:1;transform:scale(1.2)}55%{transform:scale(.95)}80%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
@@ -2208,7 +2208,7 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .stv-row .zp .emj{width:16px;height:16px;vertical-align:-3px}
 @media (prefers-reduced-motion:reduce){.stzap.rxpop{animation:none!important}}
 .clike .rxem{font-size:20px;line-height:1}.clike .chs{font-style:normal;font-size:12px;margin-left:2px}
-.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:rxpop .3s ease-out}
+.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:rxpop .28s cubic-bezier(.3,.7,.4,1);transform-origin:50% 50%}
 @media (prefers-reduced-motion:reduce){.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:none!important}}
 
 .qemojis{display:flex;gap:4px;overflow-x:auto;padding:6px 10px 2px}.qemojis button{font-size:26px;background:none;border:0;min-width:44px;min-height:44px}.stqemojis{display:flex;justify-content:center;gap:6px;padding:8px}.stqemojis button{font-size:38px;background:none;border:0;min-width:52px;min-height:52px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}.qrn{padding:10px 6px;margin:-10px -2px}.rxs{padding:10px 4px;margin:-10px 0}
@@ -2852,18 +2852,17 @@ button.stsldl{color:#4c3fd1;cursor:pointer;pointer-events:auto}
 .pills.atal .pill.atb{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-height:0;padding:4px 0;border:0;border-radius:var(--r-s);background:none;color:var(--text);font-weight:600;min-width:0}
 .pills.atal .atic{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:var(--card);border:1px solid var(--line2);font-size:22px;line-height:1;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
 .pills.atal .atl{font-size:12px;letter-spacing:-.1px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pills.atal .pill.atb.on{background:none;color:var(--text);animation:none}
-.pills.atal .pill.atb.on .atic{background:var(--navy);border-color:var(--navy);color:var(--gold)}
+.pills.atal .pill.atb.on{background:none;color:var(--text);animation:none} /* filtro ligado: discreto, só um anel azul no círculo */
+.pills.atal .pill.atb.on .atic{border-color:var(--blue);box-shadow:0 0 0 1.5px var(--blue)}
 html[data-theme=dark] .pills.atal .pill.atb{background:none;border:0;color:var(--text)}
 html[data-theme=dark] .pills.atal .atic{background:var(--card);border-color:var(--line2)}
-html[data-theme=dark] .pills.atal .pill.atb.on .atic{background:var(--gold);border-color:var(--gold);color:#0b1f3a}
 .atfil{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px 6px;font-size:var(--fs2);color:var(--muted);background:var(--soft)}
 main.feed .atfil{background:var(--card)}
 .pplinv{width:auto;margin:0 0 10px}
 
 /* Lote 3: ao reagir, o número sobe num pulo curto (150 ms), no post, no comentário e na conversa */
-@keyframes numup{0%{transform:translateY(7px);opacity:.2}100%{transform:none;opacity:1}}
-.act.rxpop>span:not(.rxs):not(.rxem),.act.rxpop .qrn,.clike.rxpop>span:not(.rxem),.rx span.rxchip i{display:inline-block;animation:numup .15s ease-out}
+@keyframes numup{0%{transform:translateY(10px);opacity:0}100%{transform:none;opacity:1}}
+.act.rxpop>span:not(.rxs):not(.rxem),.act.rxpop .qrn,.clike.rxpop>span:not(.rxem),.rx span.rxchip i{display:inline-block;animation:numup .26s cubic-bezier(.2,.8,.3,1)}
 @media (prefers-reduced-motion:reduce){.act.rxpop>span:not(.rxs):not(.rxem),.act.rxpop .qrn,.clike.rxpop>span:not(.rxem),.rx span.rxchip i{animation:none}}
 
 /* Lote 4: busca que sugere, fim do feed e telas vazias com convite */
