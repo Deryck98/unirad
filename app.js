@@ -242,7 +242,7 @@ const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user &&
 const ATU_FOLLOW = new Set(['follow', 'n-follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
 /* estudante: o que fica só para quem tem CRTR (o botão aparece apagado; o toque explica) */
 const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança', 'crel-new': 'Relatar problema com o conselho', 'cu-novo': 'Divulgar curso' };
-const ATU_PESSOAL = new Set(['cu-novo', 'cv-rate', 'so-feed', 'repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
+const ATU_PESSOAL = new Set(['cu-novo', 'cu-meus', 'cu-pdest', 'cu-editar', 'cu-apagar', 'cv-rate', 'so-feed', 'repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
   const u = ui.user, on = atuOn();
@@ -1136,7 +1136,7 @@ function cuCard(c) {
 }
 function modalCursos() {
   const s = ui.cu || {}, l = s.list;
-  const topo = s.off ? '' : s.pode === false || isEst() ? `<p class="muted small cuest">${ic('cap', 14)} Estudante acompanha os cursos. Divulgar curso é para quem tem CRTR.</p>` : `<div class="shact"><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>`;
+  const topo = s.off ? '' : s.pode === false || isEst() ? `<p class="muted small cuest">${ic('cap', 14)} Estudante acompanha os cursos. Divulgar curso é para quem tem CRTR.</p>` : `<div class="shact cushact"><button class="btn out sm" data-action="cu-meus">Meus cursos</button><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>`;
   const lista = s.off ? emptyState('book', 'Cursos em breve', 'A vitrine de cursos do UniRad está chegando.') : !l ? loadingBox : l.length ? `<div class="culist">${l.map(cuCard).join('')}</div>` : emptyState('book', 'Nenhum curso por aqui ainda', s.m === 'todos' ? 'Os cursos aparecem aqui depois de conferidos pelo UniRad.' : 'Nenhum curso nesta modalidade por enquanto.');
   return sheet('Cursos', `${topo}<div class="segtabs cufil" role="group" aria-label="Modalidade">${CU_FILTROS.map(([v, t]) => `<button class="${(s.m || 'todos') === v ? 'on' : ''}" data-action="cu-filtro" data-v="${v}" aria-pressed="${(s.m || 'todos') === v}">${t}</button>`).join('')}</div>
     ${lista}${l && s.more ? `<button class="btn out" data-action="cu-mais"${s.busy ? ' disabled' : ''}>${s.busy ? 'Carregando…' : 'Ver mais cursos'}</button>` : ''}
@@ -1173,19 +1173,21 @@ async function abreCurso(slug) {
   if (ui.cuv === v && ui.modal === 'curso') render();
 }
 function modalCursoNovo() {
-  const m = ui.cuMod || 'online';
-  return sheet('Divulgar meu curso', `<form data-form="cursonew" novalidate>
-    <label>Título <i class="req">*</i><input name="titulo" maxlength="80" required placeholder="Ex.: Curso de proteção radiológica"></label>
-    <label>Descrição curta <i class="req">*</i><textarea name="descricao" maxlength="300" rows="3" required placeholder="O que a pessoa aprende, carga horária, certificado…"></textarea></label>
+  const m = ui.cuMod || 'online', E = ui.cuEdit, vl = (k) => (E && E[k] != null ? esc(String(E[k])) : '');
+  const pr = E ? (E.preco == null ? '' : (E.preco / 100).toFixed(2).replace('.', ',')) : '';
+  return sheet(E ? 'Editar curso' : 'Divulgar meu curso', `<form data-form="cursonew" novalidate>
+    ${E ? '<p class="muted small cuhint2">Ao salvar, o curso volta para a análise do UniRad. O link do curso continua o mesmo.</p>' : ''}
+    <label>Título <i class="req">*</i><input name="titulo" maxlength="80" required placeholder="Ex.: Curso de proteção radiológica" value="${vl('titulo')}"></label>
+    <label>Descrição curta <i class="req">*</i><textarea name="descricao" maxlength="300" rows="3" required placeholder="O que a pessoa aprende, carga horária, certificado…">${vl('descricao')}</textarea></label>
     <div class="chips" role="group" aria-label="Modalidade">${Object.entries(CU_MOD).map(([v, t]) => `<button type="button" class="chip2 ${m === v ? 'on' : ''}" data-action="cu-mod" data-v="${v}">${t}</button>`).join('')}</div>
-    <label ${m === 'presencial' ? '' : 'hidden'} id="cuCid">Cidade <i class="req">*</i><input name="cidade" maxlength="60" placeholder="Ex.: Cidade Inventada"></label>
-    <label>Preço <span class="muted small">(opcional)</span><input name="preco" inputmode="decimal" maxlength="14" placeholder="Ex.: 199,90"></label>
+    <label ${m === 'presencial' ? '' : 'hidden'} id="cuCid">Cidade <i class="req">*</i><input name="cidade" maxlength="60" placeholder="Ex.: Cidade Inventada" value="${vl('cidade')}"></label>
+    <label>Preço <span class="muted small">(opcional)</span><input name="preco" inputmode="decimal" maxlength="14" placeholder="Ex.: 199,90" value="${pr}"></label>
     <p class="muted small cuhint">Vazio aparece "a combinar". Curso grátis: digite 0.</p>
-    <label>Link de compra <i class="req">*</i><input name="link" type="url" inputmode="url" maxlength="300" required placeholder="https://"></label>
-    <div class="cufoto"><input type="file" id="cuFotoIn" accept="image/*" hidden><img id="cuFotoPrev" alt="Foto escolhida" ${ui.cuFoto ? '' : 'hidden'}><button type="button" class="btn out sm" data-action="cu-foto">${ic('camera', 16)} ${ui.cuFoto ? 'Trocar foto' : 'Escolher foto'}</button></div>
+    <label>Link de compra <i class="req">*</i><input name="link" type="url" inputmode="url" maxlength="300" required placeholder="https://" value="${vl('link')}"></label>
+    <div class="cufoto"><input type="file" id="cuFotoIn" accept="image/*" hidden><img id="cuFotoPrev" alt="Foto escolhida" ${ui.cuFoto || (E && E.imagem) ? `${!ui.cuFoto && E && E.imagem ? `src="${imgUrl(E.imagem)}"` : ''}` : 'hidden'}><button type="button" class="btn out sm" data-action="cu-foto">${ic('camera', 16)} ${ui.cuFoto || (E && E.imagem) ? 'Trocar foto' : 'Escolher foto'}</button></div>
     <p class="muted small">O UniRad confere cada curso antes de aparecer na vitrine. A compra é feita no seu link: o UniRad não cobra nada nem participa da venda.</p>
     <div class="error" id="formError" role="alert"></div>
-    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Enviar para análise</button></div></form>`);
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">${E ? 'Salvar e reenviar' : 'Enviar para análise'}</button></div></form>`);
 }
 function bindCursoNovo() {
   const pin = document.getElementById('cuFotoIn'), pv = document.getElementById('cuFotoPrev'); if (!pin) return;
@@ -1203,9 +1205,11 @@ async function cursoEnviar(f, d) {
   if (b.modalidade === 'presencial' && b.cidade.length < 2) return err('Curso presencial: informe a cidade.');
   if (!/^https:\/\/\S+\.\S+/i.test(b.link)) return err('Coloque o link de compra completo, começando com https://');
   busy(f, true);
-  try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); await Store.cursoNovo(b); } catch (e) { busy(f, false); return err(e.message); }
-  busy(f, false); ui.cuFoto = null; ui.cuFotoUrl = null;
-  closeModal(); toast('Curso enviado! Ele aparece na vitrine depois que o UniRad aprovar.');
+  const E = ui.cuEdit;
+  try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); else if (E && E.imagem) b.imagem = E.imagem; if (E) await Store.cursoEditar(E.id, b); else await Store.cursoNovo(b); } catch (e) { busy(f, false); return err(e.message); }
+  busy(f, false); ui.cuFoto = null; ui.cuFotoUrl = null; ui.cuEdit = null;
+  closeModal(); toast(E ? 'Curso salvo. Ele volta para a análise do UniRad.' : 'Curso enviado! Ele aparece na vitrine depois que o UniRad aprovar.');
+  if (ui.modal === 'meuscursos') cuMeusCarrega();
 }
 /* compartilhar curso: as mesmas opções do compartilhar post (chat, status e outras redes, WhatsApp, copiar link) */
 function modalCursoShare() {
@@ -1271,7 +1275,7 @@ async function cursoAcao(a, el) {
   if (a === 'cu-share') { openOver('cushare'); return true; }
   if (a === 'cu-out') { const c = ui.cuv && ui.cuv.c; if (c) await openCursoOut(c); return true; }
   if (a === 'cu-chat') { const c = ui.cuv && ui.cuv.c; if (c) { openShareTo({ kind: 'curso', id: c.id, name: c.titulo, url: cuLink(c.slug), preco: cuPreco(c.preco) }); } return true; }
-  if (a === 'cu-novo') { ui.cuMod = 'online'; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
+  if (a === 'cu-novo') { ui.cuEdit = null; ui.cuMod = 'online'; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
   if (a === 'cu-mod') { ui.cuMod = el.dataset.v; for (const b of document.querySelectorAll('[data-action="cu-mod"]')) b.classList.toggle('on', b === el); const cid = document.getElementById('cuCid'); if (cid) cid.hidden = ui.cuMod !== 'presencial'; return true; }
   if (a === 'cu-foto') { const pin = document.getElementById('cuFotoIn'); if (pin) pin.click(); return true; }
   if (a === 'cu-feed') { ui.stk = []; ui.modal = null; popSilently(); ui.cat = 'cursos'; await refresh({ quiet: true }); return true; }
@@ -1292,6 +1296,70 @@ function screenPubCurso() {
     <button class="btn big" data-action="go-signup">Criar conta no UniRad</button>
     <button class="btn out" data-action="go-login">Já tenho conta</button>
   </main>`;
+}
+/* ---------- painel do vendedor: Meus cursos (estado, motivo, cliques), editar, apagar e o plano Destaque ---------- */
+const CU_EST = { analise: ['Em análise', 'warn'], aprovado: ['Aprovado', 'good'], recusado: ['Recusado', 'bad'], correcao: ['Precisa de correção', 'warn'] };
+const cuEstTag = (e) => { const [t, c] = CU_EST[e] || [e, '']; return `<span class="atag ${c}">${t}</span>`; };
+function modalMeusCursos() {
+  const M = ui.cuMeus;
+  if (!M) return sheet('Meus cursos', loadingBox);
+  if (M.err) return sheet('Meus cursos', `<p class="muted">${esc(M.err)}</p>`);
+  const v = M.vendedor || {};
+  const dest = v.destaque ? `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small></div>`
+    : `<div class="cudest"><b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? ` ${cuPreco(M.preco)} por mês.` : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} Por enquanto o UniRad ativa para você: nada é cobrado no app.</small>${M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
+  const item = (c) => `<div class="cumeu"><div class="row between gap8"><b class="cut">${esc(c.titulo)}</b>${cuEstTag(c.estado)}</div>
+    ${c.motivo && c.estado !== 'aprovado' ? `<p class="small cumot">${c.estado === 'recusado' ? 'Motivo' : 'O que corrigir'}: ${esc(c.motivo)}</p>` : ''}
+    <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · <b class="cucl">${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</b> em "Ver curso"</small>
+    <div class="arow gap8"><button class="btn out sm" data-action="cu-abrir" data-s="${esc(c.slug)}">Ver</button><button class="btn out sm" data-action="cu-editar" data-id="${c.id}">Editar</button><button class="btn out sm danger" data-action="cu-apagar" data-id="${c.id}">${ui.cuDel === c.id ? 'Toque de novo para apagar' : 'Apagar'}</button></div></div>`;
+  return sheet('Meus cursos', `${v.conferido ? `<p class="cuconfp">${cuConf({ conferido: true })} Seus cursos mostram o selo.</p>` : ''}${dest}
+    <div class="shact"><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>
+    ${M.cursos.length ? M.cursos.map(item).join('') : emptyState('book', 'Nenhum curso ainda', 'Divulgue seu curso: ele aparece na vitrine depois que o UniRad aprovar.')}
+    <p class="muted small cunota">Cliques: cada pessoa conta uma vez por dia em cada curso. Editar um curso manda de novo para a análise.</p>`);
+}
+async function cuMeusCarrega() {
+  const M0 = ui.cuMeus;
+  try { const r = await Store.cursosMeus(); ui.cuMeus = { ...r, pediu: M0 && M0.pediu }; } catch (e) { ui.cuMeus = { err: e.message || 'Não deu para carregar agora.' }; }
+  if (ui.modal === 'meuscursos') render();
+}
+async function cursoAcao2(a, el) {
+  if (a === 'cu-meus') { ui.cuMeus = null; ui.cuDel = null; openOver('meuscursos'); cuMeusCarrega(); return true; }
+  if (a === 'cu-editar') { const c = ((ui.cuMeus || {}).cursos || []).find((x) => x.id === el.dataset.id); if (!c) return true; ui.cuEdit = c; ui.cuMod = c.modalidade; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
+  if (a === 'cu-apagar') {
+    if (ui.cuDel !== el.dataset.id) { ui.cuDel = el.dataset.id; render(); return true; }
+    ui.cuDel = null; try { await Store.cursoApagar(el.dataset.id); toast('Curso apagado.'); } catch (e) { toast(e.message); } cuMeusCarrega(); return true;
+  }
+  if (a === 'cu-pdest') { el.disabled = true; try { await Store.sendFeedback('sugestao', 'Quero o plano Destaque para os meus cursos (pedido feito em Meus cursos).'); if (ui.cuMeus) ui.cuMeus.pediu = true; toast('Pedido enviado ao UniRad.'); } catch (e) { el.disabled = false; toast(e.message); } render(); return true; }
+  /* Painel do fundador, aba Cursos */
+  if (a === 'adm-cu-ok') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, 'aprovar', ''); toast('Curso aprovado. Já aparece na vitrine.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-mot') { ui.adm.cuMot = ui.adm.cuMot && ui.adm.cuMot.id === el.dataset.id && ui.adm.cuMot.acao === el.dataset.acao ? null : { id: el.dataset.id, acao: el.dataset.acao }; render(); const t = document.getElementById('cuMotTx'); if (t) t.focus(); return true; }
+  if (a === 'adm-cu-env') {
+    const mo = ui.adm.cuMot, tx = (document.getElementById('cuMotTx') || {}).value || ''; if (!mo) return true;
+    if (tx.trim().length < 3) { toast(mo.acao === 'recusar' ? 'Escreva o motivo da recusa.' : 'Escreva o que precisa corrigir.'); return true; }
+    el.disabled = true; try { await Store.adminCursoDecisao(mo.id, mo.acao, tx.trim()); ui.adm.cuMot = null; toast(mo.acao === 'recusar' ? 'Curso recusado. Quem vende recebe o motivo.' : 'Pedido de correção enviado.'); } catch (e) { el.disabled = false; toast(e.message); return true; } return admLoad('cur'), true;
+  }
+  if (a === 'adm-cu-selo') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { conferido: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Selo Vendedor conferido dado.' : 'Selo tirado.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-dest') { el.disabled = true; try { const r = await Store.adminVendedor(el.dataset.id, { destaque: el.dataset.v }); toast(el.dataset.v === 'tirar' ? 'Destaque tirado.' : `Destaque ativo até ${diaMes(r.destaque)}${r.gratis ? ' (mês grátis)' : ''}.`); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-preco') { const v = (document.getElementById('cuPrecoIn') || {}).value || ''; try { const r = await Store.adminCursosPreco(v.trim()); toast(r.preco == null ? 'Preço do plano: a definir.' : `Preço do plano: ${cuPreco(r.preco)} por mês.`); } catch (e) { toast(e.message); return true; } return admLoad('cur'), true; }
+  return false;
+}
+MODAIS_EXTRA.meuscursos = () => modalMeusCursos(); VOLTA_UM.add('meuscursos');
+/* aba Cursos do Painel: fila para aprovar, preço do plano Destaque e vendedores (cursos, cliques, selo, Destaque) */
+function cursosPanel(A) {
+  const d = A.cur;
+  if (!d) return loadingBox;
+  if (d.err) return `<p class="muted small">${esc(d.err)}</p>`;
+  const mot = A.cuMot;
+  const fila = d.fila.length ? d.fila.map((c) => `<div class="acard cufila">${c.imagem ? `<img class="aimg" src="${imgUrl(c.imagem)}" alt="" loading="lazy">` : ''}<b>${esc(c.titulo)}</b>
+    <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · por ${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</small>
+    <p class="small" style="margin:6px 0">${esc(c.descricao)}</p><a class="small culk" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.link)}</a>
+    ${mot && mot.id === c.id ? `<div class="lnkbox"><p class="muted small">${mot.acao === 'recusar' ? 'Motivo da recusa (quem vende recebe no sino):' : 'O que precisa corrigir (quem vende recebe no sino):'}</p><textarea id="cuMotTx" rows="2" maxlength="200" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="${mot.acao}">Cancelar</button><button class="btn small" data-action="adm-cu-env">${mot.acao === 'recusar' ? 'Recusar' : 'Pedir correção'}</button></div></div>`
+      : `<div class="arow gap8"><button class="btn small" data-action="adm-cu-ok" data-id="${c.id}">Aprovar</button><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="corrigir">Pedir correção</button><button class="btn out small danger" data-action="adm-cu-mot" data-id="${c.id}" data-acao="recusar">Recusar</button></div>`}</div>`).join('') : '<p class="muted small">Nenhum curso esperando aprovação.</p>';
+  const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" inputmode="decimal" maxlength="14" placeholder="Ex.: 29,90 (vazio: a definir)" value="${d.preco != null ? esc((d.preco / 100).toFixed(2).replace('.', ',')) : ''}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
+  const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${vbadge(v.verified, v.verde)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
+    <div class="cuvtags">${v.conferido ? cuConf({ conferido: true }) : ''}${v.destaque ? `<span class="cutag in">Destaque até ${diaMes(v.destaque)}</span>` : ''}</div>
+    ${v.cursos.map((c) => `<div class="arow2"><span><b>${esc(c.titulo)}</b></span><small class="muted">${(CU_EST[c.estado] || [c.estado])[0]} · ${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</small></div>`).join('')}
+    <div class="arow gap8"><button class="btn out small" data-action="adm-cu-selo" data-id="${v.id}" data-on="${v.conferido ? 0 : 1}">${v.conferido ? 'Tirar selo Vendedor conferido' : 'Dar selo Vendedor conferido'}</button><button class="btn small" data-action="adm-cu-dest" data-id="${v.id}" data-v="ativar">${v.gratis ? 'Ativar Destaque (1 mês grátis)' : v.destaque ? 'Mais 1 mês de Destaque' : 'Ativar Destaque (1 mês)'}</button>${v.destaque ? `<button class="btn out small danger" data-action="adm-cu-dest" data-id="${v.id}" data-v="tirar">Tirar Destaque</button>` : ''}</div></div>`).join('') : '<p class="muted small">Ninguém divulgou curso ainda.</p>';
+  return `<h4 class="usec" style="margin:4px 4px 6px">Cursos para aprovar${d.fila.length ? ` (${d.fila.length})` : ''}</h4>${fila}${preco}<h4 class="usec" style="margin:16px 4px 6px">Vendedores</h4>${vend}`;
 }
 /* página pública do post (/s/ID) para quem ainda não tem conta */
 function screenPubPost() {
@@ -1434,6 +1502,8 @@ function modalAdmin() {
     body = agendaPanel(A);
   } else if (A.tab === 'mur') {
     body = muralPanel(A);
+  } else if (A.tab === 'cur') {
+    body = cursosPanel(A);
   } else if (A.tab === 'selo') {
     body = seloPanel(A);
   } else {
@@ -1455,6 +1525,7 @@ function modalAdmin() {
 }
 /* ---------- Relatos e Locais: tudo do mural, mesmo abaixo de 2 pessoas (só o fundador vê) ---------- */
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['mur', 'Relatos']); /* aba antes de "Mais" */
+ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['cur', 'Cursos']); /* aba antes de "Mais" */
 function muralPanel(A) {
   const M = A.mur; if (!M) return loadingBox;
   if (M.err) return `<p class="muted">${esc(M.err)}</p>`;
@@ -1495,6 +1566,7 @@ async function admLoad(tab) {
     if (tab === 'vis') { let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
+    else if (tab === 'cur') { try { A.cur = await Store.adminCursos(); } catch (e) { A.cur = { err: e.message }; } }
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: e.message }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'selo') A.selos = await Store.adminSelos();
@@ -5337,7 +5409,7 @@ document.addEventListener('click', async (ev) => {
     if (atuOn() && ATU_FOLLOW.has(a)) { toast('Saia do modo para seguir.'); return; }
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
-    if (a.startsWith('cu-') && (await cursoAcao(a, el))) return; /* aba Cursos */
+    if ((a.startsWith('cu-') || a.startsWith('adm-cu-')) && ((await cursoAcao(a, el)) || (await cursoAcao2(a, el)))) return; /* aba Cursos e Meus cursos; painel: aba Cursos */
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
       if (!ui.user) { closeRootModal(); return; }
