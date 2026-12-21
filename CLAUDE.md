@@ -39,8 +39,9 @@ Estas regras valem para toda sessão e todo PR neste repositório. Quando um ped
 2. **Teste novo** em `testes/` que **falha no código antigo** e passa no novo. Rode no código antigo para provar.
 3. **Rode de novo** os testes que já existem e tocam no que mudou.
 4. **Capturas reais** (iPhone 13 simulado, claro e escuro) da tela nova ou mudada, salvas em `previas/<assunto>/`. Só nomes inventados.
-5. **Abra o PR sem mesclar.** Nunca mescle, nem quando parecer pronto. Quem mescla é o dono.
-6. Resolva conflitos com a `main` você mesmo.
+5. **Um PR por pedido.** Se o pedido tiver vários itens, junte tudo num PR só, ou faça um de cada vez e só abra o próximo depois que o dono avisar que o anterior foi mesclado. **Nunca deixe dois PRs abertos mexendo na linha da versão do `sw.js`.**
+6. **Abra o PR sem mesclar.** Nunca mescle, nem quando parecer pronto. Quem mescla é o dono.
+7. Resolva conflitos com a `main` você mesmo.
 
 ## Como rodar localmente
 - **Servidor local:** `npx wrangler dev --port 8787 --test-scheduled`. O `--test-scheduled` libera `/__scheduled?cron=...` para testar os agendamentos.
