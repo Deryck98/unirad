@@ -58,7 +58,8 @@ const addMonth = (ms) => ms + 30 * DAY; /* cada mês pago (ou o grátis) vale 30
 
   /* ---- ninguém compra nada nesta etapa ---- */
   check('pedido do Básico sem o nome do pagador não entra', (await api(O.pg, 'POST', '/api/selo/pedido', { plano: 'basico' })).s >= 400);
-  check('pedir plano Plus é recusado', (await api(O.pg, 'POST', '/api/selo/pedido', { plano: 'plus' })).s === 403);
+  check('pedir plano que não existe é recusado', (await api(O.pg, 'POST', '/api/selo/pedido', { plano: 'ouro', pagador: 'Fulano Teste' })).s >= 400);
+  check('pedir o Plus sem o nome de quem pagou é recusado', (await api(O.pg, 'POST', '/api/selo/pedido', { plano: 'plus' })).s >= 400);
   check('só o fundador abre a aba Selos', (await api(O.pg, 'GET', '/api/admin/selos')).s === 403 && (await adm('cortesia', { id: O.id, on: true }).then(() => api(O.pg, 'POST', '/api/admin/selos/tirar', { id: O.id }))).s === 403);
   await adm('cortesia', { id: O.id, on: false });
   const om = await me(O);

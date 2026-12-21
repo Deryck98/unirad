@@ -4,6 +4,7 @@
    amarelo = estudante. Anônimo nunca mostra selo. O verde só vale para quem tem o azul. */
 import { notify } from './notify.js';
 import { hasCursos, precoDestaque, destaquePago, destaqueDe } from './cursos.js';
+import { hasCv } from './cv.js';
 
 const DAY = 86400000;
 const PRAZO = 30 * DAY;
@@ -19,7 +20,7 @@ const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília 
    o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
 export const PLANOS = {
   basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: true }, /* Pix manual: o membro paga, toca em "Já paguei" e o fundador confere */
-  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false }
+  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false } /* abre sozinho quando o currículo digital existe (migração 0048): planoAberto */
 };
 
 let seloCols = false;
@@ -82,6 +83,13 @@ const planoAtual0 = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.
    o nome do plano direto: assim o fundador (acima de todos) já recebe qualquer benefício novo, de qualquer plano
    (inclusive dos que ainda vão existir), sem mexer de novo. Plano novo: acrescente aqui e em PLANOS. */
 const NIVEL = { basico: 1, plus: 2 };
+/* o Plus só abre com os três benefícios funcionando: prioridade na busca (sempre), currículo e contador (migração 0048) */
+async function planoAberto(env, k) { return !!PLANOS[k] && (PLANOS[k].aberto || (k === 'plus' && (await hasCv(env)))); }
+/* busca de pessoas: quem tem o Plus (e o Fundador, pela regra de sempre) vem primeiro; ninguém é escondido */
+export const PLUS_SQL = (a) => {
+  if (!seloCols) return '0';
+  return `(CASE ${fund ? `WHEN ${a}.id = '${String(fund.id).replace(/'/g, "''")}' THEN 1 ` : ''}WHEN ${a}.verified = 1 AND ${a}.selo_plano = 'plus' AND ${a}.selo_ate > ${Date.now()} THEN 1 ELSE 0 END)`;
+};
 export const temPlano = (u, minimo) => ehFundador(u) || (NIVEL[planoAtual(u)] || 0) >= (NIVEL[minimo] || Infinity);
 /* o que a própria pessoa vê sobre o selo dela (no /api/me) */
 export function meuSelo(u) {
@@ -203,7 +211,7 @@ export async function seloApi(req, env, user, p, m, H) {
     const ped = pe.results[0];
     return H.json({
       chave: await chavePix(env), pode: podeSelo(user), gratis: !a.results.length, plano: planoAtual(user), ate: (user.selo_ate || 0) > now ? user.selo_ate : null, cortesia: user.cortesia === 2,
-      planos: Object.fromEntries(Object.entries(PLANOS).filter(([, x]) => x.aberto).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
+      planos: Object.fromEntries((await Promise.all(Object.entries(PLANOS).map(async ([k, x]) => [k, x, await planoAberto(env, k)]))).filter((e) => e[2]).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
       pedido: ped ? { id: ped.id, produto: ped.produto, plano: ped.plano, centavos: ped.centavos, t: ped.criado_em } : null,
       ...(cur ? { destaque: { centavos: await precoDestaque(env), ...(await destaqueDe(env, user.id)) } } : {})
     });
@@ -230,7 +238,9 @@ export async function seloApi(req, env, user, p, m, H) {
       if (!(await destaqueDe(env, user.id)).gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Pedir o Destaque".');
     } else {
       const pl = PLANOS[plano];
-      if (!pl || !pl.aberto) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
+      if (!pl || !(await planoAberto(env, plano))) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
+      /* subir do Básico pago (ainda valendo) para o Plus: a regra do tempo que sobra ainda vai ser decidida pelo dono */
+      if (plano === 'plus' && user.selo_plano === 'basico' && (user.selo_ate || 0) > now) throw new H.HttpError(409, 'Para subir do Básico para o Plus, fale com a equipe do UniRad pelo suporte direto.');
       const nao = podeSelo(user); if (nao) throw new H.HttpError(403, nao);
       if (plano === 'basico' && user.cortesia === 2) throw new H.HttpError(409, 'Você já tem o Básico para sempre, pela Cortesia UniRad.');
       if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Ativar 1 mês grátis".');
