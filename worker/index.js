@@ -45,7 +45,7 @@ async function hasEst(env) { if (!estCols) { try { await env.DB.prepare('SELECT 
 const WELCOME_EST = 'Que bom ter você aqui! O UniRad é a rede da radiologia do Brasil, e estudantes fazem parte dela. Seu selo amarelo mostra que você é estudante. Toque para ver o que você pode fazer no app.';
 const noEst = (user) => { if (user.role === ROLE_EST) throw new HttpError(403, EST_ONLY); };
 const DELAY_TYPES = ['Salário atrasado', 'Pagamento abaixo do piso', 'Hora extra / plantão sem pagar', 'Adicional não pago', 'Outro'];
-const CATS = ['geral', 'vagas', 'cursos', 'enquete', 'aviso', 'novidade']; /* novidade: só a conta oficial (Novidade do UniRad) */
+const CATS = ['geral', 'vagas', 'concursos', 'cursos', 'enquete', 'aviso', 'novidade']; /* novidade: só a conta oficial (Novidade do UniRad) */
 const TOPICS = { estrutura: 'scale', protecao: 'scale', dosimetro: 'scale', ambiente: 'scale', piso: 'yn', jornada: 'yn', pagamento: 'yn', desconto: 'yn', exigiu: 'yn', cresp: 'scale', cfisc: 'scale', cconta: 'scale', cdef: 'scale', couve: 'scale' };
 const COUNCIL = ['cresp', 'cfisc', 'cconta', 'cdef', 'couve'];
 const COMP_ONLY = ['desconto', 'exigiu', 'vinculo'];
@@ -884,7 +884,7 @@ async function listPosts(url, env, user) {
   }
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ && authorQ !== OFC;
   const visibleSql = "p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
-  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official';
+  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official, p.concurso';
   let inner, iargs;
   if (sharedQ) {
     inner = `SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id = ?${catSql} AND (${visibleSql})`;
@@ -976,7 +976,7 @@ async function listPosts(url, env, user) {
     posts: posts.map((p) => ({
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null,
-      text: p.text, place: p.place || '', salary: p.salary || '', ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
+      text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
@@ -1432,7 +1432,7 @@ async function conferirPost(env, user, b, comLimite) {
   const scope = b.scope === 'brasil' ? 'brasil' : 'regiao';
   const text = str(b.text, 800);
   if (!CATS.includes(cat)) throw bad('Escolha o tipo da publicação.');
-  if (user.role === ROLE_EST && (cat === 'vagas' || str(b.salary, 40))) throw new HttpError(403, 'Publicar vaga ou salário: disponível para quem tem CRTR.');
+  if (user.role === ROLE_EST && (cat === 'vagas' || cat === 'concursos' || str(b.salary, 40))) throw new HttpError(403, cat === 'concursos' ? 'Publicar concurso: disponível para quem tem CRTR.' : 'Publicar vaga ou salário: disponível para quem tem CRTR.');
   if (text.length < 3) throw bad('Escreva algo na publicação.');
   let poll = null;
   if (cat === 'enquete') {
@@ -1454,16 +1454,32 @@ async function conferirPost(env, user, b, comLimite) {
     if (!/^[0-9a-f-]{36}$/.test(community) || cat !== 'geral') throw bad('Comunidade inválida.');
     if (!(await commRole(env, community, user.id))) throw new HttpError(403, 'Entre na comunidade para publicar.');
   }
-  return { cat, scope, text, poll, image, official, anon, community, place: cat === 'vagas' ? str(b.place, 80) : null, salary: cat === 'vagas' ? str(b.salary, 30) : null, mentions: b.mentions };
+  const concurso = cat === 'concursos' ? conferirConcurso(b.concurso) : null;
+  return { cat, scope, text, poll, image, official, anon, community, place: cat === 'vagas' ? str(b.place, 80) : null, salary: cat === 'vagas' ? str(b.salary, 30) : null, concurso, mentions: b.mentions };
 }
+
+/* Concurso: nome, órgão, vagas (opcional), inscrições até (AAAA-MM-DD) e link do edital (só https). Vai na coluna "concurso". */
+function conferirConcurso(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const nome = str(c.nome, 80), orgao = str(c.orgao, 80), ate = String(c.ate || '').slice(0, 10), ed = str(c.edital, 300);
+  if (nome.length < 3) throw bad('Escreva o nome do concurso.');
+  if (orgao.length < 2) throw bad('Escreva o órgão do concurso.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ate) || Number.isNaN(Date.parse(ate + 'T12:00:00Z'))) throw bad('Informe até quando vão as inscrições.');
+  let vagas = null;
+  if (c.vagas !== undefined && c.vagas !== null && String(c.vagas).trim() !== '') { vagas = Math.floor(Number(c.vagas)); if (!Number.isFinite(vagas) || vagas < 1 || vagas > 99999) throw bad('Número de vagas inválido.'); }
+  let u = null; try { u = new URL(ed); } catch { /* inválido */ }
+  if (!u || u.protocol !== 'https:' || !u.hostname.includes('.') || u.username || u.password) throw bad('O link do edital precisa ser um endereço https://');
+  return JSON.stringify({ nome, orgao, vagas, ate, edital: u.href });
+}
+const lerConcurso = (s) => { if (!s) return null; try { const c = JSON.parse(s); return c && c.nome ? c : null; } catch { return null; } };
 
 async function gravarPost(env, user, v, id) {
   const { cat, scope, text, poll, image, official, anon, community } = v;
   /* Aviso do UniRad: vale para o Brasil todo e para todas as regiões (região 0 = nenhuma região em especial) */
   const ofcAviso = official && cat === 'aviso';
-  await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official, concurso) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, user.id, cat, ofcAviso ? 'brasil' : scope, ofcAviso ? 0 : user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
-      v.place, v.salary, Date.now(), poll, image, community, official ? 1 : 0).run();
+      v.place, v.salary, Date.now(), poll, image, community, official ? 1 : 0, v.concurso || null).run();
   const nowT = Date.now();
   if (!community) await saveTags(env, id, text, nowT);
   await saveMentions(env, user, id, text, v.mentions, official ? 'UniRad' : anon ? null : user.name, official);
@@ -1507,7 +1523,7 @@ async function agendarPost(req, env, user) {
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM agendados WHERE user_id = ?').bind(user.id).first()).n;
   if (n >= AGD_MAX) throw bad(`Você já tem ${AGD_MAX} posts agendados. Espere um sair ou cancele um para marcar outro.`);
   const v = await conferirPost(env, user, b, true);
-  const dados = { cat: v.cat, scope: v.scope, text: v.text, poll: v.poll ? JSON.parse(v.poll) : null, image: v.image, anon: !!v.anon, place: v.place, salary: v.salary, mentions: (Array.isArray(b.mentions) ? b.mentions : []).slice(0, 5).map((x) => ({ id: String(x && x.id ? x.id : x).slice(0, 36) })) };
+  const dados = { cat: v.cat, scope: v.scope, text: v.text, poll: v.poll ? JSON.parse(v.poll) : null, image: v.image, anon: !!v.anon, place: v.place, salary: v.salary, concurso: v.concurso ? JSON.parse(v.concurso) : null, mentions: (Array.isArray(b.mentions) ? b.mentions : []).slice(0, 5).map((x) => ({ id: String(x && x.id ? x.id : x).slice(0, 36) })) };
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO agendados (id, user_id, quando, dados, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, user.id, quando, JSON.stringify(dados), Date.now()).run();
   return json({ id, quando }, 201);
