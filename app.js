@@ -2042,7 +2042,7 @@ function modalStory() {
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
     <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="Denunciar">${ic('dots', 22)}</button>` : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div><div class="stsombra" aria-hidden="true"></div>
-    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}</div>${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}</div>${wide() ? stKeys() : ''}</div>`;
+    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}</div>${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
 }
 /* ---------- "Sua vez" (corrente de status) ----------
    Cartão com a pergunta em cada status da corrente: "Sua vez" abre o editor já com a pergunta (fixa); "+N status" abre o
@@ -2261,6 +2261,7 @@ function stComPinta(s) {
   const c = curStory(); if (!c || c.s !== s) return;
   const b = document.getElementById('stcoms'); if (b) b.innerHTML = stComBaloes(s);
   const n = document.getElementById('stcomn'); if (n) n.textContent = (s.coms || []).length;
+  if (ui.sv && ui.sv.cjan) stCJanPinta(s);
   if (s.mine && ui.sv && ui.sv.panel) { const o = document.getElementById('stv'); if (o) { o.outerHTML = modalStory(); bindStory(); } }
 }
 async function stComCarrega(s) {
@@ -2288,17 +2289,72 @@ async function stComEnvia() {
   catch (e) { i.disabled = false; toast(e.message); }
 }
 async function stComAcao(a, el) {
-  if (a === 'st-com') { stComAbre(true); return true; }
+  if (a === 'st-com') { stCJan(true); return true; }
+  if (a === 'st-cjan-x') { stCJan(false); return true; }
+  if (a === 'st-cjan-env') { await stCJanEnvia(); return true; }
+  if (a === 'st-cjan-emo') { await stCJanEnvia(el.dataset.e); return true; }
   if (a === 'st-com-env') { await stComEnvia(); return true; }
   if (a === 'st-com-del') {
     const c = curStory(), id = el.dataset.id; if (!c || !ui.sv) return true;
     if (ui.sv.comDel !== id) { ui.sv.comDel = id; const o = document.getElementById('stv'); if (o) o.classList.add('paused'); stComPinta(c.s); const b = document.getElementById('stcoms'); if (b && !(c.s.mine && ui.sv.panel)) b.innerHTML = stComBaloes(c.s); return true; }
     ui.sv.comDel = null;
     try { await Store.storyCommentDel(c.s.id, id); c.s.coms = (c.s.coms || []).filter((x) => x.id !== id); toast('Comentário apagado.'); } catch (e) { toast(e.message); }
-    stComPinta(c.s); const o = document.getElementById('stv'); if (o && !ui.sv.panel) o.classList.remove('paused');
+    stComPinta(c.s); const o = document.getElementById('stv'); if (o && !stPausa()) o.classList.remove('paused');
     return true;
   }
   return false;
+}
+/* Janela de comentários (estilo "folha que sobe"): o balão do rodapé abre, para quem comenta e para o dono. Lista com foto,
+   nome e texto (o dono vê todos e apaga com ×; os outros veem o mais recente e os próprios, como antes), fileira de emojis
+   que enviam na hora e o campo "Adicione um comentário". O status fica pausado; fecha deslizando para baixo, tocando fora
+   ou no voltar do aparelho. Texto sempre escapado. */
+const STCJ_EMO = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
+const stPausa = () => !!(ui.sv && (ui.sv.panel || ui.sv.cjan));
+function stCJanLista(s) {
+  const l = s.coms;
+  if (!l) return loadingBox;
+  if (!l.length) return '<div class="stcjvazio"><b>Ainda não há nenhum comentário</b><small>Inicie a conversa.</small></div>';
+  return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
+}
+function stCJanHtml(s) {
+  return `<div class="stcfora" data-action="st-cjan-x" aria-hidden="true"></div><div class="stcjan" id="stcjan" role="dialog" aria-modal="true" aria-label="Comentários"><div class="grab"><i></i></div><div class="stcjl" id="stcjl">${stCJanLista(s)}</div>${s.mine ? '' : `<div class="stcjemo" role="group" aria-label="Emojis rápidos">${STCJ_EMO.map((e) => `<button type="button" data-action="st-cjan-emo" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div><div class="stcjf">${avatar(ui.user.name, ui.user.avatar, 'sm')}<input id="stcjin" type="text" maxlength="${STCOM_MAX}" placeholder="Adicione um comentário" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button type="button" class="stcjenv" data-action="st-cjan-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`}</div>`;
+}
+function stCJanPinta(s) {
+  const l = document.getElementById('stcjl'); if (!l) return;
+  l.innerHTML = stCJanLista(s); l.scrollTop = l.scrollHeight;
+}
+function stCJan(on, voltou) {
+  const sv = ui.sv, o = document.getElementById('stv'); if (!sv || !o || !!sv.cjan === !!on) return;
+  sv.cjan = !!on; sv.comDel = null; sv.com = false; sv.ask = false;
+  o.outerHTML = modalStory(); bindStory();
+  const o2 = document.getElementById('stv');
+  if (on) { pushH(); o2.classList.add('paused'); const c = curStory(); if (c) { if (c.s.coms) stCJanPinta(c.s); else stComCarrega(c.s); } }
+  else { if (!voltou) popSilently(); if (!stPausa()) o2.classList.remove('paused'); }
+}
+async function stCJanEnvia(txt) {
+  const c = curStory(), i = document.getElementById('stcjin'); if (!c) return;
+  const t = String(txt != null ? txt : i ? i.value : '').replace(/\s+/g, ' ').trim(); if (!t || ui.sv.cjEnv) return;
+  ui.sv.cjEnv = true;
+  try {
+    const r = await Store.storyComment(c.s.id, t); c.s.coms = r.comments || [];
+    if (i && txt == null) i.value = '';
+    stCJanPinta(c.s); const n = document.getElementById('stcomn'); if (n) n.textContent = c.s.coms.length;
+    const b = document.getElementById('stcoms'); if (b) b.innerHTML = stComBaloes(c.s);
+  } catch (e) { toast(e.message); }
+  ui.sv.cjEnv = false;
+}
+function bindStCJan() {
+  const j = document.getElementById('stcjan'); if (!j) return;
+  /* os toques na janela não chegam aos gestos do status (avançar, voltar, deslizar) */
+  const fora = document.querySelector('#stv .stcfora');
+  [j, fora].forEach((el) => el && ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointerup'].forEach((t) => el.addEventListener(t, (e) => e.stopPropagation())));
+  bindSheetDrag('stcjan', 'stcjl', () => stCJan(false));
+  const i = document.getElementById('stcjin');
+  if (i) {
+    i.addEventListener('focus', () => stLayout());
+    i.addEventListener('blur', () => setTimeout(stLayout, 150));
+    i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); stCJanEnvia(); } });
+  }
 }
 /* PR 7a: camada dos adesivos no status aberto. Uma caixa com a mesma proporção do palco do editor (w × h), encaixada na
    tela de quem vê; cada adesivo vai para a mesma fração da caixa, com o mesmo giro e o tamanho multiplicado pela proporção
@@ -2392,7 +2448,7 @@ let stH0 = 0, stW0 = 0, stTecAberto = false;
 function stLayout() {
   const ov = document.getElementById('stv'), wr = ov && ov.querySelector('.stwrap'); if (!wr) return;
   const vv = window.visualViewport, hv = Math.round(vv ? vv.height : window.innerHeight), W = wr.clientWidth;
-  const inp = document.getElementById('strin') || document.getElementById('stcin'), dig = !!inp && document.activeElement === inp;
+  const inp = document.getElementById('strin') || document.getElementById('stcin') || document.getElementById('stcjin'), dig = !!inp && document.activeElement === inp;
   if (W !== stW0) { stW0 = W; stH0 = 0; }
   if (!dig || !stH0) stH0 = Math.max(hv, dig ? window.innerHeight : 0);
   if (dig) { if (hv < stH0 - 120) stTecAberto = true; else if (stTecAberto && hv >= stH0 - 60) { stTecAberto = false; inp.blur(); } }
@@ -2434,7 +2490,7 @@ function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
   if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); if (!atuOn() || g.official) Store.viewStory(s.id).catch(() => {}); } /* o próprio status também: o anel fica cinza depois de visto */
-  sv.del = false; sv.cta = false; sv.com = false; sv.comDel = null; clearTimeout(sv.ctaT);
+  sv.del = false; sv.cta = false; sv.com = false; sv.cjan = false; sv.comDel = null; clearTimeout(sv.ctaT);
   if (first) return;
   const ov = document.getElementById('stv'); if (!ov) return render();
   ov.outerHTML = modalStory(); bindStory();
@@ -2477,12 +2533,13 @@ function stCta(on) {
   if (w) { w.classList.toggle('cta', !!on); const h = w.querySelector('.sthit'), b = w.querySelector('.stvp'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false'); if (b) b.tabIndex = on ? 0 : -1; }
   if (!ov) return;
   if (on) { ov.classList.add('paused'); sv.ctaT = setTimeout(() => { if (ui.sv === sv && ui.modal === 'story') stCta(false); }, 4000); }
-  else if (!sv.panel && !(document.activeElement && document.activeElement.id === 'strin')) ov.classList.remove('paused');
+  else if (!stPausa() && !(document.activeElement && document.activeElement.id === 'strin')) ov.classList.remove('paused');
 }
 function bindStory() {
   const z = document.getElementById('stzone'), ov = document.getElementById('stv'); if (!z || !ov) return;
   stLayout(); stAdesFit();
   { const c = curStory(); if (c) { stEnqCarrega(c.s); stComCarrega(c.s); stVezCarrega(c.s); } }
+  bindStCJan();
   const cin = ov.querySelector('#stcin');
   if (cin) {
     cin.addEventListener('focus', () => { ov.classList.add('paused', 'digitando', 'comentando'); stLayout(); });
@@ -2492,13 +2549,13 @@ function bindStory() {
   }
   const cur = ov.querySelector('[data-cur]');
   if (cur) cur.addEventListener('animationend', () => { if (ui.sv) stNext(); });
-  if (ui.sv && ui.sv.panel) ov.classList.add('paused');
+  if (stPausa()) ov.classList.add('paused');
   const sin = ov.querySelector('#strin');
   if (sin) {
     /* escrevendo: a pílula ocupa a largura toda, os ícones somem e os emojis aparecem acima da barra; enviar só com texto */
     const rep = sin.closest('.strep'), tem = () => rep.classList.toggle('tem', !!sin.value.trim());
     sin.addEventListener('focus', () => { const em = ov.querySelector('.stemo'); if (em) em.innerHTML = stqHtml(); /* os recentes podem ter mudado */ ov.classList.add('paused', 'digitando'); stLayout(); });
-    sin.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== sin) { ov.classList.remove('digitando'); if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); stLayout(); } }, 150); });
+    sin.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== sin) { ov.classList.remove('digitando'); if (!stPausa()) ov.classList.remove('paused'); stLayout(); } }, 150); });
     sin.addEventListener('input', tem); tem();
     /* tocar num emoji não tira o foco do campo (o teclado não pisca antes do envio) */
     const emo = ov.querySelector('.stemo'); if (emo) emo.addEventListener('mousedown', (e) => e.preventDefault());
@@ -2511,14 +2568,14 @@ function bindStory() {
   z.addEventListener('pointerdown', (e) => { swallow = !!(ui.sv && ui.sv.cta); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); });
   const up = (e) => {
     if (!t0) return;
-    if (e.target && e.target.closest && e.target.closest('.stvo, .cvote')) { t0 = 0; if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
+    if (e.target && e.target.closest && e.target.closest('.stvo, .cvote')) { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
     if (swallow) { swallow = false; t0 = 0; stCta(false); return; } /* toque fora do cartão com o balão aberto: só fecha o balão */ const held = Date.now() - t0, dx = e.clientX - x0, dy = e.clientY - y0; t0 = 0;
-    if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused');
+    if (!stPausa()) ov.classList.remove('paused');
     if (dy > 40 && Math.abs(dy) > Math.abs(dx)) return;
     if (held < 350 && Math.abs(dx) < 14 && Math.abs(dy) < 14) { const wr = wide() && ov.querySelector('.stwrap').getBoundingClientRect(); if (wr ? x0 < wr.left + wr.width * 0.33 : x0 < window.innerWidth * 0.33) stPrev(); else stNext(); }
   };
   z.addEventListener('pointerup', up);
-  z.addEventListener('pointercancel', () => { t0 = 0; if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); });
+  z.addEventListener('pointercancel', () => { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); });
   // deslizar para baixo em qualquer ponto da tela fecha o status (a tela acompanha o dedo);
   // para o lado troca de pessoa; para cima abre "Quem viu" (dono) ou o campo "Enviar mensagem" (quem vê)
   const wrap = ov.querySelector('.stwrap'); let sy = 0, sx = 0, dragging = false, moved = false, lado = false;
@@ -2534,10 +2591,10 @@ function bindStory() {
   const end = (e) => {
     if (!dragging) return; dragging = false;
     const dy = e.clientY - sy, dx = e.clientX - sx;
-    if (lado) { lado = false; wrap.style.transition = ''; wrap.style.transform = ''; if (Math.abs(dx) > 60) return stGrupo(dx < 0 ? 1 : -1); if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); return; }
+    if (lado) { lado = false; wrap.style.transition = ''; wrap.style.transform = ''; if (Math.abs(dx) > 60) return stGrupo(dx < 0 ? 1 : -1); if (!stPausa()) ov.classList.remove('paused'); return; }
     if (moved && dy > 80) return closeModal();
     if (!moved && dy < -70 && Math.abs(dy) > Math.abs(dx) && ui.sv && !ui.sv.panel) { const vb = ov.querySelector('.stfoot [data-action=st-views]'); if (vb) return vb.click(); const rin = ov.querySelector('#strin'); if (rin) return rin.focus(); }
-    if (moved) { wrap.style.transition = 'transform .2s, opacity .2s'; wrap.style.transform = ''; wrap.style.opacity = ''; if (!(ui.sv && ui.sv.panel)) ov.classList.remove('paused'); }
+    if (moved) { wrap.style.transition = 'transform .2s, opacity .2s'; wrap.style.transform = ''; wrap.style.opacity = ''; if (!stPausa()) ov.classList.remove('paused'); }
   };
   wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
 }
@@ -5450,6 +5507,7 @@ window.addEventListener('popstate', () => {
   /* editor de status sem painel e com edição: o voltar do aparelho pergunta antes de sair (repõe o passo do editor e o da caixa) */
   if (ui.modal === 'stedit' && filaVolta()) { pushH(); return; } /* várias fotos: volta para a anterior e repõe o passo */
   if (ui.modal === 'stedit' && !ui.stPanel && !ui.stSair && stEditado()) { ui.stSair = true; pushH(); pushH(); return render(); }
+  if (ui.modal === 'story' && ui.sv && ui.sv.cjan) { stCJan(false, true); return; } /* janela de comentários: o voltar fecha só ela */
   if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; return render(); }
   if (!ui.user) {
     ui.pre = Math.max(0, (ui.pre || 0) - 1);
@@ -5797,7 +5855,7 @@ function bindSwipeDown(el, onClose, ignore = 'input, select') {
   };
   el.addEventListener('touchend', end); el.addEventListener('touchcancel', () => { y0 = null; active = false; el.style.transform = ''; el.style.opacity = ''; });
 }
-function bindSheetDrag(sid, scrollId) {
+function bindSheetDrag(sid, scrollId, fecha = closeModal) {
   const s = document.getElementById(sid); if (!s) return;
   const sc = scrollId ? document.getElementById(scrollId) : s;
   let y0 = null, dy = 0, active = false;
@@ -5819,7 +5877,7 @@ function bindSheetDrag(sid, scrollId) {
   const end = () => {
     if (!active) { y0 = null; return; }
     const d = dy; y0 = null; active = false; s.style.transition = 'transform .2s';
-    if (d > 90) { s.style.transform = 'translateY(100%)'; setTimeout(closeModal, 150); } else s.style.transform = '';
+    if (d > 90) { s.style.transform = 'translateY(100%)'; setTimeout(fecha, 150); } else s.style.transform = '';
   };
   s.addEventListener('touchend', end); s.addEventListener('touchcancel', end);
 }
@@ -6185,7 +6243,7 @@ document.addEventListener('click', async (ev) => {
       } finally { s.votePend--; }
       return;
     }
-    if (a.startsWith('st-com') && (await stComAcao(a, el))) return;
+    if ((a.startsWith('st-com') || a.startsWith('st-cjan')) && (await stComAcao(a, el))) return;
     if ((a.startsWith('sx-') || a.startsWith('st-ask') || a.startsWith('st-den') || a === 'st-link') && (await stFaseAcao(a, el))) return;
     if ((a.startsWith('sn-vez') || a.startsWith('st-vez') || a.startsWith('vez-')) && (await vezAcao(a, el))) return;
     if (a === 'notif-story') {
@@ -6196,10 +6254,7 @@ document.addEventListener('click', async (ev) => {
       ui.svOne = g; ui.sv = { g: 0, i: g.stories.findIndex((y) => y.id === id) };
       showStory(true); return ui.modal ? openOver('story') : openModal('story');
     }
-    if (a === 'st-com-lista') { /* dono: o balão abre a lista de comentários (a mesma do deslizar para cima) */
-      const sv = ui.sv; if (!sv) return; if (!sv.panel) { const b = document.querySelector('#stv [data-action="st-views"]'); if (b) b.click(); }
-      setTimeout(() => { const t = document.querySelector('#stv .stcomlista'); if (t) t.scrollIntoView({ block: 'start' }); }, 60); return;
-    }
+    if (a === 'st-com-lista') { stCJan(true); return; } /* dono: o balão abre a mesma janela de comentários, com × para apagar */
     if (a === 'st-views') {
       const sv = ui.sv; sv.panel = !sv.panel; sv.viewers = null; const s = storyList()[sv.g].stories[sv.i];
       const ov = document.getElementById('stv'); ov.outerHTML = modalStory(); bindStory();

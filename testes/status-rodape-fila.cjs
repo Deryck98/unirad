@@ -63,9 +63,9 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     await po.$eval('.stbar [data-action="st-open"]', (e) => e.click()); await po.waitForSelector('#stv #stcanvas', { timeout: 8000 }); await sleep(1200);
     const nb = await po.$eval('#stv .stfoot [data-action="st-com-lista"]', (e) => e.textContent.trim()).catch(() => null);
     check(`${n}: o dono vê o balão com a quantidade de comentários`, nb === '2', String(nb));
-    await O.tap('#stv .stfoot [data-action="st-com-lista"]'); await po.waitForSelector('.stpanel .stcrow', { timeout: 6000 }).catch(() => {}); await sleep(400);
-    const lista = await po.$$eval('.stpanel .stcrow', (l) => l.length);
-    check(`${n}: tocar no balão abre a lista de comentários (com o × para apagar)`, lista === 2 && !!(await po.$('.stpanel .stcrow .stcx')), String(lista));
+    await O.tap('#stv .stfoot [data-action="st-com-lista"]'); await po.waitForSelector('#stcjan .stcjrow', { timeout: 6000 }).catch(() => {}); await sleep(400);
+    const lista = await po.$$eval('#stcjan .stcjrow', (l) => l.length);
+    check(`${n}: tocar no balão abre a lista de comentários (com o × para apagar)`, lista === 2 && !!(await po.$('#stcjan .stcjrow .stcx')), String(lista));
     if (n === '390 escuro' || n === '360 claro') await cap(po, 'dono', n);
     check(`${n}: sem erro (dono)`, !O.av.length, O.av.join(' | '));
     await O.c.close();
