@@ -1459,17 +1459,28 @@ async function conferirPost(env, user, b, comLimite) {
 }
 
 /* Concurso: nome, órgão, vagas (opcional), inscrições até (AAAA-MM-DD) e link do edital (só https). Vai na coluna "concurso". */
-function conferirConcurso(c) {
+function conferirConcurso(c, editalOpcional) {
   c = c && typeof c === 'object' ? c : {};
   const nome = str(c.nome, 80), orgao = str(c.orgao, 80), ate = String(c.ate || '').slice(0, 10), ed = str(c.edital, 300);
   if (nome.length < 3) throw bad('Escreva o nome do concurso.');
-  if (orgao.length < 2) throw bad('Escreva o órgão do concurso.');
+  if (orgao.length < 2 && !editalOpcional) throw bad('Escreva o órgão do concurso.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ate) || Number.isNaN(Date.parse(ate + 'T12:00:00Z'))) throw bad('Informe até quando vão as inscrições.');
   let vagas = null;
   if (c.vagas !== undefined && c.vagas !== null && String(c.vagas).trim() !== '') { vagas = Math.floor(Number(c.vagas)); if (!Number.isFinite(vagas) || vagas < 1 || vagas > 99999) throw bad('Número de vagas inválido.'); }
   let u = null; try { u = new URL(ed); } catch { /* inválido */ }
+  if (editalOpcional && !ed) return JSON.stringify({ nome, orgao, vagas, ate, edital: '' });
   if (!u || u.protocol !== 'https:' || !u.hostname.includes('.') || u.username || u.password) throw bad('O link do edital precisa ser um endereço https://');
   return JSON.stringify({ nome, orgao, vagas, ate, edital: u.href });
+}
+/* "Mover para Concursos": o autor da vaga ou o fundador muda só o tipo e completa os campos; nada é apagado (comentários, raios, foto e texto ficam) */
+async function moverConcurso(env, user, id, b) {
+  const p = await env.DB.prepare('SELECT user_id, cat FROM posts WHERE id = ?').bind(id).first();
+  if (!p) throw new HttpError(404, 'Post não encontrado.');
+  if (p.user_id !== user.id && !user.is_admin) throw new HttpError(403, 'Só quem publicou pode mover este post.');
+  if (p.cat !== 'vagas') throw bad('Só vagas podem ser movidas para Concursos.');
+  const c = conferirConcurso(b && b.concurso, true);
+  await env.DB.prepare("UPDATE posts SET cat = 'concursos', concurso = ? WHERE id = ? AND cat = 'vagas'").bind(c, id).run();
+  return json({ ok: true, concurso: JSON.parse(c) });
 }
 const lerConcurso = (s) => { if (!s) return null; try { const c = JSON.parse(s); return c && c.nome ? c : null; } catch { return null; } };
 
@@ -3813,7 +3824,7 @@ async function handle(req, env, ctx) {
       { const vm = p.match(/^\/api\/stories\/vez\/([0-9a-f-]{36})(?:\/(denunciar))?$/); if (vm) return await vezApi(env, user, vm[1], vm[2] || '', m, url); }
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|deslize|contagem|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
-      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin))?$/);
+      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin|concurso))?$/);
       if (pm) {
         const [, id, action] = pm;
         if (!action && m === 'DELETE') return await deletePost(env, user, id);
@@ -3842,6 +3853,7 @@ async function handle(req, env, ctx) {
         if (action === 'likers' && m === 'GET') return await listLikers(env, user, id, url);
         if (action === 'repost' && m === 'POST') return await toggleRepost(env, user, id);
         if (action === 'pin' && m === 'POST') return await togglePin(env, user, id);
+        if (action === 'concurso' && m === 'POST') return await moverConcurso(env, user, id, await readJson(req));
         if (action === 'comments' && m === 'POST') return await addComment(req, env, user, id);
         if (action === 'report' && m === 'POST') return await reportPost(env, user, id);
         if (action === 'vote' && m === 'POST') return await votePoll(req, env, user, id);

@@ -2957,3 +2957,18 @@ html:root .post .actions{border-top:0;margin-top:4px;gap:4px;justify-content:spa
 html:root .post .actions .act{min-width:44px;min-height:44px;gap:6px;font-size:14px;font-weight:600;color:var(--muted)}
 html:root .post .actions .act svg{width:22px;height:22px;stroke-width:1.9}
 }
+/* Concursos B: encerrado, mover para Concursos, sugestão */
+.post.ccenc .ccbox,.post.ccenc .cctag{opacity:.6}
+.ccencl{display:inline-block;margin:4px 0 8px 8px;padding:4px 8px;border-radius:8px;background:#4b5563;color:#fff;font-weight:800;font-size:var(--fs1);letter-spacing:.3px;vertical-align:top}
+.ccrow .ccfim{background:#e5e7eb;color:#374151}
+html[data-theme=dark] .ccrow .ccfim{background:#374151;color:#e5e7eb}
+.mi.ccmi{align-items:center;text-align:left}
+.mi.ccmi>span:last-child{display:flex;flex-direction:column;gap:2px}
+.mi.ccmi small{font-size:var(--fs1);font-weight:400}
+.ccmic{font-size:20px;line-height:1;width:24px;text-align:center;flex:none}
+.ccsug{display:flex;gap:8px;align-items:flex-start;padding:12px;border-radius:12px;background:#fff6d6;border:1px solid #f0cf6b;margin:8px 0;font-size:var(--fs2);color:#3d2f00}
+html[data-theme=dark] .ccsug{background:#3a300c;border-color:#6b5a1a;color:#ffe9a8}
+.ccsug[hidden]{display:none}
+.ccsug b{display:block}
+.ccsugbt{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ccsugbt .btn{min-height:44px}

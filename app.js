@@ -363,7 +363,7 @@ async function uploadPostPhoto(blob) {
 }
 const cardHtmlLast = new Map(); /* último desenho de cada cartão (para trocar só ele) */
 function postCard(p) {
-  const html = `<article class="post" data-pid="${esc(p.id)}">
+  const html = `<article class="post${ccEnc(p) ? ' ccenc' : ''}" data-pid="${esc(p.id)}">
     <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
@@ -393,9 +393,10 @@ function postCard(p) {
 function menuSheet() {
   const m = ui.menu;
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
-  const items = m.mine
+  const mv = m.mover ? `<button class="mi ccmi" data-action="cc-mover"><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Mover para Concursos</b><small class="muted">Muda o tipo, sem apagar nada</small></span></button>` : '';
+  const items = mv + (m.mine
     ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
-    : it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : '');
+    : it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
 }
 
@@ -1403,6 +1404,7 @@ function ccCampos(on) {
 function ccContadores() {
   document.querySelectorAll('#concExtra input').forEach((i) => { const o = i.parentNode.nextElementSibling; const up = () => { o.textContent = `${i.value.length}/${i.maxLength}`; }; i.addEventListener('input', up); up(); });
 }
+function ccContadoresMov() { document.querySelectorAll('#ccMovF input').forEach((i) => { const o = i.parentNode.nextElementSibling; i.addEventListener('input', () => { o.textContent = `${i.value.length}/${i.maxLength}`; }); }); }
 function ccDoForm(d) {
   const g = (n) => String(d.get('cc_' + n) || '').trim();
   if (g('nome').length < 3) return { erro: 'Escreva o nome do concurso.' };
@@ -1419,7 +1421,51 @@ function ccAbas() {
 function ccCartao(p) {
   const c = p.concurso;
   if (!c) return `<span class="chip c-concursos">${CATS.concursos}</span>`;
-  return `<span class="cctag">🏛️ CONCURSO · ${esc(c.nome)}</span><div class="ccbox"><b class="ccnome">${esc(c.nome)}</b><span class="ccorg muted">${esc(c.orgao)}</span><div class="ccrow">${c.vagas ? `<span>${esc(String(c.vagas))} ${c.vagas === 1 ? 'vaga' : 'vagas'}</span>` : ''}<span class="ccprz">Inscrições até ${ccDdMm(c.ate)}</span></div>${ccHttps(c.edital) ? `<button type="button" class="cced" data-action="cc-edital" data-id="${esc(p.id)}">Ver edital ↗</button>` : ''}</div>`;
+  const enc = ccEnc(p);
+  return `<span class="cctag">🏛️ CONCURSO · ${esc(c.nome)}</span>${enc ? '<span class="ccencl">ENCERRADO</span>' : ''}<div class="ccbox"><b class="ccnome">${esc(c.nome)}</b>${c.orgao ? `<span class="ccorg muted">${esc(c.orgao)}</span>` : ''}<div class="ccrow">${c.vagas ? `<span>${esc(String(c.vagas))} ${c.vagas === 1 ? 'vaga' : 'vagas'}</span>` : ''}<span class="${enc ? 'ccfim' : 'ccprz'}">${enc ? 'Inscrições encerradas em' : 'Inscrições até'} ${ccDdMm(c.ate)}</span></div>${ccHttps(c.edital) ? `<button type="button" class="cced" data-action="cc-edital" data-id="${esc(p.id)}">Ver edital ↗</button>` : ''}</div>`;
+}
+const ccHoje = () => new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10); /* dia de Manaus */
+const ccEnc = (p) => !!(p && p.cat === 'concursos' && p.concurso && p.concurso.ate && p.concurso.ate < ccHoje());
+/* encerrados vão para o fim da lista (nada é apagado) */
+const ccOrdem = (l) => (l || []).filter((p) => !ccEnc(p)).concat((l || []).filter(ccEnc));
+/* sugestão que não bloqueia: tipo Vaga com "concurso", "edital" ou "banca" no texto */
+const CC_PALAVRAS = /(^|[^a-zà-ú])(concursos?|editais|edital|banca)([^a-zà-ú]|$)/i;
+function ccSugestao() {
+  const f = document.querySelector('form[data-form="post"]'), t = f && f.querySelector('textarea[name="text"]'), sel = document.getElementById('catSel'), box = document.getElementById('ccSug');
+  if (!t || !sel || !box) return;
+  const up = () => { box.hidden = !(sel.value === 'vagas' && !f.dataset.ccNao && CC_PALAVRAS.test(t.value)); };
+  t.addEventListener('input', up); sel.addEventListener('change', up); up();
+}
+/* o que dá para tirar da vaga: nome, prazo (dd/mm), link https e órgão (local) */
+function ccPalpite(p) {
+  const tx = String(p.text || '');
+  const nm = tx.match(/((?:concurso|processo seletivo|sele[çc][ãa]o)[^.!?\n,;:]{0,70})/i);
+  const dt = tx.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?(?!\d)/);
+  let ate = '';
+  if (dt) { const hoje = ccHoje(); const y = +hoje.slice(0, 4); ate = ccData(`${dt[1]}/${dt[2]}/${dt[3] || y}`); if (ate && !dt[3] && ate < hoje) ate = ccData(`${dt[1]}/${dt[2]}/${y + 1}`); }
+  const ln = tx.match(/https:\/\/[^\s<>"']+/i);
+  const nome = nm ? nm[1].trim().replace(/^./, (x) => x.toUpperCase()).slice(0, 80) : '';
+  return { nome: nome.length >= 3 ? nome : '', orgao: String(p.place || '').slice(0, 80), vagas: null, ate, edital: ln ? ccHttps(ln[0]) : '' };
+}
+async function ccMove(id, c) {
+  const r = await Store.moverConcurso(id, c);
+  for (const l of [ui.posts, ui.myPosts, ui.mySaved, ui.pview && ui.pview.post ? [ui.pview.post] : null]) for (const p of l || []) if (p.id === id) { p.cat = 'concursos'; p.concurso = r.concurso; }
+  if (ui.cat === 'vagas' && ui.posts) ui.posts = ui.posts.filter((p) => p.id !== id); /* sai da aba Vagas */
+  toast('Movido para Concursos.');
+}
+function modalCcMover() {
+  const g = ui.ccMov || {};
+  const f = (n, l, req, v, extra = '') => `<label>${l}${req ? ' <i class="req">*</i>' : ' <span class="muted small">(opcional)</span>'}<input name="cc_${n}" maxlength="${CC_MAX[n]}" value="${esc(v || '')}" autocomplete="off"${extra}></label><span class="cc-cnt muted small" data-cc="${n}" aria-hidden="true">${String(v || '').length}/${CC_MAX[n]}</span>`;
+  return sheet('Mover para Concursos', `<div id="ccMovF"><p class="muted small">Muda só o tipo do post. Texto, foto, comentários e raios ficam. Complete o que falta:</p>${f('nome', 'Nome do concurso', 1, g.nome)}${f('orgao', 'Órgão', 0, g.orgao)}${f('ate', 'Inscrições até', 1, g.ate ? `${g.ate.slice(8, 10)}/${g.ate.slice(5, 7)}/${g.ate.slice(0, 4)}` : '', ' inputmode="numeric" placeholder="dd/mm/aaaa"')}${f('edital', 'Link do edital', 0, g.edital, ' type="url" inputmode="url" placeholder="https://…"')}<div class="error" id="formError" role="alert"></div><div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button type="button" class="btn" style="flex:2" data-action="cc-mover-ok">Mover</button></div></div>`);
+}
+MODAIS_EXTRA.ccmover = () => modalCcMover();
+function ccMoverOk() {
+  const v = (n) => String((document.querySelector(`#ccMovF input[name="cc_${n}"]`) || {}).value || '').trim();
+  if (v('nome').length < 3) return err('Escreva o nome do concurso.');
+  const ate = ccData(v('ate')); if (!ate) return err('Escreva até quando vão as inscrições (dd/mm/aaaa).');
+  const ed = v('edital'); if (ed && !ccHttps(ed)) return err('O link do edital precisa começar com https://');
+  const id = ui.ccMov.id;
+  ccMove(id, { nome: v('nome'), orgao: v('orgao'), vagas: null, ate, edital: ed ? ccHttps(ed) : '' }).then(() => { ui.ccMov = null; closeModal(); }).catch((e) => err(e.message));
 }
 function modalSaindo() {
   const u = ui.ccSai || '';
@@ -1429,6 +1475,15 @@ MODAIS_EXTRA.saindo = () => modalSaindo(); VOLTA_UM.add('saindo');
 function ccAcao(a, el) {
   if (a === 'cc-edital') { const p = findPost((x) => x.id === el.dataset.id); const u = p && p.concurso && ccHttps(p.concurso.edital); if (!u) return true; ui.ccSai = u; openOver('saindo'); return true; }
   if (a === 'cc-sai-ok') { setTimeout(() => closeModal(), 0); return false; }
+  if (a === 'cc-sug-sim') { const b = document.querySelector('form[data-form="post"] .chips [data-v="concursos"]'); if (b) b.click(); return true; }
+  if (a === 'cc-sug-nao') { const f = document.querySelector('form[data-form="post"]'); if (f) f.dataset.ccNao = '1'; const s = document.getElementById('ccSug'); if (s) s.hidden = true; return true; }
+  if (a === 'cc-mover') {
+    const p = findPost((x) => x.id === (ui.menu && ui.menu.id)); if (!p) return true;
+    const g = ccPalpite(p);
+    if (g.nome && g.ate) { closeModal(); ccMove(p.id, g).then(() => render()).catch((e) => toast(e.message)); return true; }
+    ui.ccMov = { id: p.id, ...g }; ui.modal = 'ccmover'; render(); setTimeout(ccContadoresMov, 0); return true;
+  }
+  if (a === 'cc-mover-ok') { ccMoverOk(); return true; }
   return false;
 }
 /* toques da aba Cursos; devolve true quando tratou */
@@ -3389,7 +3444,8 @@ async function loadMore() {
   ui.moreBusy = false;
   if (homeKey() !== k || seq !== ui.seq || !ui.posts) return;
   const have = new Set(ui.posts.map((p) => p.id));
-  const add = r.posts.filter((p) => !have.has(p.id));
+  let add = r.posts.filter((p) => !have.has(p.id));
+  if (ui.cat === 'concursos') add = ccOrdem(add);
   ui.posts = ui.posts.concat(add); ui.more = !!r.more && add.length > 0; ui.moreFail = false;
   const el = document.getElementById('feedmore');
   if (!el || ui.tab !== 'inicio') return;
@@ -5603,6 +5659,7 @@ function modalPost() {
     <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>${Store.mode === 'api' ? `<option value="concursos" ${c === 'concursos' ? 'selected' : ''}>Concurso</option>` : ''}`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
     <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém">${esc(ui.postText || '')}</textarea></label>
     <div id="pmlist" class="mlist pml" hidden></div>
+    <div class="ccsug" id="ccSug" role="status" hidden><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Parece um concurso. Publicar em Concursos?</b><span class="muted small">Assim ele não se mistura com as vagas.</span><span class="ccsugbt"><button type="button" class="btn sm" data-action="cc-sug-sim">Sim, Concursos</button><button type="button" class="btn out sm" data-action="cc-sug-nao">Manter em Vagas</button></span></span></div>
     ${ccCampos(c === 'concursos')}
     <div id="vagaExtra" ${c === 'vagas' ? '' : 'hidden'}>
       <label>Local<input name="place" maxlength="80" placeholder="Hospital ou clínica"></label>
@@ -6136,7 +6193,7 @@ async function refresh({ quiet = false } = {}) {
     if (ui.tab === 'inicio') {
       const posts = await Store.posts({ scope, cat: ui.cat });
       if (seq !== ui.seq) return;
-      ui.posts = posts.posts; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey();
+      ui.posts = ui.cat === 'concursos' ? ccOrdem(posts.posts) : posts.posts; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey();
       if (!quiet || !ui.stories) loadStories();
       if (!ui.sugg) loadSugg();
       if (ui.trend === undefined) loadTrend();
@@ -6371,7 +6428,7 @@ function bindModal() {
     const hint = () => { if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? `Aparece como "${ui.user.student ? 'Estudante' : 'Profissional'} anônimo". Os colegas não saberão que foi você.` : `Aparece com seu nome: ${ui.user.name}`; };
     ac.addEventListener('change', hint); hint();
   }
-  ccContadores();
+  ccContadores(); ccSugestao();
   const c = document.getElementById('catSel');
   if (c) c.addEventListener('change', () => {
     document.getElementById('vagaExtra').hidden = c.value !== 'vagas';
@@ -7487,7 +7544,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin') }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
+    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)) }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
     if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return ui.tab === 'inicio' ? render() : refresh({ quiet: true }); }
     if (a === 'prof-tab') { ui.profTab = el.dataset.v; return render(); }
