@@ -73,7 +73,7 @@ const REG = 12;
     const X = await ctx(N, W, H, tema), pg = X.pg;
     await sleep(800);
     let cv = await pg.evaluate(() => { const e = document.querySelector('main .mconv'); if (!e) return null; const r = e.getBoundingClientRect(); return { t: e.textContent, rel: !!e.querySelector('[data-action="mconv-relatar"]'), x: !!e.querySelector('[data-action="mconv-x"]'), dentro: r.left >= 0 && r.right <= innerWidth, larg: document.documentElement.scrollWidth - innerWidth }; });
-    check(`${n}: Início mostra o convite "Seu pagamento já atrasou? Relate de forma anônima" com "Relatar atraso" e fechar`, !!cv && /Seu pagamento já atrasou\? Relate de forma anônima/.test(cv.t) && cv.rel && cv.x && cv.dentro && cv.larg <= 0, JSON.stringify(cv));
+    check(`${n}: Início mostra o convite "Pagamento atrasou? Relate anônimo" (cartão fino do lote 2) com "Relatar" e fechar`, !!cv && /Pagamento atrasou\? Relate anônimo/.test(cv.t) && cv.rel && cv.x && cv.dentro && cv.larg <= 0, JSON.stringify(cv));
     if (CAP && (n === '390 claro' || n === '360 escuro')) await pg.screenshot({ path: path.join(PREV, `convite-inicio-${n.replace(' ', '-')}.png`) });
     /* "Relatar atraso" do convite abre o formulário */
     if (cv) { await X.tap('main .mconv [data-action="mconv-relatar"]'); await pg.waitForSelector('.sheet form[data-form="delay"]', { timeout: 6000 }).catch(() => {}); }
