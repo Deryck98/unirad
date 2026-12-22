@@ -34,7 +34,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
   let k = 0;
   const conta = async (nome, extra = {}) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    const r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `ag${k++}x${stamp}@ex.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 7, password: 'senha12345', fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `ag${k++}x${stamp}@ex.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 7, password: 'senha12345', fill: 5000, anon: false, ...extra });
     const me = r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user : null;
     return { c, pg, r, id: me && me.id };
   };

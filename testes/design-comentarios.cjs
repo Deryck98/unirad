@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await c.addInitScript(() => { localStorage.setItem('unirad-tema', 'claro'); localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); localStorage.setItem('unirad_chtip', '1'); });
     const pg = await c.newPage(); await pg.goto(B + '/api/health');
     if (!cookies) {
-      for (let i = 0; i < 5 && !pid; i++) { const r = await api(pg, 'POST', '/api/signup', { name: `Caio Comenta ${tag}`, email: `cc${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) pid = (await api(pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, text: `Post para comentar ${tag}` })).d.id; }
+      for (let i = 0; i < 5 && !pid; i++) { const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `Caio Comenta ${tag}`, email: `cc${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) pid = (await api(pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, text: `Post para comentar ${tag}` })).d.id; }
       cookies = await c.cookies();
     } else await c.addCookies(cookies);
     await pg.goto(B + '/'); await sleep(3800);

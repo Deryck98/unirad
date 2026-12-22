@@ -1,4 +1,4 @@
-const CACHE = 'unirad-v297';
+const CACHE = 'unirad-v299';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda
@@ -15,9 +15,10 @@ self.addEventListener('message', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/* Rede primeiro (pega atualização), cache se estiver offline ou se a rede demorar demais.
-   A API e as fotos NUNCA entram no cache (dados pessoais). */
-const NET_WAIT = 3000; /* Wi-Fi ruim do hospital: depois de 3 s usa a cópia guardada; a rede continua e atualiza a cópia */
+/* Cópia salva primeiro: os arquivos do app (página, app.js, estilos, fontes...) abrem NA HORA pela cópia guardada,
+   e a rede atualiza a cópia por trás (vale na próxima abertura). Sem cópia (primeira vez), usa a rede.
+   A versão nova do app não fica presa: ela chega pelo sw.js novo (o celular confere ao abrir), que baixa tudo de novo
+   e mostra "Nova versão do UniRad pronta". A API e as fotos NUNCA entram no cache (dados pessoais). */
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -35,16 +36,9 @@ self.addEventListener('fetch', (e) => {
   e.waitUntil(net.then(() => {}, () => {}));
   const saved = () => caches.match(key).then((m) => m || (nav ? caches.match('./').then((x) => x || caches.match('index.html')) : undefined));
   e.respondWith((async () => {
-    let timer;
-    const slow = new Promise((ok) => { timer = setTimeout(ok, NET_WAIT, 'slow'); });
-    try {
-      const r = await Promise.race([net, slow]);
-      if (r !== 'slow') { clearTimeout(timer); if (r.status < 500) return r; return (await saved()) || r; }
-      return (await saved()) || (await net);
-    } catch {
-      clearTimeout(timer);
-      return (await saved()) || Response.error();
-    }
+    const m = await saved().catch(() => undefined);
+    if (m) return m;
+    try { return await net; } catch { return Response.error(); }
   })());
 });
 

@@ -28,7 +28,7 @@ const CC = { nome: 'Concurso Saúde de Vila Serena 2027', orgao: 'Secretaria de 
     const corpo = extra.kind === 'estudante'
       ? { kind: 'estudante', name: nome, email: `cc${n++}x${stamp}@exemplo.com`, password: 'senha12345', mat: `MT${stamp}${n}`, school: 'Escola Técnica Inventada', course: 'Técnico em Radiologia', region: REG, decl: true, fill: 5000, anon: false }
       : { name: nome, email: `cc${n++}x${stamp}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: REG, password: 'senha12345', consent: true, fill: 5000, anon: false };
-    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { ...corpo, email: `cc${n++}x${stamp}@exemplo.com` })).s === 201) break;
+    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { idade: true, ...corpo, email: `cc${n++}x${stamp}@exemplo.com` })).s === 201) break;
     const me = (await api(pg, 'GET', '/api/me')).d.user;
     return { c, pg, me };
   };

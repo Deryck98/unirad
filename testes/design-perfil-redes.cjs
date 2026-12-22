@@ -11,7 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const br = await chromium.launch(); const stamp = Date.now(); const tag = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
-  const conta = async (pg, nome, k) => { for (let i = 0; i < 5; i++) { const r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `${k}${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) return (await api(pg, 'GET', '/api/me')).d.user.id; } return null; };
+  const conta = async (pg, nome, k) => { for (let i = 0; i < 5; i++) { const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `${k}${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) return (await api(pg, 'GET', '/api/me')).d.user.id; } return null; };
   /* a outra pessoa */
   const c0 = await br.newContext({ serviceWorkers: 'block' }); const p0 = await c0.newPage(); await p0.goto(B + '/api/health');
   const outra = await conta(p0, 'Olga Outra', 'oo'); await c0.close();

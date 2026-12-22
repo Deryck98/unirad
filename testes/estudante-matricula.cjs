@@ -25,7 +25,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
   let k = 0;
   const nova = async () => { const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health'); return { c, pg }; };
-  const base = (nome, extra) => ({ kind: 'estudante', name: `${nome} ${tag}`, email: `em${k++}x${stamp}@exemplo.com`, password: 'senha12345', mat: `MT${tag.toUpperCase()}${k}7`, school: 'Escola Técnica Inventada', course: 'Técnico em Radiologia', region: 4, decl: true, fill: 5000, anon: false, ...extra });
+  const base = (nome, extra) => ({ idade: true, kind: 'estudante', name: `${nome} ${tag}`, email: `em${k++}x${stamp}@exemplo.com`, password: 'senha12345', mat: `MT${tag.toUpperCase()}${k}7`, school: 'Escola Técnica Inventada', course: 'Técnico em Radiologia', region: 4, decl: true, fill: 5000, anon: false, ...extra });
   const estuda = async (nome, extra = {}) => { const { c, pg } = await nova(); const r = await api(pg, 'POST', '/api/signup', base(nome, extra)); return { c, pg, r, me: r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user : null }; };
 
   /* ---- 1) cadastro: travas no servidor ---- */
@@ -60,7 +60,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const meV = (await api(V.pg, 'GET', '/api/me')).d;
   check('conta antiga continua entrando e continua estudante', !!(meV && meV.user && meV.user.student && !meV.user.suspended), JSON.stringify(meV && meV.user && { st: meV.user.student, su: meV.user.suspended }));
 
-  const F = await (async () => { const { c, pg } = await nova(); const r = await api(pg, 'POST', '/api/signup', { name: `Fundador Matricula ${tag}`, email: `fm${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', fill: 5000, anon: false }); const me = (await api(pg, 'GET', '/api/me')).d.user; rows(`UPDATE users SET is_admin = 1, verified = 1 WHERE id = '${me.id}'`); return { c, pg, r, me }; })();
+  const F = await (async () => { const { c, pg } = await nova(); const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `Fundador Matricula ${tag}`, email: `fm${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', fill: 5000, anon: false }); const me = (await api(pg, 'GET', '/api/me')).d.user; rows(`UPDATE users SET is_admin = 1, verified = 1 WHERE id = '${me.id}'`); return { c, pg, r, me }; })();
   const sus = (await api(F.pg, 'GET', `/api/admin/users?f=suspeitos&q=${tag}`)).d || {};
   const ids = (sus.users || []).map((u) => u.id);
   check('Painel: "Suspeitos" mostra as contas com matrícula fora das regras', ids.includes(V.me.id) && ids.includes(Z.me.id), (sus.users || []).map((u) => u.name).join(', '));

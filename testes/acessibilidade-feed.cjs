@@ -21,7 +21,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
     await pg.addInitScript(() => { localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_chtip', '1'); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); localStorage.setItem('unirad-tema', 'claro'); });
     await pg.goto(B + '/api/health');
     for (let i = 0; i < 5; i++) {
-      const r = await api(pg, 'POST', '/api/signup', { name: `${first} ${tag}`, email: first.toLowerCase() + stamp + '@ex.com', crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false });
+      const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${first} ${tag}`, email: first.toLowerCase() + stamp + '@ex.com', crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false });
       if (r.s === 201) return { pg, u: r.d.user };
       if (r.s !== 409) throw new Error(`cadastro de teste falhou (${r.s}): ${JSON.stringify(r.d)}`);
     }

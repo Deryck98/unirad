@@ -21,7 +21,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     const c = await br.newContext({ ...opts, serviceWorkers: 'block' }); await c.addInitScript(init, tema); const pg = await c.newPage();
     await pg.goto(B + '/api/health');
     for (let i = 0; i < 5; i++) {
-      const r = await api(pg, 'POST', '/api/signup', { name, email: `df${i}${Math.random().toString(36).slice(2, 7)}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false });
+      const r = await api(pg, 'POST', '/api/signup', { idade: true, name, email: `df${i}${Math.random().toString(36).slice(2, 7)}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false });
       if (r.s === 201) return { pg, c, u: r.d.user };
       if (r.s !== 409) throw new Error(`cadastro de teste falhou (${r.s})`);
     }

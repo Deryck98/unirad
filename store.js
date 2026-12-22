@@ -48,6 +48,7 @@ const api = {
   adminResetLink(id) { return call('POST', `/admin/users/${id}/reset-link`); },
   async logout() { await call('POST', '/logout'); },
   async deleteAccount(password) { await call('DELETE', '/me', { password }); },
+  trocarSenha(atual, nova) { return call('POST', '/me/senha', { atual, nova }); },
   async setAnon(anon) { await call('PATCH', '/me', { anon }); },
   saveProfile(p) { return call('PATCH', '/me', p); },
   saveOfcProfile(p) { return call('PUT', '/admin/ofc-perfil', p); },
@@ -212,6 +213,7 @@ const api = {
   watch(kind, id) { return call('POST', '/watch', { kind, id }); },
   follow(id) { return call('POST', `/users/${id}/follow`); },
   stats(scope) { return call('GET', '/stats?scope=' + encodeURIComponent(scope)); },
+  atrNovidades() { return call('GET', '/atrasos/novidades'); },
   posts({ scope, cat, before }) { return call('GET', `/posts?scope=${encodeURIComponent(scope)}&cat=${cat || 'tudo'}${before ? '&before=' + encodeURIComponent(before) : ''}`); },
   vote(id, opt) { return call('POST', `/posts/${id}/vote`, { opt }); },
   /* opts.w/opts.h: medidas no nome da foto (feed reserva o espaço); opts.thumb: miniatura da foto com esse nome */
@@ -296,6 +298,7 @@ const demo = {
   async chatPeople() { return { people: [] }; },
   async stSugeridos() { return { people: [] }; },
   async unread() { return { unread: 0 }; },
+  async atrNovidades() { return { r: 0, a: 0 }; },
   async readNotifs() {},
   async setPrivate() {},
   async setJobAlert() {},

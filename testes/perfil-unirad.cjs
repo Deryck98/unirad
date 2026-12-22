@@ -38,7 +38,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const conta = async (nome, region) => {
     try { sql('DELETE FROM pw_log'); } catch {}
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `pfu${n++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) break; }
+    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `pfu${n++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) break; }
     return { c, pg, me: (await api(pg, 'GET', '/api/me')).d.user };
   };
   const abre = async (st, dev, on) => {

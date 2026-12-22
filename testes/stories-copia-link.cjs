@@ -26,7 +26,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const pg = await c.newPage(); await pg.goto(B + '/api/health');
       if (!cookies) {
         let okSign = false;
-        for (let i = 0; i < 5 && !okSign; i++) { const r = await api(pg, 'POST', '/api/signup', { name: `Sofia Stories ${tag}`, email: `sx${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); okSign = r.s === 201; }
+        for (let i = 0; i < 5 && !okSign; i++) { const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `Sofia Stories ${tag}`, email: `sx${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); okSign = r.s === 201; }
         anon = (await api(pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: true, text: `Post anonimo ${tag}` })).d.id;
         pub = (await api(pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, text: `Post publico para copiar ${tag}` })).d.id;
         cookies = await c.cookies();

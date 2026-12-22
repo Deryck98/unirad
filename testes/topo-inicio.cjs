@@ -24,7 +24,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --
   let k = 0;
   const conta = async (nome) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `ti${k++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) break; }
+    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `ti${k++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) break; }
     const me = (await api(pg, 'GET', '/api/me')).d.user; const st = await c.storageState(); await c.close(); return { me, st };
   };
   const F = await conta('Fundador Topo');

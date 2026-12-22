@@ -147,7 +147,7 @@ const finish = (rows, user, wp) => {
     const api = (mm, u, b) => pg.evaluate(async ({ mm, u, b }) => { const r = await fetch(u, { method: mm, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { mm, u, b });
     try { execSync('npx wrangler d1 execute unirad-db --local --command "DELETE FROM pw_log"', { cwd: ROOT, stdio: 'pipe' }); } catch {}
     const st = Date.now();
-    const su = await api('POST', '/api/signup', { name: 'Sugestao Teste', email: `sg${st}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false });
+    const su = await api('POST', '/api/signup', { idade: true, name: 'Sugestao Teste', email: `sg${st}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false });
     const me = (await api('GET', '/api/me')).d.user;
     const sg = await api('GET', '/api/suggestions');
     const lit = (v) => typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`;

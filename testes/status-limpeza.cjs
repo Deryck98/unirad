@@ -11,7 +11,7 @@ const count = (where) => JSON.parse(sql(`SELECT COUNT(*) AS n FROM stories WHERE
   const br = await chromium.launch(); const stamp = Date.now();
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const t0 = performance.now(); const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d, ms: performance.now() - t0 }; }, { m, u, b });
   const c = await br.newContext(); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-  let u; for (let i = 0; i < 5; i++) { const r = await api(pg, 'POST', '/api/signup', { name: 'Sara Status Teste', email: 'sara' + stamp + i + '@ex.com', crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) { u = r.d.user; break; } }
+  let u; for (let i = 0; i < 5; i++) { const r = await api(pg, 'POST', '/api/signup', { idade: true, name: 'Sara Status Teste', email: 'sara' + stamp + i + '@ex.com', crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) { u = r.d.user; break; } }
   /* 80 status vencidos (25 h atrás) e 1 no ar */
   const hx = (stamp % 0xffffffff).toString(16).padStart(8, '0'), old = stamp - 25 * 3600e3, vals = [];
   for (let i = 0; i < 80; i++) vals.push(`('${hx}-3333-4000-8000-${String(i).padStart(12, '0')}', '${u.id}', 'vencido ${i}', 0, NULL, 0, ${old - i})`);

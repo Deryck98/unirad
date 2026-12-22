@@ -32,13 +32,13 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const num = () => String(100000 + Math.floor(Math.random() * 800000)).slice(0, 6);
   const tecnico = async (nome, crtr, region) => {
     const { c, pg } = await nova();
-    const r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `vt${k++}x${stamp}@ex.com`, crtr: crtr + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', fill: 5000, anon: false });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `vt${k++}x${stamp}@ex.com`, crtr: crtr + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', fill: 5000, anon: false });
     return { c, pg, r, me: (await api(pg, 'GET', '/api/me')).d.user };
   };
   const MAT = `VC${tag.toUpperCase()}9`;
   const estuda = async (nome, extra = {}) => {
     const { c, pg } = await nova();
-    const r = await api(pg, 'POST', '/api/signup', { kind: 'estudante', name: `${nome} ${tag}`, email: `ve${k++}x${stamp}@ex.com`, password: 'senha12345', mat: MAT, school: 'Escola Técnica Teste', course: 'Técnico em Radiologia', region: 4, decl: true, fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, kind: 'estudante', name: `${nome} ${tag}`, email: `ve${k++}x${stamp}@ex.com`, password: 'senha12345', mat: MAT, school: 'Escola Técnica Teste', course: 'Técnico em Radiologia', region: 4, decl: true, fill: 5000, anon: false, ...extra });
     return { c, pg, r, me: r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user : null };
   };
 

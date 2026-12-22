@@ -23,7 +23,7 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
   const num = () => String(100000 + Math.floor(Math.random() * 800000));
   const conta = async (nome, extra = {}) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    const r = await api(pg, 'POST', '/api/signup', { name: nome, email: `cc${k++}x${stamp}@exemplo.com`, crtr: num() + 'T', role: 'Técnico em Radiologia', region: 8, password: 'senha12345', fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, name: nome, email: `cc${k++}x${stamp}@exemplo.com`, crtr: num() + 'T', role: 'Técnico em Radiologia', region: 8, password: 'senha12345', fill: 5000, anon: false, ...extra });
     const me = r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user : null; if (!me) console.log('cadastro falhou', nome, r.s, r.tx.slice(0, 200));
     return { c, pg, id: me && me.id, nome };
   };

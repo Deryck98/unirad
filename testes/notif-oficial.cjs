@@ -34,7 +34,7 @@ const b64u = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replac
     const c = await br.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
     await c.addInitScript(() => { localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); localStorage.setItem('unirad_chtip', '1'); });
     const pg = await c.newPage(); pg.setDefaultTimeout(5000); await pg.goto(B + '/api/health');
-    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `no${n++}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
+    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `no${n++}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
     const me = (await api(pg, 'GET', '/api/me')).d.user;
     const st = await api(pg, 'GET', '/api/users/unirad');
     const segueJa = st.d && st.d.user && st.d.user.state === 'ok';

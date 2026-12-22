@@ -13,7 +13,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
 (async () => {
   const br = await chromium.launch(); const stamp = Date.now(); const TRIES = Number(process.env.RODADAS) || 12, BUSY = Number(process.env.CARGA) || 6;
   const pg = await (await br.newContext()).newPage(); await pg.goto(B + '/api/health');
-  const api = (b) => pg.evaluate(async (b) => { const t0 = performance.now(); const r = await fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); await r.text(); return { s: r.status, ms: performance.now() - t0 }; }, b);
+  const api = (b) => pg.evaluate(async (b) => { const t0 = performance.now(); const r = await fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idade: true, idade: true, ...b }) }); await r.text(); return { s: r.status, ms: performance.now() - t0 }; }, b);
   const body = (name, email, crtr) => ({ name, email, crtr: crtr || String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false });
   sql("DELETE FROM pw_log WHERE k LIKE 'su%'");
   const ex = await api(body('Dono Crtr Teste', `dono${stamp}@ex.com`)); if (ex.s !== 201) throw new Error('cadastro base ' + ex.s);

@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const pg = await c.newPage(); await pg.goto(B + '/api/health');
   pg.on('dialog', (d) => d.accept());
   let me = null;
-  for (let i = 0; i < 5 && !me; i++) { const r = await api(pg, 'POST', '/api/signup', { name: `Clara Agenda ${tag}`, email: `ca${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) me = r.d.user; }
+  for (let i = 0; i < 5 && !me; i++) { const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `Clara Agenda ${tag}`, email: `ca${i}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) me = r.d.user; }
   const cm = await api(pg, 'POST', '/api/communities', { name: `Grupo ${tag}`, description: 'Comunidade de teste' });
   const amanha = new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10);
   await api(pg, 'POST', '/api/events', { title: `Curso ${tag}`, kind: 'Curso', date: amanha, time: '19:00', place: 'Auditório do Conselho Regional, Manaus', scope: 'regiao' });

@@ -25,7 +25,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
   let n = 0;
   const conta = async (nome, reg) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    for (let i = 0; i < 5; i++) { limpa(); const rs = await api(pg, 'POST', '/api/signup', { name: nome, email: `ai${n++}x${stamp}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: reg, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (rs.s === 201) break; console.log('SIGNUP', nome, rs.s, JSON.stringify(rs.d)); }
+    for (let i = 0; i < 5; i++) { limpa(); const rs = await api(pg, 'POST', '/api/signup', { idade: true, name: nome, email: `ai${n++}x${stamp}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: reg, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (rs.s === 201) break; console.log('SIGNUP', nome, rs.s, JSON.stringify(rs.d)); }
     return { c, pg, me: (await api(pg, 'GET', '/api/me')).d.user };
   };
   const foto = (pg, w, h, cor) => pg.evaluate(async ({ w, h, cor }) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = cor; x.fillRect(0, 0, w, h); const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); const r = await fetch(`/api/upload?w=${w}&h=${h}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: b }); return (await r.json()).key; }, { w, h, cor });

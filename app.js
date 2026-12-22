@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN } from './limites.js';
 
 const $app = document.getElementById('app');
 let Store = null;
@@ -2210,7 +2210,7 @@ function screenSignup() {
         <select name="course" required><option value="">Selecione</option><option>Técnico em Radiologia</option><option>Tecnólogo em Radiologia</option></select></label>
       <div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Você entra com o selo amarelo de estudante</b><p class="small">Pode ler, publicar, comentar, reagir, conversar e ver vagas. Publicar vaga ou salário, relatar atraso, avaliar e votar nas enquetes de salário e escala é para quem tem CRTR.</p></div></div>
       <label class="check"><input type="checkbox" name="decl" required><span>Declaro que as informações são verdadeiras. Se forem falsas, a conta é suspensa. <i class="req">*</i></span></label>
-      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> <i class="req">*</i></span></label>
+      ${caixaIdade()}
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Criar cadastro</button>
     </form>
@@ -2233,7 +2233,7 @@ function screenSignup() {
         <div class="reglist short" id="reglist">${regionListHtml()}</div>
       </div>
       <p class="muted small">${ic('lock', 14)} Seu CRTR nunca aparece para os outros. Em cada post você escolhe se quer ficar anônimo.</p>
-      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> <i class="req">*</i></span></label>
+      ${caixaIdade()}
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Criar cadastro</button>
     </form>
@@ -3546,12 +3546,15 @@ function screenDelays() {
   const meta = MARCOS.find((m) => national < m) || MARCOS[MARCOS.length - 1];
   const showBar = national >= 50;
   const pct = Math.min(100, Math.round((national / meta) * 100));
-  const asub = Store.mode === 'api' ? `<div class="utabs"><button class="${ui.asub === 'aval' ? '' : 'on'}" data-action="asub" data-v="mural">Atrasos</button><button class="${ui.asub === 'aval' ? 'on' : ''}" data-action="asub" data-v="aval">Avaliações</button></div>` : '';
-  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}${isEst() ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Avaliar local ou empresa: ${CRTR_ONLY}</b><p class="small">Você pode ver as avaliações dos colegas e usar na hora de escolher onde trabalhar.</p></div></div>` : '<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>'}${avalSection()}</main>`;
+  const av = celular() ? ui.atrVis : null; if (av) av.dot[ui.asub === 'aval' ? 'aval' : 'mural'] = false;
+  const sdot = (k) => (av && av.dot[k] ? '<i class="adot" aria-label="tem novidade"></i>' : '');
+  const anov = av && av.n ? `<div class="atrnov" role="status">${ic('bell', 16)} ${av.n} ${av.n === 1 ? 'novidade' : 'novidades'} desde sua última visita</div>` : '';
+  const asub = Store.mode === 'api' ? `<div class="utabs"><button class="${ui.asub === 'aval' ? '' : 'on'}" data-action="asub" data-v="mural">Atrasos${sdot('mural')}</button><button class="${ui.asub === 'aval' ? 'on' : ''}" data-action="asub" data-v="aval">Avaliações${sdot('aval')}</button></div>` : '';
+  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}${anov}${isEst() ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Avaliar local ou empresa: ${CRTR_ONLY}</b><p class="small">Você pode ver as avaliações dos colegas e usar na hora de escolher onde trabalhar.</p></div></div>` : '<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>'}${avalSection()}</main>`;
   return `<main class="pad">
     ${pageHead('Atrasos', 'Relatos e avaliações da sua região')}
     ${viewSwitch()}
-    ${asub}
+    ${asub}${anov}
     <section class="hero">
       <div class="small">Profissionais unidos · ${esc(viewName(ui.view))}</div>
       <div class="big-n">${members.toLocaleString('pt-BR')}</div>
@@ -3566,7 +3569,7 @@ function screenDelays() {
     </div>
     ${ui.user && ui.user.student ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Relatar atraso e avaliar local: ${CRTR_ONLY}</b><p class="small">Como estudante, você acompanha o mural, as avaliações e as vagas. Os números daqui contam só quem tem CRTR.</p></div></div>` : `<div class="row gap8"><button class="btn big" style="flex:1" data-action="new-delay">${ic('plus', 18)} Relatar atraso</button>${Store.mode === 'api' ? `<button class="btn big out" style="flex:1" data-action="pick-place">Avaliar local</button>` : ''}</div>`}
 
-    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map(muralRow).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', ...(isEst() ? ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui.'] : ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso']))}
+    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map((r, i) => muralRow(r, !!(ui.atrVis && i < ui.atrVis.nr))).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', ...(isEst() ? ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui.'] : ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso']))}
     ${delays.min ? muralTop(delays) : delays.top.length ? `<div class="card"><div class="small muted">Locais mais citados</div>${delays.top.map((t) => `<div class="row between li"><span>${esc(t.hospital)}</span><b>${t.n} relatos</b></div>`).join('')}</div>`
       : `<p class="muted small">Locais aparecem aqui quando houver ao menos ${CONFIG.hideHospitalBelow} relatos sobre o mesmo, para proteger quem relata.</p>`}
     ${delays.min ? `<p class="muted small maviso">${MURAL_AVISO}</p>` : ''}
@@ -3583,11 +3586,11 @@ function muralQuando(h) {
   const d = Math.floor(h / 24); if (d < 30) return `há ${d} ${d === 1 ? 'dia' : 'dias'}`;
   const m = Math.floor(d / 30); return `há ${m} ${m === 1 ? 'mês' : 'meses'}`;
 }
-function muralRow(r) {
+function muralRow(r, novo) {
   const quando = r.h != null ? muralQuando(r.h) : ago(r.t);
   const onde = r.place ? `<button class="mlocal" data-action="open-place" data-id="${r.place.id}" data-pt="atrasos">${esc(r.place.name)}</button>` : r.espera ? '<span class="mespera">Local aparece quando mais uma pessoa relatar</span>' : '';
   const emp = r.company ? `<button class="mlocal emp" data-action="mural-empresa" data-id="${r.company.id}">Empresa: ${esc(r.company.name)}</button>` : '';
-  return `<div class="lrow static mrow"><span>${onde}${emp}${onde && !emp ? '<br>' : ''}${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${quando}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`;
+  return `<div class="lrow static mrow${novo ? ' novo' : ''}"><span>${novo ? atrNovo() : ''}${onde}${emp}${onde && !emp ? '<br>' : ''}${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${quando}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`;
 }
 const relN = (n) => `${n} ${n === 1 ? 'relato' : 'relatos'}`;
 function muralTop(d) {
@@ -3647,7 +3650,8 @@ const normQ = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerC
 function entityCard(kind, e) {
   const alert = e.crit ? `<span class="ptag bad">${e.crit} ${e.crit === 1 ? 'alerta' : 'alertas'}</span>` : e.geral != null ? '<span class="ptag good">Sem alertas</span>' : '<span class="ptag">Poucas respostas</span>';
   const meta = kind === 'place' ? `${KIND_NAME[e.kind] || ''} · ${e.raters} ${e.raters === 1 ? 'avaliação' : 'avaliações'}` : `Empresa · ${e.places} ${e.places === 1 ? 'local' : 'locais'} · ${e.raters} ${e.raters === 1 ? 'avaliação' : 'avaliações'}`;
-  return `<button class="ecard" data-action="${kind === 'place' ? 'open-place' : 'open-company'}" data-id="${e.id}"><span class="sgl av${hue(e.name)}">${esc(sigla(e.name))}</span><span class="einfo"><b>${esc(e.name)}</b><span class="muted small">${meta}</span>${alert}</span>${ring(e.geral)}</button>`;
+  const nv = kind === 'place' && ui.atrVis && ui.atrVis.places.has(e.id) ? atrNovo() : '';
+  return `<button class="ecard${nv ? ' novo' : ''}" data-action="${kind === 'place' ? 'open-place' : 'open-company'}" data-id="${e.id}"><span class="sgl av${hue(e.name)}">${esc(sigla(e.name))}</span><span class="einfo"><b>${esc(e.name)}</b>${nv}<span class="muted small">${meta}</span>${alert}</span>${ring(e.geral)}</button>`;
 }
 function entityList() {
   const comp = ui.atab === 'empresas', q = normQ(ui.aq || '');
@@ -3979,7 +3983,8 @@ function buildSteps(rt) {
 }
 async function finishRate() {
   if (ui.rt.council) { const cid = ui.rt.council; (ui.stk || []).pop(); popSilently(); ui.rt = null; try { ui.councils = (await Store.councils()).councils; } catch { /* ignorado */ } ui.councilSel = cid; ui.modal = 'council'; render(); toast('Avaliação salva. Obrigado!'); return; }
-  const id = ui.rt.placeId; if (ui.rt.fromPlace) { (ui.stk || []).pop(); popSilently(); } ui.rt = null;
+  const id = ui.rt.placeId, prop = id; if (ui.rt.fromPlace) { (ui.stk || []).pop(); popSilently(); } ui.rt = null;
+  await atrProprio(prop);
   await refreshLists();
   ui.place = await Store.place(id); ui.ptab = 'resumo'; ui.modal = 'place'; render(); toast('Avaliação salva. Obrigado!');
 }
@@ -4869,6 +4874,7 @@ function screenProfile() {
       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso no sino e no celular quando sair vaga nova na sua região. No máximo 3 por dia.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
       <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
+      ${api && celular() ? `<button class="lrow" data-action="senha-open"><span>Trocar senha<small class="muted">Pede a senha atual. Os outros aparelhos saem da conta.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api && !u.admin && !u.student ? `<button class="lrow" data-action="crtrfix-open"><span>Corrigir meu CRTR<small class="muted">Número, função ou região errados? Corrija aqui.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-announce"><span>Publicar aviso do UniRad</span>${ic('chev', 18)}</button>` : ''}
@@ -5446,8 +5452,64 @@ function modalNotifs() {
 }
 function updateBell() {
   const n = bellN();
-  for (const id of ['bbadge', 'bbadge2', 'bbadge3']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
+  for (const id of ['bbadge', 'bbadge2']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
+  const k = atrN(), b3 = document.getElementById('bbadge3'); if (b3) { b3.hidden = !k; b3.textContent = k > 9 ? '9+' : String(k || ''); }
 }
+/* Número vermelho de Atrasos (barra de baixo do celular): relatos e avaliações de local NOVOS na região da pessoa desde a
+   última vez que ela abriu Atrasos. O "visto" fica guardado NO APARELHO, por pessoa (a conta não guarda isso; sem banco).
+   Ao abrir Atrasos o número some; as etiquetas "Novo" ficam até sair da aba e voltar. */
+const ATR_KEY = () => 'unirad-atr-visto-' + ((ui.user && ui.user.id) || '');
+const atrVisto = () => { try { return JSON.parse(localStorage.getItem(ATR_KEY()) || 'null'); } catch { return null; } };
+const atrGuarda = (v) => { try { localStorage.setItem(ATR_KEY(), JSON.stringify(v)); } catch { /* sem espaço: só não marca */ } };
+let atrAgora = null, atrT = 0;
+function atrN() {
+  const v = atrVisto();
+  if (!v || !atrAgora || !ui.user || atuOn()) return 0;
+  return Math.max(0, atrAgora.r - v.r) + Math.max(0, atrAgora.a - v.a);
+}
+/* busca as contagens (no máximo a cada 5 min; ao abrir o app e ao voltar para ele) */
+async function atrResumo(force) {
+  if (!ui.user || Store.mode !== 'api' || document.hidden) return;
+  if (!force && Date.now() - atrT < 300000) return;
+  atrT = Date.now();
+  try {
+    const r = await Store.atrNovidades(); if (!ui.user) return;
+    atrAgora = { r: r.r | 0, a: r.a | 0 };
+    if (!atrVisto()) { /* primeira vez neste aparelho: guarda o que já existe, nada é "novo" (lista de locais só desta vez) */
+      let p = null; try { const l = await Store.places(scopeOf('mine')); p = Object.fromEntries((l.places || []).map((e) => [e.id, e.raters || 0])); } catch { /* sem a lista: locais não ganham etiqueta */ }
+      atrGuarda({ r: atrAgora.r, a: atrAgora.a, p });
+    }
+    if (ui.tab === 'atrasos' && ui.atrVis) atrVer();
+    updateBell();
+  } catch { /* o número é opcional */ }
+}
+/* abriu Atrasos e a lista chegou: guarda o que é novo para esta visita e marca tudo como visto */
+function atrAbrir(agora) {
+  if (agora) { atrAgora = { r: agora.r | 0, a: agora.a | 0 }; atrT = Date.now(); }
+  if (ui.atrVis || !atrAgora) { if (atrAgora) atrVer(); return; }
+  const v = atrVisto(), minha = ui.view === 'mine';
+  const nr = v ? Math.max(0, atrAgora.r - v.r) : 0, na = v ? Math.max(0, atrAgora.a - v.a) : 0;
+  const places = new Set();
+  if (v && v.p && minha && na) for (const e of ui.places || []) if ((e.raters || 0) > (v.p[e.id] || 0)) places.add(e.id);
+  ui.atrVis = { nr: minha ? nr : 0, n: nr + na, places, dot: { mural: nr > 0, aval: na > 0 } };
+  atrVer();
+}
+function atrVer() {
+  const v = atrVisto() || {}, p = ui.view === 'mine' && ui.places ? Object.fromEntries(ui.places.map((e) => [e.id, e.raters || 0])) : v.p || null;
+  atrGuarda({ r: atrAgora.r, a: atrAgora.a, p });
+  updateBell();
+}
+/* o que a própria pessoa relatou ou avaliou não conta como novidade para ela */
+async function atrProprio(placeId) {
+  if (Store.mode !== 'api') return;
+  const v = atrVisto(); if (!v) return;
+  if (placeId && v.p) { v.p[placeId] = (v.p[placeId] || 0) + 1; atrGuarda(v); }
+  atrT = 0; await atrResumo(true);
+  const w = atrVisto(); if (w && atrAgora) { w.r = Math.max(w.r, atrAgora.r); w.a = Math.max(w.a, atrAgora.a); atrGuarda(w); updateBell(); }
+}
+/* caixinha obrigatória do cadastro (idade mínima num lugar só: IDADE_MIN em limites.js) */
+const caixaIdade = () => `<label class="check"><input type="checkbox" name="terms" required><span>Tenho ${IDADE_MIN} anos ou mais e li a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> e os <a href="termos.html" target="_blank" rel="noopener">Termos</a> <i class="req">*</i></span></label>`;
+const atrNovo = () => (celular() ? '<i class="tnovo">Novo</i>' : '');
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const pushSupported = () => Store.mode === 'api' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const keyBytes = (k) => { const p = '='.repeat((4 - (k.length % 4)) % 4); const r = atob((k + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
@@ -5503,7 +5565,7 @@ async function pollUnread() {
   try { const r = await Store.unread(); if (ui.user) { ui.user.unread = r.unread; if (r.ofcUnread !== undefined) ui.user.ofcUnread = r.ofcUnread; if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); } } catch { /* ignorado */ }
 }
 setInterval(pollUnread, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) pollUnread(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); } });
 
 function modalNews() {
   /* dois tipos: Notícia (com fonte, como sempre) e Novidade do UniRad (do próprio app: sem fonte, imagem opcional) */
@@ -6019,6 +6081,18 @@ function modalInstall() {
     : '<ol class="steps"><li>Toque nos <b>três pontinhos</b> do navegador.</li><li>Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme.</li></ol>');
 }
 
+/* Trocar senha com a conta aberta (Perfil › Configurações, só celular): senha atual, nova (8 a 100, como no cadastro) e confirmação.
+   O servidor confere a atual com as mesmas travas do login e encerra as OUTRAS sessões; este aparelho continua entrado. */
+function modalSenha() {
+  const pw = (n, l, ac) => `<label>${l}<span class="pwbox"><input name="${n}" type="password" autocomplete="${ac}" minlength="8" maxlength="100" required><button type="button" class="eye" data-action="toggle-pw" aria-label="Mostrar senha">${ic('eye', 22)}</button></span></label>`;
+  return sheet('Trocar senha', `<form data-form="senha" novalidate>
+    ${pw('atual', 'Senha atual', 'current-password')}
+    ${pw('nova', 'Senha nova', 'new-password')}<p class="muted small" style="margin:-6px 0 10px">De 8 a 100 caracteres.</p>
+    ${pw('nova2', 'Repita a senha nova', 'new-password')}
+    <p class="muted small">Ao trocar, os outros aparelhos onde você entrou saem da conta. Este continua.</p>
+    <div class="error" id="formError" role="alert"></div>
+    <button class="btn big" type="submit">Trocar senha</button></form>`);
+}
 function modalDeleteAccount() {
   return sheet('Apagar minha conta', `<form data-form="delete" novalidate>
     <p>Isso apaga sua conta, suas publicações, comentários e relatos. Não dá para desfazer.</p>
@@ -6042,7 +6116,7 @@ function nav() {
   const thName = ({ claro: 'claro', escuro: 'escuro', auto: 'automático' })[getTheme()] || 'automático';
   const me = `<button class="dk navme" data-action="quick-theme" aria-label="Aparência: ${thName}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(36, 'nvm')}</span>` : avatar(u.name || '', u.avatar)}<span><b>${atuOn() ? 'UniRad' : esc(u.name || '')}</b><small>Tema: ${thName}</small></span></button>`;
   const atu = api && u.admin ? `<button class="dk navatu" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name || '')}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(24, 'nva')}</span>` : avatar(u.name || '', u.avatar, 'sm')}<span><small>Atuando como</small><b>${atuOn() ? 'UniRad' : esc((u.name || '').split(' ')[0])}</b></span>${ic('chevd', 18)}</button>` : '';
-  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && bellN() ? '' : 'hidden'}>${api && bellN() ? (bellN() > 9 ? '9+' : bellN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || imgUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
+  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && atrN() ? '' : 'hidden'}>${api && atrN() ? (atrN() > 9 ? '9+' : atrN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || imgUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
 }
 function header() {
   const api = Store.mode === 'api';
@@ -6272,6 +6346,7 @@ function legMede() {
 const rgAgenda = () => { if (rgVez) return; rgVez = requestAnimationFrame(() => { rgVez = 0; rgDecora(); legMede(); }); };
 new MutationObserver(rgAgenda).observe(document.documentElement, { childList: true, subtree: true });
 function render() {
+  if (ui.tab !== 'atrasos' || !ui.user) ui.atrVis = null; /* saiu de Atrasos: na próxima visita as etiquetas "Novo" somem */
   if (ui.svOne && ui.modal !== 'story' && !(ui.stk || []).includes('story')) ui.svOne = null;
   if (!ui.user) ui.guard = 0;
   else if (ui.pre > 0 && !ui.modal) { const n = ui.pre; ui.pre = 0; ui.skipPop = 1; history.go(-n); } /* limpa as telas de entrada/cadastro do histórico */
@@ -6283,7 +6358,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -6337,9 +6412,10 @@ async function refresh({ quiet = false } = {}) {
       if (!ui.sugg) loadSugg();
       if (ui.trend === undefined) loadTrend();
     } else if (ui.tab === 'atrasos') {
-      const [stats, pl, co] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] }))]);
+      const [stats, pl, co, nv] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] })), Store.mode === 'api' ? Store.atrNovidades().catch(() => null) : null]);
       if (seq !== ui.seq) return;
       ui.stats = stats; ui.muralSim = !!(stats.delays && stats.delays.min); ui.places = pl.places; ui.companies = co.companies;
+      if (Store.mode === 'api') atrAbrir(nv);
     } else if (ui.tab === 'perfil') {
       if (Store.mode === 'api') { try { const u = await Store.init(); if (seq !== ui.seq) return; if (u && ui.user) Object.assign(ui.user, u); } catch { /* ignorado */ } }
       ui.myPosts = null; ui.mySaved = null; render(); return;
@@ -7722,6 +7798,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'change-avatar') { document.getElementById('avatarIn').click(); return; }
     if (a === 'remove-avatar') { await Store.saveProfile({ avatar: '' }); ui.user.avatar = ''; return render(); }
     if (a === 'ask-delete') return openModal('delete');
+    if (a === 'senha-open') return openModal('senha');
     if (a === 'rx-pick' || a === 'like') {
       if (a === 'like' && Date.now() < rxBlock) return;
       const fly = a === 'rx-pick' ? { rect: el.getBoundingClientRect(), emoji: rxEmoji(el.dataset.r) } : null;
@@ -7875,9 +7952,9 @@ document.addEventListener('submit', async (ev) => {
       if (!EST_CURSOS.includes(String(d.get('course') || ''))) return err('Escolha o seu curso.');
       if (!ui.regionPick) return err('Escolha a região onde você estuda.');
       if (!d.get('decl')) return err('Confirme que as informações são verdadeiras.');
-      if (!d.get('terms')) return err('Aceite as regras para continuar.');
+      if (!d.get('terms')) return err(`Marque a caixinha: é preciso ter ${IDADE_MIN} anos ou mais.`);
       busy(f, true);
-      try { ui.user = await Store.signup({ kind: 'estudante', name, email, password, course: String(d.get('course') || ''), school: String(d.get('school')).trim(), mat, decl: true, region: ui.regionPick, anon: false, website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
+      try { ui.user = await Store.signup({ kind: 'estudante', name, email, password, course: String(d.get('course') || ''), school: String(d.get('school')).trim(), mat, decl: true, idade: true, region: ui.regionPick, anon: false, website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
       ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; ui.sdEst = false; window.scrollTo(0, 0);
       await refresh(); startOnb(); return;
@@ -7889,9 +7966,9 @@ document.addEventListener('submit', async (ev) => {
       if (digits.length < 3 || digits.length > 6) return err('Digite o número do CRTR (só os números).');
       if (!d.get('role')) return err('Escolha sua função.');
       if (!ui.regionPick) return err('Escolha a região do seu CRTR.');
-      if (!d.get('terms')) return err('Aceite as regras para continuar.');
+      if (!d.get('terms')) return err(`Marque a caixinha: é preciso ter ${IDADE_MIN} anos ou mais.`);
       busy(f, true);
-      try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), region: ui.regionPick, anon: !!d.get('anon'), website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
+      try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), idade: true, region: ui.regionPick, anon: !!d.get('anon'), website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
       ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; window.scrollTo(0, 0);
       await refresh(); startOnb(); return;
@@ -7941,6 +8018,7 @@ document.addEventListener('submit', async (ev) => {
       try { await Store.addDelay(mo ? { placeId: mo.pl.id, companyId: mo.co ? mo.co.id : '', type: String(d.get('type')), items } : { hospital, type: String(d.get('type')), items }); }
       finally { busy(f, false); }
       lsSet(MCONV_OK, Date.now()); /* já relatou: o convite do Início não aparece mais */
+      await atrProprio();
       if (ui.modal === 'delay') { ui.modal = 'delayok'; render(); refresh({ quiet: true }); return; }
       if (ui.modal) { ui.modal = null; popSilently(); } toast('Relato enviado.');
       return refresh();
@@ -8086,6 +8164,18 @@ document.addEventListener('submit', async (ev) => {
       sendComment(p, c);
 
     }
+    if (kind === 'senha') {
+      const atual = String(d.get('atual') || ''), nova = String(d.get('nova') || ''), nova2 = String(d.get('nova2') || '');
+      if (!atual) return err('Digite a sua senha atual.');
+      if (nova.length < 8 || nova.length > 100) return err('A senha nova precisa ter de 8 a 100 caracteres.');
+      if (nova !== nova2) return err('A senha nova e a repetição não são iguais.');
+      if (nova === atual) return err('A senha nova precisa ser diferente da atual.');
+      busy(f, true);
+      try { await Store.trocarSenha(atual, nova); }
+      finally { busy(f, false); }
+      closeModal(); toast('Senha trocada. Os outros aparelhos saíram da conta.');
+      return;
+    }
     if (kind === 'delete') {
       busy(f, true);
       try { await Store.deleteAccount(String(d.get('password') || '')); }
@@ -8209,7 +8299,7 @@ let SPLASH = null;
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; abaLembra(); await refresh(); initPush(); presConvite(); return; }
+  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; abaLembra(); await refresh(); initPush(); presConvite(); atrResumo(true); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
   if (ui.pubCv && Store.mode === 'api') { const v = ui.pubCv; render(); try { v.cv = (await Store.pubCv(v.slug)).cv; } catch { v.err = true; } if (ui.pubCv === v && !ui.user) render(); return; }
@@ -8307,6 +8397,7 @@ document.addEventListener('visibilitychange', () => {
   if (away < 120000) return;
   try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
   pollUnread();
+  atrResumo();
   if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat(true);
   else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
   else if (!ui.modal) {

@@ -38,7 +38,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     await c.addInitScript(prep, 'claro');
     const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
     await pg.goto(B + '/api/health');
-    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `atu${n++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) break; }
+    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `atu${n++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', consent: true, fill: 5000, anon: false }); if (r.s === 201) break; }
     const me = (await api(pg, 'GET', '/api/me')).d.user;
     return { c, pg, me, errs };
   };

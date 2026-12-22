@@ -45,7 +45,7 @@ const addMonth = (ms) => ms + 30 * DAY; /* cada mês pago (ou o grátis) vale 30
   const num = () => String(100000 + Math.floor(Math.random() * 800000)).slice(0, 6);
   const conta = async (nome, extra = {}) => {
     const { c, pg } = await nova();
-    const r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `sl${k++}x${stamp}@ex.com`, crtr: num() + 'T', role: 'Técnico em Radiologia', region: 7, password: 'senha12345', fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `sl${k++}x${stamp}@ex.com`, crtr: num() + 'T', role: 'Técnico em Radiologia', region: 7, password: 'senha12345', fill: 5000, anon: false, ...extra });
     return { c, pg, r, id: r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user.id : null };
   };
   const me = async (X) => (await api(X.pg, 'GET', '/api/me')).d.user;

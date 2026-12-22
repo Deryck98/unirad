@@ -26,7 +26,7 @@ const dia = (d) => { const x = new Date(Date.now() + d * 864e5 - 3 * 36e5); retu
     const c = await br.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
     await c.addInitScript((t) => { localStorage.setItem('unirad-tema', t); localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); localStorage.setItem('unirad_chtip', '1'); }, tema);
     const pg = await c.newPage(); pg.setDefaultTimeout(8000); await pg.goto(B + '/api/health');
-    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `ia${n++}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
+    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `ia${n++}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
     return { c, pg, me: (await api(pg, 'GET', '/api/me')).d.user };
   };
   const foto = (pg, w, h) => pg.evaluate(async ({ w, h }) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#2a6cf0'; x.fillRect(0, 0, w, h); const bl = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85)); const r = await fetch(`/api/upload?w=${w}&h=${h}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: bl }); return (await r.json()).key; }, { w, h });

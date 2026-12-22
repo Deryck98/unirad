@@ -40,7 +40,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const conta = async (nome, region = 7, extra = {}) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
     const tec = !extra.role || extra.role.startsWith('Técnico');
-    const r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `gs${k++}x${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + (tec ? 'T' : 'N'), role: 'Técnico em Radiologia', region, password: 'senha12345', fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `gs${k++}x${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + (tec ? 'T' : 'N'), role: 'Técnico em Radiologia', region, password: 'senha12345', fill: 5000, anon: false, ...extra });
     const id = r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user.id : null;
     return { c, pg, r, id };
   };

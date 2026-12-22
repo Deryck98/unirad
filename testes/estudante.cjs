@@ -31,19 +31,19 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const nova = async () => { const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health'); return { c, pg }; };
   const conta = async (nome) => {
     const { c, pg } = await nova();
-    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { name: `${nome} ${tag}`, email: `es${k++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', fill: 5000, anon: false }); if (r.s === 201) break; }
+    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { idade: true, name: `${nome} ${tag}`, email: `es${k++}x${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', fill: 5000, anon: false }); if (r.s === 201) break; }
     return { c, pg, me: (await api(pg, 'GET', '/api/me')).d.user };
   };
   const MAT = `MT${tag.toUpperCase()}77`;
   const estuda = async (nome, email, extra = {}) => {
     const { c, pg } = await nova();
-    const r = await api(pg, 'POST', '/api/signup', { kind: 'estudante', name: `${nome} ${tag}`, email, password: 'senha12345', mat: MAT, school: 'Escola Técnica de Manaus', course: 'Técnico em Radiologia', region: 1, decl: true, fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, kind: 'estudante', name: `${nome} ${tag}`, email, password: 'senha12345', mat: MAT, school: 'Escola Técnica de Manaus', course: 'Técnico em Radiologia', region: 1, decl: true, fill: 5000, anon: false, ...extra });
     return { c, pg, r, me: r.s === 201 ? (await api(pg, 'GET', '/api/me')).d.user : null };
   };
 
   /* ---- cadastro de estudante pelo servidor ---- */
   const { pg: P0 } = await nova();
-  const sem = await api(P0, 'POST', '/api/signup', { kind: 'estudante', name: `Sem Declarar ${tag}`, email: `sd${stamp}@ex.com`, password: 'senha12345', mat: MAT, school: 'Escola X', region: 1, fill: 5000 });
+  const sem = await api(P0, 'POST', '/api/signup', { idade: true, kind: 'estudante', name: `Sem Declarar ${tag}`, email: `sd${stamp}@ex.com`, password: 'senha12345', mat: MAT, school: 'Escola X', region: 1, fill: 5000 });
   check('sem a declaração, o cadastro de estudante é recusado', sem.s === 400, sem.s + ' ' + JSON.stringify(sem.d));
   const E = await estuda('Bruna Estudante', `bruna${stamp}@ex.com`);
   check('estudante se cadastra com matrícula, escola, curso e região (curso obrigatório desde dez/2026, sem foto)', E.r.s === 201, E.r.s + ' ' + JSON.stringify(E.r.d));

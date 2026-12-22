@@ -8,7 +8,7 @@ const check = (c, nome, extra = '') => { c ? ok++ : bad++; console.log(`${c ? 'O
 const crtr = () => String(100000 + Math.floor(Math.random() * 800000)) + 'T';
 const jar = {};
 async function call(who, m, u, b) { const r = await fetch(B + u, { method: m, headers: { 'content-type': 'application/json', origin: B, cookie: jar[who] || '' }, body: b ? JSON.stringify(b) : undefined }); const sc = r.headers.get('set-cookie'); if (sc) jar[who] = sc.split(';')[0]; return { s: r.status, d: await r.json().catch(() => null) }; }
-async function su(who, name, email) { for (let i = 0; i < 5; i++) { const r = await call(who, 'POST', '/api/signup', { name, email, crtr: crtr(), role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, terms: true, fill: 9000 }); if (r.s !== 409) return r; } }
+async function su(who, name, email) { for (let i = 0; i < 5; i++) { const r = await call(who, 'POST', '/api/signup', { idade: true, name, email, crtr: crtr(), role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, terms: true, fill: 9000 }); if (r.s !== 409) return r; } }
 
 async function entrar(br, ctxOpts, email) {
   const ctx = await br.newContext({ ...ctxOpts, serviceWorkers: 'block' }); const p = await ctx.newPage();
