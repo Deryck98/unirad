@@ -46,6 +46,7 @@ const quandoPost = (p) => {
 const logoMemo = new Map();
 const logo = (s = 36, k = '') => { const key = s + '|' + k; let v = logoMemo.get(key); if (!v) { if (logoMemo.size > 500) logoMemo.clear(); v = emblem({ size: s, text: false }); logoMemo.set(key, v); } return v; };
 const ICONS = {
+  grade: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14.5a5 5 0 0 0 8 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
   foto: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   slider: '<path d="M3 12h18"/><circle cx="15" cy="12" r="3.5"/>',
@@ -373,7 +374,7 @@ function postImg(p) {
   if (!d) return `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${src}"${imgWH(src)} alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
   const r = Math.min(1.91, Math.max(0.8, d[0] / d[1])); /* como no Instagram: entre 4:5 e 1,91:1; a foto aberta fica inteira */
   const alta = d[0] / d[1] < 0.999; /* mais alta que quadrada: no celular aparece inteira, com o fundo da própria foto desfocado */
-  return `<button class="pimgwrap fix${alta ? ' alta' : ''}" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)}${alta ? `;--bgimg:url('${esc(thumbUrl(p.image))}')` : ''}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
+  return `<button class="pimgwrap fix${alta ? ' alta' : ''}" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)};--arn:${(d[0] / d[1]).toFixed(4)}${alta ? `;--bgimg:url('${esc(thumbUrl(p.image))}')` : ''}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
 }
 /* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
 const THUMB_W = 1080;
@@ -4618,7 +4619,7 @@ async function loadMyPosts() {
     if (!ui.myPosts) { ui.myPosts = (await Store.userPosts(id)).posts; if (ui.tab === 'perfil') render(); }
   } catch { ui.myPosts = []; if (ui.tab === 'perfil') render(); }
 }
-const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
+const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" ${celular() ? `data-action="st-post" data-id="${p.id}" aria-label="Abrir publicação"` : `data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"`}><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
 /* ---------- Hobbies e gostos + "Pessoas em comum" (migração 0040) ----------
    Lista fechada (ninguém digita texto), até 5 por grupo. No perfil: até 3 bolinhas (1 hobby, 1 música e 1 série ou filme;
    o que é em comum vem primeiro) e o selinho "+N", que abre a folha com tudo. Só aparece quando o servidor já tem as tabelas
@@ -4771,7 +4772,10 @@ function gInicio() {
   return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${selo(p)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
 }
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
-const ptabs = (cur, act) => `<div class="segtabs ptabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
+const ptabs = (cur, act) => `<div class="segtabs ptabs" role="group" aria-label="Seção">${[['posts', 'Publicações', 'grade'], ['fotos', 'Fotos', 'foto']].map(([v, t, i]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}" aria-label="${t}">${celular() ? ic(i, 24) : t}</button>`).join('')}</div>`;
+/* números como no Instagram (só celular): até 9.999 com ponto; depois "12,3 mil" e "1,2 mi" */
+const nAbr = (n) => { n = n | 0; if (!celular()) return String(n); const f = (v) => (Math.floor(v * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 }); return n >= 1e6 ? f(n / 1e6) + ' mi' : n >= 1e4 ? f(n / 1e3) + ' mil' : n.toLocaleString('pt-BR'); };
+const rotPub = (n, des) => (celular() ? ((n | 0) === 1 ? 'publicação' : 'publicações') : des);
 function myPostsSection() {
   const list = ui.myPosts;
   if (!list) loadMyPosts();
@@ -4807,7 +4811,7 @@ function screenProfileOfc() {
   const u = o.u || { posts: 0, followers: 0, bio: '', links: [] };
   const pic = `<span class="avofc huge">${logo(96, 'perfofc')}</span>`;
   const n = (ui.user && ui.user.ofcUnread) || 0;
-  const stats = `<div class="pstats rede ofcst"><button type="button" data-action="u-posts"><b>${u.posts | 0}</b><span>${(u.posts | 0) === 1 ? 'post' : 'posts'}</span></button><button type="button" data-action="u-list" data-id="unirad" data-t="followers"><b>${u.followers | 0}</b><span>seguidores</span></button></div>`;
+  const stats = `<div class="pstats rede ofcst"><button type="button" data-action="u-posts"><b>${nAbr(u.posts)}</b><span>${rotPub(u.posts, (u.posts | 0) === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="u-list" data-id="unirad" data-t="followers"><b>${nAbr(u.followers)}</b><span>seguidores</span></button></div>`;
   const list = o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : emptyState('msg', 'Nenhuma publicação do UniRad ainda', 'Os posts publicados como UniRad aparecem aqui.', 'open-announce', 'Publicar aviso');
   return `<main class="prof ofcprof">
     <section class="phero ig ofcp"><div class="pcover cv0"></div>${ui.user && ui.user.admin ? fndBtn() : ''}
@@ -4847,13 +4851,13 @@ function screenProfile() {
   const row = (act, label, cls = '') => `<button class="lrow ${cls}" data-action="${act}"><span>${label}</span>${ic('chev', 18)}</button>`;
   return `<main class="prof">
     <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>${api && u.admin ? fndBtn() : ''}
-      <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${u.posts}</b><span>${u.posts === 1 ? 'post' : 'posts'}</span></button><button type="button" data-action="open-followers"><b>${u.followers | 0}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${u.following | 0}</b><span>seguindo</span></button></div>` : ''}</div>
+      <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${celular() ? nAbr(u.posts) : u.posts}</b><span>${rotPub(u.posts, u.posts === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="open-followers"><b>${nAbr(u.followers)}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>` : ''}</div>
       <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
       ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me')}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api ? gAtalhos(u, true) : ''}
-      <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar</button></div>
+      <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar<span class="lblp"> perfil</span></button></div>
       ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}${api && u.verified && !u.student && !(u.selo && (u.selo.verde || u.selo.convite)) ? `<button type="button" class="gselo pgent" data-action="pg-basico"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo Básico</b><small class="muted">Selo verde, suporte direto e agendar posts</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && u.selo.verde && !u.selo.fundador && u.selo.plano !== 'plus' ? `<button type="button" class="gselo pgent" data-action="pg-plus"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Plano Plus</b><small class="muted">Primeiro na busca e currículo digital</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && (u.selo.plano === 'plus' || u.selo.fundador) ? `<button type="button" class="gselo pgent" data-action="cv-meu">${ic('briefcase', 18)}<span><b>Currículo digital</b><small class="muted">Seu link e quantas vezes ele foi aberto</small></span>${ic('chev', 16)}</button>` : ''}
     </section>
     ${perfilCompleta(u)}
@@ -5292,7 +5296,8 @@ function modalUser() {
   if (u.me && Store.mode === 'api') u.ring = myRing() || u.ring;
   if (ui.ringG && ui.ringG.uid === u.id && u.ring && ui.ringG.g.stories.every((x) => x.seen)) u.ring = 'seen'; /* voltou do status: anel fica cinza */
   const big = bigAv(u, 'huge');
-  const who = `<div class="muted small">${u.student ? `<span class="estchip">${ic('cap', 13)} Estudante</span> ` : u.verified ? vbadge(1, u.verde, true) + ' ' : ''}${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
+  const uname = `<div class="uname">${nomeSelo(u.name, u)}</div>`;
+  const who = `${uname}<div class="muted small">${u.student ? `<span class="estchip">${ic('cap', 13)} Estudante</span> ` : u.verified ? vbadge(1, u.verde, true) + ' ' : ''}${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
   if (u.blockedByMe) {
     return sheet(u.name, `<div class="uhero">${avatar(u.name, u.avatar, 'huge')}${who}
       <div class="ulock">${ic('lock', 18)} Você bloqueou esta pessoa. Vocês não veem as publicações, comentários e mensagens um do outro.</div>
@@ -5311,7 +5316,7 @@ function modalUser() {
     const oav = u.ring ? `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="unirad" data-src="${ofcPic()}" aria-label="Ver status do UniRad (toque longo amplia a foto)">${pic}</button>`
       : `<button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>`;
     const ol = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
-      ? ui.userPosts.map((p) => `<button class="upost${p.cat === 'aviso' ? ' avbox' : ''}" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
+      ? celular() ? `<div class="uplist">${ui.userPosts.map(postCard).join('')}</div>` : ui.userPosts.map((p) => `<button class="upost${p.cat === 'aviso' ? ' avbox' : ''}" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
       <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
@@ -5323,7 +5328,7 @@ function modalUser() {
   }
   const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
-    ? ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
+    ? celular() ? `<div class="uplist">${ui.userPosts.map(postCard).join('')}</div>` : ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : ui.user && u.id === ui.user.id ? emptyState('msg', 'Você ainda não publicou', 'Conte como foi o plantão, divulgue uma vaga ou faça uma pergunta aos colegas.', 'new-post', 'Fazer a primeira publicação')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
@@ -5441,7 +5446,7 @@ function modalNotifs() {
 }
 function updateBell() {
   const n = bellN();
-  for (const id of ['bbadge', 'bbadge2']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
+  for (const id of ['bbadge', 'bbadge2', 'bbadge3']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
 }
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const pushSupported = () => Store.mode === 'api' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -5526,7 +5531,7 @@ function modalPeople() {
   return sheet('Pessoas no UniRad', `<button type="button" class="btn out sm pplinv" data-action="ppl-invite">${ic('share', 16)} Convidar colegas</button><p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${xbadge(p)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
 }
 /* contadores do perfil: "posts" rola até as publicações; seguidores/seguindo abrem a lista */
-const ustatsHtml = (u) => `<div class="ustats"><button type="button" data-action="u-posts"><b>${u.posts | 0}</b><span>posts</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="followers"><b id="ufollowers">${u.followers | 0}</b><span>seguidores</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="following"><b>${u.following | 0}</b><span>seguindo</span></button></div>`;
+const ustatsHtml = (u) => `<div class="ustats"><button type="button" data-action="u-posts"><b>${nAbr(u.posts)}</b><span>${rotPub(u.posts, 'posts')}</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="followers"><b id="ufollowers">${nAbr(u.followers)}</b><span>seguidores</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>`;
 /* ---- Quem deu raio: só carrega quando abre, de 30 em 30; anônimo nunca tem nome, foto, perfil nem mensagem ---- */
 const rxWord = (n, rx) => { const only = !Object.keys(rx || {}).some((k) => k !== 'raio' && rx[k] > 0); return `${n} ${only ? (n === 1 ? 'raio' : 'raios') : (n === 1 ? 'reação' : 'reações')}`; };
 const lkRxs = (rx) => { const ks = Object.keys(rx || {}).filter((k) => rx[k] > 0); return ks.some((k) => k !== 'raio') ? ks.map((k) => `<span class="qrrx">${rxEmoji(k)}</span>`).join('') : ''; };
@@ -6037,7 +6042,7 @@ function nav() {
   const thName = ({ claro: 'claro', escuro: 'escuro', auto: 'automático' })[getTheme()] || 'automático';
   const me = `<button class="dk navme" data-action="quick-theme" aria-label="Aparência: ${thName}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(36, 'nvm')}</span>` : avatar(u.name || '', u.avatar)}<span><b>${atuOn() ? 'UniRad' : esc(u.name || '')}</b><small>Tema: ${thName}</small></span></button>`;
   const atu = api && u.admin ? `<button class="dk navatu" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name || '')}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(24, 'nva')}</span>` : avatar(u.name || '', u.avatar, 'sm')}<span><small>Atuando como</small><b>${atuOn() ? 'UniRad' : esc((u.name || '').split(' ')[0])}</b></span>${ic('chevd', 18)}</button>` : '';
-  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos')}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil')}${atu}${me}</nav>`;
+  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && bellN() ? '' : 'hidden'}>${api && bellN() ? (bellN() > 9 ? '9+' : bellN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || imgUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
 }
 function header() {
   const api = Store.mode === 'api';
@@ -6139,7 +6144,7 @@ window.addEventListener('pointerup', armExit, true);
 const morphKey = (n) => (n.nodeType === 1 ? n.getAttribute('data-pid') || n.id || null : null);
 const MORPH_FORM = /^(INPUT|TEXTAREA|SELECT)$/;
 function syncAttrs(a, b) {
-  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(at.name === 'data-rtfail' && a.getAttribute('src') === b.getAttribute('src'))) a.removeAttribute(at.name);
   for (const at of b.attributes) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
 }
 function patchNode(a, b) {
@@ -6250,11 +6255,12 @@ function rgDecora() {
 let rgVez = 0;
 /* legenda cortada (celular): mede cada cartão uma vez quando ele entra na tela (nunca na rolagem); só mostra "mais" se o texto passou do corte */
 const LEG_CEL = window.matchMedia('(max-width:1023px)');
-/* FOTO CARREGANDO (22/12/2026): a foto que chega entra com um fade curto (o CSS só age no celular); a que já estava carregada
-   (redesenho da tela) ganha "fja" na hora, antes de pintar, e aparece sem piscar. Foto com erro também sai do "carregando". */
-document.addEventListener('load', (e) => { const t = e.target; if (t && t.tagName === 'IMG') t.classList.add('fok'); }, true);
-document.addEventListener('error', (e) => { const t = e.target; if (t && t.tagName === 'IMG') t.classList.add('fok', 'fja'); }, true);
-new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) { if (nd.nodeType !== 1) continue; const l = nd.tagName === 'IMG' ? [nd] : nd.getElementsByTagName('img'); for (const im of l) if (!im.classList.contains('fok') && im.complete && im.naturalWidth) im.classList.add('fok', 'fja'); } }).observe(document.documentElement, { childList: true, subtree: true });
+/* FOTO CARREGANDO (corrigido em 22/12/2026): a foto NUNCA fica escondida esperando evento. O cinza com brilho é só o fundo atrás dela
+   (some sozinho em 3 s pelo CSS). Antes, a marca "carregada" era uma classe que o redesenho da tela (patchNode/syncAttrs) apagava,
+   e a foto já carregada não dispara "load" de novo: ficava cinza para sempre. Agora só a falha é marcada (data-rtfail), e o redesenho a preserva. */
+const fotoFalhou = (t) => { if (t && t.tagName === 'IMG' && t.getAttribute('src')) t.setAttribute('data-rtfail', '1'); };
+document.addEventListener('error', (e) => fotoFalhou(e.target), true);
+new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) { if (nd.nodeType !== 1) continue; const l = nd.tagName === 'IMG' ? [nd] : nd.getElementsByTagName('img'); for (const im of l) if (im.complete && !im.naturalWidth && im.getAttribute('src') && !im.hasAttribute('data-rtfail')) fotoFalhou(im); } }).observe(document.documentElement, { childList: true, subtree: true });
 function legMede() {
   if (!LEG_CEL.matches) return;
   document.querySelectorAll('.post .body.leg:not([data-lm])').forEach((b) => {

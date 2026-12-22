@@ -135,7 +135,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       await arrasta(); let y1 = await pg.evaluate(() => scrollY);
       if (y1 === y0) { await arrasta(); y1 = await pg.evaluate(() => scrollY); } /* o primeiro toque do navegador de teste às vezes só "acorda" a tela */
       const st = await pg.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType);
-      check(`${tag}: rolagem não trava (encaixe só por proximidade)`, y1 > y0 + 120 && /^y( proximity)?$/.test(st), `${y0} → ${y1} ${st}`);
+      check(`${tag}: rolagem não trava (22/12: sem encaixe, como no Instagram)`, y1 > y0 + 120 && /^(none|y( proximity)?)$/.test(st), `${y0} → ${y1} ${st}`);
       /* abrir em outra aba e voltar ao feed: volta cortado */
       await ver(ids.longo); await tapSel(`${P(ids.longo)} .legmais`); await sleep(400);
       await tapSel('[data-action="tab"][data-t="direitos"]'); await sleep(900);
