@@ -1043,6 +1043,8 @@ async function notifyWatchers(env, kind, ref, name, byUser) {
   const w = await env.DB.prepare('SELECT user_id FROM watch WHERE kind = ? AND ref = ? AND user_id != ? LIMIT 200').bind(kind, ref, byUser).all();
   for (const r of w.results) await notify(env, { to: r.user_id, type: 'placenew', actorName: name, ref, snippet: name });
 }
+/* média da empresa: cada pessoa conta uma vez por assunto (a média das notas dela nos locais daquela empresa) */
+const compSql = (w) => `SELECT company_id AS place_id, topic, COUNT(*) AS n, AVG(v) AS avg, SUM(fn) AS nao, SUM(fs) AS sim FROM (SELECT company_id, topic, user_id, AVG(value) AS v, AVG(value = 1) AS fn, AVG(value = 5) AS fs FROM company_rates WHERE ${w} GROUP BY company_id, topic, user_id) GROUP BY company_id, topic`;
 const RATE_SQL = 'SELECT place_id, topic, COUNT(*) AS n, AVG(value) AS avg, SUM(value = 1) AS nao, SUM(value = 5) AS sim FROM place_rates';
 
 async function rateLimit(env, table, userId, max, windowMs) {
@@ -3319,7 +3321,7 @@ async function handle(req, env, ctx) {
         const mg = (await hasMural(env)) ? ' AND p.merged_into IS NULL' : '';
         const [r, a] = await env.DB.batch([
           env.DB.prepare('SELECT COUNT(DISTINCT COALESCE(batch_id, id)) AS n FROM delays WHERE region = ?').bind(user.region),
-          env.DB.prepare(`SELECT COUNT(DISTINCT r.place_id || '|' || r.user_id) AS n FROM places p JOIN place_rates r ON r.place_id = p.id WHERE p.region = ?${mg}`).bind(user.region)
+          env.DB.prepare(`SELECT COUNT(DISTINCT r.place_id || '|' || r.user_id) AS n FROM places p JOIN place_rates r ON r.place_id = p.id WHERE p.region = ?${mg} AND (SELECT COUNT(DISTINCT z.user_id) FROM place_rates z WHERE z.place_id = p.id) >= ${MURAL_MIN}`) /* só locais que aparecem na lista (2 pessoas ou mais) */.bind(user.region)
         ]);
         return json({ r: r.results[0].n || 0, a: a.results[0].n || 0 });
       }
@@ -3448,7 +3450,8 @@ async function handle(req, env, ctx) {
         let where = '1=1'; const a = [];
         if (sc !== 'brasil') { const r = Number(sc); if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.'); where = 'region = ?'; a.push(r); }
         if (await hasMural(env)) where += ' AND merged_into IS NULL'; /* nome juntado a outro some da lista */
-        const pl = await env.DB.prepare(`SELECT id, name, kind, region, (SELECT COUNT(DISTINCT user_id) FROM place_rates r WHERE r.place_id = places.id) AS raters FROM places WHERE ${where} ORDER BY raters DESC, created_at DESC LIMIT 60`).bind(...a).all();
+        /* só locais com 2 pessoas diferentes ou mais (a mesma regra do Mural): com 1 pessoa, o local não aparece na lista */
+        const pl = await env.DB.prepare(`SELECT * FROM (SELECT id, name, kind, region, created_at, (SELECT COUNT(DISTINCT user_id) FROM place_rates r WHERE r.place_id = places.id) AS raters FROM places WHERE ${where}) WHERE raters >= ? ORDER BY raters DESC, created_at DESC LIMIT 60`).bind(...a, MURAL_MIN).all();
         const ids = pl.results.map((x) => x.id);
         const rates = ids.length ? await env.DB.prepare(`${RATE_SQL} WHERE place_id IN (${ids.map(() => '?').join(',')}) GROUP BY place_id, topic`).bind(...ids).all() : { results: [] };
         const by = {}; for (const r of rates.results) (by[r.place_id] ||= []).push(r);
@@ -3480,7 +3483,7 @@ async function handle(req, env, ctx) {
         const sm = summarize(rates.results);
         const cos = await env.DB.prepare('SELECT DISTINCT c.id, c.name FROM company_rates r JOIN companies c ON c.id = r.company_id WHERE r.place_id = ? LIMIT 20').bind(plm[1]).all();
         const cids = cos.results.map((c) => c.id);
-        const crs = cids.length ? await env.DB.prepare(`SELECT company_id AS place_id, topic, COUNT(*) AS n, AVG(value) AS avg, SUM(value = 1) AS nao, SUM(value = 5) AS sim FROM company_rates WHERE company_id IN (${cids.map(() => '?').join(',')}) GROUP BY company_id, topic`).bind(...cids).all() : { results: [] };
+        const crs = cids.length ? await env.DB.prepare(`${compSql(`company_id IN (${cids.map(() => '?').join(',')})`)}`).bind(...cids).all() : { results: [] };
         const cby = {}; for (const r of crs.results) (cby[r.place_id] ||= []).push(r);
         const companies = cos.results.map((c) => { const cs = summarize(cby[c.id] || []); return { id: c.id, name: c.name, geral: cs.geral, crit: cs.crit, topics: cs.topics }; });
         const my = await env.DB.prepare('SELECT c.id, c.name FROM company_rates r JOIN companies c ON c.id = r.company_id WHERE r.place_id = ? AND r.user_id = ? LIMIT 1').bind(plm[1], user.id).first();
@@ -3508,7 +3511,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/companies' && m === 'GET') {
         const cl = await env.DB.prepare(`SELECT id, name, (SELECT COUNT(DISTINCT user_id) FROM company_rates r WHERE r.company_id = companies.id) AS raters, (SELECT COUNT(DISTINCT place_id) FROM company_rates r WHERE r.company_id = companies.id) AS places FROM companies ${(await hasMural(env)) ? 'WHERE merged_into IS NULL ' : ''}ORDER BY raters DESC, created_at DESC LIMIT 60`).all();
         const ids = cl.results.map((x) => x.id);
-        const rs = ids.length ? await env.DB.prepare(`SELECT company_id AS place_id, topic, COUNT(*) AS n, AVG(value) AS avg, SUM(value = 1) AS nao, SUM(value = 5) AS sim FROM company_rates WHERE company_id IN (${ids.map(() => '?').join(',')}) GROUP BY company_id, topic`).bind(...ids).all() : { results: [] };
+        const rs = ids.length ? await env.DB.prepare(`${compSql(`company_id IN (${ids.map(() => '?').join(',')})`)}`).bind(...ids).all() : { results: [] };
         const by = {}; for (const r of rs.results) (by[r.place_id] ||= []).push(r);
         return json({ companies: cl.results.map((x) => { const sm = summarize(by[x.id] || []); return { id: x.id, name: x.name, raters: x.raters, places: x.places, geral: sm.geral, crit: sm.crit }; }) });
       }
@@ -3528,7 +3531,7 @@ async function handle(req, env, ctx) {
       if (cpm && !cpm[2] && m === 'GET') {
         const c = await env.DB.prepare('SELECT id, name FROM companies WHERE id = ?').bind(cpm[1]).first();
         if (!c) throw new HttpError(404, 'Empresa não encontrada.');
-        const rs = await env.DB.prepare('SELECT company_id AS place_id, topic, COUNT(*) AS n, AVG(value) AS avg, SUM(value = 1) AS nao, SUM(value = 5) AS sim FROM company_rates WHERE company_id = ? GROUP BY topic').bind(cpm[1]).all();
+        const rs = await env.DB.prepare(compSql('company_id = ?')).bind(cpm[1]).all();
         const sm = summarize(rs.results);
         const pls = await env.DB.prepare('SELECT DISTINCT pl.id, pl.name, pl.kind FROM company_rates r JOIN places pl ON pl.id = r.place_id WHERE r.company_id = ? LIMIT 30').bind(cpm[1]).all();
         const raters = (await env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM company_rates WHERE company_id = ?').bind(cpm[1]).first()).n;
