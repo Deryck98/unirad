@@ -405,7 +405,7 @@ function postCard(p) {
       ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
       <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}${seloPost(p)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
-      ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official, false, p.cat)}
+      ${pollHtml(p)}${cvPost(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
@@ -1247,14 +1247,14 @@ async function abreRelato() {
   const mo = ui.mo, doLocal = ui.modal === 'place' && ui.place && ui.place.place ? ui.place.place.id : ''; openModal('delay');
   if (mo) { try { const r = await Store.muralOpcoes(); mo.places = r.places; mo.companies = r.companies; if (doLocal && !mo.pl) mo.pl = r.places.find((x) => x.id === doLocal) || null; } catch { mo.off = true; } if (ui.mo === mo && ui.modal === 'delay') { if (mo.off) render(); else moRefresh(); } }
 }
-/* convite discreto no Início: técnico ou tecnólogo que ainda não relatou. Fechar esconde por 7 dias; fica só no aparelho. */
+/* convite discreto no Início: técnico ou tecnólogo que ainda não relatou. Fechar esconde de vez (guardado só no aparelho, uma gravação no toque). */
 const MCONV_X = 'unirad_mconv_x', MCONV_OK = 'unirad_relatou', MCONV_CHK = 'unirad_mconv_chk';
 const lsN = (k) => { try { return Number(localStorage.getItem(k) || 0); } catch { return 0; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* ignorado */ } };
 function muralConvite() {
   const u = ui.user;
   if (Store.mode !== 'api' || !u || u.student || atuOn() || !['Técnico em Radiologia', 'Tecnólogo em Radiologia'].includes(u.role)) return '';
-  if (lsN(MCONV_OK) || Date.now() - lsN(MCONV_X) < 7 * 86400000) return '';
+  if (lsN(MCONV_OK) || lsN(MCONV_X + ':' + u.id) || Date.now() - lsN(MCONV_X) < 7 * 86400000) return ''; /* X: some de vez para esta pessoa (o X antigo, de 7 dias, ainda vale até vencer) */
   /* pergunta ao servidor se já relatou (em outro aparelho) no máximo 1 vez por semana; até responder, não mostra */
   if (Date.now() - lsN(MCONV_CHK) > 7 * 86400000) {
     if (!ui.mconvAsk) { ui.mconvAsk = true; Store.muralRelatei().then((r) => { if (r && r.sim) lsSet(MCONV_OK, Date.now()); lsSet(MCONV_CHK, Date.now()); }).catch(() => {}).finally(() => { if (ui.tab === 'inicio' && !ui.modal) render(); }); }
@@ -1616,6 +1616,26 @@ function temLinkVenda(t, soSite) { /* soSite: vagas e concursos só contam link 
   if (soSite) return false;
   if (links.every((l) => /unirad\.app\.br/i.test(l))) return false; /* link do próprio UniRad (ex.: curso já na vitrine) */
   return VENDA_PAL.test(txt.replace(LINK_RE, ' '));
+}
+/* janela ao publicar (só para quem escreve, só em posts): link de venda conhecido → "Ir para Cursos" ou "Publicar mesmo assim".
+   O formulário fica guardado inteiro (texto, foto, enquete, anônimo) e volta igual quando a janela fecha. Uma vez por post. */
+function modalVendaPub() {
+  return sheet('Link de venda', `<div class="vendapub"><span class="vendapic">${ic('book', 22)}</span><b>Quer divulgar seu curso? Use a vitrine de Cursos</b>
+    <p class="muted small">Lá ele aparece com foto, preço e link de compra. Seu post continua liberado se preferir publicar aqui.</p>
+    <button class="btn big" data-action="vp-cursos">Ir para Cursos</button><button class="btn big out" data-action="vp-publicar">Publicar mesmo assim</button></div>`);
+}
+MODAIS_EXTRA.vendapub = () => modalVendaPub(); VOLTA_UM.add('vendapub');
+const POST_RASC = 'unirad_post_rasc';
+function vendaPubAcao(a) {
+  const f = ui.postForm; if (!f) { closeModal(); return; }
+  if (a === 'vp-publicar') { f.dataset.vendaOk = '1'; ui.vendaPub = true; closeModal(); return; } /* volta ao formulário e publica */
+  /* Ir para Cursos: guarda o rascunho (texto, tipo e foto) e troca as duas janelas pela vitrine */
+  const d = new FormData(f);
+  ui.postRasc = { text: String(d.get('text') || ''), cat: ui.postComm ? 'geral' : String(d.get('cat') || ui.postCat || 'geral'), photoBlob: ui.photoBlob || null, photoKey: ui.photoKey || null };
+  lsSet(POST_RASC, ui.postRasc.text);
+  ui.postForm = null; ui.postComm = null; ui.stk = []; ui.skipPop = 1; history.go(-1); /* tira a entrada do post do voltar */
+  ui.cu = { m: 'todos', list: null }; ui.modal = 'cursos'; render(); cuCarrega();
+  toast('Rascunho do post guardado. Ele volta quando você tocar em publicar de novo.', true, 3500);
 }
 const vendaAviso = (texto, oficial, cmt, cat) => (Store.mode !== 'api' || oficial || !temLinkVenda(texto, cat === 'vagas' || cat === 'concursos') ? '' : `<div class="vendaav${cmt ? ' cm' : ''}" role="note">${ic('book', cmt ? 13 : 15)}<span>Quer divulgar curso? Publique na aba Cursos</span><button type="button" class="linkbtn" data-action="cu-vitrine">Abrir Cursos</button></div>`);
 /* ---------- painel do vendedor: Meus cursos (estado, motivo, cliques), editar, apagar e o plano Destaque ---------- */
@@ -6708,6 +6728,7 @@ function bindModal() {
   if (ui.modal === 'snew') bindSn();
   if (ui.modal === 'stedit') { bindStEdit(); bindDraw(); bindFig(); stCntTick(); { const pl = document.getElementById('sedPalco'); if (pl) stOrdem(pl); } }
   if (ui.modal === 'cursonew') bindCursoNovo();
+  if (ui.modal === 'post' && ui.postForm) setTimeout(() => { const f = ui.postForm, nf = document.querySelector('form[data-form="post"]'); ui.postForm = null; if (!f || !nf || ui.modal !== 'post') return; if (nf !== f) nf.replaceWith(f); if (ui.vendaPub) { ui.vendaPub = false; f.requestSubmit(); } }, 0);
   if (ui.modal === 'zoom') bindSwipeDown($app.querySelector('.overlay.zoom'), closeModal);
   bindSheetDrag('msheet'); bindSheetDrag('csheet', 'clist'); bindSheetDrag('gsheet'); fitSheet();
   const pin = document.getElementById('photoIn');
@@ -6759,6 +6780,7 @@ document.addEventListener('click', async (ev) => {
     if (a.startsWith('pg-') && (await pagAcao(a, el))) return; /* compra por Pix manual */
     if (a.startsWith('cv-') && a !== 'cv-rate' && (await cvAcao(a, el))) return; /* currículo digital (Plus) */
     if (a.startsWith('cc-') && ccAcao(a, el)) return;
+    if (a === 'vp-cursos' || a === 'vp-publicar') return vendaPubAcao(a); /* janela de link de venda ao publicar */
     if ((a.startsWith('cu-') || a.startsWith('adm-cu-')) && ((await cursoAcao(a, el)) || (await cursoAcao2(a, el)))) return; /* aba Cursos e Meus cursos; painel: aba Cursos */
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
@@ -7270,7 +7292,7 @@ document.addEventListener('click', async (ev) => {
       if (s.canFiles) { try { await navigator.share({ files: [s.file], text: 'Meu 2026 no UniRad' }); } catch { /* cancelado */ } return; }
       soCopy(s); ui.modal = 'shareout'; return render(); /* sem compartilhar arquivo: a folha "Compartilhar" de sempre (baixar a imagem) */
     }
-    if (a === 'mconv-x') { lsSet(MCONV_X, Date.now()); return render(); }
+    if (a === 'mconv-x') { if (ui.user) lsSet(MCONV_X + ':' + ui.user.id, Date.now()); return render(); }
     if (a === 'mconv-relatar') return abreRelato();
     if (a === 'share-post') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openModal('sharepost'); }
     if (a === 'repost') {
@@ -7817,7 +7839,7 @@ document.addEventListener('click', async (ev) => {
       if (doOnb) { ui.onb = null; ui.stk = []; ui.modal = 'post'; return render(); } /* toma o lugar do passo a passo: o voltar fecha e volta ao Início */
       return openModal('post');
     }
-    if (a === 'new-post') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
+    if (a === 'new-post') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; { const r = ui.postRasc || (localStorage.getItem(POST_RASC) ? { text: localStorage.getItem(POST_RASC), cat: 'geral' } : null); if (r) { ui.postText = r.text; ui.postCat = r.cat || 'geral'; ui.photoBlob = r.photoBlob || null; ui.photoKey = r.photoKey || null; ui.postRasc = null; try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } } } return openModal('post'); }
     if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
     if (a === 'estfix-open') {
       if (!isEst()) return;
@@ -8158,6 +8180,7 @@ document.addEventListener('submit', async (ev) => {
       if (cat === 'enquete' && poll.length < 2) return err('A enquete precisa de pelo menos 2 opções.');
       const concurso = cat === 'concursos' && !ui.postComm ? ccDoForm(d) : null;
       if (concurso && concurso.erro) return err(concurso.erro);
+      if (Store.mode === 'api' && !d.get('official') && !f.dataset.vendaOk && temLinkVenda(text, cat === 'vagas' || cat === 'concursos')) { ui.postForm = f; return openOver('vendapub'); }
       if (d.get('agendar')) {
         const quando = deManaus(d.get('agdDia'), d.get('agdHora')), e1 = agdConfere(quando);
         if (e1) return err(e1);
