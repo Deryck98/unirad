@@ -633,12 +633,13 @@ const stTf = (k) => { const p = (ui.stPos || {})[k] || { x: 0, y: 0, s: 1, r: 0 
 /* houve edição? (texto, legenda, marcação, enquete ou objeto movido). Sem edição, o voltar sai direto, sem perguntar */
 /* PR 7a: adesivos para salvar no status: posição em fração do palco, tamanho, giro e ordem; e os ids de quem foi marcado
    (só para o aviso, sem nome sobre a imagem). Na foto minha vai também a posição da foto. */
-function stAdesPedido(foto) {
+function stAdesPedido(foto, post = false) {
   const pal = document.getElementById('sedPalco'), R = pal && pal.getBoundingClientRect(); if (!R || !R.width || !R.height) return null;
   const P = ui.stPos || ST_POS0();
   const fr = (k) => { const q = P[k] || { x: 0, y: 0, s: 1, r: 0 }; return { x: q.x / R.width, y: q.y / R.height, s: q.s, r: q.r }; };
   const items = [];
   if (foto) items.push({ k: 'img', ...fr('img') });
+  else if (post) { const im = pal.querySelector('#sedCartao .sed-img'); items.push({ k: 'img', ...fr('img'), ...(im && im.offsetWidth ? { cw: im.offsetWidth, ch: im.offsetHeight } : {}) }); } /* post com foto: o cartão fica onde a pessoa deixou */
   if ((ui.stText || '').trim()) items.push({ k: 'text', ...fr('text'), t: ui.stText, c: ui.stColor || '#ffffff', f: ui.stFont || 'padrao', fs: ui.stSize || 28 });
   if (ui.stPoll) items.push({ k: 'poll', ...fr('poll'), q: ui.stPoll.q, ops: ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b] });
   if (ui.stRes) items.push({ k: 'res', ...fr('poll'), q: ui.stRes.q, ops: ui.stRes.ops, pct: ui.stRes.pct });
@@ -655,7 +656,7 @@ function stAdesPedido(foto) {
   { const o = ui.stOrd || {}, gk = { emo: 'emo', foto: 'foto2', tag: 'tag', sld: 'sld', cnt: 'cnt', ask: 'ask', link: 'link', vez: 'vez', text: 'text', poll: 'poll', res: 'poll', nota: 'poll' }; const z = (x) => (x.k === 'img' ? -1 : o[gk[x.k]] || 0); items.sort((a, b) => z(a) - z(b)); } /* a ordem de cima vai junto */
   const men = (ui.stMentions || []).map((n) => (ui.stMenId || {})[n]).filter(Boolean);
   const fotoMexeu = foto && ['x', 'y', 'r'].some((c) => Math.abs((P.img || {})[c] || 0) > 0.5) || foto && Math.abs(((P.img || {}).s || 1) - 1) > 0.01;
-  if (items.length === (foto ? 1 : 0) && !men.length && !fotoMexeu) return null;
+  if (!post && items.length === (foto ? 1 : 0) && !men.length && !fotoMexeu) return null;
   return { w: Math.round(R.width), h: Math.round(R.height), items, men };
 }
 function stEditado() {
@@ -2293,7 +2294,9 @@ function modalStory() {
   const pc = s.post;
   /* publicação no status: como no Instagram, o 1º toque no cartão mostra "Veja o post ›" (e pausa); o 2º, no balão, abre */
   const pollH = pc && pc.poll && pc.poll.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${pc.poll.map((o) => `<i>${esc(o)}</i>`).join('')}</div>` : '';
-  const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard"><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${pc.image ? `<img src="${thumbUrl(pc.image)}" alt="" decoding="async">` : ''}<div class="stpb"><div class="stca">${pc.ofc ? `<span class="avofc sm">${logo(28, 'stc')}</span>` : avatar(pc.author, pc.avatar || null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div><button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
+  /* post com foto: o mesmo cartão do editor (foto de cantos redondos e @autor embaixo), no lugar, tamanho e giro em que a pessoa deixou (stPostFit) */
+  const ip = pc && pc.image ? ((sk && sk.items) || []).find((x) => x.k === 'img') || {} : null;
+  const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard${ip ? ' sted' : ''}"${ip ? ` data-w="${+(sk && sk.w) || 390}" data-h="${+(sk && sk.h) || 693}" data-p="${[+ip.x || 0, +ip.y || 0, +ip.s || 1, +ip.r || 0].join(',')}"` : ''}><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${ip ? `<img class="sted-img" src="${thumbUrl(pc.image)}" alt="" decoding="async"${ip.cw ? ` style="width:${+ip.cw}px;height:${+ip.ch}px"` : ''}><p class="sed-autor">@${esc(pc.author)}</p>` : `<div class="stpb"><div class="stca">${pc.ofc ? `<span class="avofc sm">${logo(28, 'stc')}</span>` : avatar(pc.author, pc.avatar || null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div>`}<button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
   const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
@@ -2913,7 +2916,14 @@ async function stEnqCarrega(s, forca) {
   s.votesLoading = false; if (JSON.stringify(s.votes || null) === antes) return; /* nada mudou: não redesenha (um toque em andamento não se perde) */ stEnqPinta(s);
   if (s.mine && ui.sv && ui.sv.panel) { const c = curStory(), o = document.getElementById('stv'); if (c && c.s === s && o) { o.outerHTML = modalStory(); bindStory(); } }
 }
+function stPostFit() {
+  const c = document.querySelector('.stcard.sted'), wr = c && (c.closest('.stcanvas') || c.closest('.stwrap')); if (!c || !wr) return;
+  const R = wr.getBoundingClientRect(); if (!R.width) return;
+  const W = +c.dataset.w || 390, H = +c.dataset.h || 693, k = Math.min(R.width / W, R.height / H), [x, y, s, r] = (c.dataset.p || '0,0,1,0').split(',').map(Number);
+  c.style.transform = `translate(-50%,-50%) translate(${x * W * k}px,${y * H * k}px) rotate(${r}deg) scale(${s * k})`;
+}
 function stAdesFit() {
+  stPostFit();
   const b = document.getElementById('stades'), wr = b && (b.closest('.stcanvas') || b.closest('.stwrap')); if (!b || !wr) return;
   const W = +b.dataset.w || 390, H = +b.dataset.h || 693, R = wr.getBoundingClientRect(); if (!R.width) return;
   const k = Math.min(R.width / W, R.height / H), bw = W * k, bh = H * k;
@@ -7533,7 +7543,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'stedit-send') {
       const p=ui.sharePost; if(!p||ui.stEnviando)return; stSave();
       const cap=(document.getElementById('stcapin')||{}).value||ui.stCap||'';
-      const caption=cap.trim(), stickers=stAdesPedido(!!p.foto);
+      const caption=cap.trim(), stickers=stAdesPedido(!!p.foto, !p.foto && !!p.image);
       ui.stEnviando=true; render();
       if (p.foto) {
         /* foto minha: o mesmo envio da tela antiga (mesma foto já reduzida, mesmo upload, anônimo e "como UniRad" como antes) */
