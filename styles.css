@@ -3029,7 +3029,7 @@ html:root .post .rehead{margin-left:0}
 html:root .post .phead{padding-left:50px;min-height:48px;align-items:center}
 html:root .post .pimgwrap{margin:6px -14px 0;width:calc(100% + 28px);border-radius:0}
 html:root .post .pimgwrap img{border-radius:0}
-html:root .post .pimgwrap.fix{width:min(calc(100% + 28px),calc(var(--pmh) * var(--ar,1)));max-height:var(--pmh);margin-left:max(-14px,calc((100% - var(--pmh) * var(--ar,1)) / 2));margin-right:0}
+html:root .post .pimgwrap.fix{width:calc(100% + 28px);max-height:var(--pmh);margin-left:-14px;margin-right:-14px}
 html:root .post.pmid .pmain{display:flex;flex-direction:column}
 html:root .post.pmid .pmain>*{order:0}
 html:root .post.pmid .pmain>.actions{order:1;margin-top:0}
@@ -3050,3 +3050,23 @@ html:root .post .actions{justify-content:flex-start;gap:2px}
 html:root .post .actions .act{padding:0 7px;justify-content:center}
 html:root .post .actions .act.sv{margin-left:auto}
 }
+/* Post com foto do tamanho da tela (celular, 22/12): foto de borda a borda; foto mais alta que o espaço aparece inteira sobre o fundo dela mesma
+   desfocado e escurecido (uma miniatura ampliada, desenhada uma vez); categoria vira etiqueta pequena ao lado da região; aviso de curso vai para depois da hora */
+.pcat{display:none}
+@media (max-width:1023px){
+html:root .post .pimgwrap.fix.alta{background:#101418}
+html:root .post .pimgwrap.fix.alta::before{content:"";position:absolute;inset:-24px;background:var(--bgimg) center/cover no-repeat;filter:blur(18px) brightness(.55);transform:translateZ(0)}
+html:root .post .pimgwrap.fix.alta .pimg{position:relative;object-fit:contain;background:transparent}
+html:root .post .pmain>.chip{display:none}
+html:root .post .pmeta .pcat{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:11px;line-height:17px;font-weight:600;background:var(--soft);color:var(--muted);vertical-align:1px}
+html:root .post .pmeta .pcat.c-vagas{background:#e6f6ec;color:#17663a}
+html:root .post .pmeta .pcat.c-aviso{background:#e8f0fd;color:#1f4fa8}
+html[data-theme=dark]:root .post .pmeta .pcat.c-vagas{background:#173826;color:#8fe0ae}
+html[data-theme=dark]:root .post .pmeta .pcat.c-aviso{background:#1b2742;color:#9cc0ff}
+html:root .post .pmain{display:flex;flex-direction:column}
+html:root .post .pmain>.ptempo{order:3}
+html:root .post .pmain>.vendaav{order:4;margin:-6px 0 10px;padding:4px 8px;font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px;align-items:center}
+html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
+}
+.stcb .stcav{pointer-events:auto;padding:0;border:0;background:none;border-radius:50%;flex:none} /* foto de quem comentou no status: tocável enquanto o balão aparece */
+@media (max-width:1023px){html:root .post .pmain>.vendaav .linkbtn{min-height:22px;font-size:12px;position:relative}html:root .post .pmain>.vendaav .linkbtn::after{content:"";position:absolute;left:-6px;right:-6px;top:50%;height:44px;transform:translateY(-50%)}}

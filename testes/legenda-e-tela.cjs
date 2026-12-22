@@ -1,6 +1,6 @@
 /* Legenda com "mais", hora embaixo do post e post do tamanho da tela (pedido de 21/12/2026). Só celular; computador não muda.
    - texto longo cortado (2 linhas com foto, 5 só texto) com "… mais"; "mais" abre ali mesmo, sem abrir o post, e vira "menos";
-   - texto curto sem "mais"; Aviso sempre inteiro; post aberto sempre inteiro; ao voltar ao feed, cortado de novo;
+   - texto curto sem "mais"; Aviso também cortado (desde 22/12, testes/ajustes-instagram.cjs); post aberto sempre inteiro; ao voltar ao feed, cortado de novo;
    - hora pequena embaixo do post ("há 46 min", "há 7 horas", "ontem", "21 de dez.", "21 de dez. de 2025"); some do cabeçalho; tocar nela não abre nada;
    - anônimo: só "há menos de 1 h" / "há X h", sem minuto, data ou relógio;
    - foto alta e foto larga: o post inteiro cabe na tela; o feed encaixa por proximidade e a rolagem não trava;
@@ -92,7 +92,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       await ver(ids.curto); l = await leg(ids.curto);
       check(`${tag}: texto curto sem "mais"`, !l.lg && !l.vis, JSON.stringify(l));
       await ver(ids.aviso); l = await leg(ids.aviso);
-      check(`${tag}: Aviso sempre inteiro`, !l.vis && l.linhas > 5, JSON.stringify(l));
+      check(`${tag}: Aviso também cortado em 2 linhas com "mais" (regra de 22/12)`, l.vis && l.linhas === 2, JSON.stringify(l));
       /* hora embaixo; cabeçalho só com a região */
       const hora = (id) => pg.evaluate((s) => { const a = document.querySelector(s); const t = a.querySelector('.ptempo'); return { t: t && getComputedStyle(t).display !== 'none' ? t.textContent : null, head: a.querySelector('.pmeta').innerText, abaixo: t ? t.getBoundingClientRect().top >= a.querySelector('.pmain > .actions').getBoundingClientRect().bottom - 1 : false }; }, P(id));
       let h = await hora(ids.curto);

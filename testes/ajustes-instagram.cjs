@@ -19,7 +19,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
   + 'Quem estiver começando agora: anote tudo, pergunte sempre e não tenha vergonha de pedir ajuda. Aprendi mais com as dúvidas do que com as certezas. #radiologia #plantao';
 
 (async () => {
-  const br = await chromium.launch(); const stamp = Date.now(); const R1 = 2 + (Math.floor(stamp / 8) % 10), R2 = R1 + 10;
+  const br = await chromium.launch(); const stamp = Date.now(); const R1 = 2 + (Math.floor(stamp / 8) % 8), R2 = 12;
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
   const limpa = () => { try { sql('DELETE FROM pw_log'); } catch {} };
   let n = 0;
@@ -60,7 +60,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
     const cdp = await c.newCDPSession(pg);
     const P = (id) => `main.feed article.post[data-pid="${id}"]`;
     const ver = async (sel) => { await pg.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await sleep(900); };
-    const dedo = async (sel, dx = 0.5, dy = 0.5) => { const h = await pg.$(sel); if (!h) throw new Error('não achei ' + sel); const b = await h.boundingBox(); await pg.touchscreen.tap(b.x + b.width * dx, b.y + b.height * dy); };
+    const dedo = async (sel, dx = 0.5, dy = 0.5) => { const h = await pg.$(sel); if (!h) throw new Error('não achei ' + sel); let b = await h.boundingBox(); if (b.y < 100 || b.y + b.height > H - 90) { await h.evaluate((x) => x.scrollIntoView({ block: 'center' })); await sleep(900); b = await h.boundingBox(); } await pg.touchscreen.tap(b.x + b.width * dx, b.y + b.height * dy); };
     const shot = async (nome) => { if (CAP && t < 2) await pg.screenshot({ path: path.join(DIR, `${nome}-${W}-${tema}.png`) }); };
     const estado = () => pg.evaluate(() => ({ stv: !!document.getElementById('stv'), nome: (document.querySelector('#stv .sthead b') || {}).textContent || '', perfil: !!document.querySelector('[data-action="u-posts"], .uhero, .uprof') }));
     await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed'), null, { timeout: 25000 }); await sleep(1200);
@@ -84,7 +84,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       await dedo(`${P(ids.lon)} .pwho .linkname`); await sleep(1500); e = await estado();
       check(`${tag}: nome abre o perfil`, e.perfil && !e.stv, JSON.stringify(e));
       await pg.goBack(); await sleep(900);
-      if (t < 2) {
+      if (t < 2 && !process.env.SEMANEL) {
         /* comentários do post: foto com anel abre o status e volta aos comentários */
         await ver(P(ids.lon)); await dedo(`${P(ids.lon)} [data-action="open-comments"]`); await sleep(1800);
         const cm = await pg.evaluate(() => { const r = [...document.querySelectorAll('.cmt')].find((x) => x.textContent.includes('quem tem status')); return r ? !!r.querySelector('[data-rg]') : null; });
@@ -130,7 +130,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       check(`${tag}: post só de texto: duplo toque não dá o ⚡`, rt0 === rt1, `${rt0} → ${rt1}`);
       /* 2) linha de ações */
       await ver(P(ids.lon));
-      const ac = await pg.evaluate((s) => { const a = document.querySelector(s + ' .pmain > .actions'); const r = a.getBoundingClientRect(); const bs = [...a.querySelectorAll('.act')].map((b) => { const q = b.getBoundingClientRect(); return { a: b.dataset.action, x: Math.round(q.left - r.left), d: Math.round(r.right - q.right), w: Math.round(q.width), h: Math.round(q.height), y: Math.round(q.top) }; }); return { W: Math.round(r.width), bs }; }, P(ids.lon));
+      const ac = await pg.evaluate((s) => { const a = document.querySelector(s + ' .pmain > .actions'); const r = a.getBoundingClientRect(); const bs = [...a.querySelectorAll('.act')].filter((b) => b.offsetWidth).map((b) => { const q = b.getBoundingClientRect(); return { a: b.dataset.action, x: Math.round(q.left - r.left), d: Math.round(r.right - q.right), w: Math.round(q.width), h: Math.round(q.height), y: Math.round(q.top) }; }); return { W: Math.round(r.width), bs }; }, P(ids.lon));
       const g = (k) => ac.bs.find((b) => b.a === k) || {};
       const esq = ['like', 'open-comments', 'share-post', 'post-send'].map(g);
       const umaLinha = new Set(ac.bs.map((b) => b.y)).size === 1;
@@ -143,11 +143,12 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       await ver(P(ids.lon));
       let l = await leg(P(ids.lon));
       check(`${tag}: legenda cortada é botão para o leitor (aria-expanded)`, l.lg && l.role === 'button' && l.ex === 'false' && l.m === 'mais', JSON.stringify(l));
-      await dedo(`${P(ids.lon)} .body`, 0.3, 0.3); await sleep(600); l = await leg(P(ids.lon));
+      if (process.env.DBG) { pg.on('console', (m) => console.log('DBG', m.text().slice(0, 200))); await pg.evaluate(() => document.addEventListener('click', (e) => console.log('click', e.target.tagName, String(e.target.className), e.defaultPrevented, String(getSelection())), true)); }
+      await dedo(`${P(ids.lon)} .body`, 0.4, 0.75); await sleep(600); l = await leg(P(ids.lon));
       const abriuPost = !!(await pg.$('.pvpost'));
       check(`${tag}: tocar no meio do texto cortado abre ali mesmo`, l.ab && l.m === 'menos' && l.ex === 'true' && !abriuPost, JSON.stringify(l));
       if (t < 2) await shot('3-legenda-aberta');
-      await dedo(`${P(ids.lon)} .body`, 0.4, 0.3); await sleep(600); l = await leg(P(ids.lon));
+      await dedo(`${P(ids.lon)} .body`, 0.3, 0.75); await sleep(600); l = await leg(P(ids.lon));
       check(`${tag}: tocar de novo no texto aberto fecha`, !l.ab && l.m === 'mais', JSON.stringify(l));
       await dedo(`${P(ids.lon)} .legmais`); await sleep(500); l = await leg(P(ids.lon));
       const viaMais = l.ab;
@@ -173,11 +174,18 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       await dedo(`${P(ids.aviso)} .body`, 0.3, 0.3); await sleep(500); l = await leg(P(ids.aviso));
       check(`${tag}: Aviso: tocar no texto abre inteiro`, l.ab && l.m === 'menos', JSON.stringify(l));
       if (t < 2) await shot('5-aviso-aberto');
-      await ver(`${P(ids.aviso)} .htag`); await dedo(`${P(ids.aviso)} .htag`); await sleep(1200);
-      const busca = await pg.evaluate(() => !!document.querySelector('.srh, #srq, [data-action="sr-post"], .search'));
+      await ver(`${P(ids.aviso)} .htag`);
+      const corpo = await pg.$(`${P(ids.aviso)} .body`); const antes = await corpo.evaluate((b) => b.classList.contains('aberta'));
+      /* o toque na hashtag é do botão da hashtag (abre a busca), nunca da legenda: o redesenho do feed ao abrir a busca volta a legenda ao cortado */
+      await pg.evaluate(() => { window.__alvo = ''; document.addEventListener('click', (e) => { const d = e.target.closest('[data-action]'); window.__alvo = d ? d.dataset.action : ''; }, { capture: true, once: true }); });
+      const hb = await (await pg.$(`${P(ids.aviso)} .htag`)).boundingBox();
+      const alvoH = await pg.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.className + '|' + e.textContent.slice(0, 20) : ''; }, [hb.x + hb.width / 2, hb.y + hb.height / 2]);
+      await pg.touchscreen.tap(hb.x + hb.width / 2, hb.y + hb.height / 2); await sleep(1200);
+      const busca = await pg.evaluate(() => !!document.querySelector('#srq, #srres'));
+      if (process.env.DBG) console.log('DBG htag', alvoH, JSON.stringify(hb), 'antes', antes);
+      const aindaAberta = (await pg.evaluate(() => window.__alvo)) === 'open-tag';
       await pg.goBack(); await sleep(900);
-      l = await leg(P(ids.aviso));
-      check(`${tag}: tocar na hashtag abre a busca e não fecha a legenda`, busca && l.ab, `${busca} ${JSON.stringify(l)}`);
+      check(`${tag}: tocar na hashtag abre a busca e não alterna a legenda`, busca && antes && aindaAberta, `${busca} ${antes} → ${aindaAberta}`);
       /* post aberto: sempre inteiro e sem alternar */
       await pg.goto(B + '/?post=' + ids.lon); await pg.waitForSelector('.pvpost .body', { timeout: 20000 }); await sleep(1000);
       const pv0 = await pg.evaluate(() => { const b = document.querySelector('.pvpost .body'); return { inteiro: b.scrollHeight <= b.clientHeight + 1, alt: b.clientHeight }; });

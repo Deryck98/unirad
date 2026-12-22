@@ -362,7 +362,8 @@ function postImg(p) {
   const src = imgUrl(p.image), d = keyWH(p.image);
   if (!d) return `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${src}"${imgWH(src)} alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
   const r = Math.min(1.91, Math.max(0.8, d[0] / d[1])); /* como no Instagram: entre 4:5 e 1,91:1; a foto aberta fica inteira */
-  return `<button class="pimgwrap fix" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
+  const alta = d[0] / d[1] < 0.999; /* mais alta que quadrada: no celular aparece inteira, com o fundo da própria foto desfocado */
+  return `<button class="pimgwrap fix${alta ? ' alta' : ''}" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)}${alta ? `;--bgimg:url('${esc(thumbUrl(p.image))}')` : ''}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
 }
 /* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
 const THUMB_W = 1080;
@@ -385,7 +386,7 @@ function postCard(p) {
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
       <div class="phead">
         <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}</span>
-          <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}</div>
+          <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}${p.cat !== 'geral' && p.cat !== 'concursos' && CATS[p.cat] ? `<span class="pcat c-${p.cat}">${CATS[p.cat]}</span>` : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
@@ -393,7 +394,7 @@ function postCard(p) {
       ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
       <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
-      ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official)}
+      ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official, false, p.cat)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
@@ -1542,15 +1543,16 @@ function screenPubCurso() {
 const VENDA_DOM = ['hotmart.com', 'kiwify.com.br', 'kiwify.app', 'eduzz.com', 'monetizze.com.br', 'braip.com', 'perfectpay.com.br', 'ticto.com.br', 'greenn.com.br', 'udemy.com', 'sympla.com.br', 'mercadopago.com.br', 'mpago.la', 'pagseguro.uol.com.br', 'pag.ae', 'picpay.me', 'nubank.com.br/cobrar'];
 const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+|(?<![@\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com\.br|net\.br|org\.br|com|app|me|la|ae|net|org|io)(?![a-z0-9-])(?:\/[^\s<>"']*)?/gi;
 const VENDA_PAL = /(^|[^\p{L}])(cursos?|e-?books?)(?![\p{L}])/iu;
-function temLinkVenda(t) {
+function temLinkVenda(t, soSite) { /* soSite: vagas e concursos só contam link de site de venda ("curso técnico" num requisito de vaga não é venda) */
   const txt = String(t || ''), links = txt.match(LINK_RE) || [];
   if (!links.length) return false;
   const ehVenda = (l) => { let u = l.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, ''); const host = u.split(/[/?#]/)[0]; return VENDA_DOM.some((d) => (d.endsWith('.') ? host.startsWith(d) : d.includes('/') ? u.startsWith(d) || u.includes('.' + d) : host === d || host.endsWith('.' + d))); };
   if (links.some(ehVenda)) return true;
+  if (soSite) return false;
   if (links.every((l) => /unirad\.app\.br/i.test(l))) return false; /* link do próprio UniRad (ex.: curso já na vitrine) */
   return VENDA_PAL.test(txt.replace(LINK_RE, ' '));
 }
-const vendaAviso = (texto, oficial, cmt) => (Store.mode !== 'api' || oficial || !temLinkVenda(texto) ? '' : `<div class="vendaav${cmt ? ' cm' : ''}" role="note">${ic('book', cmt ? 13 : 15)}<span>Quer divulgar curso? Publique na aba Cursos</span><button type="button" class="linkbtn" data-action="cu-vitrine">Abrir Cursos</button></div>`);
+const vendaAviso = (texto, oficial, cmt, cat) => (Store.mode !== 'api' || oficial || !temLinkVenda(texto, cat === 'vagas' || cat === 'concursos') ? '' : `<div class="vendaav${cmt ? ' cm' : ''}" role="note">${ic('book', cmt ? 13 : 15)}<span>Quer divulgar curso? Publique na aba Cursos</span><button type="button" class="linkbtn" data-action="cu-vitrine">Abrir Cursos</button></div>`);
 /* ---------- painel do vendedor: Meus cursos (estado, motivo, cliques), editar, apagar e o plano Destaque ---------- */
 const CU_EST = { analise: ['Em análise', 'warn'], aprovado: ['Aprovado', 'good'], recusado: ['Recusado', 'bad'], correcao: ['Precisa de correção', 'warn'] };
 const cuEstTag = (e) => { const [t, c] = CU_EST[e] || [e, '']; return `<span class="atag ${c}">${t}</span>`; };
