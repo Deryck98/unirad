@@ -5,7 +5,7 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
-import { hasCursos, cursosApi, cursoPublico, cursoOut } from './cursos.js';
+import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque } from './cursos.js';
 import { hasCv, cvApi, cvPublico, cvFoto } from './cv.js';
 import { COMENTARIO_MAX, IDADE_MIN } from '../limites.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL } from './selo.js';
@@ -3118,7 +3118,7 @@ const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); return; } /* posts programados */
-    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
+    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
@@ -3141,6 +3141,8 @@ async function handle(req, env, ctx) {
     if (cvm && req.method === 'GET') { if (seloReady() || (await hasSelo(env))) await carregaFundador(env); return cvm[2] ? await cvFoto(env, cvm[1]) : await cvPage(req, env, url, cvm[1]); }
     const cpm = url.pathname.match(/^\/curso\/([a-z0-9-]{1,80})(\/foto)?\/?$/);
     if (cpm && req.method === 'GET') return cpm[2] ? await cursoFoto(env, cpm[1]) : await cursoPage(req, env, url, cpm[1]);
+    /* loja do vendedor (/loja/nome-1a2b3c4d): abre o app, que mostra a loja depois de entrar */
+    if (/^\/loja\/[a-z0-9-]{1,80}\/?$/.test(url.pathname) && req.method === 'GET') return env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
     const sm = url.pathname.match(/^\/s\/([0-9a-f-]{36})(?:\/(foto|autor))?$/);
     if (sm && req.method === 'GET') return sm[2] ? await postSharePhoto(req, env, sm[1], sm[2]) : await postSharePage(req, env, url, sm[1]);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);

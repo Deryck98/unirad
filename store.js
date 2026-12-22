@@ -64,6 +64,8 @@ const api = {
   cursoNovo(b) { return call('POST', '/cursos', b); },
   cursoClique(id) { return call('POST', `/cursos/${encodeURIComponent(id)}/clique`); },
   cursosMeus() { return call('GET', '/cursos/meus'); },
+  cursoLoja(id) { return call('GET', '/cursos/loja/' + encodeURIComponent(id)); },
+  cursoPausa(id, pausar) { return call('POST', `/cursos/${encodeURIComponent(id)}/pausa`, { pausar: !!pausar }); },
   cursoEditar(id, b) { return call('PUT', `/cursos/${encodeURIComponent(id)}`, b); },
   cursoApagar(id) { return call('DELETE', `/cursos/${encodeURIComponent(id)}`); },
   adminCursos() { return call('GET', '/cursos/admin'); },

@@ -27,7 +27,32 @@ const ROLE_EST = 'Estudante de Radiologia';
 const POR_PAGINA = 30;
 const MES = 30 * DAY;
 const CFG_PRECO = 'cursos:destaque_preco'; /* preço do plano Destaque (centavos), escolhido pelo fundador; nada é cobrado nesta fase */
-const ESTADOS = { aprovar: 'aprovado', recusar: 'recusado', corrigir: 'correcao' };
+const ESTADOS = { aprovar: 'aprovado', recusar: 'recusado', corrigir: 'correcao', retirar: 'retirado' };
+/* loja do vendedor: /loja/nome-da-pessoa-1a2b3c4d (os 8 primeiros caracteres da conta identificam; o nome é só para ler) */
+export const lojaSlug = (u) => `${slugDe(u.name).slice(0, 40)}-${String(u.id).slice(0, 8)}`;
+const LOJA_RE = /^(?:[a-z0-9-]{0,60}-)?([0-9a-f]{8})$/;
+/* avisos do fim do Destaque, uma vez por dia (agendamento das 11h que já existe, junto com os avisos do selo).
+   Sem coluna nova: cada aviso tem uma janela de 24 horas, então sai uma vez só (5 dias antes, no dia, e depois de vencer).
+   Lê só os vendedores com Destaque entre ontem e daqui a 5 dias (tabela pequena: um registro por vendedor). */
+export async function avisosDestaque(env, now = Date.now()) {
+  if (!(await hasCursos(env))) return 0;
+  const r = await env.DB.prepare('SELECT v.user_id, v.destaque_ate FROM vendedores v JOIN users u ON u.id = v.user_id WHERE v.destaque_ate > ? AND v.destaque_ate <= ? AND u.suspended = 0').bind(now - DAY, now + 5 * DAY).all();
+  let n = 0;
+  for (const x of r.results) {
+    const falta = x.destaque_ate - now;
+    const tipo = falta <= 0 ? 'destx' : falta <= DAY ? 'dest0' : falta > 4 * DAY ? 'dest5' : null;
+    if (!tipo) continue;
+    await notify(env, { to: x.user_id, type: tipo, snippet: DEST_AVISO[tipo], go: 'meuscursos' }).catch(() => {});
+    n++;
+  }
+  return n;
+}
+const DEST_AVISO = {
+  dest5: 'Seu Destaque dos cursos vence em 5 dias. Renove para continuar no topo da vitrine.',
+  dest0: 'Seu Destaque dos cursos vence hoje. Renove para não perder o topo da vitrine.',
+  destx: 'Seu Destaque dos cursos venceu. Seus cursos continuam na vitrine, no cartão compacto. Renove para voltar ao topo.',
+  destlemb: 'Lembrete do UniRad: renove o Destaque para seus cursos voltarem ao topo da vitrine.'
+};
 export async function precoDestaque(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PRECO).first(); const n = r ? Number(r.v) : NaN; return Number.isInteger(n) && n >= 0 ? n : null; }
 
 /* Destaque pago pelo Pix manual (Painel › Selos › "Confirmar pagamento"): mais 30 dias a partir de hoje, ou do fim do
@@ -135,6 +160,28 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     const l = r.results;
     return json({ cursos: l.slice(0, POR_PAGINA).map((x) => cursoOut(x, { dono: x.user_id === user.id })), more: l.length > POR_PAGINA, pode: user.role !== ROLE_EST });
   }
+  const lm = p.match(/^\/api\/cursos\/loja\/([a-z0-9-]{1,80})$/);
+  if (lm && m === 'GET') {
+    /* loja do vendedor: os cursos aprovados dele (índice idx_cursos_user_estado; antes dele, idx_cursos_user) */
+    const k = LOJA_RE.exec(lm[1]); const pre = k ? k[1] : (ID_RE.test(lm[1]) ? lm[1].slice(0, 8) : '');
+    if (!pre) throw new HttpError(404, 'Loja não encontrada.');
+    const u = await env.DB.prepare(`SELECT u.id, u.name, u.avatar, u.is_private, u.verified, u.role, ${VERDE('u')} AS verde, v.conferido_at, (COALESCE(v.destaque_ate, 0) > ?) AS dest FROM users u LEFT JOIN vendedores v ON v.user_id = u.id WHERE u.id >= ? AND u.id < ? AND u.suspended = 0 LIMIT 1`).bind(now, pre, pre + 'g').first();
+    if (!u || u.role === ROLE_EST) throw new HttpError(404, 'Loja não encontrada.');
+    if (await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1)').bind(user.id, u.id).first()) throw new HttpError(404, 'Loja não encontrada.');
+    const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.user_id = ? AND c.estado = 'aprovado' ORDER BY c.updated_at DESC LIMIT 60`).bind(u.id).all();
+    return json({ vendedor: { id: u.id, name: u.name, ...(u.avatar && !u.is_private ? { avatar: u.avatar } : {}), verified: !!u.verified, ...(u.verde ? { verde: u.verde } : {}), conferido: !!u.conferido_at, destaque: !!u.dest, slug: lojaSlug(u) }, cursos: r.results.map((x) => cursoOut(x)) });
+  }
+  /* pausar e reativar o próprio curso (sai e volta da vitrine; nada é apagado). Curso retirado pelo UniRad o vendedor não reativa. */
+  const pz = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/pausa$/);
+  if (pz && m === 'POST') {
+    const b = await readJson(req);
+    const cur = await env.DB.prepare('SELECT id, user_id, estado FROM cursos WHERE id = ?').bind(pz[1]).first();
+    if (!cur || cur.user_id !== user.id) throw new HttpError(404, 'Curso não encontrado.');
+    const para = b.pausar ? 'pausado' : 'aprovado';
+    if (b.pausar ? cur.estado !== 'aprovado' : cur.estado !== 'pausado') throw bad(b.pausar ? 'Só um curso aprovado pode ser pausado.' : 'Este curso não está pausado.');
+    await env.DB.prepare('UPDATE cursos SET estado = ? WHERE id = ?').bind(para, cur.id).run(); /* updated_at fica: ao reativar volta para o mesmo lugar */
+    return json({ ok: true, estado: para });
+  }
   const sm = p.match(/^\/api\/cursos\/s\/([a-z0-9-]{1,80})$/);
   if (sm && m === 'GET') {
     const r = await env.DB.prepare(`SELECT ${COLS(now)}, u.suspended ${FROM} WHERE c.slug = ?`).bind(sm[1]).first();
@@ -167,11 +214,13 @@ export async function cursosApi(req, env, user, p, m, url, h) {
   if (p === '/api/cursos/meus' && m === 'GET') {
     const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.user_id = ? ORDER BY c.created_at DESC LIMIT 100`).bind(user.id).all();
     const v = await env.DB.prepare('SELECT conferido_at, destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(user.id).first();
-    return json({ cursos: r.results.map((x) => cursoOut(x, { dono: true })), vendedor: { conferido: !!(v && v.conferido_at), destaque: v && v.destaque_ate > now ? v.destaque_ate : null, gratis: !(v && v.gratis_usado) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
+    const ativo = !!(v && v.destaque_ate > now);
+    /* sem Destaque, o contador fica trancado: os cliques continuam somando, mas o número não vai para a tela */
+    return json({ cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; return o; }), vendedor: { conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
   }
   const em = p.match(/^\/api\/cursos\/([0-9a-f-]{36})$/);
   if (em && (m === 'PUT' || m === 'DELETE')) {
-    const cur = await env.DB.prepare('SELECT id, user_id, imagem FROM cursos WHERE id = ?').bind(em[1]).first();
+    const cur = await env.DB.prepare('SELECT id, user_id, imagem, titulo, descricao, link, estado, updated_at FROM cursos WHERE id = ?').bind(em[1]).first();
     if (!cur || (cur.user_id !== user.id && !(m === 'DELETE' && user.is_admin))) throw new HttpError(404, 'Curso não encontrado.');
     if (m === 'DELETE') {
       await env.DB.batch([env.DB.prepare('DELETE FROM curso_cliques WHERE curso_id = ?').bind(cur.id), env.DB.prepare('DELETE FROM cursos WHERE id = ?').bind(cur.id)]);
@@ -181,11 +230,14 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     if (user.role === ROLE_EST) throw new HttpError(403, 'Estudante não vende cursos. Divulgar curso é para quem tem CRTR.');
     const c = limpa(await readJson(req), { str, bad });
     if (c.imagem && c.imagem !== cur.imagem) await ownUpload(env, user, c.imagem);
-    /* editar volta para a análise (o fundador confere de novo); o link /curso/nome não muda */
-    await env.DB.prepare("UPDATE cursos SET titulo = ?, descricao = ?, imagem = ?, modalidade = ?, preco = ?, link = ?, cidade = ?, estado = 'analise', motivo = NULL, updated_at = ? WHERE id = ?")
-      .bind(c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, now, cur.id).run();
+    /* volta para a análise só se mudar título, descrição ou link (ou se o curso ainda não estava aprovado ou pausado);
+       preço, tipo, cidade e foto mudam sem nova análise. Curso retirado pelo UniRad volta para a análise. O link /curso/nome não muda. */
+    const muda = c.titulo !== cur.titulo || c.descricao !== cur.descricao || c.link !== cur.link;
+    const estado = !muda && (cur.estado === 'aprovado' || cur.estado === 'pausado') ? cur.estado : 'analise';
+    await env.DB.prepare('UPDATE cursos SET titulo = ?, descricao = ?, imagem = ?, modalidade = ?, preco = ?, link = ?, cidade = ?, estado = ?, motivo = CASE WHEN ? = \'analise\' THEN NULL ELSE motivo END, updated_at = ? WHERE id = ?')
+      .bind(c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, estado, estado, estado === 'analise' ? now : cur.updated_at, cur.id).run();
     if (cur.imagem && cur.imagem !== c.imagem && h.soltaFoto) await h.soltaFoto(cur.imagem);
-    return json({ ok: true, estado: 'analise' });
+    return json({ ok: true, estado });
   }
   /* ---- painel do fundador ---- */
   if (p.startsWith('/api/cursos/admin') || /^\/api\/cursos\/[0-9a-f-]{36}\/decisao$/.test(p) || p.startsWith('/api/cursos/vendedor/')) {
@@ -196,7 +248,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
       const vend = new Map();
       for (const x of todos.results) {
         let a = vend.get(x.user_id);
-        if (!a) vend.set(x.user_id, (a = { id: x.user_id, name: x.name, ...(x.avatar ? { avatar: x.avatar } : {}), verified: !!x.verified, ...(x.verde ? { verde: x.verde } : {}), conferido: !!x.conferido_at, destaque: x.destaque_ate > now ? x.destaque_ate : null, gratis: !x.gratis_usado, cliques: 0, cursos: [] }));
+        if (!a) vend.set(x.user_id, (a = { id: x.user_id, name: x.name, ...(x.avatar ? { avatar: x.avatar } : {}), verified: !!x.verified, ...(x.verde ? { verde: x.verde } : {}), conferido: !!x.conferido_at, destaque: x.destaque_ate > now ? x.destaque_ate : null, ate: x.destaque_ate || null, gratis: !x.gratis_usado, cliques: 0, cursos: [] }));
         a.cliques += x.cliques; a.cursos.push({ id: x.id, slug: x.slug, titulo: x.titulo, estado: x.estado, cliques: x.cliques });
       }
       return json({ fila: fila.results.map((x) => cursoOut(x, { dono: true })), vendedores: [...vend.values()].sort((a, b) => b.cliques - a.cliques || a.name.localeCompare(b.name)), preco: await precoDestaque(env) });
@@ -213,12 +265,12 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     if (dm && m === 'POST') {
       const b = await readJson(req), estado = ESTADOS[b.acao], motivo = str(b.motivo, 200);
       if (!estado) throw bad('Escolha: aprovar, recusar ou pedir correção.');
-      if (estado !== 'aprovado' && motivo.length < 3) throw bad(estado === 'recusado' ? 'Escreva o motivo da recusa.' : 'Escreva o que precisa corrigir.');
+      if (estado !== 'aprovado' && estado !== 'retirado' && motivo.length < 3) throw bad(estado === 'recusado' ? 'Escreva o motivo da recusa.' : 'Escreva o que precisa corrigir.');
       const cur = await env.DB.prepare('SELECT id, user_id, titulo, slug FROM cursos WHERE id = ?').bind(dm[1]).first();
       if (!cur) throw new HttpError(404, 'Curso não encontrado.');
-      await env.DB.prepare('UPDATE cursos SET estado = ?, motivo = ?, updated_at = ? WHERE id = ?').bind(estado, estado === 'aprovado' ? null : motivo, now, cur.id).run();
+      await env.DB.prepare('UPDATE cursos SET estado = ?, motivo = ?, updated_at = ? WHERE id = ?').bind(estado, estado === 'aprovado' ? null : motivo || null, now, cur.id).run();
       const t = `“${cur.titulo.slice(0, 60)}”`;
-      await notify(env, { to: cur.user_id, type: 'notice', snippet: estado === 'aprovado' ? `Seu curso ${t} foi aprovado e já aparece na aba Cursos.` : estado === 'recusado' ? `Seu curso ${t} não foi aprovado. Motivo: ${motivo}` : `Seu curso ${t} precisa de uma correção: ${motivo}. Corrija na aba Cursos, em Meus cursos.` }).catch(() => {});
+      await notify(env, { to: cur.user_id, type: 'notice', snippet: estado === 'aprovado' ? `Seu curso ${t} foi aprovado e já aparece na aba Cursos.` : estado === 'retirado' ? `Seu curso ${t} foi tirado da vitrine pelo UniRad${motivo ? '. Motivo: ' + motivo : ''}. Ele continua em Meus cursos; se editar, volta para a análise.` : estado === 'recusado' ? `Seu curso ${t} não foi aprovado. Motivo: ${motivo}` : `Seu curso ${t} precisa de uma correção: ${motivo}. Corrija na aba Cursos, em Meus cursos.` }).catch(() => {});
       return json({ ok: true, estado });
     }
     const vm = p.match(/^\/api\/cursos\/vendedor\/([0-9a-f-]{36})$/);
@@ -238,6 +290,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
         gratis = !v.gratis_usado; v.destaque_ate = Math.max(now, v.destaque_ate || 0) + MES; v.gratis_usado = 1;
         await notify(env, { to: uid, type: 'notice', snippet: `Seus cursos estão em Destaque${gratis ? ' (1 mês grátis)' : ''}: aparecem primeiro na aba Cursos.` }).catch(() => {});
       } else if (b.destaque === 'tirar') v.destaque_ate = null;
+      else if (b.destaque === 'lembrar') { await notify(env, { to: uid, type: 'destlemb', snippet: DEST_AVISO.destlemb, go: 'meuscursos' }).catch(() => {}); return json({ ok: true, lembrado: true }); }
       await env.DB.prepare('INSERT INTO vendedores (user_id, conferido_at, destaque_ate, gratis_usado) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET conferido_at = excluded.conferido_at, destaque_ate = excluded.destaque_ate, gratis_usado = excluded.gratis_usado')
         .bind(uid, v.conferido_at, v.destaque_ate, v.gratis_usado ? 1 : 0).run();
       return json({ ok: true, conferido: !!v.conferido_at, destaque: v.destaque_ate && v.destaque_ate > now ? v.destaque_ate : null, gratis });
