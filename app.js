@@ -1278,7 +1278,7 @@ const cuPreco = (c) => (c == null ? 'A combinar' : c === 0 ? 'Grátis' : 'R$ ' +
 const cuLink = (slug) => `${SITE}/curso/${slug}`;
 const cuOnde = (c) => esc(CU_MOD[c.modalidade] || '') + (c.cidade ? ' · ' + esc(c.cidade) : '');
 const cuConf = (c) => (c.conferido ? `<span class="cuconf">${ic('check', 12)} Vendedor conferido</span>` : '');
-const cuVend = (c) => `<small class="cuv">${esc(c.vendedor.name)}${selo(c.vendedor)}</small>`;
+const cuVend = (c) => `<small class="cuv" data-action="cu-loja" data-id="${esc(c.vendedor.id)}" role="link" aria-label="Loja de ${esc(c.vendedor.name)}">${esc(c.vendedor.name)}${selo(c.vendedor)}</small>`; /* tocar no nome abre a loja */
 function cuCard(c) {
   const img = c.imagem ? `<img src="${imgUrl(c.imagem)}" alt="" loading="lazy" decoding="async">` : `<span class="cuph">${ic('book', c.destaque ? 40 : 24)}</span>`;
   if (c.destaque) return `<button type="button" class="cucard dest" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}<i class="cutag">Em destaque</i></span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><small class="cud">${esc(c.descricao)}</small><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
@@ -1311,11 +1311,27 @@ function modalCurso() {
     <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? '<span class="cutag in">Em destaque</span>' : ''}</div>
     <h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b>
     <p class="cudd">${esc(c.descricao)}</p>
-    <button type="button" class="cudv" data-action="view-user" data-id="${esc(c.vendedor.id)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${selo(c.vendedor)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}</span></button>
+    <button type="button" class="cudv" data-action="cu-loja" data-id="${esc(c.vendedor.id)}" aria-label="Loja de ${esc(c.vendedor.name)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${selo(c.vendedor)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}<small class="muted cuvl">Ver a loja ›</small></span></button>
     <a class="btn big gold" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow" data-action="cu-ver" data-id="${c.id}">${ic('out', 20)} Ver curso</a>
     <button class="btn big out" data-action="cu-share">${ic('share', 20)} Compartilhar curso</button>
     <p class="muted small cunota">A compra é feita no site de quem vende. O UniRad não participa do pagamento nem da entrega do curso.</p></div>`);
 }
+/* loja do vendedor: os cursos aprovados dele, com link curto (/loja/nome-1a2b3c4d) */
+function modalLoja() {
+  const L = ui.cuLoja || {}, v = L.v;
+  if (!v) return sheet('Loja', `<p class="muted center" style="padding:30px 0" role="status">${L.err ? esc(L.err) : 'Carregando…'}</p>`);
+  return sheet('Loja', `<div class="culoja"><div class="culh">${avatar(v.name, v.avatar || null, 'big')}<span><b>${esc(v.name)}${selo(v)}</b>${v.conferido ? cuConf({ conferido: true }) : ''}<small class="muted">${L.cursos.length} ${L.cursos.length === 1 ? 'curso' : 'cursos'} na vitrine</small></span></div>
+    <div class="row gap8 culb"><button class="btn out sm" data-action="view-user" data-id="${esc(v.id)}">${ic('user', 16)} Ver perfil</button><button class="btn out sm" data-action="cu-loja-share">${ic('share', 16)} Compartilhar loja</button></div>
+    ${L.cursos.length ? `<div class="culist">${L.cursos.map(cuCard).join('')}</div>` : emptyState('book', 'Nenhum curso na vitrine', 'Quando um curso desta pessoa for aprovado, ele aparece aqui.')}
+    <p class="muted small cunota">O UniRad só divulga: a compra é feita no site de quem vende.</p></div>`);
+}
+async function abreLoja(id) {
+  ui.cuLoja = { id }; if (ui.modal) openOver('loja'); else openModal('loja');
+  try { const r = await Store.cursoLoja(id); if (!ui.cuLoja || ui.cuLoja.id !== id) return; ui.cuLoja = { id, v: r.vendedor, cursos: r.cursos }; }
+  catch (e) { if (ui.cuLoja && ui.cuLoja.id === id) ui.cuLoja = { id, err: e.message || 'Esta loja não está disponível.' }; }
+  if (ui.modal === 'loja') render();
+}
+MODAIS_EXTRA.loja = () => modalLoja(); VOLTA_UM.add('loja');
 async function abreCurso(slug) {
   ui.cuv = { slug }; if (ui.modal) openOver('curso'); else openModal('curso');
   const v = ui.cuv;
@@ -1326,7 +1342,7 @@ function modalCursoNovo() {
   const m = ui.cuMod || 'online', E = ui.cuEdit, vl = (k) => (E && E[k] != null ? esc(String(E[k])) : '');
   const pr = E ? (E.preco == null ? '' : (E.preco / 100).toFixed(2).replace('.', ',')) : '';
   return sheet(E ? 'Editar curso' : 'Divulgar meu curso', `<form data-form="cursonew" novalidate>
-    ${E ? '<p class="muted small cuhint2">Ao salvar, o curso volta para a análise do UniRad. O link do curso continua o mesmo.</p>' : ''}
+    ${E ? '<p class="muted small cuhint2">Mudar título, descrição ou link manda o curso de novo para a análise do UniRad. Preço, tipo, cidade e foto mudam na hora. O link do curso continua o mesmo.</p>' : ''}
     <label>Título <i class="req">*</i><input name="titulo" maxlength="80" required placeholder="Ex.: Curso de proteção radiológica" value="${vl('titulo')}"></label>
     <label>Descrição curta <i class="req">*</i><textarea name="descricao" maxlength="300" rows="3" required placeholder="O que a pessoa aprende, carga horária, certificado…">${vl('descricao')}</textarea></label>
     <div class="chips" role="group" aria-label="Modalidade">${Object.entries(CU_MOD).map(([v, t]) => `<button type="button" class="chip2 ${m === v ? 'on' : ''}" data-action="cu-mod" data-v="${v}">${t}</button>`).join('')}</div>
@@ -1566,23 +1582,25 @@ function temLinkVenda(t, soSite) { /* soSite: vagas e concursos só contam link 
 }
 const vendaAviso = (texto, oficial, cmt, cat) => (Store.mode !== 'api' || oficial || !temLinkVenda(texto, cat === 'vagas' || cat === 'concursos') ? '' : `<div class="vendaav${cmt ? ' cm' : ''}" role="note">${ic('book', cmt ? 13 : 15)}<span>Quer divulgar curso? Publique na aba Cursos</span><button type="button" class="linkbtn" data-action="cu-vitrine">Abrir Cursos</button></div>`);
 /* ---------- painel do vendedor: Meus cursos (estado, motivo, cliques), editar, apagar e o plano Destaque ---------- */
-const CU_EST = { analise: ['Em análise', 'warn'], aprovado: ['Aprovado', 'good'], recusado: ['Recusado', 'bad'], correcao: ['Precisa de correção', 'warn'] };
+const CU_EST = { analise: ['Em análise', 'warn'], aprovado: ['Aprovado', 'good'], recusado: ['Recusado', 'bad'], correcao: ['Precisa de correção', 'warn'], pausado: ['Pausado', ''], retirado: ['Tirado da vitrine', 'bad'] };
 const cuEstTag = (e) => { const [t, c] = CU_EST[e] || [e, '']; return `<span class="atag ${c}">${t}</span>`; };
 function modalMeusCursos() {
   const M = ui.cuMeus;
   if (!M) return sheet('Meus cursos', loadingBox);
   if (M.err) return sheet('Meus cursos', `<p class="muted">${esc(M.err)}</p>`);
   const v = M.vendedor || {};
-  const dest = v.destaque ? `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small>${!v.gratis && M.preco != null ? '<button class="btn out sm" data-action="pg-destaque">Renovar</button>' : ''}</div>`
-    : `<div class="cudest"><b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? ` ${cuPreco(M.preco)} por mês.` : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} ${v.gratis ? ' O UniRad ativa o mês grátis para você.' : ' Pagamento por Pix, conferido pelo UniRad.'}</small>${!v.gratis ? `<button class="btn out sm" data-action="pg-destaque"${M.preco == null ? ' disabled' : ''}>${M.preco == null ? 'Em breve' : 'Quero o Destaque'}</button>` : M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
+  const faltam = v.destaque ? Math.max(0, Math.ceil((v.destaque - Date.now()) / 86400000)) : 0;
+  const dest = v.destaque ? `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="cufalta">${faltam <= 1 ? 'Vence hoje' : `Faltam ${faltam} dias`}</small><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small>${!v.gratis && M.preco != null ? '<button class="btn out sm" data-action="pg-destaque">Renovar</button>' : ''}</div>`
+    : `<div class="cudest">${v.venceu ? `<p class="cuvenc">Seu Destaque venceu em ${diaMes(v.venceu)}. Seus cursos continuam na vitrine, no cartão compacto.</p>` : ''}<b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? ` ${cuPreco(M.preco)} por mês.` : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} ${v.gratis ? ' O UniRad ativa o mês grátis para você.' : ' Pagamento por Pix, conferido pelo UniRad.'}</small>${!v.gratis ? `<button class="btn out sm" data-action="pg-destaque"${M.preco == null ? ' disabled' : ''}>${M.preco == null ? 'Em breve' : 'Quero o Destaque'}</button>` : M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
   const item = (c) => `<div class="cumeu"><div class="row between gap8"><b class="cut">${esc(c.titulo)}</b>${cuEstTag(c.estado)}</div>
     ${c.motivo && c.estado !== 'aprovado' ? `<p class="small cumot">${c.estado === 'recusado' ? 'Motivo' : 'O que corrigir'}: ${esc(c.motivo)}</p>` : ''}
-    <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · <b class="cucl">${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</b> em "Ver curso"</small>
-    <div class="arow gap8"><button class="btn out sm" data-action="cu-abrir" data-s="${esc(c.slug)}">Ver</button><button class="btn out sm" data-action="cu-editar" data-id="${c.id}">Editar</button><button class="btn out sm danger" data-action="cu-apagar" data-id="${c.id}">${ui.cuDel === c.id ? 'Toque de novo para apagar' : 'Apagar'}</button></div></div>`;
+    <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · ${c.cliques != null ? `<b class="cucl">${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</b> em "Ver curso"` : `<span class="cutrava">${ic('lock', 12)} O contador é do plano Destaque</span>`}</small>
+    <div class="arow gap8 cuacts"><button class="btn out sm" data-action="cu-abrir" data-s="${esc(c.slug)}">Ver</button><button class="btn out sm" data-action="cu-editar" data-id="${c.id}">Editar</button>${c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-pausa" data-id="${c.id}" data-p="1">Pausar</button>` : c.estado === 'pausado' ? `<button class="btn sm" data-action="cu-pausa" data-id="${c.id}" data-p="0">Reativar</button>` : ''}<button class="btn out sm danger" data-action="cu-apagar" data-id="${c.id}">${ui.cuDel === c.id ? 'Excluir de vez' : 'Excluir'}</button></div>
+    ${ui.cuDel === c.id ? '<p class="small cudelav" role="alert">Excluir apaga o curso e os cliques. Não dá para desfazer. Toque em "Excluir de vez" para confirmar.</p>' : ''}</div>`;
   return sheet('Meus cursos', `${v.conferido ? `<p class="cuconfp">${cuConf({ conferido: true })} Seus cursos mostram o selo.</p>` : ''}${dest}
-    <div class="shact"><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>
+    <div class="shact"><button class="btn out sm" data-action="cu-loja" data-id="${esc((ui.user || {}).id || '')}">${ic('book', 16)} Minha loja</button><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>
     ${M.cursos.length ? M.cursos.map(item).join('') : emptyState('book', 'Nenhum curso ainda', 'Divulgue seu curso: ele aparece na vitrine depois que o UniRad aprovar.')}
-    <p class="muted small cunota">Cliques: cada pessoa conta uma vez por dia em cada curso. Editar um curso manda de novo para a análise.</p>`);
+    <p class="muted small cunota">Cliques: cada pessoa conta uma vez por dia em cada curso. Pausar tira o curso da vitrine sem apagar; reativar volta na hora.</p>`);
 }
 async function cuMeusCarrega() {
   const M0 = ui.cuMeus;
@@ -1596,6 +1614,11 @@ async function cursoAcao2(a, el) {
     if (ui.cuDel !== el.dataset.id) { ui.cuDel = el.dataset.id; render(); return true; }
     ui.cuDel = null; try { await Store.cursoApagar(el.dataset.id); toast('Curso apagado.'); } catch (e) { toast(e.message); } cuMeusCarrega(); return true;
   }
+  if (a === 'cu-pausa') { el.disabled = true; const pz = el.dataset.p === '1'; try { await Store.cursoPausa(el.dataset.id, pz); toast(pz ? 'Curso pausado: saiu da vitrine.' : 'Curso reativado: já está na vitrine.'); } catch (e) { toast(e.message); } cuMeusCarrega(); return true; }
+  if (a === 'cu-loja') { if (el.dataset.id) abreLoja(el.dataset.id); return true; }
+  if (a === 'cu-loja-share') { const v = ui.cuLoja && ui.cuLoja.v; if (!v) return true; const url = `${SITE}/loja/${v.slug}`; try { if (navigator.share) await navigator.share({ title: `Cursos de ${v.name} no UniRad`, url }); else { await navigator.clipboard.writeText(url); toast('Link da loja copiado.'); } } catch { /* cancelado */ } return true; }
+  if (a === 'adm-cu-lemb') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { destaque: 'lembrar' }); toast('Lembrete enviado no sino.'); } catch (e) { el.disabled = false; toast(e.message); } return true; }
+  if (a === 'adm-cu-tirar') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, el.dataset.v || 'retirar', ''); toast(el.dataset.v === 'aprovar' ? 'Curso de volta na vitrine.' : 'Curso tirado da vitrine. Quem vende recebe um aviso.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
   if (a === 'cu-pdest') { el.disabled = true; try { await Store.sendFeedback('sugestao', 'Quero o plano Destaque para os meus cursos (pedido feito em Meus cursos).'); if (ui.cuMeus) ui.cuMeus.pediu = true; toast('Pedido enviado ao UniRad.'); } catch (e) { el.disabled = false; toast(e.message); } render(); return true; }
   /* Painel do fundador, aba Cursos */
   if (a === 'adm-cu-ok') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, 'aprovar', ''); toast('Curso aprovado. Já aparece na vitrine.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
@@ -1625,9 +1648,14 @@ function cursosPanel(A) {
   const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" inputmode="decimal" maxlength="14" placeholder="Ex.: 29,90 (vazio: a definir)" value="${d.preco != null ? esc((d.preco / 100).toFixed(2).replace('.', ',')) : ''}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
   const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${selo(v)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
     <div class="cuvtags">${v.conferido ? cuConf({ conferido: true }) : ''}${v.destaque ? `<span class="cutag in">Destaque até ${diaMes(v.destaque)}</span>` : ''}</div>
-    ${v.cursos.map((c) => `<div class="arow2"><span><b>${esc(c.titulo)}</b></span><small class="muted">${(CU_EST[c.estado] || [c.estado])[0]} · ${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</small></div>`).join('')}
+    ${v.cursos.map((c) => `<div class="arow2"><span><b>${esc(c.titulo)}</b></span><small class="muted">${(CU_EST[c.estado] || [c.estado])[0]} · ${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</small>${c.estado === 'aprovado' ? `<button class="linkbtn small danger" data-action="adm-cu-tirar" data-id="${c.id}">Tirar da vitrine</button>` : c.estado === 'retirado' ? `<button class="linkbtn small" data-action="adm-cu-tirar" data-id="${c.id}" data-v="aprovar">Voltar à vitrine</button>` : ''}</div>`).join('')}
     <div class="arow gap8"><button class="btn out small" data-action="adm-cu-selo" data-id="${v.id}" data-on="${v.conferido ? 0 : 1}">${v.conferido ? 'Tirar selo Vendedor conferido' : 'Dar selo Vendedor conferido'}</button><button class="btn small" data-action="adm-cu-dest" data-id="${v.id}" data-v="ativar">${v.gratis ? 'Ativar Destaque (1 mês grátis)' : v.destaque ? 'Mais 1 mês de Destaque' : 'Ativar Destaque (1 mês)'}</button>${v.destaque ? `<button class="btn out small danger" data-action="adm-cu-dest" data-id="${v.id}" data-v="tirar">Tirar Destaque</button>` : ''}</div></div>`).join('') : '<p class="muted small">Ninguém divulgou curso ainda.</p>';
-  return `<h4 class="usec" style="margin:4px 4px 6px">Cursos para aprovar${d.fila.length ? ` (${d.fila.length})` : ''}</h4>${fila}${preco}<h4 class="usec" style="margin:16px 4px 6px">Vendedores</h4>${vend}`;
+  /* quem vence nos próximos 7 dias ou venceu nos últimos 15 (como na aba Selos): Renovar, Lembrar, Tirar destaque */
+  const agora = Date.now(), DD = 86400000;
+  const venc = d.vendedores.filter((v) => v.ate && v.ate > agora - 15 * DD && v.ate < agora + 7 * DD).sort((a, b) => a.ate - b.ate);
+  const vencH = venc.length ? venc.map((v) => { const f = Math.ceil((v.ate - agora) / DD); return `<div class="acard cuvenc2"><div class="row between gap8"><b>${esc(v.name)}${selo(v)}</b><span class="atag ${f <= 0 ? 'bad' : 'warn'}">${f <= 0 ? `Venceu em ${diaMes(v.ate)}` : f <= 1 ? 'Vence hoje' : `Vence em ${f} dias`}</span></div>
+    <div class="arow gap8"><button class="btn small" data-action="adm-cu-dest" data-id="${v.id}" data-v="ativar">Renovar (1 mês)</button><button class="btn out small" data-action="adm-cu-lemb" data-id="${v.id}">Lembrar</button>${f > 0 ? `<button class="btn out small danger" data-action="adm-cu-dest" data-id="${v.id}" data-v="tirar">Tirar destaque</button>` : ''}</div></div>`; }).join('') : '<p class="muted small" style="margin:0 4px 8px">Ninguém vence nos próximos 7 dias.</p>';
+  return `<h4 class="usec" style="margin:4px 4px 6px">Cursos para aprovar${d.fila.length ? ` (${d.fila.length})` : ''}</h4>${fila}<h4 class="usec" style="margin:16px 4px 6px">Destaque: vencimentos${venc.length ? ` (${venc.length})` : ''}</h4>${vencH}${preco}<h4 class="usec" style="margin:16px 4px 6px">Vendedores</h4>${vend}`;
 }
 /* página pública do post (/s/ID) para quem ainda não tem conta */
 function screenPubPost() {
@@ -4522,7 +4550,7 @@ function seloPanel(A) {
     <div class="acard"><b>Cortesia UniRad</b><p class="muted small" style="margin:4px 0 8px">Para marcar alguém, vá em Usuários, abra a pessoa (precisa ter o selo azul) e toque em "Marcar Cortesia UniRad". Ela vê no Perfil o botão para resgatar. A Cortesia dá o selo verde do Básico, sem data e sem mensalidade.</p>${marc || '<p class="muted small">Ninguém marcado esperando o resgate.</p>'}</div>`;
 }
 /* avisos do selo verde no sino (os de vencimento têm o botão Renovar) */
-const SELON = ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec', 'cortesia'], SELO_RENOVA = ['selo5', 'selo0', 'selox', 'selolemb'];
+const SELON = ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec', 'cortesia', 'dest5', 'dest0', 'destx', 'destlemb'], SELO_RENOVA = ['selo5', 'selo0', 'selox', 'selolemb'], DEST_RENOVA = ['dest5', 'dest0', 'destx', 'destlemb'];
 function modalEstFix() {
   const e = ui.estFix;
   return sheet('Corrigir dados de estudante', !e ? '<p class="muted small">Carregando…</p>' : `<p class="muted small" style="margin:0 0 10px">Confira e corrija o número da matrícula, a escola e o curso. A matrícula fica em sigilo: só a equipe do UniRad vê.</p>
@@ -5430,6 +5458,7 @@ function modalNotifs() {
   /* direita: miniatura do post (foto, começo do texto ou a logo) ou "Seguir de volta" */
   const right = (n, act) => {
     if (SELO_RENOVA.includes(n.type)) return '<button class="nfol" data-action="selo-renovar">Renovar</button>';
+    if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
     if (n.fbGrupo) return ''; /* linha agrupada: cada perfil tem o seu botão na lista de seguidores */
@@ -5443,7 +5472,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
@@ -6469,6 +6498,8 @@ async function openGo(go) {
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
   if (k === 'aviso') return goAviso();
   if (k === 'cursos') return abreVitrine();
+  if (k === 'meuscursos') { ui.cuMeus = null; ui.cuDel = null; openModal('meuscursos'); return cuMeusCarrega(); }
+  if (k === 'loja' && /^[a-z0-9-]{1,80}$/.test(id || '')) return abreLoja(id);
   if (k === 'curso' && /^[a-z0-9-]{1,80}$/.test(id || '')) { ui.pubCurso = null; return abreCurso(id); }
   if (k === 'cv' && /^[a-z0-9-]{1,60}$/.test(id || '')) { ui.pubCv = null; return abreCv(id); }
   if (k === 'nota' && /^(conter|crtr-\d{1,2})$/.test(id || '')) {
@@ -8301,6 +8332,7 @@ let SPLASH = null;
   let rt = null;
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const vm = location.pathname.match(/^\/cv\/([a-z0-9-]{1,60})\/?$/); if (vm) { ui.pendingGo = 'cv:' + vm[1]; ui.pubCv = { slug: vm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const lm = location.pathname.match(/^\/loja\/([a-z0-9-]{1,80})\/?$/); if (lm) { ui.pendingGo = 'loja:' + lm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const cm = location.pathname.match(/^\/curso\/([a-z0-9-]{1,80})\/?$/); if (cm) { ui.pendingGo = 'curso:' + cm[1]; ui.pubCurso = { slug: cm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const sm = location.pathname.match(/^\/s\/([0-9a-f-]{36})$/); if (sm) { ui.pendingPost = sm[1]; ui.pubView = { id: sm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const pp = new URLSearchParams(location.search).get('post'); if (pp) { if (/^[0-9a-f-]{36}$/.test(pp)) ui.pendingPost = pp; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }

@@ -3237,3 +3237,21 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
 .stcard.sted>.sted-img{display:block;flex:none;width:auto;height:auto;max-width:min(calc(100vw - 132px),320px);max-height:calc(100dvh - 330px);object-fit:cover;background:none;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .stcard.sted>.sted-img[style]{max-width:none;max-height:none}
 .stcard.sted .sed-autor{color:#fff}
+/* Cursos: loja do vendedor, controle em Meus cursos e cidade só no presencial */
+#cuCid[hidden]{display:none}
+.cuv[data-action]{cursor:pointer;text-decoration:underline;text-decoration-color:transparent}
+.cuv[data-action]:active{text-decoration-color:currentColor}
+.cuvl{font-size:12px}
+.culoja .culh{display:flex;align-items:center;gap:12px;margin:2px 0 12px}
+.culoja .culh>span{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.culoja .culh b{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs4,18px);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.culoja .culh .avatar{flex:none}
+.culoja .culb{margin:0 0 14px;flex-wrap:wrap}
+.cufalta{display:block;font-weight:600;color:var(--gold-d,#8a6200)}
+.cuvenc{margin:0 0 8px;font-size:var(--fs2);font-weight:600;color:var(--bad,#c0392b)}
+.cutrava{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.cuacts{flex-wrap:wrap}
+.cudelav{margin:6px 0 0;color:var(--bad,#c0392b);font-weight:600}
+.cuvenc2 .arow{flex-wrap:wrap}
+html[data-theme=dark] .cufalta{color:var(--gold)}
+html[data-theme=dark] .cuvenc,html[data-theme=dark] .cudelav{color:#ff8a80}
