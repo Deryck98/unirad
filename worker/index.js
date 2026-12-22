@@ -19,7 +19,7 @@ const ROLES = ['Técnico em Radiologia', 'Tecnólogo em Radiologia'];
 const ROLE_EST = 'Estudante de Radiologia';
 /* Travas da matrícula de estudante (cadastro novo e correção no perfil). Só confere: nunca grava nada.
    Também serve para a lista "Suspeitos" do Painel, que é calculada na hora. */
-const MAT_FALSAS = ['TESTE', 'TEST', 'FAKE', 'FALSO', 'FALSA', 'BORING', 'QWERTY', 'ASDF', 'XXXX', 'EXEMPLO', 'NAOTENHO', 'NENHUM', 'SEMMATRICULA', 'MATRICULA'];
+const MAT_FALSAS = ['TESTE', 'TEST', 'FAKE', 'FALSO', 'FALSA', 'BORING', 'QWERTY', 'ASDF', 'XXXX', 'EXEMPLO', 'NAOTENHO', 'NAOTEM', 'NENHUM', 'SEMMATRICULA', 'MATRICULA'];
 const MAT_SEQ = ['0123456789', '9876543210', 'ABC123', 'ABCD1234', 'A1B2C3'];
 function matNorm(v) { return String(v == null ? '' : v).toUpperCase().replace(/[\s.\-\/]/g, '').slice(0, 30); }
 function matErro(raw) {
@@ -27,7 +27,7 @@ function matErro(raw) {
   if (!/^[A-Z0-9]{4,20}$/.test(mat)) return 'Digite o número da matrícula (de 4 a 20 letras ou números).';
   if (!/\d/.test(mat)) return 'A matrícula precisa ter pelo menos um número.';
   if (/^(.)\1+$/.test(mat) || /^(..)\1+$/.test(mat) || (mat.length >= 6 && Math.max(...[...mat].map((c) => mat.split(c).length - 1)) >= mat.length - 1)) return 'Essa matrícula parece inventada. Digite a da sua escola.';
-  if (MAT_FALSAS.some((w) => mat.includes(w)) || MAT_SEQ.some((q) => q.includes(mat))) return 'Essa matrícula parece de teste. Digite a da sua escola.';
+  if (/^SEM\d*$/.test(mat) || MAT_FALSAS.some((w) => mat.includes(w)) || MAT_SEQ.some((q) => q.includes(mat))) return 'Essa matrícula parece de teste. Digite a da sua escola.';
   return '';
 }
 const EST_ONLY = 'Disponível para quem tem CRTR. Como estudante, você pode ler, publicar, comentar e conversar.';
@@ -446,7 +446,9 @@ async function meuEstudante(req, env, user, m) {
   if (m !== 'POST') throw new HttpError(405, 'Método não permitido.');
   const b = await readJson(req);
   const mat = matNorm(str(b.mat, 30));
-  const me = matErro(mat); if (me) throw bad(me);
+  /* as travas valem quando a matrícula muda; quem já tem conta e só corrige escola ou curso não fica preso na regra nova */
+  const atual = await env.DB.prepare('SELECT est_mat FROM users WHERE id = ?').bind(user.id).first();
+  if (!atual || matNorm(atual.est_mat) !== mat) { const me = matErro(mat); if (me) throw bad(me); }
   const school = str(b.school, 80);
   if (school.length < 3) throw bad('Digite o nome da escola ou faculdade.');
   const course = str(b.course, 40);
@@ -2527,7 +2529,7 @@ async function adminApi(req, env, user, p, m, url) {
     else if (f === 'suspeitos') {
       /* calculado na hora: lê as matrículas pelo índice idx_users_est_mat e confere com as travas novas. Não grava nada. */
       const ids = [];
-      if (ec) { const all = await env.DB.prepare('SELECT id, est_mat FROM users WHERE est_mat IS NOT NULL AND role = ?').bind(ROLE_EST).all(); for (const u of all.results) if (matErro(u.est_mat)) ids.push(u.id); }
+      if (ec) { const all = await env.DB.prepare('SELECT id, est_mat FROM users WHERE est_mat IS NOT NULL AND role = ?').bind(ROLE_EST).all(); const vz = {}; for (const u of all.results) { const k = matNorm(u.est_mat); vz[k] = (vz[k] || 0) + 1; } for (const u of all.results) if (matErro(u.est_mat) || vz[matNorm(u.est_mat)] > 1) ids.push(u.id); } /* fora da regra ou repetida */
       where.push(ids.length ? `id IN (${ids.slice(0, 90).map(() => '?').join(',')})` : '0'); args.push(...ids.slice(0, 90));
     }
     if (q) { where.push(`(LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?${ec ? ' OR LOWER(est_mat) LIKE ?' : ''})`); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(l, l, l); if (ec) args.push(l); }
@@ -2802,6 +2804,14 @@ async function createDelay(req, env, user) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(it.month)) throw bad('Mês inválido.');
     if (seen.has(it.month)) throw bad('Mês repetido.');
     seen.add(it.month);
+  }
+  if (placeId) {
+    /* a mesma pessoa não relata de novo o mesmo mês no mesmo local e tipo (não infla a contagem de relatos); índice idx_delays_place */
+    const ja = await env.DB.prepare(`SELECT month FROM delays WHERE place_id = ? AND user_id = ? AND type = ? AND month IN (${items.map(() => '?').join(',')})`).bind(placeId, user.id, type, ...items.map((it) => it.month)).all();
+    const tem = new Set(ja.results.map((r) => r.month));
+    const novos = items.filter((it) => !tem.has(it.month));
+    if (!novos.length) throw bad(items.length === 1 ? 'Você já relatou este mês neste local.' : 'Você já relatou esses meses neste local.');
+    items.splice(0, items.length, ...novos);
   }
   await rateLimit(env, 'delays', user.id, 40, DAY);
   const batch = crypto.randomUUID();
@@ -3452,7 +3462,7 @@ async function handle(req, env, ctx) {
         const key = normKey(name);
         if (key.length < 3) throw bad('Digite o nome do local.');
         const ex = await env.DB.prepare('SELECT id FROM places WHERE name_key = ? AND region = ?').bind(key, user.region).first();
-        if (ex) return json({ id: ex.id });
+        if (ex) { const fim = (await hasMural(env)) ? await muralAlvo(env, 'places', ex.id) : null; return json({ id: fim ? fim.id : ex.id }); } /* nome juntado a outro: vale o que ficou */
         await rateLimit(env, 'places', user.id, 5, DAY);
         const id = crypto.randomUUID();
         await env.DB.prepare('INSERT OR IGNORE INTO places (id, name, name_key, kind, region, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, name, key, kind, user.region, user.id, Date.now()).run();
@@ -3460,6 +3470,7 @@ async function handle(req, env, ctx) {
         return json({ id: row.id }, 201);
       }
       const plm = p.match(/^\/api\/places\/([0-9a-f-]{36})(\/rate)?$/);
+      if (plm && (await hasMural(env))) { const fim = await muralAlvo(env, 'places', plm[1]); if (fim) plm[1] = fim.id; } /* link antigo de um nome juntado: abre e avalia o que ficou */
       if (plm && !plm[2] && m === 'GET') {
         const pl = await env.DB.prepare('SELECT id, name, kind, region FROM places WHERE id = ?').bind(plm[1]).first();
         if (!pl) throw new HttpError(404, 'Local não encontrado.');
@@ -3506,13 +3517,14 @@ async function handle(req, env, ctx) {
         const key = normKey(name);
         if (name.length < 3 || key.length < 3) throw bad('Digite o nome da empresa.');
         const ex = await env.DB.prepare('SELECT id FROM companies WHERE name_key = ?').bind(key).first();
-        if (ex) return json({ id: ex.id });
+        if (ex) { const fim = (await hasMural(env)) ? await muralAlvo(env, 'companies', ex.id) : null; return json({ id: fim ? fim.id : ex.id }); }
         await rateLimit(env, 'companies', user.id, 5, DAY);
         await env.DB.prepare('INSERT OR IGNORE INTO companies (id, name, name_key, user_id, created_at) VALUES (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), name, key, user.id, Date.now()).run();
         const row = await env.DB.prepare('SELECT id FROM companies WHERE name_key = ?').bind(key).first();
         return json({ id: row.id }, 201);
       }
       const cpm = p.match(/^\/api\/companies\/([0-9a-f-]{36})(\/rate)?$/);
+      if (cpm && (await hasMural(env))) { const fim = await muralAlvo(env, 'companies', cpm[1]); if (fim) cpm[1] = fim.id; }
       if (cpm && !cpm[2] && m === 'GET') {
         const c = await env.DB.prepare('SELECT id, name FROM companies WHERE id = ?').bind(cpm[1]).first();
         if (!c) throw new HttpError(404, 'Empresa não encontrada.');
@@ -3523,7 +3535,7 @@ async function handle(req, env, ctx) {
         const pid = url.searchParams.get('place') || '';
         const mine = /^[0-9a-f-]{36}$/.test(pid) ? await env.DB.prepare('SELECT topic, value FROM company_rates WHERE company_id = ? AND place_id = ? AND user_id = ?').bind(cpm[1], pid, user.id).all() : { results: [] };
         const watching = !!(await env.DB.prepare("SELECT 1 AS x FROM watch WHERE user_id = ? AND kind = 'company' AND ref = ?").bind(user.id, cpm[1]).first());
-        const vr = await env.DB.prepare("SELECT value, COUNT(*) AS n FROM company_rates WHERE company_id = ? AND topic = 'vinculo' GROUP BY value").bind(cpm[1]).all();
+        const vr = await env.DB.prepare("SELECT value, COUNT(DISTINCT user_id) AS n FROM company_rates WHERE company_id = ? AND topic = 'vinculo' GROUP BY value").bind(cpm[1]).all(); /* pessoas, não avaliações (a mesma pessoa em 2 locais conta 1) */
         const vt = vr.results.reduce((a, r) => a + r.n, 0);
         const vinculos = vt >= MIN_RATES ? { total: vt, ...Object.fromEntries([1, 2, 3, 4].map((k) => [k, Math.round(((vr.results.find((r) => r.value === k) || { n: 0 }).n / vt) * 100)])) } : null;
         const cdl = (await hasMural(env)) ? await muralDe(env, 'company_id', c.id) : null;

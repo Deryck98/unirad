@@ -323,7 +323,7 @@ const isEst = () => !!(ui.user && ui.user.student);
 const EST_RESERVA = `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Fica com quem tem CRTR</b><p class="small">Publicar vaga ou salário, relatar atraso, avaliar local ou empresa, fazer cobranças e votar nas enquetes de salário e escala. Assim os números da categoria ficam confiáveis.</p></div></div>`;
 /* Painel: alertas do estudante na própria linha (matrícula repetida em outra conta; e-mail .edu.br) */
 /* mesmas travas da matrícula do servidor (worker/index.js matErro) */
-const MAT_FALSAS = ['TESTE', 'TEST', 'FAKE', 'FALSO', 'FALSA', 'BORING', 'QWERTY', 'ASDF', 'XXXX', 'EXEMPLO', 'NAOTENHO', 'NENHUM', 'SEMMATRICULA', 'MATRICULA'];
+const MAT_FALSAS = ['TESTE', 'TEST', 'FAKE', 'FALSO', 'FALSA', 'BORING', 'QWERTY', 'ASDF', 'XXXX', 'EXEMPLO', 'NAOTENHO', 'NAOTEM', 'NENHUM', 'SEMMATRICULA', 'MATRICULA'];
 const MAT_SEQ = ['0123456789', '9876543210', 'ABC123', 'ABCD1234', 'A1B2C3'];
 const matNorm = (v) => String(v == null ? '' : v).toUpperCase().replace(/[\s.\-\/]/g, '').slice(0, 30);
 function matErro(raw) {
@@ -331,7 +331,7 @@ function matErro(raw) {
   if (!/^[A-Z0-9]{4,20}$/.test(mat)) return 'Digite o número da matrícula (de 4 a 20 letras ou números).';
   if (!/\d/.test(mat)) return 'A matrícula precisa ter pelo menos um número.';
   if (/^(.)\1+$/.test(mat) || /^(..)\1+$/.test(mat) || (mat.length >= 6 && Math.max(...[...mat].map((c) => mat.split(c).length - 1)) >= mat.length - 1)) return 'Essa matrícula parece inventada. Digite a da sua escola.';
-  if (MAT_FALSAS.some((w) => mat.includes(w)) || MAT_SEQ.some((q) => q.includes(mat))) return 'Essa matrícula parece de teste. Digite a da sua escola.';
+  if (/^SEM\d*$/.test(mat) || MAT_FALSAS.some((w) => mat.includes(w)) || MAT_SEQ.some((q) => q.includes(mat))) return 'Essa matrícula parece de teste. Digite a da sua escola.';
   return '';
 }
 const EST_CURSOS = ['Técnico em Radiologia', 'Tecnólogo em Radiologia'];
@@ -7923,7 +7923,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'estfix') {
       const mat = matNorm(d.get('mat')), school = String(d.get('school') || '').trim(), course = String(d.get('course') || '');
-      const me = matErro(mat); if (me) return err(me);
+      const me = ui.estFix && matNorm(ui.estFix.mat) === mat ? '' : matErro(mat); if (me) return err(me); /* travas só quando a matrícula muda */
       if (school.length < 3) return err('Digite o nome da escola ou faculdade.');
       if (!EST_CURSOS.includes(course)) return err('Escolha o seu curso.');
       busy(f, true);
