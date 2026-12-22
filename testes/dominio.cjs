@@ -25,7 +25,7 @@ const NAV = { 'sec-fetch-mode': 'navigate', accept: 'text/html' };
   console.log('--- 1) endereço antigo: o app instalado antigo não quebra');
   r = await req(OLD, '/api/health'); check('API no endereço antigo continua respondendo', r.s === 200, r.s);
   const email = `velho${stamp}@ex.com`;
-  r = await su(() => req(OLD, '/api/signup', { idade: true, method: 'POST', headers: { origin: 'https://' + OLD, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Otavio Endereco Velho', email, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }) }));
+  r = await su(() => req(OLD, '/api/signup', { method: 'POST', headers: { origin: 'https://' + OLD, 'content-type': 'application/json' }, body: JSON.stringify({ idade: true, name: 'Otavio Endereco Velho', email, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }) }));
   check('cadastro/login pela API no endereço antigo funciona', r.s === 201 && /unirad_session=/.test(String(r.h['set-cookie'])), r.s);
   const ck = String(r.h['set-cookie']).split(';')[0];
   r = await req(OLD, '/api/me', { headers: { cookie: ck } }); check('sessão no endereço antigo continua valendo', r.s === 200 && r.body.includes('Otavio'), r.s);
@@ -44,7 +44,7 @@ const NAV = { 'sec-fetch-mode': 'navigate', accept: 'text/html' };
   check('no localhost a prévia usa o endereço local (para testar)', ((r.body.match(/property="og:url" content="([^"]+)"/) || [])[1] || '').startsWith('http://127.0.0.1'));
   /* link de senha gerado pelo painel: precisa de um administrador (feito só no banco LOCAL) */
   execSync(`npx wrangler d1 execute unirad-db --local --command "UPDATE users SET is_admin = 1 WHERE email = '${email}'"`, { cwd: __dirname + '/..', stdio: 'ignore' });
-  const tgt = JSON.parse((await su(() => req(NEWH, '/api/signup', { idade: true, method: 'POST', headers: { origin: 'https://' + NEWH, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Alvo Senha Teste', email: `alvo${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }) }))).body).user.id;
+  const tgt = JSON.parse((await su(() => req(NEWH, '/api/signup', { method: 'POST', headers: { origin: 'https://' + NEWH, 'content-type': 'application/json' }, body: JSON.stringify({ idade: true, name: 'Alvo Senha Teste', email: `alvo${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }) }))).body).user.id;
   r = await req(OLD, `/api/admin/users/${tgt}/reset-link`, { method: 'POST', headers: { origin: 'https://' + OLD, cookie: ck, 'content-type': 'application/json' }, body: '{}' });
   const link = (JSON.parse(r.body || '{}').link) || '';
   check('link de troca de senha pedido no endereço antigo usa unirad.app.br', link.startsWith(NEW + '/?reset='), `${r.s} ${link.slice(0, 40)}`);

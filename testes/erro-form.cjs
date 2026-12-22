@@ -6,7 +6,7 @@ const B = 'http://127.0.0.1:8787';
 let ok = 0, bad = 0;
 const check = (c, nome, extra = '') => { c ? ok++ : bad++; console.log(`${c ? 'OK   ' : 'FALHA'} ${nome}${extra ? '  — ' + extra : ''}`); };
 const crtr = () => String(100000 + Math.floor(Math.random() * 800000)) + 'T';
-async function su(body) { for (let i = 0; i < 5; i++) { const r = await fetch(B + '/api/signup', { idade: true, method: 'POST', headers: { 'content-type': 'application/json', origin: B }, body: JSON.stringify({ ...body, crtr: crtr() }) }); if (r.status !== 409) return r; } }
+async function su(body) { for (let i = 0; i < 5; i++) { const r = await fetch(B + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: B }, body: JSON.stringify({ idade: true, ...body, crtr: crtr() }) }); if (r.status !== 409) return r; } }
 
 // mede depois de enviar: balão visível? cobre o botão? texto vermelho visível na tela?
 // toca no botão com ele no meio da tela, como a pessoa faria
