@@ -62,6 +62,11 @@ const VERDE0 = (a, n) => {
 };
 export const verdeDe = (u) => (seloCols && ehFundador(u) ? `fundador:${fund.l}` : verdeDe0(u));
 const verdeDe0 = (u) => (u && u.verified && (u.cortesia === 2 || (u.selo_ate || 0) > Date.now()) ? `${(u.selo_ate || 0) > Date.now() ? u.selo_plano : 'cortesia'}:${u.role === ROLE_N ? 'N' : 'T'}` : null);
+/* SELO EM TODO LUGAR (22/12/2026): uma só coluna com os três selos, lida na MESMA linha do usuário que a consulta já lê
+   (junto do nome): "verificado|estudante|verde". Sem consulta extra por pessoa. seloDe() devolve só os campos que existem
+   (verified, student, verde), no mesmo formato que o app já usa. Quem chama não usa em anônimo nem na conta oficial. */
+export const SELO_COL = (a) => `(COALESCE(${a}.verified, 0) || '|' || (${a}.role = '${ROLE_EST}') || '|' || COALESCE(${VERDE(a)}, ''))`;
+export const seloDe = (s) => { const [v, e, g] = String(s || '').split('|'); return { ...(v === '1' ? { verified: true } : {}), ...(e === '1' ? { student: true } : {}), ...(g && v === '1' ? { verde: g } : {}) }; };
 /* só acrescenta o campo quando é verde: para quem não tem, a resposta fica igual à de antes */
 export const comVerde = (o, v) => (v ? { ...o, verde: v } : o);
 /* selo verde de quem comentou: lê só quem tem assinatura (poucas linhas), não todo autor de comentário */

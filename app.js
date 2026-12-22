@@ -337,7 +337,7 @@ const EST_CURSOS = ['Técnico em Radiologia', 'Tecnólogo em Radiologia'];
 const CRTR_FIX_TXT = 'Confira o seu CRTR: o número, a função ou a região parecem não bater. Toque em Perfil e depois em "Corrigir meu CRTR" para arrumar.';
 const EST_FIX_TXT = 'Confira seus dados de estudante: a matrícula, a escola ou o curso parecem incompletos. Toque em Perfil e depois em "Corrigir dados de estudante" para arrumar.';
 const estFlags = (u) => { const e = u.est || u.exEst; return e && (e.dup || e.edu || e.sus || u.exEst) ? `<span class="estflags">${u.exEst ? '<span class="atag estok">Veio de estudante</span>' : ''}${e.sus ? '<span class="atag bad">Matrícula suspeita</span>' : ''}${e.dup ? '<span class="atag bad">Matrícula repetida</span>' : ''}${e.edu ? '<span class="atag estedu">E-mail .edu.br</span>' : ''}</span>` : ''; };
-const bluebadge = () => `<span class="vchk" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>`;
+const bluebadge = () => `<span class="vchk" role="img" title="CRTR verificado" aria-label="CRTR verificado">${ic('check', 13)}</span>`;
 /* Selo verde (plano Básico, Plus ou Cortesia UniRad): o MESMO desenho do selo da conta oficial (borda ondulada, verde cheio,
    certo branco), nos mesmos tamanhos. Aparece NO LUGAR do azul, nunca junto. Só existe para quem já tem o azul;
    se o plano vence, a pessoa volta a mostrar o azul. Anônimo nunca mostra selo.
@@ -349,7 +349,17 @@ const gseal = (g, tap, sz = 15) => { const l = esc(seloTxt(g)); return tap ? `<b
 const greenbadge = () => `<span class="ochk" role="img" aria-label="Selo verde UniRad">${OFC_SVG(15)}</span>`;
 const vbadge = (v, g, tap, sz) => (!v ? '' : g ? gseal(g, tap, sz) : bluebadge());
 /* PRÉVIA estudante: selo amarelo (sem CRTR). Nunca junto com o azul. */
-const sbadge = (s) => (s ? `<span class="schk" title="Estudante de radiologia" aria-label="Estudante de radiologia">${ic('cap', 12)}</span>` : '');
+const sbadge = (s) => (s ? `<span class="schk" role="img" title="Estudante de radiologia" aria-label="Estudante de radiologia">${ic('cap', 12)}</span>` : '');
+/* SELO ÚNICO (22/12/2026): o MESMO componente ao lado do nome em todo lugar onde aparece o nome de uma pessoa.
+   Conta oficial: selo da conta oficial. Verde (plano ou Cortesia) no lugar do azul. Azul: técnico/tecnólogo verificado.
+   Amarelo: estudante. Anônimo: nunca. O desenho e a regra de quem tem qual são os de antes (vbadge, sbadge, obadgeS).
+   tap: o selo verde vira botão com a explicação que já existia; os outros não ganham explicação nova. */
+const selo = (o, tap, sz) => (!o || o.anon ? '' : o.official || o.id === 'unirad' ? obadgeS().replace('<span class="ochk"', '<span class="ochk" data-action="ofc-info"')
+  : o.verified || o.verde ? (o.verde && !tap ? gseal(o.verde, false, sz).replace('<span class="ochk"', `<span class="ochk" data-action="selo-info" data-v="${esc(o.verde)}"`) : vbadge(1, o.verde, tap, sz))
+  : sbadge(o.student || o.role === 'Estudante de Radiologia'));
+const seloPost = (p) => (p.authorId || p.official ? selo({ official: p.official, verified: p.authorVerified, verde: p.authorVerde, student: p.authorStudent }) : '');
+/* nome que corta com "…" e selo sempre inteiro logo depois (lugares novos) */
+const nomeSelo = (nome, o) => { const sl = selo(o); return sl ? `<span class="nsel"><span class="nst">${esc(nome)}</span>${sl}</span>` : esc(nome); };
 const xbadge = (u, tap) => (u && u.verified ? vbadge(1, u.verde, tap) : sbadge(u && u.student));
 /* guarda o tamanho das fotos já vistas: ao voltar ao Início a tela não pula */
 const imgDims = new Map();
@@ -362,7 +372,8 @@ function postImg(p) {
   const src = imgUrl(p.image), d = keyWH(p.image);
   if (!d) return `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${src}"${imgWH(src)} alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
   const r = Math.min(1.91, Math.max(0.8, d[0] / d[1])); /* como no Instagram: entre 4:5 e 1,91:1; a foto aberta fica inteira */
-  return `<button class="pimgwrap fix" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
+  const alta = d[0] / d[1] < 0.999; /* mais alta que quadrada: no celular aparece inteira, com o fundo da própria foto desfocado */
+  return `<button class="pimgwrap fix${alta ? ' alta' : ''}" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)}${alta ? `;--bgimg:url('${esc(thumbUrl(p.image))}')` : ''}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
 }
 /* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
 const THUMB_W = 1080;
@@ -382,18 +393,18 @@ function postCard(p) {
   const html = `<article class="post${ccEnc(p) ? ' ccenc' : ''}${p.image ? ' pmid' : ''}" data-pid="${esc(p.id)}">
     <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
-      ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
+      ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}${selo(p.sharedBy)}</button> compartilhou</div>` : ''}
       <div class="phead">
         <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}</span>
-          <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}</div>
+          <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}${p.cat !== 'geral' && p.cat !== 'concursos' && CATS[p.cat] ? `<span class="pcat c-${p.cat}">${CATS[p.cat]}</span>` : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
-      <p class="body${p.cat === 'aviso' ? '' : p.image ? ' leg' : ' leg l5'}">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}${p.cat === 'aviso' ? '' : '<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button>'}</p>
-      ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official)}
+      <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}${seloPost(p)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
+      ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official, false, p.cat)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
@@ -475,7 +486,7 @@ function srhRows(l) {
   const sub = (x) => [x.role, x.region ? regionLabel(x.region).split(' · ')[0] : ''].filter(Boolean).map(esc).join(' · ');
   return l.map((x, i) => `<div class="srhi">${x.k === 't'
     ? `<button class="srp srt" data-action="srh-q" data-i="${i}"><span class="srtic">${ic('clock', 17)}</span><span><b>${esc(x.q)}</b></span></button>`
-    : `<button class="srp" data-action="view-user" data-id="${esc(x.id)}">${x.official ? `<span class="avofc avsm">${logo(28, 'srh' + i)}</span>` : avatar(x.name, x.avatar, 'sm')}<span><b>${esc(x.name)}${x.official ? obadgeS() : vbadge(x.verified, x.verde)}</b>${sub(x) || x.seg ? `<small class="muted">${sub(x)}${x.seg ? `${sub(x) ? ' · ' : ''}<em class="srseg">Seguindo</em>` : ''}</small>` : ''}</span></button>`}<button class="srhx" data-action="srh-del" data-i="${i}" aria-label="Apagar ${esc(x.k === 't' ? x.q : x.name)} das pesquisas recentes">${ic('x', 16)}</button></div>`).join('');
+    : `<button class="srp" data-action="view-user" data-id="${esc(x.id)}">${x.official ? `<span class="avofc avsm">${logo(28, 'srh' + i)}</span>` : avatar(x.name, x.avatar, 'sm')}<span><b>${esc(x.name)}${selo(x)}</b>${sub(x) || x.seg ? `<small class="muted">${sub(x)}${x.seg ? `${sub(x) ? ' · ' : ''}<em class="srseg">Seguindo</em>` : ''}</small>` : ''}</span></button>`}<button class="srhx" data-action="srh-del" data-i="${i}" aria-label="Apagar ${esc(x.k === 't' ? x.q : x.name)} das pesquisas recentes">${ic('x', 16)}</button></div>`).join('');
 }
 function srhHtml() {
   const l = srhList(); if (!l.length) return '';
@@ -506,8 +517,8 @@ function srResults() {
   if (s.busy && !s.res) return '<p class="muted small center pad8">Buscando…</p>';
   const r = s.res || { people: [], posts: [] };
   if (!r.people.length && !r.posts.length) return emptyState('search', 'Nada encontrado', 'Tente outra palavra ou outro nome.');
-  const ppl = r.people.length ? `<div class="srh">Pessoas</div>${r.people.map((u) => `<button class="srp" data-action="view-user" data-id="${u.id}">${ringSm(u.official ? `<span class="avofc avsm">${logo(28, 'sr')}</span>` : presAvId(avatar(u.name, u.avatar, 'sm'), u.id), u.ring)}<span><b>${esc(u.name)}${u.official ? obadgeS() : ""}${vbadge(u.verified, u.verde)}</b><small class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}${u.workplace ? ' · ' + esc(u.workplace) : ''}</small>${u.official ? '' : presLn(u.id)}</span></button>`).join('')}` : '';
-  const pst = r.posts.length ? `<div class="srh">Posts</div>${r.posts.map((p) => `<button class="srpost" data-action="sr-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>`).join('')}` : '';
+  const ppl = r.people.length ? `<div class="srh">Pessoas</div>${r.people.map((u) => `<button class="srp" data-action="view-user" data-id="${u.id}">${ringSm(u.official ? `<span class="avofc avsm">${logo(28, 'sr')}</span>` : presAvId(avatar(u.name, u.avatar, 'sm'), u.id), u.ring)}<span><b>${esc(u.name)}${selo(u)}</b><small class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}${u.workplace ? ' · ' + esc(u.workplace) : ''}</small>${u.official ? '' : presLn(u.id)}</span></button>`).join('')}` : '';
+  const pst = r.posts.length ? `<div class="srh">Posts</div>${r.posts.map((p) => `<button class="srpost" data-action="sr-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)}${seloPost(p)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>`).join('')}` : '';
   return ppl + pst;
 }
 function modalSearch() {
@@ -1265,7 +1276,7 @@ const cuPreco = (c) => (c == null ? 'A combinar' : c === 0 ? 'Grátis' : 'R$ ' +
 const cuLink = (slug) => `${SITE}/curso/${slug}`;
 const cuOnde = (c) => esc(CU_MOD[c.modalidade] || '') + (c.cidade ? ' · ' + esc(c.cidade) : '');
 const cuConf = (c) => (c.conferido ? `<span class="cuconf">${ic('check', 12)} Vendedor conferido</span>` : '');
-const cuVend = (c) => `<small class="cuv">${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</small>`;
+const cuVend = (c) => `<small class="cuv">${esc(c.vendedor.name)}${selo(c.vendedor)}</small>`;
 function cuCard(c) {
   const img = c.imagem ? `<img src="${imgUrl(c.imagem)}" alt="" loading="lazy" decoding="async">` : `<span class="cuph">${ic('book', c.destaque ? 40 : 24)}</span>`;
   if (c.destaque) return `<button type="button" class="cucard dest" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}<i class="cutag">Em destaque</i></span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><small class="cud">${esc(c.descricao)}</small><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
@@ -1298,7 +1309,7 @@ function modalCurso() {
     <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? '<span class="cutag in">Em destaque</span>' : ''}</div>
     <h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b>
     <p class="cudd">${esc(c.descricao)}</p>
-    <button type="button" class="cudv" data-action="view-user" data-id="${esc(c.vendedor.id)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}</span></button>
+    <button type="button" class="cudv" data-action="view-user" data-id="${esc(c.vendedor.id)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${selo(c.vendedor)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}</span></button>
     <a class="btn big gold" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow" data-action="cu-ver" data-id="${c.id}">${ic('out', 20)} Ver curso</a>
     <button class="btn big out" data-action="cu-share">${ic('share', 20)} Compartilhar curso</button>
     <p class="muted small cunota">A compra é feita no site de quem vende. O UniRad não participa do pagamento nem da entrega do curso.</p></div>`);
@@ -1525,7 +1536,7 @@ VOLTA_UM.add('invite'); VOLTA_UM.add('cursos'); VOLTA_UM.add('curso'); VOLTA_UM.
 function screenPubCurso() {
   const v = ui.pubCurso || {}, c = v.c;
   const card = !c ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este curso não está disponível.' : 'Carregando…'}</p></div>`
-    : `<article class="pubcard cupub">${c.foto ? `<img class="cudimg" src="/curso/${esc(c.slug)}/foto" alt="Foto do curso">` : ''}<div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span></div><h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b><p class="cudd">${esc(c.descricao)}</p><p class="muted small">por ${esc(c.vendedor.name)}${c.conferido ? ' · Vendedor conferido' : ''}</p></article>`;
+    : `<article class="pubcard cupub">${c.foto ? `<img class="cudimg" src="/curso/${esc(c.slug)}/foto" alt="Foto do curso">` : ''}<div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span></div><h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b><p class="cudd">${esc(c.descricao)}</p><p class="muted small">por ${esc(c.vendedor.name)}${selo(c.vendedor)}${c.conferido ? ' · Vendedor conferido' : ''}</p></article>`;
   return `<main class="welcome pubpage">
     <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
     ${card}
@@ -1542,15 +1553,16 @@ function screenPubCurso() {
 const VENDA_DOM = ['hotmart.com', 'kiwify.com.br', 'kiwify.app', 'eduzz.com', 'monetizze.com.br', 'braip.com', 'perfectpay.com.br', 'ticto.com.br', 'greenn.com.br', 'udemy.com', 'sympla.com.br', 'mercadopago.com.br', 'mpago.la', 'pagseguro.uol.com.br', 'pag.ae', 'picpay.me', 'nubank.com.br/cobrar'];
 const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+|(?<![@\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com\.br|net\.br|org\.br|com|app|me|la|ae|net|org|io)(?![a-z0-9-])(?:\/[^\s<>"']*)?/gi;
 const VENDA_PAL = /(^|[^\p{L}])(cursos?|e-?books?)(?![\p{L}])/iu;
-function temLinkVenda(t) {
+function temLinkVenda(t, soSite) { /* soSite: vagas e concursos só contam link de site de venda ("curso técnico" num requisito de vaga não é venda) */
   const txt = String(t || ''), links = txt.match(LINK_RE) || [];
   if (!links.length) return false;
   const ehVenda = (l) => { let u = l.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, ''); const host = u.split(/[/?#]/)[0]; return VENDA_DOM.some((d) => (d.endsWith('.') ? host.startsWith(d) : d.includes('/') ? u.startsWith(d) || u.includes('.' + d) : host === d || host.endsWith('.' + d))); };
   if (links.some(ehVenda)) return true;
+  if (soSite) return false;
   if (links.every((l) => /unirad\.app\.br/i.test(l))) return false; /* link do próprio UniRad (ex.: curso já na vitrine) */
   return VENDA_PAL.test(txt.replace(LINK_RE, ' '));
 }
-const vendaAviso = (texto, oficial, cmt) => (Store.mode !== 'api' || oficial || !temLinkVenda(texto) ? '' : `<div class="vendaav${cmt ? ' cm' : ''}" role="note">${ic('book', cmt ? 13 : 15)}<span>Quer divulgar curso? Publique na aba Cursos</span><button type="button" class="linkbtn" data-action="cu-vitrine">Abrir Cursos</button></div>`);
+const vendaAviso = (texto, oficial, cmt, cat) => (Store.mode !== 'api' || oficial || !temLinkVenda(texto, cat === 'vagas' || cat === 'concursos') ? '' : `<div class="vendaav${cmt ? ' cm' : ''}" role="note">${ic('book', cmt ? 13 : 15)}<span>Quer divulgar curso? Publique na aba Cursos</span><button type="button" class="linkbtn" data-action="cu-vitrine">Abrir Cursos</button></div>`);
 /* ---------- painel do vendedor: Meus cursos (estado, motivo, cliques), editar, apagar e o plano Destaque ---------- */
 const CU_EST = { analise: ['Em análise', 'warn'], aprovado: ['Aprovado', 'good'], recusado: ['Recusado', 'bad'], correcao: ['Precisa de correção', 'warn'] };
 const cuEstTag = (e) => { const [t, c] = CU_EST[e] || [e, '']; return `<span class="atag ${c}">${t}</span>`; };
@@ -1604,12 +1616,12 @@ function cursosPanel(A) {
   if (d.err) return `<p class="muted small">${esc(d.err)}</p>`;
   const mot = A.cuMot;
   const fila = d.fila.length ? d.fila.map((c) => `<div class="acard cufila">${c.imagem ? `<img class="aimg" src="${imgUrl(c.imagem)}" alt="" loading="lazy">` : ''}<b>${esc(c.titulo)}</b>
-    <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · por ${esc(c.vendedor.name)}${vbadge(c.vendedor.verified, c.vendedor.verde)}</small>
+    <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · por ${esc(c.vendedor.name)}${selo(c.vendedor)}</small>
     <p class="small" style="margin:6px 0">${esc(c.descricao)}</p><a class="small culk" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.link)}</a>
     ${mot && mot.id === c.id ? `<div class="lnkbox"><p class="muted small">${mot.acao === 'recusar' ? 'Motivo da recusa (quem vende recebe no sino):' : 'O que precisa corrigir (quem vende recebe no sino):'}</p><textarea id="cuMotTx" rows="2" maxlength="200" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="${mot.acao}">Cancelar</button><button class="btn small" data-action="adm-cu-env">${mot.acao === 'recusar' ? 'Recusar' : 'Pedir correção'}</button></div></div>`
       : `<div class="arow gap8"><button class="btn small" data-action="adm-cu-ok" data-id="${c.id}">Aprovar</button><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="corrigir">Pedir correção</button><button class="btn out small danger" data-action="adm-cu-mot" data-id="${c.id}" data-acao="recusar">Recusar</button></div>`}</div>`).join('') : '<p class="muted small">Nenhum curso esperando aprovação.</p>';
   const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" inputmode="decimal" maxlength="14" placeholder="Ex.: 29,90 (vazio: a definir)" value="${d.preco != null ? esc((d.preco / 100).toFixed(2).replace('.', ',')) : ''}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
-  const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${vbadge(v.verified, v.verde)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
+  const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${selo(v)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
     <div class="cuvtags">${v.conferido ? cuConf({ conferido: true }) : ''}${v.destaque ? `<span class="cutag in">Destaque até ${diaMes(v.destaque)}</span>` : ''}</div>
     ${v.cursos.map((c) => `<div class="arow2"><span><b>${esc(c.titulo)}</b></span><small class="muted">${(CU_EST[c.estado] || [c.estado])[0]} · ${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</small></div>`).join('')}
     <div class="arow gap8"><button class="btn out small" data-action="adm-cu-selo" data-id="${v.id}" data-on="${v.conferido ? 0 : 1}">${v.conferido ? 'Tirar selo Vendedor conferido' : 'Dar selo Vendedor conferido'}</button><button class="btn small" data-action="adm-cu-dest" data-id="${v.id}" data-v="ativar">${v.gratis ? 'Ativar Destaque (1 mês grátis)' : v.destaque ? 'Mais 1 mês de Destaque' : 'Ativar Destaque (1 mês)'}</button>${v.destaque ? `<button class="btn out small danger" data-action="adm-cu-dest" data-id="${v.id}" data-v="tirar">Tirar Destaque</button>` : ''}</div></div>`).join('') : '<p class="muted small">Ninguém divulgou curso ainda.</p>';
@@ -1620,7 +1632,7 @@ function screenPubPost() {
   const v = ui.pubView || {};
   const d = v.post;
   const card = !d ? `<div class="pubcard"><p class="muted center">${v.err ? 'Esta publicação não está disponível.' : 'Carregando…'}</p></div>`
-    : `<article class="pubcard"><div class="pubhead">${d.official ? `<span class="avofc">${logo(44)}</span>` : d.avatar ? `<img class="avatar" src="/s/${d.id}/autor" alt="">` : `<div class="avatar ini av${hue(d.author)}">${esc(initials(d.author))}</div>`}<div><b>${esc(d.author)}</b>${d.official ? obadgeS() : vbadge(d.verified, d.verde)}<div class="muted small">${agoA(d)}</div></div></div>
+    : `<article class="pubcard"><div class="pubhead">${d.official ? `<span class="avofc">${logo(44)}</span>` : d.avatar ? `<img class="avatar" src="/s/${d.id}/autor" alt="">` : `<div class="avatar ini av${hue(d.author)}">${esc(initials(d.author))}</div>`}<div><b>${esc(d.author)}</b>${selo(d)}<div class="muted small">${agoA(d)}</div></div></div>
       <p class="body">${esc(d.text)}</p>${d.image ? `<img class="pubimg" src="/s/${d.id}/foto" alt="Foto da publicação">` : ''}${d.poll ? '<p class="muted small">Enquete: entre para ver e votar.</p>' : ''}</article>`;
   return `<main class="welcome pubpage">
     <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
@@ -1858,7 +1870,7 @@ function commentsList(p, full) {
     </div>`;
     return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id ? ' cpin' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
-      <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${c.official ? obadgeS() : c.verde ? gseal(c.verde) : ''}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
+      <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${selo(c)}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
         ${ctx(c)}${vendaAviso(c.text, c.official, true)}
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
       <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${c.liked && c.myRx === 'haha' ? 'Sua reação: Haha' : 'Curtir comentário'}">${c.liked && c.myRx === 'haha' ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (c.liked && c.myRx === 'haha' ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span></button>` : ''}</div>
@@ -2038,9 +2050,9 @@ function composer() {
   </div></div>`;
 }
 
-function sheet(title, inner) {
+function sheet(title, inner, sl) {
   return `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="${esc(title)}" data-stop="1" id="gsheet">
-    <div class="grab" id="grab"><i></i></div><div class="row between"><h3>${esc(title)}</h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
+    <div class="grab" id="grab"><i></i></div><div class="row between"><h3>${sl ? nomeSelo(title, sl) : esc(title)}</h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
 }
 
 const TERMS = `<ul class="rules">
@@ -2267,7 +2279,7 @@ function modalStory() {
   const vz = vezDe(s), vezL = vz && vz.m && s.vezN !== 0 ? `<button type="button" class="stvezl" data-action="st-vez-mural" data-m="${esc(vz.m)}">${ic('repeat', 13)}<span>Modelo${s.vezN ? ` · ${s.vezN} status` : ''}</span></button>` : '';
   const head = g.anon ? `<div class="avatar anonst">${ic('user', 18)}</div><div><b>Anônimo</b><small>${agoA(s)}</small>${vezL}</div>`
     : g.official ? `<span class="avofc"${tapU('unirad')}>${logo(36, 'sth')}</span><div${tapU('unirad')}><b>UniRad${obadgeS()}</b><small>${ago(s.t)}</small>${vezL}</div>`
-    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : esc(g.name)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small>${vezL}${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
+    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : nomeSelo(g.name, g)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small>${vezL}${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
   const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? 'cur' : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
@@ -2284,8 +2296,8 @@ function modalStory() {
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
   const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
-  const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? loadingBox : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
-  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${esc(v.name)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
+  const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? loadingBox : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
+  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
@@ -2563,7 +2575,7 @@ async function stCntCarrega(s) {
 function stSldPainel(s) {
   const a = s.mine && stItem(s, 'sld'); if (!a) return '';
   const d = s.sld || {};
-  return `<b class="stsldlista">${enqAria('Deslizante', a.q)}</b>${d.off ? `<p class="muted small">${esc(d.off)}</p>` : !d.lista ? loadingBox : `<p class="muted small">${d.total ? `Média ${d.media} · ${d.total} ${d.total === 1 ? 'resposta' : 'respostas'}` : 'Ninguém respondeu ainda.'}</p>${d.lista.map((x) => x.anon ? `<div class="stv-row stsldr"><i class="stvzan">${ic('user', 14)}</i><span>Resposta anônima</span><span class="stvop">${x.v}</span></div>` : `<div class="stv-row stsldr"${tapU(x.id, x.name)}>${avatar(x.name, x.avatar, 'sm')}<span>${esc(x.name)}</span><span class="stvop">${x.v}</span></div>`).join('')}`}`;
+  return `<b class="stsldlista">${enqAria('Deslizante', a.q)}</b>${d.off ? `<p class="muted small">${esc(d.off)}</p>` : !d.lista ? loadingBox : `<p class="muted small">${d.total ? `Média ${d.media} · ${d.total} ${d.total === 1 ? 'resposta' : 'respostas'}` : 'Ninguém respondeu ainda.'}</p>${d.lista.map((x) => x.anon ? `<div class="stv-row stsldr"><i class="stvzan">${ic('user', 14)}</i><span>Resposta anônima</span><span class="stvop">${x.v}</span></div>` : `<div class="stv-row stsldr"${tapU(x.id, x.name)}>${avatar(x.name, x.avatar, 'sm')}<span>${nomeSelo(x.name, x)}</span><span class="stvop">${x.v}</span></div>`).join('')}`}`;
 }
 /* arrastar o emoji: o dedo fica com o deslizante (o status pausa e não passa); ao soltar, a resposta vai na hora */
 function bindStSld() {
@@ -2712,14 +2724,16 @@ async function stFaseAcao(a, el) {
 const STCOM_MAX = 120;
 const stComBtn = () => `<button class="stzap stcom" data-action="st-com" aria-label="Comentar">${ic('msg', 21)}</button>`;
 const stComApagar = (s, c) => !c.del ? '' : `<button class="stcx${ui.sv && ui.sv.comDel === c.id ? ' on' : ''}" data-action="st-com-del" data-id="${c.id}" aria-label="Apagar comentário">${ui.sv && ui.sv.comDel === c.id ? 'Apagar' : ic('x', 14)}</button>`;
+/* foto de quem comentou no status: botão (anel abre o status, sem anel abre o perfil), como no resto do app */
+const stcAv = (c) => (c.uid && !c.eu ? `<button class="bav stcav" data-action="view-user" data-id="${esc(c.uid)}" aria-label="Abrir perfil de ${esc(c.name)}">${avatar(c.name, c.avatar, 'sm')}</button>` : avatar(c.name, c.avatar, 'sm'));
 function stComBaloes(s) {
   const l = (s.coms || []).slice(-6);
-  return l.map((c, k) => `<div class="stcb${ui.sv && ui.sv.comDel === c.id ? ' fixo' : ''}" style="animation-delay:${(k * 0.7).toFixed(1)}s">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('');
+  return l.map((c, k) => `<div class="stcb${ui.sv && ui.sv.comDel === c.id ? ' fixo' : ''}" style="animation-delay:${(k * 0.7).toFixed(1)}s">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('');
 }
 function stComPainel(s) {
   if (!s.mine) return '';
   const l = s.coms;
-  return `<b class="stcomlista">Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
+  return `<b class="stcomlista">Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
 }
 function stComPinta(s) {
   const c = curStory(); if (!c || c.s !== s) return;
@@ -2732,6 +2746,7 @@ async function stComCarrega(s) {
   if (s.coms || s.comLoading || s.post) return;
   s.comLoading = true;
   try { const r = await Store.storyComments(s.id); s.coms = r.comments || []; } catch { s.coms = []; }
+  for (const c of s.coms) if (c.uid && c.ring) ringX.set(c.uid, c.ring);
   s.comLoading = false; if ((s.coms || []).length || s.mine) stComPinta(s);
 }
 function stComAbre(on, ask) {
@@ -2778,7 +2793,7 @@ function stCJanLista(s) {
   const l = s.coms;
   if (!l) return loadingBox;
   if (!l.length) return '<div class="stcjvazio"><b>Ainda não há nenhum comentário</b><small>Inicie a conversa.</small></div>';
-  return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
+  return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
 }
 function stCJanHtml(s) {
   return `<div class="stcfora" data-action="st-cjan-x" aria-hidden="true"></div><div class="stcjan" id="stcjan" role="dialog" aria-modal="true" aria-label="Comentários"><div class="grab"><i></i></div><div class="stcjl" id="stcjl">${stCJanLista(s)}</div>${s.mine ? '' : `<div class="stcjemo" role="group" aria-label="Emojis rápidos">${STCJ_EMO.map((e) => `<button type="button" data-action="st-cjan-emo" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div><div class="stcjf">${avatar(ui.user.name, ui.user.avatar, 'sm')}<input id="stcjin" type="text" maxlength="${STCOM_MAX}" placeholder="Adicione um comentário" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button type="button" class="stcjenv" data-action="st-cjan-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`}</div>`;
@@ -3295,7 +3310,7 @@ function topoCartao() { if (wide()) return installBar() + muralConvite(); /* com
 function suggestBar() {
   if (Store.mode !== 'api' || ui.cat !== 'tudo' || atuOn()) return '';
   const l = sgList(); if (!l.length) return '';
-  return `<section class="sgbar" aria-label="Colegas que você pode conhecer"><div class="sgh"><b>Colegas que você pode conhecer</b><button class="linkname" data-action="open-people">Ver todos</button></div><div class="sgrow">${l.map((p) => `<div class="sgc"><button class="sgx" data-action="sg-hide" data-id="${p.id}" aria-label="Dispensar">${ic('x', 14)}</button><button class="sgp" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar, 'lg')}<b>${esc(p.name)}${vbadge(p.verified, p.verde)}</b><small class="muted">${esc(p.role)}</small><small class="sgw">${esc(p.why)}</small></button><button class="btn small" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('')}</div></section>`;
+  return `<section class="sgbar" aria-label="Colegas que você pode conhecer"><div class="sgh"><b>Colegas que você pode conhecer</b><button class="linkname" data-action="open-people">Ver todos</button></div><div class="sgrow">${l.map((p) => `<div class="sgc"><button class="sgx" data-action="sg-hide" data-id="${p.id}" aria-label="Dispensar">${ic('x', 14)}</button><button class="sgp" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar, 'lg')}<b>${esc(p.name)}${selo(p)}</b><small class="muted">${esc(p.role)}</small><small class="sgw">${esc(p.why)}</small></button><button class="btn small" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('')}</div></section>`;
 }
 async function loadSugg() {
   if (Store.mode !== 'api' || !ui.user) return;
@@ -4749,7 +4764,7 @@ function gInicio() {
   if (!ui.gsug) { loadGsug(); return ''; }
   const l = (ui.gsug.people || []);
   if (!l.length) return '';
-  return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${vbadge(p.verified, p.verde)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
+  return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${selo(p)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
 }
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
 const ptabs = (cur, act) => `<div class="segtabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
@@ -4940,7 +4955,7 @@ const chatState = () => (ui.chat = ui.chat || { list: null, people: null, view: 
 /* foto/selo do outro lado da conversa: a conta oficial aparece com a logo e o selo oficial */
 let chAvK = 0;
 const chatAv = (o, cls = '') => (o && o.official ? `<span class="avofc${cls === 'sm' ? ' avsm' : ''}">${logo(cls === 'sm' ? 28 : 44, 'cav' + (chAvK++))}</span>` : avatar(o.name, o.avatar, cls));
-const chatBadge = (o) => (o && o.official ? obadgeS() : vbadge(o.verified, o.verde));
+const chatBadge = (o) => selo(o);
 function updateDmBadge() {
   const n = (ui.user && (atuOn() ? ui.user.ofcDms : ui.user.dms)) || 0;
   for (const id of ['dmbadge', 'dmbadge2']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
@@ -4958,7 +4973,7 @@ function chatPeopleHtml() {
   const q = normQ(c.q || '');
   const list = c.people.filter((p) => !q || normQ(p.name).includes(q));
   if (!c.people.length) return emptyState('users', 'Ninguém por aqui ainda', 'Quando mais colegas entrarem, eles aparecem aqui para você conversar.');
-  return list.map((p) => `<button class="chrow" data-action="chat-start" data-id="${p.id}">${avatar(p.name, p.avatar, '')}<span class="chtx"><b>${esc(p.name)}${vbadge(p.verified, p.verde)}</b></span></button>`).join('') || '<p class="muted small center pad8">Ninguém com esse nome.</p>';
+  return list.map((p) => `<button class="chrow" data-action="chat-start" data-id="${p.id}">${avatar(p.name, p.avatar, '')}<span class="chtx"><b>${esc(p.name)}${selo(p)}</b></span></button>`).join('') || '<p class="muted small center pad8">Ninguém com esse nome.</p>';
 }
 function modalInbox() {
   const c = chatState(), nw = c.view === 'new';
@@ -5071,7 +5086,7 @@ function chatComposerHtml() {
 function modalChat() {
   const t = chatState().cur;
   return `<div class="chatfs chat" role="dialog" aria-label="Conversa com ${esc(t.other.name)}"><header class="chh"><button class="ghost" data-action="chat-back" aria-label="Voltar">${ic('back', 24)}</button>
-    <button class="chwho" data-action="chat-profile" data-id="${t.other.id}">${presAv(chatAv(t.other, 'sm'), t.other.presence)}<span class="chwt"><b>${esc(t.other.name)}${chatBadge(t.other)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span></button>
+    <button class="chwho" data-action="chat-profile" data-id="${t.other.id}">${presAv(chatAv(t.other, 'sm'), t.other.presence)}<span class="chwt"><b>${nomeSelo(t.other.name, t.other)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span></button>
     ${wide() ? `<button class="btn out sm chvp" data-action="chat-profile" data-id="${t.other.id}">Ver perfil</button>` : ''}<button class="ghost" data-action="chat-conv-menu" aria-label="Mais opções">${ic('dots', 22)}</button></header>
     <div class="chbody chmsgs" id="chmsgs">${chatMsgsHtml()}</div><div class="chfoot" id="chfoot">${chatComposerHtml()}</div></div>`;
 }
@@ -5192,7 +5207,7 @@ async function pollChat(force) {
     if (r.other && JSON.stringify(r.other.presence || null) !== JSON.stringify(t.other.presence || null)) {
       t.other.presence = r.other.presence || null;
       const wh = document.querySelector('.chat .chwho');
-      if (wh && ui.modal === 'chat') wh.innerHTML = `${presAv(chatAv(t.other, 'sm'), t.other.presence)}<span class="chwt"><b>${esc(t.other.name)}${chatBadge(t.other)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span>`;
+      if (wh && ui.modal === 'chat') wh.innerHTML = `${presAv(chatAv(t.other, 'sm'), t.other.presence)}<span class="chwt"><b>${nomeSelo(t.other.name, t.other)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span>`;
     }
     const sig = chatSig(r);
     if (force || sig !== t.sig || (r.canSend !== t.canSend)) {
@@ -5277,12 +5292,12 @@ function modalUser() {
   if (u.blockedByMe) {
     return sheet(u.name, `<div class="uhero">${avatar(u.name, u.avatar, 'huge')}${who}
       <div class="ulock">${ic('lock', 18)} Você bloqueou esta pessoa. Vocês não veem as publicações, comentários e mensagens um do outro.</div>
-      <div class="prow"><button class="btn out" data-action="unblock-user" data-id="${u.id}">Desbloquear</button></div></div>`);
+      <div class="prow"><button class="btn out" data-action="unblock-user" data-id="${u.id}">Desbloquear</button></div></div>`, u);
   }
   if (u.restricted) {
     return sheet(u.name, `<div class="uhero">${big}${who}
       <div class="ulock">${ic('lock', 18)} Este perfil é privado. ${u.state === 'pending' ? 'Seu pedido está esperando resposta.' : 'Peça para seguir para ver as publicações.'}</div>
-      ${followBtn(u)}</div>${rep}`);
+      ${followBtn(u)}</div>${rep}`, u);
   }
   const uf = ui.uTab === 'fotos';
   if (u.official) {
@@ -5300,7 +5315,7 @@ function modalUser() {
       <div class="prow">${u.canEdit ? '<button class="btn out" data-action="ofc-edit">Editar perfil</button>' : `<button class="btn ${u.state === 'ok' ? 'out' : ''}" id="ufollow" data-action="follow" data-id="unirad">${u.state === 'ok' ? 'Seguindo' : 'Seguir'}</button><button class="btn out" data-action="open-fb">${ic('msg', 16)} Fale com o UniRad</button>`}${shareBtn({ id: 'unirad', name: 'UniRad' })}</div>
       <p class="muted small ofchint">${u.canEdit ? 'Você administra esta conta pelo painel do fundador.' : u.state === 'ok' ? 'Você recebe um aviso quando o UniRad publicar algo novo.' : 'Siga para receber um aviso quando o UniRad publicar algo novo.'}</p>
     </div>${u.ring ? `<div class="urep"><button class="lnk" data-action="zoom" data-src="${ofcPic()}">${ic('search', 15)} Ampliar foto</button></div>` : ''}
-    <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${ol}</div>`);
+    <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${ol}</div>`, { official: true });
   }
   const has = u.bio || u.trainings || u.experience;
   const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
@@ -5315,7 +5330,7 @@ function modalUser() {
   </div>
   ${Store.mode === 'api' && !u.me ? gAtalhos(u, false) : u.trainings || u.experience ? `<details class="udet"><summary>Ver capacitações e experiências</summary>${blk('Capacitações', u.trainings)}${blk('Experiências', u.experience)}</details>` : ''}
   ${has ? '' : '<p class="muted small center">Esse profissional ainda não preencheu o perfil.</p>'}
-  <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`);
+  <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`, u);
 }
 
 const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) || n.actorId === 'unirad' ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
@@ -5346,7 +5361,7 @@ function modalNotifs() {
   const POSTREF = ['mention', 'like', 'haha', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'chaha', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
   const uni = ui.nbox === 'unirad';
   const t2 = (x) => agoA(x).replace(/^há /, '');
-  const nm = (w) => (w ? `<b${w.id ? tapU(w.id, w.name) : ''}>${esc(w.name || 'Alguém')}</b>${w.id === 'unirad' ? obadgeS() : vbadge(w.verified, w.verde)}` : '');
+  const nm = (w) => (w ? `<b${w.id ? tapU(w.id, w.name) : ''}>${esc(w.name || 'Alguém')}</b>${selo(w)}` : '');
   /* esquerda: a foto (2 sobrepostas quando são várias pessoas), com o raio amarelo no canto nos avisos de raio */
   const pic = (w, k) => (w.id === 'unirad' ? `<span class="avofc avsm">${logo(k ? 30 : 40, 'n' + k)}</span>` : avatar(w.name || '?', w.avatar, k ? 'sm' : ''));
   const lead = (n) => {
@@ -5498,7 +5513,7 @@ function modalNews() {
 function modalSaved() {
   const l = ui.bookmarks;
   if (!l) return sheet('Posts salvos', loadingBox);
-  return sheet('Posts salvos', l.length ? l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button><button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('') : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
+  return sheet('Posts salvos', l.length ? l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)}${seloPost(p)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button><button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('') : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
 }
 function modalPeople() {
   const d = ui.ppl;
@@ -5520,7 +5535,7 @@ function likersRows() {
     ? `<div class="frow ulrow qrrow"><div class="avatar sm">${ic('user', 18)}</div><span class="fname"><b>${esc(x.name)}</b><small class="muted">Perfil anônimo</small></span>${em(x)}</div>`
     : x.official
       ? `<div class="frow ulrow qrrow"><span class="avofc avsm"${tapU('unirad')}>${logo(28, 'lk' + i)}</span><span class="fname"${tapU('unirad')}><b>UniRad${obadgeS()}</b><small class="muted">Conta oficial</small></span>${em(x)}</div>`
-      : `<div class="frow ulrow qrrow">${avTap(avatar(x.name, x.avatar, 'sm'), x.id, x.name)}<span class="fname"${tapU(x.id, x.name)}><b>${esc(x.name)}${x.verified ? vbadge(1, x.verde) : sbadge(x.student)}</b><small class="muted">${x.me ? 'Você' : sub(x)}</small></span>${em(x)}${x.me ? '' : `<button class="btn out sm qrmsg" data-action="lk-msg" data-id="${esc(x.id)}">Mensagem</button>`}</div>`).join('');
+      : `<div class="frow ulrow qrrow">${avTap(avatar(x.name, x.avatar, 'sm'), x.id, x.name)}<span class="fname"${tapU(x.id, x.name)}><b>${nomeSelo(x.name, x)}</b><small class="muted">${x.me ? 'Você' : sub(x)}</small></span>${em(x)}${x.me ? '' : `<button class="btn out sm qrmsg" data-action="lk-msg" data-id="${esc(x.id)}">Mensagem</button>`}</div>`).join('');
 }
 function modalLikers() {
   const d = ui.lk || {};
@@ -5560,12 +5575,12 @@ function modalUList() {
   const title = (d.t === 'followers' ? 'Seguidores' : 'Seguindo') + (d.name ? ' · ' + d.name : '');
   if (d.err) return sheet(title, `<p class="muted center pad8">${esc(d.err)}</p>`);
   if (!d.people) return sheet(title, loadingBox);
-  const row = (r) => `<button class="frow ulrow" data-action="view-user" data-id="${r.id}">${ringSm(avatar(r.name, r.avatar, 'sm'), r.ring)}<span class="fname"><b>${esc(r.name)}${vbadge(r.verified, r.verde)}</b><small class="muted">${r.me ? 'Você' : esc(r.role || '')}</small></span></button>`;
+  const row = (r) => `<button class="frow ulrow" data-action="view-user" data-id="${r.id}">${ringSm(avatar(r.name, r.avatar, 'sm'), r.ring)}<span class="fname"><b>${nomeSelo(r.name, r)}</b><small class="muted">${r.me ? 'Você' : esc(r.role || '')}</small></span></button>`;
   return sheet(title, `<div class="ulist">${d.people.map(row).join('') || emptyState('users', d.t === 'followers' ? 'Nenhum seguidor ainda' : 'Não segue ninguém ainda', '')}</div>`);
 }
 function modalFollowers() {
   const d = ui.fol;
-  const nm = (r) => `<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button>`;
+  const nm = (r) => `<button class="fname" data-action="view-user" data-id="${r.id}">${nomeSelo(r.name, r)}</button>`;
   const row = (r, btns) => `<div class="frow">${ringSm(avTap(presAvId(avatar(r.name, r.avatar, 'sm'), r.id), r.id, r.name), r.ring)}${presOn() && r.id !== 'unirad' ? `<span class="pv-wrap">${nm(r)}${presLn(r.id)}</span>` : nm(r)}${btns}</div>`;
   if (!d) return sheet('Seguidores e pedidos', loadingBox);
   return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
@@ -5580,7 +5595,7 @@ function modalBlocked() {
   const d = ui.blk;
   if (!d) return sheet('Pessoas bloqueadas', loadingBox);
   return sheet('Pessoas bloqueadas', `<p class="muted small">Quem você bloqueou não vê suas publicações, comentários e mensagens, e você não vê as dessa pessoa. Ela não é avisada.</p>
-    ${d.map((r) => `<div class="frow">${avTap(avatar(r.name, r.avatar, 'sm'), r.id, r.name)}<button class="fname" data-action="view-user" data-id="${r.id}">${esc(r.name)}</button><button class="btn out sm" data-action="blk-unblock" data-id="${r.id}">Desbloquear</button></div>`).join('') || emptyState('lock', 'Ninguém bloqueado', 'Para bloquear alguém, abra o perfil da pessoa e toque em Bloquear.')}`);
+    ${d.map((r) => `<div class="frow">${avTap(avatar(r.name, r.avatar, 'sm'), r.id, r.name)}<button class="fname" data-action="view-user" data-id="${r.id}">${nomeSelo(r.name, r)}</button><button class="btn out sm" data-action="blk-unblock" data-id="${r.id}">Desbloquear</button></div>`).join('') || emptyState('lock', 'Ninguém bloqueado', 'Para bloquear alguém, abra o perfil da pessoa e toque em Bloquear.')}`);
 }
 
 const MESES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -5867,7 +5882,7 @@ function modalOnb() {
   } else if (s === 1) {
     const l = o.people;
     const reg = onbRegiao(o);
-    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${reg.length >= 2 && !o.todos ? `<button type="button" class="btn out sm onbtodos" data-action="onb-follow-all">${ic('users', 16)} Seguir todos da minha região (${reg.length})</button>` : ''}${!l ? loadingBox : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name)}<span class="fname"${tapU(p.id, p.name)}>${esc(p.name)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
+    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${reg.length >= 2 && !o.todos ? `<button type="button" class="btn out sm onbtodos" data-action="onb-follow-all">${ic('users', 16)} Seguir todos da minha região (${reg.length})</button>` : ''}${!l ? loadingBox : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name)}<span class="fname"${tapU(p.id, p.name)}>${esc(p.name)}${selo(p)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
     btn = 'Continuar';
   } else if (s === 2) {
     const l = o.comms;
@@ -5925,7 +5940,7 @@ function modalCommMembers() {
   const m = ui.commMem;
   if (!m) return sheet('Membros', loadingBox);
   const me = ui.user && ui.user.id, on = m.filter((x) => x.role !== 'banned'), ban = m.filter((x) => x.role === 'banned');
-  const row = (x) => `<div class="frow">${avTap(avatar(x.name, x.avatar, 'sm'), x.id, x.name)}<button class="fname" data-action="view-user" data-id="${x.id}">${esc(x.name)}</button>${x.role === 'admin' ? '<span class="tag">admin</span>' : x.role === 'banned' ? `<button class="btn out sm" data-action="comm-unban" data-id="${x.id}">Desbanir</button>` : x.id === me ? '' : `<button class="btn out sm" data-action="comm-manage" data-id="${x.id}">Gerenciar</button>`}</div>`;
+  const row = (x) => `<div class="frow">${avTap(avatar(x.name, x.avatar, 'sm'), x.id, x.name)}<button class="fname" data-action="view-user" data-id="${x.id}">${nomeSelo(x.name, x)}</button>${x.role === 'admin' ? '<span class="tag">admin</span>' : x.role === 'banned' ? `<button class="btn out sm" data-action="comm-unban" data-id="${x.id}">Desbanir</button>` : x.id === me ? '' : `<button class="btn out sm" data-action="comm-manage" data-id="${x.id}">Gerenciar</button>`}</div>`;
   return sheet('Membros', on.map(row).join('') + (ban.length ? `<h4 class="usec">Banidos</h4><p class="muted small">Não conseguem entrar de novo até você desbanir.</p>${ban.map(row).join('')}` : ''));
 }
 /* opções para um membro: promover, remover (pode voltar) ou banir (não volta) */
@@ -5957,7 +5972,7 @@ function modalAgenda() {
     <div class="muted small">${e.time ? esc(e.time) + ' · ' : ''}${esc(e.place || 'Local a combinar')}</div>
     ${e.place ? (/^https?:\/\//i.test(e.place) ? `<a class="evmap" href="${esc(e.place)}" target="_blank" rel="noopener noreferrer">${ic('link', 15)} Abrir link</a>` : `<a class="evmap" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place)}" target="_blank" rel="noopener noreferrer" aria-label="Ver ${esc(e.place)} no mapa">${ic('pin', 15)} Ver no mapa</a>`) : ''}
     ${e.description ? `<div class="small evdesc">${esc(e.description)}</div>` : ''}
-    <div class="muted small">por ${esc(e.author)}${e.scope === 'brasil' ? ' · Brasil todo' : ''}</div>
+    <div class="muted small">por ${esc(e.author)}${selo(e.sel)}${e.scope === 'brasil' ? ' · Brasil todo' : ''}</div>
     <div class="row gap8 evact"><button class="btn sm ${e.iam ? 'out' : ''}" data-action="ev-going" data-id="${e.id}" aria-pressed="${!!e.iam}">${e.iam ? '✓ Eu vou' : 'Eu vou'}${e.going ? ` · ${e.going}` : ''}</button>${e.mine ? `<button class="btn out sm" data-action="ev-del" data-id="${e.id}">Apagar</button>` : ''}</div></div></div>`; };
   return sheet('Agenda', `<div class="shact"><button class="btn sm" data-action="ev-new">${ic('plus', 16)} Divulgar evento ou curso</button></div>
     <div class="segtabs" role="group" aria-label="Onde">${[['regiao', 'Minha região'], ['brasil', 'Brasil todo']].map(([v, t]) => `<button class="${sc === v ? 'on' : ''}" data-action="ag-scope" data-v="${v}">${t}</button>`).join('')}</div>
@@ -6029,7 +6044,8 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { const de = ui.modal, r = backModal0(); if (de === 'story' && r === 'story' && ui.svVolta && ui.svVolta.length) { const v = ui.svVolta.pop(); ui.sv = v.sv; ui.svOne = v.svOne; ui.ringG = v.ringG; } else if (!r) ui.svVolta = []; return r; }
+function backModal0() { if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -6183,6 +6199,7 @@ async function abreRing(id, perfil) {
     if (perfil) return abreUser(id);
     toast('Este status já saiu do ar.'); if (ui.viewUser && ui.viewUser.id === id) { ui.viewUser.ring = null; render(); } return;
   }
+  if (ui.modal === 'story' && ui.sv) (ui.svVolta = ui.svVolta || []).push({ sv: ui.sv, svOne: ui.svOne, ringG: ui.ringG }); /* status aberto a partir de outro (comentários): fechar volta para ele */
   ui.svOne = g; ui.ringG = { uid: id, g }; const k = g.stories.findIndex((x) => !x.seen); ui.sv = { g: 0, i: k < 0 ? 0 : k };
   showStory(true); return ui.modal ? openOver('story') : openModal('story');
 }
@@ -6210,7 +6227,7 @@ function rgNome(dono, av) {
 function rgDecora() {
   if (!ui.user || Store.mode !== 'api') return;
   document.querySelectorAll('.avatar, .avofc, span.avring').forEach((av) => {
-    if (av.closest('#stv, .stbar, .sed-ov, .stedit, .pav, .nb2, [data-action="ring-open"]') || (av.parentElement && av.parentElement.matches('span.avring') && !av.matches('span.avring'))) return;
+    if ((av.closest('#stv') && !av.closest('.stcav')) || av.closest('.stbar, .sed-ov, .stedit, .pav, .nb2, [data-action="ring-open"]') || (av.parentElement && av.parentElement.matches('span.avring') && !av.matches('span.avring'))) return;
     const dono = av.closest(RG_DONO); const uid = dono && (dono.dataset.uid || dono.dataset.id);
     const r = uid ? (av.matches('span.avring') ? (ui.rgSem && ui.rgSem.has(uid) ? null : av.classList.contains('seen') ? 'seen' : 'new') : ringOf(uid)) : null;
     const bt0 = av.closest(RG_BOTAO); const alvo = av.matches('span.avring') ? av : (bt0 && bt0 === av.closest(RG_DONO) ? bt0 : av); /* a marca fica no botão da foto, que recebe o toque */
@@ -6234,7 +6251,7 @@ function legMede() {
   document.querySelectorAll('.post .body.leg:not([data-lm])').forEach((b) => {
     if (!b.offsetParent || b.closest('.pvpost')) return;
     b.dataset.lm = '1';
-    if (b.scrollHeight > b.clientHeight + 2) b.dataset.lg = '1';
+    if (b.scrollHeight > b.clientHeight + 2) { b.dataset.lg = '1'; b.setAttribute('role', 'button'); b.tabIndex = 0; b.setAttribute('aria-expanded', 'false'); }
   });
 }
 const rgAgenda = () => { if (rgVez) return; rgVez = requestAnimationFrame(() => { rgVez = 0; rgDecora(); legMede(); }); };
@@ -6394,7 +6411,7 @@ function shareToList() {
   const p = ui.shareTo && ui.shareTo.people;
   if (!p) return loadingBox;
   if (!p.length) return '<p class="muted small center pad8">Você ainda não tem colegas para conversar. Siga alguém e peça que sigam você de volta.</p>';
-  return p.map((x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${vbadge(x.verified, x.verde)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`).join('');
+  return p.map((x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${selo(x)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`).join('');
 }
 function modalShareTo() {
   const sh = ui.shareTo;
@@ -6552,7 +6569,7 @@ const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (
 document.addEventListener('click', async (ev) => {
   /* foto com anel (status ativo): abre o status; o nome e a foto sem anel seguem abrindo o perfil */
   const rgEl = ui.user && Store.mode === 'api' && ev.target.closest && ev.target.closest('[data-rg]');
-  if (rgEl && !ringLong.fired && !ev.target.closest('#stv')) { ev.preventDefault(); ev.stopPropagation(); return abreRing(rgEl.dataset.rg, true); }
+  if (rgEl && !ringLong.fired && (!ev.target.closest('#stv') || ev.target.closest('.stcav'))) { ev.preventDefault(); ev.stopPropagation(); return abreRing(rgEl.dataset.rg, true); }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
@@ -6592,9 +6609,14 @@ document.addEventListener('click', async (ev) => {
       if (u) srhAdd({ k: 'p', id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, ...(u.verde ? { verde: u.verde } : {}), ...(u.official ? { official: true } : {}), role: u.role || '', region: u.region || 0 });
     }
     if (a === 'view-user' || a === 'avatar-tap') return abreUser(el.dataset.id);
-    if (a === 'leg-mais') { /* "mais"/"menos" da legenda: abre ali mesmo, sem abrir o post */
-      const b = el.closest('.body'), ab = !b.classList.contains('aberta');
-      b.classList.toggle('aberta', ab); el.textContent = ab ? 'menos' : 'mais'; el.setAttribute('aria-expanded', String(ab)); el.setAttribute('aria-label', ab ? 'Ver menos' : 'Ver mais'); return;
+    if (a === 'leg-mais') { /* legenda cortada: um toque em qualquer parte do texto (ou em "mais"/"menos") abre ou fecha ali mesmo, sem abrir o post */
+      const b = el.closest('.body'), m = b && b.querySelector('.legmais');
+      if (!b || !m || b.closest('.pvpost') || !LEG_CEL.matches || !(b.dataset.lg || b.classList.contains('aberta'))) return;
+      if (ev.target.closest && ev.target.closest('a')) return; /* link abre o que abre */
+      if (el === b && String(window.getSelection ? window.getSelection() : '').trim()) return; /* soltou depois de selecionar texto */
+      const ab = !b.classList.contains('aberta');
+      b.classList.toggle('aberta', ab); b.setAttribute('aria-expanded', String(ab));
+      m.textContent = ab ? 'menos' : 'mais'; m.setAttribute('aria-expanded', String(ab)); m.setAttribute('aria-label', ab ? 'Ver menos' : 'Ver mais'); return;
     }
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
     if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
@@ -7660,7 +7682,6 @@ document.addEventListener('click', async (ev) => {
     if (a === 'new-photo') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
-    if (a === 'zoom' && el.dataset.pid && LEG_CEL.matches && el.closest('.post') && !el.closest('.pvpost')) return; /* celular: a foto do feed já aparece aberta, como no Instagram; tocar nela não abre nada */
     if (a === 'zoom' && el.dataset.pid) {
       /* foto do post: dois toques curtem (só curtem, nunca descurtem); um toque abre a foto */
       const pid = el.dataset.pid, src = el.dataset.src;
@@ -7672,7 +7693,8 @@ document.addEventListener('click', async (ev) => {
         return;
       }
       clearTimeout(dblT); dblId = pid; ui.zoomSeq = zoomSeq(el);
-      dblT = setTimeout(() => { dblT = 0; dblId = null; ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
+      const soCurte = LEG_CEL.matches && !!el.closest('.post') && !el.closest('.pvpost'); /* celular: a foto do feed já aparece aberta, como no Instagram; um toque não abre nada (dois toques dão o ⚡) */
+      dblT = setTimeout(() => { dblT = 0; dblId = null; if (soCurte) return; ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
       return;
     }
     if (a === 'zoom') { ui.zoomSeq = zoomSeq(el); ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }
@@ -8190,7 +8212,7 @@ const atField = (t) => !t || !t.matches ? null
 const atRx = /(^|\s)@([^\s@]{0,30})$/;
 const atCache = new Map();
 let atT = null, atSeq = 0;
-const atRow = (p, i) => `<button type="button" class="mrow" data-action="pick-at" data-i="${i}">${p.official ? `<span class="avofc avsm">${logo(28, 'at')}</span>` : avatar(p.name, p.avatar || null, 'sm')}<span class="mtx"><b>${esc(p.name)}${p.official ? obadgeS() : vbadge(p.verified, p.verde)}</b><small class="muted">@${esc(p.name)}${p.f ? ' · Você segue' : ''}</small></span></button>`;
+const atRow = (p, i) => `<button type="button" class="mrow" data-action="pick-at" data-i="${i}">${p.official ? `<span class="avofc avsm">${logo(28, 'at')}</span>` : avatar(p.name, p.avatar || null, 'sm')}<span class="mtx"><b>${esc(p.name)}${selo(p)}</b><small class="muted">@${esc(p.name)}${p.f ? ' · Você segue' : ''}</small></span></button>`;
 async function atShow(ta, lid) {
   const ml = document.getElementById(lid); if (!ml) return;
   const m = ta.value.slice(0, ta.selectionStart).match(atRx);
@@ -8401,7 +8423,7 @@ function rightCol() {
   if (Store.mode !== 'api' || !ui.user) return '';
   if (!ui.side) setTimeout(() => loadSide(), 0);
   const sd = ui.side || {}, wait = loadingBox;
-  const ppl = (atuOn() ? [] : sgList()).slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b>${esc(p.name)}${vbadge(p.verified, p.verde)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
+  const ppl = (atuOn() ? [] : sgList()).slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b>${esc(p.name)}${selo(p)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
   const nts = !sd.notifs ? wait : sd.notifs.length ? sd.notifs.slice(0, 3).map((n) => `<button class="rcn ${n.read ? '' : 'new'}" data-action="open-notifs"><span>${esc(n.text)}</span><small class="muted"> · ${agoA(n)}</small></button>`).join('') : '<p class="muted small">Nenhum aviso ainda.</p>';
   const evs = !sd.events ? wait : sd.events.length ? sd.events.slice(0, 2).map((e) => { const d = evDate(e.date); return `<button class="rce" data-action="open-agenda"><span class="rced"><b>${d.dia}</b>${d.mes}</span><span><b>${esc(e.title)}</b><small class="muted">${d.sem}${e.time ? ', ' + esc(e.time) : ''}${e.place ? ' · ' + esc(e.place) : ''}</small></span></button>`; }).join('') : `<p class="muted small">${atuOn() ? 'Nenhum evento no Brasil todo.' : 'Nenhum evento na sua região.'}</p>`;
   return `<aside class="rcol" aria-label="Coluna lateral">

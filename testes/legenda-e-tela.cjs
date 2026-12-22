@@ -1,6 +1,6 @@
 /* Legenda com "mais", hora embaixo do post e post do tamanho da tela (pedido de 21/12/2026). Só celular; computador não muda.
    - texto longo cortado (2 linhas com foto, 5 só texto) com "… mais"; "mais" abre ali mesmo, sem abrir o post, e vira "menos";
-   - texto curto sem "mais"; Aviso sempre inteiro; post aberto sempre inteiro; ao voltar ao feed, cortado de novo;
+   - texto curto sem "mais"; Aviso também cortado (desde 22/12, testes/ajustes-instagram.cjs); post aberto sempre inteiro; ao voltar ao feed, cortado de novo;
    - hora pequena embaixo do post ("há 46 min", "há 7 horas", "ontem", "21 de dez.", "21 de dez. de 2025"); some do cabeçalho; tocar nela não abre nada;
    - anônimo: só "há menos de 1 h" / "há X h", sem minuto, data ou relógio;
    - foto alta e foto larga: o post inteiro cabe na tela; o feed encaixa por proximidade e a rolagem não trava;
@@ -92,7 +92,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       await ver(ids.curto); l = await leg(ids.curto);
       check(`${tag}: texto curto sem "mais"`, !l.lg && !l.vis, JSON.stringify(l));
       await ver(ids.aviso); l = await leg(ids.aviso);
-      check(`${tag}: Aviso sempre inteiro`, !l.vis && l.linhas > 5, JSON.stringify(l));
+      check(`${tag}: Aviso também cortado em 2 linhas com "mais" (regra de 22/12)`, l.vis && l.linhas === 2, JSON.stringify(l));
       /* hora embaixo; cabeçalho só com a região */
       const hora = (id) => pg.evaluate((s) => { const a = document.querySelector(s); const t = a.querySelector('.ptempo'); return { t: t && getComputedStyle(t).display !== 'none' ? t.textContent : null, head: a.querySelector('.pmeta').innerText, abaixo: t ? t.getBoundingClientRect().top >= a.querySelector('.pmain > .actions').getBoundingClientRect().bottom - 1 : false }; }, P(id));
       let h = await hora(ids.curto);
@@ -111,9 +111,9 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
       const u1 = await pg.evaluate(() => location.hash + document.querySelectorAll('.modal, .pvpost, #gsheet').length);
       check(`${tag}: tocar na hora não abre nada`, u0 === u1, `${u0} → ${u1}`);
       /* foto alta e larga: post inteiro cabe na tela */
-      const cabe = async (id) => { await ver(id); return pg.evaluate((s) => { const a = document.querySelector(s).getBoundingClientRect(); const hd = document.querySelector('header'); const nv = document.querySelector('nav.tabbar, .tabbar, nav.bnav, nav'); const top = hd ? hd.getBoundingClientRect().bottom : 0; const bot = nv ? nv.getBoundingClientRect().top : innerHeight; const w = document.querySelector(s + ' .pimgwrap').getBoundingClientRect(); return { a: [Math.round(a.top), Math.round(a.bottom)], area: [Math.round(top), Math.round(bot)], cabe: a.top >= top - 1 && a.bottom <= bot + 1, fw: Math.round(w.width), fh: Math.round(w.height), pw: Math.round(document.querySelector(s + ' .pmain').getBoundingClientRect().width) }; }, P(id)); };
+      const cabe = async (id) => { await ver(id); return pg.evaluate((s) => { const a = document.querySelector(s).getBoundingClientRect(); const hd = document.querySelector('header'); const nv = document.querySelector('nav.tabbar, .tabbar, nav.bnav, nav'); const top = hd ? hd.getBoundingClientRect().bottom : 0; const bot = nv ? nv.getBoundingClientRect().top : innerHeight; const w = document.querySelector(s + ' .pimgwrap').getBoundingClientRect(); return { a: [Math.round(a.top), Math.round(a.bottom)], area: [Math.round(top), Math.round(bot)], cabe: a.top >= top - 1 && a.bottom <= bot + 1, fw: Math.round(w.width), fh: Math.round(w.height), alta: document.querySelector(s + ' .pimgwrap').classList.contains('alta') && getComputedStyle(document.querySelector(s + ' .pimg')).objectFit === 'contain', pw: Math.round(document.querySelector(s + ' .pmain').getBoundingClientRect().width) }; }, P(id)); };
       let k = await cabe(ids.alta);
-      check(`${tag}: foto alta: post inteiro cabe na tela, foto sem esticar (proporção 4:5)`, k.cabe && Math.abs(k.fw / k.fh - 0.8) < 0.02, JSON.stringify(k));
+      check(`${tag}: foto alta: post inteiro cabe na tela, foto sem esticar (proporção 4:5, ou inteira sobre o fundo desfocado quando não cabe: regra de 22/12)`, k.cabe && (k.alta || Math.abs(k.fw / k.fh - 0.8) < 0.02), JSON.stringify(k));
       await shot('5-foto-alta-cabe');
       k = await cabe(ids.larga);
       check(`${tag}: foto larga: ocupa a largura e o post cabe na tela`, k.cabe && k.fw >= k.pw - 2, JSON.stringify(k));

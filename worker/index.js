@@ -8,7 +8,7 @@ import { chatApi, unreadDms } from './chat.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut } from './cursos.js';
 import { hasCv, cvApi, cvPublico, cvFoto } from './cv.js';
 import { COMENTARIO_MAX } from '../limites.js';
-import { hasSelo, seloReady, VERDE, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL } from './selo.js';
+import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
 
@@ -910,7 +910,7 @@ async function listPosts(url, env, user) {
   if (before && beforeKey !== null) { beforeSql = ` AND p.sort_at <= ? AND (p.sort_at < ? OR ${CK} < ?)`; oargs.push(before, before, beforeKey); }
   else if (before) { beforeSql = ' AND p.sort_at < ?'; oargs.push(before); }
   const rows = await env.DB.prepare(
-    `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT CASE WHEN ${VERDE('u')} IS NOT NULL THEN 'g:' || ${VERDE('u')} WHEN verified = 1 THEN 1 WHEN role = 'Estudante de Radiologia' THEN 2 ELSE 0 END FROM users u WHERE u.id = p.user_id) AS verified, (SELECT is_private FROM users u WHERE u.id = p.user_id) AS apriv, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name,
+    `SELECT p.*, (SELECT avatar FROM users u WHERE u.id = p.user_id) AS avatar, (SELECT CASE WHEN ${VERDE('u')} IS NOT NULL THEN 'g:' || ${VERDE('u')} WHEN verified = 1 THEN 1 WHEN role = 'Estudante de Radiologia' THEN 2 ELSE 0 END FROM users u WHERE u.id = p.user_id) AS verified, (SELECT is_private FROM users u WHERE u.id = p.user_id) AS apriv, (SELECT name FROM users u WHERE u.id = p.shared_by) AS shared_name, (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = p.shared_by) AS shared_sel,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
       EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
       (SELECT COUNT(*) FROM reposts rp WHERE rp.post_id = p.id) AS reposts,
@@ -938,7 +938,7 @@ async function listPosts(url, env, user) {
        um post aberto pelo link (one) leva todos. nc = total visível do post. */
     const cmax = oneQ ? 1e9 : FEED_COMMENTS;
     const cm = await env.DB.prepare(
-      `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole,
+      `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole, CASE WHEN c.anon = 0 AND c.user_id != 'unirad' THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = c.user_id) END AS sel,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id AND l.reaction = 'haha') AS hahas,
         (SELECT l.reaction FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
@@ -950,7 +950,7 @@ async function listPosts(url, env, user) {
     const cVerde = await verdesDe(env, cm.results.filter((c) => !c.anon).map((c) => c.user_id)); /* selo verde de quem comentou com nome */
     const cMen = await textMents(env, user, cm.results.map((c) => c.text));
     cm.results.forEach((c, i) => { c.men = cMen[i]; });
-    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked, ...(c.liked === 'haha' ? { myRx: 'haha' } : {}), ...(c.hahas ? { hahas: c.hahas } : {}) });
+    for (const c of cm.results) byId.get(c.post_id)?.push({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && c.user_id !== OFC ? seloDe(c.sel) : {}), ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked, ...(c.liked === 'haha' ? { myRx: 'haha' } : {}), ...(c.hahas ? { hahas: c.hahas } : {}) });
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
@@ -977,7 +977,7 @@ async function listPosts(url, env, user) {
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
-      sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional' } : null, reposts: p.reposts, reposted: !!p.reposted,
+      sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
@@ -1186,11 +1186,11 @@ async function listEvents(url, env, user) {
   const sc = url.searchParams.get('scope') === 'brasil' ? 'brasil' : 'regiao';
   const where = sc === 'brasil' ? "e.scope = 'brasil'" : 'e.region = ?';
   const skip = Math.max(0, Math.min(5000, Number(url.searchParams.get('skip')) | 0)); /* "Ver mais": de 60 em 60 */
-  const r = await env.DB.prepare(`SELECT e.id, e.user_id, e.title, e.kind, e.date, e.time, e.place, e.description, e.scope, e.region, (SELECT name FROM users u WHERE u.id = e.user_id) AS author, (SELECT COUNT(*) FROM event_going g WHERE g.event_id = e.id) AS going, EXISTS (SELECT 1 FROM event_going g WHERE g.event_id = e.id AND g.user_id = ?) AS iam
+  const r = await env.DB.prepare(`SELECT e.id, e.user_id, e.title, e.kind, e.date, e.time, e.place, e.description, e.scope, e.region, (SELECT name FROM users u WHERE u.id = e.user_id) AS author, (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = e.user_id) AS asel, (SELECT COUNT(*) FROM event_going g WHERE g.event_id = e.id) AS going, EXISTS (SELECT 1 FROM event_going g WHERE g.event_id = e.id AND g.user_id = ?) AS iam
     FROM events e WHERE ${where} AND e.date >= ? AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ? AND k.blocked_id = e.user_id) OR (k.blocker_id = e.user_id AND k.blocked_id = ?))
     ORDER BY e.date, e.time, e.id LIMIT ? OFFSET ?`).bind(...[user.id, ...(sc === 'brasil' ? [] : [user.region]), todayManaus(), user.id, user.id, 61, skip]).all();
   const more = r.results.length > 60; r.results = r.results.slice(0, 60);
-  return json({ more, events: r.results.map((e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, time: e.time, place: e.place, description: e.description, scope: e.scope, region: e.region, author: e.author || 'Profissional', mine: e.user_id === user.id, going: e.going, iam: !!e.iam })) });
+  return json({ more, events: r.results.map((e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, time: e.time, place: e.place, description: e.description, scope: e.scope, region: e.region, author: e.author || 'Profissional', sel: e.user_id === OFC ? { official: true } : seloDe(e.asel), mine: e.user_id === user.id, going: e.going, iam: !!e.iam })) });
 }
 async function createEvent(req, env, user) {
   const b = await readJson(req);
@@ -1362,8 +1362,8 @@ async function communityRoutes(req, env, user, url, p, m) {
   }
   if (act === 'members' && !target && m === 'GET') {
     if ((await commRole(env, id, user.id)) !== 'admin') throw new HttpError(403, 'Só quem administra vê a lista de membros.');
-    const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar, cm.role FROM community_members cm JOIN users u ON u.id = cm.user_id WHERE cm.community_id = ? AND ' + NOBLK('u.id') + ' ORDER BY cm.role, cm.created_at LIMIT 200').bind(id, user.id, user.id).all();
-    return json({ members: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '', role: x.role })) });
+    const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar, cm.role, ' + SELO_COL('u') + ' AS sel FROM community_members cm JOIN users u ON u.id = cm.user_id WHERE cm.community_id = ? AND ' + NOBLK('u.id') + ' ORDER BY cm.role, cm.created_at LIMIT 200').bind(id, user.id, user.id).all();
+    return json({ members: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '', role: x.role, ...(x.id !== OFC ? seloDe(x.sel) : { official: true }) })) });
   }
   /* banir (não volta tocando em Entrar), desbanir e promover a administrador: só quem administra */
   if (act === 'members' && target && op) {
@@ -1736,11 +1736,14 @@ async function dropAllExpiredStories(env) {
 /* quem abre a barra de status não espera a limpeza: ela roda depois da resposta, no máximo a cada 5 min por servidor */
 let storyCleanAt = 0;
 /* Anel de status na foto: quem tem status ativo (com nome, nunca anônimo) que eu posso ver.
-   Mesmas regras da barra de status: o meu, de quem eu sigo, ou da minha região se o perfil não for privado; sem bloqueio.
+   UMA regra para desenhar o anel e para abrir o status: o meu, de quem eu sigo, ou de perfil público de qualquer região
+   (é o que a barra "Brasil todo" já mostra); sem bloqueio e sem conta suspensa. Antes o anel vinha da barra "Brasil todo"
+   (perfis públicos de outras regiões) e a abertura só aceitava a minha região: o anel aparecia e o toque caía no perfil.
+   (?3, a região, fica na consulta só para manter a ordem dos parâmetros.)
    Uma consulta só para a lista inteira: devolve Map(id -> 'new' | 'seen'); o meu conta sempre como 'new'. */
 /* status da conta oficial (user_id = 'unirad') aparecem para todos */
 const RING_WHERE = `s.anon = 0 AND s.created_at > ?2 AND (s.user_id = 'unirad' OR (u.suspended = 0
-  AND (s.user_id = ?1 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = s.user_id AND f.status = 'ok') OR (s.region = ?3 AND u.is_private = 0))
+  AND (s.user_id = ?1 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = s.user_id AND f.status = 'ok') OR (u.is_private = 0 AND COALESCE(?3, 0) = COALESCE(?3, 0)))
   AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = s.user_id) OR (k.blocker_id = s.user_id AND k.blocked_id = ?1))))`;
 /* quem conta como "viu": nunca o dono. Nos status oficiais, o fundador vendo no modo "Atuando como UniRad" fica gravado
    com zap = -1 (só para o anel ficar cinza) e não conta; na conta pessoal ele é um membro comum e conta */
@@ -1758,7 +1761,7 @@ async function storyRings(env, user, only = null) {
 const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key]) ? { ...x, ring: rings.get(x[key]) } : x));
 /* status com nome de uma pessoa, para abrir pelo anel da foto (nunca traz status anônimo) */
 async function userStories(env, user, uid) {
-  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers, u.name, u.avatar,
+  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers, u.name, u.avatar, ${SELO_COL('u')} AS sel,
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
@@ -1773,7 +1776,7 @@ async function userStories(env, user, uid) {
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
   });
-  return { userId: uid, name: ofc ? 'UniRad' : r.results[0].name, avatar: ofc ? null : r.results[0].avatar || null, anon: false, mine, official: ofc, stories, seen: stories.every((x) => x.seen) };
+  return { userId: uid, name: ofc ? 'UniRad' : r.results[0].name, avatar: ofc ? null : r.results[0].avatar || null, anon: false, mine, official: ofc, ...(ofc ? {} : seloDe(r.results[0].sel)), stories, seen: stories.every((x) => x.seen) };
 }
 async function listStories(env, user, ctx, brasil = false) {
   const now = Date.now();
@@ -1789,6 +1792,7 @@ async function listStories(env, user, ctx, brasil = false) {
        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
+       CASE WHEN s.anon = 0 THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = s.user_id) END AS sel,
        /* quem viu: só nos meus status e nos do UniRad (os únicos em que o número aparece); poupa leituras na visão "Brasil todo" */
        CASE WHEN s.user_id = ? OR s.user_id = 'unirad' THEN (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) END AS views,
        CASE WHEN s.user_id = ? OR s.user_id = 'unirad' THEN (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) END AS zaps,
@@ -1809,6 +1813,8 @@ async function listStories(env, user, ctx, brasil = false) {
          /* visão "Brasil todo": também status com nome de perfis públicos de outras regiões (anônimo continua só na região) */
          OR (? = 1 AND s.anon = 0 AND (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0))
          AND (s.anon = 1 OR ${NOBLK('s.user_id')})
+         /* mesma regra do anel (RING_WHERE): conta suspensa não aparece; assim todo anel desenhado abre o status */
+         AND (s.user_id = 'unirad' OR (SELECT suspended FROM users u WHERE u.id = s.user_id) = 0)
        ORDER BY pri ASC, s.created_at DESC LIMIT ${STORY_MAX}
      ) s
      ORDER BY s.created_at ASC`
@@ -1829,7 +1835,7 @@ async function listStories(env, user, ctx, brasil = false) {
     if (r.anon) { if (!isMine) anon.stories.push(st); continue; }
     if (isMine) continue;
     let g = groups.get(r.user_id);
-    if (!g) { const ofc = r.user_id === OFC; g = { tier: r.pri, userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), stories: [] }; groups.set(r.user_id, g); }
+    if (!g) { const ofc = r.user_id === OFC; g = { tier: r.pri, userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), ...(ofc ? {} : seloDe(r.sel)), stories: [] }; groups.set(r.user_id, g); }
     if (r.user_id === OFC && storyOwner(user, OFC)) { st.mine = true; st.views = r.views; st.zaps = r.zaps; } /* o fundador vê quem viu e pode apagar */
     g.stories.push(st);
   }
@@ -2109,10 +2115,11 @@ async function stComentarios(env, user, id, st, cid, m, req) {
   }
   if (cid) throw new HttpError(404, 'Não encontrado.');
   const lista = async () => {
-    const q = 'SELECT c.id, c.user_id, c.text, c.created_at AS t, u.name, u.avatar FROM story_comments c JOIN users u ON u.id = c.user_id WHERE c.story_id = ? AND u.suspended = 0 AND ' + NOBLK('c.user_id');
+    const q = 'SELECT c.id, c.user_id, c.text, c.created_at AS t, u.name, u.avatar, ' + SELO_COL('u') + ' AS sel FROM story_comments c JOIN users u ON u.id = c.user_id WHERE c.story_id = ? AND u.suspended = 0 AND ' + NOBLK('c.user_id');
     const r = dono ? await env.DB.prepare(q + ' ORDER BY c.created_at DESC LIMIT 100').bind(id, user.id, user.id).all()
       : await env.DB.prepare(q + ' AND (c.user_id = ? OR c.id = (SELECT c2.id FROM story_comments c2 WHERE c2.story_id = ? AND ' + NOBLK('c2.user_id') + ' ORDER BY c2.created_at DESC LIMIT 1)) ORDER BY c.created_at DESC LIMIT 6').bind(id, user.id, user.id, user.id, id, user.id, user.id).all();
-    return r.results.reverse().map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, text: x.text, t: x.t, eu: x.user_id === user.id, del: dono || x.user_id === user.id }));
+    const rg = r.results.length ? await storyRings(env, user) : new Map(); /* anel na foto de quem comentou: a mesma regra que abre o status */
+    return r.results.reverse().map((x) => ({ id: x.id, uid: x.user_id, name: x.name, avatar: x.avatar || null, text: x.text, t: x.t, eu: x.user_id === user.id, del: dono || x.user_id === user.id, ...(x.user_id === OFC ? { official: true } : seloDe(x.sel)), ...(rg.has(x.user_id) ? { ring: rg.get(x.user_id) } : {}) }));
   };
   if (m === 'GET') return json({ comments: await lista(), dono });
   if (m !== 'POST') throw new HttpError(404, 'Não encontrado.');
@@ -2181,8 +2188,8 @@ async function storyAction(env, user, id, action, m, req) {
   }
   if (action === 'views' && m === 'GET') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Só quem publicou vê isso.');
-    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
-    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t })) });
+    const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t, ' + SELO_COL('u') + ' AS sel FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
+    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t, ...seloDe(x.sel) })) });
   }
   if (action === 'comments' || action.startsWith('comments/')) return await stComentarios(env, user, id, st, action.slice(9), m, req);
   if (action === 'perguntas' || action.startsWith('perguntas/')) return await stPerguntas(env, user, id, st, action.slice(10), m, req);
@@ -2206,8 +2213,8 @@ async function storyAction(env, user, id, action, m, req) {
     const v = await votosStory(env, id, poll.ops.length);
     if (storyOwner(user, st.user_id)) {
       /* só o dono: quem votou em quê (também no anônimo: os votantes não são anônimos para quem publicou); sem bloqueados */
-      const r = await env.DB.prepare('SELECT sv.user_id AS id, u.name, u.avatar, sv.opt, sv.created_at AS t FROM story_votes sv JOIN users u ON u.id = sv.user_id WHERE sv.story_id = ? AND u.suspended = 0 AND ' + NOBLK('sv.user_id') + ' ORDER BY sv.created_at DESC LIMIT 200').bind(id, user.id, user.id).all();
-      return json({ pct: v.pct, n: v.n, total: v.tot, voters: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, opt: x.opt, t: x.t })) });
+      const r = await env.DB.prepare('SELECT sv.user_id AS id, u.name, u.avatar, sv.opt, sv.created_at AS t, ' + SELO_COL('u') + ' AS sel FROM story_votes sv JOIN users u ON u.id = sv.user_id WHERE sv.story_id = ? AND u.suspended = 0 AND ' + NOBLK('sv.user_id') + ' ORDER BY sv.created_at DESC LIMIT 200').bind(id, user.id, user.id).all();
+      return json({ pct: v.pct, n: v.n, total: v.tot, voters: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, opt: x.opt, t: x.t, ...seloDe(x.sel) })) });
     }
     if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
     const my = await env.DB.prepare('SELECT opt FROM story_votes WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
@@ -2223,8 +2230,8 @@ async function storyAction(env, user, id, action, m, req) {
     const media = async () => { const a = await env.DB.prepare('SELECT COUNT(*) AS n, AVG(valor) AS m FROM story_deslizes WHERE story_id = ?').bind(id).first(); return { total: a.n || 0, media: a.n ? Math.round(a.m) : null }; };
     if (m === 'GET') {
       if (storyOwner(user, st.user_id)) {
-        const r = await env.DB.prepare('SELECT d.user_id AS id, d.valor, d.anon, d.created_at AS t, u.name, u.avatar FROM story_deslizes d JOIN users u ON u.id = d.user_id WHERE d.story_id = ? AND u.suspended = 0 AND ' + NOBLK('d.user_id') + ' ORDER BY d.created_at DESC LIMIT 200').bind(id, user.id, user.id).all();
-        return json({ ...(await media()), lista: r.results.map((x) => (x.anon ? { anon: true, v: x.valor } : { id: x.id, name: x.name, avatar: x.avatar || null, v: x.valor })) });
+        const r = await env.DB.prepare('SELECT d.user_id AS id, d.valor, d.anon, d.created_at AS t, u.name, u.avatar, ' + SELO_COL('u') + ' AS sel FROM story_deslizes d JOIN users u ON u.id = d.user_id WHERE d.story_id = ? AND u.suspended = 0 AND ' + NOBLK('d.user_id') + ' ORDER BY d.created_at DESC LIMIT 200').bind(id, user.id, user.id).all();
+        return json({ ...(await media()), lista: r.results.map((x) => (x.anon ? { anon: true, v: x.valor } : { id: x.id, name: x.name, avatar: x.avatar || null, v: x.valor, ...seloDe(x.sel) })) });
       }
       if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
       const my = await env.DB.prepare('SELECT valor FROM story_deslizes WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
@@ -3280,8 +3287,8 @@ async function handle(req, env, ctx) {
       }
       if (p === '/api/blocks' && m === 'GET') {
         /* só quem EU bloqueei (quem me bloqueou não aparece) */
-        const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar FROM blocks k JOIN users u ON u.id = k.blocked_id WHERE k.blocker_id = ? ORDER BY k.created_at DESC LIMIT 500').bind(user.id).all();
-        return json({ people: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '' })) });
+        const r = await env.DB.prepare('SELECT u.id, u.name, u.avatar, ' + SELO_COL('u') + ' AS sel FROM blocks k JOIN users u ON u.id = k.blocked_id WHERE k.blocker_id = ? ORDER BY k.created_at DESC LIMIT 500').bind(user.id).all();
+        return json({ people: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || '', ...seloDe(x.sel) })) });
       }
       const ubk = p.match(/^\/api\/users\/([0-9a-f-]{36})\/block$/);
       if (ubk && (m === 'POST' || m === 'DELETE')) {
@@ -3370,7 +3377,7 @@ async function handle(req, env, ctx) {
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const me = um[1] === user.id;
         const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first())?.status || 'none';
-        const base = { id: um[1], me, name: u.name, role: u.role, student: u.role === ROLE_EST, ...(u.verde ? { verified: true, verde: u.verde } : {}), region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st, ring: (await storyRings(env, user, um[1])).get(um[1]) || null };
+        const base = { id: um[1], me, name: u.name, role: u.role, student: u.role === ROLE_EST, ...(u.verde ? { verified: true, verde: u.verde } : u.verified ? { verified: true } : {}), region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st, ring: (await storyRings(env, user, um[1])).get(um[1]) || null };
         if (u.is_private && !me && st !== 'ok') return json({ user: { ...base, restricted: true, bio: '', trainings: '', experience: '', posts: 0, followers: 0, following: 0 } });
         const [posts, followers, following, bolts] = await Promise.all([
           /* mesmos posts da lista do perfil: sem anônimos, oficiais e de comunidade */
@@ -3641,7 +3648,7 @@ async function handle(req, env, ctx) {
         const un = await env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first();
         const unread = un.n | 0, ofcUnread = un.o | 0;
         if (url.searchParams.get('count')) return json({ unread, ofcUnread, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) });
-        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar, u.verified AS uver, ' + VERDE('u') + ' AS uverde FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
+        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar, u.verified AS uver, (u.role = \'' + ROLE_EST + '\') AS uest, ' + VERDE('u') + ' AS uverde FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
         /* raio no comentário: o aviso guarda o id do comentário; achamos o post dele para o toque abrir lá */
         const cids = rows.results.filter((r) => CLIKE_N.includes(r.type) && r.ref).map((r) => r.ref);
         const cpost = new Map();
@@ -3672,10 +3679,10 @@ async function handle(req, env, ctx) {
           const gs = rows.results.filter((r) => r.n > 1 && r.actor_id && ((((r.type === 'like' || r.type === 'haha') && r.ref) || (CLIKE_N.includes(r.type) && r.cref)) || (r.type === 'comment' && r.ref))).slice(0, 10);
           if (gs.length) {
             const hq = (r) => (r.type === 'haha' || r.type === 'chaha' ? " AND l.reaction = 'haha'" : '');
-            const q = gs.map((r) => r.type === 'like' || r.type === 'haha' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM likes l JOIN users u ON u.id = l.user_id WHERE l.post_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
-              : CLIKE_N.includes(r.type) ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comment_likes l JOIN users u ON u.id = l.user_id WHERE l.comment_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
-              : `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.user_id != ? AND c.anon = 0 ORDER BY c.created_at DESC LIMIT 1)`).join(' UNION ALL ');
-            try { const sr = await env.DB.prepare(q).bind(...gs.flatMap((r) => [r.id, CLIKE_N.includes(r.type) ? r.cref : r.ref, r.actor_id])).all(); for (const x of sr.results) second.set(x.k, { id: x.id, name: x.name, avatar: x.avatar || null }); } catch { /* sem a segunda foto: fica uma só */ }
+            const q = gs.map((r) => r.type === 'like' || r.type === 'haha' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM likes l JOIN users u ON u.id = l.user_id WHERE l.post_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
+              : CLIKE_N.includes(r.type) ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM comment_likes l JOIN users u ON u.id = l.user_id WHERE l.comment_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
+              : `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.user_id != ? AND c.anon = 0 ORDER BY c.created_at DESC LIMIT 1)`).join(' UNION ALL ');
+            try { const sr = await env.DB.prepare(q).bind(...gs.flatMap((r) => [r.id, CLIKE_N.includes(r.type) ? r.cref : r.ref, r.actor_id])).all(); for (const x of sr.results) second.set(x.k, { id: x.id, name: x.name, avatar: x.avatar || null, ...(x.id === OFC ? { official: true } : seloDe(x.sel)) }); } catch { /* sem a segunda foto: fica uma só */ }
           }
           const fa = [...new Set(rows.results.filter((r) => ['follow', 'followback', 'approved', 'request'].includes(r.type) && r.actor_id).map((r) => r.actor_id))];
           /* pedido para seguir: o aviso mostra Aprovar e Recusar enquanto o pedido está aberto; aprovado, vira "começou a seguir você";
@@ -3695,7 +3702,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['msgreact', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['msgreact', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
@@ -3718,11 +3725,12 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p === '/api/follow-requests' && m === 'GET') {
-        const rq = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 100").bind(user.id, user.id, user.id).all();
-        const fl = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 200").bind(user.id, user.id, user.id).all();
-        const fg = await env.DB.prepare("SELECT u.id, u.name, u.avatar FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 300").bind(user.id, user.id, user.id).all();
+        const rq = await env.DB.prepare("SELECT u.id, u.name, u.avatar, " + SELO_COL('u') + " AS sel FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 100").bind(user.id, user.id, user.id).all();
+        const fl = await env.DB.prepare("SELECT u.id, u.name, u.avatar, " + SELO_COL('u') + " AS sel FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 200").bind(user.id, user.id, user.id).all();
+        const fg = await env.DB.prepare("SELECT u.id, u.name, u.avatar, " + SELO_COL('u') + " AS sel FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 300").bind(user.id, user.id, user.id).all();
         const rings = await storyRings(env, user);
-        return json({ requests: withRing(rq.results, rings), followers: withRing(fl.results, rings), following: withRing(fg.results, rings) });
+        const sl = (l) => l.map(({ sel, ...x }) => ({ ...x, ...(x.id === OFC ? { official: true } : seloDe(sel)) }));
+        return json({ requests: withRing(sl(rq.results), rings), followers: withRing(sl(fl.results), rings), following: withRing(sl(fg.results), rings) });
       }
       const frm = p.match(/^\/api\/follow-requests\/([0-9a-f-]{36})$/);
       if (frm && m === 'POST') {
