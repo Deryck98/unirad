@@ -1898,7 +1898,7 @@ function linkSeguro(v) {
   const t = String(v || '').trim(); if (!t || t.length > 300 || !/^https:\/\//i.test(t)) return '';
   try { const u = new URL(t); if (u.protocol !== 'https:' || u.username || u.password || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname)) return ''; return u.href; } catch { return ''; }
 }
-function storyStickers(b, foto) {
+function storyStickers(b, foto, post = false) {
   if (b == null) return null;
   if (typeof b !== 'object' || Array.isArray(b)) throw bad('Adesivos inválidos.');
   const num = (v, a, z) => { const n = Number(v); if (!Number.isFinite(n)) throw bad('Adesivos inválidos.'); return Math.max(a, Math.min(z, Math.round(n * 10000) / 10000)); };
@@ -1966,6 +1966,7 @@ function storyStickers(b, foto) {
       if (!/^[\p{L}\d_]{2,30}$/u.test(t)) throw bad('Hashtag inválida.');
       out.push({ ...o, t });
     } else if (foto) out.push(o);
+    else if (post && k === 'img') out.push(x.cw ? { ...o, cw: num(x.cw, 40, 2000), ch: num(x.ch, 40, 4000) } : o); /* post compartilhado: onde e de que tamanho o cartão ficou */
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
   if (!out.length && !men.length) return null;
@@ -2001,7 +2002,7 @@ async function createStory(req, env, user) {
   let image = null;
   if (b.image) { image = str(b.image, 60); if (!(await vezFotoBase(env, user, b, image))) await ownUpload(env, user, image); }
   if (!image && text.length < 2) throw bad('Escreva algo ou escolha uma foto.');
-  const stickers = storyStickers(b.stickers, !!image && !postId); /* confere antes de contar no limite diário */
+  const stickers = storyStickers(b.stickers, !!image && !postId, !!postId); /* confere antes de contar no limite diário */
   /* "Publicar como UniRad": só o fundador; nunca anônimo; aparece para todos */
   const asOfc = !!b.asOfc;
   if (asOfc && !user.is_admin) throw new HttpError(403, 'Só o fundador publica pela conta oficial.');

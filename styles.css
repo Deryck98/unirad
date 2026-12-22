@@ -3232,11 +3232,8 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
 .stcw .stcard{max-height:100%;display:flex;flex-direction:column}
 .stcw .stcard>img{flex:0 1 auto;min-height:0}
 
-/* foto em pé no cartão do post do status: ocupa a largura toda e a maior altura que couber (corta um pouco só se não couber);
-   autor e legenda (até 3 linhas) ficam por cima da parte de baixo, com degradê escuro. Foto deitada e sem foto: como antes. */
-.stcw .stcard.stret>img{width:100%;height:auto;aspect-ratio:var(--ar);max-height:none;object-fit:cover;background:none;border-radius:var(--r-l)}
-.stcard.stret{background:#000}
-.stcard.stret .stpb{position:absolute;left:0;right:0;bottom:0;padding:56px 16px 16px;border-radius:0 0 var(--r-l) var(--r-l);background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.45) 35%,rgba(0,0,0,.78));pointer-events:none}
-.stcard.stret .stca{margin-bottom:8px}
-.stcard.stret .stpb p{text-shadow:0 1px 2px rgba(0,0,0,.5)}
-.stcw .stcard.stret{max-width:100%}
+/* post com foto no status: igual ao editor (foto de cantos redondos, @autor embaixo), na posição, tamanho e giro guardados (stPostFit) */
+.stcw .stcard.sted{position:absolute;left:50%;top:50%;width:auto;max-width:none;max-height:none;display:flex;flex-direction:column;align-items:flex-start;overflow:visible;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:0;box-shadow:none;transform-origin:50% 50%;transform:translate(-50%,-50%)}
+.stcard.sted>.sted-img{display:block;flex:none;width:auto;height:auto;max-width:min(calc(100vw - 132px),320px);max-height:calc(100dvh - 330px);object-fit:cover;background:none;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.stcard.sted>.sted-img[style]{max-width:none;max-height:none}
+.stcard.sted .sed-autor{color:#fff}
