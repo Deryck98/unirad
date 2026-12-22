@@ -3070,3 +3070,9 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
 }
 .stcb .stcav{pointer-events:auto;padding:0;border:0;background:none;border-radius:50%;flex:none} /* foto de quem comentou no status: tocável enquanto o balão aparece */
 @media (max-width:1023px){html:root .post .pmain>.vendaav .linkbtn{min-height:22px;font-size:12px;position:relative}html:root .post .pmain>.vendaav .linkbtn::after{content:"";position:absolute;left:-6px;right:-6px;top:50%;height:44px;transform:translateY(-50%)}}
+/* SELO EM TODO LUGAR (22/12/2026): nome corta com "…" e o selo fica inteiro logo depois; selo nunca encolhe */
+.nsel{display:inline-flex;align-items:center;max-width:100%;min-width:0;vertical-align:bottom}
+.nsel>.nst{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.nsel>:not(.nst),.vchk,.ochk,.schk{flex:none}
+.sthead>div{min-width:0}.sthead>div>b{display:block;max-width:100%}
+#gsheet .row.between>h3:has(>.nsel){min-width:0;display:flex}

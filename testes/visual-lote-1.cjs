@@ -56,7 +56,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     /* desde o pedido "Anel e foto viram botão": o anel colorido só aparece em quem tem status ativo (testes/anel-e-segurar.cjs) */
     check(`${tag}: avatar do post 48 px (sem status: sem anel)`, !!(m.av && m.av[0] === 48 && !m.av[1]), JSON.stringify(m.av));
     check(`${tag}: texto 16 px com respiro (linha 24 px)`, !!(m.body && m.body[0] === '16px' && m.body[1] === '24px'), JSON.stringify(m.body));
-    check(`${tag}: ações espalhadas, toque de 44 px`, !!(m.acts && m.acts[0] === 'space-between' && m.acts[1] >= 44), JSON.stringify(m.acts));
+    check(`${tag}: ações agrupadas à esquerda (regra de 22/12, testes/ajustes-instagram.cjs), toque de 44 px`, !!(m.acts && ['flex-start', 'flow-start', 'start'].includes(m.acts[0]) && m.acts[1] >= 44), JSON.stringify(m.acts));
     check(`${tag}: 8 px entre um post e outro`, m.sep === '8px', m.sep);
     check(`${tag}: status em círculos de 68 px, "+" azul`, m.stav === 68 && m.plus === 'rgb(31, 111, 235)', `${m.stav} ${m.plus}`);
     check(`${tag}: anel colorido para não visto, cinza para visto`, m.ring && /^rgb/.test(m.seen), `${m.ring} ${m.seen}`);
