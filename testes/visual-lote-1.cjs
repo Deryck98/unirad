@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const mede = (pg) => pg.evaluate(() => {
     const cs = (e) => e && getComputedStyle(e);
     const post = document.querySelector('main.feed article.post'), av = post && post.querySelector('.pcol .avbtn'), body = post && post.querySelector('p.body'), acts = post && post.querySelector('.actions'), act = acts && acts.querySelector('.act, button');
-    const add = document.querySelector('.stav.add'), plus = add && add.querySelector('.stplus');
+    const add = document.querySelector('.stav.add'), plus = document.querySelector('.stbar .stitem .stplus');
     /* anel visto / não visto: mede um círculo de amostra com as mesmas classes do app */
     const bar = document.querySelector('.stbar') || document.body; const a = document.createElement('div'); a.className = 'stitem'; a.innerHTML = '<button class="stav ring"></button><button class="stav ring seen"></button>'; bar.appendChild(a);
     const [r1, r2] = a.querySelectorAll('.stav'); const ring = cs(r1).backgroundImage, seen = cs(r2).backgroundImage, seenC = cs(r2).backgroundColor; a.remove();
@@ -53,7 +53,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const pg = await c.newPage(); const err = []; pg.on('pageerror', (e) => err.push(String(e)));
     await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed article.post'), null, { timeout: 20000 }); await sleep(1200);
     const m = await mede(pg);
-    check(`${tag}: avatar do post 48 px com anel colorido`, !!(m.av && m.av[0] === 48 && m.av[1]), JSON.stringify(m.av));
+    /* desde o pedido "Anel e foto viram botão": o anel colorido só aparece em quem tem status ativo (testes/anel-e-segurar.cjs) */
+    check(`${tag}: avatar do post 48 px (sem status: sem anel)`, !!(m.av && m.av[0] === 48 && !m.av[1]), JSON.stringify(m.av));
     check(`${tag}: texto 16 px com respiro (linha 24 px)`, !!(m.body && m.body[0] === '16px' && m.body[1] === '24px'), JSON.stringify(m.body));
     check(`${tag}: ações espalhadas, toque de 44 px`, !!(m.acts && m.acts[0] === 'space-between' && m.acts[1] >= 44), JSON.stringify(m.acts));
     check(`${tag}: 8 px entre um post e outro`, m.sep === '8px', m.sep);
