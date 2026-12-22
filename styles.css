@@ -3078,10 +3078,6 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
 #gsheet .row.between>h3:has(>.nsel){min-width:0;display:flex}
 /* ===== Visual 22/12/2026 (só celular): perfil, avisos, mensagens e foto carregando ===== */
 @media (max-width:1023px){
-  /* PERFIL: capa mais alta com a foto sobreposta; contadores numa linha abaixo da capa */
-  html:root .uhero.ig .pcover{height:132px;margin-bottom:-44px}
-  html:root .uhero.ig .pig .ustats{margin-top:52px}
-  html:root .phero.ig .pcover{height:140px}
   html:root .uhero .prow .btn,html:root .phero .prow .btn{min-height:44px;border-radius:12px;font-weight:700}
   /* abas do perfil sublinhadas, a ativa clara */
   html:root .segtabs.ptabs{background:none;border-radius:0;padding:0;border-bottom:1px solid var(--line)}
@@ -3107,23 +3103,107 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
   html:root .chrow .chtx small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--muted)}
   html:root .chrow.unr .chtx small{font-weight:700;color:var(--text)}
   html:root .chrow .chdot{background:#1f6feb;color:#fff}
-  /* FOTO CARREGANDO: espaço já reservado; fundo cinza com brilho leve; a foto entra com fade de 200 ms */
-  html:root .pimgwrap img{transition:opacity .2s ease-out}
-  html:root .pimgwrap img:not(.fok){opacity:0}
-  html:root .pimgwrap:has(> img:not(.fok))::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.22) 50%,transparent 70%);animation:fbrilho 1.3s linear infinite;will-change:transform}
-  html:root #stv .stimg{transition:opacity .2s ease-out}
-  html:root #stv .stimg:not(.fok){opacity:0}
-  html:root img.avatar:not(.fok),html:root .stbar img:not(.fok){background:linear-gradient(100deg,var(--soft) 30%,var(--line) 50%,var(--soft) 70%) 0 0/300% 100%;animation:fbrilhoav 1.3s linear infinite}
-  html:root img.avatar.fok:not(.fja),html:root .stbar img.fok:not(.fja){animation:fentra .2s ease-out}
-  html:root img.fja{transition:none}
-}
-@keyframes fbrilho{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-@keyframes fbrilhoav{from{background-position:100% 0}to{background-position:0 0}}
-@keyframes fentra{from{opacity:0}}
-@media (max-width:1023px) and (prefers-reduced-motion:reduce){
-  html:root .pimgwrap img,html:root #stv .stimg{transition:none}
-  html:root .pimgwrap:has(> img:not(.fok))::after{animation:none;display:none}
-  html:root img.avatar:not(.fok),html:root .stbar img:not(.fok){animation:none;background:var(--soft)}
-  html:root img.avatar.fok:not(.fja),html:root .stbar img.fok:not(.fja){animation:none}
 }
 .ntr{display:none} /* hora à direita: só no celular (regra acima) */
+/* ===== Igual ao Instagram (22/12/2026, só celular) ===== */
+.uname,.lblp{display:none}
+@media (max-width:1023px){
+  /* 1) FOTO DO POST: sempre a largura toda; altura entre 4:5 e 1,91:1, cortada no centro; sem fundo desfocado, sem barras, sem altura máxima */
+  html:root .post .pimgwrap.fix{max-height:none}
+  html:root .post .pimgwrap.fix.alta::before{content:none;display:none}
+  html:root .post .pimgwrap.fix.alta .pimg{object-fit:cover}
+  html:root .post .pimgwrap:not(.fix) .pimg{width:100%;height:auto;max-height:125vw;min-height:52.4vw;object-fit:cover}
+  /* post aberto: a foto inteira, sem cortar */
+  html:root .pvpost .post .pimgwrap.fix{aspect-ratio:var(--arn) !important}
+  html:root .pvpost .post .pimgwrap.fix .pimg{object-fit:contain}
+  html:root .pvpost .post .pimgwrap:not(.fix) .pimg{max-height:none;min-height:0;object-fit:contain}
+  /* sem encaixe ao rolar (o Instagram não encaixa; com fotos mais altas o encaixe atrapalhava) */
+  html:root:has(main.feed){scroll-snap-type:none}
+  html:root main.feed .post.pmid{scroll-snap-align:none}
+  /* 2) FOTO CARREGANDO: a foto nunca é escondida; o cinza com brilho fica só no fundo, atrás dela, e para sozinho em 3 s */
+  html:root .post .pimgwrap,html:root .post .pimgwrap.fix.alta,html:root .pgi,html:root img.avatar,html:root .stbar img{background:var(--soft) linear-gradient(100deg,transparent 35%,rgba(255,255,255,.5) 50%,transparent 65%) 0 0/300% 100% no-repeat;animation:fbrilho 1s linear 3}
+  html[data-theme=dark]:root .post .pimgwrap,html[data-theme=dark]:root .post .pimgwrap.fix.alta,html[data-theme=dark]:root .pgi,html[data-theme=dark]:root img.avatar,html[data-theme=dark]:root .stbar img{background-image:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.07) 50%,transparent 65%)}
+  html:root img[data-rtfail]{opacity:0}
+  html:root .pimgwrap:has(> img[data-rtfail])::after,html:root .pgi:has(> img[data-rtfail])::after{content:"";position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;opacity:.45;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f6b80' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='3'/%3E%3Ccircle cx='9' cy='10' r='2'/%3E%3Cpath d='M21 16l-5-5-9 9M3 21 21 3'/%3E%3C/svg%3E") center/contain no-repeat}
+  html:root .pgi{position:relative}
+  /* 3) PERFIL como no Instagram: sem capa; foto grande à esquerda e os três números à direita na mesma linha */
+  html:root .phero.ig{display:flex;flex-direction:column;align-items:stretch;border:0;border-radius:0;margin:0 0 6px;padding:12px 6px 8px;background:none}
+  html:root .phero.ig>*{order:20}
+  html:root .phero.ig>.pig{order:0}html:root .phero.ig>.pname{order:1}html:root .phero.ig>.muted{order:2}
+  html:root .phero.ig>.pbio,html:root .phero.ig>.bmore{order:3}html:root .phero.ig>.gbubs,html:root .phero.ig>.gconv{order:4}
+  html:root .phero.ig>.plinks{order:5}html:root .phero.ig>.pchips{order:6}html:root .phero.ig>.prow:has([data-action=edit-profile],[data-action=ofc-edit]){order:7}
+  html:root .phero.ig>.pfnd{order:8}html:root .phero.ig>.gatl{order:9}
+  html:root .phero.ig>.pcover,html:root .uhero.ig>.pcover{display:none}
+  html:root .uhero.ig{gap:0;padding:4px 0 8px}
+  html:root .phero.ig .pig,html:root .uhero.ig .pig{margin:0;align-items:center;gap:18px}
+  html:root .pig>.avwrap,html:root .pig>.pav,html:root .pig>.avatar{margin:0}
+  html:root .pig .avatar.xl,html:root .pig .avatar.huge,html:root .pig .avofc.huge{width:86px;height:86px;font-size:30px}
+  html:root .phero.ig .pig .pstats.rede,html:root .uhero.ig .pig .ustats{flex:1;display:flex;justify-content:space-between;gap:4px;margin:0;padding:0}
+  html:root .phero.ig .pig .pstats.rede>*,html:root .uhero.ig .pig .ustats>*{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;padding:4px 0;background:none;border:0}
+  html:root .pig .pstats.rede b,html:root .uhero.ig .ustats b{font-size:17px;line-height:22px;font-weight:700;color:var(--text)}
+  html:root .pig .pstats.rede span,html:root .uhero.ig .ustats span{font-size:13px;line-height:17px;color:var(--text);white-space:nowrap}
+  html:root .phero.ig .pname{margin:10px 0 0;font-size:15px;line-height:20px;font-weight:700}
+  html:root .uname{display:block;margin:10px 0 0;font-size:15px;line-height:20px;font-weight:700;min-width:0;max-width:100%}
+  html:root .uname .nsel{display:flex;max-width:100%}
+  html:root .uhero.ig>.muted,html:root .phero.ig>.muted{margin-top:1px;font-size:13px;color:var(--muted)}
+  html:root .uhero.ig .ubio,html:root .phero.ig .pbio{margin:4px 0 0;font-size:14px;line-height:19px}
+  /* botões: cinza claro, 44 px, cantos arredondados; Seguir azul; compartilhar estreito, só o ícone */
+  html:root .uhero .prow,html:root .phero.ig .prow{display:flex;gap:6px;margin:12px 0 4px;width:100%}
+  html:root .uhero .prow .btn,html:root .phero.ig .prow .btn{flex:1 1 0;min-width:0;height:44px;min-height:44px;border:0;border-radius:10px;padding:0 6px;background:color-mix(in srgb,var(--text) 9%,transparent);color:var(--text);font-size:14px;font-weight:600;box-shadow:none}
+  html:root .uhero .prow #ufollow:not(.out),html:root .phero.ig .prow .btn:not(.out){background:var(--blue);border:0;color:#fff}
+  html:root .uhero .prow,html:root .phero.ig .prow{align-items:center}html:root .uhero .prow>.btn,html:root #gsheet .uhero .prow>.btn+.btn,html:root .phero.ig .prow>.btn{margin:0;vertical-align:top;transform:none}
+  html:root .pvpost .post .pimgwrap{width:100vw;margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw)}
+  html:root .uhero .prow .btn svg,html:root .phero.ig .prow .btn svg{display:none}
+  html:root .uhero .prow .btn[data-action=share-profile]:has(.lbl){flex:0 0 44px;padding:0}
+  html:root .uhero .prow .btn[data-action=share-profile]:has(.lbl) svg{display:inline;margin:0;vertical-align:middle}
+  html:root .uhero .prow .btn .lbl{display:none}
+  html:root .lblp{display:inline}
+  html:root .phero.ig>.pfnd{position:static;align-self:flex-start;margin:2px 0 4px;min-height:36px;background:none;border:1px solid var(--line2);color:var(--text)}
+  html:root .phero.ig>.pfnd svg{color:var(--gold)}
+  /* abas com ícone, a ativa com o traço dourado embaixo */
+  html:root .segtabs.ptabs{display:flex;margin:10px 0 0}
+  html:root .segtabs.ptabs button{flex:1;display:flex;align-items:center;justify-content:center}
+  html:root #upostsec,html:root #mypostsec{height:0;margin:0 !important;padding:0;overflow:hidden;font-size:0}
+  /* grade de Fotos: 3 colunas de borda a borda, 2 px entre as miniaturas, 3:4 cortada no centro */
+  html:root .pgrid{gap:2px;margin:2px calc(50% - 50vw) 0}
+  html:root .pgi{aspect-ratio:3/4;border-radius:0}
+  /* Publicações: os mesmos cartões do feed, de borda a borda */
+  html:root .uplist .post,html:root main.prof .myposts .post{margin:0 calc(50% - 50vw);border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:8px 0 2px;background:var(--card)}
+}
+@keyframes fbrilho{from{background-position:100% 0}to{background-position:0 0}}
+@media (max-width:1023px) and (prefers-reduced-motion:reduce){
+  html:root .post .pimgwrap,html:root .pgi,html:root img.avatar,html:root .stbar img{animation:none;background-image:none}
+}
+/* ===== Barra de baixo nova (22/12/2026, só celular): fundo liso, linha fina em cima, ícone de contorno, traço amarelo no ativo ===== */
+.nav .nbt,.nav .navav{display:none}
+@media (max-width:1023px){
+  html:root .nav{background:#fff;border-top:1px solid var(--line);box-shadow:none;padding:0 4px env(safe-area-inset-bottom);align-items:stretch;min-height:58px}
+  html:root[data-theme=dark] .nav{background:#0c111c;box-shadow:none}
+  html:root .nav button:not(.navplus){position:relative;min-height:58px;padding:0;gap:0;justify-content:center;color:#6b7280;background:none;font-weight:400}
+  html:root[data-theme=dark] .nav button:not(.navplus){color:#8b94a5}
+  html:root .nav button:not(.navplus)>svg{width:26px;height:26px;stroke-width:2;background:none;padding:0;margin:0;border-radius:0;animation:none;color:inherit}
+  /* o traço: todos reservam o espaço (3 px + 5 px de folga); só o ativo pinta de amarelo */
+  html:root .nav button:not(.navplus)::after{content:"";display:block;width:16px;height:3px;margin-top:5px;border-radius:2px;background:transparent}
+  html:root .nav button.on:not(.navplus)::after{background:#f5b301}
+  html:root .nav button.on:not(.navplus)::before{content:none;display:none}
+  html:root .nav button.on:not(.navplus),html:root .nav button.on:not(.navplus)>svg{color:#0b1f3a}
+  html:root[data-theme=dark] .nav button.on:not(.navplus),html:root[data-theme=dark] .nav button.on:not(.navplus)>svg{color:#fff}
+  html:root .nav button.on:not(.navplus)>svg{stroke-width:2.2}
+  /* + amarelo dentro da barra */
+  html:root .nav .navplus{align-self:center;width:46px;height:34px;min-height:34px;margin:0 auto;padding:0;border:0;border-radius:14px;background:#f5b301;color:#0b1f3a;box-shadow:none}
+  html:root .nav .navplus svg{width:24px;height:24px;color:#0b1f3a;stroke-width:2.4}
+  /* contador de avisos no canto do ícone de Alertas */
+  html:root .nav .nbt{display:block;position:absolute;top:8px;left:50%;margin-left:5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e0245e;color:#fff;font-size:11px;line-height:18px;font-weight:700;font-style:normal;text-align:center;box-shadow:0 0 0 2px #fff;box-sizing:border-box}
+  html:root[data-theme=dark] .nav .nbt{box-shadow:0 0 0 2px #0c111c}
+  html:root .nav .nbt[hidden]{display:none}
+  /* Perfil: a foto pequena no lugar do ícone; ativo com anel fino */
+  html:root .nav .navav{display:block;width:26px;height:26px;border-radius:50%;object-fit:cover;box-sizing:border-box}
+  html:root .nav button:has(>.navav)>svg{display:none}
+  html:root .nav button.on>.navav{box-shadow:0 0 0 1.5px #fff,0 0 0 3px #0b1f3a}
+  html:root[data-theme=dark] .nav button.on>.navav{box-shadow:0 0 0 1.5px #0c111c,0 0 0 3px #fff}
+}
+/* Perfil com a cara do UniRad (não idêntico ao Instagram): foto sem status com anel dourado fino; contadores separados por linhas finas */
+@media (max-width:1023px){
+  html:root .pig>.pav:not(.avring),html:root .pig>.avwrap>.pav:not(.avring),html:root .pig>.avatar,html:root .pig>.avwrap>.avatar{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--gold)}
+  html:root .phero.ig .pig .pstats.rede>*+*,html:root .uhero.ig .pig .ustats>*+*{border-left:1px solid var(--line)}
+}

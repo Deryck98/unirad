@@ -69,7 +69,7 @@ const BIO = 'Técnica inventada de tomografia há oito anos, plantão noturno e 
     await c.addInitScript((tm) => { try { localStorage.setItem('unirad-tema', tm); localStorage.setItem('unirad-install-x', '1'); localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad-onb', '1'); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); localStorage.setItem('unirad_retro2026_x', '1'); } catch {} }, tema);
     const pg = await c.newPage(); const err = []; pg.on('pageerror', (e) => err.push(String(e)));
     const shot = async (nome) => { if (CAP && W === 390) await pg.screenshot({ path: path.join(DIR, `${nome}-${tema}.png`) }); };
-    const inicio = async () => { await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed article.post'), null, { timeout: 25000 }); await sleep(900); };
+    const inicio = async () => { await pg.goto(B + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed article.post'), null, { timeout: 25000 }); await sleep(900); };
     const toqueEl = async (el) => { await el.scrollIntoViewIfNeeded(); await sleep(200); const b = await el.boundingBox(); await pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await sleep(1100); };
     const toque = async (sel) => toqueEl(await pg.locator(sel).locator('visible=true').first().elementHandle({ timeout: 8000 }));
     const abrePerfil = async (id) => { await pg.evaluate((id) => { const b = document.createElement('button'); b.dataset.action = 'view-user'; b.dataset.id = id; b.id = 'abreP'; b.style.cssText = 'position:fixed;left:0;top:300px;width:60px;height:60px;z-index:99999;opacity:0'; document.body.appendChild(b); }, id); await toque('#abreP'); await pg.waitForFunction(() => document.querySelector('#gsheet .uhero'), null, { timeout: 10000 }); await sleep(900); };
@@ -97,7 +97,7 @@ const BIO = 'Técnica inventada de tomografia há oito anos, plantão noturno e 
       check(`${tag}: ${tagx}: tocar no meio da bio abre e tocar de novo fecha`, ab && fe, `${ab} ${fe} ${!!bb}`);
     };
     const confere = async (m, nome, esperado, extra = {}) => {
-      check(`${tag}: ${nome}: capa mais alta com a foto sobreposta`, !!m && m.capH >= 120 && m.sobre, JSON.stringify(m && (m.semRaiz ? m : { capH: m.capH, sobre: m.sobre })));
+      check(`${tag}: ${nome}: sem capa (22/12: perfil igual ao Instagram)`, !!m && !m.capH, JSON.stringify(m && (m.semRaiz ? m : { capH: m.capH })));
       check(`${tag}: ${nome}: contadores numa linha`, !!m && m.linha);
       check(`${tag}: ${nome}: nome com o selo certo e inteiro`, !!m && m.selo === esperado && m.seloInteiro, JSON.stringify(m && [m.selo, m.seloInteiro]));
       check(`${tag}: ${nome}: nada saindo da tela`, !!m && !m.fora.length, JSON.stringify(m && m.fora));
@@ -164,7 +164,7 @@ const BIO = 'Técnica inventada de tomografia há oito anos, plantão noturno e 
       solta(); await sleep(1500);
       const depois = await pg.evaluate((s) => { const a = document.querySelector(s), w = a.querySelector('.pimgwrap'), im = w.querySelector('img'), t = a.querySelector('.pmain > .body'); return { h: Math.round(w.getBoundingClientRect().height), y: Math.round(t.getBoundingClientRect().top - w.getBoundingClientRect().top), op: +getComputedStyle(im).opacity, tr: getComputedStyle(im).transitionDuration, brilho: ['::after', '::before'].some((p) => { const x = getComputedStyle(w, p).animationName; return x && x !== 'none'; }) }; }, P);
       check(`${tag}: foto: espaço reservado antes de carregar e o texto de baixo não pula`, !antes.carregou && antes.h > 100 && antes.h === depois.h && antes.y === depois.y, JSON.stringify([antes, depois]));
-      check(`${tag}: foto: brilho enquanto carrega e fade-in curto ao aparecer`, antes.brilho && antes.op === 0 && depois.op === 1 && !depois.brilho && /0\.2s|0\.18s|0\.22s|200ms/.test(depois.tr), JSON.stringify([antes, depois]));
+      check(`${tag}: foto: nunca escondida enquanto carrega (22/12: sem fade que dependa de evento)`, antes.op === 1 && depois.op === 1, JSON.stringify([antes, depois]));
       await shot('9-foto-carregada');
       await pg.unroute(/\/(img|i|api\/img|media)\/.*|\.jpg|\.jpeg|\.webp/);
     } catch (e) { check(`${tag}: tela`, false, e.message.split('\n')[0]); }
@@ -178,7 +178,7 @@ const BIO = 'Técnica inventada de tomografia há oito anos, plantão noturno e 
     await c.addInitScript(() => { try { localStorage.setItem('unirad-onb', '1'); localStorage.setItem('unirad-install-x', '1'); localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); } catch {} });
     const pg = await c.newPage(); let solta; const trava = new Promise((r) => { solta = r; });
     await pg.route(/\.jpg|\.jpeg|\.webp|\/img\/|\/media\//, async (rt) => { if (rt.request().resourceType() === 'image') await trava; await rt.continue(); });
-    await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed article.post'), null, { timeout: 25000 }); await sleep(900);
+    await pg.goto(B + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed article.post'), null, { timeout: 25000 }); await sleep(900);
     const P = `main.feed article.post[data-pid="${ids.foto}"]`;
     const rm = await pg.evaluate((s) => { const w = document.querySelector(s + ' .pimgwrap'), im = w.querySelector('img'); return { brilho: ['::after', '::before'].some((p) => { const x = getComputedStyle(w, p).animationName; return x && x !== 'none'; }), tr: getComputedStyle(im).transitionDuration, op: +getComputedStyle(im).opacity }; }, P);
     solta();

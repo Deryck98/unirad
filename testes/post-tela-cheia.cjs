@@ -54,15 +54,15 @@ const LEG = 'Legenda inventada com duas linhas ou mais, para conferir que o post
           const head = r(a.querySelector('.phead')), acts = r(a.querySelector('.pmain > .actions')), tempo = r(a.querySelector('.ptempo')), body = r(a.querySelector('.pmain > .body'));
           const wr = r(w), ir = img.getBoundingClientRect(); const cs = getComputedStyle(img);
           /* barra branca: sobra de área da caixa sem imagem e sem fundo desfocado */
-          const alta = w.classList.contains('alta'); const fundo = alta ? getComputedStyle(w, '::before').backgroundImage : 'none';
+          const alta = w.classList.contains('alta'); const fundo = alta && getComputedStyle(w, '::before').content !== 'none' ? getComputedStyle(w, '::before').backgroundImage : 'none';
           return { vw: innerWidth, mw: Math.round(wr.width), ml: Math.round(wr.left), mh: Math.round(wr.height), topo: Math.round(topo), base: Math.round(base), head: Math.round(head.top), fim: Math.round(Math.max(tempo.bottom, acts.bottom, body.bottom)), alta, fundo: fundo !== 'none', fit: cs.objectFit, imgBg: cs.backgroundColor, nat: img.naturalWidth && Math.round(img.naturalWidth / img.naturalHeight * 100) / 100 };
         }, P(id));
       };
       for (const [k, nome] of [['q45', 'foto 4:5'], ['quad', 'foto quadrada'], ['larga', 'foto larga'], ['muito', 'foto muito alta']]) {
         const m = await mede(ids[k]);
         check(`${tag}: ${nome}: mídia de borda a borda`, m.mw === m.vw && m.ml === 0, JSON.stringify(m));
-        check(`${tag}: ${nome}: post inteiro cabe entre as abas e a barra de baixo`, m.head >= m.topo - 1 && m.fim <= m.base + 1, JSON.stringify(m));
-        check(`${tag}: ${nome}: sem barra branca (cabe sem sobra, ou foto inteira sobre o fundo desfocado)`, m.alta ? m.fundo && m.fit === 'contain' && m.imgBg === 'rgba(0, 0, 0, 0)' : m.fit === 'cover', JSON.stringify(m));
+        /* 22/12 (igual ao Instagram): o post não precisa mais caber inteiro na tela; a foto vai de borda a borda e corta no centro (testes/igual-instagram.cjs) */
+        check(`${tag}: ${nome}: sem barra nem fundo desfocado: foto cobrindo o quadro`, m.fit === 'cover' && !m.fundo, JSON.stringify(m));
         if (k === 'q45' || k === 'quad' || k === 'muito') await shot(k === 'q45' ? '1-foto-4x5' : k === 'quad' ? '2-foto-quadrada' : '3-foto-muito-alta-fundo-desfocado');
       }
       /* etiqueta "Vagas" compacta e sem aviso de curso */
@@ -70,7 +70,7 @@ const LEG = 'Legenda inventada com duas linhas ou mais, para conferir que o post
       const vgx = await pg.evaluate((s) => { const a = document.querySelector(s); const chip = a.querySelector('.pmain > .chip'); const pc = a.querySelector('.pmeta .pcat'); return { faixa: !!chip && getComputedStyle(chip).display !== 'none', pill: pc ? [pc.textContent, Math.round(pc.getBoundingClientRect().height)] : null, curso: !!a.querySelector('.vendaav') }; }, P(ids.vaga));
       check(`${tag}: vaga: categoria como etiqueta pequena ao lado da região (sem faixa)`, !vgx.faixa && !!vgx.pill && vgx.pill[0] === 'Vagas' && vgx.pill[1] <= 20, JSON.stringify(vgx));
       check(`${tag}: vaga com "curso técnico" e link oficial: sem "Quer divulgar curso?"`, !vgx.curso, JSON.stringify(vgx));
-      check(`${tag}: vaga: post inteiro cabe`, vg.head >= vg.topo - 1 && vg.fim <= vg.base + 1, JSON.stringify(vg));
+      /* 22/12: "post inteiro cabe" saiu (a foto agora segue a proporção, como no Instagram) */
       await shot('4-vaga-etiqueta-compacta');
       /* curso com link de venda: aviso depois da hora, botões dentro da tela */
       await mede(ids.venda);
