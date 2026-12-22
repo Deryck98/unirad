@@ -392,7 +392,7 @@ function postCard(p) {
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
-      <p class="body${p.cat === 'aviso' ? '' : p.image ? ' leg' : ' leg l5'}">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}${p.cat === 'aviso' ? '' : '<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button>'}</p>
+      <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
       ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
@@ -2712,14 +2712,16 @@ async function stFaseAcao(a, el) {
 const STCOM_MAX = 120;
 const stComBtn = () => `<button class="stzap stcom" data-action="st-com" aria-label="Comentar">${ic('msg', 21)}</button>`;
 const stComApagar = (s, c) => !c.del ? '' : `<button class="stcx${ui.sv && ui.sv.comDel === c.id ? ' on' : ''}" data-action="st-com-del" data-id="${c.id}" aria-label="Apagar comentário">${ui.sv && ui.sv.comDel === c.id ? 'Apagar' : ic('x', 14)}</button>`;
+/* foto de quem comentou no status: botão (anel abre o status, sem anel abre o perfil), como no resto do app */
+const stcAv = (c) => (c.uid && !c.eu ? `<button class="bav stcav" data-action="view-user" data-id="${esc(c.uid)}" aria-label="Abrir perfil de ${esc(c.name)}">${avatar(c.name, c.avatar, 'sm')}</button>` : avatar(c.name, c.avatar, 'sm'));
 function stComBaloes(s) {
   const l = (s.coms || []).slice(-6);
-  return l.map((c, k) => `<div class="stcb${ui.sv && ui.sv.comDel === c.id ? ' fixo' : ''}" style="animation-delay:${(k * 0.7).toFixed(1)}s">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('');
+  return l.map((c, k) => `<div class="stcb${ui.sv && ui.sv.comDel === c.id ? ' fixo' : ''}" style="animation-delay:${(k * 0.7).toFixed(1)}s">${stcAv(c)}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('');
 }
 function stComPainel(s) {
   if (!s.mine) return '';
   const l = s.coms;
-  return `<b class="stcomlista">Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
+  return `<b class="stcomlista">Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${stcAv(c)}<span><b>${esc(c.name)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
 }
 function stComPinta(s) {
   const c = curStory(); if (!c || c.s !== s) return;
@@ -2732,6 +2734,7 @@ async function stComCarrega(s) {
   if (s.coms || s.comLoading || s.post) return;
   s.comLoading = true;
   try { const r = await Store.storyComments(s.id); s.coms = r.comments || []; } catch { s.coms = []; }
+  for (const c of s.coms) if (c.uid && c.ring) ringX.set(c.uid, c.ring);
   s.comLoading = false; if ((s.coms || []).length || s.mine) stComPinta(s);
 }
 function stComAbre(on, ask) {
@@ -2778,7 +2781,7 @@ function stCJanLista(s) {
   const l = s.coms;
   if (!l) return loadingBox;
   if (!l.length) return '<div class="stcjvazio"><b>Ainda não há nenhum comentário</b><small>Inicie a conversa.</small></div>';
-  return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${avatar(c.name, c.avatar, 'sm')}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
+  return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${stcAv(c)}<span><b>${esc(c.name)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
 }
 function stCJanHtml(s) {
   return `<div class="stcfora" data-action="st-cjan-x" aria-hidden="true"></div><div class="stcjan" id="stcjan" role="dialog" aria-modal="true" aria-label="Comentários"><div class="grab"><i></i></div><div class="stcjl" id="stcjl">${stCJanLista(s)}</div>${s.mine ? '' : `<div class="stcjemo" role="group" aria-label="Emojis rápidos">${STCJ_EMO.map((e) => `<button type="button" data-action="st-cjan-emo" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div><div class="stcjf">${avatar(ui.user.name, ui.user.avatar, 'sm')}<input id="stcjin" type="text" maxlength="${STCOM_MAX}" placeholder="Adicione um comentário" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button type="button" class="stcjenv" data-action="st-cjan-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`}</div>`;
@@ -6029,7 +6032,8 @@ const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pu
 const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
-function backModal() { if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal() { const de = ui.modal, r = backModal0(); if (de === 'story' && r === 'story' && ui.svVolta && ui.svVolta.length) { const v = ui.svVolta.pop(); ui.sv = v.sv; ui.svOne = v.svOne; ui.ringG = v.ringG; } else if (!r) ui.svVolta = []; return r; }
+function backModal0() { if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -6183,6 +6187,7 @@ async function abreRing(id, perfil) {
     if (perfil) return abreUser(id);
     toast('Este status já saiu do ar.'); if (ui.viewUser && ui.viewUser.id === id) { ui.viewUser.ring = null; render(); } return;
   }
+  if (ui.modal === 'story' && ui.sv) (ui.svVolta = ui.svVolta || []).push({ sv: ui.sv, svOne: ui.svOne, ringG: ui.ringG }); /* status aberto a partir de outro (comentários): fechar volta para ele */
   ui.svOne = g; ui.ringG = { uid: id, g }; const k = g.stories.findIndex((x) => !x.seen); ui.sv = { g: 0, i: k < 0 ? 0 : k };
   showStory(true); return ui.modal ? openOver('story') : openModal('story');
 }
@@ -6210,7 +6215,7 @@ function rgNome(dono, av) {
 function rgDecora() {
   if (!ui.user || Store.mode !== 'api') return;
   document.querySelectorAll('.avatar, .avofc, span.avring').forEach((av) => {
-    if (av.closest('#stv, .stbar, .sed-ov, .stedit, .pav, .nb2, [data-action="ring-open"]') || (av.parentElement && av.parentElement.matches('span.avring') && !av.matches('span.avring'))) return;
+    if ((av.closest('#stv') && !av.closest('.stcav')) || av.closest('.stbar, .sed-ov, .stedit, .pav, .nb2, [data-action="ring-open"]') || (av.parentElement && av.parentElement.matches('span.avring') && !av.matches('span.avring'))) return;
     const dono = av.closest(RG_DONO); const uid = dono && (dono.dataset.uid || dono.dataset.id);
     const r = uid ? (av.matches('span.avring') ? (ui.rgSem && ui.rgSem.has(uid) ? null : av.classList.contains('seen') ? 'seen' : 'new') : ringOf(uid)) : null;
     const bt0 = av.closest(RG_BOTAO); const alvo = av.matches('span.avring') ? av : (bt0 && bt0 === av.closest(RG_DONO) ? bt0 : av); /* a marca fica no botão da foto, que recebe o toque */
@@ -6234,7 +6239,7 @@ function legMede() {
   document.querySelectorAll('.post .body.leg:not([data-lm])').forEach((b) => {
     if (!b.offsetParent || b.closest('.pvpost')) return;
     b.dataset.lm = '1';
-    if (b.scrollHeight > b.clientHeight + 2) b.dataset.lg = '1';
+    if (b.scrollHeight > b.clientHeight + 2) { b.dataset.lg = '1'; b.setAttribute('role', 'button'); b.tabIndex = 0; b.setAttribute('aria-expanded', 'false'); }
   });
 }
 const rgAgenda = () => { if (rgVez) return; rgVez = requestAnimationFrame(() => { rgVez = 0; rgDecora(); legMede(); }); };
@@ -6552,7 +6557,7 @@ const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (
 document.addEventListener('click', async (ev) => {
   /* foto com anel (status ativo): abre o status; o nome e a foto sem anel seguem abrindo o perfil */
   const rgEl = ui.user && Store.mode === 'api' && ev.target.closest && ev.target.closest('[data-rg]');
-  if (rgEl && !ringLong.fired && !ev.target.closest('#stv')) { ev.preventDefault(); ev.stopPropagation(); return abreRing(rgEl.dataset.rg, true); }
+  if (rgEl && !ringLong.fired && (!ev.target.closest('#stv') || ev.target.closest('.stcav'))) { ev.preventDefault(); ev.stopPropagation(); return abreRing(rgEl.dataset.rg, true); }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
@@ -6592,9 +6597,14 @@ document.addEventListener('click', async (ev) => {
       if (u) srhAdd({ k: 'p', id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, ...(u.verde ? { verde: u.verde } : {}), ...(u.official ? { official: true } : {}), role: u.role || '', region: u.region || 0 });
     }
     if (a === 'view-user' || a === 'avatar-tap') return abreUser(el.dataset.id);
-    if (a === 'leg-mais') { /* "mais"/"menos" da legenda: abre ali mesmo, sem abrir o post */
-      const b = el.closest('.body'), ab = !b.classList.contains('aberta');
-      b.classList.toggle('aberta', ab); el.textContent = ab ? 'menos' : 'mais'; el.setAttribute('aria-expanded', String(ab)); el.setAttribute('aria-label', ab ? 'Ver menos' : 'Ver mais'); return;
+    if (a === 'leg-mais') { /* legenda cortada: um toque em qualquer parte do texto (ou em "mais"/"menos") abre ou fecha ali mesmo, sem abrir o post */
+      const b = el.closest('.body'), m = b && b.querySelector('.legmais');
+      if (!b || !m || b.closest('.pvpost') || !LEG_CEL.matches || !(b.dataset.lg || b.classList.contains('aberta'))) return;
+      if (ev.target.closest && ev.target.closest('a')) return; /* link abre o que abre */
+      if (el === b && String(window.getSelection ? window.getSelection() : '').trim()) return; /* soltou depois de selecionar texto */
+      const ab = !b.classList.contains('aberta');
+      b.classList.toggle('aberta', ab); b.setAttribute('aria-expanded', String(ab));
+      m.textContent = ab ? 'menos' : 'mais'; m.setAttribute('aria-expanded', String(ab)); m.setAttribute('aria-label', ab ? 'Ver menos' : 'Ver mais'); return;
     }
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
     if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
@@ -7660,7 +7670,6 @@ document.addEventListener('click', async (ev) => {
     if (a === 'new-photo') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
-    if (a === 'zoom' && el.dataset.pid && LEG_CEL.matches && el.closest('.post') && !el.closest('.pvpost')) return; /* celular: a foto do feed já aparece aberta, como no Instagram; tocar nela não abre nada */
     if (a === 'zoom' && el.dataset.pid) {
       /* foto do post: dois toques curtem (só curtem, nunca descurtem); um toque abre a foto */
       const pid = el.dataset.pid, src = el.dataset.src;
@@ -7672,7 +7681,8 @@ document.addEventListener('click', async (ev) => {
         return;
       }
       clearTimeout(dblT); dblId = pid; ui.zoomSeq = zoomSeq(el);
-      dblT = setTimeout(() => { dblT = 0; dblId = null; ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
+      const soCurte = LEG_CEL.matches && !!el.closest('.post') && !el.closest('.pvpost'); /* celular: a foto do feed já aparece aberta, como no Instagram; um toque não abre nada (dois toques dão o ⚡) */
+      dblT = setTimeout(() => { dblT = 0; dblId = null; if (soCurte) return; ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
       return;
     }
     if (a === 'zoom') { ui.zoomSeq = zoomSeq(el); ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }

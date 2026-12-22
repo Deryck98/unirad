@@ -1736,11 +1736,14 @@ async function dropAllExpiredStories(env) {
 /* quem abre a barra de status não espera a limpeza: ela roda depois da resposta, no máximo a cada 5 min por servidor */
 let storyCleanAt = 0;
 /* Anel de status na foto: quem tem status ativo (com nome, nunca anônimo) que eu posso ver.
-   Mesmas regras da barra de status: o meu, de quem eu sigo, ou da minha região se o perfil não for privado; sem bloqueio.
+   UMA regra para desenhar o anel e para abrir o status: o meu, de quem eu sigo, ou de perfil público de qualquer região
+   (é o que a barra "Brasil todo" já mostra); sem bloqueio e sem conta suspensa. Antes o anel vinha da barra "Brasil todo"
+   (perfis públicos de outras regiões) e a abertura só aceitava a minha região: o anel aparecia e o toque caía no perfil.
+   (?3, a região, fica na consulta só para manter a ordem dos parâmetros.)
    Uma consulta só para a lista inteira: devolve Map(id -> 'new' | 'seen'); o meu conta sempre como 'new'. */
 /* status da conta oficial (user_id = 'unirad') aparecem para todos */
 const RING_WHERE = `s.anon = 0 AND s.created_at > ?2 AND (s.user_id = 'unirad' OR (u.suspended = 0
-  AND (s.user_id = ?1 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = s.user_id AND f.status = 'ok') OR (s.region = ?3 AND u.is_private = 0))
+  AND (s.user_id = ?1 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = s.user_id AND f.status = 'ok') OR (u.is_private = 0 AND COALESCE(?3, 0) = COALESCE(?3, 0)))
   AND NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?1 AND k.blocked_id = s.user_id) OR (k.blocker_id = s.user_id AND k.blocked_id = ?1))))`;
 /* quem conta como "viu": nunca o dono. Nos status oficiais, o fundador vendo no modo "Atuando como UniRad" fica gravado
    com zap = -1 (só para o anel ficar cinza) e não conta; na conta pessoal ele é um membro comum e conta */
@@ -1809,6 +1812,8 @@ async function listStories(env, user, ctx, brasil = false) {
          /* visão "Brasil todo": também status com nome de perfis públicos de outras regiões (anônimo continua só na região) */
          OR (? = 1 AND s.anon = 0 AND (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0))
          AND (s.anon = 1 OR ${NOBLK('s.user_id')})
+         /* mesma regra do anel (RING_WHERE): conta suspensa não aparece; assim todo anel desenhado abre o status */
+         AND (s.user_id = 'unirad' OR (SELECT suspended FROM users u WHERE u.id = s.user_id) = 0)
        ORDER BY pri ASC, s.created_at DESC LIMIT ${STORY_MAX}
      ) s
      ORDER BY s.created_at ASC`
@@ -2112,7 +2117,8 @@ async function stComentarios(env, user, id, st, cid, m, req) {
     const q = 'SELECT c.id, c.user_id, c.text, c.created_at AS t, u.name, u.avatar FROM story_comments c JOIN users u ON u.id = c.user_id WHERE c.story_id = ? AND u.suspended = 0 AND ' + NOBLK('c.user_id');
     const r = dono ? await env.DB.prepare(q + ' ORDER BY c.created_at DESC LIMIT 100').bind(id, user.id, user.id).all()
       : await env.DB.prepare(q + ' AND (c.user_id = ? OR c.id = (SELECT c2.id FROM story_comments c2 WHERE c2.story_id = ? AND ' + NOBLK('c2.user_id') + ' ORDER BY c2.created_at DESC LIMIT 1)) ORDER BY c.created_at DESC LIMIT 6').bind(id, user.id, user.id, user.id, id, user.id, user.id).all();
-    return r.results.reverse().map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, text: x.text, t: x.t, eu: x.user_id === user.id, del: dono || x.user_id === user.id }));
+    const rg = r.results.length ? await storyRings(env, user) : new Map(); /* anel na foto de quem comentou: a mesma regra que abre o status */
+    return r.results.reverse().map((x) => ({ id: x.id, uid: x.user_id, name: x.name, avatar: x.avatar || null, text: x.text, t: x.t, eu: x.user_id === user.id, del: dono || x.user_id === user.id, ...(rg.has(x.user_id) ? { ring: rg.get(x.user_id) } : {}) }));
   };
   if (m === 'GET') return json({ comments: await lista(), dono });
   if (m !== 'POST') throw new HttpError(404, 'Não encontrado.');

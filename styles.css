@@ -3040,3 +3040,13 @@ html:root .post.pmid .legnome .linkname{font:inherit;color:inherit;padding:0;bac
 html:root .post .ptempo{margin:2px 0 10px}
 html:root .post .ptempo::first-letter{text-transform:uppercase}
 }
+/* Ajustes de 22/12: legenda inteira tocável (celular), Aviso também cortado com "mais", linha de ações como no Instagram */
+@media (max-width:1023px){
+html:root .post .body.leg[data-lg]{min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+html:root .post .avbox .body.leg[data-lg] .legmais{background:linear-gradient(90deg,transparent,#f5f9ff 22px)}
+html[data-theme=dark]:root .post .avbox .body.leg[data-lg] .legmais{background:linear-gradient(90deg,transparent,#1b2742 22px)}
+html:root .post .avbox .body.leg.aberta .legmais{background:none}
+html:root .post .actions{justify-content:flex-start;gap:2px}
+html:root .post .actions .act{padding:0 7px;justify-content:center}
+html:root .post .actions .act.sv{margin-left:auto}
+}
