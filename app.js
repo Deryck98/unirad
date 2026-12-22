@@ -4703,7 +4703,11 @@ function gResumo() {
   const n = (k) => m.filter((i) => GOSTO[i][0] === k).length, h = n('hobby'), mu = n('musica'), t = n('tela');
   return [h ? `${h} ${h === 1 ? 'hobby' : 'hobbies'}` : '', mu ? `${mu} ${mu === 1 ? 'música' : 'músicas'}` : '', t ? `${t} ${t === 1 ? 'série ou filme' : 'séries e filmes'}` : ''].filter(Boolean).join(' · ');
 }
-const gBio = (u, html, cls) => (ui.bioOpen === u.id ? `<${cls === 'pbio' ? 'p' : 'div'} class="${cls}">${html}</${cls === 'pbio' ? 'p' : 'div'}>` : `<${cls === 'pbio' ? 'p' : 'div'} class="${cls} bclamp">${html}</${cls === 'pbio' ? 'p' : 'div'}><button type="button" class="bmore" data-action="bio-mais" data-id="${esc(u.id)}" hidden>ver mais</button>`);
+const celular = () => window.matchMedia('(max-width:1023px)').matches;
+/* bio cortada em 3 linhas: no celular, tocar em qualquer parte do texto (ou em "mais"/"menos") abre e fecha; links e @ da bio continuam com o toque deles */
+const gBio = (u, html, cls) => (celular() ? gBioCel(u, html, cls) : gBio0(u, html, cls));
+const gBioCel = (u, html, cls) => { const t = cls === 'pbio' ? 'p' : 'div', ab = ui.bioOpen === u.id; return `<${t} class="${cls}${ab ? ' bab' : ' bclamp'}" data-action="bio-mais" data-id="${esc(u.id)}"${ab ? ' role="button" tabindex="0" aria-expanded="true"' : ''}>${html}</${t}><button type="button" class="bmore" data-action="bio-mais" data-id="${esc(u.id)}" aria-expanded="${ab}"${ab ? '' : ' hidden'}>${ab ? 'menos' : 'mais'}</button>`; };
+const gBio0 = (u, html, cls) => (ui.bioOpen === u.id ? `<${cls === 'pbio' ? 'p' : 'div'} class="${cls}">${html}</${cls === 'pbio' ? 'p' : 'div'}>` : `<${cls === 'pbio' ? 'p' : 'div'} class="${cls} bclamp">${html}</${cls === 'pbio' ? 'p' : 'div'}><button type="button" class="bmore" data-action="bio-mais" data-id="${esc(u.id)}" hidden>ver mais</button>`);
 /* convite único "Mostrar quando estou online?" (quem tem conta e nunca ligou a chave). Abriu: não aparece de novo. */
 function modalPresConv() {
   return sheet('Mostrar quando você está online?', `<div class="pconv"><p><span class="pcdot" aria-hidden="true"></span>Com isso ligado, os colegas veem uma <b>bolinha verde</b> no seu avatar quando você está no app, e "Ativo há…" depois.</p>
@@ -4725,7 +4729,7 @@ function cMede() {
 }
 function gBioMede() {
   cMede();
-  document.querySelectorAll('.bclamp').forEach((el) => { const b = el.nextElementSibling; if (b && b.classList.contains('bmore')) b.hidden = !(el.scrollHeight > el.clientHeight + 2); });
+  document.querySelectorAll('.bclamp').forEach((el) => { const b = el.nextElementSibling; const corta = el.scrollHeight > el.clientHeight + 2; if (b && b.classList.contains('bmore')) b.hidden = !corta; if (el.dataset.action && corta) { el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-expanded', 'false'); el.setAttribute('aria-label', 'Ver bio inteira'); } });
 }
 function modalGostos() {
   const g = ui.gview || { itens: [], comum: [] }, eq = new Set(g.comum || []);
@@ -4767,7 +4771,7 @@ function gInicio() {
   return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${selo(p)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
 }
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
-const ptabs = (cur, act) => `<div class="segtabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
+const ptabs = (cur, act) => `<div class="segtabs ptabs" role="group" aria-label="Seção">${[['posts', 'Publicações'], ['fotos', 'Fotos']].map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
 function myPostsSection() {
   const list = ui.myPosts;
   if (!list) loadMyPosts();
@@ -4965,7 +4969,7 @@ function chatRowsHtml() {
   if (!c.list) return loadingBox;
   if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Puxe conversa com um colega', 'Mande um oi para quem você segue: pode ser uma dúvida de plantão, uma vaga ou só para trocar ideia.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
-  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
+  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked && !(celular() && x.last) ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread && !(celular() && x.last) ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
@@ -5421,7 +5425,7 @@ function modalNotifs() {
     const act = n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : n.type === 'msgreact' && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
-    return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div>${right(n, act)}</div>`;
+    return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
   };
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
   const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - 6 * D ? 'Esta semana' : 'Anteriores');
@@ -6246,6 +6250,11 @@ function rgDecora() {
 let rgVez = 0;
 /* legenda cortada (celular): mede cada cartão uma vez quando ele entra na tela (nunca na rolagem); só mostra "mais" se o texto passou do corte */
 const LEG_CEL = window.matchMedia('(max-width:1023px)');
+/* FOTO CARREGANDO (22/12/2026): a foto que chega entra com um fade curto (o CSS só age no celular); a que já estava carregada
+   (redesenho da tela) ganha "fja" na hora, antes de pintar, e aparece sem piscar. Foto com erro também sai do "carregando". */
+document.addEventListener('load', (e) => { const t = e.target; if (t && t.tagName === 'IMG') t.classList.add('fok'); }, true);
+document.addEventListener('error', (e) => { const t = e.target; if (t && t.tagName === 'IMG') t.classList.add('fok', 'fja'); }, true);
+new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) { if (nd.nodeType !== 1) continue; const l = nd.tagName === 'IMG' ? [nd] : nd.getElementsByTagName('img'); for (const im of l) if (!im.classList.contains('fok') && im.complete && im.naturalWidth) im.classList.add('fok', 'fja'); } }).observe(document.documentElement, { childList: true, subtree: true });
 function legMede() {
   if (!LEG_CEL.matches) return;
   document.querySelectorAll('.post .body.leg:not([data-lm])').forEach((b) => {
@@ -7120,7 +7129,13 @@ document.addEventListener('click', async (ev) => {
     if (a === 'ver-fechar') { VER.fechou = true; verPinta(); return; }
     if (a === 'ver-procura') { await btnRoda(el, verProcura, { busy: 'Procurando...' }); return; }
     if (a === 'c-mais') { (ui.cfull || (ui.cfull = new Set())).add(el.dataset.id); const t = el.previousElementSibling; if (t) t.classList.remove('cclamp'); el.remove(); return; }
-    if (a === 'bio-mais') { ui.bioOpen = el.dataset.id; return render(); }
+    if (a === 'bio-mais') {
+      if (!celular()) { ui.bioOpen = el.dataset.id; return render(); }
+      if (String(getSelection() || '').trim()) return; /* segurar para selecionar texto não abre nem fecha */
+      const bx = el.classList.contains('bmore') ? el.previousElementSibling : el;
+      if (!ui.bioOpen && bx && bx.scrollHeight <= bx.clientHeight + 2) return; /* bio curta: nada a abrir */
+      ui.bioOpen = ui.bioOpen === el.dataset.id ? null : el.dataset.id; return render();
+    }
     if (a === 'gostos-edit') {
       if (!gOn()) return;
       if (ui.modal === 'editprofile') { const f = document.querySelector('form[data-form="profile"]'); if (f) ui.pfDraft = Object.fromEntries(new FormData(f)); }

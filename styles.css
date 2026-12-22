@@ -3076,3 +3076,54 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
 .nsel>:not(.nst),.vchk,.ochk,.schk{flex:none}
 .sthead>div{min-width:0}.sthead>div>b{display:block;max-width:100%}
 #gsheet .row.between>h3:has(>.nsel){min-width:0;display:flex}
+/* ===== Visual 22/12/2026 (só celular): perfil, avisos, mensagens e foto carregando ===== */
+@media (max-width:1023px){
+  /* PERFIL: capa mais alta com a foto sobreposta; contadores numa linha abaixo da capa */
+  html:root .uhero.ig .pcover{height:132px;margin-bottom:-44px}
+  html:root .uhero.ig .pig .ustats{margin-top:52px}
+  html:root .phero.ig .pcover{height:140px}
+  html:root .uhero .prow .btn,html:root .phero .prow .btn{min-height:44px;border-radius:12px;font-weight:700}
+  /* abas do perfil sublinhadas, a ativa clara */
+  html:root .segtabs.ptabs{background:none;border-radius:0;padding:0;border-bottom:1px solid var(--line)}
+  html:root .segtabs.ptabs button{border-radius:0;min-height:44px;background:none;box-shadow:none;border-bottom:3px solid transparent;color:var(--muted);font-weight:600}
+  html:root .segtabs.ptabs button.on{background:none;box-shadow:none;border-bottom-color:var(--gold);color:var(--text);font-weight:700}
+  /* bio: o bloco todo é tocável; "mais"/"menos" logo abaixo */
+  html:root .ubio[data-action],html:root .pbio[data-action]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  html:root .bmore{min-height:32px}
+  /* AVISOS: não lido com bolinha azul à esquerda e fundo levemente azul; avatar maior; hora cinza à direita */
+  html:root .nrow.ni{position:relative;padding:10px 8px 10px 18px;min-height:64px}
+  html:root .nrow.ni.new{background:color-mix(in srgb,var(--blue) 8%,transparent);border-radius:12px}
+  html:root .nrow.ni.new::before{content:"";position:absolute;left:5px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--blue)}
+  html:root .nrow.ni .nav2,html:root .nrow.ni .nav2>.avatar,html:root .nrow.ni .nav2>.avofc,html:root .nrow.ni>.nic{width:52px;height:52px}
+  html:root .nrow.ni .nav2>.avatar{font-size:17px}
+  html:root .nrow.ni .ndup .nb1,html:root .nrow.ni .ndup .nb2,html:root .nrow.ni .ndup .avatar,html:root .nrow.ni .ndup .avofc{width:38px;height:38px}
+  html:root .nrow.ni .ntxt2 .ntime{display:none}
+  html:root .nrow.ni .ntr{display:block;flex:none;align-self:flex-start;margin-top:2px;font-size:var(--fs1);color:var(--muted)}
+  /* MENSAGENS: avatar maior, última mensagem cinza numa linha, não lida com bolinha azul e texto em negrito */
+  html:root .chrow{gap:12px;min-height:72px}
+  html:root .chrow .avatar,html:root .chrow .avofc{width:56px;height:56px}
+  html:root .chrow .avatar.ini{font-size:19px}
+  html:root .chrow .chtx b{font-weight:700}
+  html:root .chrow .chtx small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--muted)}
+  html:root .chrow.unr .chtx small{font-weight:700;color:var(--text)}
+  html:root .chrow .chdot{background:#1f6feb;color:#fff}
+  /* FOTO CARREGANDO: espaço já reservado; fundo cinza com brilho leve; a foto entra com fade de 200 ms */
+  html:root .pimgwrap img{transition:opacity .2s ease-out}
+  html:root .pimgwrap img:not(.fok){opacity:0}
+  html:root .pimgwrap:has(> img:not(.fok))::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.22) 50%,transparent 70%);animation:fbrilho 1.3s linear infinite;will-change:transform}
+  html:root #stv .stimg{transition:opacity .2s ease-out}
+  html:root #stv .stimg:not(.fok){opacity:0}
+  html:root img.avatar:not(.fok),html:root .stbar img:not(.fok){background:linear-gradient(100deg,var(--soft) 30%,var(--line) 50%,var(--soft) 70%) 0 0/300% 100%;animation:fbrilhoav 1.3s linear infinite}
+  html:root img.avatar.fok:not(.fja),html:root .stbar img.fok:not(.fja){animation:fentra .2s ease-out}
+  html:root img.fja{transition:none}
+}
+@keyframes fbrilho{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes fbrilhoav{from{background-position:100% 0}to{background-position:0 0}}
+@keyframes fentra{from{opacity:0}}
+@media (max-width:1023px) and (prefers-reduced-motion:reduce){
+  html:root .pimgwrap img,html:root #stv .stimg{transition:none}
+  html:root .pimgwrap:has(> img:not(.fok))::after{animation:none;display:none}
+  html:root img.avatar:not(.fok),html:root .stbar img:not(.fok){animation:none;background:var(--soft)}
+  html:root img.avatar.fok:not(.fja),html:root .stbar img.fok:not(.fja){animation:none}
+}
+.ntr{display:none} /* hora à direita: só no celular (regra acima) */
