@@ -3207,3 +3207,14 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
   html:root .pig>.pav:not(.avring),html:root .pig>.avwrap>.pav:not(.avring),html:root .pig>.avatar,html:root .pig>.avwrap>.avatar{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--gold)}
   html:root .phero.ig .pig .pstats.rede>*+*,html:root .uhero.ig .pig .ustats>*+*{border-left:1px solid var(--line)}
 }
+
+/* ---------- Novidades de Atrasos (só celular): etiqueta "Novo", aviso no topo e bolinha na aba certa ---------- */
+@media (max-width:1023px){
+  html:root .tnovo{display:inline-block;vertical-align:1px;margin:0 6px 2px 0;padding:1px 7px;border-radius:999px;background:var(--gold);color:#0b1f3a;font-style:normal;font-size:11px;font-weight:800;line-height:16px;letter-spacing:.2px}
+  html:root .ecard .einfo>.tnovo{align-self:flex-start;margin:2px 0}
+  html:root .atrnov{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fff6dc;color:#0b1f3a;font-size:14px;font-weight:700;border:1px solid #f5d77a}
+  html:root[data-theme=dark] .atrnov{background:#2a2410;color:#ffe9a8;border-color:#5c4a12}
+  html:root .atrnov svg{flex:none;color:#b07d00}
+  html:root[data-theme=dark] .atrnov svg{color:var(--gold)}
+  html:root .utabs .adot{position:absolute;top:10px;right:-9px;width:8px;height:8px;border-radius:50%;background:#e0245e}
+}

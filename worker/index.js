@@ -3269,6 +3269,17 @@ async function handle(req, env, ctx) {
         const r = await env.DB.prepare('SELECT 1 AS x FROM delays WHERE region = ? AND user_id = ? LIMIT 1').bind(user.region, user.id).first();
         return json({ sim: !!r });
       }
+      if (p === '/api/atrasos/novidades' && m === 'GET') {
+        /* número vermelho de Atrasos (celular): quantos relatos e quantas avaliações de local existem na região da pessoa.
+           O app compara com o que havia na última visita (guardado no aparelho). Só contagens, nada de quem nem quando.
+           Relatos: índice idx_delays_region. Avaliações: locais da região (poucos) + idx_rates_place. */
+        const mg = (await hasMural(env)) ? ' AND p.merged_into IS NULL' : '';
+        const [r, a] = await env.DB.batch([
+          env.DB.prepare('SELECT COUNT(DISTINCT COALESCE(batch_id, id)) AS n FROM delays WHERE region = ?').bind(user.region),
+          env.DB.prepare(`SELECT COUNT(DISTINCT r.place_id || '|' || r.user_id) AS n FROM places p JOIN place_rates r ON r.place_id = p.id WHERE p.region = ?${mg}`).bind(user.region)
+        ]);
+        return json({ r: r.results[0].n || 0, a: a.results[0].n || 0 });
+      }
       if (p.startsWith('/api/mural/')) { if (!(await hasMural(env))) throw new HttpError(503, 'O mural novo abre em breve.'); const mr = await muralRotas(req, env, user, p, m, url); if (mr) return mr; }
       if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);

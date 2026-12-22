@@ -3546,12 +3546,15 @@ function screenDelays() {
   const meta = MARCOS.find((m) => national < m) || MARCOS[MARCOS.length - 1];
   const showBar = national >= 50;
   const pct = Math.min(100, Math.round((national / meta) * 100));
-  const asub = Store.mode === 'api' ? `<div class="utabs"><button class="${ui.asub === 'aval' ? '' : 'on'}" data-action="asub" data-v="mural">Atrasos</button><button class="${ui.asub === 'aval' ? 'on' : ''}" data-action="asub" data-v="aval">Avaliações</button></div>` : '';
-  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}${isEst() ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Avaliar local ou empresa: ${CRTR_ONLY}</b><p class="small">Você pode ver as avaliações dos colegas e usar na hora de escolher onde trabalhar.</p></div></div>` : '<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>'}${avalSection()}</main>`;
+  const av = celular() ? ui.atrVis : null; if (av) av.dot[ui.asub === 'aval' ? 'aval' : 'mural'] = false;
+  const sdot = (k) => (av && av.dot[k] ? '<i class="adot" aria-label="tem novidade"></i>' : '');
+  const anov = av && av.n ? `<div class="atrnov" role="status">${ic('bell', 16)} ${av.n} ${av.n === 1 ? 'novidade' : 'novidades'} desde sua última visita</div>` : '';
+  const asub = Store.mode === 'api' ? `<div class="utabs"><button class="${ui.asub === 'aval' ? '' : 'on'}" data-action="asub" data-v="mural">Atrasos${sdot('mural')}</button><button class="${ui.asub === 'aval' ? 'on' : ''}" data-action="asub" data-v="aval">Avaliações${sdot('aval')}</button></div>` : '';
+  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}${anov}${isEst() ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Avaliar local ou empresa: ${CRTR_ONLY}</b><p class="small">Você pode ver as avaliações dos colegas e usar na hora de escolher onde trabalhar.</p></div></div>` : '<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>'}${avalSection()}</main>`;
   return `<main class="pad">
     ${pageHead('Atrasos', 'Relatos e avaliações da sua região')}
     ${viewSwitch()}
-    ${asub}
+    ${asub}${anov}
     <section class="hero">
       <div class="small">Profissionais unidos · ${esc(viewName(ui.view))}</div>
       <div class="big-n">${members.toLocaleString('pt-BR')}</div>
@@ -3566,7 +3569,7 @@ function screenDelays() {
     </div>
     ${ui.user && ui.user.student ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Relatar atraso e avaliar local: ${CRTR_ONLY}</b><p class="small">Como estudante, você acompanha o mural, as avaliações e as vagas. Os números daqui contam só quem tem CRTR.</p></div></div>` : `<div class="row gap8"><button class="btn big" style="flex:1" data-action="new-delay">${ic('plus', 18)} Relatar atraso</button>${Store.mode === 'api' ? `<button class="btn big out" style="flex:1" data-action="pick-place">Avaliar local</button>` : ''}</div>`}
 
-    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map(muralRow).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', ...(isEst() ? ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui.'] : ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso']))}
+    ${delays.recent && delays.recent.length ? `<h3 class="sec">Relatos recentes</h3><div class="list">${delays.recent.map((r, i) => muralRow(r, !!(ui.atrVis && i < ui.atrVis.nr))).join('')}</div>` : emptyState('alert', 'Nenhum relato por aqui', ...(isEst() ? ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui.'] : ['Quando alguém relatar um atraso ou pagamento abaixo do piso, aparece aqui. Seu relato pode ser anônimo.', 'new-delay', 'Relatar atraso']))}
     ${delays.min ? muralTop(delays) : delays.top.length ? `<div class="card"><div class="small muted">Locais mais citados</div>${delays.top.map((t) => `<div class="row between li"><span>${esc(t.hospital)}</span><b>${t.n} relatos</b></div>`).join('')}</div>`
       : `<p class="muted small">Locais aparecem aqui quando houver ao menos ${CONFIG.hideHospitalBelow} relatos sobre o mesmo, para proteger quem relata.</p>`}
     ${delays.min ? `<p class="muted small maviso">${MURAL_AVISO}</p>` : ''}
@@ -3583,11 +3586,11 @@ function muralQuando(h) {
   const d = Math.floor(h / 24); if (d < 30) return `há ${d} ${d === 1 ? 'dia' : 'dias'}`;
   const m = Math.floor(d / 30); return `há ${m} ${m === 1 ? 'mês' : 'meses'}`;
 }
-function muralRow(r) {
+function muralRow(r, novo) {
   const quando = r.h != null ? muralQuando(r.h) : ago(r.t);
   const onde = r.place ? `<button class="mlocal" data-action="open-place" data-id="${r.place.id}" data-pt="atrasos">${esc(r.place.name)}</button>` : r.espera ? '<span class="mespera">Local aparece quando mais uma pessoa relatar</span>' : '';
   const emp = r.company ? `<button class="mlocal emp" data-action="mural-empresa" data-id="${r.company.id}">Empresa: ${esc(r.company.name)}</button>` : '';
-  return `<div class="lrow static mrow"><span>${onde}${emp}${onde && !emp ? '<br>' : ''}${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${quando}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`;
+  return `<div class="lrow static mrow${novo ? ' novo' : ''}"><span>${novo ? atrNovo() : ''}${onde}${emp}${onde && !emp ? '<br>' : ''}${esc(r.type)}${r.days ? ` · ${r.days} dias` : ''}${r.months > 1 ? ` · ${r.months} meses` : ''}<br><span class="muted small">${quando}</span></span><b class="redtxt">${esc(fmtMonth(r.month))}</b></div>`;
 }
 const relN = (n) => `${n} ${n === 1 ? 'relato' : 'relatos'}`;
 function muralTop(d) {
@@ -3647,7 +3650,8 @@ const normQ = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerC
 function entityCard(kind, e) {
   const alert = e.crit ? `<span class="ptag bad">${e.crit} ${e.crit === 1 ? 'alerta' : 'alertas'}</span>` : e.geral != null ? '<span class="ptag good">Sem alertas</span>' : '<span class="ptag">Poucas respostas</span>';
   const meta = kind === 'place' ? `${KIND_NAME[e.kind] || ''} · ${e.raters} ${e.raters === 1 ? 'avaliação' : 'avaliações'}` : `Empresa · ${e.places} ${e.places === 1 ? 'local' : 'locais'} · ${e.raters} ${e.raters === 1 ? 'avaliação' : 'avaliações'}`;
-  return `<button class="ecard" data-action="${kind === 'place' ? 'open-place' : 'open-company'}" data-id="${e.id}"><span class="sgl av${hue(e.name)}">${esc(sigla(e.name))}</span><span class="einfo"><b>${esc(e.name)}</b><span class="muted small">${meta}</span>${alert}</span>${ring(e.geral)}</button>`;
+  const nv = kind === 'place' && ui.atrVis && ui.atrVis.places.has(e.id) ? atrNovo() : '';
+  return `<button class="ecard${nv ? ' novo' : ''}" data-action="${kind === 'place' ? 'open-place' : 'open-company'}" data-id="${e.id}"><span class="sgl av${hue(e.name)}">${esc(sigla(e.name))}</span><span class="einfo"><b>${esc(e.name)}</b>${nv}<span class="muted small">${meta}</span>${alert}</span>${ring(e.geral)}</button>`;
 }
 function entityList() {
   const comp = ui.atab === 'empresas', q = normQ(ui.aq || '');
@@ -3979,7 +3983,8 @@ function buildSteps(rt) {
 }
 async function finishRate() {
   if (ui.rt.council) { const cid = ui.rt.council; (ui.stk || []).pop(); popSilently(); ui.rt = null; try { ui.councils = (await Store.councils()).councils; } catch { /* ignorado */ } ui.councilSel = cid; ui.modal = 'council'; render(); toast('Avaliação salva. Obrigado!'); return; }
-  const id = ui.rt.placeId; if (ui.rt.fromPlace) { (ui.stk || []).pop(); popSilently(); } ui.rt = null;
+  const id = ui.rt.placeId, prop = id; if (ui.rt.fromPlace) { (ui.stk || []).pop(); popSilently(); } ui.rt = null;
+  await atrProprio(prop);
   await refreshLists();
   ui.place = await Store.place(id); ui.ptab = 'resumo'; ui.modal = 'place'; render(); toast('Avaliação salva. Obrigado!');
 }
@@ -5446,8 +5451,62 @@ function modalNotifs() {
 }
 function updateBell() {
   const n = bellN();
-  for (const id of ['bbadge', 'bbadge2', 'bbadge3']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
+  for (const id of ['bbadge', 'bbadge2']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
+  const k = atrN(), b3 = document.getElementById('bbadge3'); if (b3) { b3.hidden = !k; b3.textContent = k > 9 ? '9+' : String(k || ''); }
 }
+/* Número vermelho de Atrasos (barra de baixo do celular): relatos e avaliações de local NOVOS na região da pessoa desde a
+   última vez que ela abriu Atrasos. O "visto" fica guardado NO APARELHO, por pessoa (a conta não guarda isso; sem banco).
+   Ao abrir Atrasos o número some; as etiquetas "Novo" ficam até sair da aba e voltar. */
+const ATR_KEY = () => 'unirad-atr-visto-' + ((ui.user && ui.user.id) || '');
+const atrVisto = () => { try { return JSON.parse(localStorage.getItem(ATR_KEY()) || 'null'); } catch { return null; } };
+const atrGuarda = (v) => { try { localStorage.setItem(ATR_KEY(), JSON.stringify(v)); } catch { /* sem espaço: só não marca */ } };
+let atrAgora = null, atrT = 0;
+function atrN() {
+  const v = atrVisto();
+  if (!v || !atrAgora || !ui.user || atuOn()) return 0;
+  return Math.max(0, atrAgora.r - v.r) + Math.max(0, atrAgora.a - v.a);
+}
+/* busca as contagens (no máximo a cada 5 min; ao abrir o app e ao voltar para ele) */
+async function atrResumo(force) {
+  if (!ui.user || Store.mode !== 'api' || document.hidden) return;
+  if (!force && Date.now() - atrT < 300000) return;
+  atrT = Date.now();
+  try {
+    const r = await Store.atrNovidades(); if (!ui.user) return;
+    atrAgora = { r: r.r | 0, a: r.a | 0 };
+    if (!atrVisto()) { /* primeira vez neste aparelho: guarda o que já existe, nada é "novo" (lista de locais só desta vez) */
+      let p = null; try { const l = await Store.places(scopeOf('mine')); p = Object.fromEntries((l.places || []).map((e) => [e.id, e.raters || 0])); } catch { /* sem a lista: locais não ganham etiqueta */ }
+      atrGuarda({ r: atrAgora.r, a: atrAgora.a, p });
+    }
+    if (ui.tab === 'atrasos' && ui.atrVis) atrVer();
+    updateBell();
+  } catch { /* o número é opcional */ }
+}
+/* abriu Atrasos e a lista chegou: guarda o que é novo para esta visita e marca tudo como visto */
+function atrAbrir(agora) {
+  if (agora) { atrAgora = { r: agora.r | 0, a: agora.a | 0 }; atrT = Date.now(); }
+  if (ui.atrVis || !atrAgora) { if (atrAgora) atrVer(); return; }
+  const v = atrVisto(), minha = ui.view === 'mine';
+  const nr = v ? Math.max(0, atrAgora.r - v.r) : 0, na = v ? Math.max(0, atrAgora.a - v.a) : 0;
+  const places = new Set();
+  if (v && v.p && minha && na) for (const e of ui.places || []) if ((e.raters || 0) > (v.p[e.id] || 0)) places.add(e.id);
+  ui.atrVis = { nr: minha ? nr : 0, n: nr + na, places, dot: { mural: nr > 0, aval: na > 0 } };
+  atrVer();
+}
+function atrVer() {
+  const v = atrVisto() || {}, p = ui.view === 'mine' && ui.places ? Object.fromEntries(ui.places.map((e) => [e.id, e.raters || 0])) : v.p || null;
+  atrGuarda({ r: atrAgora.r, a: atrAgora.a, p });
+  updateBell();
+}
+/* o que a própria pessoa relatou ou avaliou não conta como novidade para ela */
+async function atrProprio(placeId) {
+  if (Store.mode !== 'api') return;
+  const v = atrVisto(); if (!v) return;
+  if (placeId && v.p) { v.p[placeId] = (v.p[placeId] || 0) + 1; atrGuarda(v); }
+  atrT = 0; await atrResumo(true);
+  const w = atrVisto(); if (w && atrAgora) { w.r = Math.max(w.r, atrAgora.r); w.a = Math.max(w.a, atrAgora.a); atrGuarda(w); updateBell(); }
+}
+const atrNovo = () => (celular() ? '<i class="tnovo">Novo</i>' : '');
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const pushSupported = () => Store.mode === 'api' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const keyBytes = (k) => { const p = '='.repeat((4 - (k.length % 4)) % 4); const r = atob((k + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
@@ -5503,7 +5562,7 @@ async function pollUnread() {
   try { const r = await Store.unread(); if (ui.user) { ui.user.unread = r.unread; if (r.ofcUnread !== undefined) ui.user.ofcUnread = r.ofcUnread; if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); } } catch { /* ignorado */ }
 }
 setInterval(pollUnread, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) pollUnread(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); } });
 
 function modalNews() {
   /* dois tipos: Notícia (com fonte, como sempre) e Novidade do UniRad (do próprio app: sem fonte, imagem opcional) */
@@ -6042,7 +6101,7 @@ function nav() {
   const thName = ({ claro: 'claro', escuro: 'escuro', auto: 'automático' })[getTheme()] || 'automático';
   const me = `<button class="dk navme" data-action="quick-theme" aria-label="Aparência: ${thName}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(36, 'nvm')}</span>` : avatar(u.name || '', u.avatar)}<span><b>${atuOn() ? 'UniRad' : esc(u.name || '')}</b><small>Tema: ${thName}</small></span></button>`;
   const atu = api && u.admin ? `<button class="dk navatu" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name || '')}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(24, 'nva')}</span>` : avatar(u.name || '', u.avatar, 'sm')}<span><small>Atuando como</small><b>${atuOn() ? 'UniRad' : esc((u.name || '').split(' ')[0])}</b></span>${ic('chevd', 18)}</button>` : '';
-  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && bellN() ? '' : 'hidden'}>${api && bellN() ? (bellN() > 9 ? '9+' : bellN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || imgUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
+  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && atrN() ? '' : 'hidden'}>${api && atrN() ? (atrN() > 9 ? '9+' : atrN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || imgUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
 }
 function header() {
   const api = Store.mode === 'api';
@@ -6272,6 +6331,7 @@ function legMede() {
 const rgAgenda = () => { if (rgVez) return; rgVez = requestAnimationFrame(() => { rgVez = 0; rgDecora(); legMede(); }); };
 new MutationObserver(rgAgenda).observe(document.documentElement, { childList: true, subtree: true });
 function render() {
+  if (ui.tab !== 'atrasos' || !ui.user) ui.atrVis = null; /* saiu de Atrasos: na próxima visita as etiquetas "Novo" somem */
   if (ui.svOne && ui.modal !== 'story' && !(ui.stk || []).includes('story')) ui.svOne = null;
   if (!ui.user) ui.guard = 0;
   else if (ui.pre > 0 && !ui.modal) { const n = ui.pre; ui.pre = 0; ui.skipPop = 1; history.go(-n); } /* limpa as telas de entrada/cadastro do histórico */
@@ -6337,9 +6397,10 @@ async function refresh({ quiet = false } = {}) {
       if (!ui.sugg) loadSugg();
       if (ui.trend === undefined) loadTrend();
     } else if (ui.tab === 'atrasos') {
-      const [stats, pl, co] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] }))]);
+      const [stats, pl, co, nv] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] })), Store.mode === 'api' ? Store.atrNovidades().catch(() => null) : null]);
       if (seq !== ui.seq) return;
       ui.stats = stats; ui.muralSim = !!(stats.delays && stats.delays.min); ui.places = pl.places; ui.companies = co.companies;
+      if (Store.mode === 'api') atrAbrir(nv);
     } else if (ui.tab === 'perfil') {
       if (Store.mode === 'api') { try { const u = await Store.init(); if (seq !== ui.seq) return; if (u && ui.user) Object.assign(ui.user, u); } catch { /* ignorado */ } }
       ui.myPosts = null; ui.mySaved = null; render(); return;
@@ -7941,6 +8002,7 @@ document.addEventListener('submit', async (ev) => {
       try { await Store.addDelay(mo ? { placeId: mo.pl.id, companyId: mo.co ? mo.co.id : '', type: String(d.get('type')), items } : { hospital, type: String(d.get('type')), items }); }
       finally { busy(f, false); }
       lsSet(MCONV_OK, Date.now()); /* já relatou: o convite do Início não aparece mais */
+      await atrProprio();
       if (ui.modal === 'delay') { ui.modal = 'delayok'; render(); refresh({ quiet: true }); return; }
       if (ui.modal) { ui.modal = null; popSilently(); } toast('Relato enviado.');
       return refresh();
@@ -8209,7 +8271,7 @@ let SPLASH = null;
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; abaLembra(); await refresh(); initPush(); presConvite(); return; }
+  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; abaLembra(); await refresh(); initPush(); presConvite(); atrResumo(true); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
   if (ui.pubCv && Store.mode === 'api') { const v = ui.pubCv; render(); try { v.cv = (await Store.pubCv(v.slug)).cv; } catch { v.err = true; } if (ui.pubCv === v && !ui.user) render(); return; }
@@ -8307,6 +8369,7 @@ document.addEventListener('visibilitychange', () => {
   if (away < 120000) return;
   try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
   pollUnread();
+  atrResumo();
   if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat(true);
   else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
   else if (!ui.modal) {

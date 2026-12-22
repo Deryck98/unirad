@@ -1,7 +1,7 @@
 /* Barra de baixo nova (pedido de 22/12/2026), só celular (até 1023 px):
    fundo liso (branco no claro, #0c111c no escuro) com linha fina em cima, sem pílula nem sombra; ícones de contorno de 26 px,
    inativo cinza, ativo azul-marinho (branco no escuro) com traço amarelo curto embaixo (16x3); todos reservam o espaço do traço (nada pula);
-   + amarelo 46x34 (raio 14) dentro da barra; Alertas com bolinha vermelha e o número dos avisos novos (máx. "9+"), sem avisos nada;
+   + amarelo 46x34 (raio 14) dentro da barra; Alertas com bolinha vermelha e o número de novidades de Atrasos (máx. "9+"), sem avisos nada;
    Perfil com a foto pequena (26 px) no lugar do ícone, anel fino quando ativo; sem foto, ícone de pessoa; toque de 44 px.
    A barra continua escondida no status em tela cheia e na câmera. Telas 390x844 e 360x780, claro e escuro. Contas e textos inventados.
    Antes: falha. Depois: passa.
@@ -87,10 +87,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     } catch (e) { check(`${tag}: tela`, false, e.message.split('\n')[0]); }
     check(`${tag}: sem erro na página`, !err.length, err.join(' | ')); await c.close();
     /* ===== contador de alertas ===== */
+    /* desde 22/12/2026 o número de Alertas conta o que é novo em Atrasos (relatos da região) desde a última visita,
+       não os Avisos (⚡); por isso 5 avisos não lidos ficam fora do número */
     for (const [q, esp] of [[3, '3'], [12, '9+'], [0, null]]) {
-      avisos(EU.me.id, q); ({ c, pg, err } = await abre(EU));
+      avisos(EU.me.id, 5); ({ c, pg, err } = await abre(EU)); await sleep(1500); await pg.close();
+      for (let i = 0; i < q; i++) sql(`INSERT INTO delays (id, user_id, region, hospital, type, month, days, created_at) VALUES ('bbd${stamp}${W}${tema}${q}${i}', '${AM.me.id}', ${R}, 'Hospital Inventado', 'Salário atrasado', '2026-11', 10, ${Date.now()})`);
+      pg = await c.newPage(); pg.on('pageerror', (e) => err.push(String(e)));
+      await pg.goto(B + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('nav.nav'), null, { timeout: 25000 }); await sleep(1800);
       const bd = await pg.evaluate(() => { const b = document.querySelector('nav.nav [data-t="atrasos"] .nbt'); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(), i = b.parentElement.querySelector('svg').getBoundingClientRect(); return { t: b.textContent, bg: getComputedStyle(b).backgroundColor, canto: r.left > i.left + i.width / 2 - 2 && r.top < i.top + 8 }; });
-      check(`${tag}: Alertas com ${q} avisos novos: ${esp ? `bolinha vermelha "${esp}" no canto do ícone` : 'nada'}`, esp ? !!bd && bd.t === esp && /rgb\(2[0-5][0-9], [0-9]{1,2}, [0-9]{1,3}\)/.test(bd.bg) && bd.canto : !bd, JSON.stringify(bd));
+      check(`${tag}: Alertas com ${q} relatos novos (e 5 avisos fora da conta): ${esp ? `bolinha vermelha "${esp}" no canto do ícone` : 'nada'}`, esp ? !!bd && bd.t === esp && /rgb\(2[0-5][0-9], [0-9]{1,2}, [0-9]{1,3}\)/.test(bd.bg) && bd.canto : !bd, JSON.stringify(bd));
       if (CAP && W === 390 && q === 3) await pg.screenshot({ path: path.join(DIR, `3-contador-de-alertas-${tema}.png`), clip: { x: 0, y: H - 160, width: W, height: 160 } });
       await c.close();
     }
@@ -101,6 +106,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await c.close();
   }
   for (const P of [EU, SF, AM]) await P.c.close();
+  try { sql(`DELETE FROM delays WHERE id LIKE 'bbd${stamp}%'`); } catch {}
   await br.close();
   console.log(`\n${ok} OK, ${fail} falha(s)`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
