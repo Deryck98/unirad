@@ -1273,6 +1273,20 @@ MODAIS_EXTRA.delayok = () => modalDelayOk();
    O UniRad só mostra o curso: a compra é no link do vendedor. Todo curso passa pela aprovação do fundador antes de aparecer.
    Curso de vendedor em Destaque vem primeiro, com cartão maior, borda amarela e a etiqueta "Em destaque". */
 const CU_MOD = { online: 'Online', presencial: 'Presencial', ebook: 'E-book' };
+/* preço em reais: só números e vírgula, com ponto de milhar enquanto digita (1.250,00); vazio = a combinar.
+   O valor vai ao servidor como texto, do mesmo jeito de antes (o servidor entende "1.250,00"). */
+const precoTxt = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+function precoMask(v, fim) {
+  let t = String(v || '').replace(/[^\d,]/g, ''); const i = t.indexOf(',');
+  let int = (i < 0 ? t : t.slice(0, i)).replace(/,/g, ''), dec = i < 0 ? null : t.slice(i + 1).replace(/,/g, '').slice(0, 2);
+  int = int.replace(/^0+(?=\d)/, '').slice(0, 7);
+  if (!int && dec == null) return '';
+  if (!int) int = '0';
+  if (fim) dec = (dec || '').padEnd(2, '0');
+  return int.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (dec == null ? '' : ',' + dec);
+}
+document.addEventListener('input', (e) => { const t = e.target; if (!t || !t.matches || !t.matches('input[data-preco]')) return; const v = precoMask(t.value, false); if (v !== t.value) { t.value = v; try { t.setSelectionRange(v.length, v.length); } catch { /* campo sem cursor */ } } });
+document.addEventListener('focusout', (e) => { const t = e.target; if (t && t.matches && t.matches('input[data-preco]') && t.value) t.value = precoMask(t.value, true); });
 const CU_FILTROS = [['todos', 'Todos'], ['online', 'Online'], ['presencial', 'Presencial'], ['ebook', 'E-books']];
 const cuPreco = (c) => (c == null ? 'A combinar' : c === 0 ? 'Grátis' : 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const cuLink = (slug) => `${SITE}/curso/${slug}`;
@@ -1340,20 +1354,20 @@ async function abreCurso(slug) {
 }
 function modalCursoNovo() {
   const m = ui.cuMod || 'online', E = ui.cuEdit, vl = (k) => (E && E[k] != null ? esc(String(E[k])) : '');
-  const pr = E ? (E.preco == null ? '' : (E.preco / 100).toFixed(2).replace('.', ',')) : '';
+  const pr = E ? precoTxt(E.preco) : '';
   return sheet(E ? 'Editar curso' : 'Divulgar meu curso', `<form data-form="cursonew" novalidate>
     ${E ? '<p class="muted small cuhint2">Mudar título, descrição ou link manda o curso de novo para a análise do UniRad. Preço, tipo, cidade e foto mudam na hora. O link do curso continua o mesmo.</p>' : ''}
     <label>Título <i class="req">*</i><input name="titulo" maxlength="80" required placeholder="Ex.: Curso de proteção radiológica" value="${vl('titulo')}"></label>
     <label>Descrição curta <i class="req">*</i><textarea name="descricao" maxlength="300" rows="3" required placeholder="O que a pessoa aprende, carga horária, certificado…">${vl('descricao')}</textarea></label>
     <div class="chips" role="group" aria-label="Modalidade">${Object.entries(CU_MOD).map(([v, t]) => `<button type="button" class="chip2 ${m === v ? 'on' : ''}" data-action="cu-mod" data-v="${v}">${t}</button>`).join('')}</div>
     <label ${m === 'presencial' ? '' : 'hidden'} id="cuCid">Cidade <i class="req">*</i><input name="cidade" maxlength="60" placeholder="Ex.: Cidade Inventada" value="${vl('cidade')}"></label>
-    <label>Preço <span class="muted small">(opcional)</span><input name="preco" inputmode="decimal" maxlength="14" placeholder="Ex.: 199,90" value="${pr}"></label>
+    <label>Preço <span class="muted small">(opcional)</span><input name="preco" data-preco inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Ex.: 199,90" value="${pr}"></label>
     <p class="muted small cuhint">Vazio aparece "a combinar". Curso grátis: digite 0.</p>
     <label>Link de compra <i class="req">*</i><input name="link" type="url" inputmode="url" maxlength="300" required placeholder="https://" value="${vl('link')}"></label>
     <div class="cufoto"><input type="file" id="cuFotoIn" accept="image/*" hidden><img id="cuFotoPrev" alt="Foto escolhida" ${ui.cuFoto || (E && E.imagem) ? `${!ui.cuFoto && E && E.imagem ? `src="${imgUrl(E.imagem)}"` : ''}` : 'hidden'}><button type="button" class="btn out sm" data-action="cu-foto">${ic('camera', 16)} ${ui.cuFoto || (E && E.imagem) ? 'Trocar foto' : 'Escolher foto'}</button></div>
     <p class="muted small">O UniRad confere cada curso antes de aparecer na vitrine. A compra é feita no seu link: o UniRad não cobra nada nem participa da venda.</p>
-    <div class="error" id="formError" role="alert"></div>
-    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">${E ? 'Salvar e reenviar' : 'Enviar para análise'}</button></div></form>`);
+    <div class="error" id="formError" role="alert"></div><span class="sr-only" id="cuEnvOk" role="status"></span>
+    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn cuenv" style="flex:2" type="submit">${E ? 'Salvar' : 'Enviar para análise'}</button></div></form>`);
 }
 function bindCursoNovo() {
   const pin = document.getElementById('cuFotoIn'), pv = document.getElementById('cuFotoPrev'); if (!pin) return;
@@ -1370,11 +1384,22 @@ async function cursoEnviar(f, d) {
   if (b.descricao.length < 10) return err('Escreva uma descrição curta (pelo menos 10 letras).');
   if (b.modalidade === 'presencial' && b.cidade.length < 2) return err('Curso presencial: informe a cidade.');
   if (!/^https:\/\/\S+\.\S+/i.test(b.link)) return err('Coloque o link de compra completo, começando com https://');
-  busy(f, true);
-  const E = ui.cuEdit;
-  try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); else if (E && E.imagem) b.imagem = E.imagem; if (E) await Store.cursoEditar(E.id, b); else await Store.cursoNovo(b); } catch (e) { busy(f, false); return err(e.message); }
-  busy(f, false); ui.cuFoto = null; ui.cuFotoUrl = null; ui.cuEdit = null;
-  closeModal(); toast(E ? 'Curso salvo. Ele volta para a análise do UniRad.' : 'Curso enviado! Ele aparece na vitrine depois que o UniRad aprovar.');
+  if (f.dataset.env) return; /* toque duplo: só um envio (não cria curso repetido) */
+  f.dataset.env = '1'; err('');
+  const E = ui.cuEdit, bt = f.querySelector('button[type=submit]'), ini = bt ? bt.innerHTML : '';
+  const fase = (cls, html) => { if (!bt) return; bt.className = bt.className.replace(/ (busy|bok-on|berr)\b/g, '') + cls; bt.innerHTML = html; };
+  if (bt) { bt.disabled = true; bt.setAttribute('aria-busy', 'true'); fase(' busy', btnFase('busy', { busy: E ? 'Salvando…' : 'Enviando…' })); }
+  const t0 = Date.now(); let r;
+  try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); else if (E && E.imagem) b.imagem = E.imagem; r = E ? await Store.cursoEditar(E.id, b) : await Store.cursoNovo(b); }
+  catch (e) { delete f.dataset.env; { const cx = f.querySelector('[data-action=close-modal]'); if (cx) cx.hidden = false; } if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); fase('', ini); } return err(e.message || 'Não deu para enviar agora. Confira a internet e tente de novo.'); } /* o que foi digitado continua no formulário */
+  await new Promise((ok) => setTimeout(ok, Math.max(0, BTN_MIN - (Date.now() - t0))));
+  const msg = !E ? 'Curso enviado! Vai para aprovação' : r && r.estado === 'analise' ? 'Salvo! Voltou para aprovação' : 'Salvo';
+  if (bt) { bt.removeAttribute('aria-busy'); const cx = f.querySelector('[data-action=close-modal]'); if (cx) cx.hidden = true; fase(' bok-on', btnFase('ok', { ok: msg })); } /* confirmação ocupa a linha toda */
+  const st = document.getElementById('cuEnvOk'); if (st) st.textContent = msg; /* leitor de tela */
+  await new Promise((ok) => setTimeout(ok, 1800));
+  ui.cuFoto = null; ui.cuFotoUrl = null; ui.cuEdit = null;
+  if (ui.modal === 'cursonew') closeModal();
+  toast(!E ? 'Curso enviado! Ele aparece na vitrine depois que o UniRad aprovar.' : r && r.estado === 'analise' ? 'Curso salvo. Ele voltou para a aprovação do UniRad.' : 'Curso salvo.', false, 3000, true);
   if (ui.modal === 'meuscursos') cuMeusCarrega();
 }
 /* compartilhar curso: as mesmas opções do compartilhar post (chat, status e outras redes, WhatsApp, copiar link) */
@@ -1612,9 +1637,17 @@ async function cursoAcao2(a, el) {
   if (a === 'cu-editar') { const c = ((ui.cuMeus || {}).cursos || []).find((x) => x.id === el.dataset.id); if (!c) return true; ui.cuEdit = c; ui.cuMod = c.modalidade; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
   if (a === 'cu-apagar') {
     if (ui.cuDel !== el.dataset.id) { ui.cuDel = el.dataset.id; render(); return true; }
-    ui.cuDel = null; try { await Store.cursoApagar(el.dataset.id); toast('Curso apagado.'); } catch (e) { toast(e.message); } cuMeusCarrega(); return true;
+    let msg = '';
+    const ok = await btnRoda(el, async () => { try { await Store.cursoApagar(el.dataset.id); return true; } catch (e) { msg = e.message; return false; } }, { busy: 'Excluindo…', ok: 'Excluído', err: 'Tente de novo' });
+    if (!ok) { toast(msg || 'Não deu para excluir agora. Tente de novo.'); return true; }
+    ui.cuDel = null; toast('Curso excluído.', false, 2500, true); setTimeout(cuMeusCarrega, 1200); return true;
   }
-  if (a === 'cu-pausa') { el.disabled = true; const pz = el.dataset.p === '1'; try { await Store.cursoPausa(el.dataset.id, pz); toast(pz ? 'Curso pausado: saiu da vitrine.' : 'Curso reativado: já está na vitrine.'); } catch (e) { toast(e.message); } cuMeusCarrega(); return true; }
+  if (a === 'cu-pausa') {
+    const pz = el.dataset.p === '1'; let msg = '';
+    const ok = await btnRoda(el, async () => { try { await Store.cursoPausa(el.dataset.id, pz); return true; } catch (e) { msg = e.message; return false; } }, { busy: pz ? 'Pausando…' : 'Reativando…', ok: pz ? 'Pausado' : 'Reativado', err: 'Tente de novo' });
+    if (!ok) { toast(msg || 'Não deu agora. Tente de novo.'); return true; }
+    toast(pz ? 'Curso pausado: saiu da vitrine.' : 'Curso reativado: já está na vitrine.', false, 2500, true); setTimeout(cuMeusCarrega, 1200); return true;
+  }
   if (a === 'cu-loja') { if (el.dataset.id) abreLoja(el.dataset.id); return true; }
   if (a === 'cu-loja-share') { const v = ui.cuLoja && ui.cuLoja.v; if (!v) return true; const url = `${SITE}/loja/${v.slug}`; try { if (navigator.share) await navigator.share({ title: `Cursos de ${v.name} no UniRad`, url }); else { await navigator.clipboard.writeText(url); toast('Link da loja copiado.'); } } catch { /* cancelado */ } return true; }
   if (a === 'adm-cu-lemb') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { destaque: 'lembrar' }); toast('Lembrete enviado no sino.'); } catch (e) { el.disabled = false; toast(e.message); } return true; }
@@ -1645,7 +1678,7 @@ function cursosPanel(A) {
     <p class="small" style="margin:6px 0">${esc(c.descricao)}</p><a class="small culk" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.link)}</a>
     ${mot && mot.id === c.id ? `<div class="lnkbox"><p class="muted small">${mot.acao === 'recusar' ? 'Motivo da recusa (quem vende recebe no sino):' : 'O que precisa corrigir (quem vende recebe no sino):'}</p><textarea id="cuMotTx" rows="2" maxlength="200" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="${mot.acao}">Cancelar</button><button class="btn small" data-action="adm-cu-env">${mot.acao === 'recusar' ? 'Recusar' : 'Pedir correção'}</button></div></div>`
       : `<div class="arow gap8"><button class="btn small" data-action="adm-cu-ok" data-id="${c.id}">Aprovar</button><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="corrigir">Pedir correção</button><button class="btn out small danger" data-action="adm-cu-mot" data-id="${c.id}" data-acao="recusar">Recusar</button></div>`}</div>`).join('') : '<p class="muted small">Nenhum curso esperando aprovação.</p>';
-  const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" inputmode="decimal" maxlength="14" placeholder="Ex.: 29,90 (vazio: a definir)" value="${d.preco != null ? esc((d.preco / 100).toFixed(2).replace('.', ',')) : ''}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
+  const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" data-preco inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Ex.: 29,90 (vazio: a definir)" value="${esc(precoTxt(d.preco))}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
   const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${selo(v)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
     <div class="cuvtags">${v.conferido ? cuConf({ conferido: true }) : ''}${v.destaque ? `<span class="cutag in">Destaque até ${diaMes(v.destaque)}</span>` : ''}</div>
     ${v.cursos.map((c) => `<div class="arow2"><span><b>${esc(c.titulo)}</b></span><small class="muted">${(CU_EST[c.estado] || [c.estado])[0]} · ${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</small>${c.estado === 'aprovado' ? `<button class="linkbtn small danger" data-action="adm-cu-tirar" data-id="${c.id}">Tirar da vitrine</button>` : c.estado === 'retirado' ? `<button class="linkbtn small" data-action="adm-cu-tirar" data-id="${c.id}" data-v="aprovar">Voltar à vitrine</button>` : ''}</div>`).join('')}
