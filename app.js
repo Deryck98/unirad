@@ -26,6 +26,22 @@ const ago = (t) => {
 /* post e comentário anônimos: o servidor manda só a hora cheia (ta), nunca o minuto; aqui nunca aparece "min" */
 const agoAnon = (t) => { const h = Math.floor((Date.now() - t) / 3600000); return h < 1 ? 'há menos de 1 h' : h < 24 ? `há ${h} h` : `há ${Math.floor(h / 24)} d`; };
 const agoA = (x) => (x && x.ta ? agoAnon(x.t) : ago(x.t));
+/* hora embaixo do post (celular, como no Instagram): "há 46 min", "há 7 horas", "ontem", "há 3 dias", depois a data ("21 de dez.", com o ano se for de outro ano).
+   Anônimo continua só com a hora cheia (agoAnon): sem minuto, sem data e sem relógio. */
+const MES_C = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
+const quandoPost = (p) => {
+  if (!p || p.ta || isAnon(p.author)) return agoAnon(p.t);
+  const m = Math.floor((Date.now() - p.t) / 60000);
+  if (m < 1) return 'agora';
+  if (m < 60) return `há ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? 'há 1 hora' : `há ${h} horas`;
+  const d = new Date(p.t), hj = new Date(), dia = (x) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const dd = Math.round((dia(hj) - dia(d)) / 864e5);
+  if (dd <= 1) return 'ontem';
+  if (dd <= 7) return `há ${dd} dias`;
+  return `${d.getDate()} de ${MES_C[d.getMonth()]}${d.getFullYear() !== hj.getFullYear() ? ` de ${d.getFullYear()}` : ''}`;
+};
 /* o símbolo leva ids internos; guardar um por lugar (k) deixa o desenho igual a cada redesenho, sem repetir ids na tela */
 const logoMemo = new Map();
 const logo = (s = 36, k = '') => { const key = s + '|' + k; let v = logoMemo.get(key); if (!v) { if (logoMemo.size > 500) logoMemo.clear(); v = emblem({ size: s, text: false }); logoMemo.set(key, v); } return v; };
@@ -211,7 +227,7 @@ async function avTrimBlob(blob) {
 /* tocar no nome ou na foto abre o perfil: só acrescenta o toque ao elemento que já existe (o desenho não muda). Anônimo nunca abre. */
 const tapU = (uid, n) => (uid && !(n && isAnon(n)) && Store.mode === 'api' ? ` data-action="view-user" data-id="${esc(uid)}" role="link"` : '');
 const avTap = (html, uid, n) => { const t = tapU(uid, n); return t ? html.replace(/^<(img|div|span) /, `<$1${t} `) : html; };
-const avBtn = (n, key, uid, cls = '') => (uid && !isAnon(n) && Store.mode === 'api' ? `<button class="avbtn" data-action="avatar-tap" data-id="${uid}" data-src="${key ? esc(imgUrl(key)) : ''}" aria-label="${key ? 'Ampliar foto de ' : 'Ver perfil de '}${esc(n)}">${avatar(n, key, cls)}</button>` : avatar(n, key, cls));
+const avBtn = (n, key, uid, cls = '') => (uid && !isAnon(n) && Store.mode === 'api' ? `<button class="avbtn" data-action="avatar-tap" data-id="${uid}" data-src="${key ? esc(imgUrl(key)) : ''}" aria-label="Abrir perfil de ${esc(n)}">${avatar(n, key, cls)}</button>` : avatar(n, key, cls));
 
 function pollHtml(p) {
   const pl = p.poll;
@@ -293,7 +309,7 @@ function normUrlC(raw) {
 /* meu anel: colorido se há status meu que eu ainda não vi; cinza se já vi todos; sem status, nenhum */
 const myRing = () => { const m = Store.mode === 'api' && ui.stories && ui.stories.mine; return m && m.stories.length ? (m.stories.every((x) => x.seen) ? 'seen' : 'new') : null; };
 /* anel de status em volta da foto: 'new' (colorido) ou 'seen' (cinza); sem status, sem anel */
-const ringSm = (html, ring) => (ring ? `<span class="avring sm ${ring === 'seen' ? 'seen' : ''}" aria-hidden="true">${html}</span>` : html);
+const ringSm = (html, ring) => (ring ? `<span class="avring rgs sm ${ring === 'seen' ? 'seen' : ''}" aria-hidden="true">${html}</span>` : html);
 /* foto grande do perfil: com anel, tocar abre o status e o toque longo amplia; sem anel, tocar amplia (como antes) */
 function bigAv(u, size) {
   const img = avatar(u.name, u.avatar, size);
@@ -346,7 +362,7 @@ function postImg(p) {
   const src = imgUrl(p.image), d = keyWH(p.image);
   if (!d) return `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${src}"${imgWH(src)} alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
   const r = Math.min(1.91, Math.max(0.8, d[0] / d[1])); /* como no Instagram: entre 4:5 e 1,91:1; a foto aberta fica inteira */
-  return `<button class="pimgwrap fix" style="aspect-ratio:${r.toFixed(3)}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
+  return `<button class="pimgwrap fix" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
 }
 /* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
 const THUMB_W = 1080;
@@ -363,20 +379,20 @@ async function uploadPostPhoto(blob) {
 }
 const cardHtmlLast = new Map(); /* último desenho de cada cartão (para trocar só ele) */
 function postCard(p) {
-  const html = `<article class="post${ccEnc(p) ? ' ccenc' : ''}" data-pid="${esc(p.id)}">
+  const html = `<article class="post${ccEnc(p) ? ' ccenc' : ''}${p.image ? ' pmid' : ''}" data-pid="${esc(p.id)}">
     <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
       ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}</button> compartilhou</div>` : ''}
       <div class="phead">
         <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}</span>
-          <div class="pmeta muted small">${p.official ? '' : `${esc(regionLabel(p.region).split(' · ')[0])} · `}${agoA(p)}${p.edited ? ' · editado' : ''}</div>
+          <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
       ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
-      <p class="body">${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}</p>
+      <p class="body${p.cat === 'aviso' ? '' : p.image ? ' leg' : ' leg l5'}">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}${p.cat === 'aviso' ? '' : '<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button>'}</p>
       ${pollHtml(p)}${cvPost(p)}${vendaAviso(p.text, p.official)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       <div class="actions">
@@ -384,6 +400,7 @@ function postCard(p) {
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
         ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-pressed="${!!p.reposted}" aria-label="${shLabel(p)}">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}${p.pub ? `<button class="act" data-action="share-out" data-id="${p.id}" aria-label="Compartilhar nos Stories e em outras redes">${ic('out', 20)}</button>` : ''}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
       </div>
+      <div class="ptempo">${quandoPost(p)}</div>
     </div>
   </article>`;
   cardHtmlLast.set(p.id, html);
@@ -2232,7 +2249,7 @@ function storyBar() {
   if (Store.mode !== 'api' || !ui.user) return '';
   if (atuOn()) return storyBarOfc();
   const st = ui.stories, mine = st ? st.mine : { stories: [] }, off = mine.stories.length ? 1 : 0;
-  const me = `<div class="stitem"><button class="stav ${mine.stories.length ? `ring${mine.stories.every((x) => x.seen) ? ' seen' : ''}` : 'add'}" data-action="${mine.stories.length ? 'st-open' : 'new-story'}" data-g="0" aria-label="${mine.stories.length ? 'Ver seu status' : 'Criar status'}">${avatar(ui.user.name, ui.user.avatar)}${mine.stories.length ? '' : `<span class="stplus">${ic('plus', 14)}</span>`}</button>${mine.stories.length ? `<button class="stplus out" data-action="new-story" aria-label="Novo status">${ic('plus', 14)}</button>` : ''}<span class="stname">Seu status</span></div>`;
+  const me = `<div class="stitem"><button class="stav ${mine.stories.length ? `ring${mine.stories.every((x) => x.seen) ? ' seen' : ''}` : 'add'}" ${mine.stories.length ? 'data-action="st-open" data-g="0" aria-label="Ver seu status"' : `data-action="view-user" data-id="${esc(ui.user.id)}" aria-label="Abrir seu perfil"`}>${avatar(ui.user.name, ui.user.avatar)}</button><button class="stplus out${mine.stories.length ? '' : ' novo'}" data-action="new-story" aria-label="${mine.stories.length ? 'Novo status' : 'Criar status'}">${ic('plus', 14)}</button><span class="stname">Seu status</span></div>`;
   const others = (st ? st.groups : []).map((g, i) => `<div class="stitem"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : g.official ? `<span class="avofc">${logo(54, 'stb' + i)}</span>` : avatar(g.name, g.avatar)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
   const vs = st && st.vezSemana, sem = vs ? `<div class="stitem"><button class="stav vezsem" data-action="vez-semana" data-m="${esc(vs.id)}" aria-label="Sua vez da semana: ${esc(vs.q)}"><span class="avofc">${logo(54, 'vzs')}</span><i class="vezbdg">Sua vez</i></button><span class="stname b">Da semana</span></div>` : '';
   return `<div class="stbar" role="group" aria-label="Status">${me}${sem}${others}</div>`;
@@ -3021,8 +3038,15 @@ function bindStory() {
   if (sp) bindSwipeDown(sp, () => { if (!ui.sv) return; ui.sv.panel = false; const o = document.getElementById('stv'); if (o) { o.outerHTML = modalStory(); bindStory(); } }, 'button');
   let t0 = 0, x0 = 0, y0 = 0;
   let swallow = false;
-  z.addEventListener('pointerdown', (e) => { swallow = !!(ui.sv && ui.sv.cta); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); });
+  /* segurar (200 ms): pausa e esconde tudo, fica só a imagem com os adesivos; soltar mostra de novo e segue de onde parou */
+  let segT = 0;
+  const vids = (play) => ov.querySelectorAll('video').forEach((v) => { try { if (play) v.play(); else v.pause(); } catch { /* sem vídeo */ } });
+  const solta = () => { clearTimeout(segT); segT = 0; if (ov.classList.contains('segura')) { ov.classList.remove('segura'); vids(true); return true; } return false; };
+  z.addEventListener('pointerdown', (e) => { swallow = !!(ui.sv && ui.sv.cta); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); clearTimeout(segT);
+    if (!e.target.closest('.stvo, .cvote, .stvz button, .stad-tag, .stsld, .stcnt button, .stlink, .stask')) segT = setTimeout(() => { segT = 0; if (t0 && ui.sv && !ui.sv.panel) { ov.classList.add('segura'); ov._seg = true; vids(false); } }, 200); });
+  z.addEventListener('pointermove', (e) => { if (segT && (Math.abs(e.clientX - x0) > 14 || Math.abs(e.clientY - y0) > 14)) { clearTimeout(segT); segT = 0; } });
   const up = (e) => {
+    if (solta()) { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* segurou: não conta como toque */
     if (!t0) return;
     if (e.target && e.target.closest && e.target.closest('.stvo, .cvote, .stvz button, .stad-tag, .stsld, .stcnt button, .stlink, .stask')) { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
     if (swallow) { swallow = false; t0 = 0; stCta(false); return; } /* toque fora do cartão com o balão aberto: só fecha o balão */ const held = Date.now() - t0, dx = e.clientX - x0, dy = e.clientY - y0; t0 = 0;
@@ -3031,13 +3055,14 @@ function bindStory() {
     if (held < 350 && Math.abs(dx) < 14 && Math.abs(dy) < 14) { const wr = wide() && ov.querySelector('.stwrap').getBoundingClientRect(); if (wr ? x0 < wr.left + wr.width * 0.33 : x0 < window.innerWidth * 0.33) stPrev(); else stNext(); }
   };
   z.addEventListener('pointerup', up);
-  z.addEventListener('pointercancel', () => { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); });
+  z.addEventListener('pointercancel', () => { solta(); t0 = 0; if (!stPausa()) ov.classList.remove('paused'); });
   // deslizar para baixo em qualquer ponto da tela fecha o status (a tela acompanha o dedo);
   // para o lado troca de pessoa; para cima abre "Quem viu" (dono) ou o campo "Enviar mensagem" (quem vê)
   const wrap = ov.querySelector('.stwrap'); let sy = 0, sx = 0, dragging = false, moved = false, lado = false;
   wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button,input,.stpanel')) return; sy = e.clientY; sx = e.clientX; dragging = true; moved = false; lado = false; });
   wrap.addEventListener('pointermove', (e) => {
     if (!dragging) return; const dy = e.clientY - sy, dx = e.clientX - sx;
+    if (ov._seg) return; /* segurando: arrastar não passa nem fecha */
     if (!moved && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) && !(ui.sv && ui.sv.panel) && !wide()) { moved = lado = true; ov.classList.add('paused'); wrap.style.transition = 'none'; }
     if (lado) { wrap.style.transform = `translateX(${dx}px)`; return; }
     if (!moved && (dy < 12 || Math.abs(dx) > dy)) return;
@@ -3046,6 +3071,7 @@ function bindStory() {
   });
   const end = (e) => {
     if (!dragging) return; dragging = false;
+    if (ov._seg) { ov._seg = false; lado = false; moved = false; wrap.style.transition = ''; wrap.style.transform = ''; wrap.style.opacity = ''; return; }
     const dy = e.clientY - sy, dx = e.clientX - sx;
     if (lado) { lado = false; wrap.style.transition = ''; wrap.style.transform = ''; if (Math.abs(dx) > 60) return stGrupo(dx < 0 ? 1 : -1); if (!stPausa()) ov.classList.remove('paused'); return; }
     if (moved && dy > 80) return closeModal();
@@ -3277,7 +3303,7 @@ async function loadSugg() {
 }
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
-  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); } } else render(); } } catch { /* sem status */ }
+  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; rgAgenda(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); } } else render(); } } catch { /* sem status */ }
 }
 
 /* ---- Início fluido: volta onde estava, novidades em silêncio, rolagem infinita e post novo no topo ---- */
@@ -6132,6 +6158,87 @@ function patchKids(pa, pb) {
 /* qualquer mudança feita direto na tela de fundo (fora do render) obriga a comparar de novo no próximo desenho */
 let shellHtmlLast = null;
 const shellMO = new MutationObserver(() => { shellHtmlLast = null; });
+/* ===== Anel e foto viram botão: regra única para toda foto de pessoa =====
+   Foto de quem tem status ativo que eu posso ver ganha o anel (colorido = não visto, cinza = visto) e o toque abre o status.
+   O nome, e a foto sem anel, abrem o perfil. Anônimo nunca tem id na tela, então nunca abre nada. */
+async function abreUser(id) {
+  if (!id) return;
+  /* abre na hora com o esqueleto do perfil; os dados entram quando chegam */
+  ui.viewUser = { id, loading: true }; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
+  let u = null;
+  try { u = await Store.getUser(id); } catch (e) { toast(e.message); }
+  if (!ui.viewUser || ui.viewUser.id !== id || ui.modal !== 'user') return;
+  if (!u) { closeModal(); return; }
+  ui.viewUser = u; render(); srhSync(u);
+  if (u.restricted) return;
+  Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+}
+/* abre o status da pessoa; se ele saiu do ar (ou não posso ver), abre o perfil quando "perfil" for true */
+async function abreRing(id, perfil) {
+  const st = ui.stories;
+  if (id === ui.user.id && st && st.mine && st.mine.stories.length) { ui.svOne = null; ui.sv = { g: 0, i: 0 }; showStory(true); return ui.modal ? openOver('story') : openModal('story'); }
+  let g = null; try { g = await Store.userStories(id); } catch (e) { if (!perfil) { toast(e.message); return; } }
+  if (!g || !g.stories.length) {
+    ringX.delete(id); ui.rgSem = ui.rgSem || new Set(); ui.rgSem.add(id); rgDecora(true);
+    if (perfil) return abreUser(id);
+    toast('Este status já saiu do ar.'); if (ui.viewUser && ui.viewUser.id === id) { ui.viewUser.ring = null; render(); } return;
+  }
+  ui.svOne = g; ui.ringG = { uid: id, g }; const k = g.stories.findIndex((x) => !x.seen); ui.sv = { g: 0, i: k < 0 ? 0 : k };
+  showStory(true); return ui.modal ? openOver('story') : openModal('story');
+}
+const ringX = new Map(); /* anéis que o servidor mandou nas listas (busca, seguidores) */
+function ringOf(uid) {
+  if (!uid || !ui.user || (ui.rgSem && ui.rgSem.has(uid))) return null;
+  if (ui.ringG && ui.ringG.uid === uid) return ui.ringG.g.stories.every((x) => x.seen) ? 'seen' : 'new';
+  const st = ui.stories;
+  if (st) {
+    if (uid === ui.user.id) return st.mine && st.mine.stories.length ? (st.mine.stories.every((x) => x.seen) ? 'seen' : 'new') : null;
+    const g = (st.groups || []).find((x) => x.userId === uid && !x.anon);
+    if (g) return g.seen || g.stories.every((x) => x.seen) ? 'seen' : 'new';
+  }
+  return ringX.get(uid) || null;
+}
+const RG_DONO = '[data-action="view-user"],[data-action="avatar-tap"],[data-action="chat-profile"],[data-action="chat-start"],[data-action="adm-sel"],[data-uid],[role="link"][data-id]';
+const RG_BOTAO = '.avbtn,.bav,.nfoto,.nav2,.avofc[data-action]';
+function rgNome(dono, av) {
+  const l = (dono.dataset.rgl0 !== undefined ? dono.dataset.rgl0 : dono.getAttribute('aria-label')) || '';
+  const n = l.replace(/^(Ver status de|Abrir perfil de|Ver perfil de|Ver perfil do|Ampliar foto de)\s+/i, '').trim();
+  if (n && n !== l) return n;
+  const b = (dono.closest('.chrow,.frow,.srp,.post,.cmt,.aurow,.nrow,.brow') || dono).querySelector('b,.linkname,.fname');
+  return b ? b.textContent.trim() : (av.textContent || '').trim();
+}
+function rgDecora() {
+  if (!ui.user || Store.mode !== 'api') return;
+  document.querySelectorAll('.avatar, .avofc, span.avring').forEach((av) => {
+    if (av.closest('#stv, .stbar, .sed-ov, .stedit, .pav, .nb2, [data-action="ring-open"]') || (av.parentElement && av.parentElement.matches('span.avring') && !av.matches('span.avring'))) return;
+    const dono = av.closest(RG_DONO); const uid = dono && (dono.dataset.uid || dono.dataset.id);
+    const r = uid ? (av.matches('span.avring') ? (ui.rgSem && ui.rgSem.has(uid) ? null : av.classList.contains('seen') ? 'seen' : 'new') : ringOf(uid)) : null;
+    const bt0 = av.closest(RG_BOTAO); const alvo = av.matches('span.avring') ? av : (bt0 && bt0 === av.closest(RG_DONO) ? bt0 : av); /* a marca fica no botão da foto, que recebe o toque */
+    const antes = alvo.dataset.rg || '', agora = r ? uid : '';
+    if (antes === agora && (alvo.dataset.rgs || '') === (r || '')) return;
+    if (r) { alvo.dataset.rg = uid; alvo.dataset.rgs = r; alvo.classList.add('st'); alvo.classList.toggle('seen', r === 'seen'); if (alvo !== av) { av.classList.add('st'); av.classList.toggle('seen', r === 'seen'); } }
+    else { delete alvo.dataset.rg; delete alvo.dataset.rgs; if (!alvo.matches('span.avring')) { alvo.classList.remove('st', 'seen'); av.classList.remove('st', 'seen'); } }
+    /* leitor de tela: "Ver status de [nome]" / "Abrir perfil de [nome]" */
+    const bt = av.closest(RG_BOTAO);
+    const quem = dono ? rgNome(dono, av) : '';
+    if (bt && dono === bt) { if (bt.dataset.rgl0 === undefined) bt.dataset.rgl0 = bt.getAttribute('aria-label') || ''; bt.setAttribute('aria-label', r ? `Ver status de ${quem}` : quem ? `Abrir perfil de ${quem}` : bt.dataset.rgl0); }
+    else if (r) { alvo.setAttribute('role', 'button'); alvo.setAttribute('aria-label', `Ver status de ${quem}`); alvo.tabIndex = 0; }
+    else if (alvo.getAttribute('aria-label') && alvo.getAttribute('aria-label').startsWith('Ver status de')) { alvo.removeAttribute('role'); alvo.removeAttribute('aria-label'); alvo.removeAttribute('tabindex'); }
+  });
+}
+let rgVez = 0;
+/* legenda cortada (celular): mede cada cartão uma vez quando ele entra na tela (nunca na rolagem); só mostra "mais" se o texto passou do corte */
+const LEG_CEL = window.matchMedia('(max-width:1023px)');
+function legMede() {
+  if (!LEG_CEL.matches) return;
+  document.querySelectorAll('.post .body.leg:not([data-lm])').forEach((b) => {
+    if (!b.offsetParent || b.closest('.pvpost')) return;
+    b.dataset.lm = '1';
+    if (b.scrollHeight > b.clientHeight + 2) b.dataset.lg = '1';
+  });
+}
+const rgAgenda = () => { if (rgVez) return; rgVez = requestAnimationFrame(() => { rgVez = 0; rgDecora(); legMede(); }); };
+new MutationObserver(rgAgenda).observe(document.documentElement, { childList: true, subtree: true });
 function render() {
   if (ui.svOne && ui.modal !== 'story' && !(ui.stk || []).includes('story')) ui.svOne = null;
   if (!ui.user) ui.guard = 0;
@@ -6443,6 +6550,9 @@ const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (
 
 /* ---------- eventos ---------- */
 document.addEventListener('click', async (ev) => {
+  /* foto com anel (status ativo): abre o status; o nome e a foto sem anel seguem abrindo o perfil */
+  const rgEl = ui.user && Store.mode === 'api' && ev.target.closest && ev.target.closest('[data-rg]');
+  if (rgEl && !ringLong.fired && !ev.target.closest('#stv')) { ev.preventDefault(); ev.stopPropagation(); return abreRing(rgEl.dataset.rg, true); }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
@@ -6466,12 +6576,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'show-terms') { ev.preventDefault(); if (!ui.user) { openRootModal(sheet('Regras do UniRad', TERMS)); return; } return openModal('terms'); }
     if (a === 'ring-open') {
       if (ringLong.fired) { ringLong.fired = false; return; } /* foi toque longo: já ampliou */
-      const id = el.dataset.id;
-      if (id === ui.user.id) { const st = ui.stories; if (st && st.mine && st.mine.stories.length) { ui.svOne = null; ui.sv = { g: 0, i: 0 }; showStory(true); return ui.modal ? openOver('story') : openModal('story'); } }
-      let g = null; try { g = await Store.userStories(id); } catch (e) { toast(e.message); return; }
-      if (!g || !g.stories.length) { toast('Este status já saiu do ar.'); if (ui.viewUser && ui.viewUser.id === id) { ui.viewUser.ring = null; render(); } return; }
-      ui.svOne = g; ui.ringG = { uid: id, g }; const k = g.stories.findIndex((x) => !x.seen); ui.sv = { g: 0, i: k < 0 ? 0 : k };
-      showStory(true); return ui.modal ? openOver('story') : openModal('story');
+      return abreRing(el.dataset.id);
     }
     if (a === 'u-posts') { const h = document.getElementById('upostsec') || document.getElementById('mypostsec'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'likers') { ui.lk = { id: el.dataset.id, q: '', people: null, more: false, next: null, total: 0, rx: {} }; if (ui.modal) openOver('likers'); else openModal('likers'); lkWatch(); return loadLikers(); }
@@ -6486,18 +6591,10 @@ document.addEventListener('click', async (ev) => {
       const u = ((ui.sr.res && ui.sr.res.people) || []).find((x) => x.id === el.dataset.id) || srhList().find((x) => x.k !== 't' && x.id === el.dataset.id);
       if (u) srhAdd({ k: 'p', id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, ...(u.verde ? { verde: u.verde } : {}), ...(u.official ? { official: true } : {}), role: u.role || '', region: u.region || 0 });
     }
-    if (a === 'view-user' || a === 'avatar-tap') {
-      const id = el.dataset.id;
-      /* abre na hora com o esqueleto do perfil; os dados entram quando chegam */
-      ui.viewUser = { id, loading: true }; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
-      let u = null;
-      try { u = await Store.getUser(id); } catch (e) { toast(e.message); }
-      if (!ui.viewUser || ui.viewUser.id !== id || ui.modal !== 'user') return;
-      if (!u) { closeModal(); return; }
-      ui.viewUser = u; render(); srhSync(u);
-      if (u.restricted) return;
-      Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
-      return;
+    if (a === 'view-user' || a === 'avatar-tap') return abreUser(el.dataset.id);
+    if (a === 'leg-mais') { /* "mais"/"menos" da legenda: abre ali mesmo, sem abrir o post */
+      const b = el.closest('.body'), ab = !b.classList.contains('aberta');
+      b.classList.toggle('aberta', ab); el.textContent = ab ? 'menos' : 'mais'; el.setAttribute('aria-expanded', String(ab)); el.setAttribute('aria-label', ab ? 'Ver menos' : 'Ver mais'); return;
     }
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
     if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
@@ -7563,6 +7660,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'new-photo') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
+    if (a === 'zoom' && el.dataset.pid && LEG_CEL.matches && el.closest('.post') && !el.closest('.pvpost')) return; /* celular: a foto do feed já aparece aberta, como no Instagram; tocar nela não abre nada */
     if (a === 'zoom' && el.dataset.pid) {
       /* foto do post: dois toques curtem (só curtem, nunca descurtem); um toque abre a foto */
       const pid = el.dataset.pid, src = el.dataset.src;
