@@ -1273,20 +1273,19 @@ MODAIS_EXTRA.delayok = () => modalDelayOk();
    O UniRad só mostra o curso: a compra é no link do vendedor. Todo curso passa pela aprovação do fundador antes de aparecer.
    Curso de vendedor em Destaque vem primeiro, com cartão maior, borda amarela e a etiqueta "Em destaque". */
 const CU_MOD = { online: 'Online', presencial: 'Presencial', ebook: 'E-book' };
-/* preço em reais: só números e vírgula, com ponto de milhar enquanto digita (1.250,00); vazio = a combinar.
-   O valor vai ao servidor como texto, do mesmo jeito de antes (o servidor entende "1.250,00"). */
+/* preço em reais, sempre completo enquanto digita (como no app do banco): os números entram pela direita,
+   2 → 0,02 · 299 → 2,99 · 2990 → 29,90 · 125000 → 1.250,00. Só números; apagar tudo = vazio ("a combinar").
+   Colar "29,9" ou "1.250" entende os reais. O valor vai ao servidor como texto, do mesmo jeito de antes. */
 const precoTxt = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
-function precoMask(v, fim) {
-  let t = String(v || '').replace(/[^\d,]/g, ''); const i = t.indexOf(',');
-  let int = (i < 0 ? t : t.slice(0, i)).replace(/,/g, ''), dec = i < 0 ? null : t.slice(i + 1).replace(/,/g, '').slice(0, 2);
-  int = int.replace(/^0+(?=\d)/, '').slice(0, 7);
-  if (!int && dec == null) return '';
-  if (!int) int = '0';
-  if (fim) dec = (dec || '').padEnd(2, '0');
-  return int.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (dec == null ? '' : ',' + dec);
+const precoCent = (n) => { const c = Number(n); return Number.isFinite(c) && c > 0 ? precoTxt(Math.min(c, 999999999)) : ''; };
+function precoMask(v, colado) {
+  const t = String(v || '');
+  if (colado && /,/.test(t)) { const [i, d = ''] = t.replace(/[^\d,]/g, '').split(','); return (i || d) ? precoCent(Number(i || 0) * 100 + Number((d + '00').slice(0, 2))) : ''; }
+  if (colado && !/[,.]\d{1,2}$/.test(t.trim())) { const i = t.replace(/\D/g, ''); return i ? precoCent(Number(i) * 100) : ''; }
+  const dg = t.replace(/\D/g, '').replace(/^0+/, '');
+  return dg ? precoCent(dg.slice(0, 9)) : /0/.test(t) ? '0,00' : ''; /* só zero = curso grátis */
 }
-document.addEventListener('input', (e) => { const t = e.target; if (!t || !t.matches || !t.matches('input[data-preco]')) return; const v = precoMask(t.value, false); if (v !== t.value) { t.value = v; try { t.setSelectionRange(v.length, v.length); } catch { /* campo sem cursor */ } } });
-document.addEventListener('focusout', (e) => { const t = e.target; if (t && t.matches && t.matches('input[data-preco]') && t.value) t.value = precoMask(t.value, true); });
+document.addEventListener('input', (e) => { const t = e.target; if (!t || !t.matches || !t.matches('input[data-preco]')) return; const apaga = /^delete/.test(e.inputType || ''), v = apaga && !/[1-9]/.test(t.value) ? '' : precoMask(t.value, e.inputType === 'insertFromPaste'); if (v !== t.value) t.value = v; try { t.setSelectionRange(v.length, v.length); } catch { /* campo sem cursor */ } });
 const CU_FILTROS = [['todos', 'Todos'], ['online', 'Online'], ['presencial', 'Presencial'], ['ebook', 'E-books']];
 const cuPreco = (c) => (c == null ? 'A combinar' : c === 0 ? 'Grátis' : 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const cuLink = (slug) => `${SITE}/curso/${slug}`;
@@ -1361,8 +1360,8 @@ function modalCursoNovo() {
     <label>Descrição curta <i class="req">*</i><textarea name="descricao" maxlength="300" rows="3" required placeholder="O que a pessoa aprende, carga horária, certificado…">${vl('descricao')}</textarea></label>
     <div class="chips" role="group" aria-label="Modalidade">${Object.entries(CU_MOD).map(([v, t]) => `<button type="button" class="chip2 ${m === v ? 'on' : ''}" data-action="cu-mod" data-v="${v}">${t}</button>`).join('')}</div>
     <label ${m === 'presencial' ? '' : 'hidden'} id="cuCid">Cidade <i class="req">*</i><input name="cidade" maxlength="60" placeholder="Ex.: Cidade Inventada" value="${vl('cidade')}"></label>
-    <label>Preço <span class="muted small">(opcional)</span><input name="preco" data-preco inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Ex.: 199,90" value="${pr}"></label>
-    <p class="muted small cuhint">Vazio aparece "a combinar". Curso grátis: digite 0.</p>
+    <label>Preço <span class="muted small">(opcional)</span><input name="preco" data-preco inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Ex.: 199,90" value="${pr}"></label>
+    <p class="muted small cuhint">Digite só os números: 2990 vira 29,90. Vazio aparece "a combinar". Curso grátis: digite 0.</p>
     <label>Link de compra <i class="req">*</i><input name="link" type="url" inputmode="url" maxlength="300" required placeholder="https://" value="${vl('link')}"></label>
     <div class="cufoto"><input type="file" id="cuFotoIn" accept="image/*" hidden><img id="cuFotoPrev" alt="Foto escolhida" ${ui.cuFoto || (E && E.imagem) ? `${!ui.cuFoto && E && E.imagem ? `src="${imgUrl(E.imagem)}"` : ''}` : 'hidden'}><button type="button" class="btn out sm" data-action="cu-foto">${ic('camera', 16)} ${ui.cuFoto || (E && E.imagem) ? 'Trocar foto' : 'Escolher foto'}</button></div>
     <p class="muted small">O UniRad confere cada curso antes de aparecer na vitrine. A compra é feita no seu link: o UniRad não cobra nada nem participa da venda.</p>
@@ -1678,7 +1677,7 @@ function cursosPanel(A) {
     <p class="small" style="margin:6px 0">${esc(c.descricao)}</p><a class="small culk" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.link)}</a>
     ${mot && mot.id === c.id ? `<div class="lnkbox"><p class="muted small">${mot.acao === 'recusar' ? 'Motivo da recusa (quem vende recebe no sino):' : 'O que precisa corrigir (quem vende recebe no sino):'}</p><textarea id="cuMotTx" rows="2" maxlength="200" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="${mot.acao}">Cancelar</button><button class="btn small" data-action="adm-cu-env">${mot.acao === 'recusar' ? 'Recusar' : 'Pedir correção'}</button></div></div>`
       : `<div class="arow gap8"><button class="btn small" data-action="adm-cu-ok" data-id="${c.id}">Aprovar</button><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="corrigir">Pedir correção</button><button class="btn out small danger" data-action="adm-cu-mot" data-id="${c.id}" data-acao="recusar">Recusar</button></div>`}</div>`).join('') : '<p class="muted small">Nenhum curso esperando aprovação.</p>';
-  const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" data-preco inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Ex.: 29,90 (vazio: a definir)" value="${esc(precoTxt(d.preco))}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
+  const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" data-preco inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Ex.: 29,90 (vazio: a definir)" value="${esc(precoTxt(d.preco))}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
   const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${selo(v)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
     <div class="cuvtags">${v.conferido ? cuConf({ conferido: true }) : ''}${v.destaque ? `<span class="cutag in">Destaque até ${diaMes(v.destaque)}</span>` : ''}</div>
     ${v.cursos.map((c) => `<div class="arow2"><span><b>${esc(c.titulo)}</b></span><small class="muted">${(CU_EST[c.estado] || [c.estado])[0]} · ${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</small>${c.estado === 'aprovado' ? `<button class="linkbtn small danger" data-action="adm-cu-tirar" data-id="${c.id}">Tirar da vitrine</button>` : c.estado === 'retirado' ? `<button class="linkbtn small" data-action="adm-cu-tirar" data-id="${c.id}" data-v="aprovar">Voltar à vitrine</button>` : ''}</div>`).join('')}
