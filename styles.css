@@ -3274,3 +3274,9 @@ html[data-theme=dark] .btn.cuenv.bok-on{background:#16a34a;border-color:#16a34a}
 .cufoto img{width:120px;height:auto;max-height:120px;aspect-ratio:auto;object-fit:contain;background:var(--soft)}
 .btn.cuenv.bok-on{white-space:normal;line-height:1.25}
 .stickybtns [data-action=close-modal][hidden]{display:none}
+/* janela de aviso de link de venda ao publicar */
+.vendapub{display:flex;flex-direction:column;align-items:stretch;gap:10px;text-align:center;padding:4px 0 6px}
+.vendapub>b{font-size:var(--fs4,18px);line-height:1.3}
+.vendapub>p{margin:0 0 4px}
+.vendapic{align-self:center;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--soft);color:var(--navy,#0b1f3a)}
+html[data-theme=dark] .vendapic{color:var(--gold)}
