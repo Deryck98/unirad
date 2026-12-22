@@ -48,6 +48,7 @@ const api = {
   adminResetLink(id) { return call('POST', `/admin/users/${id}/reset-link`); },
   async logout() { await call('POST', '/logout'); },
   async deleteAccount(password) { await call('DELETE', '/me', { password }); },
+  trocarSenha(atual, nova) { return call('POST', '/me/senha', { atual, nova }); },
   async setAnon(anon) { await call('PATCH', '/me', { anon }); },
   saveProfile(p) { return call('PATCH', '/me', p); },
   saveOfcProfile(p) { return call('PUT', '/admin/ofc-perfil', p); },

@@ -25,7 +25,7 @@ const REG = 16, LINK = 'https://cursos.exemplo.com/painel';
   const num = () => String(100000 + Math.floor(Math.random() * 800000));
   const conta = async (nome, extra = {}) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { name: nome, email: `cp${k++}x${stamp}@exemplo.com`, crtr: num() + 'T', role: 'Técnico em Radiologia', region: REG, password: 'senha12345', consent: true, fill: 5000, anon: false, ...extra }); if (r.s === 201) break; }
+    let r; for (let i = 0; i < 5; i++) { r = await api(pg, 'POST', '/api/signup', { idade: true, name: nome, email: `cp${k++}x${stamp}@exemplo.com`, crtr: num() + 'T', role: 'Técnico em Radiologia', region: REG, password: 'senha12345', consent: true, fill: 5000, anon: false, ...extra }); if (r.s === 201) break; }
     const me = (await api(pg, 'GET', '/api/me')).d; if (!me || !me.user) console.log('cadastro falhou', nome, r.s, r.tx.slice(0, 200));
     return { c, pg, id: me && me.user && me.user.id, nome };
   };

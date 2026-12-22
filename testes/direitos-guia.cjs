@@ -26,7 +26,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await c.addInitScript((t) => { localStorage.setItem('unirad-tema', t); localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); localStorage.setItem('unirad_chtip', '1'); }, tema);
     const pg = await c.newPage(); pg.setDefaultTimeout(5000); const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
     await pg.goto(B + '/api/health');
-    await pg.evaluate(async () => fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Teste Direitos', email: `dg${Date.now()}x${Math.random().toString(36).slice(2, 7)}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', consent: true, fill: 5000, anon: false }) }));
+    await pg.evaluate(async () => fetch('/api/signup', { idade: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Teste Direitos', email: `dg${Date.now()}x${Math.random().toString(36).slice(2, 7)}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', consent: true, fill: 5000, anon: false }) }));
     await pg.goto(B + '/'); await sleep(3000);
     await pg.click('[data-action="tab"][data-t="direitos"]'); await sleep(1500);
     return { c, pg, errs };

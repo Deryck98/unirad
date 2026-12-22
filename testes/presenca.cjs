@@ -45,7 +45,7 @@ const MIN = 60000, H = 3600000;
   const br = await chromium.launch(); const stamp = Date.now(); let k = 0; const erros = [];
   const conta = async (nome, extra = {}) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    const r = await api(pg, 'POST', '/api/signup', { name: nome, email: `ps${k++}x${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 9, password: 'senha12345', fill: 5000, anon: false, ...extra });
+    const r = await api(pg, 'POST', '/api/signup', { idade: true, name: nome, email: `ps${k++}x${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 9, password: 'senha12345', fill: 5000, anon: false, ...extra });
     const me = r.s === 201 ? (await api(pg, 'GET', '/api/me')).d : null; if (!me) console.log('cadastro falhou', nome, r.s, r.tx.slice(0, 200));
     return { c, pg, id: me && me.user.id, me: me && me.user };
   };

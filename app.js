@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN } from './limites.js';
 
 const $app = document.getElementById('app');
 let Store = null;
@@ -2210,7 +2210,7 @@ function screenSignup() {
         <select name="course" required><option value="">Selecione</option><option>Técnico em Radiologia</option><option>Tecnólogo em Radiologia</option></select></label>
       <div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Você entra com o selo amarelo de estudante</b><p class="small">Pode ler, publicar, comentar, reagir, conversar e ver vagas. Publicar vaga ou salário, relatar atraso, avaliar e votar nas enquetes de salário e escala é para quem tem CRTR.</p></div></div>
       <label class="check"><input type="checkbox" name="decl" required><span>Declaro que as informações são verdadeiras. Se forem falsas, a conta é suspensa. <i class="req">*</i></span></label>
-      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> <i class="req">*</i></span></label>
+      ${caixaIdade()}
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Criar cadastro</button>
     </form>
@@ -2233,7 +2233,7 @@ function screenSignup() {
         <div class="reglist short" id="reglist">${regionListHtml()}</div>
       </div>
       <p class="muted small">${ic('lock', 14)} Seu CRTR nunca aparece para os outros. Em cada post você escolhe se quer ficar anônimo.</p>
-      <label class="check"><input type="checkbox" name="terms" required><span>Li e aceito as <a href="#" data-action="show-terms">regras do UniRad</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> <i class="req">*</i></span></label>
+      ${caixaIdade()}
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Criar cadastro</button>
     </form>
@@ -4874,6 +4874,7 @@ function screenProfile() {
       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso no sino e no celular quando sair vaga nova na sua região. No máximo 3 por dia.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
       <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
+      ${api && celular() ? `<button class="lrow" data-action="senha-open"><span>Trocar senha<small class="muted">Pede a senha atual. Os outros aparelhos saem da conta.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api && !u.admin && !u.student ? `<button class="lrow" data-action="crtrfix-open"><span>Corrigir meu CRTR<small class="muted">Número, função ou região errados? Corrija aqui.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-announce"><span>Publicar aviso do UniRad</span>${ic('chev', 18)}</button>` : ''}
@@ -5506,6 +5507,8 @@ async function atrProprio(placeId) {
   atrT = 0; await atrResumo(true);
   const w = atrVisto(); if (w && atrAgora) { w.r = Math.max(w.r, atrAgora.r); w.a = Math.max(w.a, atrAgora.a); atrGuarda(w); updateBell(); }
 }
+/* caixinha obrigatória do cadastro (idade mínima num lugar só: IDADE_MIN em limites.js) */
+const caixaIdade = () => `<label class="check"><input type="checkbox" name="terms" required><span>Tenho ${IDADE_MIN} anos ou mais e li a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> e os <a href="termos.html" target="_blank" rel="noopener">Termos</a> <i class="req">*</i></span></label>`;
 const atrNovo = () => (celular() ? '<i class="tnovo">Novo</i>' : '');
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const pushSupported = () => Store.mode === 'api' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -6078,6 +6081,18 @@ function modalInstall() {
     : '<ol class="steps"><li>Toque nos <b>três pontinhos</b> do navegador.</li><li>Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme.</li></ol>');
 }
 
+/* Trocar senha com a conta aberta (Perfil › Configurações, só celular): senha atual, nova (8 a 100, como no cadastro) e confirmação.
+   O servidor confere a atual com as mesmas travas do login e encerra as OUTRAS sessões; este aparelho continua entrado. */
+function modalSenha() {
+  const pw = (n, l, ac) => `<label>${l}<span class="pwbox"><input name="${n}" type="password" autocomplete="${ac}" minlength="8" maxlength="100" required><button type="button" class="eye" data-action="toggle-pw" aria-label="Mostrar senha">${ic('eye', 22)}</button></span></label>`;
+  return sheet('Trocar senha', `<form data-form="senha" novalidate>
+    ${pw('atual', 'Senha atual', 'current-password')}
+    ${pw('nova', 'Senha nova', 'new-password')}<p class="muted small" style="margin:-6px 0 10px">De 8 a 100 caracteres.</p>
+    ${pw('nova2', 'Repita a senha nova', 'new-password')}
+    <p class="muted small">Ao trocar, os outros aparelhos onde você entrou saem da conta. Este continua.</p>
+    <div class="error" id="formError" role="alert"></div>
+    <button class="btn big" type="submit">Trocar senha</button></form>`);
+}
 function modalDeleteAccount() {
   return sheet('Apagar minha conta', `<form data-form="delete" novalidate>
     <p>Isso apaga sua conta, suas publicações, comentários e relatos. Não dá para desfazer.</p>
@@ -6343,7 +6358,7 @@ function render() {
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -7783,6 +7798,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'change-avatar') { document.getElementById('avatarIn').click(); return; }
     if (a === 'remove-avatar') { await Store.saveProfile({ avatar: '' }); ui.user.avatar = ''; return render(); }
     if (a === 'ask-delete') return openModal('delete');
+    if (a === 'senha-open') return openModal('senha');
     if (a === 'rx-pick' || a === 'like') {
       if (a === 'like' && Date.now() < rxBlock) return;
       const fly = a === 'rx-pick' ? { rect: el.getBoundingClientRect(), emoji: rxEmoji(el.dataset.r) } : null;
@@ -7936,9 +7952,9 @@ document.addEventListener('submit', async (ev) => {
       if (!EST_CURSOS.includes(String(d.get('course') || ''))) return err('Escolha o seu curso.');
       if (!ui.regionPick) return err('Escolha a região onde você estuda.');
       if (!d.get('decl')) return err('Confirme que as informações são verdadeiras.');
-      if (!d.get('terms')) return err('Aceite as regras para continuar.');
+      if (!d.get('terms')) return err(`Marque a caixinha: é preciso ter ${IDADE_MIN} anos ou mais.`);
       busy(f, true);
-      try { ui.user = await Store.signup({ kind: 'estudante', name, email, password, course: String(d.get('course') || ''), school: String(d.get('school')).trim(), mat, decl: true, region: ui.regionPick, anon: false, website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
+      try { ui.user = await Store.signup({ kind: 'estudante', name, email, password, course: String(d.get('course') || ''), school: String(d.get('school')).trim(), mat, decl: true, idade: true, region: ui.regionPick, anon: false, website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
       ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; ui.sdEst = false; window.scrollTo(0, 0);
       await refresh(); startOnb(); return;
@@ -7950,9 +7966,9 @@ document.addEventListener('submit', async (ev) => {
       if (digits.length < 3 || digits.length > 6) return err('Digite o número do CRTR (só os números).');
       if (!d.get('role')) return err('Escolha sua função.');
       if (!ui.regionPick) return err('Escolha a região do seu CRTR.');
-      if (!d.get('terms')) return err('Aceite as regras para continuar.');
+      if (!d.get('terms')) return err(`Marque a caixinha: é preciso ter ${IDADE_MIN} anos ou mais.`);
       busy(f, true);
-      try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), region: ui.regionPick, anon: !!d.get('anon'), website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
+      try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), idade: true, region: ui.regionPick, anon: !!d.get('anon'), website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
       ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; window.scrollTo(0, 0);
       await refresh(); startOnb(); return;
@@ -8147,6 +8163,18 @@ document.addEventListener('submit', async (ev) => {
       const l = document.getElementById('clist'); if (l) l.scrollTop = l.scrollHeight;
       sendComment(p, c);
 
+    }
+    if (kind === 'senha') {
+      const atual = String(d.get('atual') || ''), nova = String(d.get('nova') || ''), nova2 = String(d.get('nova2') || '');
+      if (!atual) return err('Digite a sua senha atual.');
+      if (nova.length < 8 || nova.length > 100) return err('A senha nova precisa ter de 8 a 100 caracteres.');
+      if (nova !== nova2) return err('A senha nova e a repetição não são iguais.');
+      if (nova === atual) return err('A senha nova precisa ser diferente da atual.');
+      busy(f, true);
+      try { await Store.trocarSenha(atual, nova); }
+      finally { busy(f, false); }
+      closeModal(); toast('Senha trocada. Os outros aparelhos saíram da conta.');
+      return;
     }
     if (kind === 'delete') {
       busy(f, true);

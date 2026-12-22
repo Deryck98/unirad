@@ -24,7 +24,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await c.addInitScript((t) => { localStorage.setItem('unirad-tema', t); localStorage.setItem('unirad-push-ask', String(Date.now())); localStorage.setItem('unirad_inst_hide', String(Date.now() + 9e9)); }, tema);
     const pg = await c.newPage(); pg.on('pageerror', (e) => errs.push(tema + ': ' + e.message));
     await pg.goto(B + '/api/health');
-    const r = await pg.evaluate(async (b) => (await fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).status,
+    const r = await pg.evaluate(async (b) => (await fetch('/api/signup', { idade: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).status,
       { name: `Laura Conselho ${tag}`, email: `cq${tema}${stamp}@ex.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 7, password: 'senha12345', fill: 5000, anon: false });
     check(`${tema}: conta pronta`, r === 201, r);
     await pg.goto(B + '/'); await sleep(2500);

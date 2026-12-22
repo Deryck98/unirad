@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
   try { sql('DELETE FROM pw_log'); } catch {}
   const c0 = await br.newContext({ serviceWorkers: 'block' }); const p0 = await c0.newPage(); await p0.goto(B + '/api/health');
-  for (let i = 0; i < 5; i++) if ((await api(p0, 'POST', '/api/signup', { name: 'Visual Inventada Pequi', email: `vl${i}x${stamp}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: REG, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
+  for (let i = 0; i < 5; i++) if ((await api(p0, 'POST', '/api/signup', { idade: true, name: 'Visual Inventada Pequi', email: `vl${i}x${stamp}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: REG, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
   for (const t of ['Bom plantão a todos, pessoal!', 'Alguém vai no encontro da categoria no sábado?']) { try { sql('DELETE FROM pw_log'); } catch {} await api(p0, 'POST', '/api/posts', { text: t, cat: 'geral', scope: 'regiao', anon: false }); }
   const ck = await c0.cookies();
 

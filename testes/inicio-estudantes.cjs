@@ -86,7 +86,7 @@ const ANTES = {
   try { sql('DELETE FROM pw_log'); } catch { /* sem limite para zerar */ }
   const c0 = await br.newContext({ serviceWorkers: 'block' }); const p0 = await c0.newPage(); await p0.goto(B + '/api/health');
   const stamp = Date.now(), tag = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
-  let s = 0; for (let i = 0; i < 5 && s !== 201; i++) s = await p0.evaluate(async (b) => (await fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).status, { name: `Convite Teste ${tag}`, email: `ini${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', consent: true, fill: 5000, anon: false });
+  let s = 0; for (let i = 0; i < 5 && s !== 201; i++) s = await p0.evaluate(async (b) => (await fetch('/api/signup', { idade: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).status, { name: `Convite Teste ${tag}`, email: `ini${stamp}${i}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 19, password: 'senha12345', consent: true, fill: 5000, anon: false });
   const st = await c0.storageState(); await c0.close();
   X = await abre('iPhone 13', false, st);
   await X.pg.locator('[data-action="invite"]:visible').first().click(); await sleep(700);

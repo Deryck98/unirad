@@ -78,7 +78,7 @@ check('sw.js v197 ou mais novo e regioes.json no cache para uso sem internet', N
     const escritas = []; pg.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/(me|profile|user)/.test(r.url())) escritas.push(r.method() + ' ' + r.url()); });
     await pg.goto(B + '/api/health');
     const email = `nr${Date.now()}x${Math.random().toString(36).slice(2, 7)}@ex.com`;
-    await pg.evaluate(async ({ email, reg }) => fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Teste Região', email, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: reg || 1, password: 'senha12345', consent: true, fill: 5000, anon: false }) }), { email, reg });
+    await pg.evaluate(async ({ email, reg }) => fetch('/api/signup', { idade: true, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Teste Região', email, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: reg || 1, password: 'senha12345', consent: true, fill: 5000, anon: false }) }), { email, reg });
     if (!reg) sql(`UPDATE users SET region = 0 WHERE email = '${email}'`);
     if (rota) await pg.route('**/regioes.json', rota);
     await pg.goto(B + '/'); await sleep(3000);

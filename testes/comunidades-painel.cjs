@@ -12,7 +12,7 @@ const sql = (q) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'unirad-db'
   const br = await chromium.launch(); const stamp = Date.now();
   const tag = String(stamp).slice(-6).replace(/\d/g, (d) => 'abcdefghij'[d]);
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
-  const mk = async (name) => { const c = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await c.newPage(); await pg.goto(B + '/api/health'); const mail = name.replace(/\s/g, '').toLowerCase() + stamp + '@ex.com'; const u = (await su(() => api(pg, 'POST', '/api/signup', { name, email: mail, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 2, password: 'senha12345', consent: true, fill: 5000, anon: false }))).d.user; return { pg, u, mail }; };
+  const mk = async (name) => { const c = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await c.newPage(); await pg.goto(B + '/api/health'); const mail = name.replace(/\s/g, '').toLowerCase() + stamp + '@ex.com'; const u = (await su(() => api(pg, 'POST', '/api/signup', { idade: true, name, email: mail, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 2, password: 'senha12345', consent: true, fill: 5000, anon: false }))).d.user; return { pg, u, mail }; };
   const Ad = await mk(`Adriana Comu ${tag}`), Me = await mk(`Marcos Comu ${tag}`), Ou = await mk(`Otavio Comu ${tag}`);
 
   /* 1) banir e promover */

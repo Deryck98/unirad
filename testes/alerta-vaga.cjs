@@ -41,7 +41,7 @@ function abre(body, ecdh, auth) {
   const conta = async (nome, { alerta = true, region = REG } = {}) => {
     try { sql('DELETE FROM pw_log'); } catch {}
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
-    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { name: nome, email: `av${n++}x${stamp}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
+    for (let i = 0; i < 5; i++) if ((await api(pg, 'POST', '/api/signup', { idade: true, name: nome, email: `av${n++}x${stamp}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', consent: true, fill: 5000, anon: false })).s === 201) break;
     const me = (await api(pg, 'GET', '/api/me')).d.user;
     if (alerta) await api(pg, 'PATCH', '/api/me', { jobAlert: true });
     const e = crypto.createECDH('prime256v1'); e.generateKeys(); const a = crypto.randomBytes(16); chaves[me.id] = { e, a };

@@ -14,7 +14,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
   const br = await chromium.launch(); const stamp = Date.now();
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { s: r.status, d }; }, { m, u, b });
   let n = 0;
-  const signup = (pg, name, extra = {}) => api(pg, 'POST', '/api/signup', { name, email: `sl${n++}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false, ...extra });
+  const signup = (pg, name, extra = {}) => api(pg, 'POST', '/api/signup', { idade: true, name, email: `sl${n++}x${stamp}@ex.com`, crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false, ...extra });
   const novo = async () => { const c = await br.newContext(); const pg = await c.newPage(); await pg.goto(B + '/api/health'); return { c, pg }; };
   const limpa = () => { try { sql('DELETE FROM pw_log'); } catch {} };
 

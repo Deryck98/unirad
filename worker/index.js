@@ -7,7 +7,7 @@ import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarI
 import { chatApi, unreadDms } from './chat.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut } from './cursos.js';
 import { hasCv, cvApi, cvPublico, cvFoto } from './cv.js';
-import { COMENTARIO_MAX } from '../limites.js';
+import { COMENTARIO_MAX, IDADE_MIN } from '../limites.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
@@ -241,6 +241,8 @@ async function signup(req, env) {
   if (/\d/.test(name)) throw bad('Digite seu nome completo, sem números (não pedimos CPF).');
   if (isReservedName(name)) throw bad(RESERVED_MSG);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Digite um e-mail válido.');
+  /* idade mínima: a pessoa marca a caixinha "Tenho 16 anos ou mais..." (não guardamos data de nascimento) */
+  if (b.idade !== true) throw bad(`Para criar a conta, confirme que você tem ${IDADE_MIN} anos ou mais.`);
   const est = b.kind === 'estudante';
   let crtr, mat = null, school = null, course = null;
   if (est) {
@@ -370,6 +372,35 @@ async function login(req, env) {
   const token = await createSession(env, u.id, days);
   await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(Date.now(), u.id).run();
   return json({ user: publicUser(u) }, 200, { 'set-cookie': sessionCookie(token, days * 86400) });
+}
+
+/* ---------- trocar senha com a conta aberta (Perfil › Configurações) ----------
+   Pede a senha atual; mesmas travas do login (5 erros em 15 min por conta+aparelho, 30 por aparelho, 40 por hora na conta).
+   Ao trocar, as OUTRAS sessões saem (e a confirmação de "atuar como UniRad"); a sessão deste aparelho continua.
+   Custo: 1 leitura da conta + leituras do pw_log; 1 gravação na conta + as sessões apagadas. Índice: sessions(user_id). */
+async function trocarSenha(req, env, user) {
+  const b = await readJson(req);
+  const atual = String(b.atual ?? ''), nova = String(b.nova ?? '');
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const kUi = 'tsf:' + user.id + ':' + ip, kU = 'tsfu:' + user.id, kI = 'lfi:' + ip;
+  if ((await failCount(env, kUi, LOGIN_WIN)) >= 5 || (await failCount(env, kI, LOGIN_WIN)) >= 30 || (await failCount(env, kU, 3600000)) >= 40)
+    throw new HttpError(429, 'Muitas tentativas erradas. Aguarde 15 minutos e tente de novo.');
+  if (nova.length < 8 || nova.length > 100) throw bad('A senha nova precisa ter de 8 a 100 caracteres.');
+  const row = await env.DB.prepare('SELECT pass_hash, pass_salt FROM users WHERE id = ?').bind(user.id).first();
+  if (!row || !timingSafeEqual(await hashPassword(atual, row.pass_salt), row.pass_hash)) {
+    await failAdd(env, [kUi, kU, kI]);
+    throw new HttpError(401, 'A senha atual está errada.');
+  }
+  if (atual === nova) throw bad('A senha nova precisa ser diferente da atual.');
+  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  const hash = await hashPassword(nova, salt);
+  const minha = await sha256(getCookie(req, 'unirad_session') || '');
+  const r = await env.DB.batch([
+    env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(hash, salt, user.id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id IN (?, ?) AND token_hash <> ?').bind(user.id, 'ofc:' + user.id, minha),
+    env.DB.prepare('DELETE FROM pw_log WHERE k = ?').bind(kUi)
+  ]);
+  return json({ ok: true, saiu: r[1].meta.changes || 0 });
 }
 
 /* ---------- recuperação de senha ---------- */
@@ -3255,6 +3286,7 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p === '/api/me' && m === 'DELETE') return await deleteAccount(req, env, user);
+      if (p === '/api/me/senha' && m === 'POST') return await trocarSenha(req, env, user);
       if (p === '/api/stats' && m === 'GET') return await stats(url, env);
       if (p === '/api/saved' && m === 'GET') return await listSaved(env, user);
       if (p === '/api/posts' && m === 'GET') return await listPosts(url, env, user);
