@@ -26,5 +26,10 @@ migrations_dir = "migrations"
 binding = "PHOTOS"
 bucket_name = "unirad-fotos"
 
+# cópia de segurança das fotos (depósito separado)
+[[r2_buckets]]
+binding = "PHOTOS_COPIA"
+bucket_name = "unirad-fotos-copia"
+
 [triggers]
 crons = ["0 7 * * *", "0 11 * * *", "*/10 * * * *"]
