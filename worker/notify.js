@@ -68,7 +68,7 @@ async function sendPush(env, sub, payload, origin) {
 /* link do aviso no celular. go: destino exato quando quem chama sabe (comentário: post:ID_DO_POST:ID_DO_COMENTÁRIO) */
 export const pushUrl = (type, actorId, ref, go) => '/?go=' + encodeURIComponent(go || goFor(type, actorId, ref));
 export function goFor(type, actorId, ref) {
-  if ((type === 'dm' || type === 'dmfig' || type === 'msgreact') && ref) return `chat:${ref}`;
+  if ((type === 'dm' || type === 'dmreq' || type === 'dmfig' || type === 'msgreact') && ref) return `chat:${ref}`;
   if (type === 'quiz') return 'quiz';
   if (/^qd(desafio|vez|res)$/.test(type) && ref) return `desafio:${ref}`;
   if (['follow', 'followback', 'request', 'approved'].includes(type) && actorId) return `user:${actorId}`;
@@ -104,6 +104,7 @@ export function textFor(type, actor, n = 1) {
     case 'welcome': return 'Bem-vindo ao UniRad 👋';
     case 'msgreact': return `${who} reagiu à sua mensagem`;
     case 'dm': return `${who} enviou uma mensagem`;
+    case 'dmreq': return 'Novo pedido de mensagem'; /* pedido: o aviso não mostra o texto */
     case 'dmfig': return `${who} enviou uma figurinha`;
     case 'qdesafio': return `${actor || 'Um colega'} te desafiou no “Que exame é esse?”`;
     case 'qdvez': return `${actor || 'Um colega'} jogou o desafio do grupo. Sua vez!`;
@@ -152,7 +153,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
     const ex = await env.DB.prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND ref = ? AND read = 0').bind(to, type, ref).first();
     if (ex) { await env.DB.prepare('UPDATE notifications SET n = n + 1, snippet = ?, actor_id = ?, actor_name = ?, created_at = ? WHERE id = ?').bind(String(snippet).slice(0, 100), actorId, actorName, now, ex.id).run(); skipInsert = true; }
   }
-  if (type !== 'dm' && !skipInsert) {
+  if (type !== 'dm' && type !== 'dmreq' && !skipInsert) {
     await env.DB.prepare('INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 0)')
       .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, type === 'notice' || type === 'welcome' || /^corr/.test(type) ? 300 : 100), now).run();
   }
@@ -161,7 +162,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
     /* vaga: igual à prévia, título "💼 Vaga nova na sua região" e o texto da vaga embaixo */
-    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
+    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go), ...(/^(dm|dmfig|dmreq|msgreact|ofcdm)$/.test(type) && ref ? { tag: 'chat:' + ref } : {}) }; /* chat: um aviso por conversa (o novo substitui o anterior) */
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

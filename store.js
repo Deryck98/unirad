@@ -133,9 +133,14 @@ const api = {
   /* v: carimbo da última leitura (o servidor responde só "nada mudou" se for igual); before: id para buscar mensagens mais antigas */
   chatOpen(id, peek, timeout, opt = {}) {
     const q = new URLSearchParams(); if (peek) q.set('peek', '1'); if (opt.v) q.set('v', opt.v); if (opt.before) q.set('before', opt.before);
+    if (opt.q) q.set('q', '1'); if (opt.after) { q.set('after', String(opt.after)); q.set('aid', opt.aid || ''); } if (opt.n) q.set('n', String(opt.n)); if (opt.nomark) q.set('nomark', '1');
     const qs = q.toString(); return call('GET', `/chats/${id}${qs ? '?' + qs : ''}`, undefined, timeout);
   },
-  chatSend(id, body) { return call('POST', `/chats/${id}/messages`, typeof body === 'string' ? { text: body } : body); },
+  /* envio com id criado no celular: o servidor aceita uma vez só, então pode ter tempo limite e ser reenviado sem duplicar */
+  chatSend(id, body, timeout) { return call('POST', `/chats/${id}/messages`, typeof body === 'string' ? { text: body } : body, timeout); },
+  chatRead(id) { return call('POST', `/chats/${id}/read`); },
+  chatsQ() { return call('GET', '/chats?q=1', undefined, 8000); },
+  chatAceitar(id) { return call('POST', `/chats/${id}/aceitar`); },
   blocked() { return call('GET', '/blocks'); },
   blockUser(id, on) { return call(on ? 'POST' : 'DELETE', `/users/${id}/block`); },
   reportUser(id, reason) { return call('POST', `/users/${id}/report`, { reason }); },
@@ -214,7 +219,7 @@ const api = {
   requests() { return call('GET', '/follow-requests'); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
   notifs(box, full) { const q = [box === 'unirad' ? 'box=unirad' : '', full ? 'full=1' : ''].filter(Boolean).join('&'); return call('GET', '/notifications' + (q ? '?' + q : '')); },
-  unread() { return call('GET', '/notifications?count=1'); },
+  unread(dl) { return call('GET', '/notifications?count=1' + (dl ? '&dl=' + encodeURIComponent(dl) : '')); },
   readNotifs(box) { return call('POST', '/notifications/read' + (box === 'unirad' ? '?box=unirad' : '')); },
   ofcStatus() { return call('GET', '/ofc/unlock'); },
   ofcUnlock(password) { return call('POST', '/ofc/unlock', { password }); },

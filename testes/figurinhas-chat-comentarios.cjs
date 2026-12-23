@@ -24,6 +24,8 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     return { c, pg, id: r.d && r.d.user && r.d.user.id };
   };
   const L = await conta('Livre Exemplo Teste', true), BA = await conta('Basico Exemplo Teste'), P = await conta('Plus Exemplo Teste'), R = await conta('Recebe Exemplo Teste');
+  /* desde os pedidos de mensagem, quem não se segue manda só um pedido de texto: aqui as contas se seguem (conversa normal) */
+  { const ids = [L.id, BA.id, P.id, R.id], v = []; for (const x of ids) for (const y of ids) if (x !== y) v.push(`('${x}','${y}',${Date.now()},'ok')`); sql(`INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES ${v.join(',')}`); }
   const fut = Date.now() + 30 * 86400000;
   sql(`UPDATE users SET verified = 1 WHERE id IN ('${BA.id}', '${P.id}')`);
   sql(`UPDATE users SET selo_plano = 'basico', selo_ate = ${fut} WHERE id = '${BA.id}'`);

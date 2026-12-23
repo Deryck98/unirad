@@ -13,6 +13,8 @@ const sql = (q) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'unirad-db'
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); const t = await r.text(); let d = null; try { d = JSON.parse(t); } catch {} return { s: r.status, d, len: t.length }; }, { m, u, b });
   const mk = async (name) => { const c = await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); const pg = await c.newPage(); await pg.goto(B + '/api/health'); const u = (await su(() => api(pg, 'POST', '/api/signup', { idade: true, name, email: name.replace(/\s/g, '').toLowerCase() + stamp + '@ex.com', crtr: String(10000 + Math.floor(Math.random() * 80000)) + 'T', role: 'Técnico em Radiologia', region: 1, password: 'senha12345', consent: true, fill: 5000, anon: false }))).d.user; return { pg, u, c }; };
   const A = await mk(`Ana Chat ${tag}`), Bo = await mk(`Bruno Chat ${tag}`), C = await mk(`Carla Chat ${tag}`);
+  /* desde os pedidos de mensagem, quem não se segue manda só um pedido: aqui as três contas se seguem (conversa normal) */
+  { const ids = [A.u.id, Bo.u.id, C.u.id], v = []; for (const x of ids) for (const y of ids) if (x !== y) v.push(`('${x}','${y}',${Date.now()},'ok')`); sql(`INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES ${v.join(',')}`); }
   const cab = (await api(A.pg, 'POST', '/api/chats', { userId: Bo.u.id })).d.id;
 
   /* 1) nada mudou: a checagem a cada 4 s devolve só o carimbo, sem mensagens */
@@ -65,8 +67,10 @@ const sql = (q) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'unirad-db'
   /* duas mensagens por milissegundo: testa o desempate na virada da página */
   for (let i = 0; i < 160; i++) vals.push(`('${hx}-0000-4000-8000-${String(i).padStart(12, '0')}', '${cbc}', '${i % 2 ? C.u.id : Bo.u.id}', 'm${i}', ${base + Math.floor(i / 2)})`);
   sql(`INSERT INTO messages (id, conv_id, sender_id, text, created_at) VALUES ${vals.join(',')}`);
-  const o1 = await api(Bo.pg, 'GET', `/api/chats/${cbc}`);
-  check('abre com as 150 mais novas e avisa que há mais', o1.d.messages.length === 150 && o1.d.more === true, `${o1.d.messages.length} more=${o1.d.more}`);
+  const o0 = await api(Bo.pg, 'GET', `/api/chats/${cbc}?peek=1`);
+  check('chat econômico: abrir traz só as 30 mais novas', o0.d.messages.length === 30 && o0.d.more === true, `${o0.d.messages.length}`);
+  const o1 = await api(Bo.pg, 'GET', `/api/chats/${cbc}?n=150`);
+  check('pedindo 150 (página maior), traz as 150 mais novas e avisa que há mais', o1.d.messages.length === 150 && o1.d.more === true, `${o1.d.messages.length} more=${o1.d.more}`);
   const o2 = await api(Bo.pg, 'GET', `/api/chats/${cbc}?peek=1&before=${o1.d.messages[0].id}`);
   const all = (o2.d.messages || []).concat(o1.d.messages).map((m) => m.text);
   check('"anteriores" traz as 10 que faltavam e avisa que acabou', o2.s === 200 && (o2.d.messages || []).length === 10 && o2.d.more === false, `${(o2.d.messages || []).length} more=${o2.d.more}`);
@@ -98,28 +102,28 @@ const sql = (q) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'unirad-db'
   const r5 = await api(Bo.pg, 'POST', `/api/chats/${cab}/messages`, { kind: 'post', ref: post.d && post.d.id });
   check('Bruno não consegue enviar perfil/post de quem o bloqueou', r4.s === 400 && r5.s === 400, `${r4.s} ${r5.s}`);
 
-  /* 5) na tela: botão "Ver mensagens anteriores" carrega as antigas e mantém a leitura no lugar */
+  /* 5) na tela: abre com 30; ao rolar para cima, as antigas vêm sozinhas (50 por vez) e a leitura fica no lugar */
   await Bo.pg.goto(B + `/?go=chat:${cbc}`); await Bo.pg.waitForSelector('#chmsgs .bub', { timeout: 15000 }).catch(() => {}); await Bo.pg.waitForTimeout(800);
-  const btn = await Bo.pg.$('.chmore button');
-  check('tela: aparece "Ver mensagens anteriores"', !!btn);
-  if (btn) {
-    const n0 = await Bo.pg.$$eval('#chmsgs .bub', (x) => x.length);
-    await Bo.pg.$eval('#chmsgs', (b) => { b.scrollTop = 0; });
-    const top0 = await Bo.pg.evaluate(() => { const b = document.querySelector('#chmsgs'), e = [...b.querySelectorAll('.bub .bt')].find((x) => x.textContent === 'm10'); return e.getBoundingClientRect().top; });
-    await btn.click(); await Bo.pg.waitForTimeout(1500);
-    const n1 = await Bo.pg.$$eval('#chmsgs .bub', (x) => x.length);
-    const top1 = await Bo.pg.evaluate(() => { const b = document.querySelector('#chmsgs'), e = [...b.querySelectorAll('.bub .bt')].find((x) => x.textContent === 'm10'); return e.getBoundingClientRect().top; });
-    check('tela: +10 mensagens e o botão some', n1 === n0 + 10 && !(await Bo.pg.$('.chmore button')), `${n0} → ${n1}`);
-    check('tela: a mensagem que estava lendo fica no mesmo lugar', Math.abs(top1 - top0) < 30, `${Math.round(top0)} → ${Math.round(top1)}`);
-    /* a checagem seguinte (4 s) não pode apagar as antigas */
-    await Bo.pg.waitForTimeout(9000);
-    const n2 = await Bo.pg.$$eval('#chmsgs .bub', (x) => x.length);
-    check('tela: as antigas continuam depois das checagens automáticas', n2 === n1, `${n1} → ${n2}`);
-    await Bo.pg.screenshot({ path: process.env.SHOT || '/dev/null' }).catch(() => {});
-  }
-  /* 6) dados por hora com a conversa aberta (360 checagens de 4 s, nada mudando) */
-  const bytes = (await api(Bo.pg, 'GET', `/api/chats/${cbc}?v=${encodeURIComponent(o1.d.v || 'x')}`)).len * 360;
-  check('conversa de 150 mensagens aberta 1 hora sem novidade: menos de 0,3 MB', bytes < 300000, `${(bytes / 1e6).toFixed(2)} MB/h (antes: ${(o1.len * 360 / 1e6).toFixed(1)} MB/h)`);
+  const n0 = await Bo.pg.$$eval('#chmsgs .bub', (x) => x.length);
+  check('tela: abre com as 30 mais novas e o botão "Ver mensagens anteriores"', n0 === 30 && !!(await Bo.pg.$('.chmore button')), n0);
+  const top0 = await Bo.pg.evaluate(() => { const b = document.querySelector('#chmsgs'); b.scrollTop = 0; const e = [...b.querySelectorAll('.bub .bt')].find((x) => x.textContent === 'm130'); return e.getBoundingClientRect().top; });
+  await Bo.pg.waitForTimeout(1800);
+  const n1 = await Bo.pg.$$eval('#chmsgs .bub', (x) => x.length);
+  const top1 = await Bo.pg.evaluate(() => { const e = [...document.querySelectorAll('#chmsgs .bub .bt')].find((x) => x.textContent === 'm130'); return e.getBoundingClientRect().top; });
+  check('tela: rolar até o topo traz mais 50 sozinho', n1 === 80, `${n0} → ${n1}`);
+  check('tela: a mensagem que estava lendo fica no mesmo lugar', Math.abs(top1 - top0) < 30, `${Math.round(top0)} → ${Math.round(top1)}`);
+  for (let i = 0; i < 3; i++) { await Bo.pg.$eval('#chmsgs', (b) => { b.scrollTop = 0; }); await Bo.pg.waitForTimeout(1500); }
+  const n2 = await Bo.pg.$$eval('#chmsgs .bub', (x) => x.length);
+  const ordem = await Bo.pg.$$eval('#chmsgs .bub .bt', (x) => x.map((e) => e.textContent));
+  check('tela: as 160, na ordem, e o botão some', n2 === 160 && ordem.every((t, i) => t === 'm' + i) && !(await Bo.pg.$('.chmore button')), `${n2}`);
+  await Bo.pg.waitForTimeout(9000);
+  check('tela: as antigas continuam depois das checagens automáticas', (await Bo.pg.$$eval('#chmsgs .bub', (x) => x.length)) === 160);
+  /* 6) dados e leituras por hora com a conversa aberta, nada mudando: "tem novidade?" no ritmo 4/8/15/30/60 s (~82 por hora)
+     + conferência do carimbo a cada 5 min (12 por hora) */
+  const lq = (await api(Bo.pg, 'GET', `/api/chats/${cbc}?q=1`)), ls = await api(Bo.pg, 'GET', `/api/chats/${cbc}?v=${encodeURIComponent(o1.d.v || 'x')}&n=150`);
+  check('"tem novidade?" é uma resposta mínima (< 150 bytes), sem mensagens', lq.d.q === 1 && !lq.d.messages && lq.len < 150, `${lq.len} bytes`);
+  const bytes = lq.len * 82 + ls.len * 12;
+  check('conversa aberta 1 hora sem novidade: menos de 0,05 MB', bytes < 50000, `${(bytes / 1e6).toFixed(3)} MB/h (antes desta mudança: ${(ls.len * 900 / 1e6).toFixed(2)} MB/h)`);
   console.log(`\n${ok} OK, ${fail} falhas`);
   await br.close(); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });
