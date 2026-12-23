@@ -3219,30 +3219,40 @@ function bindStory() {
   let segT = 0;
   const vids = (play) => ov.querySelectorAll('video').forEach((v) => { try { if (play) v.play(); else v.pause(); } catch { /* sem vídeo */ } });
   const solta = () => { clearTimeout(segT); segT = 0; if (ov.classList.contains('segura')) { ov.classList.remove('segura'); vids(true); return true; } return false; };
-  z.addEventListener('pointerdown', (e) => { swallow = !!(ui.sv && ui.sv.cta); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); clearTimeout(segT);
-    if (!e.target.closest('.stvo, .cvote, .stvz button, .stad-tag, .stsld, .stcnt button, .stlink, .stask')) segT = setTimeout(() => { segT = 0; if (t0 && ui.sv && !ui.sv.panel) { ov.classList.add('segura'); ov._seg = true; vids(false); } }, 200); });
-  z.addEventListener('pointermove', (e) => { if (segT && (Math.abs(e.clientX - x0) > 14 || Math.abs(e.clientY - y0) > 14)) { clearTimeout(segT); segT = 0; } });
+  /* REGRA ÚNICA para todo tipo de status (foto, texto, enquete, post compartilhado, adesivos, links): os gestos valem na
+     tela inteira do status (#stcanvas: imagem, cartão do post e camada de adesivos), não só no fundo.
+     Segurar pausa e esconde tudo; deslizar para baixo fecha; toque curto no cartão/adesivo faz a ação dele; toque nas
+     laterais (fora de botões) passa/volta. Depois de segurar ou arrastar, o "clique" que o navegador manda é engolido:
+     um gesto nunca vira toque no cartão. Só a barra do deslizante de emoji fica com o arrasto dela (é a resposta). */
+  const zc = document.getElementById('stcanvas') || z;
+  const TOQUE = '.stvo, .cvote, .stvz button, .stad-tag, .stsld, .stcnt button, .stlink, .stask, button, a, [data-action]';
+  const gesto = () => { ov._gesto = Date.now(); };
+  ov.addEventListener('click', (e) => { if (ov._gesto && Date.now() - ov._gesto < 700 && e.target.closest && e.target.closest('#stcanvas')) { ov._gesto = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+  zc.addEventListener('pointerdown', (e) => { if (e.target.closest('.stsldt')) return; swallow = !!(ui.sv && ui.sv.cta) && !e.target.closest('.stcw'); t0 = Date.now(); x0 = e.clientX; y0 = e.clientY; ov.classList.add('paused'); clearTimeout(segT); ov._gesto = 0;
+    segT = setTimeout(() => { segT = 0; if (t0 && ui.sv && !ui.sv.panel) { ov.classList.add('segura'); ov._seg = true; vids(false); } }, 200); });
+  zc.addEventListener('pointermove', (e) => { if (t0 && (Math.abs(e.clientX - x0) > 14 || Math.abs(e.clientY - y0) > 14)) { gesto(); if (segT) { clearTimeout(segT); segT = 0; } } });
   const up = (e) => {
-    if (solta()) { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* segurou: não conta como toque */
+    if (solta()) { gesto(); t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* segurou: não conta como toque */
     if (!t0) return;
-    if (e.target && e.target.closest && e.target.closest('.stvo, .cvote, .stvz button, .stad-tag, .stsld, .stcnt button, .stlink, .stask')) { t0 = 0; if (!stPausa()) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
+    if (e.target && e.target.closest && e.target.closest(TOQUE)) { const dx = e.clientX - x0, dy = e.clientY - y0; if (Math.abs(dx) > 14 || Math.abs(dy) > 14) gesto(); t0 = 0; swallow = false; if (!stPausa()) ov.classList.remove('paused'); return; } /* tocar na opção da enquete vota; não passa o status */
     if (swallow) { swallow = false; t0 = 0; stCta(false); return; } /* toque fora do cartão com o balão aberto: só fecha o balão */ const held = Date.now() - t0, dx = e.clientX - x0, dy = e.clientY - y0; t0 = 0;
     if (!stPausa()) ov.classList.remove('paused');
     if (dy > 40 && Math.abs(dy) > Math.abs(dx)) return;
     if (held < 350 && Math.abs(dx) < 14 && Math.abs(dy) < 14) { const wr = wide() && ov.querySelector('.stwrap').getBoundingClientRect(); if (wr ? x0 < wr.left + wr.width * 0.33 : x0 < window.innerWidth * 0.33) stPrev(); else stNext(); }
   };
-  z.addEventListener('pointerup', up);
-  z.addEventListener('pointercancel', () => { solta(); t0 = 0; if (!stPausa()) ov.classList.remove('paused'); });
+  zc.addEventListener('pointerup', up);
+  zc.addEventListener('pointercancel', () => { if (solta()) gesto(); t0 = 0; if (!stPausa()) ov.classList.remove('paused'); });
   // deslizar para baixo em qualquer ponto da tela fecha o status (a tela acompanha o dedo);
   // para o lado troca de pessoa; para cima abre "Quem viu" (dono) ou o campo "Enviar mensagem" (quem vê)
   const wrap = ov.querySelector('.stwrap'); let sy = 0, sx = 0, dragging = false, moved = false, lado = false;
-  wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button,input,.stpanel')) return; sy = e.clientY; sx = e.clientX; dragging = true; moved = false; lado = false; });
+  wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('input,textarea,.stpanel,.stsldt,.stcjan') || (e.target.closest('button,a') && !e.target.closest('#stcanvas'))) return; sy = e.clientY; sx = e.clientX; dragging = true; moved = false; lado = false; });
   wrap.addEventListener('pointermove', (e) => {
     if (!dragging) return; const dy = e.clientY - sy, dx = e.clientX - sx;
     if (ov._seg) return; /* segurando: arrastar não passa nem fecha */
-    if (!moved && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) && !(ui.sv && ui.sv.panel) && !wide()) { moved = lado = true; ov.classList.add('paused'); wrap.style.transition = 'none'; }
+    if (!moved && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) && !(ui.sv && ui.sv.panel) && !wide()) { moved = lado = true; ov.classList.add('paused'); wrap.style.transition = 'none'; try { wrap.setPointerCapture(e.pointerId); } catch { /* ok */ } }
     if (lado) { wrap.style.transform = `translateX(${dx}px)`; return; }
     if (!moved && (dy < 12 || Math.abs(dx) > dy)) return;
+    if (!moved) { try { wrap.setPointerCapture(e.pointerId); } catch { /* ok */ } } /* o fim do arrasto chega aqui mesmo com o dedo fora do status */
     moved = true; ov.classList.add('paused');
     wrap.style.transition = 'none'; wrap.style.transform = `translateY(${Math.max(0, dy)}px)`; wrap.style.opacity = String(Math.max(0.4, 1 - dy / 600));
   });

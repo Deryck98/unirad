@@ -151,7 +151,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-figuri
     { const r = await pv.$eval('#stv .stsld .stsldt', (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top + b.height / 2, b.width]; }); await V.arrasta(await V.centro('#stv .stsld .stsldk'), [r[0] + r[2] * 0.6, r[1]]); await sleep(500); }
     check(`${n}: responder o deslizante sem pergunta funciona`, sql(`SELECT COUNT(*) AS n FROM story_deslizes WHERE user_id = '${VE.id}'`)[0].n >= 1 && /Média/.test(await pv.$eval('#stv .stsldl', (e) => e.textContent).catch(() => '')), '');
     await V.tap('#stv [data-action="st-cnt-av"]'); await sleep(500);
-    check(`${n}: Pedir aviso da contagem funciona`, /Aviso pedido/.test(await pv.$eval('#stv .stcntav', (e) => e.textContent).catch(() => '')), '');
+    check(`${n}: Lembrar da contagem funciona`, /Vou lembrar/.test(await pv.$eval('#stv .stcntav', (e) => e.textContent).catch(() => '')), '');
     if (n === '360 escuro') await V.foto('visualizador-b-360-escuro');
     await V.tap('#stv .stvz [data-action="st-vez"]');
     check(`${n}: tocar em "Sua vez" (status com foto) abre o editor com a mesma foto e a pergunta`, !(await pv.$('#snew')) && !!(await pv.$('#sed .sed-troca')), '');

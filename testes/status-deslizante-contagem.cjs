@@ -1,5 +1,5 @@
 /* PR 4 (Fase 6): deslizante de emoji (0 a 100, uma resposta por pessoa e pode trocar; o dono vê a média e quem respondeu,
-   anônimo sem nome) e contagem regressiva (até 90 dias, tempo ao vivo, "Pedir aviso" e aviso no sino quando acaba, pelo
+   anônimo sem nome) e contagem regressiva (até 90 dias, tempo ao vivo, "Lembrar" e aviso no sino quando acaba, pelo
    agendamento de 10 em 10 min que já existe). Sem a tabela no banco: "ainda não disponível". Toque de verdade, 390 claro e 360 escuro.
    Uso: node testes/status-deslizante-contagem.cjs (CAPTURA=1 salva as prévias em previas/status-deslizante-contagem) */
 const { chromium, devices } = require('playwright');
@@ -117,16 +117,16 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-desliz
     const leg = await pv.$eval('#stv .stsld .stsldl', (e) => e.textContent).catch(() => '');
     check(`${nome}: depois de responder vê a média`, /^Média \d+$/.test(leg), leg);
     check(`${nome}: arrastar o deslizante não passa nem fecha o status`, (await pv.$eval('#stv .stsld b', (e) => e.textContent).catch(() => '')) === 'Quanto você ama plantão noturno?', '');
-    /* contagem: tempo ao vivo e "Pedir aviso" */
+    /* contagem: tempo ao vivo e "Lembrar" */
     const c1 = await pv.$eval('#stv .stcntt', (e) => e.textContent); await sleep(1300); const c2 = await pv.$eval('#stv .stcntt', (e) => e.textContent);
     check(`${nome}: a contagem corre ao vivo`, c1 !== c2 && /^\dd \d\d:\d\d:\d\d$/.test(c2), c1 + ' → ' + c2);
     if (P === VE) {
       await V.tap('#stv [data-action="st-cnt-av"]'); await sleep(500);
       const on1 = sql(`SELECT evento, quando, dono_anon FROM story_contagem_avisos WHERE story_id = '${SID}' AND user_id = '${VE.id}'`);
-      check(`${nome}: "Pedir aviso" guarda o pedido e o botão vira "Aviso pedido"`, on1.length === 1 && on1[0].evento === 'Prova de título' && /Aviso pedido/.test(await pv.$eval('#stv .stcntav', (e) => e.textContent)), JSON.stringify(on1));
+      check(`${nome}: "Lembrar" guarda o pedido e o botão vira "Vou lembrar"`, on1.length === 1 && on1[0].evento === 'Prova de título' && /Vou lembrar/.test(await pv.$eval('#stv .stcntav', (e) => e.textContent)), JSON.stringify(on1));
       await V.foto('visualizador-390-claro');
       await V.tap('#stv [data-action="st-cnt-av"]'); await sleep(500);
-      check(`${nome}: tocar de novo desfaz o pedido`, !sql(`SELECT 1 AS x FROM story_contagem_avisos WHERE story_id = '${SID}' AND user_id = '${VE.id}'`).length && /Pedir aviso/.test(await pv.$eval('#stv .stcntav', (e) => e.textContent)), '');
+      check(`${nome}: tocar de novo desfaz o pedido`, !sql(`SELECT 1 AS x FROM story_contagem_avisos WHERE story_id = '${SID}' AND user_id = '${VE.id}'`).length && /Lembrar/.test(await pv.$eval('#stv .stcntav', (e) => e.textContent)), '');
       await V.tap('#stv [data-action="st-cnt-av"]'); await sleep(500);
     }
     check(`${nome}: sem erros nem bloqueios`, !V.av.length, V.av.join(' | '));
@@ -139,7 +139,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-desliz
   await pd.$eval('.stbar [data-action="st-open"][aria-label="Ver seu status"]', (x) => x.click()); await pd.waitForSelector('#stv #stcanvas', { timeout: 8000 }); await sleep(1500);
   const lg = await pd.$eval('#stv .stsld .stsldl', (e) => e.textContent).catch(() => '');
   check('dono: a figurinha mostra a média e quantas respostas', lg === 'Média 80 · 2 respostas', lg);
-  check('dono: a contagem mostra quantas pessoas pediram aviso (sem botão)', /1 pessoa pediu aviso/.test(await pd.$eval('#stv .stcnt', (e) => e.textContent)) && !(await pd.$('#stv .stcntav')), '');
+  check('dono: a contagem mostra quantas pessoas pediram aviso (sem botão)', /1 pessoa pediu para lembrar/.test(await pd.$eval('#stv .stcnt', (e) => e.textContent)) && !(await pd.$('#stv .stcntav')), '');
   check('dono: não dá para responder o próprio deslizante', !(await pd.$('#stv .stsld .stsldt[role="slider"]')), '');
   await D.tap('#stv .stsld .stsldl'); await sleep(1200);
   const pn = await pd.evaluate(() => { const p = document.querySelector('#stv .stpanel'); return p ? { t: (p.querySelector('.stsldlista') || {}).textContent, rows: [...p.querySelectorAll('.stsldr')].map((r) => r.textContent.trim()), html: [...p.querySelectorAll('.stsldr')].filter((r) => /anônima/.test(r.textContent)).map((r) => r.outerHTML).join('') } : null; });

@@ -3390,3 +3390,8 @@ html[data-theme=dark] .qzpill{color:#f5c542}
 .qzafoto{border:1.5px dashed var(--line);border-radius:12px;min-height:120px;display:grid!important;place-items:center;cursor:pointer;overflow:hidden}.qzafoto img{max-width:100%;max-height:220px}
 .qzaop{display:flex;gap:8px;align-items:center}.qzaop input[type=radio]{width:22px;height:22px;flex:none}.qzaop input:not([type]){flex:1}
 .nthumb.nqz{display:grid;place-items:center;font-size:24px;background:#0b1220}
+
+/* status: a tela inteira do status recebe os gestos (segurar e deslizar) também sobre o cartão do post e os adesivos */
+.stcanvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.stcanvas img{-webkit-user-drag:none}
+.stcard .sted-img{pointer-events:none}
