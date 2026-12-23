@@ -3572,11 +3572,20 @@ html[data-theme=dark] .corrcard .corrbtn{background:#f5b301;color:#0b1220}
 .qzcard.qzsobe{overflow:hidden;transition:height .28s ease,opacity .28s ease,transform .28s ease,margin .28s ease,padding .28s ease;opacity:0;transform:translateY(-14px) scale(.96);margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0}
 .qzcard.qzabre{animation:qzabre .32s ease-out}
 @keyframes qzabre{from{opacity:0;transform:translateY(-12px) scale(.96)}to{opacity:1;transform:none}}
-.qzselo{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:9;display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:8px 13px;background:linear-gradient(120deg,#7b2ff7,#e83e8c);color:#fff;font:inherit;font-weight:800;font-size:15px;box-shadow:0 6px 16px rgba(123,47,247,.35);cursor:pointer;min-height:44px}
-.qzselo span:first-child{font-size:19px}
+.qzfaixa{display:flex;justify-content:flex-end;margin:10px 12px 4px}
+.qzselo{position:relative;display:flex;align-items:center;gap:7px;border:0;border-radius:999px;padding:6px 12px 6px 10px;background:linear-gradient(120deg,#7b2ff7,#e83e8c);color:#fff;font:inherit;font-weight:800;font-size:14px;box-shadow:0 3px 10px rgba(123,47,247,.25);cursor:pointer;min-height:40px}
+.qzselot{font-size:13px}
+.qzselo svg{transform:rotate(90deg);opacity:.85}
+.qzselo span:first-child{font-size:18px}
 .qzselo .qzdot{position:absolute;top:2px;right:4px;width:11px;height:11px;border-radius:50%;background:#fa3e3e;border:2px solid #fff}
 .qzselo.entra{animation:qzselo .3s ease-out}
-@keyframes qzselo{from{opacity:0;transform:translateY(-30px) scale(.7)}to{opacity:1;transform:none}}
+@keyframes qzselo{from{opacity:0;transform:translateX(-24px) scale(.85)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.qzcard.qzabre,.qzselo.entra{animation:none}.qzcard.qzsobe{transition:none}}
-@media (min-width:1024px){.qzselo{bottom:20px}}
 .qdrk span small{color:rgba(255,255,255,.85)}.qdrk .qzav.anon{background:rgba(255,255,255,.25);color:#fff}
+/* convite de desafio dentro da bolha do chat (visual do quiz) */
+.qdbolha{display:flex;flex-direction:column;gap:4px;min-width:210px;max-width:250px;padding:12px;margin:-2px -4px 4px;border-radius:14px;background:linear-gradient(135deg,#6a2cf0,#9b3cf3 55%,#e83e8c);color:#fff;text-align:left}
+.qdbolha b{font-size:15px;line-height:1.25}
+.qdbolha small{opacity:.9;font-size:12.5px}
+.qdbolha .qzbtn{margin-top:8px;min-height:40px;font-size:14px}
+.qdlista{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px}
+.qdlivre i{opacity:.7}

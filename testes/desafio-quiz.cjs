@@ -103,6 +103,21 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   await sleep(600);
   const ndes = sql(`SELECT actor_name, snippet FROM notifications WHERE type = 'qdesafio' AND ref = '${id2}' AND user_id = '${C.id}'`);
   check('sino: "te desafiou" com o tempo que falta', r.s === 200 && ndes.length === 1 && ndes[0].actor_name === 'Marina Exemplo' && /falta 2[34] h/.test(ndes[0].snippet), JSON.stringify(ndes));
+  /* um aviso por desafio: mandar de novo não cria outro (há pouco: "já enviou"; depois: só atualiza a hora) */
+  r = await api(A.pg, 'POST', `/api/quiz/desafio/${id2}/convidar`, { userId: C.id });
+  let nC = sql(`SELECT actor_id, created_at FROM notifications WHERE type = 'qdesafio' AND ref = '${id2}' AND user_id = '${C.id}'`);
+  check('mandar o mesmo desafio de novo logo depois: "já enviou", sem aviso repetido', r.s === 200 && r.d.repetido === true && nC.length === 1, JSON.stringify([r, nC.length]));
+  check('o aviso leva a foto de quem desafiou (perfil público)', nC[0].actor_id === A.id, JSON.stringify(nC));
+  sql(`UPDATE notifications SET created_at = created_at - 3600000, read = 1 WHERE type = 'qdesafio' AND ref = '${id2}' AND user_id = '${C.id}'`);
+  r = await api(A.pg, 'POST', `/api/quiz/desafio/${id2}/convidar`, { userId: C.id });
+  const nC2 = sql(`SELECT created_at, read FROM notifications WHERE type = 'qdesafio' AND ref = '${id2}' AND user_id = '${C.id}'`);
+  check('mandar de novo mais tarde atualiza a hora do mesmo aviso (continua 1 só)', r.s === 200 && !r.d.repetido && nC2.length === 1 && nC2[0].created_at > nC[0].created_at && nC2[0].read === 0, JSON.stringify(nC2));
+  /* perfil privado e quem recebe não segue: "Um colega", sem id de quem desafiou */
+  sql(`UPDATE users SET is_private = 1 WHERE id = '${A.id}'`);
+  r = await api(A.pg, 'POST', `/api/quiz/desafio/${id2}/convidar`, { userId: Bb.id });
+  const nB = sql(`SELECT actor_id, actor_name FROM notifications WHERE type = 'qdesafio' AND ref = '${id2}' AND user_id = '${Bb.id}'`);
+  check('perfil privado (e quem recebe não segue): "Um colega", sem revelar quem', nB.length === 1 && nB[0].actor_id === null && nB[0].actor_name === 'Um colega', JSON.stringify(nB));
+  sql(`UPDATE users SET is_private = 0 WHERE id = '${A.id}'`);
   /* grupo: C esconde o nome; B e C entram; C joga primeiro e B recebe "sua vez" */
   await api(C.pg, 'POST', '/api/quiz/esconder', { v: true });
   await api(Bb.pg, 'POST', `/api/quiz/desafio/${id2}/aceitar`); await api(C.pg, 'POST', `/api/quiz/desafio/${id2}/aceitar`);
@@ -163,6 +178,8 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   const id4 = (await api(A.pg, 'POST', '/api/quiz/desafio', { tipo: '1x1' })).d.id;
   for (let o = 1; o <= 5; o++) await api(A.pg, 'POST', `/api/quiz/desafio/${id4}/responder`, { ordem: o, escolha: 1 });
   t = await tela(A, '/desafio/' + id4);
+  const dono = await t.pg.evaluate(() => (document.querySelector('.qdsheet') || {}).innerText || '');
+  check('o dono abre o próprio link: tela "Seu desafio" com quem jogou, tempo e compartilhar', /Seu desafio/.test(dono) && /falta/.test(dono) && /1 de 2 já jogaram/.test(dono) && /Compartilhar o link/.test(dono) && /lugar livre/.test(dono), dono.slice(0, 300));
   await t.pg.click('[data-action="qd-link"]'); await sleep(500);
   const lk = await t.pg.evaluate(() => ({ t: document.querySelector('.qdsheet').innerText, wa: !!document.querySelector('.qdshi.wa svg'), ig: !!document.querySelector('.qdshi.ig svg') }));
   check('tela do link: WhatsApp e Instagram com o ícone de cada um, Chat UniRad, Mais e Copiar', lk.wa && lk.ig && /Chat UniRad/.test(lk.t) && /Mais/.test(lk.t) && /Copiar/.test(lk.t) && lk.t.includes('/desafio/' + id4), JSON.stringify(lk).slice(0, 200));
@@ -176,6 +193,26 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   const msg = sql(`SELECT m.text FROM messages m JOIN convs c ON c.id = m.conv_id WHERE (c.user_a = '${A.id}' OR c.user_b = '${A.id}') ORDER BY m.created_at DESC LIMIT 1`);
   check('enviar pelo chat manda o link do desafio', msg.length && msg[0].text.includes('/desafio/' + id4), JSON.stringify(msg));
   await t.cx.close();
+  /* quem recebe vê um cartão no chat (sem o link comprido) e "Aceitar e jogar" abre a tela do desafio */
+  const cvr = await api(A.pg, 'POST', '/api/chats', { userId: C.id }), cv = cvr.d.id;
+  await api(A.pg, 'POST', `/api/chats/${cv}/messages`, { text: msg[0].text });
+  t = await tela(C, '/?go=chat:' + cv); await sleep(1000);
+  const bol = await t.pg.evaluate(() => { const b = document.querySelector('.qdbolha'); return b ? { t: b.innerText, link: b.closest('.bub').innerText.includes('/desafio/') } : null; });
+  check('chat: convite vira cartão "⚔️ Desafio no Que exame é esse?" sem o link comprido', bol && /Desafio no Que exame é esse\?/.test(bol.t) && /5 perguntas · vale por 24 horas/.test(bol.t) && /Aceitar e jogar/.test(bol.t) && !bol.link, JSON.stringify(bol));
+  await t.pg.click('.qdbolha [data-action="qd-abrir"]'); await sleep(1800);
+  const ab = await t.pg.evaluate(() => ({ m: !!document.querySelector('.qdsheet'), t: (document.querySelector('.qdsheet') || {}).innerText || '' }));
+  check('tocar em "Aceitar e jogar" no chat abre o desafio dentro do app', ab.m && /te desafiou/.test(ab.t), JSON.stringify(ab).slice(0, 200));
+  await t.pg.evaluate(() => document.querySelector('[data-action="close-modal"]').click()); await sleep(600);
+  /* link de desafio num comentário ou publicação: abre dentro do app (não a tela "Você vai sair do UniRad") */
+  const pidL = (await api(C.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, text: 'Quem topa? https://unirad.app.br/desafio/' + id4 })).d.id;
+  await t.pg.goto(B + '/?post=' + pidL); await t.pg.waitForFunction(() => document.querySelector('main')); await sleep(2500);
+  await t.pg.locator(`[data-action="open-link"][data-url*="${id4}"]`).last().click(); await sleep(1800);
+  const ab2 = await t.pg.evaluate(() => ({ qd: !!document.querySelector('.qdsheet'), sair: /Você vai sair do UniRad/.test(document.body.innerText) }));
+  check('link unirad.app.br/desafio/… num post ou comentário abre dentro do app', ab2.qd && !ab2.sair, JSON.stringify(ab2));
+  await t.cx.close();
+  sql(`DELETE FROM posts WHERE id = '${pidL}'`);
+  const swTxt = require('fs').readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  check('o app instalado não serve a cópia da página em /desafio/… (abria sem estilo)', /startsWith\('\/desafio\/'\)\) return;/.test(swTxt));
 
   /* ---------- cartão do Início que recolhe + cartão no status ---------- */
   t = await tela(Bb);
@@ -184,7 +221,15 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   const alt0 = await t.pg.evaluate(() => document.querySelector('main').scrollHeight);
   await t.pg.click('[data-action="qz-recolher"]'); await sleep(700);
   h = await t.pg.evaluate(() => { const s = document.querySelector('.qzselo'); return { card: !!document.getElementById('qzCard'), selo: !!s, dot: !!(s && s.querySelector('.qzdot')), txt: s ? s.innerText : '', pos: s ? getComputedStyle(s).position : '', salvo: localStorage.getItem('unirad-quiz-recolhe') }; });
-  check('recolher: vira selinho fixo com 🔥 e bolinha vermelha (ainda não jogou), escolha salva no aparelho', !h.card && h.selo && h.dot && /🔥/.test(h.txt) && h.pos === 'fixed' && /"rec":true/.test(h.salvo || ''), JSON.stringify(h));
+  check('recolher: vira faixa pequena com 🔥 e bolinha vermelha (ainda não jogou), escolha salva no aparelho', !h.card && h.selo && h.dot && /🔥/.test(h.txt) && /"rec":true/.test(h.salvo || ''), JSON.stringify(h));
+  const fx = await t.pg.evaluate(async () => {
+    const s = document.querySelector('.qzselo'), f = s.closest('.qzfaixa'); let el = s, fixo = false;
+    while (el && el !== document.body) { if (['fixed', 'sticky'].includes(getComputedStyle(el).position)) fixo = true; el = el.parentElement; }
+    const r0 = s.getBoundingClientRect(); const st = document.scrollingElement; st.scrollTop = 120; await new Promise((ok) => setTimeout(ok, 300)); const r1 = s.getBoundingClientRect(); st.scrollTop = 0;
+    const tabs = document.querySelector('.feedtabs, .tabs, [role="tablist"]');
+    return { faixa: !!f, fixo, rola: Math.round(r0.top - r1.top), direita: Math.round(innerWidth - r0.right), acimaDasAbas: tabs ? r0.bottom <= tabs.getBoundingClientRect().top + 1 : null };
+  });
+  check('a faixa fica no lugar do cartão (à direita, acima das abas), sem nada fixo, e rola junto com a página', fx.faixa && !fx.fixo && fx.rola > 50 && fx.direita < 30 && fx.acimaDasAbas !== false, JSON.stringify(fx));
   await t.pg.reload(); await t.pg.waitForFunction(() => document.querySelector('main')); await sleep(1500);
   check('a escolha continua depois de abrir o app de novo', await t.pg.evaluate(() => !!document.querySelector('.qzselo') && !document.getElementById('qzCard')));
   await t.pg.click('.qzselo'); await sleep(500);

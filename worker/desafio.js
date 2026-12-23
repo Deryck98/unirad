@@ -142,6 +142,7 @@ export async function desafioApi(req, env, user, p, m, url, h) {
       out.perguntas = eu ? qs.map((q, i) => (q ? perguntaOut(q, i + 1, rs.find((r) => r.ordem === i + 1) || (res ? { escolha: -1, certo: 0 } : null)) : null)) : undefined;
     }
     if (res) out.placar = placar(js, user.id);
+    else if (d.dono_id === user.id) out.parcial = placar(js, user.id); /* "Seu desafio": quem já entrou e quem já jogou */
     else if (eu && eu.terminou_em) out.espera = js.filter((j) => j.terminou_em).length;
     return json(out, 200, { 'cache-control': 'no-store' });
   }
@@ -181,9 +182,9 @@ export async function desafioApi(req, env, user, p, m, url, h) {
       fim = true;
       if (up.meta.changes) {
         const js2 = await jogadores(env, d.id);
-        const meuNome = nomeOk({ is_private: user.is_private, esconder: js2.find((j) => j.user_id === user.id)?.esconder }) ? user.name : 'Um colega';
-        /* grupo: quem aceitou e ainda não jogou recebe "sua vez" */
-        if (d.tipo === 'grupo') for (const j of js2) if (!j.terminou_em && j.user_id !== user.id) await notify(env, { to: j.user_id, type: 'qdvez', actorName: meuNome, by: user.id, ref: d.id, go: `desafio:${d.id}`, snippet: faltaTxt(d.expira_em - agora) }).catch(() => {});
+        const ab = nomeOk({ is_private: user.is_private, esconder: js2.find((j) => j.user_id === user.id)?.esconder });
+        /* grupo: quem aceitou e ainda não jogou recebe "sua vez" (nome e foto só de quem não se escondeu) */
+        if (d.tipo === 'grupo') for (const j of js2) if (!j.terminou_em && j.user_id !== user.id) await notify(env, { to: j.user_id, type: 'qdvez', actorId: ab ? user.id : null, actorName: ab ? user.name : 'Um colega', by: user.id, ref: d.id, go: `desafio:${d.id}`, snippet: faltaTxt(d.expira_em - agora) }).catch(() => {});
         if (temResultado(d, js2, agora)) await fecha(env, d, js2.filter((j) => j.terminou_em));
       }
     }
@@ -201,9 +202,20 @@ export async function desafioApi(req, env, user, p, m, url, h) {
     const alvo = await env.DB.prepare(`SELECT u.id, COALESCE(q.sem_desafio, 0) AS sem FROM users u LEFT JOIN quiz_placar q ON q.user_id = u.id WHERE u.id = ? AND u.suspended = 0`).bind(to).first();
     if (!alvo) throw new HttpError(404, 'Pessoa não encontrada.');
     if (alvo.sem) throw new HttpError(403, 'Esta pessoa não aceita desafios.');
+    /* um aviso por desafio e pessoa: mandar de novo só atualiza a hora do aviso que já existe (idx_notif_ref).
+       Se foi mandado há menos de 30 minutos, o app avisa "Você já enviou esse desafio" e não repete o cartão no chat. */
+    const ja = await env.DB.prepare("SELECT id, created_at FROM notifications WHERE ref = ? AND user_id = ? AND type = 'qdesafio'").bind(d.id, to).first();
+    if (ja) {
+      if (agora - ja.created_at < 30 * 60000) return json({ ok: true, repetido: true });
+      await env.DB.prepare('UPDATE notifications SET created_at = ?, read = 0, snippet = ? WHERE id = ?').bind(agora, faltaTxt(d.expira_em - agora), ja.id).run();
+      return json({ ok: true });
+    }
     await limite('qdi');
-    const meuNome = nomeOk({ is_private: user.is_private, esconder: eu.esconder }) ? user.name : 'Um colega';
-    await notify(env, { to, type: 'qdesafio', actorName: meuNome, by: user.id, ref: d.id, go: `desafio:${d.id}`, snippet: faltaTxt(d.expira_em - agora) });
+    /* nome e foto de quem desafiou. "Um colega" (com a logo) só se escondeu o nome no ranking, ou se o perfil é
+       privado e quem recebe não o segue. Anônimo nunca leva o id de quem desafiou no aviso. */
+    const segue = user.is_private ? await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(to, user.id).first() : null;
+    const aberto = !eu.esconder && (!user.is_private || !!segue);
+    await notify(env, { to, type: 'qdesafio', actorId: aberto ? user.id : null, actorName: aberto ? user.name : 'Um colega', by: user.id, ref: d.id, go: `desafio:${d.id}`, snippet: faltaTxt(d.expira_em - agora) });
     return json({ ok: true });
   }
   return null;

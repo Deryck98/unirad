@@ -1,4 +1,4 @@
-const CACHE = 'unirad-v316';
+const CACHE = 'unirad-v317';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda
@@ -23,8 +23,9 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  /* /s/... = publicação compartilhada (página e fotos): sempre da rede, para nada sair do ar depois que o post fica privado ou é apagado */
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/')) return;
+  /* /s/... = publicação compartilhada (página e fotos): sempre da rede, para nada sair do ar depois que o post fica privado ou é apagado.
+     /desafio/CÓDIGO: sempre da rede (o servidor leva a /?desafio=CÓDIGO); a cópia da página nesse endereço abria sem estilo (tela vazia) */
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/') || url.pathname.startsWith('/desafio/')) return;
   const nav = req.mode === 'navigate';
   /* página aberta por link (?go=..., ?post=...) usa a mesma cópia da página, sem criar uma por endereço */
   const key = nav ? url.origin + url.pathname : req;

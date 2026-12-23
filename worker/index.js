@@ -1897,8 +1897,9 @@ const eu = (user) => user.rxId || user.id;
 const comoUnirad = (user) => (user.rxId === OFC && user.id !== OFC ? { ...user, id: OFC, name: 'UniRad', anon: 0, region: 0, is_private: 0 } : user);
 const storyOwner = (user, uid) => uid === user.id || (uid === OFC && !!user.is_admin && user.rxId === OFC);
 async function storyRings(env, user, only = null) {
-  const r = await env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n, SUM(EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1)) AS vis
-    FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE}${only ? ' AND s.user_id = ?4' : ''} GROUP BY s.user_id`).bind(...[user.id, Date.now() - STORY_TTL, user.region, ...(only ? [only] : [])]).all();
+  /* "visto" de quem está olhando: atuando como UniRad, o da conta UniRad (?5); senão, o da pessoa. As contas não se misturam. */
+  const r = await env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n, SUM(EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?5)) AS vis
+    FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE}${only ? ' AND s.user_id = ?4' : ''} GROUP BY s.user_id`).bind(user.id, Date.now() - STORY_TTL, user.region, only, eu(user)).all();
   const m = new Map();
   for (const x of r.results) m.set(x.uid, x.vis < x.n ? 'new' : 'seen');
   return m;
@@ -2434,11 +2435,18 @@ async function storyAction(env, user0, id, action, m, req) {
   }
   if (storyOwner(user, st.user_id)) {
     /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
-    if (action === 'view' && m === 'POST') await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), st.user_id === OFC ? -1 : 0).run();
+    /* atuando como UniRad (status oficial ou o meu pessoal): gravado na conta UniRad, que é a que a lista consulta nesse modo */
+    if (action === 'view' && m === 'POST') await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.rxId === OFC ? OFC : user.id, Date.now(), st.user_id === OFC ? -1 : user.rxId === OFC ? -2 : 0).run();
     return json({ ok: true });
   }
   if (!st.anon && (await blockedPair(env, user.id, st.user_id))) throw new HttpError(404, 'Este status não está mais disponível.');
   if ((action === 'view' || action === 'zap') && m === 'POST' && !(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+  /* atuando como UniRad, vendo o status de outra pessoa: guarda "visto" na conta UniRad com zap = -2 (só para o anel ficar
+     cinza depois de sair e voltar). zap < 0 nunca entra em "quem viu", nas contagens nem em avisos (VIEWER_OK). */
+  if (action === 'view' && m === 'POST' && user.rxId === OFC) {
+    await env.DB.prepare('INSERT OR IGNORE INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, -2)').bind(id, OFC, Date.now()).run();
+    return json({ ok: true });
+  }
   if (action === 'view' && m === 'POST') {
     /* fundador na conta pessoal que já tinha visto como UniRad (zap -1): agora conta como visto por ele */
     await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0) ON CONFLICT (story_id, user_id) DO UPDATE SET zap = 0, created_at = excluded.created_at WHERE story_views.zap < 0').bind(id, user.id, Date.now()).run();
