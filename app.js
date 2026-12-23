@@ -299,17 +299,20 @@ function bioHtml(t, ments) {
 const linkHost = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return String(u || ''); } };
 const linkLabel = (l) => l.title || linkHost(l.url);
 /* com plano: banner (Instagram, YouTube ou site) logo abaixo da bio + etiqueta "Apoiador UniRad". Básico: 1 banner; Plus: até 3 */
-const planoDe = (u) => (u ? u.verde || (u.selo && u.selo.verde && (u.selo.plano || (u.selo.fundador ? 'fundador' : 'basico'))) || '' : '');
+/* a conta oficial UniRad tem o nível completo (como o fundador): até 3 pílulas */
+const planoDe = (u) => (u ? (u.official && 'fundador') || u.verde || (u.selo && u.selo.verde && (u.selo.plano || (u.selo.fundador ? 'fundador' : 'basico'))) || '' : '');
 /* logos desenhados (Instagram, YouTube, site), sem imagem externa */
 const LOGO_REDE = {
   ig: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><radialGradient id="lgig" cx="30%" cy="107%" r="150%"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285AEB"/></radialGradient></defs><rect width="24" height="24" rx="6.5" fill="url(#lgig)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="12" cy="12" r="3.4" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="16.4" cy="7.6" r="1.1" fill="#fff"/></svg>',
   yt: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect y="4" width="24" height="16" rx="5" fill="#ff0000"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg>',
+  fb: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877f2"/><path d="M13.4 24v-8.6h2.9l.4-3.4h-3.3V9.9c0-1 .3-1.6 1.7-1.6h1.8V5.2c-.3 0-1.4-.1-2.6-.1-2.6 0-4.4 1.6-4.4 4.5V12H7v3.4h2.9V24z" fill="#fff"/></svg>',
   web: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1f6fd1"/><g fill="none" stroke="#fff" stroke-width="1.5"><circle cx="12" cy="12" r="7.5"/><path d="M4.5 12h15M12 4.5c-2.6 2.4-2.6 12.6 0 15M12 4.5c2.6 2.4 2.6 12.6 0 15"/></g></svg>'
 };
 function bannerDe(l) {
   let h = '', path = ''; try { const x = new URL(l.url); h = x.hostname.replace(/^www\./, ''); path = x.pathname.replace(/\/+$/, ''); } catch { return null; }
   if (h === 'instagram.com') return { cls: 'ig', ico: 'camera', rede: 'Instagram', nome: l.title || path.split('/')[1] || 'Instagram' };
   if (h === 'youtube.com' || h === 'youtu.be' || h === 'm.youtube.com') return { cls: 'yt', ico: 'play', rede: 'YouTube', nome: l.title || (path.split('/')[1] || 'Canal') };
+  if (h === 'facebook.com' || h === 'm.facebook.com' || h === 'fb.com') return { cls: 'fb', ico: 'link', rede: 'Facebook', nome: l.title || path.split('/')[1] || 'Facebook' };
   return { cls: 'web', ico: 'link', rede: 'Site', nome: l.title || h };
 }
 function linksLine(links, k, u) {
@@ -317,7 +320,7 @@ function linksLine(links, k, u) {
   if (pl) {
     const max = /plus|fundador/.test(pl) ? 3 : 1, bs = (links || []).map((l) => [l, bannerDe(l)]).filter((x) => x[1] && (max > 1 || x[1].cls === 'ig')).slice(0, max);
     const resto = (links || []).filter((l) => !bs.some((x) => x[0] === l));
-    return `<div class="plinks pbwrap"><span class="papoio">${ic('check', 12)} Apoiador UniRad</span><div class="pbans">${bs.map(([l, b]) => `<button type="button" class="pbanner ${b.cls}" data-action="open-link" data-url="${esc(l.url)}" aria-label="${b.rede}: ${esc(b.nome)}"><span class="pbi">${LOGO_REDE[b.cls]}</span><span class="pbn">${esc(b.nome)}</span></button>`).join('')}</div></div>${resto.length ? linksLine(resto, k) : ''}`;
+    return `<div class="plinks pbwrap">${u && u.official ? '' : `<span class="papoio">${ic('check', 12)} Apoiador UniRad</span>`}<div class="pbans">${bs.map(([l, b]) => `<button type="button" class="pbanner ${b.cls}" data-action="open-link" data-url="${esc(l.url)}" aria-label="${b.rede}: ${esc(b.nome)}"><span class="pbi">${LOGO_REDE[b.cls]}</span><span class="pbn">${esc(b.nome)}</span></button>`).join('')}</div></div>${resto.length ? linksLine(resto, k) : ''}`;
   }
   if (!links || !links.length) return '';
   const f = links[0];
@@ -7432,7 +7435,7 @@ document.addEventListener('click', async (ev) => {
       try {
         const r = e.k === 'ofc' ? await Store.saveOfcProfile({ bio: ui.ofcEd.bio, links: next }) : await Store.saveProfile({ links: next });
         e.links = r.links || next; e.cur = null;
-        if (e.k === 'ofc') { ui.ofcEd.links = e.links; if (ui.viewUser && ui.viewUser.official) ui.viewUser.links = e.links; } else ui.user.links = e.links;
+        if (e.k === 'ofc') { ui.ofcEd.links = e.links; if (ui.viewUser && ui.viewUser.official) ui.viewUser.links = e.links; if (ui.ofcProf && ui.ofcProf.u) ui.ofcProf.u.links = e.links; } else ui.user.links = e.links;
         toast(a === 'link-del' ? 'Link removido.' : 'Link salvo.'); closeModal(); return;
       } catch (er) { toast(er.message); return; }
     }
@@ -7913,6 +7916,11 @@ document.addEventListener('click', async (ev) => {
       toast(`Pronto: sua região agora é a ${to}ª.`);
       refresh(); /* "Minha região", sugestões e o bloco "Na sua região" passam a usar a região nova sem sair do app */
       return;
+    }
+    if (a === 'edit-profile' && atuOn()) { /* no modo UniRad, "Editar perfil" é sempre o da conta oficial (nunca o pessoal) */
+      let v = (ui.ofcProf && ui.ofcProf.u) || (ui.viewUser && ui.viewUser.official ? ui.viewUser : null);
+      if (!v) { try { v = await Store.getUser('unirad'); } catch (er) { return toast(er.message); } }
+      ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit');
     }
     if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
