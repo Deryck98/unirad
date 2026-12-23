@@ -20,7 +20,7 @@ const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília 
    o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
 export const PLANOS = {
   basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: true }, /* Pix manual: o membro paga, toca em "Já paguei" e o fundador confere */
-  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false } /* abre sozinho quando o currículo digital existe (migração 0048): planoAberto */
+  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false, fechado: true } /* fechado pelo fundador: não aparece nem com o currículo digital (migração 0048). Para abrir: tirar fechado */
 };
 
 let seloCols = false;
@@ -89,7 +89,7 @@ const planoAtual0 = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.
    (inclusive dos que ainda vão existir), sem mexer de novo. Plano novo: acrescente aqui e em PLANOS. */
 const NIVEL = { basico: 1, plus: 2 };
 /* o Plus só abre com os três benefícios funcionando: prioridade na busca (sempre), currículo e contador (migração 0048) */
-async function planoAberto(env, k) { return !!PLANOS[k] && (PLANOS[k].aberto || (k === 'plus' && (await hasCv(env)))); }
+export async function planoAberto(env, k) { return !!PLANOS[k] && !PLANOS[k].fechado && (PLANOS[k].aberto || (k === 'plus' && (await hasCv(env)))); }
 /* busca de pessoas: quem tem o Plus (e o Fundador, pela regra de sempre) vem primeiro; ninguém é escondido */
 export const PLUS_SQL = (a) => {
   if (!seloCols) return '0';
@@ -115,6 +115,13 @@ export function addMonth(ms, n = 1) {
 }
 /* código curto do pedido para a descrição do Pix: UR- e 4 letras ou números, sem os que se confundem (0, O, 1, I) */
 const ALF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/* código que a pessoa vê ANTES de pagar (para pôr na descrição do Pix) e que vira o id do pedido em "Já paguei":
+   sai da conta da pessoa + quantos pedidos ela já tem, então é o mesmo nas duas telas e muda a cada pedido novo.
+   Sem coluna nova. Se por acaso já existir (outra pessoa), o pedido ganha um código sorteado e a tela mostra o novo. */
+export async function codigoDe(uid, n) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`unirad-pedido:${uid}:${n}`)));
+  return 'UR-' + [...h.slice(0, 4)].map((b) => ALF[b & 31]).join('');
+}
 export const novoCodigo = () => 'UR-' + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => ALF[b & 31]).join('');
 const dataBR = (ms) => new Date(ms + BRT).toISOString().slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 
@@ -220,15 +227,17 @@ export async function seloApi(req, env, user, p, m, H) {
   }
   /* Tela de compra (Perfil › Selo Básico; Meus cursos › Destaque): o que a pessoa pode fazer agora */
   if (p === '/api/selo/compra' && m === 'GET') {
-    const [a, pe] = await env.DB.batch([
+    const [a, pe, pe2] = await env.DB.batch([
       env.DB.prepare("SELECT gratis_em FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id),
-      env.DB.prepare("SELECT id, produto, plano, centavos, criado_em FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' ORDER BY criado_em DESC LIMIT 1").bind(user.id)
+      env.DB.prepare("SELECT id, produto, plano, centavos, criado_em FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' ORDER BY criado_em DESC LIMIT 1").bind(user.id),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM pedidos WHERE user_id = ?').bind(user.id) /* índice idx_pedidos_user */
     ]);
     const cur = (await hasCursos(env)) && user.role !== ROLE_EST;
     const ped = pe.results[0];
     return H.json({
       chave: await chavePix(env), pode: podeSelo(user), gratis: !a.results.length, plano: planoAtual(user), ate: (user.selo_ate || 0) > now ? user.selo_ate : null, cortesia: user.cortesia === 2,
       planos: Object.fromEntries((await Promise.all(Object.entries(PLANOS).map(async ([k, x]) => [k, x, await planoAberto(env, k)]))).filter((e) => e[2]).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
+      codigo: await codigoDe(user.id, (pe2.results[0] || {}).n || 0),
       pedido: ped ? { id: ped.id, produto: ped.produto, plano: ped.plano, centavos: ped.centavos, t: ped.criado_em } : null,
       ...(trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) ? { troca: trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) } : {}),
       ...(cur ? { destaque: { centavos: await precoDestaque(env), ...(await destaqueDe(env, user.id)) } } : {})
@@ -259,14 +268,15 @@ export async function seloApi(req, env, user, p, m, H) {
       if (!pl || !(await planoAberto(env, plano))) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
       const nao = podeSelo(user); if (nao) throw new H.HttpError(403, nao);
       if (plano === 'basico' && user.cortesia === 2) throw new H.HttpError(409, 'Você já tem o Básico para sempre, pela Cortesia UniRad.');
-      if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Ativar 1 mês grátis".');
+      if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Começar 1 mês grátis".');
       centavos = pl.centavos; produto = pl.produto;
     }
     if (!(await chavePix(env))) throw new H.HttpError(409, 'O pagamento por Pix ainda não está aberto. Em breve.');
-    if (pagador.length < 3) throw H.bad('Escreva o nome de quem pagou o Pix.');
+    if (pagador && pagador.length < 3) throw H.bad('Escreva o nome como aparece no Pix, ou deixe em branco.'); /* nome opcional */
     if (await env.DB.prepare("SELECT 1 AS x FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' LIMIT 1").bind(user.id).first()) throw new H.HttpError(409, 'Você já tem um pagamento aguardando a conferência. Assim que ele for conferido, você recebe um aviso.');
+    const nPed = await env.DB.prepare('SELECT COUNT(*) AS n FROM pedidos WHERE user_id = ?').bind(user.id).first(); /* índice idx_pedidos_user */
     for (let i = 0; i < 5; i++) {
-      const id = novoCodigo();
+      const id = i === 0 ? await codigoDe(user.id, (nPed && nPed.n) || 0) : novoCodigo(); /* o mesmo código que a tela do Pix mostrou */
       if (await env.DB.prepare('SELECT 1 AS x FROM pedidos WHERE id = ?').bind(id).first()) continue;
       await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?)").bind(id, user.id, produto, plano, centavos, pagador, now).run();
       return H.json({ ok: true, pedido: { id, produto, plano, centavos, t: now } }, 201);
