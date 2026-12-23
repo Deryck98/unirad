@@ -10,3 +10,9 @@ README.md
 .wrangler/
 testes/
 previas/
+CLAUDE.md
+.gitignore
+.dev.vars
+.env
+.env.*
+.claude/
