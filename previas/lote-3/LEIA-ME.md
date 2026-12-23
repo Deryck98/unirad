@@ -13,18 +13,19 @@ Este ramo não muda o app, a versão nem o banco.
 
 | Tela | O que mostra |
 |---|---|
-| a1 | Perfil: depois do nome e do selo azul, o contorno pontilhado e apagado do selo verde ondulado |
-| a2 | O selo de perto: sem plano (pontilhado) → com plano (verde cheio) |
+| a1 | Perfil: depois do nome e do selo azul, o selo "fantasma": contorno ondulado pontilhado com o certo dentro, em cinza quase apagado, como no Instagram |
+| a2 | O selo de perto: sem plano (pontilhado cinza, com o brilho passando) → com plano (verde cheio) |
 | a3 | Ao tocar, abre a tela real "Planos UniRad" (Plano Básico) |
 
 ### Regras
 - **Onde aparece:** só no PRÓPRIO perfil. Ninguém mais vê.
 - **Quem vê:** só técnico ou tecnólogo com selo azul e sem plano. É a mesma regra que hoje mostra o botão "Planos UniRad" no perfil.
 - **Quando some:** assim que a pessoa assina.
-- **A luzinha:** passa suave a cada ~4 segundos, só com CSS. Para quem usa "reduzir movimento" no celular, fica parada.
+- **Cor:** cinza claro no tema claro e cinza médio no escuro, quase apagado.
+- **O brilho:** uma faixa clara passa pelo próprio desenho (pontilhado e certo) a cada ~4 segundos. Para quem usa "reduzir movimento" no celular, fica parado.
 - **Custo no banco:** nenhum. Usa dados que o app já tem.
 
-> Os 2 prints do Instagram citados como referência não chegaram até mim. A prévia segue só a descrição do pedido.
+> Ajustado depois do print do Instagram enviado pelo dono: pontilhado cinza ao redor, certo dentro, quase apagado.
 
 ---
 
