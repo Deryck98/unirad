@@ -3283,3 +3283,26 @@ html[data-theme=dark] .vendapic{color:var(--gold)}
 /* tela do Pix: código do pedido bem visível (vai na descrição do Pix) */
 .pgcod{display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px 0;padding:12px;border:2px dashed var(--gold,#f5b301);border-radius:14px;text-align:center}
 .pgcod>b{font-size:28px;letter-spacing:3px;font-family:ui-monospace,Menlo,monospace}
+/* planos: figurinhas da radiologia, pílulas de links do perfil, Apoiador UniRad */
+.sxradh{display:flex;align-items:center;gap:6px;margin:14px 2px 8px;font-size:14px;color:inherit}
+.sxradh small{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--muted);font-size:12px}
+.sxrad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.sxradb{position:relative;padding:0;border:0;background:none;border-radius:16px}
+.sxradb img{width:100%;height:auto;display:block}
+.sxradb.lock img{opacity:.45;filter:grayscale(.4)}
+.sxradb.lock i{position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#0b1f3a;color:#f5b301;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.radfig{height:1.9em;width:auto;display:block;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.3))}
+.pbwrap{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:8px;margin:8px 0 2px;color:var(--text)}
+.pbans{display:flex;gap:8px;width:100%;overflow-x:auto;scrollbar-width:none;padding:2px 1px 4px}
+.pbans::-webkit-scrollbar{display:none}
+.papoio{flex:none;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;border-radius:999px;background:#e6f4ea;color:#1e7b34;font-size:12px;font-weight:700}
+.papoio svg{color:#1e7b34}
+html[data-theme=dark] .papoio{background:#143322;color:#6fdc8c}html[data-theme=dark] .papoio svg{color:#6fdc8c}
+.pbanner{flex:none;display:inline-flex;align-items:center;gap:7px;height:34px;max-width:158px;padding:0 12px 0 5px;border:1px solid var(--line);border-radius:999px;background:var(--card,#fff);box-shadow:0 1px 3px rgba(15,30,60,.10);color:var(--text);font-size:13.5px;font-weight:700}
+html[data-theme=dark] .pbanner{background:#1b2436;border-color:#2c3850;color:#f1f4fa;box-shadow:none}
+.pbanner:active{transform:scale(.97)}
+.pbi{flex:none;width:24px;height:24px;display:inline-flex}
+.pbn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.radmini{position:fixed;z-index:2147483000;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+#stv .stad-emo:has(.radfig){pointer-events:auto;cursor:pointer}
+.pbans .pbanner:only-child{max-width:100%}

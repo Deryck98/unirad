@@ -100,6 +100,7 @@ const ICONS = {
   send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
   back: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
   ban: '<circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>',
+  play: '<polygon points="8 5 19 12 8 19 8 5" fill="currentColor"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'
 };
 const emptyState = (icon, title, text, act = '', label = '') => `<div class="empty"><span class="emic">${ic(icon, 28)}</span><b>${title}</b><p>${text}</p>${act ? `<button class="btn out sm" data-action="${act}">${label}</button>` : ''}</div>`;
@@ -261,10 +262,11 @@ function atuSet(on) {
 }
 /* sininho: com o modo ligado, só o número do UniRad; fora do modo, só o pessoal */
 const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user && ui.user.unread) || 0);
-const ATU_FOLLOW = new Set(['follow', 'n-follow', 'sg-follow', 'ppl-follow', 'onb-follow', 'ofc-follow', 'fol-unfollow']);
+/* conta UniRad independente: seguir no modo é a UniRad seguindo; só seguir a própria UniRad e mexer na lista pessoal ficam de fora */
+const ATU_FOLLOW = new Set(['ofc-follow', 'fol-unfollow']);
 /* estudante: o que fica só para quem tem CRTR (o botão aparece apagado; o toque explica) */
 const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança', 'crel-new': 'Relatar problema com o conselho', 'cu-novo': 'Divulgar curso' };
-const ATU_PESSOAL = new Set(['cu-novo', 'cu-meus', 'cu-pdest', 'cu-editar', 'cu-apagar', 'cv-rate', 'so-feed', 'repost', 'post-to-status', 'st-zap', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
+const ATU_PESSOAL = new Set(['cu-novo', 'cu-meus', 'cu-pdest', 'cu-editar', 'cu-apagar', 'cv-rate', 'so-feed', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
   const u = ui.user, on = atuOn();
@@ -296,7 +298,27 @@ function bioHtml(t, ments) {
 /* links do perfil: ícone + título (ou domínio); com mais de um, "título e outros N" */
 const linkHost = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return String(u || ''); } };
 const linkLabel = (l) => l.title || linkHost(l.url);
-function linksLine(links, k) {
+/* com plano: banner (Instagram, YouTube ou site) logo abaixo da bio + etiqueta "Apoiador UniRad". Básico: 1 banner; Plus: até 3 */
+const planoDe = (u) => (u ? u.verde || (u.selo && u.selo.verde && (u.selo.plano || (u.selo.fundador ? 'fundador' : 'basico'))) || '' : '');
+/* logos desenhados (Instagram, YouTube, site), sem imagem externa */
+const LOGO_REDE = {
+  ig: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><radialGradient id="lgig" cx="30%" cy="107%" r="150%"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285AEB"/></radialGradient></defs><rect width="24" height="24" rx="6.5" fill="url(#lgig)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="12" cy="12" r="3.4" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="16.4" cy="7.6" r="1.1" fill="#fff"/></svg>',
+  yt: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect y="4" width="24" height="16" rx="5" fill="#ff0000"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg>',
+  web: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1f6fd1"/><g fill="none" stroke="#fff" stroke-width="1.5"><circle cx="12" cy="12" r="7.5"/><path d="M4.5 12h15M12 4.5c-2.6 2.4-2.6 12.6 0 15M12 4.5c2.6 2.4 2.6 12.6 0 15"/></g></svg>'
+};
+function bannerDe(l) {
+  let h = '', path = ''; try { const x = new URL(l.url); h = x.hostname.replace(/^www\./, ''); path = x.pathname.replace(/\/+$/, ''); } catch { return null; }
+  if (h === 'instagram.com') return { cls: 'ig', ico: 'camera', rede: 'Instagram', nome: l.title || path.split('/')[1] || 'Instagram' };
+  if (h === 'youtube.com' || h === 'youtu.be' || h === 'm.youtube.com') return { cls: 'yt', ico: 'play', rede: 'YouTube', nome: l.title || (path.split('/')[1] || 'Canal') };
+  return { cls: 'web', ico: 'link', rede: 'Site', nome: l.title || h };
+}
+function linksLine(links, k, u) {
+  const pl = planoDe(u);
+  if (pl) {
+    const max = /plus|fundador/.test(pl) ? 3 : 1, bs = (links || []).map((l) => [l, bannerDe(l)]).filter((x) => x[1] && (max > 1 || x[1].cls === 'ig')).slice(0, max);
+    const resto = (links || []).filter((l) => !bs.some((x) => x[0] === l));
+    return `<div class="plinks pbwrap"><span class="papoio">${ic('check', 12)} Apoiador UniRad</span><div class="pbans">${bs.map(([l, b]) => `<button type="button" class="pbanner ${b.cls}" data-action="open-link" data-url="${esc(l.url)}" aria-label="${b.rede}: ${esc(b.nome)}"><span class="pbi">${LOGO_REDE[b.cls]}</span><span class="pbn">${esc(b.nome)}</span></button>`).join('')}</div></div>${resto.length ? linksLine(resto, k) : ''}`;
+  }
   if (!links || !links.length) return '';
   const f = links[0];
   return `<div class="plinks">${ic('link', 15)}<button type="button" class="plink" data-action="open-link" data-url="${esc(f.url)}">${esc(linkLabel(f))}</button>${links.length > 1 ? `<span class="plinke">e</span><button type="button" class="plink" data-action="links-list" data-k="${k}">outros ${links.length - 1}</button>` : ''}</div>`;
@@ -2578,7 +2600,7 @@ const DRAW_CORES = ['#ffffff', '#111111', '#f5b301', '#e53935', '#1d9e75', '#2e5
 function stFaseDlg() {
   const x = ui.stX; if (!x) return '';
   if (x === 'ask') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Pergunta aí"><b>Caixinha de perguntas</b><p class="muted small">Colegas mandam perguntas. Só você vê quem perguntou, e pode responder num status novo.</p><input id="sxAsk" maxlength="60" value="${esc((ui.stAsk && ui.stAsk.q) || 'Pergunta aí')}" autocomplete="off"><button type="button" class="btn" data-action="sx-ask-ok">Pronto</button>${ui.stAsk ? '<button type="button" class="btn out" data-action="sx-ask-tira">Tirar a caixinha</button>' : ''}<button type="button" class="btn out" data-action="sx-cancel">Cancelar</button></div>`;
-  if (x === 'fig') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig" id="sxFig" role="dialog" aria-modal="true" aria-label="Figurinhas"><div class="grab"><i></i></div><label class="sxfigq">${ic('search', 18)}<input id="sxFigQ" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar figurinhas"></label><div class="sxfigl" id="sxFigL">${stFigOpcoes().map(([a, nome, ico, cor]) => `<button type="button" class="sxpil" data-action="${a}" data-fig="1" data-n="${esc(semAcento(nome))}"><span class="sxpi" style="--c:${cor}">${ico.length > 1 ? ic(ico, 18) : `<b>${ico}</b>`}</span>${esc(nome)}</button>`).join('')}<p class="muted small sxfig0" hidden>Nenhuma figurinha com esse nome.</p></div></div>`;
+  if (x === 'fig') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig" id="sxFig" role="dialog" aria-modal="true" aria-label="Figurinhas"><div class="grab"><i></i></div><label class="sxfigq">${ic('search', 18)}<input id="sxFigQ" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar figurinhas"></label><div class="sxfigl" id="sxFigL">${stFigOpcoes().map(([a, nome, ico, cor]) => `<button type="button" class="sxpil" data-action="${a}" data-fig="1" data-n="${esc(semAcento(nome))}"><span class="sxpi" style="--c:${cor}">${ico.length > 1 ? ic(ico, 18) : `<b>${ico}</b>`}</span>${esc(nome)}</button>`).join('')}<p class="muted small sxfig0" hidden>Nenhuma figurinha com esse nome.</p>${radFigHtml()}</div></div>`;
   if (x === 'emo') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig sxemo" id="sxEmo" role="dialog" aria-modal="true" aria-label="Emoji"><div class="grab"><i></i></div>${emojiPickerHtml('sx-emo-ok')}</div>`;
   if (x === 'tag') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Hashtag"><b>Hashtag</b><p class="muted small">Quem tocar na figurinha abre a página do tema no feed.</p><input id="sxTag" maxlength="31" placeholder="#tema" value="${esc(ui.stTagEd != null ? ui.stTagEd : ui.stTag ? '#' + ui.stTag.t : '')}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="sxerr" id="sxTagErr" role="alert">${esc(ui.stTagErr || '')}</p><button type="button" class="btn" data-action="sx-tag-ok">Pronto</button>${ui.stTag ? '<button type="button" class="btn out" data-action="sx-tag-tira">Tirar a hashtag</button>' : ''}</div>`;
   if (x === 'sld') {
@@ -2697,6 +2719,10 @@ function bindStSld() {
 }
 /* folha de Figurinhas: [ação, nome, ícone, cor]; cada uma abre o que já existia (só mudou de lugar) */
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/* figurinhas exclusivas da radiologia (Básico e Plus). Desenho próprio, em /fig/rad/. Sem plano: cadeado e abre o plano. */
+const RAD_FIGS = [['plantao', 'Plantão'], ['raiox', 'Raio-X'], ['tomografia', 'Dia de tomografia'], ['ressonancia', 'Ressonância'], ['unida', 'Radiologia unida'], ['piso', 'Piso já!'], ['protecao', 'Proteção radiológica'], ['tecnico', 'Técnico em ação'], ['cafe', 'Café e contraste'], ['naosemexa', 'Paciente, não se mexa!'], ['respira', 'Respira e segura'], ['dosimetro', 'Dosímetro em dia'], ['sobrevivi', 'Sobrevivi ao plantão'], ['posicionamento', 'Posicionamento perfeito'], ['sextou', 'Sextou na radiologia'], ['orgulho', 'Orgulho da radiologia'], ['folga', 'Hoje tô de folga'], ['laudo', 'Cadê o laudo?'], ['bora', 'Bora, equipe!'], ['segunda', 'Socorro, é segunda!']];
+const temPlanoC = () => { const u = ui.user; return !!(u && u.selo && u.selo.verde); };
+const radFigHtml = () => `<h4 class="sxradh">Radiologia ${temPlanoC() ? '' : `<small>${ic('lock', 12)} dos planos</small>`}</h4><div class="sxrad">${RAD_FIGS.map(([k, n]) => `<button type="button" class="sxradb${temPlanoC() ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" aria-label="${esc(n)}${temPlanoC() ? '' : ' (dos planos)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${temPlanoC() ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>`;
 function stFigOpcoes() {
   const sn = ui.sharePost && ui.sharePost.foto ? ui.sn : null, so = !!(sn && !sn.fila && Store.mode === 'api'), api6 = Store.mode === 'api' && !(sn && sn.fila);
   return [sn && !sn.vez ? ['sn-vez', 'Sua vez', 'repeat', '#d6336c'] : null, so ? ['sx-ask', 'Pergunta aí', '?', '#7048e8'] : null, so ? ['sx-link', 'Link', 'link', '#1f6feb'] : null,
@@ -2741,6 +2767,7 @@ async function stFaseAcao(a, el) {
   /* editor */
   if (a === 'sx-fig') { ui.stX = 'fig'; render(); return true; }
   if (a === 'sx-emo') { if (stAdesCheio(ui.stEmo)) return true; ui.stX = 'emo'; render(); return true; }
+  if (a === 'sx-rad') { if (!temPlanoC()) { ui.stX = null; abrePagar('basico'); return true; } ui.stEmo = { e: 'rad:' + el.dataset.r }; ui.stX = null; render(); return true; }
   if (a === 'sx-emo-ok') { ui.stEmo = { e: el.dataset.e }; ui.stX = null; render(); return true; }
   if (a === 'sx-foto') { if (stAdesCheio(ui.stFoto2)) return true; ui.stX = null; render(); const i = document.getElementById('sxFotoIn'); if (i) i.click(); return true; }
   if (a === 'sx-tag') { if (stAdesCheio(ui.stTag)) return true; ui.stX = 'tag'; ui.stTagEd = null; ui.stTagErr = ''; render(); const i = document.getElementById('sxTag'); if (i) i.focus(); return true; }
@@ -4428,8 +4455,8 @@ function modalRenovar() {
    Nada é cobrado pelo app: não existe cartão nem integração com banco nesta etapa. */
 const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const PAG_INFO = {
-  basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Suporte direto', 'Conversa direta com a equipe do UniRad.'], ['Agendar posts', 'Escolha o dia e a hora e o post sai sozinho.']] },
-  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Selo verde, suporte direto e agendar posts.'], ['Primeiro na busca', 'Você aparece antes nos resultados da busca de pessoas.'], ['Currículo digital', 'Uma página sua para compartilhar, só com o que você marcar.'], ['Visitas do currículo', 'Veja quantas vezes o seu link foi aberto. Só você vê.']] },
+  basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Mais alcance', 'Você aparece primeiro na busca de pessoas e nas sugestões para seguir.'], ['Figurinhas da radiologia', '20 figurinhas exclusivas para o seu status.'], ['Banner do Instagram no perfil', 'Seu @ em destaque, logo abaixo da bio.'], ['Agendar posts', 'Até 5 posts agendados ao mesmo tempo.'], ['Apoiador UniRad', 'Uma etiqueta no seu perfil.']] },
+  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Com até 3 banners no perfil: Instagram, YouTube e um site.'], ['Turbinar 1 post por mês', 'Seu post aparece para mais gente por 24 horas.'], ['Currículo digital', 'Link público e PDF, sem seus contatos. Recrutador fala com você pelo UniRad.'], ['Vaga em primeira mão', 'Aviso na hora, no celular, quando sai vaga na sua região.'], ['Mais figurinhas e agendamento sem limite', 'Novas figurinhas a cada mês.']] },
   destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e o selo "Em destaque".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
 };
 /* cada plano tem a sua janela (o Plus abre por cima do Básico e o voltar volta para ele) */
@@ -4927,7 +4954,7 @@ function screenProfileOfc() {
       <div class="pig"><button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>${stats}</div>
       <h2 class="pname"><button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: UniRad. Toque para trocar">UniRad${obadgeS()}${ic('chevd', 20)}</button></h2>
       <div class="muted">Conta oficial</div>
-      ${u.bio ? `<p class="pbio">${bioHtml(u.bio, u.bioMents)}</p>` : ''}${linksLine(u.links, 'user')}
+      ${u.bio ? `<p class="pbio">${bioHtml(u.bio, u.bioMents)}</p>` : ''}${linksLine(u.links, 'user', u)}
       <div class="prow"><button class="btn" data-action="open-announce">${ic('plus', 16)} Publicar aviso</button><button class="btn out" data-action="ofc-edit">Editar perfil</button></div>
     </section>
     <div class="list ofcatl">
@@ -4963,7 +4990,7 @@ function screenProfile() {
       <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${celular() ? nAbr(u.posts) : u.posts}</b><span>${rotPub(u.posts, u.posts === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="open-followers"><b>${nAbr(u.followers)}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>` : ''}</div>
       <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
-      ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me')}
+      ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me', u)}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api ? gAtalhos(u, true) : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar<span class="lblp"> perfil</span></button></div>
@@ -5430,7 +5457,7 @@ function modalUser() {
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
       <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
-      ${u.bio ? `<div class="ubio">${bioHtml(u.bio, u.bioMents)}</div>` : ''}${linksLine(u.links, 'user')}
+      ${u.bio ? `<div class="ubio">${bioHtml(u.bio, u.bioMents)}</div>` : ''}${linksLine(u.links, 'user', u)}
       <div class="prow">${u.canEdit ? '<button class="btn out" data-action="ofc-edit">Editar perfil</button>' : `<button class="btn ${u.state === 'ok' ? 'out' : ''}" id="ufollow" data-action="follow" data-id="unirad">${u.state === 'ok' ? 'Seguindo' : 'Seguir'}</button><button class="btn out" data-action="open-fb">${ic('msg', 16)} Fale com o UniRad</button>`}${shareBtn({ id: 'unirad', name: 'UniRad' })}</div>
       <p class="muted small ofchint">${u.canEdit ? 'Você administra esta conta pelo painel do fundador.' : u.state === 'ok' ? 'Você recebe um aviso quando o UniRad publicar algo novo.' : 'Siga para receber um aviso quando o UniRad publicar algo novo.'}</p>
     </div>${u.ring ? `<div class="urep"><button class="lnk" data-action="zoom" data-src="${ofcPic()}">${ic('search', 15)} Ampliar foto</button></div>` : ''}
@@ -5444,7 +5471,7 @@ function modalUser() {
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
   const gg = Store.mode === 'api' && u.gostos ? u.gostos : null;
   return sheet(u.name, `<div class="uhero ig"><div class="pcover cv${(u.cover | 0)}"></div><div class="pig">${big}${ustatsHtml(u)}</div>${who}${pres}
-    ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'ubio') : ''}${gg ? gBolinhas(gg.itens, gg.comum, u.id) + gFaixa(gg.comum) : ''}${linksLine(u.links, 'user')}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
+    ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'ubio') : ''}${gg ? gBolinhas(gg.itens, gg.comum, u.id) + gFaixa(gg.comum) : ''}${linksLine(u.links, 'user', u)}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
     ${followBtn(u)}
   </div>
   ${Store.mode === 'api' && !u.me ? gAtalhos(u, false) : u.trainings || u.experience ? `<details class="udet"><summary>Ver capacitações e experiências</summary>${blk('Capacitações', u.trainings)}${blk('Experiências', u.experience)}</details>` : ''}
@@ -5857,7 +5884,7 @@ function modalAgd() {
   const L = ui.agd;
   const lista = !L ? loadingBox : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div>${it.cat === 'aviso' ? '<div class="avbox">' : ''}<p class="agdt">${esc(it.text)}</p>${it.cat === 'aviso' ? '</div>' : ''}<div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
     : emptyState('clock', 'Nenhum post agendado', L.pode ? 'No botão + (Nova publicação), ligue "Agendar" e escolha o dia e a hora.' : 'Agendar posts é um benefício dos planos do UniRad.');
-  const topo = L && L.itens.length ? `<p class="muted small">Horário de Manaus. ${L.itens.length} de ${L.max} agendados.${L.pode ? '' : ' Seu plano não está ativo: estes posts saem normalmente, mas não dá para agendar novos.'}</p>` : '';
+  const topo = L && L.itens.length ? `<p class="muted small">Horário de Manaus. ${L.max >= 100 ? `${L.itens.length} agendados` : `${L.itens.length} de ${L.max} agendados`}.${L.pode ? '' : ' Seu plano não está ativo: estes posts saem normalmente, mas não dá para agendar novos.'}</p>` : '';
   return sheet('Posts agendados', topo + `<div class="agdlist">${lista}</div>`);
 }
 function modalAgdEdit() {
@@ -5903,7 +5930,27 @@ const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="backg
 /* 😂 desenhado aqui (e não pela fonte do aparelho): fica igual no Android e no iPhone */
 const HAHA = '<svg class="emj" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#ffcc4d"/><path d="M8.6 14.2q3.2-4.2 6.4 0M21 14.2q3.2-4.2 6.4 0" fill="none" stroke="#664500" stroke-width="2.3" stroke-linecap="round"/><path d="M8.4 19.4h19.2q-.4 9.4-9.6 9.4t-9.6-9.4z" fill="#664500"/><path d="M10.6 20.8h14.8q-.6 2.6-7.4 2.6t-7.4-2.6z" fill="#fff"/><path d="M12 26q6 3.4 12 0q-2.4 2.8-6 2.8T12 26z" fill="#ff7892"/><path d="M4.2 13.6q-3 5.4-.6 8.2q2.8 2 4.6-.8q1.2-3.4-4-7.4zM31.8 13.6q3 5.4.6 8.2q-2.8 2-4.6-.8q-1.2-3.4 4-7.4z" fill="#5dadec"/></svg>';
 /* emoji de reação para pôr na tela: o 😂 vira o desenho; os outros ficam como texto */
-const emo = (e) => (e === '😂' ? HAHA : esc(e));
+/* quem assiste toca na figurinha da radiologia e ela "explode" em miniaturas dela mesma */
+function radBoom(lay) {
+  const img = lay.querySelector('.radfig'); if (!img) return;
+  const r = img.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches, n = calmo ? 0 : 16;
+  img.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+  for (let i = 0; i < n; i++) {
+    const m = document.createElement('img'); m.src = img.src; m.alt = ''; m.className = 'radmini';
+    const ang = (Math.PI * 2 * i) / n + Math.random() * 0.5, d = 90 + Math.random() * 110, sz = 26 + Math.random() * 22;
+    m.style.cssText = `left:${cx - sz / 2}px;top:${cy - sz / 2}px;width:${sz}px;height:${sz}px`;
+    (lay.closest('#stv') || document.body).appendChild(m);
+    const dx = Math.cos(ang) * d, dy = Math.sin(ang) * d, rot = (Math.random() - 0.5) * 540;
+    m.animate([{ transform: 'translate(0,0) scale(.3) rotate(0)', opacity: 1, easing: 'cubic-bezier(.15,.75,.3,1)' }, { transform: `translate(${dx * 0.85}px,${dy * 0.85 - 30}px) scale(1.15) rotate(${rot * 0.7}deg)`, opacity: 1, offset: 0.55, easing: 'ease-in' }, { transform: `translate(${dx}px,${dy + 50}px) scale(.8) rotate(${rot}deg)`, opacity: 0 }], { duration: 1100 + Math.random() * 300, easing: 'linear' }).onfinish = () => m.remove();
+  }
+}
+['pointerdown', 'pointerup', 'click'].forEach((t) => document.addEventListener(t, (ev) => {
+  const lay = ev.target.closest && ev.target.closest('#stv .stad-emo');
+  if (!lay || !lay.querySelector('.radfig')) return;
+  ev.stopPropagation(); if (t === 'click') radBoom(lay);
+}, true));
+const emo = (e) => (e === '😂' ? HAHA : /^rad:[a-z]{2,12}$/.test(e) ? `<img class="radfig" src="/fig/rad/${e.slice(4)}.svg" alt="${esc((RAD_FIGS.find((x) => x[0] === e.slice(4)) || [0, ''])[1])}" draggable="false">` : esc(e));
 const RX = [['raio', '⚡', 'Raio'], ['haha', HAHA, 'Haha'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
 /* leitor de tela: diz se está marcado e a contagem (o número na tela não é lido sozinho) */
@@ -6775,7 +6822,7 @@ document.addEventListener('click', async (ev) => {
   if (el.dataset.fig && ui.stX === 'fig') ui.stX = null; /* opção da folha de Figurinhas: fecha a folha e abre a opção */
   try {
     /* modo UniRad: seguir, repostar e as ações pessoais (Atrasos, Direitos, Comunidades, avaliar, Agenda) pedem para sair do modo; ler continua liberado */
-    if (atuOn() && ATU_FOLLOW.has(a)) { toast('Saia do modo para seguir.'); return; }
+    if (atuOn() && ATU_FOLLOW.has(a)) { toast(a === 'ofc-follow' ? 'Esta é a própria conta UniRad.' : 'Saia do modo UniRad para mexer na sua lista pessoal.'); return; }
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
     if (a.startsWith('pg-') && (await pagAcao(a, el))) return; /* compra por Pix manual */
@@ -7021,7 +7068,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
     if (a === 'quick-emoji') { const ci=document.getElementById('cin'); if(ci){ci.value=(ci.value?ci.value+' ':'')+el.dataset.e; ci.focus(); cConta();} return; }
     if (a === 'st-quick') { const inp = document.getElementById('strin'), e = el.dataset.e; if (!inp) return; rxUsed(e); inp.blur(); stFlutua(e); return stReply(e); } /* envia, fecha o teclado, o status segue e o emoji sobe flutuando */
-    if (a === 'st-reply') { if (atuOn()) { toast('Você está atuando como UniRad. Saia do modo para responder pelas suas mensagens pessoais.'); return; } return stReply(); }
+    if (a === 'st-reply') return stReply(); /* no modo UniRad a resposta vai pelas mensagens da UniRad (o servidor troca a conta do chat) */
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
     if (a === 'notif-cmt') {
@@ -7654,7 +7701,7 @@ document.addEventListener('click', async (ev) => {
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
         ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
-      try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!!(ui.user&&ui.user.anon),caption,stickers}); ui.stEnviando=false; closeModal(); toast('Compartilhado no seu status.', false, 2500, true); loadStories(); }
+      const ofcP=atuOn(); try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
       return;
     }

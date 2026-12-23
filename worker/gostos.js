@@ -154,5 +154,7 @@ export async function sugestoes(env, user, verdeCol) {
   if (!lista.length) return { people: [] };
   /* conferência de novo: pode ter seguido, bloqueado ou fechado o perfil depois da conta */
   const ok = await filtra(env, user, lista.map((x) => x.id), `name, avatar, verified, ${verdeCol} AS verde`);
-  return { people: lista.filter((x) => ok.has(x.id)).map((x) => { const u = ok.get(x.id); return { id: x.id, name: u.name, role: u.role, avatar: u.avatar || '', verified: !!u.verified, verde: u.verde || undefined, motivo: x.m.slice(0, x.r ? 2 : 3), regiao: !!x.r }; }) };
+  const ppl = { people: lista.filter((x) => ok.has(x.id)).map((x) => { const u = ok.get(x.id); return { id: x.id, name: u.name, role: u.role, avatar: u.avatar || '', verified: !!u.verified, verde: u.verde || undefined, motivo: x.m.slice(0, x.r ? 2 : 3), regiao: !!x.r }; }) };
+  ppl.people.sort((a, b) => (b.verde ? 1 : 0) - (a.verde ? 1 : 0)); /* quem tem plano primeiro (ordem estável: depois, a regra de hoje) */
+  return ppl;
 }
