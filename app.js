@@ -100,6 +100,7 @@ const ICONS = {
   send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
   back: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
   ban: '<circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>',
+  play: '<polygon points="8 5 19 12 8 19 8 5" fill="currentColor"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'
 };
 const emptyState = (icon, title, text, act = '', label = '') => `<div class="empty"><span class="emic">${ic(icon, 28)}</span><b>${title}</b><p>${text}</p>${act ? `<button class="btn out sm" data-action="${act}">${label}</button>` : ''}</div>`;
@@ -298,9 +299,15 @@ const linkHost = (u) => { try { return new URL(u).hostname.replace(/^www\./, '')
 const linkLabel = (l) => l.title || linkHost(l.url);
 /* com plano: banner (Instagram, YouTube ou site) logo abaixo da bio + etiqueta "Apoiador UniRad". Básico: 1 banner; Plus: até 3 */
 const planoDe = (u) => (u ? u.verde || (u.selo && u.selo.verde && (u.selo.plano || (u.selo.fundador ? 'fundador' : 'basico'))) || '' : '');
+/* logos desenhados (Instagram, YouTube, site), sem imagem externa */
+const LOGO_REDE = {
+  ig: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><radialGradient id="lgig" cx="30%" cy="107%" r="150%"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285AEB"/></radialGradient></defs><rect width="24" height="24" rx="6.5" fill="url(#lgig)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="12" cy="12" r="3.4" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="16.4" cy="7.6" r="1.1" fill="#fff"/></svg>',
+  yt: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect y="4" width="24" height="16" rx="5" fill="#ff0000"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg>',
+  web: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1f6fd1"/><g fill="none" stroke="#fff" stroke-width="1.5"><circle cx="12" cy="12" r="7.5"/><path d="M4.5 12h15M12 4.5c-2.6 2.4-2.6 12.6 0 15M12 4.5c2.6 2.4 2.6 12.6 0 15"/></g></svg>'
+};
 function bannerDe(l) {
   let h = '', path = ''; try { const x = new URL(l.url); h = x.hostname.replace(/^www\./, ''); path = x.pathname.replace(/\/+$/, ''); } catch { return null; }
-  if (h === 'instagram.com') return { cls: 'ig', ico: 'camera', rede: 'Instagram', nome: '@' + path.split('/')[1] };
+  if (h === 'instagram.com') return { cls: 'ig', ico: 'camera', rede: 'Instagram', nome: l.title || path.split('/')[1] || 'Instagram' };
   if (h === 'youtube.com' || h === 'youtu.be' || h === 'm.youtube.com') return { cls: 'yt', ico: 'play', rede: 'YouTube', nome: l.title || (path.split('/')[1] || 'Canal') };
   return { cls: 'web', ico: 'link', rede: 'Site', nome: l.title || h };
 }
@@ -309,7 +316,7 @@ function linksLine(links, k, u) {
   if (pl) {
     const max = /plus|fundador/.test(pl) ? 3 : 1, bs = (links || []).map((l) => [l, bannerDe(l)]).filter((x) => x[1] && (max > 1 || x[1].cls === 'ig')).slice(0, max);
     const resto = (links || []).filter((l) => !bs.some((x) => x[0] === l));
-    return `<div class="papoio">${ic('check', 13)} Apoiador UniRad</div>${bs.map(([l, b]) => `<button type="button" class="pbanner ${b.cls}" data-action="open-link" data-url="${esc(l.url)}"><span class="pbi">${ic(b.ico, 20)}</span><span><b>${esc(b.nome)}</b><small>${b.rede}</small></span>${ic('chev', 16)}</button>`).join('')}${resto.length ? linksLine(resto, k) : ''}`;
+    return `<div class="plinks pbwrap"><span class="papoio">${ic('check', 12)} Apoiador UniRad</span><div class="pbans">${bs.map(([l, b]) => `<button type="button" class="pbanner ${b.cls}" data-action="open-link" data-url="${esc(l.url)}" aria-label="${b.rede}: ${esc(b.nome)}"><span class="pbi">${LOGO_REDE[b.cls]}</span><span class="pbn">${esc(b.nome)}</span></button>`).join('')}</div></div>${resto.length ? linksLine(resto, k) : ''}`;
   }
   if (!links || !links.length) return '';
   const f = links[0];
@@ -5956,6 +5963,26 @@ const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="backg
 /* 😂 desenhado aqui (e não pela fonte do aparelho): fica igual no Android e no iPhone */
 const HAHA = '<svg class="emj" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#ffcc4d"/><path d="M8.6 14.2q3.2-4.2 6.4 0M21 14.2q3.2-4.2 6.4 0" fill="none" stroke="#664500" stroke-width="2.3" stroke-linecap="round"/><path d="M8.4 19.4h19.2q-.4 9.4-9.6 9.4t-9.6-9.4z" fill="#664500"/><path d="M10.6 20.8h14.8q-.6 2.6-7.4 2.6t-7.4-2.6z" fill="#fff"/><path d="M12 26q6 3.4 12 0q-2.4 2.8-6 2.8T12 26z" fill="#ff7892"/><path d="M4.2 13.6q-3 5.4-.6 8.2q2.8 2 4.6-.8q1.2-3.4-4-7.4zM31.8 13.6q3 5.4.6 8.2q-2.8 2-4.6-.8q-1.2-3.4 4-7.4z" fill="#5dadec"/></svg>';
 /* emoji de reação para pôr na tela: o 😂 vira o desenho; os outros ficam como texto */
+/* PRÉVIA: quem assiste toca na figurinha da radiologia e ela "explode" em miniaturas dela mesma */
+function radBoom(lay) {
+  const img = lay.querySelector('.radfig'); if (!img) return;
+  const r = img.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches, n = calmo ? 0 : 16;
+  img.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+  for (let i = 0; i < n; i++) {
+    const m = document.createElement('img'); m.src = img.src; m.alt = ''; m.className = 'radmini';
+    const ang = (Math.PI * 2 * i) / n + Math.random() * 0.5, d = 90 + Math.random() * 110, sz = 26 + Math.random() * 22;
+    m.style.cssText = `left:${cx - sz / 2}px;top:${cy - sz / 2}px;width:${sz}px;height:${sz}px`;
+    (lay.closest('#stv') || document.body).appendChild(m);
+    const dx = Math.cos(ang) * d, dy = Math.sin(ang) * d, rot = (Math.random() - 0.5) * 540;
+    m.animate([{ transform: 'translate(0,0) scale(.3) rotate(0)', opacity: 1, easing: 'cubic-bezier(.15,.75,.3,1)' }, { transform: `translate(${dx * 0.85}px,${dy * 0.85 - 30}px) scale(1.15) rotate(${rot * 0.7}deg)`, opacity: 1, offset: 0.55, easing: 'ease-in' }, { transform: `translate(${dx}px,${dy + 50}px) scale(.8) rotate(${rot}deg)`, opacity: 0 }], { duration: 1100 + Math.random() * 300, easing: 'linear' }).onfinish = () => m.remove();
+  }
+}
+['pointerdown', 'pointerup', 'click'].forEach((t) => document.addEventListener(t, (ev) => {
+  const lay = ev.target.closest && ev.target.closest('#stv .stad-emo');
+  if (!lay || !lay.querySelector('.radfig')) return;
+  ev.stopPropagation(); if (t === 'click') radBoom(lay);
+}, true));
 const emo = (e) => (e === '😂' ? HAHA : /^rad:[a-z]{2,12}$/.test(e) ? `<img class="radfig" src="/fig/rad/${e.slice(4)}.svg" alt="${esc((RAD_FIGS.find((x) => x[0] === e.slice(4)) || [0, ''])[1])}" draggable="false">` : esc(e));
 const RX = [['raio', '⚡', 'Raio'], ['haha', HAHA, 'Haha'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];

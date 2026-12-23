@@ -1,5 +1,10 @@
 # Novos benefícios dos planos: prévia (fase 1)
 
+**Ajuste dos banners:**
+- Viraram pílulas pequenas com o logo de verdade (Instagram, YouTube, site), logo abaixo da bio e dos hobbies, antes de "Editar perfil".
+- Básico tem 1 pílula; Plus tem até 3 lado a lado, que deslizam para o lado. Sem plano, fica o link simples.
+- "Apoiador UniRad" é uma etiqueta verde pequena logo acima das pílulas. Tocar na figurinha do status faz ela explodir em miniaturas (captura 09b).
+
 Só prévia. Nada foi para o app, nenhum PR novo, nenhuma mudança no banco. O PR #178 não foi mexido.
 
 ## O que já existia e o que é novo
@@ -79,6 +84,7 @@ CREATE INDEX IF NOT EXISTS idx_users_selo ON users (selo_plano, selo_ate);
    - 07: bandeja sem plano, com cadeado
    - 08: figurinha aplicada e movida
    - 09: o que quem assiste vê
+   - 09b: quem assiste toca na figurinha e ela explode em miniaturas
 4. **Perfil**
    - 10: perfil com 1 banner (Básico)
    - 11: perfil com 3 banners (Plus)
