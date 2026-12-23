@@ -7532,7 +7532,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'ofc-more') { el.disabled = true; el.textContent = 'Carregando…'; return loadOfcProf(true); }
     if (a === 'ofc-edit') { const v = ui.modal === 'user' && ui.viewUser && ui.viewUser.official ? ui.viewUser : (ui.ofcProf && ui.ofcProf.u) || ui.viewUser; ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit'); }
-    if (a === 'open-link') { ui.linkUrl = el.dataset.url; return openOver('link'); }
+    if (a === 'open-link') { const u = String(el.dataset.url || ''); if (!/^https?:\/\//i.test(u)) return; ui.linkUrl = u; return openOver('link'); }
     if (a === 'link-opened') { return closeModal(); }
     if (a === 'copy-link') {
       const u = el.dataset.url || SITE;

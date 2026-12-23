@@ -148,9 +148,13 @@ async function readJson(req) {
 }
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com|web\.push\.apple\.com|[a-z0-9.-]+\.push\.apple\.com)$/i;
+function pushHostOk(ep) { try { const u = new URL(ep); return u.protocol === 'https:' && !u.port && !u.username && PUSH_HOSTS.test(u.hostname); } catch { return false; } }
 function checkOrigin(req, url) {
   const origin = req.headers.get('origin');
-  if (origin && new URL(origin).host !== url.host) throw new HttpError(403, 'Origem não permitida.');
+  if (!origin) return;
+  let host = ''; try { host = new URL(origin).host; } catch { /* vazio */ }
+  if (host !== url.host) throw new HttpError(403, 'Origem não permitida.');
 }
 
 function scopeClause(scope) {
@@ -2241,6 +2245,7 @@ async function stComentarios(env, user, id, st, cid, m, req) {
   if ([...text].length > STCOM_MAX) throw bad(`O comentário pode ter até ${STCOM_MAX} caracteres.`);
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM story_comments WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
   if (n && n.n >= STCOM_POR) throw new HttpError(429, `Você já comentou ${STCOM_POR} vezes neste status.`);
+  if (!(await pwAllow(env, 'stc:' + user.id, 60, 3600000))) throw new HttpError(429, 'Muitos comentários em status em pouco tempo. Tente de novo mais tarde.');
   await env.DB.prepare('INSERT INTO story_comments (id, story_id, user_id, text, created_at) VALUES (?, ?, ?, ?, ?)').bind(crypto.randomUUID(), id, user.id, text, Date.now()).run();
   /* um aviso por status para o dono, juntando os comentários ainda não lidos (sem nome: no anônimo o dono vê no status) */
   if (st.user_id !== OFC) await notify(env, { to: st.user_id, type: 'stcomment', ref: id, snippet: 'status', by: user.id });
@@ -2281,6 +2286,7 @@ async function stPerguntas(env, user, id, st, rest, m, req) {
   /* índice idx_story_perguntas_user (user_id, story_id) */
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM story_perguntas WHERE user_id = ? AND story_id = ?').bind(user.id, id).first();
   if (n && n.n >= ASK_POR) throw new HttpError(429, `Você já mandou ${ASK_POR} perguntas para este status.`);
+  if (!(await pwAllow(env, 'stq:' + user.id, 30, 3600000))) throw new HttpError(429, 'Muitas perguntas em pouco tempo. Tente de novo mais tarde.');
   await env.DB.prepare('INSERT INTO story_perguntas (id, story_id, dono_id, user_id, texto, estado, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)').bind(crypto.randomUUID(), id, st.user_id, user.id, text, Date.now()).run();
   /* um aviso por status para o dono, juntando as perguntas; sem nome (no anônimo, ninguém liga a pergunta ao dono) */
   if (st.user_id !== OFC) await notify(env, { to: st.user_id, type: 'stpergunta', ref: id, snippet: 'status', by: user.id });
@@ -2400,6 +2406,7 @@ async function storyAction(env, user0, id, action, m, req) {
     return json({ ok: true });
   }
   if (!st.anon && (await blockedPair(env, user.id, st.user_id))) throw new HttpError(404, 'Este status não está mais disponível.');
+  if ((action === 'view' || action === 'zap') && m === 'POST' && !(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
   if (action === 'view' && m === 'POST') {
     /* fundador na conta pessoal que já tinha visto como UniRad (zap -1): agora conta como visto por ele */
     await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0) ON CONFLICT (story_id, user_id) DO UPDATE SET zap = 0, created_at = excluded.created_at WHERE story_views.zap < 0').bind(id, user.id, Date.now()).run();
@@ -3860,7 +3867,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/push/subscribe' && m === 'POST') {
         const b = await readJson(req);
         const ep = str(b.endpoint, 600), k = b.keys || {};
-        if (!/^https:\/\//.test(ep) || !/^[\w-]{80,100}$/.test(String(k.p256dh || '')) || !/^[\w-]{16,30}$/.test(String(k.auth || ''))) throw bad('Assinatura inválida.');
+        if (!pushHostOk(ep) || !/^[\w-]{80,100}$/.test(String(k.p256dh || '')) || !/^[\w-]{16,30}$/.test(String(k.auth || ''))) throw bad('Assinatura inválida.');
         const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE user_id = ?').bind(user.id).first()).n;
         if (n >= 10) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = (SELECT endpoint FROM push_subs WHERE user_id = ? ORDER BY created_at ASC LIMIT 1)').bind(user.id).run();
         await env.DB.prepare('INSERT OR REPLACE INTO push_subs (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)').bind(ep, user.id, String(k.p256dh), String(k.auth), Date.now()).run();
