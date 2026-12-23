@@ -3395,3 +3395,6 @@ html[data-theme=dark] .qzpill{color:#f5c542}
 .stcanvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .stcanvas img{-webkit-user-drag:none}
 .stcard .sted-img{pointer-events:none}
+.qzav.anon{width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--muted);font-weight:800;font-size:15px}
+.qzafoto input[type=file]{display:none}
+.qzaop input:not([type]){min-height:44px;padding:8px 12px;font-size:var(--fs3);border:1px solid var(--line2);border-radius:var(--r);background:var(--card);color:inherit;min-width:0}
