@@ -20,7 +20,7 @@ const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília 
    o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
 export const PLANOS = {
   basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: true }, /* Pix manual: o membro paga, toca em "Já paguei" e o fundador confere */
-  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false, fechado: true } /* fechado pelo fundador: não aparece nem com o currículo digital (migração 0048). Para abrir: tirar fechado */
+  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false, fechado: false } /* PRÉVIA: aberto só para a captura */ /* fechado pelo fundador: não aparece nem com o currículo digital (migração 0048). Para abrir: tirar fechado */
 };
 
 let seloCols = false;

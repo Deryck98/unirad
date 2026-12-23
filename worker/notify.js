@@ -104,6 +104,7 @@ export function textFor(type, actor, n = 1) {
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
     case 'crtrfix': return `CRTR corrigido para conferir: ${actor || 'um profissional'}`;
     case 'newcrtr': return `CRTR novo para conferir: ${actor || 'um profissional'} (veio de estudante)`;
+    case 'cvint': return 'Alguém tem interesse no seu currículo'; /* PRÉVIA */
     case 'dest5': return 'Seu Destaque dos cursos vence em 5 dias';
     case 'dest0': return 'Seu Destaque dos cursos vence hoje';
     case 'destx': return 'Seu Destaque dos cursos venceu';

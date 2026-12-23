@@ -732,7 +732,7 @@ async function conselhoRelatos(req, env, user, p, m) {
    mesma ordem de antes, lendo muito menos linhas. mutname = a de menor id entre as que eu sigo (a mesma que a
    consulta antiga achava primeiro, pela ordem do índice de follows). Regras iguais: sem suspensos, sem a equipe,
    sem quem eu já sigo (ou pedi para seguir) e sem bloqueio em nenhum dos dois sentidos. */
-const SUGG_SQL = `WITH mf AS (
+const SUGG_SQL = () => `WITH mf AS (
       SELECT b.followee_id AS uid, COUNT(*) AS mut, MIN(CASE WHEN x.id IS NOT NULL THEN a.followee_id END) AS first_id
       FROM follows a JOIN follows b ON b.follower_id = a.followee_id AND b.status = 'ok'
       LEFT JOIN users x ON x.id = a.followee_id
@@ -750,7 +750,7 @@ const SUGG_SQL = `WITH mf AS (
 async function suggestions(env, user) {
   const me = await env.DB.prepare('SELECT workplace FROM users WHERE id = ?').bind(user.id).first();
   const wp = String(me?.workplace || '').trim().toLowerCase();
-  const rs = await env.DB.prepare(SUGG_SQL).bind(user.id, user.region, user.role, wp).all();
+  const rs = await env.DB.prepare(SUGG_SQL()).bind(user.id, user.region, user.role, wp).all();
   const out = [];
   for (const u of rs.results) {
     const same = wp && String(u.workplace || '').trim().toLowerCase() === wp;
@@ -762,9 +762,10 @@ async function suggestions(env, user) {
     else if (sameRole) why = 'Mesmo cargo';
     if (!why) continue;
     out.push(comVerde({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, why }, u.verde));
-    if (out.length >= 10) break;
   }
-  return json({ people: out });
+  /* PRÉVIA: quem tem plano sobe para o começo (ordem estável: o resto segue a regra de hoje; ninguém some) */
+  out.sort((a, b) => (b.verde ? 1 : 0) - (a.verde ? 1 : 0));
+  return json({ people: out.slice(0, 10) });
 }
 
 async function searchAll(url, env, user) {
@@ -786,7 +787,7 @@ async function searchAll(url, env, user) {
   const type = url.searchParams.get('type') || 'tudo';
   const out = { people: [], posts: [] };
   if (type === 'tudo' || type === 'pessoas') {
-    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
+    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, (${VERDE('users')} IS NOT NULL) DESC, verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
     out.people = r.results.map((u) => comVerde({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }, u.verde));
     /* a conta oficial também aparece na busca ("unirad", "uni rad", "oficial") */
     const nq = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
@@ -1693,7 +1694,8 @@ let sldOk = false, cntOk = false;
 async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 FROM story_deslizes LIMIT 0').all(); sldOk = true; } catch { /* 0052 ainda não aplicada */ } } return sldOk; }
 async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
 const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
-const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
+const RAD_FIG = /^rad:(plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* PRÉVIA: figurinhas da radiologia (na construção: só com plano) */
+const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 const DEN_MOTIVOS = { ofensivo: 'Ofensivo ou discriminatório', assedio: 'Assédio ou ameaça', paciente: 'Expõe paciente ou dado de saúde', golpe: 'Golpe ou spam', falso: 'Informação falsa', outro: 'Outro motivo' };
 async function denuncia(env, user, texto) {

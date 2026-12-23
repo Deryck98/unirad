@@ -296,7 +296,21 @@ function bioHtml(t, ments) {
 /* links do perfil: ícone + título (ou domínio); com mais de um, "título e outros N" */
 const linkHost = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return String(u || ''); } };
 const linkLabel = (l) => l.title || linkHost(l.url);
-function linksLine(links, k) {
+/* com plano: banner (Instagram, YouTube ou site) logo abaixo da bio + etiqueta "Apoiador UniRad". Básico: 1 banner; Plus: até 3 */
+const planoDe = (u) => (u ? u.verde || (u.selo && u.selo.verde && (u.selo.plano || (u.selo.fundador ? 'fundador' : 'basico'))) || '' : '');
+function bannerDe(l) {
+  let h = '', path = ''; try { const x = new URL(l.url); h = x.hostname.replace(/^www\./, ''); path = x.pathname.replace(/\/+$/, ''); } catch { return null; }
+  if (h === 'instagram.com') return { cls: 'ig', ico: 'camera', rede: 'Instagram', nome: '@' + path.split('/')[1] };
+  if (h === 'youtube.com' || h === 'youtu.be' || h === 'm.youtube.com') return { cls: 'yt', ico: 'play', rede: 'YouTube', nome: l.title || (path.split('/')[1] || 'Canal') };
+  return { cls: 'web', ico: 'link', rede: 'Site', nome: l.title || h };
+}
+function linksLine(links, k, u) {
+  const pl = planoDe(u);
+  if (pl) {
+    const max = /plus|fundador/.test(pl) ? 3 : 1, bs = (links || []).map((l) => [l, bannerDe(l)]).filter((x) => x[1] && (max > 1 || x[1].cls === 'ig')).slice(0, max);
+    const resto = (links || []).filter((l) => !bs.some((x) => x[0] === l));
+    return `<div class="papoio">${ic('check', 13)} Apoiador UniRad</div>${bs.map(([l, b]) => `<button type="button" class="pbanner ${b.cls}" data-action="open-link" data-url="${esc(l.url)}"><span class="pbi">${ic(b.ico, 20)}</span><span><b>${esc(b.nome)}</b><small>${b.rede}</small></span>${ic('chev', 16)}</button>`).join('')}${resto.length ? linksLine(resto, k) : ''}`;
+  }
   if (!links || !links.length) return '';
   const f = links[0];
   return `<div class="plinks">${ic('link', 15)}<button type="button" class="plink" data-action="open-link" data-url="${esc(f.url)}">${esc(linkLabel(f))}</button>${links.length > 1 ? `<span class="plinke">e</span><button type="button" class="plink" data-action="links-list" data-k="${k}">outros ${links.length - 1}</button>` : ''}</div>`;
@@ -424,7 +438,7 @@ function menuSheet() {
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
   const mv = m.mover ? `<button class="mi ccmi" data-action="cc-mover"><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Mover para Concursos</b><small class="muted">Muda o tipo, sem apagar nada</small></span></button>` : '';
   const items = mv + (m.mine
-    ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
+    ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + (m.kind === 'post' ? it('menu-turbo', 'bolt', 'Turbinar post (Plus)') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
     : it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
 }
@@ -2578,7 +2592,7 @@ const DRAW_CORES = ['#ffffff', '#111111', '#f5b301', '#e53935', '#1d9e75', '#2e5
 function stFaseDlg() {
   const x = ui.stX; if (!x) return '';
   if (x === 'ask') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Pergunta aí"><b>Caixinha de perguntas</b><p class="muted small">Colegas mandam perguntas. Só você vê quem perguntou, e pode responder num status novo.</p><input id="sxAsk" maxlength="60" value="${esc((ui.stAsk && ui.stAsk.q) || 'Pergunta aí')}" autocomplete="off"><button type="button" class="btn" data-action="sx-ask-ok">Pronto</button>${ui.stAsk ? '<button type="button" class="btn out" data-action="sx-ask-tira">Tirar a caixinha</button>' : ''}<button type="button" class="btn out" data-action="sx-cancel">Cancelar</button></div>`;
-  if (x === 'fig') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig" id="sxFig" role="dialog" aria-modal="true" aria-label="Figurinhas"><div class="grab"><i></i></div><label class="sxfigq">${ic('search', 18)}<input id="sxFigQ" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar figurinhas"></label><div class="sxfigl" id="sxFigL">${stFigOpcoes().map(([a, nome, ico, cor]) => `<button type="button" class="sxpil" data-action="${a}" data-fig="1" data-n="${esc(semAcento(nome))}"><span class="sxpi" style="--c:${cor}">${ico.length > 1 ? ic(ico, 18) : `<b>${ico}</b>`}</span>${esc(nome)}</button>`).join('')}<p class="muted small sxfig0" hidden>Nenhuma figurinha com esse nome.</p></div></div>`;
+  if (x === 'fig') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig" id="sxFig" role="dialog" aria-modal="true" aria-label="Figurinhas"><div class="grab"><i></i></div><label class="sxfigq">${ic('search', 18)}<input id="sxFigQ" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar figurinhas"></label><div class="sxfigl" id="sxFigL">${stFigOpcoes().map(([a, nome, ico, cor]) => `<button type="button" class="sxpil" data-action="${a}" data-fig="1" data-n="${esc(semAcento(nome))}"><span class="sxpi" style="--c:${cor}">${ico.length > 1 ? ic(ico, 18) : `<b>${ico}</b>`}</span>${esc(nome)}</button>`).join('')}<p class="muted small sxfig0" hidden>Nenhuma figurinha com esse nome.</p>${radFigHtml()}</div></div>`;
   if (x === 'emo') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig sxemo" id="sxEmo" role="dialog" aria-modal="true" aria-label="Emoji"><div class="grab"><i></i></div>${emojiPickerHtml('sx-emo-ok')}</div>`;
   if (x === 'tag') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Hashtag"><b>Hashtag</b><p class="muted small">Quem tocar na figurinha abre a página do tema no feed.</p><input id="sxTag" maxlength="31" placeholder="#tema" value="${esc(ui.stTagEd != null ? ui.stTagEd : ui.stTag ? '#' + ui.stTag.t : '')}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="sxerr" id="sxTagErr" role="alert">${esc(ui.stTagErr || '')}</p><button type="button" class="btn" data-action="sx-tag-ok">Pronto</button>${ui.stTag ? '<button type="button" class="btn out" data-action="sx-tag-tira">Tirar a hashtag</button>' : ''}</div>`;
   if (x === 'sld') {
@@ -2697,6 +2711,10 @@ function bindStSld() {
 }
 /* folha de Figurinhas: [ação, nome, ícone, cor]; cada uma abre o que já existia (só mudou de lugar) */
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/* figurinhas exclusivas da radiologia (Básico e Plus). Desenho próprio, em /fig/rad/. Sem plano: cadeado e abre o plano. */
+const RAD_FIGS = [['plantao', 'Plantão'], ['raiox', 'Raio-X'], ['tomografia', 'Dia de tomografia'], ['ressonancia', 'Ressonância'], ['unida', 'Radiologia unida'], ['piso', 'Piso já!'], ['protecao', 'Proteção radiológica'], ['tecnico', 'Técnico em ação'], ['cafe', 'Café e contraste'], ['naosemexa', 'Paciente, não se mexa!'], ['respira', 'Respira e segura'], ['dosimetro', 'Dosímetro em dia'], ['sobrevivi', 'Sobrevivi ao plantão'], ['posicionamento', 'Posicionamento perfeito'], ['sextou', 'Sextou na radiologia'], ['orgulho', 'Orgulho da radiologia'], ['folga', 'Hoje tô de folga'], ['laudo', 'Cadê o laudo?'], ['bora', 'Bora, equipe!'], ['segunda', 'Socorro, é segunda!']];
+const temPlanoC = () => { const u = ui.user; return !!(u && u.selo && u.selo.verde); };
+const radFigHtml = () => `<h4 class="sxradh">Radiologia ${temPlanoC() ? '' : `<small>${ic('lock', 12)} dos planos</small>`}</h4><div class="sxrad">${RAD_FIGS.map(([k, n]) => `<button type="button" class="sxradb${temPlanoC() ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" aria-label="${esc(n)}${temPlanoC() ? '' : ' (dos planos)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${temPlanoC() ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>`;
 function stFigOpcoes() {
   const sn = ui.sharePost && ui.sharePost.foto ? ui.sn : null, so = !!(sn && !sn.fila && Store.mode === 'api'), api6 = Store.mode === 'api' && !(sn && sn.fila);
   return [sn && !sn.vez ? ['sn-vez', 'Sua vez', 'repeat', '#d6336c'] : null, so ? ['sx-ask', 'Pergunta aí', '?', '#7048e8'] : null, so ? ['sx-link', 'Link', 'link', '#1f6feb'] : null,
@@ -2741,6 +2759,7 @@ async function stFaseAcao(a, el) {
   /* editor */
   if (a === 'sx-fig') { ui.stX = 'fig'; render(); return true; }
   if (a === 'sx-emo') { if (stAdesCheio(ui.stEmo)) return true; ui.stX = 'emo'; render(); return true; }
+  if (a === 'sx-rad') { if (!temPlanoC()) { ui.stX = null; abrePagar('basico'); return true; } ui.stEmo = { e: 'rad:' + el.dataset.r }; ui.stX = null; render(); return true; }
   if (a === 'sx-emo-ok') { ui.stEmo = { e: el.dataset.e }; ui.stX = null; render(); return true; }
   if (a === 'sx-foto') { if (stAdesCheio(ui.stFoto2)) return true; ui.stX = null; render(); const i = document.getElementById('sxFotoIn'); if (i) i.click(); return true; }
   if (a === 'sx-tag') { if (stAdesCheio(ui.stTag)) return true; ui.stX = 'tag'; ui.stTagEd = null; ui.stTagErr = ''; render(); const i = document.getElementById('sxTag'); if (i) i.focus(); return true; }
@@ -4428,8 +4447,8 @@ function modalRenovar() {
    Nada é cobrado pelo app: não existe cartão nem integração com banco nesta etapa. */
 const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const PAG_INFO = {
-  basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Suporte direto', 'Conversa direta com a equipe do UniRad.'], ['Agendar posts', 'Escolha o dia e a hora e o post sai sozinho.']] },
-  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Selo verde, suporte direto e agendar posts.'], ['Primeiro na busca', 'Você aparece antes nos resultados da busca de pessoas.'], ['Currículo digital', 'Uma página sua para compartilhar, só com o que você marcar.'], ['Visitas do currículo', 'Veja quantas vezes o seu link foi aberto. Só você vê.']] },
+  basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Mais alcance', 'Você aparece primeiro na busca de pessoas e nas sugestões para seguir.'], ['Figurinhas da radiologia', '20 figurinhas exclusivas para o seu status.'], ['Banner do Instagram no perfil', 'Seu @ em destaque, logo abaixo da bio.'], ['Agendar posts', 'Até 5 posts agendados ao mesmo tempo.'], ['Apoiador UniRad', 'Uma etiqueta no seu perfil.']] },
+  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Com até 3 banners no perfil: Instagram, YouTube e um site.'], ['Turbinar 1 post por mês', 'Seu post aparece para mais gente por 24 horas.'], ['Currículo digital', 'Link público e PDF, sem seus contatos. Recrutador fala com você pelo UniRad.'], ['Vaga em primeira mão', 'Aviso na hora, no celular, quando sai vaga na sua região.'], ['Mais figurinhas e agendamento sem limite', 'Novas figurinhas a cada mês.']] },
   destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e o selo "Em destaque".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
 };
 /* cada plano tem a sua janela (o Plus abre por cima do Básico e o voltar volta para ele) */
@@ -4541,18 +4560,47 @@ function modalCvMeu() {
     <p class="cvvis">${ic('eye', 18)} <span>Aberto <b>${M.visitas}</b> ${M.visitas === 1 ? 'vez' : 'vezes'}</span><small class="muted">Só você vê este número.</small></p>`
     : '<p class="muted small">Marque o que quer mostrar e toque em Salvar para criar o seu link.</p>';
   return sheet('Currículo digital', `${link}
+    <label class="cvchk cvon"><input type="checkbox"${ui.cvLig ? ' checked' : ''} data-action="cv-ligar"><span><b>Currículo ligado</b><small class="muted">Desligado, o link mostra "currículo indisponível".</small></span></label>
+    <label class="cvchk cvon"><input type="checkbox" checked><span><b>Disponível para o mercado</b><small class="muted">Aparece no seu currículo e no botão "Tenho interesse".</small></span></label>
+    <label>Resumo curto <span class="muted small">(opcional)</span><textarea rows="3" maxlength="300" placeholder="Ex.: 6 anos em tomografia e raio-X, plantão noturno, gosto de ensinar estagiários."></textarea></label>
     <h4 class="cvsec">O que fica público</h4><p class="muted small" style="margin:0 0 6px">Seu nome e sua função sempre aparecem. O resto, só o que você marcar.</p>
     ${o.foto ? chk('a', '1', 'Foto do perfil', x.a) : ''}${chk('r', '1', 'Região', x.r)}${o.bio ? chk('b', '1', 'Bio', x.b) : ''}
     <h4 class="cvsec">Formação</h4>${o.formacao.length ? o.formacao.map((l) => chk('f', l, l, x.f.includes(l))).join('') : '<p class="muted small">Adicione capacitações em Editar perfil.</p>'}
     <h4 class="cvsec">Locais de trabalho</h4>${o.local ? chk('w', '1', o.local + ' (atual)', x.w) : ''}${o.locais.length ? o.locais.map((l) => chk('t', l, l, x.t.includes(l))).join('') : o.local ? '' : '<p class="muted small">Adicione experiências em Editar perfil.</p>'}
     <button class="btn big" style="margin-top:12px" data-action="cv-salvar"${M.busy ? ' disabled' : ''}>${M.busy ? 'Salvando…' : 'Salvar'}</button>`);
 }
+/* PRÉVIA: turbinar 1 post por mês (Plus): o post aparece para mais gente por 24 horas */
+function modalTurbo() {
+  const t = ui.turbo || {};
+  if (t.ok) return sheet('Post turbinado', `<div class="dlyok"><span class="dlyokic">${ic('bolt', 28)}</span><b>Seu post está turbinado até amanhã, às ${new Date(Date.now() + 864e5).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b><p class="muted small">Ele aparece no Início de mais colegas da sua região e de regiões vizinhas, com a marca "Turbinado". Seu próximo turbinar fica livre no mês que vem.</p><button class="btn big" data-action="close-modal">Entendi</button></div>`);
+  return sheet('Turbinar post', `<div class="dlyok"><span class="dlyokic">${ic('bolt', 28)}</span><b>Mostrar este post para mais gente por 24 horas?</b><p class="muted small">Você tem <b>1 turbinar por mês</b> no plano Plus. Quem não segue você também pode ver o post no Início, marcado como "Turbinado". Nada é escondido de ninguém.</p><button class="btn big" data-action="turbo-ok">${ic('bolt', 18)} Turbinar agora</button><button class="btn big out" data-action="close-modal">Agora não</button></div>`);
+}
+/* PRÉVIA: "Tenho interesse" no currículo: com conta vira pedido de contato; sem conta, nome + contato + mensagem. O dono decide. */
+function modalCvInt() {
+  const c = ui.cvInt || {};
+  if (c.ok) return sheet('Mensagem enviada', `<div class="dlyok"><span class="dlyokic">${ic('check', 28)}</span><b>Pronto! ${esc(c.nome || 'A pessoa')} recebe um aviso</b><p class="muted small">Ela decide se responde e se libera o contato dela. Os dados dela não aparecem até ela aprovar.</p><button class="btn big" data-action="close-modal">Fechar</button></div>`);
+  return sheet('Tenho interesse', `<p class="muted small" style="margin:0 0 10px">Mande uma mensagem curta para ${esc(c.nome || 'esta pessoa')}. O contato dela só aparece se ela aprovar.</p>
+    ${c.semConta ? '<label>Seu nome <i class="req">*</i><input maxlength="60" autocomplete="name" placeholder="Ex.: Recrutadora Exemplo"></label><label>Seu contato <i class="req">*</i><input maxlength="80" placeholder="E-mail ou telefone"></label>' : ''}
+    <label>Mensagem <i class="req">*</i><textarea rows="3" maxlength="300" placeholder="Ex.: Temos uma vaga de técnico em tomografia. Podemos conversar?"></textarea></label>
+    ${c.semConta ? '<p class="muted small">Sem conta no UniRad: no máximo 3 mensagens por dia.</p>' : ''}
+    <button class="btn big" data-action="cv-int-ok">Enviar</button>`);
+}
+/* PRÉVIA: o dono decide o pedido de contato (aviso no sino) */
+function modalCvPed() {
+  return sheet('Pedido de contato', `<div class="cvped"><b>Recrutadora Exemplo</b><small class="muted">Sem conta no UniRad · pelo seu currículo</small><p>"Temos uma vaga de técnico em tomografia. Podemos conversar?"</p></div>
+    <p class="muted small">Seu contato só é enviado se você tocar em "Liberar meu contato". Ninguém vê seus dados antes.</p>
+    <button class="btn big" data-action="close-modal">Liberar meu contato</button><button class="btn big out" data-action="close-modal">Responder sem liberar</button><button class="btn big out danger" data-action="close-modal">Recusar</button>`);
+}
+MODAIS_EXTRA.turbo = () => modalTurbo(); MODAIS_EXTRA.cvint = () => modalCvInt(); MODAIS_EXTRA.cvped = () => modalCvPed(); VOLTA_UM.add('cvint'); VOLTA_UM.add('cvped');
 function modalCv() {
   const v = ui.cvv || {};
   if (v.err) return sheet('Currículo', `<p class="muted">${esc(v.err)}</p>`);
   if (!v.cv) return sheet('Currículo', loadingBox);
   return sheet('Currículo', `<div class="cvcard">${cvCartao(v.cv, v.cv.foto ? `/cv/${v.cv.slug}/foto` : '')}</div>
-    <button class="btn out" style="width:100%;margin-top:10px" data-action="cv-share" data-s="${esc(v.cv.slug)}">${ic('share', 18)} Compartilhar</button>`);
+    <div class="cvdisp">${ic('check', 14)} Disponível para o mercado</div>
+    <button class="btn big" style="width:100%;margin-top:10px" data-action="cv-int-abrir" data-n="${esc(v.cv.name || '')}">Tenho interesse</button>
+    <div class="row gap8" style="margin-top:8px"><button class="btn out" style="flex:1" data-action="cv-pdf">${ic('out', 18)} Baixar PDF</button><button class="btn out" style="flex:1" data-action="cv-share" data-s="${esc(v.cv.slug)}">${ic('share', 18)} Compartilhar</button></div>
+    <p class="muted small center" style="margin-top:8px">Este currículo não mostra telefone, e-mail, WhatsApp nem número do CRTR.</p>`);
 }
 async function abreCv(slug) {
   ui.cvv = {}; if (ui.modal) openOver('cv'); else openModal('cv');
@@ -4561,6 +4609,10 @@ async function abreCv(slug) {
 }
 MODAIS_EXTRA.cvmeu = () => modalCvMeu(); MODAIS_EXTRA.cv = () => modalCv(); VOLTA_UM.add('cvmeu'); VOLTA_UM.add('cv');
 async function cvAcao(a, el) {
+  if (a === 'cv-int-abrir') { ui.cvInt = { nome: el.dataset.n, semConta: !ui.user }; openOver('cvint'); return true; }
+  if (a === 'cv-int-ok') { ui.cvInt = { ...ui.cvInt, ok: true }; render(); return true; }
+  if (a === 'cv-ped-abrir') { openOver('cvped'); return true; }
+  if (a === 'cv-pdf') { toast('O PDF é montado aqui no celular, sem custo de servidor.'); return true; }
   if (a === 'cv-meu') { await abreCvMeu(); return true; }
   if (a === 'cv-copiar' || a === 'cv-share') {
     const url = cvLink(el.dataset.s || (ui.cvm && ui.cvm.slug));
@@ -4616,7 +4668,7 @@ function seloPanel(A) {
     <div class="acard"><b>Cortesia UniRad</b><p class="muted small" style="margin:4px 0 8px">Para marcar alguém, vá em Usuários, abra a pessoa (precisa ter o selo azul) e toque em "Marcar Cortesia UniRad". Ela vê no Perfil o botão para resgatar. A Cortesia dá o selo verde do Básico, sem data e sem mensalidade.</p>${marc || '<p class="muted small">Ninguém marcado esperando o resgate.</p>'}</div>`;
 }
 /* avisos do selo verde no sino (os de vencimento têm o botão Renovar) */
-const SELON = ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec', 'cortesia', 'dest5', 'dest0', 'destx', 'destlemb'], SELO_RENOVA = ['selo5', 'selo0', 'selox', 'selolemb'], DEST_RENOVA = ['dest5', 'dest0', 'destx', 'destlemb'];
+const SELON = ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec', 'cortesia', 'dest5', 'dest0', 'destx', 'destlemb', 'cvint'], SELO_RENOVA = ['selo5', 'selo0', 'selox', 'selolemb'], DEST_RENOVA = ['dest5', 'dest0', 'destx', 'destlemb'];
 function modalEstFix() {
   const e = ui.estFix;
   return sheet('Corrigir dados de estudante', !e ? '<p class="muted small">Carregando…</p>' : `<p class="muted small" style="margin:0 0 10px">Confira e corrija o número da matrícula, a escola e o curso. A matrícula fica em sigilo: só a equipe do UniRad vê.</p>
@@ -4927,7 +4979,7 @@ function screenProfileOfc() {
       <div class="pig"><button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>${stats}</div>
       <h2 class="pname"><button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: UniRad. Toque para trocar">UniRad${obadgeS()}${ic('chevd', 20)}</button></h2>
       <div class="muted">Conta oficial</div>
-      ${u.bio ? `<p class="pbio">${bioHtml(u.bio, u.bioMents)}</p>` : ''}${linksLine(u.links, 'user')}
+      ${u.bio ? `<p class="pbio">${bioHtml(u.bio, u.bioMents)}</p>` : ''}${linksLine(u.links, 'user', u)}
       <div class="prow"><button class="btn" data-action="open-announce">${ic('plus', 16)} Publicar aviso</button><button class="btn out" data-action="ofc-edit">Editar perfil</button></div>
     </section>
     <div class="list ofcatl">
@@ -4963,7 +5015,7 @@ function screenProfile() {
       <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${celular() ? nAbr(u.posts) : u.posts}</b><span>${rotPub(u.posts, u.posts === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="open-followers"><b>${nAbr(u.followers)}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>` : ''}</div>
       <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
-      ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me')}
+      ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me', u)}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api ? gAtalhos(u, true) : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar<span class="lblp"> perfil</span></button></div>
@@ -5430,7 +5482,7 @@ function modalUser() {
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
       <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
-      ${u.bio ? `<div class="ubio">${bioHtml(u.bio, u.bioMents)}</div>` : ''}${linksLine(u.links, 'user')}
+      ${u.bio ? `<div class="ubio">${bioHtml(u.bio, u.bioMents)}</div>` : ''}${linksLine(u.links, 'user', u)}
       <div class="prow">${u.canEdit ? '<button class="btn out" data-action="ofc-edit">Editar perfil</button>' : `<button class="btn ${u.state === 'ok' ? 'out' : ''}" id="ufollow" data-action="follow" data-id="unirad">${u.state === 'ok' ? 'Seguindo' : 'Seguir'}</button><button class="btn out" data-action="open-fb">${ic('msg', 16)} Fale com o UniRad</button>`}${shareBtn({ id: 'unirad', name: 'UniRad' })}</div>
       <p class="muted small ofchint">${u.canEdit ? 'Você administra esta conta pelo painel do fundador.' : u.state === 'ok' ? 'Você recebe um aviso quando o UniRad publicar algo novo.' : 'Siga para receber um aviso quando o UniRad publicar algo novo.'}</p>
     </div>${u.ring ? `<div class="urep"><button class="lnk" data-action="zoom" data-src="${ofcPic()}">${ic('search', 15)} Ampliar foto</button></div>` : ''}
@@ -5444,7 +5496,7 @@ function modalUser() {
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
   const gg = Store.mode === 'api' && u.gostos ? u.gostos : null;
   return sheet(u.name, `<div class="uhero ig"><div class="pcover cv${(u.cover | 0)}"></div><div class="pig">${big}${ustatsHtml(u)}</div>${who}${pres}
-    ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'ubio') : ''}${gg ? gBolinhas(gg.itens, gg.comum, u.id) + gFaixa(gg.comum) : ''}${linksLine(u.links, 'user')}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
+    ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'ubio') : ''}${gg ? gBolinhas(gg.itens, gg.comum, u.id) + gFaixa(gg.comum) : ''}${linksLine(u.links, 'user', u)}${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
     ${followBtn(u)}
   </div>
   ${Store.mode === 'api' && !u.me ? gAtalhos(u, false) : u.trainings || u.experience ? `<details class="udet"><summary>Ver capacitações e experiências</summary>${blk('Capacitações', u.trainings)}${blk('Experiências', u.experience)}</details>` : ''}
@@ -5524,6 +5576,7 @@ function modalNotifs() {
   /* direita: miniatura do post (foto, começo do texto ou a logo) ou "Seguir de volta" */
   const right = (n, act) => {
     if (SELO_RENOVA.includes(n.type)) return '<button class="nfol" data-action="selo-renovar">Renovar</button>';
+    if (n.type === 'cvint') return '<button class="nfol" data-action="cv-ped-abrir">Decidir</button>'; /* PRÉVIA */
     if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
@@ -5903,7 +5956,7 @@ const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="backg
 /* 😂 desenhado aqui (e não pela fonte do aparelho): fica igual no Android e no iPhone */
 const HAHA = '<svg class="emj" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#ffcc4d"/><path d="M8.6 14.2q3.2-4.2 6.4 0M21 14.2q3.2-4.2 6.4 0" fill="none" stroke="#664500" stroke-width="2.3" stroke-linecap="round"/><path d="M8.4 19.4h19.2q-.4 9.4-9.6 9.4t-9.6-9.4z" fill="#664500"/><path d="M10.6 20.8h14.8q-.6 2.6-7.4 2.6t-7.4-2.6z" fill="#fff"/><path d="M12 26q6 3.4 12 0q-2.4 2.8-6 2.8T12 26z" fill="#ff7892"/><path d="M4.2 13.6q-3 5.4-.6 8.2q2.8 2 4.6-.8q1.2-3.4-4-7.4zM31.8 13.6q3 5.4.6 8.2q-2.8 2-4.6-.8q-1.2-3.4 4-7.4z" fill="#5dadec"/></svg>';
 /* emoji de reação para pôr na tela: o 😂 vira o desenho; os outros ficam como texto */
-const emo = (e) => (e === '😂' ? HAHA : esc(e));
+const emo = (e) => (e === '😂' ? HAHA : /^rad:[a-z]{2,12}$/.test(e) ? `<img class="radfig" src="/fig/rad/${e.slice(4)}.svg" alt="${esc((RAD_FIGS.find((x) => x[0] === e.slice(4)) || [0, ''])[1])}" draggable="false">` : esc(e));
 const RX = [['raio', '⚡', 'Raio'], ['haha', HAHA, 'Haha'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
 /* leitor de tela: diz se está marcado e a contagem (o número na tela não é lido sozinho) */
@@ -7871,6 +7924,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)) }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
+    if (a === 'menu-turbo') { ui.turbo = { id: ui.menu.id }; ui.modal = 'turbo'; return render(); }
+    if (a === 'turbo-ok') { ui.turbo = { ...ui.turbo, ok: true }; return render(); }
     if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return ui.tab === 'inicio' ? render() : refresh({ quiet: true }); }
     if (a === 'prof-tab') { ui.profTab = el.dataset.v; return render(); }
     if (a === 'utab') { ui.uTab = el.dataset.v; return render(); }
