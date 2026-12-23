@@ -20,7 +20,7 @@ const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília 
    o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
 export const PLANOS = {
   basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: true }, /* Pix manual: o membro paga, toca em "Já paguei" e o fundador confere */
-  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false } /* abre sozinho quando o currículo digital existe (migração 0048): planoAberto */
+  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false, fechado: true } /* abre sozinho quando o currículo digital existe (migração 0048): planoAberto */
 };
 
 let seloCols = false;
@@ -89,7 +89,7 @@ const planoAtual0 = (u) => (!u || !u.verified ? null : (u.selo_ate || 0) > Date.
    (inclusive dos que ainda vão existir), sem mexer de novo. Plano novo: acrescente aqui e em PLANOS. */
 const NIVEL = { basico: 1, plus: 2 };
 /* o Plus só abre com os três benefícios funcionando: prioridade na busca (sempre), currículo e contador (migração 0048) */
-async function planoAberto(env, k) { return !!PLANOS[k] && (PLANOS[k].aberto || (k === 'plus' && (await hasCv(env)))); }
+async function planoAberto(env, k) { return !!PLANOS[k] && !PLANOS[k].fechado && (PLANOS[k].aberto || (k === 'plus' && (await hasCv(env)))); }
 /* busca de pessoas: quem tem o Plus (e o Fundador, pela regra de sempre) vem primeiro; ninguém é escondido */
 export const PLUS_SQL = (a) => {
   if (!seloCols) return '0';
@@ -259,14 +259,14 @@ export async function seloApi(req, env, user, p, m, H) {
       if (!pl || !(await planoAberto(env, plano))) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
       const nao = podeSelo(user); if (nao) throw new H.HttpError(403, nao);
       if (plano === 'basico' && user.cortesia === 2) throw new H.HttpError(409, 'Você já tem o Básico para sempre, pela Cortesia UniRad.');
-      if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Ativar 1 mês grátis".');
+      if (!(await env.DB.prepare("SELECT 1 AS x FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id).first())) throw new H.HttpError(409, 'Você ainda tem 1 mês grátis: toque em "Começar 1 mês grátis".');
       centavos = pl.centavos; produto = pl.produto;
     }
     if (!(await chavePix(env))) throw new H.HttpError(409, 'O pagamento por Pix ainda não está aberto. Em breve.');
-    if (pagador.length < 3) throw H.bad('Escreva o nome de quem pagou o Pix.');
+    if (pagador && pagador.length < 3) throw H.bad('Escreva o nome completo ou deixe em branco.'); /* PRÉVIA: nome opcional */
     if (await env.DB.prepare("SELECT 1 AS x FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' LIMIT 1").bind(user.id).first()) throw new H.HttpError(409, 'Você já tem um pagamento aguardando a conferência. Assim que ele for conferido, você recebe um aviso.');
     for (let i = 0; i < 5; i++) {
-      const id = novoCodigo();
+      const id = i === 0 && /^UR-[A-HJ-NP-Z2-9]{4}$/.test(String(b.codigo || '')) ? b.codigo : novoCodigo(); /* PRÉVIA: o código mostrado antes do Pix */
       if (await env.DB.prepare('SELECT 1 AS x FROM pedidos WHERE id = ?').bind(id).first()) continue;
       await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?)").bind(id, user.id, produto, plano, centavos, pagador, now).run();
       return H.json({ ok: true, pedido: { id, produto, plano, centavos, t: now } }, 201);

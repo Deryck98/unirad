@@ -4428,7 +4428,7 @@ function modalRenovar() {
    Nada é cobrado pelo app: não existe cartão nem integração com banco nesta etapa. */
 const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const PAG_INFO = {
-  basico: { t: 'Selo Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Suporte direto', 'Conversa direta com a equipe do UniRad.'], ['Agendar posts', 'Escolha o dia e a hora e o post sai sozinho.']] },
+  basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Suporte direto', 'Conversa direta com a equipe do UniRad.'], ['Agendar posts', 'Escolha o dia e a hora e o post sai sozinho.']] },
   plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Selo verde, suporte direto e agendar posts.'], ['Primeiro na busca', 'Você aparece antes nos resultados da busca de pessoas.'], ['Currículo digital', 'Uma página sua para compartilhar, só com o que você marcar.'], ['Visitas do currículo', 'Veja quantas vezes o seu link foi aberto. Só você vê.']] },
   destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e o selo "Em destaque".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
 };
@@ -4441,6 +4441,8 @@ async function abrePagar(plano) {
   try { P.d = await Store.seloCompra(); } catch (e) { P.err = e.message; }
   if (['pagar', 'pagplus', 'pagpix'].includes(ui.modal)) render();
 }
+/* PRÉVIA: na construção o código vem do servidor (o mesmo que fica no pedido); aqui é só para a tela */
+const pgCodigo = (d) => d.codigo || 'UR-' + [...String((ui.user || {}).id || 'x')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(32).toUpperCase().replace(/[01OI]/g, 'K').slice(-4).padStart(4, 'K');
 const pagAtual = () => (ui.modal === 'pagpix' ? ui.pgX : ui.modal === 'pagplus' ? ui.pgP : ui.pg);
 function pagValor(P) { const d = P.d; return P.plano === 'destaque' ? (d.destaque ? d.destaque.centavos : null) : d.planos[P.plano] ? d.planos[P.plano].centavos : null; }
 function modalPagar(P0) {
@@ -4456,13 +4458,13 @@ function modalPagar(P0) {
   if (!dest && d.pode) acao = `<p class="muted small pgnota">${esc(d.pode)}</p>`;
   else if (!dest && d.cortesia && P.plano === 'basico') acao = '<p class="muted small pgnota">Você já tem o Básico para sempre, pela Cortesia UniRad.</p>';
   else if (ped) acao = `<div class="pgesp">${ic('clock', 18)}<span><b>Pagamento aguardando conferência</b><small class="muted">${esc(PLANO_NOME[ped.plano] || ped.plano)} · ${reaisDe(ped.centavos)} · código ${esc(ped.id)}. Você recebe um aviso no sino quando for conferido.</small></span></div>`;
-  else if (P.plano === 'basico' && d.gratis) acao = `<button class="btn big" data-action="pg-gratis"${P.busy ? ' disabled' : ''}>${P.busy ? 'Ativando…' : 'Ativar 1 mês grátis'}</button><p class="muted small pgnota">Os primeiros 30 dias são grátis, sem Pix, uma única vez. Depois, para continuar, é ${reaisDe(v)} por mês.</p>`;
+  else if (P.plano === 'basico' && d.gratis) acao = `<button class="btn big" data-action="pg-gratis"${P.busy ? ' disabled' : ''}>${P.busy ? 'Ativando…' : 'Começar 1 mês grátis'}</button><p class="muted small pgnota">Os primeiros 30 dias são grátis, sem Pix, uma única vez. Depois, para continuar, é ${reaisDe(v)} por mês.</p>`;
   else if (dest && !d.destaque) acao = '<p class="muted small pgnota">Em breve.</p>';
   else if (dest && !d.destaque.gratisUsado) acao = '<p class="muted small pgnota">Seu primeiro mês de Destaque é grátis: peça em Meus cursos, no botão "Pedir o Destaque".</p>';
   else if (!d.chave || v == null) acao = '<button class="btn big" disabled>Em breve</button>';
   else acao = `<button class="btn big" data-action="pg-pix">${ativo ? 'Renovar por mais 30 dias' : dest ? 'Quero o Destaque' : P.plano === 'plus' ? 'Quero o Plus' : 'Quero o selo Básico'}</button>`;
   const sit = ativo ? `<p class="pgativo">${ic('check', 16)} Ativo até ${diaMes(dest ? d.destaque.ate : d.ate)}</p>` : '';
-  const plusLk = P.plano === 'basico' && d.planos.plus && !d.pode ? `<button class="linkbtn" data-action="pg-plus">Conhecer o plano Plus (${reaisDe(d.planos.plus.centavos)} por mês)</button>` : '';
+  const plusLk = false && P.plano === 'basico' && d.planos.plus && !d.pode ? /* Plus fechado */ `<button class="linkbtn" data-action="pg-plus">Conhecer o plano Plus (${reaisDe(d.planos.plus.centavos)} por mês)</button>` : '';
   return sheet(I.t, `<div class="pghero">${dest ? ic('medal', 30) : OFC_SVG(34)}</div>${sit}${lista}${preco}${P.plano === 'plus' && !ped ? pagTroca(d) : ''}${acao}${plusLk}`);
 }
 /* subir do Básico para o Plus: a conta, em palavras simples, antes de pagar (os dias do mês grátis não convertem) */
@@ -4480,11 +4482,11 @@ function modalPagPix() {
   return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>${P.plano === 'plus' ? pagTroca(d) : ''}
     <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(v)}</b></div>
     <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="pg-copiar">${ic('copy', 16)} Copiar chave</button></div>
-    <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(v)}</b> para essa chave.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
-    ${P.ja ? `<label>Nome de quem pagou <i class="req">*</i><input id="pgPag" maxlength="60" autocomplete="name" placeholder="Como aparece no comprovante"></label>
-      <div class="error" id="pgErr" role="alert"></div>
-      <button class="btn big" data-action="pg-enviar"${P.busy ? ' disabled' : ''}>${P.busy ? 'Enviando…' : 'Enviar para conferência'}</button>`
-    : '<button class="btn big" data-action="pg-ja">Já paguei</button>'}
+    <div class="pgcod"><small class="muted">Código do pedido: escreva na descrição do Pix</small><b>${esc(pgCodigo(d))}</b><button class="btn out sm" data-action="pg-copcod">${ic('copy', 16)} Copiar código</button></div>
+    <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(v)}</b> e cole o código <b>${esc(pgCodigo(d))}</b> na descrição.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
+    <label>Nome que aparece no seu Pix <span class="muted small">(opcional)</span><input id="pgPag" maxlength="60" autocomplete="name" placeholder="Ajuda a achar o pagamento no extrato"></label>
+    <div class="error" id="pgErr" role="alert"></div>
+    <button class="btn big" data-action="pg-enviar"${P.busy ? ' disabled' : ''}>${P.busy ? 'Enviando…' : 'Já paguei'}</button>
     <p class="muted small pgnota">O UniRad confere o pagamento e ativa. Você recebe um aviso no sino.</p>`);
 }
 MODAIS_EXTRA.pagar = () => modalPagar(ui.pg); MODAIS_EXTRA.pagplus = () => modalPagar(ui.pgP); MODAIS_EXTRA.pagpix = () => modalPagPix(); VOLTA_UM.add('pagar'); VOLTA_UM.add('pagplus'); VOLTA_UM.add('pagpix');
@@ -4495,6 +4497,7 @@ async function pagAcao(a, el) {
   if (a === 'pg-plus') { await abrePagar('plus'); return true; }
   if (!P) return false;
   if (a === 'pg-pix') { P.ja = false; ui.pgX = P; openOver('pagpix'); return true; }
+  if (a === 'pg-copcod') { const c = pgCodigo(P.d); try { await navigator.clipboard.writeText(c); toast('Código copiado.'); } catch { toast(c); } return true; }
   if (a === 'pg-copiar') { try { await navigator.clipboard.writeText(P.d.chave); toast('Chave Pix copiada.'); } catch { toast(P.d.chave); } return true; }
   if (a === 'pg-ja') { P.ja = true; render(); const i = document.getElementById('pgPag'); if (i) i.focus(); return true; }
   if (a === 'pg-gratis') {
@@ -4505,9 +4508,9 @@ async function pagAcao(a, el) {
   if (a === 'pg-enviar') {
     const nome = ((document.getElementById('pgPag') || {}).value || '').trim();
     const er = document.getElementById('pgErr');
-    if (nome.length < 3) { if (er) er.textContent = 'Escreva o nome de quem pagou o Pix.'; return true; }
+    if (nome && nome.length < 3) { if (er) er.textContent = 'Escreva o nome completo ou deixe em branco.'; return true; }
     P.busy = true; render();
-    try { await Store.seloPedido(P.plano, nome); P.d = await Store.seloCompra(); P.busy = false; P.ja = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); }
+    try { await Store.seloPedido(P.plano, nome, pgCodigo(P.d)); P.d = await Store.seloCompra(); P.busy = false; P.ja = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); }
     catch (e) { P.busy = false; render(); const e2 = document.getElementById('pgErr'); if (e2) e2.textContent = e.message; }
     return true;
   }
@@ -4602,7 +4605,7 @@ function seloPanel(A) {
   const quando = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const ped = S.pedidos.length ? S.pedidos.map((x) => `<div class="selrow pgrow">${who(x, `<b class="pgpl">${esc(PLANO_NOME[x.plano] || x.plano)} · ${reaisDe(x.centavos || 0)}</b><br>Pagador: ${esc(x.pagador || 'não informado')}<br>${quando(x.t)} · código ${esc(x.id)}`)}${A.recusa === x.id
     ? `<div class="pgrec"><input id="selRecMot" maxlength="140" placeholder="Motivo (ex.: Pix não encontrado)"><div class="arow gap8">${b('adm-selo-recusa', '', 'Cancelar')}${b('adm-selo-recusar', x.id, 'Recusar pagamento', 'out danger')}</div></div>`
-    : `<div class="arow gap8">${b('adm-selo-ativar', x.id, 'Confirmar pagamento', '')}${b('adm-selo-recusa', x.id, 'Recusar')}${b('adm-selo-conv', x.user, 'Conversar')}</div>`}</div>`).join('') : '<p class="muted small">Nenhum pagamento para conferir.</p>';
+    : `<div class="arow gap8">${b('adm-selo-ativar', x.id, 'Ativar', '')}${b('adm-selo-recusa', x.id, 'Recusar')}${b('adm-selo-conv', x.user, 'Conversar')}</div>`}</div>`).join('') : '<p class="muted small">Nenhum pagamento para conferir.</p>';
   const tirar = (x) => (A.tirar === x.id ? b('adm-selo-tirar', x.id, 'Toque de novo para tirar', 'out danger') : b('adm-selo-tirar', x.id, 'Tirar selo', 'out danger'));
   const com = S.com.length ? S.com.map((x) => `<div class="selrow">${who(x, (x.blue ? 'Verificado · ' : 'Sem o azul · ') + (x.ate ? `${PLANO_NOME[x.plano] || x.plano} · vence ${diaMes(x.ate)}${x.cortesia ? ' · depois volta à Cortesia' : ''}${x.gratis ? ' · já usou o mês grátis' : ''}` : 'Cortesia · sem data'))}<div class="arow gap8">${x.ate ? b('adm-selo-renovar', x.id, 'Renovar', '') + b('adm-selo-lembrar', x.id, 'Lembrar') : ''}${conv(x)}${tirar(x)}</div></div>`).join('') : '<p class="muted small">Ninguém com selo verde ainda.</p>';
   const venc = S.vencidos.length ? `<div class="acard"><b>Venceram (últimos 60 dias)</b>${S.vencidos.map((x) => `<div class="selrow">${who(x, `${PLANO_NOME[x.plano] || x.plano} · venceu ${diaMes(x.ate)}`)}<div class="arow gap8">${b('adm-selo-renovar', x.id, 'Renovar', '')}${b('adm-selo-lembrar', x.id, 'Lembrar')}${conv(x)}</div></div>`).join('')}</div>` : '';
@@ -4966,7 +4969,7 @@ function screenProfile() {
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
       ${api ? gAtalhos(u, true) : ''}
       <div class="prow"><button class="btn out" data-action="edit-profile">Editar perfil</button><button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}" data-mine="1">${ic('share', 16)} Compartilhar<span class="lblp"> perfil</span></button></div>
-      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}${api && u.verified && !u.student && !(u.selo && (u.selo.verde || u.selo.convite)) ? `<button type="button" class="gselo pgent" data-action="pg-basico"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo Básico</b><small class="muted">Selo verde, suporte direto e agendar posts</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && u.selo.verde && !u.selo.fundador && u.selo.plano !== 'plus' ? `<button type="button" class="gselo pgent" data-action="pg-plus"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Plano Plus</b><small class="muted">Primeiro na busca e currículo digital</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && (u.selo.plano === 'plus' || u.selo.fundador) ? `<button type="button" class="gselo pgent" data-action="cv-meu">${ic('briefcase', 18)}<span><b>Currículo digital</b><small class="muted">Seu link e quantas vezes ele foi aberto</small></span>${ic('chev', 16)}</button>` : ''}
+      ${api && u.student ? `<div class="prow"><button class="btn out" data-action="crtr-open">${ic('cap', 16)} Já tenho meu CRTR</button></div><div class="prow"><button class="btn out" data-action="estfix-open">${ic('edit', 16)} Corrigir dados de estudante</button></div>` : ''}${api && u.selo ? (u.selo.fundador && u.selo.verde ? `<button type="button" class="gselo" data-action="selo-det"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Selo verde · Fundador UniRad</b></span>${ic('chev', 16)}</button>` : seloPerfil(u.selo)) : ''}${api && u.verified && !u.student && !(u.selo && (u.selo.verde || u.selo.convite)) ? `<button type="button" class="gselo pgent" data-action="pg-basico"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Planos UniRad</b><small class="muted">Selo verde · R$ 9,90 por mês · 1º mês grátis</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && u.selo.verde && !u.selo.fundador && u.selo.plano !== 'plus' && false /* PRÉVIA: Plus fechado */ ? `<button type="button" class="gselo pgent" data-action="pg-plus"><span class="ochk" aria-hidden="true">${OFC_SVG(18)}</span><span><b>Plano Plus</b><small class="muted">Primeiro na busca e currículo digital</small></span>${ic('chev', 16)}</button>` : ''}${api && u.plusAberto && u.selo && (u.selo.plano === 'plus' || u.selo.fundador) ? `<button type="button" class="gselo pgent" data-action="cv-meu">${ic('briefcase', 18)}<span><b>Currículo digital</b><small class="muted">Seu link e quantas vezes ele foi aberto</small></span>${ic('chev', 16)}</button>` : ''}
     </section>
     ${perfilCompleta(u)}
     ${api ? myPostsSection() : ''}
