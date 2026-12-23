@@ -8,6 +8,7 @@ import { quizApi, quizAdmin, quizLembrete, quizUsaImagem } from './quiz.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
 import { runBackup, BACKUP_KEEP } from './backup.js';
+import { desafioApi, desafioPub, desafioCron, hasDesafio } from './desafio.js';
 import { copiaNova, copiaTira, copiaParaLixeiraFundo, copiaRotina, copiaEstado } from './fotocopia.js';
 import { corrReady, corrDoUser, corrVisto, corrFeita, corrPedir, corrLista, corrAcao, corrCron, limitada, rotaBloqueada, LIMITADA_MSG } from './correcao.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoTurbo } from './cursos.js';
@@ -489,6 +490,9 @@ const LIMITS = {
   ev: [60, 3600000, 'Você marcou e desmarcou "Vou" muitas vezes em pouco tempo. Espere um pouco.'],
   gs: [10, DAY, 'Você já salvou seus hobbies e gostos 10 vezes hoje. Tente de novo amanhã.'],
   qzi: [60, 3600000, 'Muitas importações de perguntas em pouco tempo. Espere alguns minutos e tente de novo.'],
+  qdc: [3, 3600000, 'Você criou muitos desafios em pouco tempo. Espere um pouco e tente de novo.'],
+  qda: [20, 3600000, 'Você aceitou muitos desafios em pouco tempo. Espere um pouco e tente de novo.'],
+  qdi: [40, 3600000, 'Você convidou muitos colegas em pouco tempo. Espere um pouco e tente de novo.'],
 };
 async function limit(env, kind, userId) {
   const [max, win, msg] = LIMITS[kind];
@@ -621,6 +625,7 @@ async function deleteAccount(req, env, user) {
     ]);
   }
   try { await env.DB.prepare('DELETE FROM agendados WHERE user_id = ?').bind(id).run(); } catch { /* posts agendados: tabela ainda não criada */ }
+  if (await hasDesafio(env)) await env.DB.batch([env.DB.prepare('DELETE FROM quiz_desafio_resp WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM quiz_desafio_jog WHERE user_id = ?').bind(id)]); /* desafios do quiz */
   if (await hasCursos(env)) await env.DB.batch([env.DB.prepare('DELETE FROM curso_cliques WHERE user_id = ? OR curso_id IN (SELECT id FROM cursos WHERE user_id = ?)').bind(id, id), env.DB.prepare('DELETE FROM cursos WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM vendedores WHERE user_id = ?').bind(id)]);
   if (await hasCv(env)) await env.DB.prepare('DELETE FROM curriculos WHERE user_id = ?').bind(id).run(); /* currículo digital (Plus) */
   await apagarGostos(env, id);
@@ -3216,7 +3221,7 @@ const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref 
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), copiaRotina(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -3241,6 +3246,8 @@ async function handle(req, env, ctx) {
     const cpm = url.pathname.match(/^\/curso\/([a-z0-9-]{1,80})(\/foto)?\/?$/);
     if (cpm && req.method === 'GET') return cpm[2] ? await cursoFoto(env, cpm[1]) : await cursoPage(req, env, url, cpm[1]);
     /* loja do vendedor (/loja/nome-1a2b3c4d): abre o app, que mostra a loja depois de entrar */
+    /* desafio do quiz (/desafio/CÓDIGO): leva ao app (/?desafio=CÓDIGO), que mostra o convite (sem conta: criar conta ou entrar) */
+    { const dq = url.pathname.match(/^\/desafio\/([A-Za-z0-9]{20})\/?$/); if (dq && req.method === 'GET') return new Response(null, { status: 302, headers: { location: '/?desafio=' + dq[1], 'cache-control': 'no-store' } }); }
     if (/^\/loja\/[a-z0-9-]{1,80}\/?$/.test(url.pathname) && req.method === 'GET') return env.ASSETS.fetch(new Request(new URL('/index.html', url), { headers: req.headers }));
     const sm = url.pathname.match(/^\/s\/([0-9a-f-]{36})(?:\/(foto|autor))?$/);
     if (sm && req.method === 'GET') return sm[2] ? await postSharePhoto(req, env, sm[1], sm[2]) : await postSharePage(req, env, url, sm[1]);
@@ -3284,6 +3291,12 @@ async function handle(req, env, ctx) {
         const cv = await cvPublico(env, pcv[1], { contar: true });
         if (!cv) throw new HttpError(404, 'Este currículo não está disponível.');
         return json({ cv, url: `${siteUrl(env, url)}/cv/${cv.slug}` }, 200, { 'cache-control': 'no-store' });
+      }
+      const pdq = p.match(/^\/api\/pub\/desafio\/([A-Za-z0-9]{20})$/);
+      if (pdq && m === 'GET') {
+        const d = await desafioPub(env, pdq[1]);
+        if (!d) throw new HttpError(404, 'Este desafio não existe ou já foi apagado.');
+        return json({ desafio: d }, 200, { 'cache-control': 'no-store' });
       }
       const pcu = p.match(/^\/api\/pub\/curso\/([a-z0-9-]{1,80})$/);
       if (pcu && m === 'GET') {
@@ -3332,7 +3345,8 @@ async function handle(req, env, ctx) {
       { const tc = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/turbo$/); if (tc && m === 'POST') return await turbinarCurso(env, user, tc[1]); }
       const cursoRes = await cursosApi(req, env, user, p, m, url, { temPlano, json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
       if (cursoRes) return cursoRes;
-      if (p === '/api/quiz' || p.startsWith('/api/quiz/')) { const qr = await quizApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, asOfc: await actingOfc(req, env, user) }); if (qr) return qr; }
+      if (p.startsWith('/api/quiz/desafio')) { if (await actingOfc(req, env, user)) throw new HttpError(403, 'A conta do UniRad não joga o quiz.'); const dr = await desafioApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, origin: env.origin, limite: (k) => limit(env, k, user.id) }); if (dr) return dr; }
+      if (p === '/api/quiz' || p.startsWith('/api/quiz/')) { const qr = await quizApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, asOfc: await actingOfc(req, env, user), desafio: await hasDesafio(env) }); if (qr) return qr; }
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
         dropOwnImage: async (key, uid) => { if ((await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(key, uid).first()) && !(await imageInUse(env, key))) await dropImage(env, key); } });
       if (chatRes) return chatRes;

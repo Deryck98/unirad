@@ -123,7 +123,7 @@ const diaBr = (t = Date.now()) => new Date(t - 3 * 3600000).toISOString().slice(
   check('depois de responder: explicação e "Ver resultado"', /Acertou/.test(ex.ex) && /Explicação/.test(ex.ex) && /Ver resultado/.test(ex.prox), JSON.stringify(ex));
   await X.pg.click('[data-action="qz-prox"]'); await X.pg.waitForTimeout(400);
   const fim = await X.pg.evaluate(() => (document.querySelector('.qzfull') || {}).innerText || '');
-  check('resultado: "Compartilhar no status" e "Desafiar um colega"', /Compartilhar no status/.test(fim) && /Desafiar um colega/.test(fim) && /2 de 3/.test(fim), fim.slice(0, 120));
+  check('resultado: "Compartilhar no status" e "Desafiar"', /Compartilhar no status/.test(fim) && /Desafiar/.test(fim) && /2 de 3/.test(fim), fim.slice(0, 120));
   check('cartão de compartilhar sem nome, foto nem região', !/Jogadora|Exemplo/.test(await X.pg.evaluate(() => (document.querySelector('.qzshare') || {}).innerText || '')));
   await X.pg.click('[data-action="qz-rank"]'); await X.pg.waitForSelector('.qzrk', { timeout: 8000 }).catch(() => {});
   check('ranking abre e mostra "Colega anônimo"', /Colega anônimo/.test(await X.pg.evaluate(() => (document.querySelector('.qzfull') || {}).innerText || '')));
@@ -132,10 +132,12 @@ const diaBr = (t = Date.now()) => new Date(t - 3 * 3600000).toISOString().slice(
   await X.pg.goBack(); await X.pg.waitForTimeout(500);
   check('voltar de novo fecha o quiz', await X.pg.locator('.qzfull').count() === 0);
   /* deslizar para baixo fecha (igual às outras janelas que sobem de baixo) */
+  if (!(await X.pg.locator('.qzcard').count())) { await X.pg.click('.qzselo'); await X.pg.waitForTimeout(300); } /* depois de jogar, o cartão começa recolhido */
   await X.pg.click('.qzcard [data-action="qz-abrir"]'); await X.pg.waitForSelector('.sheet.qzfull');
   await X.pg.evaluate(() => { const s = document.getElementById('gsheet'), t = (y) => new Touch({ identifier: 1, target: s, clientX: 200, clientY: y }); s.dispatchEvent(new TouchEvent('touchstart', { touches: [t(120)], bubbles: true })); for (let y = 140; y <= 520; y += 40) s.dispatchEvent(new TouchEvent('touchmove', { touches: [t(y)], bubbles: true, cancelable: true })); s.dispatchEvent(new TouchEvent('touchend', { changedTouches: [t(520)], bubbles: true })); });
   await X.pg.waitForTimeout(700);
   check('deslizar para baixo fecha o quiz', await X.pg.locator('.qzfull').count() === 0);
+  if (!(await X.pg.locator('.qzcard').count())) { await X.pg.click('.qzselo'); await X.pg.waitForTimeout(300); }
   check('Início depois de jogar: "Volte amanhã"', /Volte amanhã/.test(await X.pg.evaluate(() => (document.querySelector('.qzcard') || {}).innerText || '')));
   await X.pg.click('.nav [data-action="tab"][data-t="perfil"]').catch(() => {});
   await X.pg.waitForSelector('.qzperfil', { timeout: 8000 }).catch(() => {});

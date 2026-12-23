@@ -70,6 +70,7 @@ export const pushUrl = (type, actorId, ref, go) => '/?go=' + encodeURIComponent(
 export function goFor(type, actorId, ref) {
   if ((type === 'dm' || type === 'dmfig' || type === 'msgreact') && ref) return `chat:${ref}`;
   if (type === 'quiz') return 'quiz';
+  if (/^qd(desafio|vez|res)$/.test(type) && ref) return `desafio:${ref}`;
   if (['follow', 'followback', 'request', 'approved'].includes(type) && actorId) return `user:${actorId}`;
   return 'avisos';
 }
@@ -104,6 +105,9 @@ export function textFor(type, actor, n = 1) {
     case 'msgreact': return `${who} reagiu à sua mensagem`;
     case 'dm': return `${who} enviou uma mensagem`;
     case 'dmfig': return `${who} enviou uma figurinha`;
+    case 'qdesafio': return `${actor || 'Um colega'} te desafiou no “Que exame é esse?”`;
+    case 'qdvez': return `${actor || 'Um colega'} jogou o desafio do grupo. Sua vez!`;
+    case 'qdres': return 'Saiu o resultado do desafio do quiz';
     case 'quiz': return 'Sua sequência no “Que exame é esse?” vai acabar hoje. Jogue as 3 perguntas';
     case 'ofcdm': return `${who} respondeu à mensagem do UniRad`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
@@ -157,7 +161,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
     /* vaga: igual à prévia, título "💼 Vaga nova na sua região" e o texto da vaga embaixo */
-    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
+    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

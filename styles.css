@@ -3507,3 +3507,76 @@ html[data-theme=dark] .corrcard .corrbtn{background:#f5b301;color:#0b1220}
 .corrdif small{display:block;margin-bottom:2px}
 .corrbts{display:flex;flex-wrap:wrap;gap:6px}
 .corrbts .danger{color:#e03131;border-color:#e03131}
+
+/* ===== Desafio por link (quiz): mesmo visual colorido do quiz ===== */
+.qdbody{padding-bottom:24px}
+.qdlead{margin:0 2px 14px;color:rgba(255,255,255,.92);font-size:15px;line-height:1.4}.qdlead.small{font-size:14px;margin-top:4px}
+.qdnota{margin:14px 2px 0;color:rgba(255,255,255,.8);font-size:13px;line-height:1.4}.qdnota.center{text-align:center}
+.qdtipos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.qdtipo{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;border-radius:18px;padding:18px 10px;background:rgba(255,255,255,.14);color:#fff;font:inherit;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.qdtipo span{font-size:38px;line-height:1}.qdtipo b{font-size:17px}.qdtipo small{font-size:12.5px;opacity:.9}
+.qdtipo.on{background:#fff;color:#3b0f78;box-shadow:0 6px 0 rgba(0,0,0,.18),inset 0 0 0 3px #ffd43b}
+.qdmax{display:flex;gap:10px;margin-bottom:16px}
+.qdmax button{flex:1;min-height:46px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
+.qdmax button.on{background:#ffd43b;color:#1d0e4a}
+.qdlink{display:flex;align-items:center;gap:8px;background:#fff;color:#14213a;border-radius:16px;padding:10px 10px 10px 14px;margin-bottom:16px;box-shadow:0 5px 0 rgba(0,0,0,.16)}
+.qdlink code{flex:1;min-width:0;font-size:13.5px;word-break:break-all;line-height:1.35}
+.qdcopy{flex:none;min-height:40px;border:2px solid #14213a;border-radius:999px;background:none;color:#14213a;font:inherit;font-weight:800;padding:0 14px;cursor:pointer}
+.qdshare{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px}
+.qdsh{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;color:#fff;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;line-height:1.2;text-align:center}
+.qdshi{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;font-size:24px;color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+.qdshi.wa{background:#25d366}.qdshi.ig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fd5949 45%,#d6249f 60%,#285aeb 90%)}
+.qdshi.ch{background:#f5b301;color:#1d0e4a}.qdshi.ma{background:rgba(255,255,255,.22);font-weight:900;letter-spacing:1px}
+.qdconv{text-align:center;padding:6px 0 10px}
+.qdconv .qdtit,.qdpub .qdtit{display:block;font-size:22px;font-weight:900;margin:12px 0 4px;line-height:1.2}
+.qdconv p{margin:0 0 12px;opacity:.92}
+.avatar.qdbig,.qzav.qdbig{width:84px;height:84px;font-size:30px;margin:0 auto;display:grid;place-items:center;border:3px solid rgba(255,255,255,.8)}
+.qdchips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.qdchips span{background:rgba(255,255,255,.18);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700}
+.qdaviso{text-align:center;background:rgba(0,0,0,.18);border-radius:14px;padding:12px;margin:12px 0}
+.qdvs{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 2px 10px;font-weight:800;font-size:14px}
+.qdtempo{background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px;flex:none}
+.qdprog{display:grid;grid-template-columns:repeat(5,1fr)}
+.qdduelo{display:flex;align-items:flex-start;justify-content:center;gap:18px;margin:4px 0 8px}
+.qdlado{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;max-width:120px;text-align:center}
+.qdlado b{font-size:40px;font-weight:900;line-height:1}.qdlado small{font-size:13px;opacity:.92;overflow-wrap:anywhere}
+.qdx{font-size:22px;opacity:.75;margin-top:32px}
+.qdvenc{text-align:center;font-size:21px;font-weight:900;margin:4px 0 14px}
+.qdrk{background:rgba(255,255,255,.12);border-radius:14px;margin-bottom:8px;color:#fff}.qdrk.me{background:rgba(255,212,59,.25)}
+.qdrk span small{display:block;font-size:12px;opacity:.85;font-weight:500}.qdrk.off{opacity:.7}
+.qdresp{background:#fff;color:#14213a;border-radius:16px;padding:12px 14px;margin-bottom:10px;box-shadow:0 4px 0 rgba(0,0,0,.14)}
+.qdresp small{display:block;color:#5f6b80;font-weight:700;margin-bottom:4px}.qdresp b{display:block;line-height:1.3}
+.qdresp img{display:block;width:100%;max-height:180px;object-fit:contain;border-radius:10px;background:#0b1220;margin-top:8px}
+.qdresp p{margin:8px 0 0;font-weight:700}.qdresp p.ok{color:#1b7a31}.qdresp p.no{color:#c92a2a}.qdresp .qdex{font-weight:500;color:#3d4a60}
+.qdpub{background:linear-gradient(170deg,#7b2ff7,#3b0f78);color:#fff;text-align:center;border:0}
+.qdpub p{margin:0 0 12px;opacity:.92}.qdpubic{font-size:46px;display:block}
+.qdporlink{margin:0 0 10px}
+.qdbusca{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:0 12px;margin-bottom:8px;background:var(--bg);color:var(--muted)}
+.qdbusca input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:16px;padding:11px 0;outline:none}
+.qdgrp{margin:12px 4px 4px;font-size:13px;color:var(--muted);font-weight:700}
+
+/* ===== Cartão do quiz no status ===== */
+.qzcprev{display:flex;justify-content:center;margin:2px 0 14px}
+.qzcprev img,.qzcph{width:150px;aspect-ratio:9/16;border-radius:16px;box-shadow:0 8px 20px rgba(20,10,60,.3);background:#4b1fb0;object-fit:cover}
+.qzcph{display:grid;place-items:center}
+.qzch{margin:0 2px 8px;font-size:16px}
+.qzcrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--card);color:var(--text);font:inherit;cursor:pointer;min-height:56px}
+.qzcrow:disabled{opacity:.55;cursor:default}
+.qzcico{font-size:22px;width:28px;text-align:center;flex:none}.qzctx{flex:1;min-width:0}.qzctx b{display:block}.qzctx small{display:block;color:var(--muted)}
+.qzcnota{margin:6px 2px 12px}.qzcpost{background:#f5b301;color:#1d0e4a;border-color:#f5b301;font-weight:800}
+
+/* ===== Cartão do quiz no Início: recolher ===== */
+.qzcard.qzfun{position:relative}
+.qzrecolhe{position:absolute;right:8px;bottom:6px;width:30px;height:30px;border:0;border-radius:50%;background:rgba(255,255,255,.22);color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
+.qzrecolhe svg{transform:rotate(-90deg)}
+.qzcard.qzsobe{overflow:hidden;transition:height .28s ease,opacity .28s ease,transform .28s ease,margin .28s ease,padding .28s ease;opacity:0;transform:translateY(-14px) scale(.96);margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0}
+.qzcard.qzabre{animation:qzabre .32s ease-out}
+@keyframes qzabre{from{opacity:0;transform:translateY(-12px) scale(.96)}to{opacity:1;transform:none}}
+.qzselo{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:9;display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:8px 13px;background:linear-gradient(120deg,#7b2ff7,#e83e8c);color:#fff;font:inherit;font-weight:800;font-size:15px;box-shadow:0 6px 16px rgba(123,47,247,.35);cursor:pointer;min-height:44px}
+.qzselo span:first-child{font-size:19px}
+.qzselo .qzdot{position:absolute;top:2px;right:4px;width:11px;height:11px;border-radius:50%;background:#fa3e3e;border:2px solid #fff}
+.qzselo.entra{animation:qzselo .3s ease-out}
+@keyframes qzselo{from{opacity:0;transform:translateY(-30px) scale(.7)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.qzcard.qzabre,.qzselo.entra{animation:none}.qzcard.qzsobe{transition:none}}
+@media (min-width:1024px){.qzselo{bottom:20px}}
+.qdrk span small{color:rgba(255,255,255,.85)}.qdrk .qzav.anon{background:rgba(255,255,255,.25);color:#fff}
