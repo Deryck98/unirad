@@ -1,6 +1,6 @@
 /* Agendar posts (benefício de plano): quem tem plano (Básico, Plus, Cortesia ou o Fundador, pela regra temPlano) liga
    "Agendar" no + (Nova publicação), escolhe dia e hora (horário de Manaus, de 5 minutos a 30 dias) e o post sai sozinho,
-   igual a um post comum (foto, anônimo, enquete, região). No máximo 10 de cada vez. Lista em Perfil > Posts agendados,
+   igual a um post comum (foto, anônimo, enquete, região). Básico (e Cortesia): no máximo 5 de cada vez; Plus: sem limite. Lista em Perfil > Posts agendados,
    com editar (texto e horário) e cancelar. Plano venceu depois de agendar: o post sai, mas não dá para marcar novos.
    Estudante e quem não tem plano não veem nada novo. Usa a tabela nova "agendados" (migração 0039, só acrescenta).
    Antes: falha (rota e opção não existem); depois: passa.
@@ -26,7 +26,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
   const plano = rows("EXPLAIN QUERY PLAN SELECT id, user_id, dados FROM agendados WHERE quando <= 1 ORDER BY quando LIMIT 25").map((r) => r.detail).join(' | ');
   check('a procura a cada 10 minutos usa o índice (não lê a tabela toda)', /idx_agendados_quando/.test(plano), plano);
   const plano2 = rows("EXPLAIN QUERY PLAN SELECT COUNT(*) AS n FROM agendados WHERE user_id = 'x'").map((r) => r.detail).join(' | ');
-  check('o limite de 10 por pessoa usa o índice', /idx_agendados_user/.test(plano2), plano2);
+  check('o limite por pessoa usa o índice', /idx_agendados_user/.test(plano2), plano2);
 
   const br = await chromium.launch(); const stamp = Date.now(); const tag = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
   const errs = [];
@@ -68,15 +68,16 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
   check('enquete com 1 opção: recusa (igual post comum)', (await api(C.pg, 'POST', '/api/agendados', { quando: em(H), cat: 'enquete', poll: ['Só'], text: `Enquete ruim ${tag}` })).s === 400);
   check('foto de outra pessoa: recusa (igual post comum)', (await api(C.pg, 'POST', '/api/agendados', { quando: em(H), cat: 'geral', image: '00000000-0000-0000-0000-000000000000.jpg', text: `Foto alheia ${tag}` })).s === 400);
   check('como UniRad: recusa (o fundador usa a agenda do Painel)', (await api(C.pg, 'POST', '/api/agendados', { quando: em(H), cat: 'geral', official: true, text: `Oficial ${tag}` })).s === 400);
-  /* ===== limite de 10 ===== */
+  /* ===== limite do Básico: 5 ===== */
   const ja = rows(`SELECT COUNT(*) AS n FROM agendados WHERE user_id = '${C.id}'`)[0].n;
-  for (let i = ja; i < 10; i++) await api(C.pg, 'POST', '/api/agendados', { quando: em(3 * H + i * 60000), cat: 'geral', text: `Lote ${i} ${tag}` });
+  for (let i = ja; i < 5; i++) await api(C.pg, 'POST', '/api/agendados', { quando: em(3 * H + i * 60000), cat: 'geral', text: `Lote ${i} ${tag}` });
   try { sql('DELETE FROM pw_log'); } catch { /* ok */ }
   const onze = await api(C.pg, 'POST', '/api/agendados', { quando: em(5 * H), cat: 'geral', text: `Décimo primeiro ${tag}` });
-  check('no máximo 10 agendados de cada vez', onze.s === 400 && rows(`SELECT COUNT(*) AS n FROM agendados WHERE user_id = '${C.id}'`)[0].n === 10, onze.s + ' ' + (onze.d && onze.d.error));
+  check('Básico: no máximo 5 agendados de cada vez', onze.s === 400 && rows(`SELECT COUNT(*) AS n FROM agendados WHERE user_id = '${C.id}'`)[0].n === 5, onze.s + ' ' + (onze.d && onze.d.error));
   /* ===== lista, editar, cancelar ===== */
   const lista = await api(C.pg, 'GET', '/api/agendados');
-  check('lista própria em ordem de horário', lista.s === 200 && lista.d.itens.length === 10 && lista.d.itens.every((x, i, l) => !i || l[i - 1].quando <= x.quando) && lista.d.pode === true);
+  check('lista própria em ordem de horário', lista.s === 200 && lista.d.itens.length === 5 && lista.d.max === 5 && lista.d.itens.every((x, i, l) => !i || l[i - 1].quando <= x.quando) && lista.d.pode === true);
+  check('Plus: sem limite de 5 (máximo de segurança 100)', (await api(Pl.pg, 'GET', '/api/agendados')).d.max === 100);
   check('ninguém vê a lista dos outros', (await api(Pl.pg, 'GET', '/api/agendados')).d.itens.every((x) => x.id !== a1.d.id));
   const novoQ = em(90 * 60000);
   const ed = await api(C.pg, 'PATCH', `/api/agendados/${a1.d.id}`, { text: `Texto editado ${tag}`, quando: novoQ });

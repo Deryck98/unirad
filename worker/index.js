@@ -732,7 +732,7 @@ async function conselhoRelatos(req, env, user, p, m) {
    mesma ordem de antes, lendo muito menos linhas. mutname = a de menor id entre as que eu sigo (a mesma que a
    consulta antiga achava primeiro, pela ordem do índice de follows). Regras iguais: sem suspensos, sem a equipe,
    sem quem eu já sigo (ou pedi para seguir) e sem bloqueio em nenhum dos dois sentidos. */
-const SUGG_SQL = `WITH mf AS (
+const SUGG_SQL = () => `WITH mf AS (
       SELECT b.followee_id AS uid, COUNT(*) AS mut, MIN(CASE WHEN x.id IS NOT NULL THEN a.followee_id END) AS first_id
       FROM follows a JOIN follows b ON b.follower_id = a.followee_id AND b.status = 'ok'
       LEFT JOIN users x ON x.id = a.followee_id
@@ -750,7 +750,7 @@ const SUGG_SQL = `WITH mf AS (
 async function suggestions(env, user) {
   const me = await env.DB.prepare('SELECT workplace FROM users WHERE id = ?').bind(user.id).first();
   const wp = String(me?.workplace || '').trim().toLowerCase();
-  const rs = await env.DB.prepare(SUGG_SQL).bind(user.id, user.region, user.role, wp).all();
+  const rs = await env.DB.prepare(SUGG_SQL()).bind(user.id, user.region, user.role, wp).all();
   const out = [];
   for (const u of rs.results) {
     const same = wp && String(u.workplace || '').trim().toLowerCase() === wp;
@@ -762,9 +762,10 @@ async function suggestions(env, user) {
     else if (sameRole) why = 'Mesmo cargo';
     if (!why) continue;
     out.push(comVerde({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, why }, u.verde));
-    if (out.length >= 10) break;
   }
-  return json({ people: out });
+  /* quem tem plano sobe para o começo (ordem estável: o resto segue a regra de hoje; ninguém some) */
+  out.sort((a, b) => (b.verde ? 1 : 0) - (a.verde ? 1 : 0));
+  return json({ people: out.slice(0, 10) });
 }
 
 async function searchAll(url, env, user) {
@@ -786,7 +787,7 @@ async function searchAll(url, env, user) {
   const type = url.searchParams.get('type') || 'tudo';
   const out = { people: [], posts: [] };
   if (type === 'tudo' || type === 'pessoas') {
-    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
+    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, (${VERDE('users')} IS NOT NULL) DESC, verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
     out.people = r.results.map((u) => comVerde({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }, u.verde));
     /* a conta oficial também aparece na busca ("unirad", "uni rad", "oficial") */
     const nq = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
@@ -859,7 +860,7 @@ async function listSaved(env, user) {
        AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
        AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
      ORDER BY s.created_at DESC LIMIT 200`
-  ).bind(user.id, user.id, user.id, user.id, user.id).all();
+  ).bind(eu(user), user.id, user.id, user.id, user.id).all();
   return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at), image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
 }
 
@@ -938,7 +939,7 @@ async function listPosts(url, env, user) {
     }
   }
   let beforeSql = '';
-  const oargs = [user.rxId || user.id, user.id, user.id];
+  const oargs = [eu(user), eu(user), eu(user)];
   const CK = "(p.id || '|' || COALESCE(p.shared_by, ''))";
   if (before && beforeKey !== null) { beforeSql = ` AND p.sort_at <= ? AND (p.sort_at < ? OR ${CK} < ?)`; oargs.push(before, before, beforeKey); }
   else if (before) { beforeSql = ' AND p.sort_at < ?'; oargs.push(before); }
@@ -988,7 +989,7 @@ async function listPosts(url, env, user) {
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
       const cnt = await env.DB.prepare(`SELECT post_id, opt, COUNT(*) AS n FROM poll_votes WHERE post_id IN (${q}) GROUP BY post_id, opt`).bind(...pollIds).all();
-      const mine = await env.DB.prepare(`SELECT post_id, opt FROM poll_votes WHERE user_id = ? AND post_id IN (${q})`).bind(user.id, ...pollIds).all();
+      const mine = await env.DB.prepare(`SELECT post_id, opt FROM poll_votes WHERE user_id = ? AND post_id IN (${q})`).bind(eu(user), ...pollIds).all();
       for (const p of posts) {
         if (!p.poll) continue;
         const opts = JSON.parse(p.poll);
@@ -1010,7 +1011,7 @@ async function listPosts(url, env, user) {
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
-      sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
+      sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
@@ -1549,8 +1550,10 @@ async function gravarPost(env, user, v, id) {
    Cada post marcado é 1 linha em "agendados" (no máximo 10 por pessoa). A cada 10 minutos o servidor publica os que
    chegaram na hora, com as mesmas regras de um post comum, e apaga a linha. Se o plano vencer antes, o post sai mesmo
    assim; só não dá para marcar novos. Estudante não agenda. O horário é escolhido no horário de Manaus. */
-const AGD_MAX = 10, AGD_MIN = 5 * 60000, AGD_ATE = 30 * DAY;
+const AGD_MAX = 100, AGD_BASICO = 5, AGD_MIN = 5 * 60000, AGD_ATE = 30 * DAY;
 const agdPode = (user) => user.role !== ROLE_EST && temPlano(user, 'basico');
+/* quantos podem ficar agendados ao mesmo tempo: Básico 5; Plus (e fundador) sem limite na prática */
+const agdMax = (user) => (temPlano(user, 'plus') ? AGD_MAX : AGD_BASICO);
 function agdQuando(v, agora = Date.now()) {
   const q = Math.floor(Number(v));
   if (!Number.isFinite(q) || q < agora + AGD_MIN - 60000) throw bad('Escolha um horário a partir de 5 minutos daqui.');
@@ -1567,7 +1570,8 @@ async function agendarPost(req, env, user) {
   if (b.community) throw bad('Posts de comunidade não podem ser agendados.');
   const quando = agdQuando(b.quando);
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM agendados WHERE user_id = ?').bind(user.id).first()).n;
-  if (n >= AGD_MAX) throw bad(`Você já tem ${AGD_MAX} posts agendados. Espere um sair ou cancele um para marcar outro.`);
+  const max = agdMax(user);
+  if (n >= max) throw bad(`Você já tem ${max} posts agendados. Espere um sair ou cancele um para marcar outro.`);
   const v = await conferirPost(env, user, b, true);
   const dados = { cat: v.cat, scope: v.scope, text: v.text, poll: v.poll ? JSON.parse(v.poll) : null, image: v.image, anon: !!v.anon, place: v.place, salary: v.salary, concurso: v.concurso ? JSON.parse(v.concurso) : null, mentions: (Array.isArray(b.mentions) ? b.mentions : []).slice(0, 5).map((x) => ({ id: String(x && x.id ? x.id : x).slice(0, 36) })) };
   const id = crypto.randomUUID();
@@ -1576,7 +1580,7 @@ async function agendarPost(req, env, user) {
 }
 async function listarAgendados(env, user) {
   const r = await env.DB.prepare('SELECT id, quando, dados FROM agendados WHERE user_id = ? ORDER BY quando LIMIT ' + AGD_MAX).bind(user.id).all();
-  return json({ itens: r.results.map(agdItem), pode: agdPode(user), max: AGD_MAX });
+  return json({ itens: r.results.map(agdItem), pode: agdPode(user), max: agdMax(user) });
 }
 /* editar (texto e horário) e cancelar valem mesmo com o plano vencido: o post já estava marcado */
 async function editarAgendado(req, env, user, id) {
@@ -1693,7 +1697,8 @@ let sldOk = false, cntOk = false;
 async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 FROM story_deslizes LIMIT 0').all(); sldOk = true; } catch { /* 0052 ainda não aplicada */ } } return sldOk; }
 async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
 const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
-const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
+const RAD_FIG = /^rad:(plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 const DEN_MOTIVOS = { ofensivo: 'Ofensivo ou discriminatório', assedio: 'Assédio ou ameaça', paciente: 'Expõe paciente ou dado de saúde', golpe: 'Golpe ou spam', falso: 'Informação falsa', outro: 'Outro motivo' };
 async function denuncia(env, user, texto) {
@@ -1785,6 +1790,10 @@ const RING_WHERE = `s.anon = 0 AND s.created_at > ?2 AND (s.user_id = 'unirad' O
 const VIEWER_OK = `v.user_id != s.user_id AND v.zap >= 0`;
 /* dono do status: o próprio autor; nos status oficiais, o fundador SÓ quando está atuando como UniRad (user.rxId = OFC,
    conferido a cada pedido: fundador + cabeçalho X-Atuar + senha das últimas 24 h). Na conta pessoal ele vota e reage como qualquer membro. */
+/* conta UniRad independente: atuando como UniRad (user.rxId = OFC), quem curte, vota, salva, segue, denuncia, compartilha
+   e reage é a conta oficial, nunca a pessoal do fundador (e o contrário: fora do modo, nada vai para a UniRad) */
+const eu = (user) => user.rxId || user.id;
+const comoUnirad = (user) => (user.rxId === OFC && user.id !== OFC ? { ...user, id: OFC, name: 'UniRad', anon: 0, region: 0, is_private: 0 } : user);
 const storyOwner = (user, uid) => uid === user.id || (uid === OFC && !!user.is_admin && user.rxId === OFC);
 async function storyRings(env, user, only = null) {
   const r = await env.DB.prepare(`SELECT s.user_id AS uid, COUNT(*) AS n, SUM(EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1)) AS vis
@@ -1801,8 +1810,8 @@ async function userStories(env, user, uid) {
       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) AS zaps,
-      EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS seen, (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?1) AS zapped
-    FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid).all();
+      EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?5) AS seen, (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?5) AS zapped
+    FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid, eu(user)).all();
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
@@ -1853,7 +1862,7 @@ async function listStories(env, user, ctx, brasil = false) {
        ORDER BY pri ASC, s.created_at DESC LIMIT ${STORY_MAX}
      ) s
      ORDER BY s.created_at ASC`
-  ).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.id, user.region, since, user.id, user.id, user.region, brasil ? 1 : 0, user.id, user.id).all();
+  ).bind(user.id, user.id, eu(user), eu(user), eu(user), user.id, user.id, user.region, since, user.id, user.id, user.region, brasil ? 1 : 0, user.id, user.id).all();
   const rel = await env.DB.prepare("SELECT follower_id, followee_id FROM follows WHERE status = 'ok' AND (follower_id = ?1 OR followee_id = ?1)").bind(user.id).all();
   const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
@@ -1952,7 +1961,7 @@ function storyStickers(b, foto, post = false) {
     } else if (k === 'sld') {
       /* Fase 6: deslizante de emoji (pergunta curta + emoji; as respostas ficam em story_deslizes) */
       const q = str(x.q, 60), e = emoOk(x.e);
-      if (!e) throw bad('Emoji inválido.'); /* a pergunta é opcional */
+      if (!e || RAD_FIG.test(e)) throw bad('Emoji inválido.'); /* a pergunta é opcional */
       out.push({ ...o, q, e });
     } else if (k === 'cnt') {
       /* Fase 6: contagem regressiva (nome do evento + data e hora; no máximo 90 dias) */
@@ -2007,8 +2016,9 @@ async function createStory(req, env, user) {
   if (b.image) { image = str(b.image, 60); if (!(await vezFotoBase(env, user, b, image))) await ownUpload(env, user, image); }
   if (!image && text.length < 2) throw bad('Escreva algo ou escolha uma foto.');
   const stickers = storyStickers(b.stickers, !!image && !postId, !!postId); /* confere antes de contar no limite diário */
+  if (stickers && JSON.parse(stickers).items.some((x) => x.k === 'emo' && RAD_FIG.test(x.e)) && !temPlano(user, 'basico')) throw new HttpError(403, 'As figurinhas da radiologia são um benefício dos planos do UniRad.');
   /* "Publicar como UniRad": só o fundador; nunca anônimo; aparece para todos */
-  const asOfc = !!b.asOfc;
+  const asOfc = !!b.asOfc || user.rxId === OFC; /* no modo UniRad, todo status (inclusive post compartilhado) sai pela conta oficial */
   if (asOfc && !user.is_admin) throw new HttpError(403, 'Só o fundador publica pela conta oficial.');
   const owner = asOfc ? OFC : user.id;
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND created_at > ?').bind(owner, Date.now() - STORY_TTL).first()).n;
@@ -2092,7 +2102,7 @@ async function vezFotoBase(env, user, b, key) {
   return podeVerStory(env, user.id, st);
 }
 async function podeVerStory(env, uid, st) {
-  if (st.user_id === uid || st.user_id === OFC) return true;
+  if (st.user_id === uid || st.user_id === OFC || uid === OFC) return true; /* a conta oficial (só o fundador, no modo) vê o que aparece para ele */
   if (st.anon) { const u = await env.DB.prepare('SELECT region FROM users WHERE id = ?').bind(uid).first(); return !!u && u.region === st.region; }
   const r = await env.DB.prepare(`SELECT (SELECT is_private FROM users WHERE id = ?1) AS priv,
       EXISTS (SELECT 1 FROM follows WHERE follower_id = ?2 AND followee_id = ?1 AND status = 'ok') AS segue,
@@ -2211,7 +2221,8 @@ async function stPerguntas(env, user, id, st, rest, m, req) {
   return json({ ok: true }, 201);
 }
 
-async function storyAction(env, user, id, action, m, req) {
+async function storyAction(env, user0, id, action, m, req) {
+  const user = comoUnirad(user0); /* no modo UniRad: ver, reagir, votar, deslizar, comentar, perguntar e denunciar são da conta oficial */
   const st = await env.DB.prepare('SELECT user_id, anon, image, created_at, region, stickers FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
@@ -2685,17 +2696,18 @@ async function toggleRepost(env, user, id) {
   const po = await env.DB.prepare('SELECT user_id, text, anon, community_id, official FROM posts WHERE id = ?').bind(id).first();
   if (!po) throw new HttpError(404, 'Publicação não encontrada.');
   if (po.community_id) throw new HttpError(403, 'Posts de comunidade não podem ser compartilhados fora dela.');
-  if (po.user_id === user.id && !po.official) throw bad('Suas publicações já aparecem no seu perfil.');
-  const del = await env.DB.prepare('DELETE FROM reposts WHERE post_id = ? AND user_id = ?').bind(id, user.id).run();
+  const uid = eu(user);
+  if (po.user_id === uid && !po.official) throw bad('Suas publicações já aparecem no seu perfil.');
+  const del = await env.DB.prepare('DELETE FROM reposts WHERE post_id = ? AND user_id = ?').bind(id, uid).run();
   let reposted = false;
   if (!del.meta.changes) {
     const au = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(po.user_id).first();
     if (au && au.is_private && !po.official) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ser compartilhada.');
     await seePost(env, user, id);
     await rateLimit(env, 'reposts', user.id, 30, DAY);
-    await env.DB.prepare('INSERT INTO reposts (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now()).run();
+    await env.DB.prepare('INSERT INTO reposts (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, uid, Date.now()).run();
     reposted = true;
-    if (!po.official) await notify(env, { to: po.user_id, type: 'repost', ref: id, snippet: po.text, by: user.id });
+    if (!po.official) await notify(env, { to: po.user_id, type: 'repost', ref: id, snippet: po.text, by: uid, ...(uid === OFC ? { actorId: OFC, actorName: 'UniRad' } : {}) });
   }
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM reposts WHERE post_id = ?').bind(id).first()).n;
   return json({ reposted, reposts: n });
@@ -2709,11 +2721,11 @@ async function votePoll(req, env, user, id) {
   if (user.role === ROLE_EST && PAY_POLL.test(row.text)) throw new HttpError(403, 'Votar em enquete de salário e escala: disponível para quem tem CRTR.');
   const opt = Number(b.opt);
   if (!Number.isInteger(opt) || opt < 0 || opt >= JSON.parse(row.poll).length) throw bad('Opção inválida.');
-  const cur = await env.DB.prepare('SELECT opt FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, user.id).first();
+  const cur = await env.DB.prepare('SELECT opt FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, eu(user)).first();
   if (!(cur && cur.opt === opt)) await seePost(env, user, id); /* desfazer o próprio voto sempre pode */
-  if (cur && cur.opt === opt) await env.DB.prepare('DELETE FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, user.id).run();
-  else if (cur) await env.DB.prepare('UPDATE poll_votes SET opt = ? WHERE post_id = ? AND user_id = ?').bind(opt, id, user.id).run();
-  else await env.DB.prepare('INSERT INTO poll_votes (post_id, user_id, opt) VALUES (?, ?, ?)').bind(id, user.id, opt).run();
+  if (cur && cur.opt === opt) await env.DB.prepare('DELETE FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, eu(user)).run();
+  else if (cur) await env.DB.prepare('UPDATE poll_votes SET opt = ? WHERE post_id = ? AND user_id = ?').bind(opt, id, eu(user)).run();
+  else await env.DB.prepare('INSERT INTO poll_votes (post_id, user_id, opt) VALUES (?, ?, ?)').bind(id, eu(user), opt).run();
   return json({ ok: true });
 }
 
@@ -2761,7 +2773,7 @@ async function addComment(req, env, user, id) {
 
 async function reportPost(env, user, id) {
   await seePost(env, user, id);
-  await env.DB.prepare('INSERT OR IGNORE INTO reports (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now()).run();
+  await env.DB.prepare('INSERT OR IGNORE INTO reports (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, eu(user), Date.now()).run();
   return json({ ok: true });
 }
 
@@ -3405,20 +3417,21 @@ async function handle(req, env, ctx) {
       }
       const um = p.match(/^\/api\/users\/([0-9a-f-]{36})(\/follow)?$/);
       if (um && um[2] && m === 'POST') {
-        if (um[1] === user.id) throw bad('Você não pode seguir a si mesmo.');
+        const fu = comoUnirad(user); /* no modo UniRad quem segue é a conta oficial */
+        if (um[1] === user.id && fu.id === user.id) throw bad('Você não pode seguir a si mesmo.');
         await limit(env, 'fw', user.id); await limit(env, 'fwd', user.id);
         const t = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(um[1]).first();
         if (!t) throw new HttpError(404, 'Perfil não encontrado.');
-        const del0 = await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first();
-        if (!del0 && (await blockedPair(env, user.id, um[1]))) throw new HttpError(404, 'Perfil não encontrado.'); /* deixar de seguir sempre pode */
-        const del = await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).run();
+        const del0 = await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(fu.id, um[1]).first();
+        if (!del0 && (await blockedPair(env, fu.id, um[1]))) throw new HttpError(404, 'Perfil não encontrado.'); /* deixar de seguir sempre pode */
+        const del = await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(fu.id, um[1]).run();
         if (!del.meta.changes) {
-          const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND followee_id != 'unirad'").bind(user.id).first()).n;
+          const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND followee_id != 'unirad'").bind(fu.id).first()).n;
           if (n >= 2000) throw bad('Limite de perfis seguidos atingido.');
-          await env.DB.prepare('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, ?)').bind(user.id, um[1], Date.now(), t.is_private ? 'pending' : 'ok').run();
+          await env.DB.prepare('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, ?)').bind(fu.id, um[1], Date.now(), t.is_private ? 'pending' : 'ok').run();
           /* se a pessoa já me segue, é "seguiu de volta" */
-          const back = !t.is_private && await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(um[1], user.id).first();
-          await notify(env, { to: um[1], type: t.is_private ? 'request' : back ? 'followback' : 'follow', actorId: user.id, actorName: user.name });
+          const back = !t.is_private && await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(um[1], fu.id).first();
+          await notify(env, { to: um[1], type: t.is_private ? 'request' : back ? 'followback' : 'follow', actorId: fu.id, actorName: fu.name });
         }
         /* state: como ficou (o botão "Seguir de volta" usa para nunca deixar de seguir por engano) */
         return json({ ok: true, state: del.meta.changes ? 'none' : t.is_private ? 'pending' : 'ok' });
@@ -3434,7 +3447,7 @@ async function handle(req, env, ctx) {
         }
         const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
         const me = um[1] === user.id;
-        const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, um[1]).first())?.status || 'none';
+        const st = (await env.DB.prepare('SELECT status FROM follows WHERE follower_id = ? AND followee_id = ?').bind(eu(user), um[1]).first())?.status || 'none';
         const base = { id: um[1], me, name: u.name, role: u.role, student: u.role === ROLE_EST, ...(u.verde ? { verified: true, verde: u.verde } : u.verified ? { verified: true } : {}), region: u.region, avatar: u.avatar || '', private: !!u.is_private, state: st, ring: (await storyRings(env, user, um[1])).get(um[1]) || null };
         if (u.is_private && !me && st !== 'ok') return json({ user: { ...base, restricted: true, bio: '', trainings: '', experience: '', posts: 0, followers: 0, following: 0 } });
         const [posts, followers, following, bolts] = await Promise.all([
@@ -3812,7 +3825,7 @@ async function handle(req, env, ctx) {
         if (!co) throw new HttpError(404, 'Comentário não encontrado.');
         await seePost(env, user, co.post_id);
         if (co.user_id === user.id) throw bad('Você não pode denunciar o próprio comentário.');
-        await env.DB.prepare('INSERT OR IGNORE INTO comment_reports (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(crm[1], user.id, Date.now()).run();
+        await env.DB.prepare('INSERT OR IGNORE INTO comment_reports (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(crm[1], eu(user), Date.now()).run();
         return json({ ok: true });
       }
       if (p === '/api/suggestions' && m === 'GET') return await suggestions(env, user);
@@ -3910,12 +3923,12 @@ async function handle(req, env, ctx) {
         }
         if (action === 'save' && m === 'POST') {
           await limit(env, 'sv', user.id);
-          const del = await env.DB.prepare('DELETE FROM saves WHERE user_id = ? AND post_id = ?').bind(user.id, id).run();
+          const del = await env.DB.prepare('DELETE FROM saves WHERE user_id = ? AND post_id = ?').bind(eu(user), id).run();
           if (del.meta.changes) return json({ saved: false }); /* tirar dos salvos sempre pode */
           await seePost(env, user, id);
-          const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM saves WHERE user_id = ?').bind(user.id).first()).n;
+          const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM saves WHERE user_id = ?').bind(eu(user)).first()).n;
           if (n >= 200) throw bad('Você chegou a 200 posts salvos. Remova alguns para salvar mais.');
-          await env.DB.prepare('INSERT OR IGNORE INTO saves (user_id, post_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, Date.now()).run();
+          await env.DB.prepare('INSERT OR IGNORE INTO saves (user_id, post_id, created_at) VALUES (?, ?, ?)').bind(eu(user), id, Date.now()).run();
           return json({ saved: true });
         }
         if (action === 'like' && m === 'POST') return await toggleLike(env, user, id, req);
