@@ -167,7 +167,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE ${where.join(' AND ')} ORDER BY dest DESC, c.updated_at DESC LIMIT ${POR_PAGINA + 1} OFFSET ${off}`).bind(...args).all();
     const l = r.results;
     let lista = l.slice(0, POR_PAGINA).map((x) => cursoOut(x, { dono: x.user_id === user.id }));
-    /* curso turbinado (Plus): 1º da aba por 24 horas, marcado "Em destaque". Só na 1ª página; os outros seguem na mesma ordem
+    /* curso turbinado (Plus): logo depois dos cursos com Destaque, por 24 horas, marcado "Em destaque". Só na 1ª página; os outros seguem na mesma ordem
        (quem tem Destaque continua antes de quem não tem). Ninguém some: o curso só sai da posição dele para ir ao topo. */
     if (!off && (await hasCursoTurbo(env))) {
       try {
@@ -175,7 +175,9 @@ export async function cursosApi(req, env, user, p, m, url, h) {
         if (tb) {
           const sai = lista.findIndex((x) => x.id === tb.id);
           if (sai >= 0) lista.splice(sai, 1); /* se ele estava mais abaixo, a 1ª página só ganha um a mais: ninguém sai da lista */
-          lista.unshift({ ...cursoOut(tb, { dono: tb.user_id === user.id }), turbo: true });
+          /* logo DEPOIS dos cursos com Destaque (quem pagou o Destaque continua na frente); se ele mesmo tem Destaque, fica no começo */
+          let k = tb.dest ? 0 : lista.findIndex((x) => !x.destaque); if (k < 0) k = lista.length;
+          lista.splice(k, 0, { ...cursoOut(tb, { dono: tb.user_id === user.id }), turbo: true });
         }
       } catch { /* destaque é opcional */ }
     }

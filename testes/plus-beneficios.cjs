@@ -148,11 +148,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('depois disso, post também espera (mesma cota)', (await api(P.pg, 'POST', `/api/posts/${id(pX)}/turbo`)).s === 400);
   const cB = await novoC(BA, `Curso Basico ${tag}`); sql(`UPDATE cursos SET estado = 'aprovado' WHERE id = '${cB}'`);
   check('Básico não turbina curso', (await api(BA.pg, 'POST', `/api/cursos/${cB}/turbo`)).s === 403);
+  sql(`UPDATE vendedores SET destaque_ate = ${fut} WHERE user_id = '${BA.id}'`); /* um curso com Destaque, para provar a ordem */
   const vit = ((await api(N.pg, 'GET', '/api/cursos')).d || {}).cursos || [];
-  check('aba Cursos: curso turbinado em 1º, "Em destaque", sem repetir', vit[0] && vit[0].id === c1 && vit[0].turbo === true && vit.filter((x) => x.id === c1).length === 1, vit.slice(0, 2).map((x) => x.id).join());
+  const kD = vit.findIndex((x) => !x.destaque || x.turbo);
+  check('aba Cursos: turbinado logo depois dos cursos com Destaque, "Em destaque", sem repetir', kD >= 1 && vit[kD].id === c1 && vit[kD].turbo === true && vit.slice(0, kD).every((x) => x.destaque) && vit.filter((x) => x.id === c1).length === 1, `${kD}`);
   sql(`UPDATE cursos SET turbo_ate = ${stamp - 1000} WHERE id = '${c1}'`);
   const sem = (((await api(N.pg, 'GET', '/api/cursos')).d || {}).cursos || []).map((x) => x.id).filter((x) => x !== c1);
-  check('os outros cursos ficam na mesma ordem (quem tem Destaque continua antes)', vit.slice(1).map((x) => x.id).filter((x) => x !== c1).join() === sem.slice(0, vit.length - 1).join());
+  check('os outros cursos ficam na mesma ordem (quem tem Destaque continua antes)', vit.map((x) => x.id).filter((x) => x !== c1).join() === sem.slice(0, vit.length - 1).join());
   await br.close();
   console.log(`\n${ok} ok, ${fail} falha(s)`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
