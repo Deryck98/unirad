@@ -3400,3 +3400,91 @@ html[data-theme=dark] .qzpill{color:#f5c542}
 .qzaop input:not([type]){min-height:44px;padding:8px 12px;font-size:var(--fs3);border:1px solid var(--line2);border-radius:var(--r);background:var(--card);color:inherit;min-width:0}
 /* telas bem estreitas (iPhone SE): o botão de figurinha divide a linha com o campo; a foto da própria pessoa sai da linha para a dica "Comentar…" caber inteira */
 @media (max-width:359px){.cinput>.avatar,.cinput>.avofc{display:none}.cinput{gap:6px}.cfigb{min-width:36px;padding:2px}}
+/* quiz: pergunta só de texto (a pergunta grande no lugar da radiografia) */
+.qztxt{border-radius:14px;background:linear-gradient(160deg,#16233d,#0d1526);color:#fff;min-height:200px;padding:22px 18px;display:flex;flex-direction:column;justify-content:center;gap:8px;margin-bottom:10px}
+.qztxt small{color:#f5b301;font-weight:700;font-size:var(--fs1);text-transform:uppercase;letter-spacing:.04em}
+.qzq.grande{font-size:21px;line-height:1.3;margin:0}
+/* Painel: tipo da pergunta e "Importar várias" */
+.qzatipo{margin-bottom:4px}
+.qzatx{width:54px;height:54px;border-radius:8px;flex:none;display:grid;place-items:center;background:var(--soft);font-weight:800;color:var(--muted)}
+.qzaimpb{margin-bottom:12px}
+.qzaviso{background:rgba(245,179,1,.14);border:1px solid rgba(245,179,1,.45);border-radius:12px;padding:10px 12px;font-size:var(--fs2);font-weight:600;margin:0 0 12px}
+.qzimt{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.45;min-height:200px}
+.qzimres{display:flex;flex-direction:column;gap:2px;margin:12px 0 4px;padding:10px 12px;border-radius:12px;background:var(--soft)}
+.qzimrow{display:flex;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}.qzimrow>span:last-child{flex:1;min-width:0}.qzimrow b{display:block;font-size:var(--fs2)}
+.qzimn{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:800;background:#1f9d55;color:#fff}
+.qzimrow.erro .qzimn{background:#d64545}.qzimrow.rep .qzimn{background:#868e96}
+.qzimerr{margin:4px 0 0;padding-left:18px;color:#d64545;font-size:var(--fs1)}
+html[data-theme=dark] .qzimerr{color:#ff8a8a}
+.qzimrep{display:block;color:var(--muted);margin-top:2px}.qzimok{display:block;color:#1f9d55;font-weight:700;margin-top:2px}
+/* ===== quiz divertido: cartão em degradê, cor por tema, botões que afundam, acerto/erro, resultado ===== */
+.qzcard.qzfun{border:0;background:linear-gradient(120deg,#7b2ff7 0%,#e83e8c 55%,#ffb703 100%);color:#fff;padding:16px 14px;border-radius:20px;box-shadow:0 8px 22px rgba(123,47,247,.28)}
+.qzcard.qzfun .qzic{font-size:44px;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.18);display:grid;place-items:center}
+.qzcard.qzfun .qztx b{font-size:17px}.qzcard.qzfun .qztx small{color:rgba(255,255,255,.92);font-weight:600}
+.qzcard.qzfun .qzbtn{background:#fff;color:#5a189a;font-size:15.5px;padding:12px 16px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.qzcard.qzfun .qzbtn.out{background:rgba(255,255,255,.2);color:#fff;border:0;box-shadow:none}
+/* fundo e cor por tema (a tela inteira da pergunta) */
+.sheet.qzfull[class*=qzt-]{--qa:#3b5bdb;--qb:#1c2f7a;background:linear-gradient(170deg,var(--qa),var(--qb));color:#fff;transition:background .4s}
+.sheet.qzfull.qzt-anat{--qa:#2f9e44;--qb:#14532d}.sheet.qzfull.qzt-pos{--qa:#1c7ed6;--qb:#0b3d75}.sheet.qzfull.qzt-fis{--qa:#7048e8;--qb:#36197a}
+.sheet.qzfull.qzt-prot{--qa:#f76707;--qb:#8a3200}.sheet.qzfull.qzt-dir{--qa:#0ca678;--qb:#06564a}.sheet.qzfull.qzt-outro,.sheet.qzfull.qzt-img{--qa:#3b5bdb;--qb:#1c2f7a}
+.sheet.qzfull.qzt-fim{--qa:#7b2ff7;--qb:#3b0f78}
+.sheet.qzfull.qzr-ok{--qa:#2fb344;--qb:#0f5d22}.sheet.qzfull.qzr-no{--qa:#e8686b;--qb:#8f2d36}
+.sheet.qzfull[class*=qzt-] .qztop h3,.sheet.qzfull[class*=qzt-] .qztop .ghost{color:#fff}
+.sheet.qzfull[class*=qzt-] .grab i{background:rgba(255,255,255,.55)}
+.sheet.qzfull[class*=qzt-] .qzpill{background:rgba(255,255,255,.2);color:#fff}
+.qzsom{background:rgba(127,127,127,.16);border:0;border-radius:999px;min-width:44px;min-height:40px;font-size:18px;display:grid;place-items:center;color:inherit}
+.sheet.qzfull[class*=qzt-] .qzsom{background:rgba(255,255,255,.2)}.qzsom.on{box-shadow:inset 0 0 0 2px #ffd43b}
+.qztag{display:inline-block;background:rgba(255,255,255,.22);color:#fff;font-weight:800;font-size:12.5px;letter-spacing:.03em;text-transform:uppercase;border-radius:999px;padding:5px 11px;margin:0 0 10px}
+.sheet.qzfull[class*=qzt-] .qzprog i{background:rgba(255,255,255,.28);height:7px}.sheet.qzfull[class*=qzt-] .qzprog i.on{background:#ffd43b}
+.sheet.qzfull[class*=qzt-] .qzprog i.cur{background:rgba(255,255,255,.85)}
+/* cartão branco grande com a pergunta */
+.sheet.qzfull[class*=qzt-] .qztxt{background:#fff;color:#14213a;min-height:170px;border-radius:20px;box-shadow:0 8px 0 rgba(0,0,0,.16);padding:22px 18px;margin-bottom:16px}
+.qzcq{background:#fff;color:#14213a;border-radius:20px;box-shadow:0 8px 0 rgba(0,0,0,.16);padding:8px 8px 4px;margin-bottom:4px}
+.qzcq .qzimg{border-radius:14px}.qzcq .qzq{margin:10px 8px 8px;font-size:19px}
+.sheet.qzfull[class*=qzt-] .qzcred{color:rgba(255,255,255,.85);margin:6px 4px 12px}.sheet.qzfull[class*=qzt-] .qzlink{color:#fff;text-decoration:underline}
+/* 4 botões grandes e coloridos, com sombra por baixo que afundam ao tocar */
+.qzops{display:grid;gap:12px;margin-bottom:6px}
+.sheet.qzfull[class*=qzt-] .qzop{display:flex;align-items:center;gap:12px;margin:0;border:0;border-radius:16px;padding:14px 14px;min-height:60px;font-size:16.5px;font-weight:800;color:#fff;background:var(--oc);box-shadow:0 6px 0 var(--os);transition:transform .08s,box-shadow .08s,opacity .3s;text-align:left}
+.sheet.qzfull[class*=qzt-] .qzop i{font-style:normal;width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.25);display:grid;place-items:center;flex:none;font-size:16px}
+.sheet.qzfull[class*=qzt-] .qzop span{flex:1}.sheet.qzfull[class*=qzt-] .qzop b{font-size:22px}
+.qzop.qzc0{--oc:#e8590c;--os:#9c3a05}.qzop.qzc1{--oc:#1971c2;--os:#0c4a85}.qzop.qzc2{--oc:#f2a900;--os:#a87500}.qzop.qzc3{--oc:#2b8a3e;--os:#175a26}
+.sheet.qzfull[class*=qzt-] .qzop:not(:disabled):active,.sheet.qzfull[class*=qzt-] .qzop.aperta{transform:translateY(5px);box-shadow:0 1px 0 var(--os)}
+.sheet.qzfull[class*=qzt-] .qzop.ok{--oc:#fff;--os:rgba(0,0,0,.2);color:#1b7a31;box-shadow:0 6px 0 var(--os),inset 0 0 0 3px #2fb344}
+.sheet.qzfull[class*=qzt-] .qzop.ok i{background:#2fb344;color:#fff}
+.sheet.qzfull[class*=qzt-] .qzop.no{--oc:rgba(255,255,255,.25);--os:rgba(0,0,0,.15);color:#fff;text-decoration:line-through;text-decoration-thickness:2px}
+.sheet.qzfull[class*=qzt-] .qzop.apaga{opacity:.45}
+/* acertou / errou */
+.qzbanner{position:relative;overflow:hidden;border-radius:18px;padding:16px;margin:14px 0 10px;text-align:center;background:rgba(255,255,255,.16);display:flex;flex-direction:column;gap:6px;align-items:center}
+.qzbig{font-size:26px;font-weight:900;line-height:1.1}.qzmais{display:inline-block;background:#ffd43b;color:#14213a;border-radius:999px;padding:3px 10px;font-size:16px;vertical-align:middle;margin-left:4px}
+.qzchama{font-weight:800;font-size:15px;background:rgba(0,0,0,.18);border-radius:999px;padding:5px 12px}
+.sheet.qzfull[class*=qzt-] .qzex{background:#fff;color:#14213a;border:0;border-radius:16px;box-shadow:0 5px 0 rgba(0,0,0,.14)}
+.qzbtn.grande{background:#fff;color:#14213a;font-size:17px;padding:15px;border-radius:16px;box-shadow:0 6px 0 rgba(0,0,0,.2);font-weight:900}
+.qzbtn.grande:active{transform:translateY(5px);box-shadow:0 1px 0 rgba(0,0,0,.2)}
+.sheet.qzfull[class*=qzt-] .qzbtn.out{border-color:rgba(255,255,255,.55);color:#fff}
+/* confete (só CSS) */
+.qzconf{position:absolute;inset:0;pointer-events:none}
+.qzconf i{position:absolute;top:-12px;width:8px;height:13px;border-radius:2px;opacity:0;animation:qzcai 1.6s ease-out forwards}
+.qzconf i:nth-child(4n){background:#ffd43b}.qzconf i:nth-child(4n+1){background:#ff6b6b}.qzconf i:nth-child(4n+2){background:#74c0fc}.qzconf i:nth-child(4n+3){background:#fff}
+.qzconf i:nth-child(1){left:6%}.qzconf i:nth-child(2){left:13%;animation-delay:.1s}.qzconf i:nth-child(3){left:20%;animation-delay:.25s}.qzconf i:nth-child(4){left:28%;animation-delay:.05s}
+.qzconf i:nth-child(5){left:35%;animation-delay:.3s}.qzconf i:nth-child(6){left:42%;animation-delay:.15s}.qzconf i:nth-child(7){left:50%}.qzconf i:nth-child(8){left:57%;animation-delay:.2s}
+.qzconf i:nth-child(9){left:64%;animation-delay:.35s}.qzconf i:nth-child(10){left:71%;animation-delay:.1s}.qzconf i:nth-child(11){left:78%;animation-delay:.28s}.qzconf i:nth-child(12){left:85%;animation-delay:.05s}
+.qzconf i:nth-child(13){left:91%;animation-delay:.22s}.qzconf i:nth-child(14){left:96%;animation-delay:.12s}
+@keyframes qzcai{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:0;transform:translateY(150px) rotate(420deg)}}
+.qzbanner.ok .qzbig{animation:qzpula .5s ease-out}.qzchama{animation:qzpula .6s .2s ease-out backwards}
+@keyframes qzpula{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+/* resultado */
+.qzfim .qzfimtop{text-align:center;padding:6px 0 4px}.qzmedg{display:block;font-size:76px;line-height:1;animation:qzpula .6s ease-out}
+.qzfim .qzres{margin:6px 0 12px;color:rgba(255,255,255,.95)}
+.qzstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px}
+.qzstats span{background:rgba(255,255,255,.16);border-radius:14px;padding:10px 6px;display:flex;flex-direction:column;gap:2px}
+.qzstats b{font-size:20px}.qzstats small{font-size:12px;opacity:.9}
+.sheet.qzfull.qzt-fim .sxradh,.sheet.qzfull.qzt-fim .qzvolta{color:rgba(255,255,255,.9)}
+.sheet.qzfull.qzt-fim .qzmed span{background:rgba(255,255,255,.14);color:#fff;border-color:transparent}
+/* cronômetro (desligado por padrão) */
+.qzcrono{height:8px;border-radius:9px;background:rgba(255,255,255,.25);overflow:hidden;margin:-4px 0 10px}
+.qzcrono i{display:block;height:100%;background:#ffd43b;transform-origin:left;animation:qzcrono var(--s) linear forwards}
+.qzcrono.fim i{background:#ff6b6b}
+@keyframes qzcrono{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.qzconf{display:none}.qzbanner.ok .qzbig,.qzchama,.qzmedg{animation:none}.sheet.qzfull[class*=qzt-] .qzop{transition:none}.qzcrono i{animation:none}}
+.qzbanner{color:#fff;background:rgba(0,0,0,.16)}.qzbanner .qzbig,.qzbanner span:not(.qzmais),.qzbanner b:not(.qzmais){color:#fff}.qzbanner .qzmais{color:#14213a}
+.qzfim .qzbig,.qzfim .qzres,.qzfim .qzres b,.qzstats b,.qzstats small{color:#fff}

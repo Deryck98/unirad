@@ -115,11 +115,11 @@ const diaBr = (t = Date.now()) => new Date(t - 3 * 3600000).toISOString().slice(
   const card = await X.pg.evaluate(() => { const c = document.querySelector('.qzcard'), s = document.querySelector('.stbar'); return c ? { txt: c.innerText, logo: !!(s && s.nextElementSibling === c) } : null; });
   check('Início: cartão "Que exame é esse?" logo abaixo dos status', card && card.logo && /Que exame é esse\?/.test(card.txt) && /Jogar agora/.test(card.txt), JSON.stringify(card));
   await X.pg.click('.qzcard [data-action="qz-abrir"]'); await X.pg.waitForSelector('.sheet.qzfull', { timeout: 8000 }).catch(() => {});
-  const tela = await X.pg.evaluate(() => { const s = document.querySelector('.sheet.qzfull'); if (!s) return null; const r = s.getBoundingClientRect(); return { h: r.height, vh: innerHeight, img: !!s.querySelector('.qzimg img'), cred: (s.querySelector('.qzcred') || {}).innerText || '', ops: s.querySelectorAll('.qzop').length, prog: s.querySelectorAll('.qzprog i.on').length }; });
+  const tela = await X.pg.evaluate(() => { const s = document.querySelector('.sheet.qzfull'); if (!s) return null; const r = s.getBoundingClientRect(); return { h: r.height, vh: innerHeight, img: !!s.querySelector('.qzimg img'), cred: (s.querySelector('.qzcred') || {}).innerText || '', ops: s.querySelectorAll('.qzop').length, prog: s.querySelectorAll('.qzprog i.on, .qzprog i.cur').length }; });
   check('tela cheia com a 3ª pergunta (as outras já respondidas), 4 opções', tela && tela.h >= tela.vh - 2 && tela.ops === 4 && tela.prog === 3, JSON.stringify(tela));
   check('crédito e licença na tela, com link da fonte', tela && /Autor de teste/.test(tela.cred) && /CC0/.test(tela.cred) && /ver fonte/.test(tela.cred));
   await X.pg.click('.qzop[data-i="2"]'); await X.pg.waitForSelector('.qzex', { timeout: 8000 }).catch(() => {});
-  const ex = await X.pg.evaluate(() => ({ ex: (document.querySelector('.qzex') || {}).innerText || '', prox: (document.querySelector('[data-action="qz-prox"]') || {}).innerText || '' }));
+  const ex = await X.pg.evaluate(() => ({ ex: ((document.querySelector('.qzbanner') || {}).innerText || '') + ' ' + ((document.querySelector('.qzex') || {}).innerText || ''), prox: (document.querySelector('[data-action="qz-prox"]') || {}).innerText || '' }));
   check('depois de responder: explicação e "Ver resultado"', /Acertou/.test(ex.ex) && /Explicação/.test(ex.ex) && /Ver resultado/.test(ex.prox), JSON.stringify(ex));
   await X.pg.click('[data-action="qz-prox"]'); await X.pg.waitForTimeout(400);
   const fim = await X.pg.evaluate(() => (document.querySelector('.qzfull') || {}).innerText || '');
