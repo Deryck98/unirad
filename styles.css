@@ -3589,3 +3589,58 @@ html[data-theme=dark] .corrcard .corrbtn{background:#f5b301;color:#0b1220}
 .qdbolha .qzbtn{margin-top:8px;min-height:40px;font-size:14px}
 .qdlista{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px}
 .qdlivre i{opacity:.7}
+
+/* ===== Chat: balões com pontinha, hora dentro do balão, linha de não lidas, seta para descer, links, busca, pedidos ===== */
+.bub{position:relative}
+.bub.me,.bub.ot{border-radius:var(--r-l)}
+.bub.cauda.me{border-top-right-radius:0}
+.bub.cauda.ot{border-top-left-radius:0}
+.bub.cauda.me::after,.bub.cauda.ot::after{content:'';position:absolute;top:0;width:8px;height:12px;background:inherit}
+.bub.cauda.me::after{right:-7px;clip-path:polygon(0 0,100% 0,0 100%)}
+.bub.cauda.ot::after{left:-7px;clip-path:polygon(0 0,100% 0,100% 100%);top:-1px;background:var(--card)}
+.bub.cauda.me{margin-right:6px}.brow .bub.cauda.ot{margin-left:6px}
+.bub.tx{display:block;padding:7px 10px 7px 12px}
+.bub.tx .bt::after{content:'';display:inline-block;width:42px}
+.bub.tx.me .bt::after{width:64px}
+.bub.tx.ed .bt::after{width:104px}.bub.tx.me.ed .bt::after{width:126px}
+.bub.tx small.bh{position:absolute;right:10px;bottom:5px;line-height:1;white-space:nowrap}
+.chunl{margin:10px -12px 6px;padding:7px 12px;text-align:center;background:rgba(245,179,1,.16);color:#7a5600;font-size:var(--fs2);font-weight:700}
+html[data-theme=dark] .chunl{background:rgba(245,179,1,.14);color:#f5c842}
+.chfabw{position:relative;height:0;z-index:3}
+.chfab{position:absolute;right:14px;bottom:12px;width:46px;height:46px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;color:var(--text);padding:0}
+.chfab[hidden]{display:none}
+.chfab svg{transform:rotate(90deg)}
+.chfab i{position:absolute;top:-7px;right:-5px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--gold);color:#0b1f3a;font-style:normal;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+.chfab i[hidden]{display:none}
+.chlk{display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:#1a62c9;text-decoration:underline;text-align:left;word-break:break-all;cursor:pointer;-webkit-user-select:text;user-select:text}
+.bub.me .chlk{color:#a9d4ff}
+html[data-theme=dark] .bub.ot .chlk{color:#7cb8ff}
+.lkoc,.ocul{font-size:var(--fs2);opacity:.8}
+.ocul{display:block;margin-top:4px;font-size:var(--fs1)}
+.lkprev{display:flex;flex-direction:column;align-items:stretch;width:240px;max-width:100%;margin:0 0 6px;padding:0;border:0;border-radius:12px;overflow:hidden;background:rgba(127,127,127,.14);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lkprev img{width:100%;height:110px;object-fit:cover;display:block}
+.lkpav,.lkplogo{display:flex;justify-content:center;padding:12px 0 2px}
+.lkpt{display:flex;flex-direction:column;gap:2px;padding:8px 10px 9px;min-width:0}
+.lkpt b{font-size:var(--fs2);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lkpt small{font-size:var(--fs1);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lkpt .lkpd{opacity:.6}
+.chbusca{gap:4px}
+.chbusca input{flex:1;min-width:0;height:40px;border:1px solid var(--line2);background:var(--bg);color:var(--text);border-radius:999px;padding:0 14px;font-size:var(--fs3)}
+.chbn{font-size:var(--fs2);color:var(--muted);white-space:nowrap;min-width:46px;text-align:center}
+.chbusca .ghost{width:38px}
+.chbup svg{transform:rotate(-90deg)}.chbdn svg{transform:rotate(90deg)}
+.bub mark{background:#f5b301;color:#0b1f3a;border-radius:3px;padding:0 1px}
+.bub.atual{box-shadow:0 0 0 2px var(--gold)}
+.tkfail{display:inline-block;margin-left:6px;color:#d93636;font-weight:700}
+.bub.me .tkfail{color:#ffc2c2}
+.bub.falhou{opacity:.9}
+.chabas{display:flex;border-bottom:1px solid var(--line);background:var(--card)}
+.chabas button{flex:1;padding:12px 6px;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);font:inherit;font-weight:700;font-size:var(--fs2);cursor:pointer}
+.chabas button.on{color:var(--text);border-bottom-color:var(--gold)}
+.chped{padding:2px 4px}
+.chped b{display:block;font-size:var(--fs3)}
+.chped p{margin:4px 0 10px;color:var(--muted);font-size:var(--fs2);line-height:1.35}
+.chpedb{display:flex;gap:8px}
+.chpedb .btn{flex:1;min-width:0;padding-left:6px;padding-right:6px}
+.chnota{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:var(--fs1);line-height:1.35;padding:0 6px 8px}
+.chnota svg{flex:none;margin-top:1px}

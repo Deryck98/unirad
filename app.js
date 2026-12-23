@@ -5290,7 +5290,15 @@ function chatRowsHtml() {
   if (!c.list) return loadingBox;
   if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Puxe conversa com um colega', 'Mande um oi para quem você segue: pode ser uma dúvida de plantão, uma vaga ou só para trocar ideia.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
-  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked && !(celular() && x.last) ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread && !(celular() && x.last) ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : x.last.fig ? `${x.last.mine ? 'Você enviou' : esc(fname(x.other.name)) + ' enviou'} uma figurinha` : `${x.last.mine ? 'Você: ' : ''}${qdDoTexto(x.last.text) ? '⚔️ Desafio no Que exame é esse?' : esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
+  /* pedidos de mensagem (de quem não segue você nem é seguido por você): ficam na aba Pedidos, fora da lista principal */
+  const peds = c.list.filter((x) => x.pedido === 'recebido');
+  if (!peds.length) c.aba = 'conversas';
+  const naPed = c.aba === 'pedidos', lista = c.list.filter((x) => (x.pedido === 'recebido') === naPed);
+  const abas = peds.length ? `<div class="chabas" role="tablist"><button type="button" role="tab" class="${naPed ? '' : 'on'}" aria-selected="${!naPed}" data-action="chat-aba" data-k="conversas">Conversas</button><button type="button" role="tab" class="${naPed ? 'on' : ''}" aria-selected="${naPed}" data-action="chat-aba" data-k="pedidos">Pedidos (${peds.length})</button></div>` : '';
+  const topo = naPed ? '<p class="muted small chhint">Pedidos de quem você não segue e que não segue você. Quem enviou só fica sabendo que você viu depois que você aceitar.</p>'
+    : `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>`;
+  if (!lista.length) return abas + '<p class="muted small center pad8">Nenhuma conversa por aqui ainda.</p>';
+  return abas + topo + lista.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked && !(celular() && x.last) ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread && !(celular() && x.last) ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : x.last.fig ? `${x.last.mine ? 'Você enviou' : esc(fname(x.other.name)) + ' enviou'} uma figurinha` : `${x.last.mine ? 'Você: ' : ''}${qdDoTexto(x.last.text) ? '⚔️ Desafio no Que exame é esse?' : esc(x.pedido === 'recebido' ? String(x.last.text || '').replace(/https?:\/\/\S+/gi, '🔒 link') : x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
@@ -5310,9 +5318,48 @@ function modalInbox() {
 const TK = (inner) => `<svg class="tk" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 function msgTick(m, t) {
   if (!m.mine) return '';
+  if (m.falhou) return '<span class="tkfail">não enviada ⚠️ toque para reenviar</span>';
   if (m.pending) return `<span class="tkw wait" title="Enviando">${TK('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>')}</span>`;
   if (t.otherRead >= m.t) return `<span class="tkw seen" title="Visto">${TK('<polyline points="1.5 12.5 6.5 17.5 15 7"/><polyline points="10 15 12.5 17.5 21.5 7"/>')}</span>`;
   return `<span class="tkw" title="Enviado">${TK('<polyline points="4 12.5 9.5 18 20 6.5"/>')}</span>`;
+}
+/* texto da mensagem: só http e https viram link (do UniRad abre dentro do app; de fora pede confirmação). A palavra buscada fica marcada. */
+const CH_URL = /https?:\/\/[^\s<>"']+/gi;
+const FOLD = { a: 'aáàâãä', e: 'eéèêë', i: 'iíìîï', o: 'oóòôõö', u: 'uúùûü', c: 'cç', n: 'nñ' };
+function chatBuscaRe(q) { const n = normQ(q || ''); if (n.length < 2) return null; return new RegExp([...n].map((ch) => (FOLD[ch] ? `[${FOLD[ch]}]` : rxEsc(ch))).join(''), 'giu'); }
+function chatTxt(text, re, oculto) {
+  const s = String(text || ''); let out = '', last = 0, mt;
+  const marca = (x) => {
+    if (!re) return esc(x);
+    let o = '', l = 0, k; re.lastIndex = 0;
+    while ((k = re.exec(x))) { if (!k[0]) { re.lastIndex++; continue; } o += esc(x.slice(l, k.index)) + `<mark>${esc(k[0])}</mark>`; l = k.index + k[0].length; }
+    return o + esc(x.slice(l));
+  };
+  CH_URL.lastIndex = 0;
+  while ((mt = CH_URL.exec(s))) {
+    let u = mt[0]; const tail = (u.match(/[.,;:!?)\]]+$/) || [''])[0]; if (tail) u = u.slice(0, -tail.length);
+    out += marca(s.slice(last, mt.index));
+    let ok = null; try { ok = new URL(u); } catch { ok = null; }
+    if (oculto) out += '<i class="lkoc">🔒 link escondido</i>';
+    else if (ok && (ok.protocol === 'http:' || ok.protocol === 'https:')) out += `<button type="button" class="chlk" data-action="open-link" data-in="1" data-url="${esc(ok.href)}">${marca(u)}</button>`;
+    else out += marca(u);
+    out += marca(tail); last = mt.index + mt[0].length;
+  }
+  return out + marca(s.slice(last));
+}
+/* link do UniRad tocado no chat: destino dentro do app (publicação, perfil, desafio, curso, loja, currículo ou ?go=) */
+function uniradGo(u) {
+  let x; try { x = new URL(String(u)); } catch { return null; }
+  if (x.origin !== location.origin && !/^(www\.)?unirad\.app\.br$/i.test(x.hostname)) return null;
+  const p = x.pathname.replace(/\/+$/, '') || '/'; let m;
+  if ((m = p.match(/^\/s\/([0-9a-f-]{36})$/))) return 'post:' + m[1];
+  if ((m = p.match(/^\/p\/([0-9a-f-]{36}|unirad)$/))) return 'user:' + m[1];
+  if ((m = p.match(/^\/desafio\/([A-Za-z0-9]{20})$/))) return 'desafio:' + m[1];
+  if ((m = p.match(/^\/curso\/([a-z0-9-]{1,80})$/))) return 'curso:' + m[1];
+  if ((m = p.match(/^\/loja\/([a-z0-9-]{1,80})$/))) return 'loja:' + m[1];
+  if ((m = p.match(/^\/cv\/([a-z0-9-]{1,60})$/))) return 'cv:' + m[1];
+  if (p === '/') { const q = x.searchParams; if (/^[0-9a-f-]{36}$/.test(q.get('post') || '')) return 'post:' + q.get('post'); if (q.get('desafio')) return 'desafio:' + q.get('desafio'); if (q.get('go')) return q.get('go'); return 'inicio'; }
+  return null;
 }
 const CHTIP = 'unirad_chtip';
 const chatTipSeen = () => { try { return !!localStorage.getItem(CHTIP); } catch { return false; } };
@@ -5328,12 +5375,18 @@ function chatMsgsHtml() {
   if (!t.msgs.length) return t.other.official && !t.asOfc ? '<p class="muted small center chempty">Fale direto com a equipe do UniRad.</p>' : `<p class="muted small center chempty">Diga olá para ${esc(fname(t.other.name))} 👋</p>`;
   let out = (t.more ? `<div class="chmore"><button type="button" data-action="chat-older"${t.olderBusy ? ' disabled' : ''}>${t.olderBusy ? 'Carregando…' : 'Ver mensagens anteriores'}</button></div>` : '') + chatTipHtml(), day = '', lastMine = null;
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
+  const bu = ui.chat.busca, re = bu && bu.re, achou = new Set(re ? bu.ids : []), atual = re ? bu.ids[bu.i] : '', ped = t.pedido === 'recebido';
   for (const m of t.msgs) {
-    const d = dayLabel(m.t); if (d !== day) { out += `<div class="chday"><span>${d}</span></div>`; day = d; }
-    const nx = t.msgs[t.msgs.indexOf(m) + 1], lastOfRun = !nx || nx.mine !== m.mine || dayLabel(nx.t) !== d;
+    const d = dayLabel(m.t); let novoDia = false; if (d !== day) { out += `<div class="chday"><span>${d}</span></div>`; day = d; novoDia = true; }
+    const linha = t.unl && m.id === t.unl.id;
+    if (linha) out += `<div class="chunl" id="chunl"><span>${t.unl.n === 1 ? '1 mensagem não lida' : `${t.unl.n} mensagens não lidas`}</span></div>`;
+    const ix = t.msgs.indexOf(m), pv = t.msgs[ix - 1];
+    /* pontinha do balão: só no primeiro de uma sequência do mesmo lado (como no celular) */
+    const cauda = novoDia || linha || !pv || pv.mine !== m.mine || pv.deleted || pv.fig || pv.stre;
+    const nx = t.msgs[ix + 1], lastOfRun = !nx || nx.mine !== m.mine || dayLabel(nx.t) !== d;
     const wrapOt = (h) => m.mine ? h : `<div class="brow">${lastOfRun && t.other.id ? `<button type="button" class="bav" data-action="view-user" data-id="${t.other.id}" aria-label="Ver perfil de ${esc(fname(t.other.name))}">${chatAv(t.other, 'sm')}</button>` : '<span class="bav"></span>'}${h}</div>`;
     if (m.stre && !m.deleted) { out += stReHtml(m, t) + rxRowHtml(m); continue; }
-    if (m.fig && !m.deleted) { out += wrapOt(`<div class="bfig ${m.mine ? 'me' : 'ot'}${m.pending ? ' pend' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" tabindex="0"`} role="img" aria-label="Figurinha: ${esc(radNome(m.fig))}"><img src="/fig/rad/${m.fig}.svg" alt=""><small class="muted">${hm(m.t)}</small></div>`) + rxRowHtml(m); continue; }
+    if (m.fig && !m.deleted) { out += wrapOt(`<div class="bfig ${m.mine ? 'me' : 'ot'}${m.pending ? ' pend' : ''}${m.falhou ? ' falhou' : ''}" ${m.pending ? '' : `data-action="${m.falhou ? 'chat-retry' : 'chat-bub'}" data-id="${m.id}" tabindex="0"`} role="img" aria-label="Figurinha: ${esc(radNome(m.fig))}"><img src="/fig/rad/${m.fig}.svg" alt=""><small class="muted">${hm(m.t)}${m.falhou ? ' ' + msgTick(m, t) : ''}</small></div>`) + rxRowHtml(m); continue; }
     if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
@@ -5344,7 +5397,13 @@ function chatMsgsHtml() {
     const cd = m.card ? (m.card.gone ? goneCard(m.card.why || 'unavailable') : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}" aria-label="Abrir perfil de ${esc(m.card.name)}">${m.card.official ? `<span class="avofc avsm">${logo(28, 'pc')}</span>` : avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${m.card.official ? obadgeS() : vbadge(m.card.verified, m.card.verde)}</b><small>${esc(m.card.role)}</small></span>${pgo('Ver perfil')}</button>`) : '';
     const so = m.story;
     const sc = so ? (so.gone ? goneCard(so.why) : `<button class="pcard postc stc" data-action="chat-story" data-id="${m.id}" aria-label="Abrir status de ${esc(so.name)}">${so.image ? `<img src="${imgUrl(so.image)}" alt="" loading="lazy">` : ''}<span><small>Status · ${esc(so.name)} · ${ago(so.t)}</small><b class="ptx">${esc(so.post ? so.post.text.slice(0, 120) : so.text.slice(0, 120) || 'Foto')}</b></span>${pgo('Ver status')}</button>`) : '';
-    out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${sc}${m.text ? qdBolha(m) || `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
+    /* prévia do link do UniRad (publicação ou perfil): toca e abre dentro do app */
+    const lv = m.lprev;
+    const lp = lv ? `<button type="button" class="lkprev" data-action="open-link" data-in="1" data-url="${esc(lv.url)}">${lv.perfil ? `<span class="lkpav">${avatar(lv.title, lv.avatar, '')}</span>` : lv.image ? `<img src="${thumbUrl(lv.image)}" alt="" loading="lazy">` : `<span class="lkplogo">${logo(36, 'lp' + m.id)}</span>`}<span class="lkpt"><b>${esc(lv.perfil ? lv.title : lv.title || 'Publicação no UniRad')}</b><small>${lv.perfil ? esc(lv.role || 'Perfil no UniRad') : 'Publicação · ' + esc(lv.author || 'UniRad')}</small><small class="lkpd">unirad.app.br · abre dentro do app</small></span></button>` : '';
+    const act = m.pending ? '' : `data-action="${m.falhou ? 'chat-retry' : 'chat-bub'}" data-id="${m.id}" role="button" tabindex="0"`;
+    /* só texto: a hora fica dentro do balão, ao lado da última linha */
+    const soTx = m.text && !rq && !im && !cd && !pc && !sc && !lp && !m.falhou && !m.oculto && !qdDoTexto(m.text);
+    out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'}${soTx ? ' tx' + (m.edited ? ' ed' : '') : ''}${cauda ? ' cauda' : ''}${m.pending ? ' pend' : ''}${m.falhou ? ' falhou' : ''}${m.image && !m.text ? ' imgonly' : ''}${achou.has(m.id) ? ' achou' : ''}${atual === m.id ? ' atual' : ''}" data-mid="${m.id}" ${act}>${rq}${im}${cd}${pc}${sc}${lp}${m.text ? qdBolha(m) || `<span class="bt">${chatTxt(m.text, re, ped)}</span>` : ''}${m.oculto ? '<i class="ocul">🔒 Fotos e links ficam escondidos até você aceitar.</i>' : ''}<small class="bh">${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
     out += rxRowHtml(m);
   }
   return out;
@@ -5406,15 +5465,45 @@ function rxTargetRect(m) {
 }
 function chatComposerHtml() {
   const c = chatState(), t = c.cur;
+  /* pedido recebido: no lugar da caixa de escrever, Aceitar, Apagar e Bloquear */
+  if (t.msgs && t.pedido === 'recebido') return `<div class="chped"><b>${esc(fname(t.other.name))} quer conversar</b><p>Essa pessoa não sabe se você viu a mensagem até você aceitar. Fotos e links ficam escondidos até lá.</p><div class="chpedb"><button type="button" class="btn gold" data-action="ped-aceitar">Aceitar</button><button type="button" class="btn out" data-action="ped-apagar">Apagar</button><button type="button" class="btn out danger" data-action="ped-bloquear">Bloquear</button></div></div>`;
   if (t.msgs && !t.canSend) return `<div class="chlock">${ic('lock', 16)}<span>${esc(t.why)}</span>${t.blockedByMe ? '<button class="btn out" data-action="chat-unblock">Desbloquear</button>' : ''}</div>`;
-  return `${c.reply && !c.editing ? `<div class="chedit"><span>${ic('send', 15)} Respondendo a ${c.reply.mine ? 'você' : esc(fname(t.other.name))}: <em class="rqt">${esc(c.reply.text)}</em></span><button class="ghost" data-action="chat-reply-cancel" aria-label="Cancelar resposta">${ic('x', 18)}</button></div>` : ''}${c.editing ? `<div class="chedit"><span>${ic('edit', 15)} Editando mensagem</span><button class="ghost" data-action="chat-edit-cancel" aria-label="Cancelar edição">${ic('x', 18)}</button></div>` : ''}${c.figOpen && !c.editing ? figTray('chat') : ''}<div class="chcomp">${c.editing ? '' : `<button class="chatt" data-action="chat-attach" aria-label="Enviar foto">${ic('camera', 22)}</button><input type="file" id="chfile" accept="image/*" hidden><button class="chatt" data-action="chat-fig" aria-label="Figurinhas" aria-expanded="${!!c.figOpen}">${ic('smile', 22)}</button>`}<textarea id="chin" rows="1" maxlength="1000" placeholder="Escreva uma mensagem…" aria-label="Mensagem"></textarea><button class="chsend" data-action="chat-send" aria-label="${c.editing ? 'Salvar edição' : 'Enviar'}">${ic(c.editing ? 'check' : 'send', 20)}</button></div>`;
+  return `${c.reply && !c.editing ? `<div class="chedit"><span>${ic('send', 15)} Respondendo a ${c.reply.mine ? 'você' : esc(fname(t.other.name))}: <em class="rqt">${esc(c.reply.text)}</em></span><button class="ghost" data-action="chat-reply-cancel" aria-label="Cancelar resposta">${ic('x', 18)}</button></div>` : ''}${c.editing ? `<div class="chedit"><span>${ic('edit', 15)} Editando mensagem</span><button class="ghost" data-action="chat-edit-cancel" aria-label="Cancelar edição">${ic('x', 18)}</button></div>` : ''}${c.figOpen && !c.editing ? figTray('chat') : ''}${t.soTexto && !c.editing ? `<div class="chnota">${ic('lock', 15)}<span>${esc(fname(t.other.name))} não segue você e você não segue essa pessoa: a primeira mensagem chega como pedido. Só texto, sem foto, figurinha nem link.</span></div>` : ''}<div class="chcomp">${c.editing || t.soTexto ? '' : `<button class="chatt" data-action="chat-attach" aria-label="Enviar foto">${ic('camera', 22)}</button><input type="file" id="chfile" accept="image/*" hidden><button class="chatt" data-action="chat-fig" aria-label="Figurinhas" aria-expanded="${!!c.figOpen}">${ic('smile', 22)}</button>`}<textarea id="chin" rows="1" maxlength="1000" placeholder="Escreva uma mensagem…" aria-label="Mensagem"></textarea><button class="chsend" data-action="chat-send" aria-label="${c.editing ? 'Salvar edição' : 'Enviar'}">${ic(c.editing ? 'check' : 'send', 20)}</button></div>`;
 }
 function modalChat() {
-  const t = chatState().cur;
+  const c = chatState(), t = c.cur, bu = c.busca;
+  const fab = `<div class="chfabw"><button type="button" class="chfab" id="chfab" data-action="chat-fim" aria-label="Descer para as mensagens novas" hidden>${ic('chev', 22)}<i id="chfabn" hidden></i></button></div>`;
+  if (bu) return `<div class="chatfs chat" role="dialog" aria-label="Buscar na conversa com ${esc(t.other.name)}"><header class="chh chbusca"><button class="ghost" data-action="chat-busca-x" aria-label="Fechar a busca">${ic('back', 24)}</button><input id="chbq" type="search" placeholder="Buscar na conversa" aria-label="Buscar na conversa" autocomplete="off" enterkeyhint="search" value="${esc(bu.q)}"><span class="chbn" id="chbn">${chatBuscaN()}</span><button class="ghost chbup" data-action="chat-busca-ant" aria-label="Mensagem anterior">${ic('chev', 20)}</button><button class="ghost chbdn" data-action="chat-busca-prox" aria-label="Próxima mensagem">${ic('chev', 20)}</button></header>
+    <div class="chbody chmsgs" id="chmsgs">${chatMsgsHtml()}</div>${fab}<div class="chfoot" id="chfoot">${chatComposerHtml()}</div></div>`;
   return `<div class="chatfs chat" role="dialog" aria-label="Conversa com ${esc(t.other.name)}"><header class="chh"><button class="ghost" data-action="chat-back" aria-label="Voltar">${ic('back', 24)}</button>
     <button class="chwho" data-action="chat-profile" data-id="${t.other.id}">${presAv(chatAv(t.other, 'sm'), t.other.presence)}<span class="chwt"><b>${nomeSelo(t.other.name, t.other)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span></button>
     ${wide() ? `<button class="btn out sm chvp" data-action="chat-profile" data-id="${t.other.id}">Ver perfil</button>` : ''}<button class="ghost" data-action="chat-conv-menu" aria-label="Mais opções">${ic('dots', 22)}</button></header>
-    <div class="chbody chmsgs" id="chmsgs">${chatMsgsHtml()}</div><div class="chfoot" id="chfoot">${chatComposerHtml()}</div></div>`;
+    <div class="chbody chmsgs" id="chmsgs">${chatMsgsHtml()}</div>${fab}<div class="chfoot" id="chfoot">${chatComposerHtml()}</div></div>`;
+}
+/* buscar na conversa (nas mensagens já carregadas): "2 de 5", setas para a anterior e a próxima */
+function chatBuscaN() { const b = chatState().busca; if (!b || !b.re) return ''; return b.ids.length ? `${b.ids.length - b.i} de ${b.ids.length}` : 'Nada'; }
+function chatBuscaCalc() {
+  const c = chatState(), b = c.busca, t = c.cur; if (!b || !t || !t.msgs) return;
+  b.re = chatBuscaRe(b.q); const n = normQ(b.q || '');
+  b.ids = b.re ? t.msgs.filter((m) => !m.deleted && m.text && normQ(m.text).includes(n)).map((m) => m.id) : [];
+  b.i = b.ids.length - 1;
+}
+function chatBuscaIr() {
+  const b = chatState().busca; const n = document.getElementById('chbn'); if (n) n.textContent = chatBuscaN();
+  if (!b || !b.ids.length) return;
+  const box = document.getElementById('chmsgs'); if (!box) return;
+  box.querySelectorAll('.bub.atual').forEach((x) => x.classList.remove('atual'));
+  const el = box.querySelector(`[data-mid="${CSS.escape(b.ids[b.i])}"]`); if (!el) return;
+  el.classList.add('atual');
+  box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2 + el.offsetHeight / 2;
+}
+/* seta para descer: aparece quando a pessoa sobe na conversa; o número conta as mensagens novas que chegaram embaixo */
+function chatFabSync() {
+  const box = document.getElementById('chmsgs'), b = document.getElementById('chfab'); if (!box || !b) return;
+  const t = ui.chat && ui.chat.cur, longe = box.scrollHeight - box.scrollTop - box.clientHeight > 240;
+  if (!longe && t) t.abaixo = 0;
+  b.hidden = !longe;
+  const n = document.getElementById('chfabn'); if (n) { const k = (t && t.abaixo) || 0; n.hidden = !k; n.textContent = k > 99 ? '99+' : String(k); }
 }
 function rowMenuSheet() {
   const r = chatState().rowMenu; if (!r) return '';
@@ -5426,20 +5515,25 @@ function cmenuSheet() {
   const it = (act, icon, label, cls = '') => `<button class="lrow ${cls}" data-action="${act}"><span>${ic(icon, 18)} ${label}</span></button>`;
   if (mn.kind === 'conv') {
     const t = c.cur;
-    return sheet('Conversa', `<div class="list">${it('chat-profile', 'user', 'Ver perfil')}${it('chat-mute', 'bell', t.muted ? 'Reativar avisos' : 'Silenciar avisos')}${it('chat-clear', 'trash', 'Excluir conversa', 'danger')}${t.other.official || t.asOfc ? '' : `${it('chat-report', 'flag', 'Denunciar conversa')}${t.blockedByMe ? it('chat-unblock', 'ban', 'Desbloquear') : it('chat-block', 'ban', `Bloquear ${esc(fname(t.other.name))}`, 'danger')}`}</div>`);
+    return sheet('Conversa', `<div class="list">${t.msgs && t.msgs.length ? it('chat-busca', 'search', 'Buscar na conversa') : ''}${it('chat-profile', 'user', 'Ver perfil')}${it('chat-mute', 'bell', t.muted ? 'Reativar avisos' : 'Silenciar avisos')}${it('chat-clear', 'trash', 'Excluir conversa', 'danger')}${t.other.official || t.asOfc ? '' : `${it('chat-report', 'flag', 'Denunciar conversa')}${t.blockedByMe ? it('chat-unblock', 'ban', 'Desbloquear') : it('chat-block', 'ban', `Bloquear ${esc(fname(t.other.name))}`, 'danger')}`}</div>`);
   }
   const m = c.cur.msgs.find((x) => x.id === mn.id); if (!m) return '';
   const canEdit = m.mine && Date.now() - m.t <= (c.cur.editMin || 15) * 60000 && c.cur.canSend;
   if (mn.more && c.cur.canSend) return sheet('Reagir', emojiPickerHtml('cm-react'));
   const bar = c.cur.canSend ? `<div class="rbar">${rxQuick().map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`).join('')}<button class="rmore" data-action="cm-more" aria-label="Mais reações">${ic('plus', 22)}</button></div>` : '';
-  return sheet('Mensagem', `${bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : c.cur.other.official ? '' : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
+  return sheet('Mensagem', `${bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${!m.deleted && !c.cur.pedido && (m.text || m.image || m.fig || m.card || m.post || m.story) ? it('cm-fwd', 'share', 'Encaminhar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : c.cur.other.official ? '' : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
 }
 function chatScrollEnd() { const e = document.getElementById('chmsgs'); if (e) e.scrollTop = e.scrollHeight; }
 function chatAfterRender() {
   if (ui.modal !== 'chat' && ui.modal !== 'cmenu') return;
   const c = chatState(), inp = document.getElementById('chin');
   if (inp) { inp.value = c.draft || ''; chatGrow(inp); if (wide()) inp.placeholder = 'Escreva uma mensagem… (Enter envia)'; }
-  chatScrollEnd();
+  const t = c.cur, box = document.getElementById('chmsgs'), ln = document.getElementById('chunl');
+  if (c.busca) { const q = document.getElementById('chbq'); if (q && !c.busca.foco) { c.busca.foco = true; q.focus(); } if (c.busca.ids && c.busca.ids.length) chatBuscaIr(); else chatScrollEnd(); }
+  /* ao abrir com mensagens não lidas: começa na linha "N mensagens não lidas" (uma vez); depois, no fim como sempre */
+  else if (t && t.unl && !t.unlFeito && ln && box) { t.unlFeito = true; box.scrollTop += ln.getBoundingClientRect().top - box.getBoundingClientRect().top - 8; }
+  else chatScrollEnd();
+  chatFabSync();
 }
 function chatGrow(inp) { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 120) + 'px'; }
 function chatPaint({ keepBottom = true } = {}) {
@@ -5447,6 +5541,7 @@ function chatPaint({ keepBottom = true } = {}) {
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   box.innerHTML = chatMsgsHtml();
   if (keepBottom && near) box.scrollTop = box.scrollHeight;
+  chatFabSync();
 }
 const chatSig = (r) => `${r.otherRead}|${r.canSend}|${r.messages.map((m) => `${m.id}${m.edited ? 'e' : ''}${m.deleted ? 'd' : ''}${(m.reactions || []).map((x) => x.e + x.n).join('')}${m.myReaction || ''}`).join(',')}`;
 /* reage na hora na tela; se o servidor recusar, volta como estava */
@@ -5471,13 +5566,24 @@ async function reactNow(cid, m, e, opt = {}) {
 async function openChat(id, other) {
   const c = chatState();
   c.cur = { id, other: other || { id: '', name: 'Conversa', avatar: '', verified: false }, msgs: null, canSend: true, why: '', blockedByMe: false, otherRead: 0, editMin: 15 };
-  c.draft = ''; c.saved = ''; c.editing = null; c.menu = null; c.reply = null;
+  c.draft = ''; c.saved = ''; c.editing = null; c.menu = null; c.reply = null; c.busca = null;
   if (wide() && ui.modal === 'chat') render(); else openOver('chat');
   try {
     const r = await Store.chatOpen(id);
     if (!ui.chat.cur || ui.chat.cur.id !== id) return;
-    c.cur = { id, other: r.other, asOfc: !!r.asOfc, muted: r.muted, msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, editMin: r.editMin, sig: chatSig({ ...r }), v: r.v || '', more: !!r.more, old: [], polls: 0 };
-    refreshDmCount();
+    c.cur = { id, other: r.other, asOfc: !!r.asOfc, muted: r.muted, msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, editMin: r.editMin, sig: chatSig({ ...r }), v: r.v || '', more: !!r.more, old: [], polls: 0,
+      pedido: r.pedido || null, soTexto: !!r.soTexto, mudouEm: Date.now(), fullAt: Date.now(), pollAt: Date.now(), abaixo: 0, lastAt: r.last || 0, markAt: Date.now() };
+    { const ult = r.messages[r.messages.length - 1]; if (ult) { c.cur.baseT = ult.t; c.cur.baseId = ult.id; } }
+    /* linha "N mensagens não lidas": antes da primeira mensagem da outra pessoa que eu ainda não tinha lido */
+    const nl = r.messages.filter((m) => !m.mine && !m.deleted && m.t > (r.myRead || 0));
+    if (nl.length) { c.cur.unl = { id: nl[0].id, n: nl.length }; c.cur.abaixo = nl.length; }
+    /* mensagens que ficaram sem enviar (sem internet) voltam para a conversa com "toque para reenviar" */
+    for (const q of chqLer().filter((x) => x.cid === id)) {
+      if (r.messages.some((x) => x.id === q.id)) { chqTira(q.id); continue; }
+      c.cur.msgs.push({ id: q.id, mine: true, text: q.body.text || '', image: q.body.image || '', fig: q.body.kind === 'fig' ? q.body.ref : undefined, t: q.t, edited: false, deleted: false, falhou: true, reply: q.reply || null, reactions: [] });
+    }
+    /* contador de não lidas: desconta esta conversa sem pedir a lista de novo */
+    { const x = (c.list || []).find((y) => y.id === id); if (x) { if (ui.user && x.unread && !x.pedido) { setDms(Math.max(0, ((atuOn() ? ui.user.ofcDms : ui.user.dms) || 0) - x.unread)); updateDmBadge(); } x.unread = 0; } else refreshDmCount(); }
     if (ui.modal === 'chat') { render(); }
   } catch (e) { toast(e.message); closeModal(); }
 }
@@ -5498,28 +5604,117 @@ let chatSeq = 0, chatOkAt = 0;
 const CHAT_TIMEOUT = 8000;
 /* junta a lista do servidor com mensagens minhas ainda enviando (sem duplicar as que o servidor já tem) */
 function chatMergePending(t, list) {
-  const pend = (t.msgs || []).filter((m) => m.pending);
-  if (!pend.length) return list;
-  /* uma mensagem nova minha no servidor (que eu ainda não tinha) "consome" uma pendente de mesmo texto */
-  const known = new Set(t.msgs.filter((m) => !m.pending).map((m) => m.id));
-  const fresh = list.filter((m) => m.mine && !m.deleted && !known.has(m.id));
-  const keep = pend.filter((p) => { const i = fresh.findIndex((m) => m.text === p.text); if (i < 0) return true; fresh.splice(i, 1); return false; });
+  /* o id da mensagem nasce no celular e é o mesmo no servidor: a que o servidor já tem não aparece duas vezes */
+  const loc = (t.msgs || []).filter((m) => m.pending || m.falhou);
+  if (!loc.length) return list;
+  const have = new Set(list.map((m) => m.id));
+  const keep = loc.filter((p) => !have.has(p.id));
   return keep.length ? list.concat(keep) : list;
 }
+/* fila do que não saiu (sem internet): fica guardada neste aparelho, por conta, e sai sozinha quando a internet volta */
+const chqK = () => 'unirad_chq:' + (atuOn() ? 'unirad' : (ui.user && ui.user.id) || '');
+function chqLer() { try { const l = JSON.parse(localStorage.getItem(chqK()) || '[]'); return Array.isArray(l) ? l.filter((x) => x && x.cid && x.id && x.body).slice(-50) : []; } catch { return []; } }
+function chqGrava(l) { try { if (l.length) localStorage.setItem(chqK(), JSON.stringify(l.slice(-50))); else localStorage.removeItem(chqK()); } catch { /* aparelho sem espaço: a mensagem fica só na tela */ } }
+function chqSalva(cid, m, body) { const l = chqLer().filter((x) => x.id !== m.id); l.push({ cid, id: m.id, t: m.t, body, reply: m.reply || null }); chqGrava(l); }
+function chqTira(id) { const l = chqLer(), n = l.filter((x) => x.id !== id); if (n.length !== l.length) chqGrava(n); }
+/* falha de rede (sem resposta, tempo esgotado ou servidor fora): fica "não enviada"; recusa do servidor (bloqueio, limite): some e avisa */
+const chatRede = (e) => !!(e && (e.offline || !e.status || e.status >= 500));
+async function chatEnvia(t, m, body) {
+  m.pending = true; m.falhou = false;
+  if (ui.chat && ui.chat.cur === t) chatPaint();
+  try {
+    const r = await Store.chatSend(t.id, { ...body, id: m.id }, 15000);
+    chqTira(m.id); chatSeq++;
+    m.pending = false; m.falhou = false; if (r && r.t) m.t = r.t;
+    if (r && r.pedido) { t.pedido = 'enviado'; t.soTexto = false; t.canSend = false; t.why = 'Pedido enviado. Você poderá mandar outra mensagem quando a pessoa aceitar.'; const f = document.getElementById('chfoot'); if (f && ui.chat.cur === t) f.innerHTML = chatComposerHtml(); }
+    /* nada é relido: a próxima consulta leve vê a hora nova e busca só o que veio depois da última mensagem que o app já tinha */
+    t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: (t.msgs || []).filter((x) => !x.pending && !x.falhou) }); t.mudouEm = Date.now();
+  } catch (e) {
+    if (chatRede(e)) { m.pending = false; m.falhou = true; chqSalva(t.id, m, body); }
+    else {
+      chqTira(m.id); t.msgs = (t.msgs || []).filter((x) => x.id !== m.id);
+      const c = chatState();
+      if (body.text && !body.kind && !body.fwd && c.cur === t && !c.draft) { c.draft = body.text; if (m.reply) c.reply = m.reply; const f = document.getElementById('chfoot'); if (f) f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft; chatGrow(i); } }
+      toast(e.message);
+    }
+  }
+  if (ui.chat && ui.chat.cur === t) chatPaint();
+}
+let chqVai = false;
+async function chqReenvia() {
+  if (chqVai || Store.mode !== 'api' || !ui.user || !navigator.onLine) return;
+  const l = chqLer(); if (!l.length) return;
+  chqVai = true;
+  try {
+    for (const q of l) {
+      const t = ui.chat && ui.chat.cur && ui.chat.cur.id === q.cid ? ui.chat.cur : null;
+      const m = t && t.msgs && t.msgs.find((x) => x.id === q.id);
+      if (m) { await chatEnvia(t, m, q.body); if (m.falhou) break; continue; }
+      try { await Store.chatSend(q.cid, { ...q.body, id: q.id }, 15000); chqTira(q.id); }
+      catch (e) { if (chatRede(e)) break; chqTira(q.id); toast(e.message); }
+    }
+  } finally { chqVai = false; }
+}
+window.addEventListener('online', () => setTimeout(chqReenvia, 800));
+/* conversa aberta, econômica:
+   - quase sempre só "tem novidade?" (o servidor lê 1 linha: a da conversa);
+   - quando a hora da última mensagem muda, busca SÓ as mensagens depois da última que o app já tem;
+   - a cada 2 min com a conversa ativa (5 min parada) ou ao voltar ao app, confere o carimbo (edição, reação, apagada, "online");
+   - "lido": no máximo uma gravação a cada 20 s com a conversa aberta (o resto fica para a próxima, ou para quando fechar). */
+const chServ = (t) => (t.msgs || []).filter((m) => !m.pending && !m.falhou);
 async function pollChat(force) {
+  const c = chatState(), t = c.cur; if (!t || !t.msgs) return;
+  const now = Date.now(), parada = now - (t.mudouEm || 0);
+  if (force || !t.v || now - (t.fullAt || 0) > (parada < 600000 ? 120000 : 300000)) return pollFull(force);
+  const my = ++chatSeq;
+  try {
+    const q = await Store.chatOpen(t.id, false, CHAT_TIMEOUT, { q: 1 });
+    if (my !== chatSeq || !ui.chat.cur || ui.chat.cur.id !== t.id) return;
+    chatOkAt = Date.now();
+    if (chqLer().length) setTimeout(chqReenvia, 0);
+    if ((q.ped || null) !== (t.pedido || null)) return pollFull(true);
+    let pinta = false;
+    if (q.rd !== t.otherRead) { t.otherRead = q.rd; pinta = true; }
+    if (q.last > (t.lastAt || 0)) {
+      const marca = Date.now() - (t.markAt || 0) > 20000;
+      const r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT, t.baseId ? { after: t.baseT, aid: t.baseId, nomark: !marca } : { nomark: !marca });
+      if (my !== chatSeq || !ui.chat.cur || ui.chat.cur.id !== t.id) return;
+      if (r.more || !t.baseId) return pollFull(true);
+      const have = new Set(t.msgs.map((m) => m.id)), add = r.messages.filter((m) => !have.has(m.id));
+      const novas = add.filter((m) => !m.mine).length;
+      if (novas) { if (marca) t.markAt = Date.now(); else t.markPend = true; t.mudouEm = Date.now(); }
+      const ult = r.messages[r.messages.length - 1]; if (ult) { t.baseT = ult.t; t.baseId = ult.id; }
+      t.lastAt = Math.max(q.last, r.last || 0);
+      if (add.length) {
+        t.msgs = chatMergePending(t, chServ(t).concat(add));
+        Object.assign(t, { canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead });
+        t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: chServ(t) });
+        { const bx = document.getElementById('chmsgs'); if (novas && bx && bx.scrollHeight - bx.scrollTop - bx.clientHeight >= 90) t.abaixo = (t.abaixo || 0) + novas; }
+        if (ui.chat.busca) chatBuscaCalc();
+        pinta = true;
+      }
+    } else if (t.markPend && Date.now() - (t.markAt || 0) > 20000) { t.markPend = false; t.markAt = Date.now(); Store.chatRead(t.id).catch(() => { t.markPend = true; }); }
+    if (pinta) { t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: chServ(t) }); chatPaint(); }
+  } catch { /* sem conexão: tenta de novo no próximo ciclo */ }
+}
+async function pollFull(force) {
   const c = chatState(), t = c.cur; if (!t || !t.msgs) return;
   const my = ++chatSeq;
   try {
     let r;
-    /* pergunta só "mudou algo?" (carimbo); a cada ~1 min busca tudo, para atualizar cartões (status que expirou, votos) */
-    const full = force || !t.v || (t.polls = (t.polls || 0) + 1) % 15 === 0;
-    const opt = full ? {} : { v: t.v };
+    t.fullAt = Date.now();
+    /* relê no máximo o que já está na tela (até 150), e só se o carimbo mudou */
+    const n = Math.min(150, Math.max(30, chServ(t).length - (t.old || []).length));
+    const full = force || !t.v;
+    const opt = full ? { n } : { v: t.v, n };
     try { r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT, opt); }
     catch (e) { if (!force || my !== chatSeq) throw e; r = await Store.chatOpen(t.id, false, CHAT_TIMEOUT, opt); } /* volta ao app: tenta de novo na hora */
     if (my !== chatSeq) return;
     if (!ui.chat.cur || ui.chat.cur.id !== t.id) return;
     chatOkAt = Date.now();
     t.v = r.v || '';
+    if (r.last) t.lastAt = r.last;
+    if (!r.same && r.messages.length) { const ult = r.messages[r.messages.length - 1]; t.baseT = ult.t; t.baseId = ult.id; }
     if (r.same) r.messages = (t.msgs || []).filter((m) => !m.pending);
     else {
       /* mensagens antigas já carregadas (rolando para cima) continuam na tela */
@@ -5535,12 +5730,18 @@ async function pollChat(force) {
       const wh = document.querySelector('.chat .chwho');
       if (wh && ui.modal === 'chat') wh.innerHTML = `${presAv(chatAv(t.other, 'sm'), t.other.presence)}<span class="chwt"><b>${nomeSelo(t.other.name, t.other)}</b><small id="chpres" class="${t.other.presence && t.other.presence.on ? 'pron' : ''}">${presTxt(t.other.presence)}</small></span>`;
     }
-    const sig = chatSig(r);
-    if (force || sig !== t.sig || (r.canSend !== t.canSend)) {
-      const wasLocked = !t.canSend;
-      Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig });
+    if (chqLer().length) setTimeout(chqReenvia, 0);
+    const sig = chatSig({ ...r, messages: r.messages.filter((x) => !x.pending && !x.falhou) });
+    const ped = r.pedido || null, so = !!r.soTexto;
+    if (force || sig !== t.sig || (r.canSend !== t.canSend) || ped !== t.pedido) {
+      const wasLocked = !t.canSend, pedMudou = ped !== t.pedido || so !== t.soTexto;
+      const antes = new Set((t.msgs || []).map((m) => m.id)), novas = r.messages.filter((m) => !m.mine && !antes.has(m.id)).length;
+      if (sig !== t.sig) t.mudouEm = Date.now();
+      Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig, pedido: ped, soTexto: so });
+      { const bx = document.getElementById('chmsgs'); if (novas && bx && bx.scrollHeight - bx.scrollTop - bx.clientHeight >= 90) t.abaixo = (t.abaixo || 0) + novas; }
+      if (ui.chat.busca) chatBuscaCalc();
       chatPaint();
-      if (wasLocked !== !t.canSend) { const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const inp = document.getElementById('chin'); if (inp) inp.value = c.draft || ''; } }
+      if (wasLocked !== !t.canSend || pedMudou) { const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const inp = document.getElementById('chin'); if (inp) inp.value = c.draft || ''; } }
     }
     if (ui.user && ui.user.dms) { ui.user.dms = Math.max(0, ui.user.dms - 0); }
   } catch { /* sem conexão: tenta de novo no próximo ciclo */ }
@@ -5549,15 +5750,14 @@ async function chatSendImage(file) {
   const c = chatState(), t = c.cur; if (!t || !t.canSend) return;
   const replyTo = c.reply ? c.reply.id : '';
   toast('Enviando foto…');
-  try {
-    const blob = await processImage(file, 1280, 0.8);
-    const key = await Store.upload(blob);
-    await Store.chatSend(t.id, { image: key, replyTo });
-    c.reply = null;
-    const my = ++chatSeq;
-    const r = await Store.chatOpen(t.id, true);
-    if (my === chatSeq && ui.chat.cur && ui.chat.cur.id === t.id) { Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) i.value = c.draft || ''; } }
-  } catch (e) { toast(e.message); }
+  let key;
+  try { const blob = await processImage(file, 1280, 0.8); key = await Store.upload(blob); } catch (e) { return toast(e.message); }
+  const tmp = { id: newId(), mine: true, text: '', image: key, t: Date.now(), edited: false, deleted: false, pending: true, reply: c.reply ? { ...c.reply } : null, reactions: [] };
+  c.reply = null; t.unl = null; t.msgs.push(tmp);
+  { const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; chatGrow(i); } } }
+  chatPaint(); chatScrollEnd();
+  await chatEnvia(t, tmp, { image: key, replyTo });
+  if (ui.chat.cur === t) chatScrollEnd();
 }
 /* Quiz "Que exame é esse?": cartão no Início (logo abaixo dos status), tela cheia que sobe de baixo (deslizar fecha,
    voltar volta um passo), atalho no Perfil. Grátis para todos. A resposta certa só chega depois de responder (servidor).
@@ -5768,6 +5968,7 @@ function qdSheet(titulo, inner, cls = 'qzt-fim', pill = '') {
   return `<div class="overlay" data-action="close-modal"><div class="sheet qzfull ${cls} qdsheet" role="dialog" aria-label="${esc(titulo)}" data-stop="1" id="gsheet">
     <div class="grab" id="grab"><i></i></div><div class="row between qztop"><h3>${esc(titulo)}</h3>${pill}<button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div><div class="qzbody qdbody">${inner}</div></div></div>`;
 }
+VOLTA_UM.add('qdesafio'); /* voltar no desafio volta para onde estava (o sino, o chat), não fecha tudo */
 async function qdAbrir(code) {
   if (!QD_RE.test(code || '') || Store.mode !== 'api') return;
   ui.qd = { code, tela: 'carrega' }; openOver('qdesafio');
@@ -5779,7 +5980,7 @@ async function qdCarrega(decide) {
   if (!Q.d.on) { Q.tela = 'erro'; Q.err = 'O desafio ainda não está disponível.'; }
   else if (decide) {
     const d = Q.d;
-    if (d.resultado && (d.entrou || d.placar)) Q.tela = 'res';
+    if (d.resultado && (d.entrou || (d.placar && !d.vencido))) Q.tela = 'res'; /* quem não jogou e o desafio venceu: "Este desafio já acabou" + Ver o resultado */
     else if (d.souDono && decide !== 'jogar') Q.tela = 'dono';
     else if (d.entrou && !d.terminou) { Q.tela = 'jogo'; Q.i = Math.max(0, d.perguntas.findIndex((p) => !p || !p.resp)); }
     else if (d.terminou) Q.tela = 'espera';
@@ -6190,15 +6391,9 @@ async function figPick(k, ctx) {
   if (ctx === 'cmt') { ui.cFigOpen = null; figCmtPaint(); const f = document.querySelector('form.cform'); if (f) comentaAgora(f, `[fig:${k}]`, false); return; }
   const c = chatState(), t = c.cur; c.figOpen = false; chatFootPaint();
   if (!t || !t.canSend || !t.msgs) return;
-  const tmp = { id: 'tmp' + Date.now(), mine: true, fig: k, text: '', t: Date.now(), edited: false, deleted: false, pending: true, reactions: [] };
-  t.msgs.push(tmp); chatPaint(); chatScrollEnd();
-  try { await Store.chatSend(t.id, { kind: 'fig', ref: k }); } catch (e) { t.msgs = t.msgs.filter((x) => x.id !== tmp.id); chatPaint(); toast(e.message); return; }
-  tmp.pending = false;
-  try {
-    const my = ++chatSeq, r = await Store.chatOpen(t.id, true, CHAT_TIMEOUT);
-    if (my === chatSeq && ui.chat.cur && ui.chat.cur.id === t.id) { r.messages = chatMergePending(t, r.messages); Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); }
-  } catch { /* o próximo ciclo traz a lista do servidor */ }
-  chatPaint();
+  const tmp = { id: newId(), mine: true, fig: k, text: '', t: Date.now(), edited: false, deleted: false, pending: true, reactions: [] };
+  t.msgs.push(tmp); t.unl = null; chatPaint(); chatScrollEnd();
+  await chatEnvia(t, tmp, { kind: 'fig', ref: k });
 }
 /* envia um comentário (do campo ou uma figurinha): aparece na hora e o servidor confirma */
 function comentaAgora(f, t, doCampo) {
@@ -6228,22 +6423,13 @@ async function chatSendNow() {
     chatPaint(); return;
   }
   const replyTo = c.reply ? c.reply.id : '';
-  const tmp = { id: 'tmp' + Date.now(), mine: true, text, t: Date.now(), edited: false, deleted: false, pending: true, reply: c.reply ? { ...c.reply } : null };
+  /* o id nasce aqui e vai junto: se a resposta se perder, reenviar não duplica. Depois de enviar, a conversa NÃO é lida de novo. */
+  const tmp = { id: newId(), mine: true, text, t: Date.now(), edited: false, deleted: false, pending: true, reply: c.reply ? { ...c.reply } : null, reactions: [] };
   c.reply = null; const ft = document.getElementById('chfoot'); if (ft) ft.innerHTML = chatComposerHtml();
-  t.msgs.push(tmp); c.draft = ''; if (inp) { inp.value = ''; chatGrow(inp); inp.focus(); }
+  t.msgs.push(tmp); t.unl = null; c.draft = ''; const inp3 = document.getElementById('chin'); if (inp3) { inp3.value = ''; chatGrow(inp3); inp3.focus(); }
   chatPaint(); chatScrollEnd();
-  try { await Store.chatSend(t.id, { text, replyTo }); }
-  catch (e) {
-    t.msgs = t.msgs.filter((x) => x.id !== tmp.id); c.draft = text; c.reply = tmp.reply; { const f2 = document.getElementById('chfoot'); if (f2) f2.innerHTML = chatComposerHtml(); } const inp2 = document.getElementById('chin'); if (inp2) { inp2.value = text; chatGrow(inp2); } if (false && inp) { inp.value = text; chatGrow(inp); }
-    chatPaint(); toast(e.message); return;
-  }
-  /* enviada: deixa de ser "enviando"; se a leitura seguinte falhar, NÃO devolve o texto (evita mandar de novo) */
-  tmp.pending = false;
-  try {
-    const my = ++chatSeq;
-    const r = await Store.chatOpen(t.id, true, CHAT_TIMEOUT);
-    if (my === chatSeq && ui.chat.cur && ui.chat.cur.id === t.id) { r.messages = chatMergePending(t, r.messages); Object.assign(t, { msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, sig: chatSig(r) }); chatPaint(); chatScrollEnd(); }
-  } catch { chatPaint(); /* o próximo ciclo traz a lista do servidor */ }
+  await chatEnvia(t, tmp, { text, replyTo });
+  if (ui.chat.cur === t) chatScrollEnd();
 }
 
 const shareBtn = (u) => `<button class="btn out" data-action="share-profile" data-id="${u.id}" data-name="${esc(u.name)}">${ic('share', 16)}<span class="lbl"> Compartilhar</span></button>`;
@@ -6396,7 +6582,7 @@ function modalNotifs() {
     if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'quiz') return '<span class="nthumb nqz" aria-hidden="true">🩻</span>';
-    if (/^qd(desafio|vez|res)$/.test(n.type)) return `<span class="nthumb nqz" ${act} aria-hidden="true">${n.type === 'qdres' ? '🏆' : '⚔️'}</span>`; /* desafio: miniatura ⚔️ (🏆 no resultado) */
+    if (/^(qdesafio|qdvez|qdres)$/.test(n.type)) return `<span class="nthumb nqz" ${act} aria-hidden="true">${n.type === 'qdres' ? '🏆' : '⚔️'}</span>`; /* desafio: miniatura ⚔️ (🏆 no resultado) */
     if (n.type === 'dmfig' && radNome(n.snippet)) return `<span class="nthumb nfig" aria-hidden="true"><img src="/fig/rad/${n.snippet}.svg" alt=""></span>`;
     if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
     if (n.type === 'cvint' && n.ref) return `<button class="nfol" data-action="cv-ped-abrir" data-id="${esc(n.ref)}">Decidir</button>`;
@@ -6411,7 +6597,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : /^qd(desafio|vez|res)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
@@ -6540,7 +6726,11 @@ async function initPush() {
 }
 async function pollUnread() {
   if (!ui.user || document.hidden || Store.mode !== 'api') return;
-  try { const r = await Store.unread(); if (ui.user) { ui.user.unread = r.unread; if (r.ofcUnread !== undefined) ui.user.ofcUnread = r.ofcUnread; if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); } } catch { /* ignorado */ }
+  try {
+    /* mensagens: o servidor só recalcula quando a hora da conversa mais recente mudou (a cada 5 min, recalcula de qualquer jeito) */
+    const dl = ui.dmsDl && Date.now() - (ui.dmsAt || 0) < 300000 ? ui.dmsDl : 0;
+    const r = await Store.unread(dl); if (r.dl !== undefined) ui.dmsDl = r.dl; if (r.dms !== undefined) ui.dmsAt = Date.now();
+    if (ui.user) { ui.user.unread = r.unread; if (r.ofcUnread !== undefined) ui.user.ofcUnread = r.ofcUnread; if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); } } catch { /* ignorado */ }
 }
 setInterval(pollUnread, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); } });
@@ -7126,7 +7316,7 @@ const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
 function backModal() { const de = ui.modal, r = backModal0(); if (de === 'story' && r === 'story' && ui.svVolta && ui.svVolta.length) { const v = ui.svVolta.pop(); ui.sv = v.sv; ui.svOne = v.svOne; ui.ringG = v.ringG; } else if (!r) ui.svVolta = []; return r; }
-function backModal0() { if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qdesafio' && ui.qd && ui.qd.tela === 'resp') { ui.qd.tela = ui.qd.volta || 'res'; return 'qdesafio'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal0() { if (ui.modal === 'chat' && ui.chat && ui.chat.busca) { ui.chat.busca = null; return 'chat'; } if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qdesafio' && ui.qd && ui.qd.tela === 'resp') { ui.qd.tela = ui.qd.volta || 'res'; return 'qdesafio'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -7498,7 +7688,11 @@ async function openShareTo(o) {
   {
     ui.shareTo = { ...o, people: null, q: '' }; openOver('shareto');
     if (o.kind === 'quiz' && o.desafio) { try { ui.shareTo.people = (await Store.qdColegas()).people; } catch { ui.shareTo.people = []; } if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); } return; }
-    try { const r = await Store.chatPeople(); ui.shareTo.people = r.people.filter((p) => p.id !== o.id || o.kind === 'post' || o.kind === 'story'); } catch { ui.shareTo.people = []; }
+    try {
+      const r = await Store.chatPeople(); ui.shareTo.people = r.people.filter((p) => p.id !== o.id || o.kind === 'post' || o.kind === 'story');
+      /* encaminhar: primeiro as conversas recentes (como no celular), depois o resto */
+      if (o.kind === 'fwd') { const rec = (chatState().list || (await Store.chats().then((x) => x.chats).catch(() => []))).filter((x) => x.other && x.other.id && !x.other.official && !x.pedido).map((x) => x.other); const ids = new Set(rec.map((x) => x.id)); ui.shareTo.people = rec.concat(ui.shareTo.people.filter((p) => !ids.has(p.id))); }
+    } catch { ui.shareTo.people = []; }
     if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); }
   }
 }
@@ -7523,7 +7717,7 @@ function modalShareTo() {
   if (quiz && sh.desafio) return sheet('Desafiar um colega', `<button type="button" class="btn full qdporlink" data-action="qd-porlink">🔗 Mandar por link</button>
     <div class="qdbusca">${ic('search', 18)}<input id="qdBusca" type="search" placeholder="Buscar colega" aria-label="Buscar colega" autocomplete="off" enterkeyhint="search" value="${esc(sh.q || '')}"></div>
     <div class="chlist" id="sharelist">${shareToList()}</div>`);
-  return sheet(quiz ? 'Desafiar um colega' : story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${quiz ? 'Mandar o desafio do quiz no chat para:' : story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p><div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso || quiz ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
+  return sheet(sh.kind === 'fwd' ? 'Encaminhar mensagem' : quiz ? 'Desafiar um colega' : story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${sh.kind === 'fwd' ? 'Encaminhar esta mensagem para:' : quiz ? 'Mandar o desafio do quiz no chat para:' : story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p><div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso || quiz ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
 }
 async function shareProfileExternal(id, name, mine) {
   const url = profileLink(id);
@@ -8312,7 +8506,10 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'ofc-more') { el.disabled = true; el.textContent = 'Carregando…'; return loadOfcProf(true); }
     if (a === 'ofc-edit') { const v = ui.modal === 'user' && ui.viewUser && ui.viewUser.official ? ui.viewUser : (ui.ofcProf && ui.ofcProf.u) || ui.viewUser; ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit'); }
-    if (a === 'open-link') { const u = String(el.dataset.url || ''); if (!/^https?:\/\//i.test(u)) return; const dq = qdDoLink(u); if (dq) return qdAbrir(dq); ui.linkUrl = u; return openOver('link'); }
+    if (a === 'open-link') { const u = String(el.dataset.url || ''); if (!/^https?:\/\//i.test(u)) return;
+      /* link do UniRad tocado no chat: abre dentro do app */
+      if (el.dataset.in) { const g = uniradGo(u); if (g === 'inicio') return toast('Esse link é a página inicial do UniRad.'); if (g && g.startsWith('user:')) { ui.pendingUser = g.slice(5); return openPendingUser(); } if (g) return openGo(g); }
+      const dq = qdDoLink(u); if (dq) return qdAbrir(dq); ui.linkUrl = u; return openOver('link'); }
     if (a === 'link-opened') { return closeModal(); }
     if (a === 'copy-link') {
       const u = el.dataset.url || SITE;
@@ -8488,8 +8685,28 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-open') { const x = (chatState().list || []).find((y) => y.id === el.dataset.id); return openChat(el.dataset.id, x && x.other); }
     if (a === 'chat-start') { const p = (chatState().people || []).find((y) => y.id === el.dataset.id); const r = await Store.chatWith(el.dataset.id); chatState().view = 'list'; return openChat(r.id, p); }
     if (a === 'chat-with') { const u = ui.viewUser; const r = await Store.chatWith(el.dataset.id); return openChat(r.id, u ? { id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, verde: u.verde || '' } : null); }
-    if (a === 'chat-back') { loadInbox(); return closeModal(); }
+    if (a === 'chat-back') { const t = chatState().cur; if (t && t.markPend) { t.markPend = false; Store.chatRead(t.id).catch(() => {}); } loadInbox(); return closeModal(); }
     if (a === 'chat-send') { return chatSendNow(); }
+    if (a === 'chat-retry') { const t = chatState().cur, m = t && t.msgs && t.msgs.find((x) => x.id === el.dataset.id); if (!m || m.pending) return; const q = chqLer().find((x) => x.id === m.id); return chatEnvia(t, m, q ? q.body : { text: m.text, ...(m.image ? { image: m.image } : {}), ...(m.fig ? { kind: 'fig', ref: m.fig } : {}), replyTo: m.reply ? m.reply.id : '' }); }
+    if (a === 'chat-fim') { const t = chatState().cur, box = document.getElementById('chmsgs'); if (t) t.abaixo = 0; if (box) box.scrollTo({ top: box.scrollHeight, behavior: reduceMotion() ? 'auto' : 'smooth' }); return chatFabSync(); }
+    if (a === 'chat-aba') { const c = chatState(); c.aba = el.dataset.k === 'pedidos' ? 'pedidos' : 'conversas'; const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); return; }
+    if (a === 'chat-busca') { const c = chatState(); if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); } c.busca = { q: '', ids: [], i: -1, re: null }; return render(); } /* reaproveita o passo do menu: o voltar fecha a busca */
+    if (a === 'chat-busca-x') { const c = chatState(); if (!c.busca) return; c.busca = null; popSilently(); return render(); }
+    if (a === 'chat-busca-ant' || a === 'chat-busca-prox') { const b = chatState().busca; if (!b || !b.ids.length) return; b.i = Math.max(0, Math.min(b.ids.length - 1, b.i + (a === 'chat-busca-ant' ? -1 : 1))); return chatBuscaIr(); }
+    if (a === 'cm-fwd') { const c = chatState(), mid = c.menu && c.menu.id; if (!mid) return; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); } return openShareTo({ kind: 'fwd', mid }); }
+    if (a === 'ped-aceitar') {
+      const c = chatState(), t = c.cur; if (!t) return;
+      try { await Store.chatAceitar(t.id); } catch (e) { return toast(e.message); }
+      t.pedido = null; const x = (c.list || []).find((y) => y.id === t.id); if (x) delete x.pedido;
+      const f = document.getElementById('chfoot'); if (f) f.innerHTML = chatComposerHtml();
+      toast('Pedido aceito. Agora vocês conversam normalmente.'); return pollChat(true);
+    }
+    if (a === 'ped-apagar' || a === 'ped-bloquear') {
+      const c = chatState(), t = c.cur; if (!t) return; const blq = a === 'ped-bloquear';
+      if (!confirm(blq ? `Bloquear ${t.other.name}? Vocês deixam de trocar mensagens e o pedido some.` : 'Apagar este pedido? Ele some só para você, e a pessoa não é avisada.')) return;
+      try { if (blq) await Store.chatBlock(t.id, true); await Store.chatClear(t.id); } catch (e) { return toast(e.message); }
+      c.list = (c.list || []).filter((y) => y.id !== t.id); toast(blq ? 'Pessoa bloqueada.' : 'Pedido apagado.'); closeModal(); loadInbox(); return render();
+    }
     if (a === 'chat-attach') { const f = document.getElementById('chfile'); if (f) f.click(); return; }
     if (a === 'chat-zoom') { ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return openOver('zoom'); }
     if (a === 'chat-reply-cancel') { const c = chatState(); c.reply = null; const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; chatGrow(i); } } return; }
@@ -8520,7 +8737,7 @@ document.addEventListener('click', async (ev) => {
       const first = t.msgs.find((m) => !m.pending); if (!first) return;
       t.olderBusy = true; chatPaint({ keepBottom: false });
       try {
-        const r = await Store.chatOpen(t.id, true, CHAT_TIMEOUT, { before: first.id });
+        const r = await Store.chatOpen(t.id, true, CHAT_TIMEOUT, { before: first.id, n: 50 });
         if (chatState().cur !== t) return;
         /* fica na mesma mensagem que estava lendo: mede onde ela está antes e corrige depois */
         const box = document.getElementById('chmsgs'), sel = `[data-id="${first.id}"]`, a0 = box && box.querySelector(sel), y0 = a0 ? a0.getBoundingClientRect().top : 0;
@@ -8591,8 +8808,18 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
     if (a === 'shareto-send') {
       const sh = ui.shareTo; if (!sh) return;
+      if (sh.kind === 'fwd') {
+        try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { fwd: sh.mid, id: newId() }, 15000); toast('Mensagem encaminhada.'); } catch (e) { return toast(e.message); }
+        return closeModal();
+      }
       if (sh.kind === 'quiz' && sh.desafio) {
-        try { const cv = await Store.qdConvidar(sh.desafio, el.dataset.id); if (cv && cv.repetido) return toast('Você já enviou esse desafio.'); const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { text: qdMsg(sh.url) }); toast('Desafio enviado.'); } catch (e) { return toast(e.message); }
+        try {
+          const cv = await Store.qdConvidar(sh.desafio, el.dataset.id); if (cv && cv.repetido) return toast('Você já enviou esse desafio.');
+          const r = await Store.chatWith(el.dataset.id);
+          /* para quem não segue você, a conversa nova vira pedido (sem link): o convite chega só pelo sino ⚡ */
+          try { await Store.chatSend(r.id, { text: qdMsg(sh.url), id: newId() }, 15000); toast('Desafio enviado.'); }
+          catch (e2) { if (/pedido/i.test(e2.message || '')) toast('Desafio enviado pelo sino ⚡. Essa pessoa não segue você, então o convite não vai pelo chat.'); else throw e2; }
+        } catch (e) { return toast(e.message); }
         return closeModal();
       }
       try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
@@ -9427,7 +9654,8 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('input', (ev) => {
   if (ev.target.id === 'commQ') { ui.commQ = ev.target.value.trim(); clearTimeout(ui.commT); ui.commT = setTimeout(loadComms, 300); return; }
-  if (ev.target.id === 'chin') { chatState().draft = ev.target.value; chatGrow(ev.target); return; }
+  if (ev.target.id === 'chin') { const c = chatState(); c.draft = ev.target.value; chatGrow(ev.target); if (c.cur) c.cur.mudouEm = Date.now(); return; }
+  if (ev.target.id === 'chbq') { const c = chatState(); if (!c.busca) return; c.busca.q = ev.target.value; chatBuscaCalc(); chatPaint({ keepBottom: false }); return chatBuscaIr(); }
   if (ev.target.id === 'chq') { const c = chatState(); c.q = ev.target.value; const b = document.getElementById('chlist'); if (b) b.innerHTML = chatPeopleHtml(); }
 });
 document.addEventListener('keydown', (ev) => {
@@ -9435,14 +9663,33 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'chin' && ev.key === 'Enter' && !ev.shiftKey && window.matchMedia('(hover:hover) and (pointer:fine)').matches) { ev.preventDefault(); chatSendNow(); }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.bub[role=button]')) { ev.preventDefault(); ev.target.click(); }
 });
+/* conversa aberta: a cada 4 s nos primeiros 20 s depois de enviar ou receber; depois 8 s, 15 s (parada há 1 min), 30 s (3 min) e 60 s (10 min).
+   Com o app em segundo plano ou a aba escondida, para tudo; ao voltar, consulta na hora e volta ao ritmo rápido. */
+/* lista de conversas: pergunta só a hora da conversa mais recente; a lista completa só vem quando ela muda */
+async function inboxNovidade() {
+  const c = chatState();
+  try { const q = await Store.chatsQ(); if (!c.list || q.last !== c.listLast) { c.listLast = q.last; loadInbox(); } } catch { /* tenta no próximo ciclo */ }
+}
+function chatNaHora() {
+  const t = ui.chat && ui.chat.cur; if (!t) return false;
+  const parada = Date.now() - (t.mudouEm || 0), passo = parada < 20000 ? 4000 : parada < 60000 ? 8000 : parada < 180000 ? 15000 : parada < 600000 ? 30000 : 60000;
+  if (Date.now() - (t.pollAt || 0) < passo - 500) return false;
+  t.pollAt = Date.now(); return true;
+}
+document.addEventListener('scroll', (ev) => {
+  if (!ev.target || ev.target.id !== 'chmsgs') return;
+  chatFabSync();
+  /* chegou perto do topo: as mensagens mais antigas vêm sozinhas */
+  if (ev.target.scrollTop < 150) { const b = ev.target.querySelector('.chmore button:not([disabled])'); if (b) b.click(); }
+}, true);
 /* vigia: se este ciclo ficou mais de 15 s sem rodar (app congelado), trata como volta ao app */
 let chatTick = Date.now(), chatTick2 = 0;
 setInterval(() => {
   const now = Date.now(), gap = now - chatTick > 15000; chatTick = now;
   if (!ui.user || document.hidden || Store.mode !== 'api') return;
   if (gap) { chatOnResume(); return; }
-  if (ui.modal === 'chat' || ui.modal === 'cmenu') { pollChat(); if (wide() && ui.modal === 'chat' && (chatTick2 = (chatTick2 + 1) % 3) === 0) loadInbox(); }
-  else if (ui.modal === 'inbox' && chatState().view === 'list' && (chatTick2 = (chatTick2 + 1) % 3) === 0) loadInbox(); /* lista: a cada 12 s */
+  if (ui.modal === 'chat' || ui.modal === 'cmenu') { if (chatNaHora()) pollChat(); if (wide() && ui.modal === 'chat' && (chatTick2 = (chatTick2 + 1) % 3) === 0) inboxNovidade(); }
+  else if (ui.modal === 'inbox' && chatState().view === 'list' && (chatTick2 = (chatTick2 + 1) % 3) === 0) inboxNovidade(); /* lista: "tem novidade?" a cada 12 s (2 linhas lidas) */
 }, 4000);
 /* ao voltar para o app depois de um tempo, atualiza tudo (feed, avisos, conversa aberta) */
 /* conversa aberta: atualiza na hora a cada volta ao app, por qualquer sinal (alguns celulares não avisam todos) */
@@ -9450,8 +9697,9 @@ let resumeAt = 0;
 function chatOnResume() {
   if (!ui.user || document.hidden || Store.mode !== 'api') return;
   const now = Date.now(); if (now - resumeAt < 1000) return; resumeAt = now;
-  if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat(true);
-  else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
+  if ((ui.modal === 'chat' || ui.modal === 'cmenu') && ui.chat && ui.chat.cur) { ui.chat.cur.mudouEm = Date.now(); pollChat(); }
+  else if (ui.modal === 'inbox' && chatState().view === 'list') inboxNovidade();
+  if (chqLer().length) chqReenvia();
 }
 window.addEventListener('pageshow', chatOnResume);
 window.addEventListener('focus', chatOnResume);

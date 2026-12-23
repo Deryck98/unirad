@@ -183,6 +183,8 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   await t.pg.click('[data-action="qd-link"]'); await sleep(500);
   const lk = await t.pg.evaluate(() => ({ t: document.querySelector('.qdsheet').innerText, wa: !!document.querySelector('.qdshi.wa svg'), ig: !!document.querySelector('.qdshi.ig svg') }));
   check('tela do link: WhatsApp e Instagram com o ícone de cada um, Chat UniRad, Mais e Copiar', lk.wa && lk.ig && /Chat UniRad/.test(lk.t) && /Mais/.test(lk.t) && /Copiar/.test(lk.t) && lk.t.includes('/desafio/' + id4), JSON.stringify(lk).slice(0, 200));
+  /* desde os pedidos de mensagem, o convite vai pelo chat para quem se segue (para quem não segue, só pelo sino) */
+  sql(`INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES ('${A.id}','${C.id}',${Date.now()},'ok'), ('${C.id}','${A.id}',${Date.now()},'ok')`);
   await t.pg.click('[data-action="qd-chat"]'); await sleep(1500);
   const ls = await t.pg.evaluate(() => ({ busca: !!document.getElementById('qdBusca'), link: !!document.querySelector('[data-action="qd-porlink"]'), n: document.querySelectorAll('#sharelist [data-action="shareto-send"]').length, t: document.getElementById('sharelist').innerText }));
   check('lista "Desafiar um colega": busca no topo e "Mandar por link"', ls.busca && ls.link && ls.n > 0, JSON.stringify(ls).slice(0, 160));

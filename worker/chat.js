@@ -8,12 +8,32 @@ const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', '
 const MAX_TEXT = 1000;
 const EDIT_MIN = 15;          // minutos para editar
 const SEND_PER_MIN = 20;
-const LAST = 150;             // mensagens carregadas por conversa
+const LAST = 150;             // no máximo, mensagens numa leitura (e janela do carimbo)
+const ABRE = 30;              // abrir a conversa traz só as 30 mais novas; as antigas vêm ao rolar para cima
+const NOVAS_MAX = 100;        // "só as novas": no máximo 100 por vez (mais que isso, o app relê as últimas)
 /* qualquer emoji único (com variações, tom de pele, bandeira); nada de texto */
 const EMOJI_RE = /^(?:\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
 const IMG_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const ID_RE = /^[0-9a-f-]{36}$/;
 const STORY_TTL = 24 * 60 * 60 * 1000;
+/* conversas novas (a pessoa manda a primeira mensagem): no máximo 10 por hora e 30 por dia. A conta oficial não tem limite. */
+const NOVAS_HORA = 10, NOVAS_DIA = 30;
+/* link em qualquer forma (http, www. ou nome.com): proibido no pedido de mensagem */
+const LINK_RE = /https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(?:com|br|net|org|app|io|me|ly|link|site|xyz|info|online|store|shop|top|gg|co)\b/i;
+/* pedido de mensagem (coluna convs.pedido): 0 = conversa normal; 1 = pedido esperando user_a aceitar; 2 = esperando user_b */
+const ladoDe = (c, uid) => (c.user_a === uid ? 1 : 2);
+/* uma das duas pessoas segue a outra (seguir aceito)? Duas buscas pela chave de follows. */
+async function seguem(env, a, b) {
+  return !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE status = 'ok' AND ((follower_id = ?1 AND followee_id = ?2) OR (follower_id = ?2 AND followee_id = ?1)) LIMIT 1").bind(a, b).first());
+}
+/* carimbo da conversa: muda quando chega, é editada, apagada ou recebe reação uma das 150 mensagens mais novas (as que aparecem).
+   Lê no máximo 150 mensagens (idx_msgs_conv) e as reações delas, e não a conversa inteira. */
+async function carimbo(env, cid, uid, clr) {
+  const st = await env.DB.prepare(`WITH w AS (SELECT id, sender_id, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ?1 AND created_at > ?3 ORDER BY created_at DESC LIMIT ${LAST})
+    SELECT COUNT(*) AS n, MAX(created_at) AS mc, MAX(edited_at) AS me, MAX(deleted_at) AS md, MAX(CASE WHEN sender_id != ?2 THEN created_at END) AS mo,
+      (SELECT COUNT(*) || '.' || IFNULL(MAX(r.created_at), 0) FROM msg_reactions r WHERE r.message_id IN (SELECT id FROM w)) AS rx FROM w`).bind(cid, uid, clr).first();
+  return { st, v: [st.n, st.mc || 0, st.me || 0, st.md || 0, st.rx].join('.') };
+}
 
 /* Sugeridos da folha Marcar do status: até 20 pessoas com quem eu mais interajo, numa consulta só.
    Cada sinal lê só um pedaço pequeno, por índice, com limite (nada de varrer a tabela de pessoas):
@@ -89,8 +109,10 @@ export async function unreadDms(env, userId) {
   const r = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM messages m JOIN convs c ON c.id = m.conv_id
      WHERE (c.user_a = ?1 OR c.user_b = ?1) AND m.sender_id != ?1 AND m.deleted_at IS NULL
+       AND c.last_at > CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END
        AND m.created_at > CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END
-       AND m.created_at > CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END`
+       AND m.created_at > CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END
+       AND c.pedido != CASE WHEN c.user_a = ?1 THEN 1 ELSE 2 END`
   ).bind(userId).first();
   return r.n;
 }
@@ -99,16 +121,23 @@ export async function chatApi(req, env, user, p, m, h) {
   const { json, bad, readJson, str } = h;
   if (!p.startsWith('/api/chats')) return null;
 
+  /* "tem novidade na lista?": só a hora da conversa mais recente (2 buscas no índice idx_convs_a / idx_convs_b, 2 linhas lidas).
+     O app só pede a lista completa quando este número muda. */
+  if (p === '/api/chats' && m === 'GET' && new URL(req.url).searchParams.get('q')) {
+    const r = await env.DB.prepare('SELECT MAX(x) AS last FROM (SELECT MAX(last_at) AS x FROM convs WHERE user_a = ?1 UNION ALL SELECT MAX(last_at) FROM convs WHERE user_b = ?1)').bind(user.id).first();
+    return json({ q: 1, last: (r && r.last) || 0 });
+  }
   /* lista de conversas: uma consulta só (antes eram 4 por conversa) */
   if (p === '/api/chats' && m === 'GET') {
     const pres = user.show_presence ? `, ${PRESENCE_COLS}` : '';
     const rows = await env.DB.prepare(
       `WITH cv AS (SELECT c.id, c.last_at, CASE WHEN c.user_a = ?1 THEN c.user_b ELSE c.user_a END AS oid,
          CASE WHEN c.user_a = ?1 THEN c.a_read ELSE c.b_read END AS myread, CASE WHEN c.user_a = ?1 THEN c.a_mute ELSE c.b_mute END AS muted,
-         CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END AS myclear
+         CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END AS myclear,
+         CASE WHEN c.pedido = 0 THEN 0 WHEN c.pedido = (CASE WHEN c.user_a = ?1 THEN 1 ELSE 2 END) THEN 1 ELSE 2 END AS ped
        FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id AND x.created_at > (CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END))
        ORDER BY c.last_at DESC LIMIT 60)
-       SELECT cv.id AS cid, cv.last_at, cv.muted, cv.oid, u.id, u.name, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde${pres},
+       SELECT cv.id AS cid, cv.last_at, cv.muted, cv.oid, cv.ped, u.id, u.name, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde${pres},
          lm.sender_id AS l_sender, lm.text AS l_text, lm.image AS l_image, lm.kind AS l_kind, lm.created_at AS l_at, lm.deleted_at AS l_del,
          (SELECT COUNT(*) FROM messages x WHERE x.conv_id = cv.id AND x.sender_id != ?1 AND x.deleted_at IS NULL AND x.created_at > cv.myread AND x.created_at > cv.myclear) AS unr,
          EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = ?1 AND k.blocked_id = cv.oid) AS blk
@@ -119,7 +148,7 @@ export async function chatApi(req, env, user, p, m, h) {
     const out = rows.results.filter((r) => r.id || r.oid === OFC).map((r) => {
       const has = r.l_at != null;
       /* nas Mensagens do UniRad: etiqueta "Plano" para quem tem plano (o selo verde já vem nesta linha: 0 leitura a mais) */
-      return { id: r.cid, ...(user.id === OFC && r.oid !== OFC && r.verde ? { plano: true } : {}), other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, ...(r.est ? { student: true } : {}), presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : r.l_kind === 'fig' ? 'Figurinha' : '')).slice(0, 80), deleted: !!r.l_del, ...(r.l_kind === 'fig' && !r.l_del ? { fig: true } : {}) } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
+      return { id: r.cid, ...(r.ped === 1 ? { pedido: 'recebido' } : r.ped === 2 ? { pedido: 'enviado' } : {}), ...(user.id === OFC && r.oid !== OFC && r.verde ? { plano: true } : {}), other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, ...(r.est ? { student: true } : {}), presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : r.l_kind === 'fig' ? 'Figurinha' : '')).slice(0, 80), deleted: !!r.l_del, ...(r.l_kind === 'fig' && !r.l_del ? { fig: true } : {}) } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
     });
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
@@ -187,7 +216,7 @@ export async function chatApi(req, env, user, p, m, h) {
     return json({ id: c.id });
   }
 
-  const mm = p.match(/^\/api\/chats\/([0-9a-f-]{36})(?:\/(messages|block|read|mute|clear)(?:\/([0-9a-f-]{36})(\/report|\/react)?)?)?$/);
+  const mm = p.match(/^\/api\/chats\/([0-9a-f-]{36})(?:\/(messages|block|read|mute|clear|aceitar)(?:\/([0-9a-f-]{36})(\/report|\/react)?)?)?$/);
   if (!mm) return null;
   const [, cid, sub, mid, rep] = mm;
   const { c, other, meCol, otherCol, meMute, otherMute, meClr } = await myConv(env, user, cid, h);
@@ -197,30 +226,40 @@ export async function chatApi(req, env, user, p, m, h) {
      ?before=id: mensagens mais antigas que essa (rolar para cima). */
   if (!sub && m === 'GET') {
     const q = new URL(req.url).searchParams;
+    /* "tem novidade?": responde só com a linha da conversa que já foi lida acima (hora da última mensagem, até onde a outra pessoa leu,
+       pedido). Nenhuma mensagem é lida. O app só busca mensagens quando a hora muda. */
+    if (q.get('q')) return json({ q: 1, last: c.last_at || 0, rd: c[otherCol] || 0, ped: c.pedido ? (c.pedido === ladoDe(c, user.id) ? 'recebido' : 'enviado') : null });
+    /* ?after=hora&aid=id: só as mensagens depois da última que o app já tem (sem carimbo, sem reler a conversa) */
+    const after = Math.max(0, Number(q.get('after')) || 0), aid = q.get('aid') || '';
+    if (after && aid && !ID_RE.test(aid)) throw bad('Mensagem inválida.');
     const clr = c[meClr] || 0;
-    const [o, st] = await Promise.all([
+    const [o, stc] = await Promise.all([
       env.DB.prepare(`SELECT u.id, u.name, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde, u.suspended${user.show_presence ? `, ${PRESENCE_COLS}` : ''},
           EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = ?1 AND k.blocked_id = u.id) AS bme,
           EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = u.id AND k.blocked_id = ?1) AS bot
         FROM users u WHERE u.id = ?2`).bind(user.id, other).first(),
-      /* carimbo: muda quando chega, é editada, apagada ou recebe reação qualquer mensagem visível */
-      env.DB.prepare(`SELECT COUNT(*) AS n, MAX(created_at) AS mc, MAX(edited_at) AS me, MAX(deleted_at) AS md, MAX(CASE WHEN sender_id != ?2 THEN created_at END) AS mo,
-          (SELECT COUNT(*) || '.' || IFNULL(MAX(r.created_at), 0) FROM msg_reactions r JOIN messages x ON x.id = r.message_id WHERE x.conv_id = ?1 AND x.created_at > ?3) AS rx
-        FROM messages WHERE conv_id = ?1 AND created_at > ?3`).bind(cid, user.id, clr).first()
+      after ? null : carimbo(env, cid, user.id, clr)
     ]);
+    const st = stc ? stc.st : { n: 1, mo: 0 };
     const isOfc = other === OFC;
     const live = isOfc || (o && !o.suspended);
     const why = isOfc ? null : user.id === other ? 'Você não pode conversar consigo mesmo.' : !live ? 'Esta pessoa não está disponível.'
       : o.bme ? 'Você bloqueou esta pessoa. Desbloqueie para conversar.' : o.bot ? 'Não é possível enviar mensagens para esta pessoa.' : null;
-    const ver = [st.n, st.mc || 0, st.me || 0, st.md || 0, st.rx].join('.');
+    const ver = stc ? stc.v : '';
+    /* pedido de mensagem: quem recebe vê com Aceitar, Apagar e Bloquear, sem marcar como lida (quem enviou não sabe se foi visto).
+       Quem enviou espera: só 1 mensagem até ser aceita. Conversa vazia com quem não segue nenhum dos dois: a 1ª mensagem vai como pedido. */
+    const lado = ladoDe(c, user.id), pedTo = c.pedido && c.pedido === lado, pedFrom = c.pedido && c.pedido !== lado;
+    const soTexto = !why && !c.pedido && !isOfc && user.id !== OFC && !st.n && c.last_at === c.created_at && !(await seguem(env, user.id, other));
+    const pwhy = pedTo ? '' : pedFrom && st.n ? 'Pedido enviado. Você poderá mandar outra mensagem quando a pessoa aceitar.' : '';
     const beforeId = q.get('before') || '';
     /* marca como lida até a última mensagem da outra pessoa (só escreve quando há algo novo) */
-    if (!beforeId && url_mark(req) && (st.mo || 0) > (c[meCol] || 0)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ? AND ${meCol} < ?`).bind(st.mo, cid, st.mo).run();
+    if (!beforeId && !after && !pedTo && url_mark(req) && (st.mo || 0) > (c[meCol] || 0)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ? AND ${meCol} < ?`).bind(st.mo, cid, st.mo).run();
     const head = {
       other: isOfc ? OFC_OTHER : live ? comVerde({ id: o.id, name: o.name, avatar: o.avatar || '', verified: !!o.verified, ...(o.est ? { student: true } : {}), presence: presenceFromRow(user, o) }, o.verde) : { id: other, name: 'Conta removida', avatar: '', verified: false },
-      canSend: !why, muted: !!c[meMute], why: why || '', blockedByMe: !!(o && o.bme), ...(isOfc ? { official: true } : {}), ...(user.id === OFC ? { asOfc: true } : {}), otherRead: c[otherCol] || 0, editMin: EDIT_MIN, v: ver
+      canSend: !why && !pedTo && !pwhy, muted: !!c[meMute], why: why || pwhy, myRead: c[meCol] || 0,
+      ...(pedTo ? { pedido: 'recebido' } : pedFrom ? { pedido: 'enviado' } : {}), ...(soTexto ? { soTexto: true } : {}), blockedByMe: !!(o && o.bme), ...(isOfc ? { official: true } : {}), ...(user.id === OFC ? { asOfc: true } : {}), otherRead: c[otherCol] || 0, editMin: EDIT_MIN, v: ver, last: c.last_at || 0
     };
-    if (!beforeId && q.get('v') === ver) return json({ ...head, same: true });
+    if (!beforeId && !after && q.get('v') === ver) return json({ ...head, same: true });
 
     let cut = '', cutArgs = [];
     if (beforeId) {
@@ -228,23 +267,44 @@ export async function chatApi(req, env, user, p, m, h) {
       const bm = await env.DB.prepare('SELECT created_at FROM messages WHERE id = ? AND conv_id = ?').bind(beforeId, cid).first();
       if (!bm) throw bad('Mensagem inválida.');
       cut = ' AND (created_at < ? OR (created_at = ? AND id < ?))'; cutArgs = [bm.created_at, bm.created_at, beforeId];
+    } else if (after) { cut = ' AND (created_at > ? OR (created_at = ? AND id > ?))'; cutArgs = [after, after, aid]; }
+    const lim = after ? NOVAS_MAX : Math.min(LAST, Math.max(10, Number(q.get('n')) || ABRE));
+    const got = await env.DB.prepare(`SELECT id, sender_id, text, image, reply_to, kind, ref, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ?${cut} ORDER BY created_at DESC, id DESC LIMIT ?`).bind(cid, clr, ...cutArgs, lim + 1).all();
+    const more = got.results.length > lim;
+    const rows = got.results.slice(0, lim);
+    /* "lido" das mensagens novas: uma gravação, e só se o app pedir (ele agrupa: no máximo uma a cada 20 s com a conversa aberta) */
+    if (after && !pedTo && url_mark(req)) {
+      const mo = rows.reduce((a, x) => (x.sender_id !== user.id && x.created_at > a ? x.created_at : a), 0);
+      if (mo > (c[meCol] || 0)) await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ? AND ${meCol} < ?`).bind(mo, cid, mo).run();
     }
-    const got = await env.DB.prepare(`SELECT id, sender_id, text, image, reply_to, kind, ref, created_at, edited_at, deleted_at FROM messages WHERE conv_id = ? AND created_at > ?${cut} ORDER BY created_at DESC, id DESC LIMIT ?`).bind(cid, clr, ...cutArgs, LAST + 1).all();
-    const more = got.results.length > LAST;
-    const rows = got.results.slice(0, LAST);
     const ids = rows.map((x) => x.id);
     const byId = new Map(rows.map((x) => [x.id, x]));
     const miss = [...new Set(rows.filter((x) => x.reply_to && !x.deleted_at && !byId.has(x.reply_to)).map((x) => x.reply_to))];
     const live1 = (x) => !x.deleted_at && x.ref;
     const uniq = (k) => [...new Set(rows.filter((x) => x.kind === k && live1(x)).map((x) => x.ref))].slice(0, 30);
-    const pRefs = uniq('profile'), poRefs = uniq('post'), sRefs = [...new Set([...uniq('story'), ...uniq('stre')])].slice(0, 40);
+    /* link do UniRad escrito na mensagem (publicação /s/ID ou ?post=ID, perfil /p/ID): prévia com título e foto, reaproveitando as mesmas
+       buscas dos cartões (nenhuma consulta a mais quando a conversa já tem cartões). No pedido recebido, links não têm prévia. */
+    const host = new URL(req.url).host, lnk = new Map();
+    if (!pedTo) for (const x of rows) {
+      if (x.kind || x.deleted_at || !x.text || !/https?:\/\//i.test(x.text)) continue;
+      for (const u of x.text.match(/https?:\/\/[^\s<]+/gi) || []) {
+        let q; try { q = new URL(u); } catch { continue; }
+        if (q.host !== host && !/^(www\.)?unirad\.app\.br$/i.test(q.hostname)) continue;
+        const pm = q.pathname.match(/^\/s\/([0-9a-f-]{36})\/?$/) || (q.pathname === '/' && /^[0-9a-f-]{36}$/.test(q.searchParams.get('post') || '') ? [0, q.searchParams.get('post')] : null);
+        const um = q.pathname.match(/^\/p\/([0-9a-f-]{36})\/?$/);
+        if (pm) { lnk.set(x.id, { k: 'post', ref: pm[1], url: u }); break; }
+        if (um) { lnk.set(x.id, { k: 'profile', ref: um[1], url: u }); break; }
+      }
+    }
+    const lk = (k) => [...lnk.values()].filter((v) => v.k === k).map((v) => v.ref);
+    const pRefs = [...new Set([...uniq('profile'), ...lk('profile')])].slice(0, 40), poRefs = [...new Set([...uniq('post'), ...lk('post')])].slice(0, 40), sRefs = [...new Set([...uniq('story'), ...uniq('stre')])].slice(0, 40);
     const J = JSON.stringify, IN = 'IN (SELECT value FROM json_each(?))';
     const none = { results: [] };
     const [rx, rep, pu, po, so] = await Promise.all([
       ids.length ? env.DB.prepare(`SELECT message_id, user_id, emoji FROM msg_reactions WHERE message_id ${IN}`).bind(J(ids)).all() : none,
       miss.length ? env.DB.prepare(`SELECT id, sender_id, text, image, kind, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? AND id ${IN}`).bind(cid, clr, J(miss)).all() : none,
       pRefs.length ? env.DB.prepare(`SELECT id, name, avatar, verified, (role = 'Estudante de Radiologia') AS est, ${VERDE('users')} AS verde, role, is_private FROM users WHERE suspended = 0 AND id ${IN}`).bind(J(pRefs)).all() : none,
-      poRefs.length ? env.DB.prepare(`SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id ${IN}`).bind(J(poRefs)).all() : none,
+      poRefs.length ? env.DB.prepare(`SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, p.community_id, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id ${IN}`).bind(J(poRefs)).all() : none,
       sRefs.length ? env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, u.name, u.avatar, u.is_private,
         (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
         (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
@@ -268,7 +328,7 @@ export async function chatApi(req, env, user, p, m, h) {
     for (const x of po.results) {
       /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
       const ok = !(x.is_private && !x.official && x.user_id !== user.id) || fol.has(x.user_id);
-      pcards.set(x.id, !x.anon && !x.official && blk.has(x.user_id) ? { gone: true, why: 'blocked' } : !ok ? { gone: true, why: 'private' }
+      pcards.set(x.id, x.community_id ? { gone: true, why: 'deleted' } : !x.anon && !x.official && blk.has(x.user_id) ? { gone: true, why: 'blocked' } : !ok ? { gone: true, why: 'private' }
         : { id: x.id, cat: x.cat, author: x.official ? 'UniRad' : x.anon ? 'Profissional anônimo' : x.name, official: !!x.official, text: String(x.text || '').slice(0, 800), image: x.image || '', poll: x.poll ? await pollOf(env, x.id, x.poll, user.id) : null, ...quando(x.anon && !x.official, x.created_at) });
     }
     /* status enviado no chat: cartão enquanto estiver no ar; perfil privado só para quem segue */
@@ -285,8 +345,11 @@ export async function chatApi(req, env, user, p, m, h) {
         const mine = rx.results.find((y) => y.message_id === x.id && y.user_id === user.id);
         const counts = {};
         for (const y of rx.results) if (y.message_id === x.id) counts[y.emoji] = (counts[y.emoji] || 0) + 1;
+        const lv = lnk.get(x.id), lc = lv && (lv.k === 'post' ? pcards.get(lv.ref) : cards.get(lv.ref));
         return {
-          id: x.id, mine: x.sender_id === user.id, text: x.deleted_at ? '' : x.text, image: x.deleted_at ? '' : x.image || '',
+          id: x.id, mine: x.sender_id === user.id, text: x.deleted_at ? '' : x.text, image: x.deleted_at || pedTo ? '' : x.image || '',
+          ...(lc && !lc.gone ? { lprev: lv.k === 'post' ? { url: lv.url, title: String(lc.text || '').slice(0, 90), author: lc.author, image: lc.image || '' } : { url: lv.url, title: lc.name, role: lc.role || '', avatar: lc.avatar || '', perfil: true } } : {}),
+          ...(pedTo && (x.image || LINK_RE.test(x.text || '')) ? { oculto: true } : {}),
           t: x.created_at, edited: !!x.edited_at, deleted: !!x.deleted_at,
           reply: x.reply_to && !x.deleted_at ? (r && !r.deleted_at ? { id: r.id, mine: r.sender_id === user.id, text: (r.text || (r.image ? '📷 Foto' : r.kind === 'profile' ? '👤 Perfil' : r.kind === 'post' ? '📰 Publicação' : r.kind === 'story' ? '⚡ Status' : r.kind === 'fig' ? 'Figurinha' : '')).slice(0, 90) } : { id: x.reply_to, gone: true }) : null,
           card: !x.deleted_at && x.kind === 'profile' ? (cards.get(x.ref) || { gone: true, why: 'unavailable' }) : null,
@@ -300,6 +363,7 @@ export async function chatApi(req, env, user, p, m, h) {
     });
   }
   if (sub === 'read' && m === 'POST') {
+    if (c.pedido && c.pedido === ladoDe(c, user.id)) return json({ ok: true }); /* pedido: ler não marca como lida */
     await env.DB.prepare(`UPDATE convs SET ${meCol} = ? WHERE id = ?`).bind(Date.now(), cid).run();
     return json({ ok: true });
   }
@@ -307,8 +371,22 @@ export async function chatApi(req, env, user, p, m, h) {
   /* enviar */
   if (sub === 'messages' && !mid && m === 'POST') {
     const body = await readJson(req);
-    const text = str(body.text, MAX_TEXT + 1);
-    const image = str(body.image, 80), replyTo = str(body.replyTo, 40), kind = str(body.kind, 10), ref = str(body.ref, 40);
+    let text = str(body.text, MAX_TEXT + 1);
+    let image = str(body.image, 80), replyTo = str(body.replyTo, 40), kind = str(body.kind, 10), ref = str(body.ref, 40);
+    /* id criado no celular: se a resposta se perder e o app mandar de novo, o servidor aceita uma vez só */
+    const cmid = ID_RE.test(str(body.id, 40)) ? str(body.id, 40) : '';
+    /* encaminhar: copia uma mensagem de uma conversa em que eu estou (texto, foto, figurinha ou cartão), passando pelas mesmas regras */
+    let fwdImg = false;
+    if (body.fwd) {
+      const fid = str(body.fwd, 40);
+      if (!ID_RE.test(fid)) throw bad('Mensagem inválida.');
+      const src = await env.DB.prepare('SELECT m.text, m.image, m.kind, m.ref, m.deleted_at, c.user_a, c.user_b FROM messages m JOIN convs c ON c.id = m.conv_id WHERE m.id = ?').bind(fid).first();
+      if (!src || src.deleted_at || (src.user_a !== user.id && src.user_b !== user.id)) throw bad('Esta mensagem não pode ser encaminhada.');
+      text = src.text || ''; image = src.image || ''; replyTo = '';
+      kind = src.kind === 'stre' ? '' : src.kind || ''; ref = kind ? src.ref || '' : '';
+      if (!text.trim() && !image && !kind) throw bad('Esta mensagem não pode ser encaminhada.');
+      fwdImg = !!image;
+    }
     if (text.length > MAX_TEXT) throw bad(`A mensagem pode ter até ${MAX_TEXT} letras.`);
     if (kind && kind !== 'profile' && kind !== 'post' && kind !== 'story' && kind !== 'stre' && kind !== 'fig') throw bad('Tipo de mensagem inválido.');
     if (kind === 'fig') { const fe = figErro(user, ref, temPlano); if (fe) throw new h.HttpError(fe === 'Figurinha inválida.' ? 400 : 403, fe); if (text.trim() || image) throw bad('Figurinha vai sozinha.'); }
@@ -344,7 +422,7 @@ export async function chatApi(req, env, user, p, m, h) {
       if (!so || so.created_at < Date.now() - STORY_TTL || so.anon || so.user_id !== other) throw bad('Este status não está mais no ar.');
       if (so.is_private && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, so.user_id).first())) throw bad('Este status não está disponível.');
     }
-    if (image) {
+    if (image && !fwdImg) {
       const own = await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(image, h.realId || user.id).first();
       if (!own) throw bad('Foto inválida.');
     }
@@ -356,18 +434,50 @@ export async function chatApi(req, env, user, p, m, h) {
     }
     const why = await canChat(env, user.id, other);
     if (why) throw bad(why);
+    /* pedido de mensagem (conta oficial nunca entra: nem quando manda, nem quando recebe) */
+    const lado = ladoDe(c, user.id);
+    let pedNovo = 0, pedFim = false;
+    if (c.pedido && c.pedido === lado) pedFim = true; /* quem recebeu respondeu: vale como aceitar */
+    else if (c.pedido) {
+      if (await seguem(env, user.id, other)) pedFim = true; /* passaram a se seguir: vira conversa normal */
+      else throw bad('Pedido enviado. Você poderá mandar outra mensagem quando a pessoa aceitar.');
+    } else if (c.last_at === c.created_at && other !== OFC && user.id !== OFC) {
+      /* primeira mensagem de uma conversa nova: limite de conversas novas por hora e por dia (idx_convs_a / idx_convs_b) */
+      const dia = Date.now() - 86400000, hora = Date.now() - 3600000;
+      const nv = await env.DB.prepare(`SELECT COUNT(*) AS d, IFNULL(SUM(c.created_at > ?3), 0) AS h FROM convs c
+        WHERE ((c.user_a = ?1 AND c.last_at > ?2) OR (c.user_b = ?1 AND c.last_at > ?2)) AND c.created_at > ?2 AND c.last_at > c.created_at
+          AND (SELECT f.sender_id FROM messages f WHERE f.conv_id = c.id ORDER BY f.created_at LIMIT 1) = ?1`).bind(user.id, dia, hora).first();
+      if (nv.h >= NOVAS_HORA) throw bad(`Você já começou ${NOVAS_HORA} conversas novas na última hora. Espere um pouco para começar outra.`);
+      if (nv.d >= NOVAS_DIA) throw bad(`Você já começou ${NOVAS_DIA} conversas novas hoje. Amanhã você pode começar outras.`);
+      if (!(await seguem(env, user.id, other))) {
+        if (image || kind || LINK_RE.test(text)) throw bad('Esta pessoa não segue você: a primeira mensagem vai como pedido, só com texto, sem foto, figurinha nem link.');
+        pedNovo = ladoDe(c, other);
+      }
+    }
     const rate = await env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE sender_id = ? AND created_at > ?').bind(user.id, Date.now() - 60000).first();
     if (rate.n >= SEND_PER_MIN) throw bad('Você está enviando rápido demais. Espere um instante.');
-    const now = Date.now(), id = crypto.randomUUID();
+    const now = Date.now(), id = cmid || crypto.randomUUID();
     const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages WHERE conv_id = ? AND sender_id = ? AND deleted_at IS NULL AND created_at > (SELECT ${otherCol} FROM convs WHERE id = ?)`).bind(cid, user.id, cid).first();
-    await env.DB.batch([
-      env.DB.prepare('INSERT INTO messages (id, conv_id, sender_id, text, created_at, image, reply_to, kind, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, cid, user.id, text.trim(), now, image || null, replyTo || null, kind || null, kind ? ref : null),
-      env.DB.prepare(`UPDATE convs SET last_at = ?, ${meCol} = ? WHERE id = ?`).bind(now, now, cid)
-    ]);
+    /* INSERT OR IGNORE: o mesmo id enviado de novo não grava outra mensagem (nem avisa de novo) */
+    const ins = await env.DB.prepare('INSERT OR IGNORE INTO messages (id, conv_id, sender_id, text, created_at, image, reply_to, kind, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, cid, user.id, text.trim(), now, image || null, replyTo || null, kind || null, kind ? ref : null).run();
+    if (!ins.meta || !ins.meta.changes) {
+      const ja = await env.DB.prepare('SELECT conv_id, sender_id, created_at FROM messages WHERE id = ?').bind(id).first();
+      if (!ja || ja.conv_id !== cid || ja.sender_id !== user.id) throw bad('Mensagem inválida.');
+      return json({ id, t: ja.created_at, repetida: true });
+    }
+    await env.DB.prepare(`UPDATE convs SET last_at = ?, ${meCol} = ?${pedNovo ? ', pedido = ' + pedNovo : pedFim ? ', pedido = 0' : ''} WHERE id = ?`).bind(now, now, cid).run();
+    if (pedNovo) { if (!c[otherMute]) await notify(env, { to: other, type: 'dmreq', actorId: user.id, actorName: user.name, ref: cid }); return json({ id, t: now, pedido: true }, 201); }
     // aviso no celular só na primeira mensagem sem leitura (não enche de notificações)
     if (other === OFC) { if (pending.n === 0) await notify(env, { to: OFC, type: 'ofcdm', actorId: user.id, actorName: user.name, ref: cid, snippet: text.trim() || (image ? '📷 Foto' : kind === 'fig' ? figSnippet(ref) : '') }); }
     else if (pending.n === 0 && !c[otherMute]) await notify(env, kind === 'fig' ? { to: other, type: 'dmfig', actorId: user.id, actorName: user.name, ref: cid, snippet: ref } : { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
+    /* o app põe a mensagem na tela sozinho e não relê nada: a próxima consulta leve ("tem novidade?") só lê a linha da conversa */
     return json({ id, t: now }, 201);
+  }
+
+  /* aceitar o pedido de mensagem (só quem recebeu). Quem enviou não recebe aviso. */
+  if (sub === 'aceitar' && m === 'POST') {
+    await env.DB.prepare('UPDATE convs SET pedido = 0 WHERE id = ? AND pedido = ?').bind(cid, ladoDe(c, user.id)).run();
+    return json({ ok: true });
   }
 
   /* editar / apagar / denunciar uma mensagem */
@@ -447,4 +557,4 @@ export async function chatApi(req, env, user, p, m, h) {
   return null;
 }
 
-const url_mark = (req) => new URL(req.url).searchParams.get('peek') !== '1';
+const url_mark = (req) => { const q = new URL(req.url).searchParams; return q.get('peek') !== '1' && q.get('nomark') !== '1'; };
