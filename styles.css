@@ -3644,3 +3644,16 @@ html[data-theme=dark] .bub.ot .chlk{color:#7cb8ff}
 .chpedb .btn{flex:1;min-width:0;padding-left:6px;padding-right:6px}
 .chnota{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:var(--fs1);line-height:1.35;padding:0 6px 8px}
 .chnota svg{flex:none;margin-top:1px}
+
+/* ===== Selo pontilhado (só no próprio perfil, sem plano): quase apagado, com uma luzinha a cada ~4 s ===== */
+.sghost{--sgc:#b4bac3;--sgl:#ffffff;display:inline-grid;place-items:center;width:24px;height:24px;margin-left:6px;padding:0;border:0;background:none;vertical-align:-3px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+html[data-theme=dark] .sghost{--sgc:#5f6774;--sgl:#c9d0da}
+.sghost svg{overflow:visible}
+.sghost stop{stop-color:var(--sgl)}
+.sghost .sgp,.sghost .sgc{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sghost>svg>.sgp,.sghost>svg>.sgc{stroke:var(--sgc)}
+.sghost .sgp{stroke-width:1.5;stroke-dasharray:.1 1.75}
+.sghost .sgc{stroke-width:1.7}
+.sghost .sgluz{animation:sgluz 4s ease-in-out infinite}
+@keyframes sgluz{0%,65%{transform:translateX(0)}100%{transform:translateX(34px)}}
+@media (prefers-reduced-motion:reduce){.sghost .sgluz{animation:none;display:none}}

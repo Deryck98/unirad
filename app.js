@@ -387,6 +387,14 @@ const seloPost = (p) => (p.authorId || p.official ? selo({ official: p.official,
 /* nome que corta com "…" e selo sempre inteiro logo depois (lugares novos) */
 const nomeSelo = (nome, o) => { const sl = selo(o); return sl ? `<span class="nsel"><span class="nst">${esc(nome)}</span>${sl}</span>` : esc(nome); };
 const xbadge = (u, tap) => (u && u.verified ? vbadge(1, u.verde, tap) : sbadge(u && u.student));
+/* selo pontilhado (só no PRÓPRIO perfil): contorno ondulado pontilhado com o certo dentro, quase apagado, e uma luzinha que passa
+   pelo desenho a cada ~4 s (só CSS; parada com "reduzir movimento"). Mesma regra do botão "Planos UniRad": técnico ou tecnólogo
+   com selo azul e sem plano. Nunca para estudante, conta UniRad nem contas do Painel. Toque: abre os Planos UniRad. */
+const SELO_ONDA = 'M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z', SELO_CERTO = 'M7.8 12.2l2.9 2.9 5.6-6';
+const seloFantasmaVe = (u) => !!(u && Store.mode === 'api' && u.verified && !u.student && !u.admin && !u.official && u.id !== 'unirad' && !(u.selo && (u.selo.verde || u.selo.convite)));
+let sgId = 0;
+const seloFantasma = () => { const m = 'sgm' + (++sgId), g = 'sgg' + sgId;
+  return `<button type="button" class="sghost" data-action="pg-basico" aria-label="Conheça os Planos UniRad e ganhe o selo verde"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="${g}"><stop offset="0" stop-opacity="0"/><stop offset=".5"/><stop offset="1" stop-opacity="0"/></linearGradient><mask id="${m}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path d="${SELO_ONDA}" class="sgp" stroke="#fff"/><path d="${SELO_CERTO}" class="sgc" stroke="#fff"/></mask></defs><path d="${SELO_ONDA}" class="sgp"/><path d="${SELO_CERTO}" class="sgc"/><g mask="url(#${m})"><rect class="sgluz" x="-10" y="0" width="10" height="24" fill="url(#${g})"/></g></svg></button>`; };
 /* guarda o tamanho das fotos já vistas: ao voltar ao Início a tela não pula */
 const imgDims = new Map();
 document.addEventListener('load', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('pimg') && t.naturalWidth) imgDims.set(t.getAttribute('src'), [t.naturalWidth, t.naturalHeight]); }, true);
@@ -5167,7 +5175,7 @@ function screenProfile() {
   return `<main class="prof">
     <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>${api && u.admin ? fndBtn() : ''}
       <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${celular() ? nAbr(u.posts) : u.posts}</b><span>${rotPub(u.posts, u.posts === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="open-followers"><b>${nAbr(u.followers)}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>` : ''}</div>
-      <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}`}</h2>
+      <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}${seloFantasmaVe(u) ? seloFantasma() : ''}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
       ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me', u)}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
