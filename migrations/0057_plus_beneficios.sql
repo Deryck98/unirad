@@ -20,6 +20,3 @@ CREATE INDEX IF NOT EXISTS idx_posts_turbo ON posts (turbo_ate) WHERE turbo_ate 
 ALTER TABLE cursos ADD COLUMN turbo_ate INTEGER;
 CREATE INDEX IF NOT EXISTS idx_cursos_turbo ON cursos (turbo_ate) WHERE turbo_ate IS NOT NULL;
 ALTER TABLE pedidos ADD COLUMN cheio INTEGER;
-ALTER TABLE cursos ADD COLUMN turbo_ate INTEGER;
-CREATE INDEX IF NOT EXISTS idx_cursos_turbo ON cursos (turbo_ate) WHERE turbo_ate IS NOT NULL;
-ALTER TABLE pedidos ADD COLUMN cheio INTEGER;
