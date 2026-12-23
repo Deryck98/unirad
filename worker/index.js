@@ -8,6 +8,7 @@ import { quizApi, quizAdmin, quizLembrete, quizUsaImagem } from './quiz.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
 import { runBackup, BACKUP_KEEP } from './backup.js';
+import { copiaNova, copiaTira, copiaParaLixeiraFundo, copiaRotina, copiaEstado } from './fotocopia.js';
 import { corrReady, corrDoUser, corrVisto, corrFeita, corrPedir, corrLista, corrAcao, corrCron, limitada, rotaBloqueada, LIMITADA_MSG } from './correcao.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoTurbo } from './cursos.js';
 import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
@@ -629,6 +630,7 @@ async function deleteAccount(req, env, user) {
   const ups = await env.DB.prepare('SELECT key FROM uploads WHERE user_id = ?').bind(id).all();
   const allKeys = ups.results.flatMap((r) => [r.key, 't/' + r.key]); /* a foto e a miniatura */
   for (let i = 0; i < allKeys.length; i += 500) await env.PHOTOS.delete(allKeys.slice(i, i + 500));
+  await copiaParaLixeiraFundo(env, ups.results.map((r) => r.key)); /* conta apagada: as cópias ficam 30 dias na lixeira */
   for (const c of (await env.DB.prepare("SELECT community_id FROM community_members WHERE user_id = ? AND role != 'banned'").bind(id).all()).results) {
     const adm = await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND role = 'admin' AND user_id != ?").bind(c.community_id, id).first();
     if (adm) continue;
@@ -1161,6 +1163,7 @@ async function upload(req, env, user, url) {
   const key = `${crypto.randomUUID()}${dims}.${kind[1]}`;
   await env.PHOTOS.put(key, buf, { httpMetadata: { contentType: kind[0] } });
   await env.DB.prepare('INSERT INTO uploads (key, user_id, created_at) VALUES (?, ?, ?)').bind(key, user.id, Date.now()).run();
+  await copiaNova(env, key, buf, kind[0]); /* cópia de segurança das fotos */
   return json({ key }, 201);
 }
 
@@ -1190,10 +1193,12 @@ async function ownUpload(env, user, key) {
   if (!r) throw bad('Foto inválida.');
 }
 
-async function dropImage(env, key) {
+/* semLixeira: foto de status vencido (não guarda a cópia por mais 30 dias) */
+async function dropImage(env, key, semLixeira = false) {
   if (!key) return;
   await env.PHOTOS.delete([key, 't/' + key]);
   await env.DB.prepare('DELETE FROM uploads WHERE key = ?').bind(key).run();
+  if (semLixeira) await copiaTira(env, key); else await copiaParaLixeiraFundo(env, [key]); /* a cópia fica 30 dias na lixeira */
 }
 
 const tagKey = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -1854,8 +1859,8 @@ async function dropExpiredStories(env, max = 30) {
   const old = await env.DB.prepare('SELECT id, image, stickers FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
     await env.DB.batch([...(await stComDel(env, r.id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(r.id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
-    if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
-    for (const dk of camadaKeys(r.stickers)) await dropImage(env, dk).catch(() => {});
+    if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image, true); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
+    for (const dk of camadaKeys(r.stickers)) await dropImage(env, dk, true).catch(() => {});
   }
   return old.results.length;
 }
@@ -2323,8 +2328,8 @@ async function storyAction(env, user0, id, action, m, req) {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
     /* o dono apagou: as respostas do deslizante e os avisos pedidos da contagem saem junto */
     await env.DB.batch([...(await stComDel(env, id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(id)] : []), ...((await hasCnt(env)) ? [env.DB.prepare('DELETE FROM story_contagem_avisos WHERE story_id = ?').bind(id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
-    if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image);
-    for (const dk of camadaKeys(st.stickers)) await dropImage(env, dk).catch(() => {});
+    if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image, true);
+    for (const dk of camadaKeys(st.stickers)) await dropImage(env, dk, true).catch(() => {});
     return json({ ok: true });
   }
   if (action === 'views' && m === 'GET') {
@@ -2592,9 +2597,9 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/backup' && m === 'GET') {
     const r = await env.DB.prepare("SELECT v FROM config WHERE k = 'last_backup'").first();
     const l = await env.PHOTOS.list({ prefix: 'backups/' });
-    return json({ last: r ? JSON.parse(r.v) : null, count: l.objects.length, keep: BACKUP_KEEP });
+    return json({ last: r ? JSON.parse(r.v) : null, count: l.objects.length, keep: BACKUP_KEEP, fotos: await copiaEstado(env).catch(() => null) });
   }
-  if (p === '/api/admin/backup' && m === 'POST') { await rateLimitSimple(env, 'backup', 10, 3600000); return json({ last: await runBackup(env) }); }
+  if (p === '/api/admin/backup' && m === 'POST') { await rateLimitSimple(env, 'backup', 10, 3600000); const last = await runBackup(env); const fotos = await copiaRotina(env).catch(() => null); return json({ last, fotos }); }
   if (p === '/api/admin/reports' && m === 'GET') {
     const r = await env.DB.prepare(
       `SELECT p.id, p.text, p.anon, p.author_name, p.user_id, p.region, p.created_at, p.image,
@@ -3212,7 +3217,7 @@ const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
-    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
+    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), copiaRotina(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
