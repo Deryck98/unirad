@@ -5,8 +5,12 @@
    com imagem enviada pelo caminho de fotos (uploads), fonte, licença livre e crédito obrigatórios.
    Migração 0058_quiz.sql: sem as tabelas, o quiz fica desligado (o cartão não aparece). */
 import { notify } from './notify.js';
+import { QUIZ_TEMAS, IMPORT_MAX, IMPORT_TEXTO_MAX, leQuizTexto, chaveDe, baixaImagem, norm } from './quizimport.js';
+/* Migração 0059_quiz_texto.sql: perguntas só de texto (tipo), tema, enunciado e chave (para achar repetidas).
+   Sem ela, o quiz segue só com radiografia, e "Só texto" e "Importar várias" avisam que falta a migração. */
 
-export const QUIZ_LICENCAS = ['Domínio público', 'CC0', 'CC-BY'];
+import { QUIZ_LICENCAS } from './quizimport.js';
+export { QUIZ_LICENCAS };
 const PONTOS = 10, POR_DIA = 3, MEDALHAS = [[7, 'seq7', '7 dias seguidos'], [30, 'seq30', '30 dias seguidos'], [100, 'seq100', '100 dias seguidos']];
 const BR = 3 * 3600000; /* Brasília: UTC-3, sem horário de verão */
 export const diaBr = (t = Date.now()) => new Date(t - BR).toISOString().slice(0, 10);
@@ -22,6 +26,9 @@ export async function hasQuiz(env) { if (!quizOk) { try { await env.DB.prepare('
    Rodízio pela ordem de cadastro: com 30 perguntas, nenhuma se repete em 10 dias. */
 let diaCache = null;
 export function quizCacheLimpa() { diaCache = null; }
+let quiz2Ok = false;
+export async function hasQuiz2(env) { if (!quiz2Ok) { try { await env.DB.prepare('SELECT tipo, tema, enunciado, chave FROM quiz_perguntas LIMIT 0').all(); quiz2Ok = true; } catch { /* 0059 ainda não aplicada */ } } return quiz2Ok; }
+const COLS2 = ', tipo, tema, enunciado';
 async function perguntasDoDia(env, dia) {
   if (diaCache && diaCache.dia === dia && Date.now() - diaCache.t < 600000) return diaCache.ids;
   const c = await env.DB.prepare("SELECT v FROM config WHERE k = 'quiz:dia'").first();
@@ -42,7 +49,8 @@ const placarVazio = { seq: 0, recorde: 0, ultimo_dia: null, semana: null, pts_se
 const seqViva = (pl, dia) => (pl.ultimo_dia === dia || pl.ultimo_dia === diaDe(diaNum(dia) - 1) ? pl.seq : 0);
 const placarOut = (pl, dia) => ({ seq: seqViva(pl, dia), recorde: pl.recorde || 0, acertos: pl.acertos || 0, pontosSemana: pl.semana === semanaDe(dia) ? pl.pts_semana : 0, esconder: !!pl.esconder, medalhas: medalhasDe(pl) });
 const perguntaOut = (q, ordem, resp) => ({
-  ordem, img: q.img, ops: JSON.parse(q.ops), fonte: q.fonte, licenca: q.licenca, credito: q.credito,
+  ordem, tipo: q.tipo === 'texto' ? 'texto' : 'img', tema: q.tema || '', enunciado: q.enunciado || '',
+  img: q.tipo === 'texto' ? '' : q.img, ops: JSON.parse(q.ops), fonte: q.fonte, licenca: q.licenca, credito: q.credito,
   ...(resp ? { resp: { escolha: resp.escolha, certo: !!resp.certo, certa: q.certa, explica: q.explica } } : {})
 });
 
@@ -54,8 +62,9 @@ export async function quizApi(req, env, user, p, m, url, h) {
   if (p === '/api/quiz' && m === 'GET') {
     const ids = await perguntasDoDia(env, dia);
     if (!ids.length) return json({ on: false });
+    const c2 = (await hasQuiz2(env)) ? COLS2 : '';
     const [qs, rs, pl] = await Promise.all([
-      env.DB.prepare(`SELECT id, img, ops, certa, explica, fonte, licenca, credito FROM quiz_perguntas WHERE id IN (?, ?, ?)`).bind(...ids).all(),
+      env.DB.prepare(`SELECT id, img, ops, certa, explica, fonte, licenca, credito${c2} FROM quiz_perguntas WHERE id IN (?, ?, ?)`).bind(...ids).all(),
       env.DB.prepare('SELECT ordem, escolha, certo FROM quiz_respostas WHERE user_id = ? AND dia = ?').bind(user.id, dia).all(),
       env.DB.prepare('SELECT * FROM quiz_placar WHERE user_id = ?').bind(user.id).first()
     ]);
@@ -70,7 +79,7 @@ export async function quizApi(req, env, user, p, m, url, h) {
     if (!Number.isInteger(escolha) || escolha < 0 || escolha > 3) throw bad('Escolha uma das opções.');
     const ids = await perguntasDoDia(env, dia);
     if (!ids.length) throw new HttpError(404, 'O quiz ainda não está disponível.');
-    const q = await env.DB.prepare('SELECT id, img, ops, certa, explica, fonte, licenca, credito FROM quiz_perguntas WHERE id = ?').bind(ids[ordem - 1]).first();
+    const q = await env.DB.prepare(`SELECT id, img, ops, certa, explica, fonte, licenca, credito${(await hasQuiz2(env)) ? COLS2 : ''} FROM quiz_perguntas WHERE id = ?`).bind(ids[ordem - 1]).first();
     if (!q) { quizCacheLimpa(); throw new HttpError(404, 'Esta pergunta não está mais disponível.'); }
     const certo = escolha === q.certa ? 1 : 0, agora = Date.now();
     const ins = await env.DB.prepare('INSERT OR IGNORE INTO quiz_respostas (user_id, dia, ordem, pergunta_id, escolha, certo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(user.id, dia, ordem, q.id, escolha, certo, agora).run();
@@ -116,13 +125,21 @@ export async function quizAdmin(req, env, user, p, m, h) {
   const { json, bad, readJson, HttpError, ownUpload } = h;
   if (!(await hasQuiz(env))) throw new HttpError(503, 'Falta aplicar a migração do quiz.');
   if (p === '/api/admin/quiz' && m === 'GET') {
-    const r = await env.DB.prepare('SELECT id, img, ops, certa, explica, fonte, licenca, credito, ativo, criada_em FROM quiz_perguntas ORDER BY criada_em DESC LIMIT 300').all();
-    return json({ itens: r.results.map((q) => ({ ...q, ops: JSON.parse(q.ops), ativo: !!q.ativo })), licencas: QUIZ_LICENCAS });
+    const v2 = await hasQuiz2(env);
+    const r = await env.DB.prepare(`SELECT id, img, ops, certa, explica, fonte, licenca, credito, ativo, criada_em${v2 ? COLS2 : ''} FROM quiz_perguntas ORDER BY criada_em DESC LIMIT 300`).all();
+    return json({ itens: r.results.map((q) => ({ ...q, tipo: q.tipo === 'texto' ? 'texto' : 'img', ops: JSON.parse(q.ops), ativo: !!q.ativo })), licencas: QUIZ_LICENCAS, temas: QUIZ_TEMAS, texto: v2 });
   }
   if (p === '/api/admin/quiz' && m === 'POST') {
-    const b = await readJson(req);
-    const img = typeof b.img === 'string' ? b.img : '';
-    await ownUpload(env, user, img); /* a imagem tem de ter sido enviada pelo caminho seguro de fotos, por quem cadastra */
+    const b = await readJson(req), v2 = await hasQuiz2(env);
+    const tipo = b.tipo === 'texto' ? 'texto' : 'img';
+    if (tipo === 'texto' && !v2) throw new HttpError(503, 'Pergunta só de texto: falta aplicar a migração 0059.');
+    const tema = v2 ? (QUIZ_TEMAS.find((t) => norm(t) === norm(b.tema)) || (b.tema ? '' : 'Outro')) : '';
+    if (v2 && !tema) throw bad('Escolha um tema da lista.');
+    const enunciado = txt(b.enunciado, 300);
+    if (tipo === 'texto' && (enunciado.length < 10 || enunciado.length > 300)) throw bad('Escreva a pergunta (10 a 300 letras).');
+    if (enunciado.length > 300) throw bad('A pergunta passa de 300 letras.');
+    const img = tipo === 'texto' ? '' : typeof b.img === 'string' ? b.img : '';
+    if (tipo === 'img') await ownUpload(env, user, img); /* a imagem tem de ter sido enviada pelo caminho seguro de fotos, por quem cadastra */
     const ops = Array.isArray(b.ops) ? b.ops.map((o) => txt(o, 60)) : [];
     if (ops.length !== 4 || ops.some((o) => !o || o.length > 60)) throw bad('Escreva as 4 opções (até 60 letras cada).');
     if (new Set(ops.map((o) => o.toLowerCase())).size !== 4) throw bad('As 4 opções precisam ser diferentes.');
@@ -130,19 +147,28 @@ export async function quizAdmin(req, env, user, p, m, h) {
     if (!Number.isInteger(certa) || certa < 0 || certa > 3) throw bad('Marque qual opção é a certa.');
     const explica = txt(b.explica, 400);
     if (explica.length < 10 || explica.length > 400) throw bad('Escreva a explicação de como reconhecer (10 a 400 letras).');
-    const fonte = txt(b.fonte, 300);
-    let fu = null; try { fu = new URL(fonte); } catch { fu = null; }
-    if (!fu || fu.protocol !== 'https:' || fonte.length > 300) throw bad('Fonte: cole o endereço (https://) de onde veio a imagem.');
-    const licenca = QUIZ_LICENCAS.includes(b.licenca) ? b.licenca : '';
-    if (!licenca) throw bad('Licença: só domínio público, CC0 ou CC-BY.');
-    const credito = txt(b.credito, 120);
-    if (credito.length < 2 || credito.length > 120) throw bad('Escreva o crédito da imagem (autor).');
+    let fonte = '', licenca = '', credito = '';
+    if (tipo === 'img') {
+      fonte = txt(b.fonte, 300);
+      let fu = null; try { fu = new URL(fonte); } catch { fu = null; }
+      if (!fu || fu.protocol !== 'https:' || fonte.length > 300) throw bad('Fonte: cole o endereço (https://) de onde veio a imagem.');
+      licenca = QUIZ_LICENCAS.includes(b.licenca) ? b.licenca : '';
+      if (!licenca) throw bad('Licença: só domínio público, CC0 ou CC-BY.');
+      credito = txt(b.credito, 120);
+      if (credito.length < 2 || credito.length > 120) throw bad('Escreva o crédito da imagem (autor).');
+    }
     const id = crypto.randomUUID();
-    await env.DB.prepare('INSERT INTO quiz_perguntas (id, img, ops, certa, explica, fonte, licenca, credito, ativo, criada_em, criada_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+    if (v2) {
+      const chave = chaveDe({ tipo, enunciado, img });
+      if (tipo === 'texto' && await env.DB.prepare('SELECT 1 AS x FROM quiz_perguntas WHERE chave = ? LIMIT 1').bind(chave).first()) throw new HttpError(409, 'Já existe uma pergunta com esse enunciado.');
+      await env.DB.prepare('INSERT INTO quiz_perguntas (id, img, ops, certa, explica, fonte, licenca, credito, ativo, criada_em, criada_por, tipo, tema, enunciado, chave) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)')
+        .bind(id, img, JSON.stringify(ops), certa, explica, fonte, licenca, credito, Date.now(), user.id, tipo, tema, enunciado, chave).run();
+    } else await env.DB.prepare('INSERT INTO quiz_perguntas (id, img, ops, certa, explica, fonte, licenca, credito, ativo, criada_em, criada_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
       .bind(id, img, JSON.stringify(ops), certa, explica, fonte, licenca, credito, Date.now(), user.id).run();
     quizCacheLimpa();
     return json({ ok: true, id }, 201);
   }
+  if (p === '/api/admin/quiz/importar' && m === 'POST') return quizImporta(req, env, user, h);
   const mm = /^\/api\/admin\/quiz\/([0-9a-f-]{36})$/.exec(p);
   if (mm && m === 'PATCH') {
     /* desligar ou religar: as perguntas de hoje continuam as mesmas até virar o dia */
@@ -172,3 +198,65 @@ export async function quizLembrete(env, agora = Date.now(), forca = false) {
 
 /* a imagem de uma pergunta do quiz conta como "em uso" (não é apagada do armazenamento) */
 export async function quizUsaImagem(env, key) { return (await hasQuiz(env)) && !!(await env.DB.prepare('SELECT 1 AS x FROM quiz_perguntas WHERE img = ? LIMIT 1').bind(key).first()); }
+
+/* "Importar várias" (só o fundador; quem chama é adminApi, depois de conferir is_admin).
+   { texto } confere e NÃO grava: devolve cada pergunta lida, o erro de cada uma (com a linha) e as repetidas.
+   { texto, gravar: true, de, ate } grava as perguntas certas desse trecho (o app manda de 5 em 5, para cada chamada
+   baixar poucas imagens). Repetidas (mesmo enunciado, no texto ou no banco) são avisadas e ignoradas. Entram ativas.
+   Custo: conferir = 1 leitura por pergunta (índice idx_quiz_chave); gravar = 1 gravação por pergunta (+1 por imagem). */
+async function quizImporta(req, env, user, h) {
+  const { json, bad, HttpError, limite } = h;
+  if (!(await hasQuiz2(env))) throw new HttpError(503, 'Importar várias: falta aplicar a migração 0059.');
+  const len = Number(req.headers.get('content-length') || 0);
+  if (len > IMPORT_TEXTO_MAX * 4 + 2000) throw new HttpError(413, 'Texto grande demais. Cole até 100 perguntas por vez.');
+  const corpo = await req.text();
+  if (corpo.length > IMPORT_TEXTO_MAX * 4 + 2000) throw new HttpError(413, 'Texto grande demais. Cole até 100 perguntas por vez.');
+  let b = null; try { b = JSON.parse(corpo); } catch { b = null; }
+  const texto = b && typeof b.texto === 'string' ? b.texto : '';
+  if (!texto.trim()) throw bad('Cole o texto das perguntas.');
+  if (texto.length > IMPORT_TEXTO_MAX) throw new HttpError(413, 'Texto grande demais. Cole até 100 perguntas por vez.');
+  const itens = leQuizTexto(texto);
+  if (!itens.length) throw bad('Nenhuma pergunta encontrada. Confira o formato.');
+  if (itens.length > IMPORT_MAX) throw bad(`São ${itens.length} perguntas. O limite é ${IMPORT_MAX} por vez.`);
+  /* repetidas dentro do próprio texto */
+  const vistas = new Map();
+  for (const q of itens) { if (vistas.has(q.chave)) q.repetida = `igual à pergunta ${vistas.get(q.chave)}`; else vistas.set(q.chave, q.n); }
+  const gravar = !!(b && b.gravar);
+  const de = gravar ? Math.max(1, Math.floor(Number(b.de) || 1)) : 1, ate = gravar ? Math.min(itens.length, de + 4, Math.floor(Number(b.ate) || itens.length)) : itens.length;
+  const alvo = itens.filter((q) => q.n >= de && q.n <= ate);
+  /* repetidas no banco (só das perguntas sem erro): consulta pelo índice idx_quiz_chave, de 50 em 50 */
+  const buscar = alvo.filter((q) => !q.erros.length && !q.repetida).map((q) => q.chave);
+  const noBanco = new Set();
+  for (let i = 0; i < buscar.length; i += 50) {
+    const pedaco = buscar.slice(i, i + 50);
+    const r = await env.DB.prepare(`SELECT chave FROM quiz_perguntas WHERE chave IN (${pedaco.map(() => '?').join(',')})`).bind(...pedaco).all();
+    r.results.forEach((x) => noBanco.add(x.chave));
+  }
+  for (const q of alvo) if (!q.repetida && noBanco.has(q.chave)) q.repetida = 'já existe no quiz';
+  const saida = (q) => ({ n: q.n, linha: q.linha, tipo: q.tipo, tema: q.tema, enunciado: q.enunciado, certa: q.certa >= 0 ? 'ABCD'[q.certa] : '', erros: q.erros, repetida: q.repetida || '', importada: !!q.importada });
+  if (!gravar) {
+    return json({ total: itens.length, certas: itens.filter((q) => !q.erros.length && !q.repetida).length, repetidas: itens.filter((q) => q.repetida).length,
+      comErro: itens.filter((q) => q.erros.length).length, itens: itens.map(saida) });
+  }
+  await limite(env, 'qzi', user.id);
+  const agora = Date.now(), ins = [];
+  for (const q of alvo) {
+    if (q.erros.length || q.repetida) continue;
+    let img = '';
+    if (q.tipo === 'img') {
+      try {
+        const f = await baixaImagem(q.imagem, h.fetchImg || fetch);
+        img = `${crypto.randomUUID()}.${f.ext}`;
+        await env.PHOTOS.put(img, f.buf, { httpMetadata: { contentType: f.tipo } });
+        ins.push(env.DB.prepare('INSERT INTO uploads (key, user_id, created_at) VALUES (?, ?, ?)').bind(img, user.id, agora));
+      } catch (e) { q.erros.push(`IMAGEM: ${String((e && e.message) || 'não foi possível baixar').slice(0, 120)}`); continue; }
+    }
+    ins.push(env.DB.prepare('INSERT INTO quiz_perguntas (id, img, ops, certa, explica, fonte, licenca, credito, ativo, criada_em, criada_por, tipo, tema, enunciado, chave) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), img, JSON.stringify(q.ops), q.certa, q.explica, q.fonte, q.licenca, q.credito, agora + q.n, user.id, q.tipo, q.tema, q.enunciado, q.chave));
+    q.importada = true;
+  }
+  if (ins.length) await env.DB.batch(ins);
+  quizCacheLimpa();
+  return json({ de, ate, total: itens.length, importadas: alvo.filter((q) => q.importada).length, repetidas: alvo.filter((q) => q.repetida).length,
+    comErro: alvo.filter((q) => q.erros.length).length, itens: alvo.map(saida) });
+}

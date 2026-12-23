@@ -483,6 +483,7 @@ const LIMITS = {
   fwd: [400, DAY, 'Você chegou ao limite de seguir pessoas por hoje. Tente de novo amanhã.'],
   ev: [60, 3600000, 'Você marcou e desmarcou "Vou" muitas vezes em pouco tempo. Espere um pouco.'],
   gs: [10, DAY, 'Você já salvou seus hobbies e gostos 10 vezes hoje. Tente de novo amanhã.'],
+  qzi: [60, 3600000, 'Muitas importações de perguntas em pouco tempo. Espere alguns minutos e tente de novo.'],
 };
 async function limit(env, kind, userId) {
   const [max, win, msg] = LIMITS[kind];
@@ -2477,7 +2478,7 @@ async function rateLimitSimple(env, name, max, win) {
 
 async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
-  if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload }); if (qr) return qr; }
+  if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
   const now = Date.now(), n1 = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
   if (p === '/api/admin/pergunta-do-dia' && m === 'GET') return json(await proximaPergunta(env));
   /* posts oficiais programados (agenda) */

@@ -161,6 +161,7 @@ const api = {
   quizAdmin() { return call('GET', '/admin/quiz'); },
   quizAdminNova(b) { return call('POST', '/admin/quiz', b); },
   quizAdminAtivo(id, ativo) { return call('PATCH', `/admin/quiz/${id}`, { ativo }); },
+  quizAdminImporta(texto, gravar, de, ate) { return call('POST', '/admin/quiz/importar', gravar ? { texto, gravar: true, de, ate } : { texto }); },
   viewStory(id) { return call('POST', `/stories/${id}/view`); },
   async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },
   zapStory(id, reaction) { return call('POST', `/stories/${id}/zap`, reaction ? { reaction } : undefined); },

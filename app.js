@@ -2751,7 +2751,7 @@ function stFigOpcoes() {
   return [sn && !sn.vez ? ['sn-vez', 'Sua vez', 'repeat', '#d6336c'] : null, so ? ['sx-ask', 'Pergunta aí', '?', '#7048e8'] : null, so ? ['sx-link', 'Link', 'link', '#1f6feb'] : null,
     ui.stRes || ui.stNota ? null : ['stedit-poll', 'Enquete', 'poll', '#0c8599'], ['stedit-mention', 'Marcar pessoas', '@', '#e8590c'],
     sn && sn.fila ? null : ['sx-emo', 'Emoji', 'smile', '#f08c00'], so ? ['sx-foto', 'Foto', 'foto', '#2f9e44'] : null, sn && sn.fila ? null : ['sx-tag', 'Hashtag', 'hash', '#5c7cfa'],
-    api6 ? ['sx-sld', 'Deslizante', 'slider', '#e64980'] : null, api6 ? ['sx-cnt', 'Contagem', 'clock', '#0b7285'] : null].filter(Boolean);
+    api6 ? ['sx-sld', 'Deslizante', 'slider', '#e64980'] : null, api6 ? ['sx-termo', 'Termômetro', 'slider', '#e8590c'] : null, api6 ? ['sx-cnt', 'Contagem', 'clock', '#0b7285'] : null].filter(Boolean);
 }
 /* Fase 5: quantas figurinhas o status já tem (o servidor aceita até ST_ADES_MAX; a posição do "Sua vez" não conta) */
 const ST_ADES_MAX = 6;
@@ -2803,6 +2803,8 @@ async function stFaseAcao(a, el) {
   /* Fase 6: deslizante e contagem (editor) */
   if (a === 'sx-sld') { if (stAdesCheio(ui.stSld)) return true; ui.stX = 'sld'; ui.stSldEd = null; render(); const i = document.getElementById('sxSldQ'); if (i) i.focus(); return true; }
   if (a === 'sx-sld-e') { const q = (document.getElementById('sxSldQ') || {}).value; ui.stSldEd = { ...(ui.stSldEd || {}), q: q != null ? q : '', e: el.dataset.e }; render(); return true; }
+  /* Termômetro do plantão: botão próprio na bandeja; abre o deslizante já com a pergunta e o 🔥 (dá para trocar) */
+  if (a === 'sx-termo') { if (stAdesCheio(ui.stSld)) return true; ui.stX = 'sld'; ui.stSldEd = { q: 'Como está o plantão hoje?', e: '🔥' }; render(); return true; }
   if (a === 'sx-sld-termo') { ui.stSldEd = { q: 'Como está o plantão hoje?', e: '🔥' }; render(); return true; }
   if (a === 'sx-sld-ok') {
     const q = String((document.getElementById('sxSldQ') || {}).value || '').replace(/\s+/g, ' ').trim(), e = (ui.stSldEd && ui.stSldEd.e) || (ui.stSld && ui.stSld.e) || SLD_EMOS[0];
@@ -5520,7 +5522,7 @@ function quizCard() {
   const pl = ui.qz.d.placar, n = qzFeitas().length, fim = n >= 3, me = ui.qz.rank && ui.qz.rank.br && ui.qz.rank.br.eu;
   const sub = fim ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'} · ${qzPts()} pts hoje${me ? `<br>${me.pos}º no Brasil esta semana` : ''}`
     : `${pl.seq ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Comece a sua sequência 🔥'}<br>${3 - n} ${3 - n === 1 ? 'pergunta nova' : 'perguntas novas'} hoje`;
-  return `<section class="qzcard" aria-label="Que exame é esse?"><span class="qzic" aria-hidden="true">🩻</span><span class="qztx"><b>Que exame é esse?</b><small>${sub}</small></span><button type="button" class="qzbtn${fim ? ' out' : ''}" data-action="qz-abrir">${fim ? 'Volte amanhã' : 'Jogar agora'}</button></section>`;
+  return `<section class="qzcard qzfun" aria-label="Que exame é esse?"><span class="qzic" aria-hidden="true">🩻</span><span class="qztx"><b>Que exame é esse?</b><small>${sub}</small></span><button type="button" class="qzbtn${fim ? ' out' : ''}" data-action="qz-abrir">${fim ? 'Volte amanhã' : 'Jogar agora'}</button></section>`;
 }
 function quizPerfil() {
   if (!qzOn()) return '';
@@ -5534,29 +5536,68 @@ async function quizAbrir() {
   await loadQuiz(true);
   if (!qzOn()) return toast('O quiz ainda não começou. Volte mais tarde.');
   const n = qzFeitas().length; ui.qz.tela = n >= 3 ? 'fim' : 'jogo'; ui.qz.i = Math.min(n, 2); ui.qz.visto = null;
-  openOver('quiz');
+  openOver('quiz'); qzCrono();
 }
-function quizSheet(titulo, inner) {
-  const pl = ui.qz.d.placar;
-  return `<div class="overlay" data-action="close-modal"><div class="sheet qzfull" role="dialog" aria-label="${esc(titulo)}" data-stop="1" id="gsheet">
-    <div class="grab" id="grab"><i></i></div><div class="row between qztop"><h3>${esc(titulo)}</h3><span class="qzpill" aria-label="Sequência de ${pl.seq} dias">🔥 ${pl.seq}</span><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
+/* sons do quiz: gerados no aparelho (Web Audio), sem arquivos nem músicas. DESLIGADOS por padrão; a escolha fica
+   salva no aparelho. Só tocam depois de um toque (o navegador exige) e nunca fora do quiz. */
+const QZ_SOM_K = 'unirad-quiz-som', QZ_VIB_K = 'unirad-quiz-vib';
+const qzSomOn = () => { try { return localStorage.getItem(QZ_SOM_K) === '1'; } catch { return false; } };
+const qzVibPode = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && !/iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+const qzVibOn = () => { try { return qzVibPode() && localStorage.getItem(QZ_VIB_K) === '1'; } catch { return false; } };
+let qzAc = null;
+function qzSom(tipo) {
+  if (!qzSomOn() || ui.modal !== 'quiz') return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    if (!qzAc) qzAc = new AC(); if (qzAc.state === 'suspended') qzAc.resume();
+    const t0 = qzAc.currentTime, nota = (f, ini, dur, forma = 'sine', vol = 0.18) => {
+      const o = qzAc.createOscillator(), g = qzAc.createGain(); o.type = forma; o.frequency.setValueAtTime(f, t0 + ini);
+      g.gain.setValueAtTime(0.0001, t0 + ini); g.gain.exponentialRampToValueAtTime(vol, t0 + ini + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + ini + dur);
+      o.connect(g).connect(qzAc.destination); o.start(t0 + ini); o.stop(t0 + ini + dur + 0.02);
+    };
+    if (tipo === 'toque') nota(660, 0, 0.06, 'triangle', 0.12);
+    else if (tipo === 'certo') { nota(988, 0, 0.18); nota(1319, 0.09, 0.35); }
+    else if (tipo === 'erro') { nota(220, 0, 0.28, 'triangle', 0.14); nota(185, 0.12, 0.32, 'triangle', 0.12); }
+    else if (tipo === 'fanfarra') [523, 659, 784, 1047].forEach((f, i) => nota(f, i * 0.09, i === 3 ? 0.45 : 0.14, 'triangle', 0.16));
+    else if (tipo === 'tique') nota(1200, 0, 0.03, 'square', 0.05);
+  } catch { /* sem som: segue o jogo */ }
+}
+const qzVibra = (p) => { if (qzVibOn()) try { navigator.vibrate(p); } catch { /* ok */ } };
+/* cronômetro por pergunta: PRONTO, mas DESLIGADO (0). Com segundos > 0: barra de tempo e tique-taque nos últimos 5 s;
+   ao zerar, a pergunta continua respondível (sem perder pontos). */
+const QZ_CRONO_S = 0;
+/* cor da pergunta pelo tema */
+const QZ_COR = { 'Anatomia': 'anat', 'Posicionamento e incidências': 'pos', 'Física e técnica': 'fis', 'Proteção radiológica': 'prot', 'Direitos e legislação': 'dir' };
+function quizSheet(titulo, inner, cls = '') {
+  const pl = ui.qz.d.placar, som = qzSomOn();
+  const vib = qzVibPode() ? `<button type="button" class="qzsom" data-action="qz-vib" aria-pressed="${qzVibOn()}" aria-label="Vibração do quiz: ${qzVibOn() ? 'ligada' : 'desligada'}">📳</button>` : '';
+  return `<div class="overlay" data-action="close-modal"><div class="sheet qzfull ${cls}" role="dialog" aria-label="${esc(titulo)}" data-stop="1" id="gsheet">
+    <div class="grab" id="grab"><i></i></div><div class="row between qztop"><h3>${esc(titulo)}</h3><span class="qzpill" aria-label="Sequência de ${pl.seq} dias">🔥 ${pl.seq}</span><button type="button" class="qzsom${som ? ' on' : ''}" data-action="qz-som" aria-pressed="${som}" aria-label="Som do quiz: ${som ? 'ligado' : 'desligado'}">${som ? '🔊' : '🔇'}</button>${vib}<button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
 }
 function modalQuiz() {
   const q = ui.qz; if (!qzOn()) return '';
   if (q.tela === 'rank') return quizSheet('Ranking da semana', qzRankHtml());
-  if (q.tela === 'fim') return quizSheet('Que exame é esse?', qzFimHtml());
+  if (q.tela === 'fim') return quizSheet('Que exame é esse?', qzFimHtml(), 'qzt-fim');
   const p = q.d.perguntas[q.i], r = p.resp;
-  const prog = `<div class="qzprog" aria-label="Pergunta ${p.ordem} de 3">${[1, 2, 3].map((i) => `<i class="${i <= p.ordem ? 'on' : ''}"></i>`).join('')}</div>`;
-  const ops = p.ops.map((t, i) => { const c = r ? (i === r.certa ? ' ok' : i === r.escolha ? ' no' : '') : ''; return `<button type="button" class="qzop${c}" data-action="qz-op" data-i="${i}"${r ? ' disabled aria-disabled="true"' : ''}>${esc(t)}${r && i === r.certa ? (r.certo ? ' ✓ +10' : ' ✓') : ''}</button>`; }).join('');
-  const ex = r ? `<div class="qzex" role="status"><b>${r.certo ? '✅ Acertou! +10 pontos' : `❌ Quase! A resposta é ${esc(p.ops[r.certa])}`}</b>${esc(r.explica)}</div><div class="qzacts"><button type="button" class="qzbtn" data-action="qz-prox">${p.ordem < 3 ? 'Próxima pergunta' : 'Ver resultado'}</button></div>` : '';
+  const prog = `<div class="qzprog" aria-label="Pergunta ${p.ordem} de 3">${[1, 2, 3].map((i) => `<i class="${i < p.ordem || (i === p.ordem && r) ? 'on' : i === p.ordem ? 'cur' : ''}"></i>`).join('')}</div>`;
+  const ops = p.ops.map((t, i) => { const c = r ? (i === r.certa ? ' ok' : i === r.escolha ? ' no' : ' apaga') : ''; return `<button type="button" class="qzop qzc${i}${c}" data-action="qz-op" data-i="${i}"${r ? ' disabled aria-disabled="true"' : ''}><i aria-hidden="true">${'ABCD'[i]}</i><span>${esc(t)}</span>${r && i === r.certa ? '<b aria-hidden="true">✓</b>' : ''}</button>`; }).join('');
+  const pl = q.d.placar;
+  const ex = r ? `<div class="qzbanner ${r.certo ? 'ok' : 'no'}" role="status">${r.certo ? `<span class="qzconf" aria-hidden="true">${'<i></i>'.repeat(14)}</span><b class="qzbig">Acertou! <span class="qzmais">+10 pontos</span></b><span class="qzchama" aria-label="Sequência de ${pl.seq} dias">🔥 ${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}</span>` : `<b class="qzbig">Quase!</b><span>A certa é <b>${'ABCD'[r.certa]}: ${esc(p.ops[r.certa])}</b></span>`}</div>
+    <div class="qzex"><b>${r.certo ? 'Por quê' : 'Para a próxima'}</b>${esc(r.explica)}</div><div class="qzacts"><button type="button" class="qzbtn grande" data-action="qz-prox">${p.ordem < 3 ? 'Próxima pergunta' : 'Ver resultado'}</button></div>` : '';
+  const crono = QZ_CRONO_S > 0 && !r ? `<div class="qzcrono" id="qzCrono" style="--s:${QZ_CRONO_S}s" aria-hidden="true"><i></i></div>` : '';
+  const tema = p.tema ? `<span class="qztag">${esc(p.tema)}</span>` : '';
+  const cor = `qzt-${QZ_COR[p.tema] || (p.tipo === 'texto' ? 'outro' : 'img')}${r ? (r.certo ? ' qzr-ok' : ' qzr-no') : ''}`;
+  /* pergunta só de texto: a pergunta grande no cartão branco, no lugar da radiografia (sem crédito de imagem) */
+  if (p.tipo === 'texto') return quizSheet('Que exame é esse?', `<div class="qzbody">${prog}${crono}${tema}<div class="qztxt"><p class="qzq grande">${esc(p.enunciado)}</p></div><div class="qzops">${ops}</div>${ex}</div>`, cor);
   const cred = `<p class="qzcred">Imagem: ${esc(p.credito)} · ${esc(p.licenca)} · <button type="button" class="qzlink" data-action="open-link" data-url="${esc(p.fonte)}">ver fonte</button></p>`;
-  return quizSheet('Que exame é esse?', `<div class="qzbody">${prog}<div class="qzimg"><img src="${imgUrl(p.img)}" alt="Radiografia da pergunta ${p.ordem}"></div>${cred}<p class="qzq">Qual é a incidência?</p>${ops}${ex}</div>`);
+  return quizSheet('Que exame é esse?', `<div class="qzbody">${prog}${crono}${tema}<div class="qzcq"><div class="qzimg"><img src="${imgUrl(p.img)}" alt="Radiografia da pergunta ${p.ordem}"></div><p class="qzq">${esc(p.enunciado || 'Qual é a incidência?')}</p></div>${cred}<div class="qzops">${ops}</div>${ex}</div>`, cor);
 }
 function qzFimHtml() {
-  const pl = ui.qz.d.placar, ac = qzFeitas().filter((x) => x.resp.certo).length;
-  return `<div class="qzbody"><p class="qzres"><b>${ac} de 3</b> · +${ac * 10} pontos hoje</p>
-    <div class="qzshare" aria-label="Cartão da sequência"><span class="f" aria-hidden="true">🔥</span><b>${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}</b><small>no “Que exame é esse?” do UniRad</small></div>
-    <div class="qzacts col"><button type="button" class="qzbtn" data-action="qz-status">Compartilhar no status</button><button type="button" class="qzbtn out" data-action="qz-desafio">Desafiar um colega</button><button type="button" class="qzbtn out" data-action="qz-rank">Ver ranking da semana</button></div>
+  const pl = ui.qz.d.placar, ac = qzFeitas().filter((x) => x.resp.certo).length, me = ui.qz.rank && ui.qz.rank.br && ui.qz.rank.br.eu;
+  const med = ['🎖️', '🥉', '🥈', '🥇'][ac], frase = ['Amanhã tem mais!', 'Bom começo!', 'Mandou bem!', 'Perfeito!'][ac];
+  return `<div class="qzbody qzfim"><div class="qzfimtop"><span class="qzmedg" aria-hidden="true">${med}</span><b class="qzbig">${frase}</b><p class="qzres"><b>${ac} de 3</b> · +${ac * 10} pontos hoje</p>
+    <div class="qzstats"><span><b>🔥 ${pl.seq}</b><small>${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}</small></span><span><b>${pl.pontosSemana || 0}</b><small>pontos na semana</small></span><span><b>${me ? `${me.pos}º` : '–'}</b><small>no Brasil</small></span></div></div>
+    <div class="qzacts col"><button type="button" class="qzbtn grande" data-action="qz-desafio">⚔️ Desafiar um colega</button><button type="button" class="qzbtn out" data-action="qz-status">Compartilhar no status</button><button type="button" class="qzbtn out" data-action="qz-rank">Ver ranking da semana</button></div>
     <h4 class="sxradh">Medalhas</h4>${qzMedalhas(pl)}<p class="muted small qzvolta">Novas perguntas amanhã. O dia vale pelo horário de Brasília.</p></div>`;
 }
 async function qzRank(pinta) {
@@ -5574,16 +5615,36 @@ function qzRankHtml() {
     <p class="muted small">Recomeça toda segunda-feira.</p>${lista}${eu}
     <button type="button" class="qzhide" role="switch" aria-checked="${pl.esconder}" data-action="qz-esconder"><span><b>Esconder meu nome</b><small class="muted">Aparece “Colega anônimo”</small></span><span class="qzsw${pl.esconder ? ' on' : ''}" aria-hidden="true"></span></button></div>`;
 }
+/* cronômetro (só quando QZ_CRONO_S > 0): a barra anda pelo CSS; o tique-taque toca nos últimos 5 segundos */
+let qzCronoT = 0;
+function qzCrono() {
+  clearInterval(qzCronoT); qzCronoT = 0;
+  const q = ui.qz; if (QZ_CRONO_S <= 0 || !q || q.tela !== 'jogo') return;
+  const p = q.d.perguntas[q.i]; if (!p || p.resp) return;
+  const fim = Date.now() + QZ_CRONO_S * 1000;
+  qzCronoT = setInterval(() => {
+    const falta = Math.ceil((fim - Date.now()) / 1000), c = document.getElementById('qzCrono');
+    if (ui.modal !== 'quiz' || !c || p.resp) { clearInterval(qzCronoT); return; }
+    if (falta <= 5 && falta > 0) { c.classList.add('fim'); qzSom('tique'); }
+    if (falta <= 0) { c.classList.add('zero'); clearInterval(qzCronoT); }
+  }, 1000);
+}
 async function quizAcao(a, el) {
   const q = ui.qz; if (!q || !q.d) return;
+  if (a === 'qz-som') { try { localStorage.setItem(QZ_SOM_K, qzSomOn() ? '0' : '1'); } catch { /* ok */ } if (qzSomOn()) qzSom('toque'); return render(); }
+  if (a === 'qz-vib') { try { localStorage.setItem(QZ_VIB_K, qzVibOn() ? '0' : '1'); } catch { /* ok */ } qzVibra(30); return render(); }
   if (a === 'qz-op') {
     const p = q.d.perguntas[q.i]; if (!p || p.resp || q.envia) return;
-    q.envia = true;
-    try { const r = await Store.quizResponder(p.ordem, Number(el.dataset.i)); p.resp = r.resp; q.d.placar = r.placar; q.rank = null; }
-    catch (e) { toast(e.message); }
-    q.envia = false; return render();
+    q.envia = true; qzSom('toque'); el.classList.add('aperta');
+    const seq0 = q.d.placar.seq;
+    try {
+      const r = await Store.quizResponder(p.ordem, Number(el.dataset.i)); p.resp = r.resp; q.d.placar = r.placar; q.rank = null;
+      if (r.resp && r.resp.certo) { qzSom('certo'); qzVibra(40); } else { qzSom('erro'); qzVibra([60, 40, 60]); }
+      if (r.placar && r.placar.seq > seq0) setTimeout(() => qzSom('fanfarra'), 450);
+    } catch (e) { toast(e.message); }
+    q.envia = false; render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return qzCrono();
   }
-  if (a === 'qz-prox') { if (q.i < 2) q.i++; else { q.tela = 'fim'; qzRank(false); } return render(); }
+  if (a === 'qz-prox') { if (q.i < 2) q.i++; else { q.tela = 'fim'; qzRank(false); } render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return qzCrono(); }
   if (a === 'qz-rank') { q.tela = 'rank'; pushH(); render(); return qzRank(true); }
   if (a === 'qz-aba') { q.aba = el.dataset.v === 'reg' ? 'reg' : 'br'; render(); return qzRank(true); }
   if (a === 'qz-esconder') {
@@ -5601,45 +5662,95 @@ async function quizAcao(a, el) {
 }
 /* Painel do fundador: "Perguntas do quiz". A imagem sobe pelo mesmo caminho seguro das fotos (re-gravada no aparelho,
    sem dados escondidos do arquivo); fonte, licença livre e crédito são obrigatórios (o servidor confere tudo de novo). */
-async function qzAdmCarrega() { const A = ui.qza || (ui.qza = {}); try { const r = await Store.quizAdmin(); A.itens = r.itens; A.lic = r.licencas; A.off = false; } catch (e) { A.itens = []; A.off = e.message; } if (ui.modal === 'qzadm') render(); }
+async function qzAdmCarrega() { const A = ui.qza || (ui.qza = {}); try { const r = await Store.quizAdmin(); A.itens = r.itens; A.lic = r.licencas; A.temas = r.temas; A.texto = !!r.texto; A.off = false; } catch (e) { A.itens = []; A.off = e.message; } if (ui.modal === 'qzadm') render(); }
+const QZ_TEMAS = ['Anatomia', 'Posicionamento e incidências', 'Física e técnica', 'Proteção radiológica', 'Direitos e legislação', 'Outro'];
+const QZ_AVISO = 'Só radiografias de domínio público, CC0 ou CC-BY, sem nenhum dado de paciente.';
+const QZ_MODELO = 'TEMA: Proteção radiológica\nPERGUNTA: Qual é o princípio que manda manter a dose tão baixa quanto razoavelmente exequível?\nA: ALARA\nB: Heel\nC: Bucky\nD: Grid\nCERTA: A\nEXPLICA: ALARA significa tão baixo quanto razoavelmente exequível.\n---\n(com radiografia, acrescente: IMAGEM, FONTE, LICENCA e CREDITO)';
 function modalQzAdm() {
-  const A = ui.qza || (ui.qza = {}), F = A.f || (A.f = { ops: ['', '', '', ''], certa: -1, explica: '', fonte: '', licenca: '', credito: '' });
-  const lic = A.lic || ['Domínio público', 'CC0', 'CC-BY'];
-  const lista = !A.itens ? loadingBox : A.off ? `<p class="muted small">${esc(A.off)}</p>` : A.itens.length ? A.itens.map((q) => `<div class="qzarow${q.ativo ? '' : ' off'}"><img src="${imgUrl(q.img)}" alt="" loading="lazy"><span><b>${esc(q.ops[q.certa])}</b><small class="muted">${q.ops.map(esc).join(' · ')}<br>${esc(q.credito)} · ${esc(q.licenca)}</small></span><button type="button" class="btn out small" data-action="qz-adm-ativo" data-id="${q.id}" data-v="${q.ativo ? 0 : 1}">${q.ativo ? 'Desligar' : 'Religar'}</button></div>`).join('')
+  const A = ui.qza || (ui.qza = {});
+  if (A.tela === 'imp') return sheet('Importar várias', qzImpHtml());
+  const F = A.f || (A.f = { tipo: 'img', tema: '', enunciado: '', ops: ['', '', '', ''], certa: -1, explica: '', fonte: '', licenca: '', credito: '' });
+  const lic = A.lic || ['Domínio público', 'CC0', 'CC-BY'], temas = A.temas || QZ_TEMAS, tx = F.tipo === 'texto';
+  const lista = !A.itens ? loadingBox : A.off ? `<p class="muted small">${esc(A.off)}</p>` : A.itens.length ? A.itens.map((q) => `<div class="qzarow${q.ativo ? '' : ' off'}">${q.tipo === 'texto' ? '<span class="qzatx" aria-hidden="true">Aa</span>' : `<img src="${imgUrl(q.img)}" alt="" loading="lazy">`}<span><b>${esc(q.tipo === 'texto' ? q.enunciado : q.ops[q.certa])}</b><small class="muted">${q.tipo === 'texto' ? `Certa: ${esc(q.ops[q.certa])}` : q.ops.map(esc).join(' · ')}${q.tema ? ` · ${esc(q.tema)}` : ''}${q.tipo === 'texto' ? '' : `<br>${esc(q.credito)} · ${esc(q.licenca)}`}</small></span><button type="button" class="btn out small" data-action="qz-adm-ativo" data-id="${q.id}" data-v="${q.ativo ? 0 : 1}">${q.ativo ? 'Desligar' : 'Religar'}</button></div>`).join('')
     : '<p class="muted small">Nenhuma pergunta ainda. O cartão do quiz só aparece para as pessoas quando houver pelo menos 3 perguntas ligadas.</p>';
   const n = (A.itens || []).filter((q) => q.ativo).length;
-  return sheet('Perguntas do quiz', `<p class="muted small" style="margin:0 2px 10px">${n} ${n === 1 ? 'pergunta ligada' : 'perguntas ligadas'} · 3 por dia, em rodízio. Use só radiografia de domínio público, CC0 ou CC-BY, sem nenhum dado de paciente (nome, data, hospital).</p>
-    <div class="qzaform">
-      <label class="qzafoto">${A.url ? `<img src="${A.url}" alt="Imagem escolhida">` : `<span>${ic('camera', 22)} Escolher a radiografia</span>`}<input type="file" id="qzaFile" accept="image/*" hidden></label>
+  const seg = A.texto ? `<div class="segtabs qzatipo" role="tablist" aria-label="Tipo de pergunta"><button type="button" role="tab" aria-selected="${!tx}" class="${tx ? '' : 'on'}" data-action="qz-adm-tipo" data-v="img">Com radiografia</button><button type="button" role="tab" aria-selected="${tx}" class="${tx ? 'on' : ''}" data-action="qz-adm-tipo" data-v="texto">Só texto</button></div>` : '';
+  const temaSel = A.texto ? `<label class="small"><b>Tema</b><select id="qzaTema"><option value="">Escolha</option>${temas.map((t) => `<option${F.tema === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '';
+  return sheet('Perguntas do quiz', `<p class="muted small" style="margin:0 2px 10px">${n} ${n === 1 ? 'pergunta ligada' : 'perguntas ligadas'} · 3 por dia, em rodízio. ${QZ_AVISO}</p>
+    ${A.texto ? '<button type="button" class="btn out full qzaimpb" data-action="qz-imp-abrir">Importar várias</button>' : ''}
+    <div class="qzaform">${seg}${temaSel}
+      ${tx ? `<label class="small"><b>Pergunta</b><textarea id="qzaEn" maxlength="300" rows="3" placeholder="Escreva a pergunta">${esc(F.enunciado)}</textarea></label>`
+    : `<label class="qzafoto">${A.url ? `<img src="${A.url}" alt="Imagem escolhida">` : `<span>${ic('camera', 22)} Escolher a radiografia</span>`}<input type="file" id="qzaFile" accept="image/*" hidden></label>`}
       <b class="small">As 4 opções (marque a certa)</b>
       ${F.ops.map((o, i) => `<div class="qzaop"><input type="radio" name="qzaC" value="${i}" aria-label="Opção ${i + 1} é a certa"${F.certa === i ? ' checked' : ''}><input id="qzaO${i}" maxlength="60" placeholder="Opção ${i + 1}" value="${esc(o)}" autocomplete="off"></div>`).join('')}
-      <label class="small"><b>Explicação (como reconhecer)</b><textarea id="qzaEx" maxlength="400" rows="3">${esc(F.explica)}</textarea></label>
-      <label class="small"><b>Fonte (endereço da imagem)</b><input id="qzaFonte" maxlength="300" placeholder="https://" value="${esc(F.fonte)}" inputmode="url" autocomplete="off"></label>
+      <label class="small"><b>Explicação (${tx ? 'por que essa é a certa' : 'como reconhecer'})</b><textarea id="qzaEx" maxlength="400" rows="3">${esc(F.explica)}</textarea></label>
+      ${tx ? '' : `<label class="small"><b>Fonte (endereço da imagem)</b><input id="qzaFonte" maxlength="300" placeholder="https://" value="${esc(F.fonte)}" inputmode="url" autocomplete="off"></label>
       <label class="small"><b>Licença</b><select id="qzaLic"><option value="">Escolha</option>${lic.map((l) => `<option${F.licenca === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label class="small"><b>Crédito (autor)</b><input id="qzaCred" maxlength="120" value="${esc(F.credito)}" autocomplete="off"></label>
+      <label class="small"><b>Crédito (autor)</b><input id="qzaCred" maxlength="120" value="${esc(F.credito)}" autocomplete="off"></label>`}
       <button type="button" class="btn full" data-action="qz-adm-salvar"${A.busy ? ' disabled' : ''}>${A.busy ? 'Salvando…' : 'Cadastrar pergunta'}</button>
     </div>
     <h4 class="usec">Cadastradas</h4>${lista}`);
 }
+/* "Importar várias": colar → Conferir (nada é gravado) → Importar (de 5 em 5, para o servidor baixar poucas imagens por vez) */
+function qzImpHtml() {
+  const I = ui.qza.imp || (ui.qza.imp = { texto: '' }), r = I.res, fim = I.fim;
+  const item = (q) => `<div class="qzimrow${q.erros.length ? ' erro' : q.repetida ? ' rep' : ' ok'}"><span class="qzimn">${q.n}</span><span><b>${esc(q.enunciado || '(com radiografia, sem enunciado)')}</b><small class="muted">linha ${q.linha} · ${q.tipo === 'texto' ? 'Só texto' : 'Com radiografia'}${q.tema ? ` · ${esc(q.tema)}` : ''}${q.certa ? ` · certa ${esc(q.certa)}` : ''}</small>${q.erros.length ? `<ul class="qzimerr">${q.erros.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : q.repetida ? `<small class="qzimrep">Repetida (${esc(q.repetida)}): será ignorada</small>` : q.importada ? '<small class="qzimok">Importada</small>' : ''}</span></div>`;
+  const resumo = fim ? `<div class="qzimres" role="status"><b>Importadas ${fim.importadas}, ignoradas ${fim.repetidas} (repetidas), com erro ${fim.comErro}</b></div>`
+    : r ? `<div class="qzimres" role="status"><b>${r.total} ${r.total === 1 ? 'pergunta lida' : 'perguntas lidas'}: ${r.certas} ${r.certas === 1 ? 'certa' : 'certas'}${r.repetidas ? `, ${r.repetidas} ${r.repetidas === 1 ? 'repetida' : 'repetidas'}` : ''}${r.comErro ? `, ${r.comErro} com erro` : ''}</b><small class="muted">Nada foi gravado ainda.</small></div>` : '';
+  const lista = (fim || r) ? (fim || r).itens.map(item).join('') : '';
+  const pode = r && !fim && r.certas > 0;
+  return `<p class="qzaviso" role="note">${QZ_AVISO}</p>
+    <label class="small"><b>Cole aqui as perguntas</b> <span class="muted">(até 100 por vez, separadas por uma linha com ---)</span><textarea id="qzImpT" class="qzimt" rows="10" maxlength="200000" spellcheck="false" placeholder="${esc(QZ_MODELO)}"${I.busy ? ' disabled' : ''}>${esc(I.texto)}</textarea></label>
+    <div class="qzacts"><button type="button" class="btn out" data-action="qz-imp-conferir"${I.busy ? ' disabled' : ''}>${I.busy === 'conf' ? 'Conferindo…' : 'Conferir'}</button>${pode ? `<button type="button" class="btn" data-action="qz-imp-gravar"${I.busy ? ' disabled' : ''}>${I.busy === 'grav' ? `Importando… ${I.feitas || 0} de ${r.total}` : `Importar ${r.certas}`}</button>` : ''}</div>
+    ${resumo}<div class="qzimlista">${lista}</div>`;
+}
 function qzAdmLe() {
   const A = ui.qza, F = A.f, v = (id) => (document.getElementById(id) || {}).value || '';
+  if (!F) return;
   F.ops = [0, 1, 2, 3].map((i) => v('qzaO' + i)); const c = document.querySelector('input[name="qzaC"]:checked'); F.certa = c ? Number(c.value) : -1;
   F.explica = v('qzaEx'); F.fonte = v('qzaFonte'); F.licenca = v('qzaLic'); F.credito = v('qzaCred');
+  if (document.getElementById('qzaTema')) F.tema = v('qzaTema');
+  if (document.getElementById('qzaEn')) F.enunciado = v('qzaEn');
 }
 async function qzAdmAcao(a, el) {
   const A = ui.qza || (ui.qza = {});
-  if (a === 'qz-adm-abrir') { A.itens = null; openOver('qzadm'); return qzAdmCarrega(); }
+  if (a === 'qz-adm-abrir') { A.itens = null; A.tela = null; openOver('qzadm'); return qzAdmCarrega(); }
   if (a === 'qz-adm-ativo') { try { await Store.quizAdminAtivo(el.dataset.id, el.dataset.v === '1'); } catch (e) { toast(e.message); } return qzAdmCarrega(); }
+  if (a === 'qz-adm-tipo') { qzAdmLe(); A.f.tipo = el.dataset.v === 'texto' ? 'texto' : 'img'; return render(); }
+  if (a === 'qz-imp-abrir') { qzAdmLe(); A.tela = 'imp'; A.imp = { texto: '' }; pushH(); return render(); }
+  if (a === 'qz-imp-conferir') {
+    const I = A.imp; I.texto = (document.getElementById('qzImpT') || {}).value || '';
+    if (!I.texto.trim()) return toast('Cole o texto das perguntas.');
+    I.busy = 'conf'; I.res = null; I.fim = null; render();
+    try { I.res = await Store.quizAdminImporta(I.texto, false); } catch (e) { toast(e.message); }
+    I.busy = false; return render();
+  }
+  if (a === 'qz-imp-gravar') {
+    const I = A.imp; if (!I.res) return;
+    I.busy = 'grav'; I.feitas = 0; render();
+    const tot = { importadas: 0, repetidas: 0, comErro: 0, itens: [] };
+    try {
+      for (let de = 1; de <= I.res.total; de += 5) {
+        const r = await Store.quizAdminImporta(I.texto, true, de, de + 4);
+        tot.importadas += r.importadas; tot.repetidas += r.repetidas; tot.comErro += r.comErro; tot.itens.push(...r.itens);
+        I.feitas = Math.min(I.res.total, de + 4); render();
+      }
+      I.fim = tot; toast(`Importadas ${tot.importadas}.`);
+    } catch (e) { toast(e.message); if (tot.itens.length) I.fim = tot; }
+    I.busy = false; render(); return qzAdmCarrega();
+  }
   if (a === 'qz-adm-salvar') {
-    qzAdmLe(); const F = A.f;
-    if (!A.blob) return toast('Escolha a radiografia.');
+    qzAdmLe(); const F = A.f, tx = F.tipo === 'texto';
+    if (tx && F.enunciado.trim().length < 10) return toast('Escreva a pergunta (pelo menos 10 letras).');
+    if (!tx && !A.blob) return toast('Escolha a radiografia.');
+    if (A.texto && !F.tema) return toast('Escolha o tema.');
     if (F.ops.some((o) => !o.trim())) return toast('Escreva as 4 opções.');
     if (F.certa < 0) return toast('Marque qual opção é a certa.');
-    if (!F.fonte.trim() || !F.licenca || !F.credito.trim()) return toast('Fonte, licença e crédito são obrigatórios.');
+    if (!tx && (!F.fonte.trim() || !F.licenca || !F.credito.trim())) return toast('Fonte, licença e crédito são obrigatórios.');
     A.busy = true; render();
     try {
-      const img = await Store.upload(A.blob);
-      await Store.quizAdminNova({ img, ops: F.ops, certa: F.certa, explica: F.explica, fonte: F.fonte, licenca: F.licenca, credito: F.credito });
+      if (tx) await Store.quizAdminNova({ tipo: 'texto', tema: F.tema, enunciado: F.enunciado, ops: F.ops, certa: F.certa, explica: F.explica });
+      else { const img = await Store.upload(A.blob); await Store.quizAdminNova({ img, tema: F.tema, ops: F.ops, certa: F.certa, explica: F.explica, fonte: F.fonte, licenca: F.licenca, credito: F.credito }); }
       A.f = null; A.blob = null; A.url = null; toast('Pergunta cadastrada.');
     } catch (e) { toast(e.message); }
     A.busy = false; return qzAdmCarrega();
@@ -6601,7 +6712,7 @@ const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
 function backModal() { const de = ui.modal, r = backModal0(); if (de === 'story' && r === 'story' && ui.svVolta && ui.svVolta.length) { const v = ui.svVolta.pop(); ui.sv = v.sv; ui.svOne = v.svOne; ui.ringG = v.ringG; } else if (!r) ui.svVolta = []; return r; }
-function backModal0() { if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal0() { if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -7924,7 +8035,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chatrow-profile') { const r = chatState().rowMenu; closeModal(); if (!r) return; const u = await Store.getUser(r.uid).catch(() => null); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user'); if (!u.restricted) Store.userPosts(r.uid).then((q) => { if (ui.viewUser && ui.viewUser.id === r.uid) { ui.userPosts = q.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'chatrow-mute') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; try { await Store.chatMute(r.id, !r.muted); } catch (e) { toast(e.message); return; } const x = (c.list || []).find((y) => y.id === r.id); if (x) x.muted = !r.muted; toast(!r.muted ? 'Avisos silenciados.' : 'Avisos reativados.'); return render(); }
     if (a === 'chatrow-clear') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; if (!confirm(`Excluir a conversa com ${r.name}? Ela some só para você.`)) return; try { await Store.chatClear(r.id); } catch (e) { toast(e.message); return; } c.list = (c.list || []).filter((y) => y.id !== r.id); toast('Conversa excluída.'); loadInbox(); return render(); }
-    if (a.startsWith('qz-')) { if (a === 'qz-abrir') return quizAbrir(); if (a.startsWith('qz-adm')) return qzAdmAcao(a, el); return quizAcao(a, el); }
+    if (a.startsWith('qz-')) { if (a === 'qz-abrir') return quizAbrir(); if (a.startsWith('qz-adm') || a.startsWith('qz-imp')) return qzAdmAcao(a, el); return quizAcao(a, el); }
     if (a === 'chat-fig') { const c = chatState(); const i = document.getElementById('chin'); if (i) c.draft = i.value; c.figOpen = !c.figOpen; return chatFootPaint(); }
     if (a === 'cmt-fig') { ui.cFigOpen = ui.cFigOpen === el.dataset.id ? null : el.dataset.id; return figCmtPaint(); }
     if (a === 'fig-close') { if (chatState().figOpen) { chatState().figOpen = false; chatFootPaint(); } if (ui.cFigOpen) { ui.cFigOpen = null; figCmtPaint(); } return; }
