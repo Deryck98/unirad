@@ -68,7 +68,8 @@ async function sendPush(env, sub, payload, origin) {
 /* link do aviso no celular. go: destino exato quando quem chama sabe (comentário: post:ID_DO_POST:ID_DO_COMENTÁRIO) */
 export const pushUrl = (type, actorId, ref, go) => '/?go=' + encodeURIComponent(go || goFor(type, actorId, ref));
 export function goFor(type, actorId, ref) {
-  if ((type === 'dm' || type === 'msgreact') && ref) return `chat:${ref}`;
+  if ((type === 'dm' || type === 'dmfig' || type === 'msgreact') && ref) return `chat:${ref}`;
+  if (type === 'quiz') return 'quiz';
   if (['follow', 'followback', 'request', 'approved'].includes(type) && actorId) return `user:${actorId}`;
   return 'avisos';
 }
@@ -102,6 +103,8 @@ export function textFor(type, actor, n = 1) {
     case 'welcome': return 'Bem-vindo ao UniRad 👋';
     case 'msgreact': return `${who} reagiu à sua mensagem`;
     case 'dm': return `${who} enviou uma mensagem`;
+    case 'dmfig': return `${who} enviou uma figurinha`;
+    case 'quiz': return 'Sua sequência no “Que exame é esse?” vai acabar hoje. Jogue as 3 perguntas';
     case 'ofcdm': return `${who} respondeu à mensagem do UniRad`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
     case 'crtrfix': return `CRTR corrigido para conferir: ${actor || 'um profissional'}`;

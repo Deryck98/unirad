@@ -2,6 +2,7 @@
 import { notify } from './notify.js';
 import { presenceFromRow, PRESENCE_COLS, quando } from './presence.js';
 import { VERDE, comVerde, temPlano } from './selo.js';
+import { figErro, figSnippet } from './figs.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
 const MAX_TEXT = 1000;
@@ -118,7 +119,7 @@ export async function chatApi(req, env, user, p, m, h) {
     const out = rows.results.filter((r) => r.id || r.oid === OFC).map((r) => {
       const has = r.l_at != null;
       /* nas Mensagens do UniRad: etiqueta "Plano" para quem tem plano (o selo verde já vem nesta linha: 0 leitura a mais) */
-      return { id: r.cid, ...(user.id === OFC && r.oid !== OFC && r.verde ? { plano: true } : {}), other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, ...(r.est ? { student: true } : {}), presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : '')).slice(0, 80), deleted: !!r.l_del } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
+      return { id: r.cid, ...(user.id === OFC && r.oid !== OFC && r.verde ? { plano: true } : {}), other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, ...(r.est ? { student: true } : {}), presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : r.l_kind === 'fig' ? 'Figurinha' : '')).slice(0, 80), deleted: !!r.l_del, ...(r.l_kind === 'fig' && !r.l_del ? { fig: true } : {}) } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
     });
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
@@ -287,10 +288,11 @@ export async function chatApi(req, env, user, p, m, h) {
         return {
           id: x.id, mine: x.sender_id === user.id, text: x.deleted_at ? '' : x.text, image: x.deleted_at ? '' : x.image || '',
           t: x.created_at, edited: !!x.edited_at, deleted: !!x.deleted_at,
-          reply: x.reply_to && !x.deleted_at ? (r && !r.deleted_at ? { id: r.id, mine: r.sender_id === user.id, text: (r.text || (r.image ? '📷 Foto' : r.kind === 'profile' ? '👤 Perfil' : r.kind === 'post' ? '📰 Publicação' : r.kind === 'story' ? '⚡ Status' : '')).slice(0, 90) } : { id: x.reply_to, gone: true }) : null,
+          reply: x.reply_to && !x.deleted_at ? (r && !r.deleted_at ? { id: r.id, mine: r.sender_id === user.id, text: (r.text || (r.image ? '📷 Foto' : r.kind === 'profile' ? '👤 Perfil' : r.kind === 'post' ? '📰 Publicação' : r.kind === 'story' ? '⚡ Status' : r.kind === 'fig' ? 'Figurinha' : '')).slice(0, 90) } : { id: x.reply_to, gone: true }) : null,
           card: !x.deleted_at && x.kind === 'profile' ? (cards.get(x.ref) || { gone: true, why: 'unavailable' }) : null,
           post: !x.deleted_at && x.kind === 'post' ? (pcards.get(x.ref) || { gone: true, why: 'deleted' }) : null,
           story: !x.deleted_at && (x.kind === 'story' || x.kind === 'stre') ? (scards.get(x.ref) || { gone: true, why: 'expired' }) : null,
+          ...(x.kind === 'fig' && !x.deleted_at ? { fig: x.ref } : {}), /* figurinha: grande, sem balão */
           ...(x.kind === 'stre' && !x.deleted_at ? { stre: true } : {}), /* reação ou resposta a um status: miniatura + texto */
           reactions: x.deleted_at ? [] : Object.entries(counts).map(([e, n]) => ({ e, n })), myReaction: mine ? mine.emoji : ''
         };
@@ -308,7 +310,8 @@ export async function chatApi(req, env, user, p, m, h) {
     const text = str(body.text, MAX_TEXT + 1);
     const image = str(body.image, 80), replyTo = str(body.replyTo, 40), kind = str(body.kind, 10), ref = str(body.ref, 40);
     if (text.length > MAX_TEXT) throw bad(`A mensagem pode ter até ${MAX_TEXT} letras.`);
-    if (kind && kind !== 'profile' && kind !== 'post' && kind !== 'story' && kind !== 'stre') throw bad('Tipo de mensagem inválido.');
+    if (kind && kind !== 'profile' && kind !== 'post' && kind !== 'story' && kind !== 'stre' && kind !== 'fig') throw bad('Tipo de mensagem inválido.');
+    if (kind === 'fig') { const fe = figErro(user, ref, temPlano); if (fe) throw new h.HttpError(fe === 'Figurinha inválida.' ? 400 : 403, fe); if (text.trim() || image) throw bad('Figurinha vai sozinha.'); }
     if (image && !IMG_RE.test(image)) throw bad('Foto inválida.');
     if (kind === 'profile') {
       if (ref !== 'unirad') {
@@ -362,8 +365,8 @@ export async function chatApi(req, env, user, p, m, h) {
       env.DB.prepare(`UPDATE convs SET last_at = ?, ${meCol} = ? WHERE id = ?`).bind(now, now, cid)
     ]);
     // aviso no celular só na primeira mensagem sem leitura (não enche de notificações)
-    if (other === OFC) { if (pending.n === 0) await notify(env, { to: OFC, type: 'ofcdm', actorId: user.id, actorName: user.name, ref: cid, snippet: text.trim() || (image ? '📷 Foto' : '') }); }
-    else if (pending.n === 0 && !c[otherMute]) await notify(env, { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
+    if (other === OFC) { if (pending.n === 0) await notify(env, { to: OFC, type: 'ofcdm', actorId: user.id, actorName: user.name, ref: cid, snippet: text.trim() || (image ? '📷 Foto' : kind === 'fig' ? figSnippet(ref) : '') }); }
+    else if (pending.n === 0 && !c[otherMute]) await notify(env, kind === 'fig' ? { to: other, type: 'dmfig', actorId: user.id, actorName: user.name, ref: cid, snippet: ref } : { to: other, type: 'dm', actorId: user.id, actorName: user.name, ref: cid });
     return json({ id, t: now }, 201);
   }
 
@@ -392,7 +395,7 @@ export async function chatApi(req, env, user, p, m, h) {
       if (msg.deleted_at) throw bad('Essa mensagem já foi apagada.');
       const rb = await readJson(req).catch(() => ({})); const rs = str(rb && rb.reason, 40); const reason = REPORT_WHY.includes(rs) ? rs : 'Outro';
       const ctx = await env.DB.prepare('SELECT sender_id, text, image, kind, created_at FROM messages WHERE conv_id = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 6').bind(cid, msg.created_at).all();
-      const ctxTxt = ctx.results.reverse().map((x) => (x.sender_id === user.id ? 'Denunciante' : 'Denunciado') + ': ' + (x.text || (x.image ? '[foto]' : x.kind === 'profile' ? '[perfil compartilhado]' : x.kind === 'post' ? '[publicação compartilhada]' : x.kind === 'story' ? '[status compartilhado]' : '[apagada]'))).join('\n');
+      const ctxTxt = ctx.results.reverse().map((x) => (x.sender_id === user.id ? 'Denunciante' : 'Denunciado') + ': ' + (x.text || (x.image ? '[foto]' : x.kind === 'profile' ? '[perfil compartilhado]' : x.kind === 'post' ? '[publicação compartilhada]' : x.kind === 'story' ? '[status compartilhado]' : x.kind === 'fig' ? '[figurinha]' : '[apagada]'))).join('\n');
       await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), mid, cid, user.id, msg.sender_id, `[Motivo: ${reason}]\n` + ctxTxt + (msg.image ? `\n[foto:${msg.image}]` : ''), Date.now()).run();
       return json({ ok: true });
     }

@@ -3,6 +3,8 @@ import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiao
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
+import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
+import { quizApi, quizAdmin, quizLembrete, quizUsaImagem } from './quiz.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoTurbo } from './cursos.js';
@@ -1376,6 +1378,7 @@ async function purgeOldReports(env) {
 }
 /* a foto ainda é usada em outro lugar? (a mesma chave pode ter ido em outra mensagem, post, status ou perfil) */
 async function imageInUse(env, key) {
+  if (await quizUsaImagem(env, key)) return true; /* imagem de pergunta do quiz */
   if ((await hasCursos(env)) && (await env.DB.prepare('SELECT 1 AS x FROM cursos WHERE imagem = ? LIMIT 1').bind(key).first())) return true; /* foto de curso */
   return !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE image = ?1 UNION ALL SELECT 1 FROM messages WHERE image = ?1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM stories WHERE image = ?1 UNION ALL SELECT 1 FROM users WHERE avatar = ?1 LIMIT 1').bind(key).first());
 }
@@ -2474,6 +2477,7 @@ async function rateLimitSimple(env, name, max, win) {
 
 async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
+  if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload }); if (qr) return qr; }
   const now = Date.now(), n1 = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
   if (p === '/api/admin/pergunta-do-dia' && m === 'GET') return json(await proximaPergunta(env));
   /* posts oficiais programados (agenda) */
@@ -2807,6 +2811,8 @@ async function addComment(req, env, user, id) {
   const b = await readJson(req);
   const text = str(b.text, COMENTARIO_MAX);
   if (!text) throw bad('Escreva um comentário.');
+  const fig = FIG_MARCA.test(text) ? text.slice(5, -1) : ''; /* comentário com figurinha: [fig:chave] */
+  if (fig) { const fe = figErro(user, fig, temPlano); if (fe) throw new HttpError(fe === 'Figurinha inválida.' ? 400 : 403, fe); }
   let cid = cidOf(b);
   if (cid) {
     const ex = await env.DB.prepare('SELECT user_id, created_at FROM comments WHERE id = ?').bind(cid).first();
@@ -2832,14 +2838,15 @@ async function addComment(req, env, user, id) {
   const send = async (to, type, snippet) => { if (!to || done.has(to)) return; done.add(to); await notify(env, { to, type, actorId, actorName, ref: id, snippet, by: user.id, go: `post:${id}:${cId}` }); };
   const po0 = await env.DB.prepare('SELECT user_id, text, official FROM posts WHERE id = ?').bind(id).first();
   const po = po0 && !po0.official ? po0 : null; /* post do UniRad: não avisa nem menciona a pessoa que administra */
-  if (parent) { const pc = await env.DB.prepare('SELECT user_id FROM comments WHERE id = ?').bind(parent).first(); if (pc) await send(pc.user_id, 'reply', text); }
+  const snip = fig ? figSnippet(fig) : text;
+  if (parent) { const pc = await env.DB.prepare('SELECT user_id FROM comments WHERE id = ?').bind(parent).first(); if (pc) await send(pc.user_id, 'reply', snip); }
   const ppl = await env.DB.prepare('SELECT DISTINCT c.user_id AS id, u.name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.anon = 0').bind(id).all();
   const low = text.toLowerCase();
   const cands = [...ppl.results];
   if (po) { const au = await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(po.user_id).first(); if (au) cands.push(au); }
-  for (const c of cands) if (c.id && c.name && low.includes('@' + c.name.toLowerCase())) await send(c.id, 'mention', text);
-  if (po) await send(po.user_id, 'comment', text);
-  else if (po0 && po0.official) await send(OFC, 'comment', text); /* post do UniRad: vai para a caixa do UniRad (só o número no sininho, sem alerta no celular) */
+  if (!fig) for (const c of cands) if (c.id && c.name && low.includes('@' + c.name.toLowerCase())) await send(c.id, 'mention', text);
+  if (po) await send(po.user_id, 'comment', snip);
+  else if (po0 && po0.official) await send(OFC, 'comment', snip); /* post do UniRad: vai para a caixa do UniRad (só o número no sininho, sem alerta no celular) */
   if (!anon) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   return json({ ok: true, id: cId, t: cT, mentions: (await textMents(env, user, [text]))[0] }, 201);
 }
@@ -3202,7 +3209,7 @@ const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref 
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -3315,6 +3322,7 @@ async function handle(req, env, ctx) {
       { const tc = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/turbo$/); if (tc && m === 'POST') return await turbinarCurso(env, user, tc[1]); }
       const cursoRes = await cursosApi(req, env, user, p, m, url, { temPlano, json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
       if (cursoRes) return cursoRes;
+      if (p === '/api/quiz' || p.startsWith('/api/quiz/')) { const qr = await quizApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, asOfc: await actingOfc(req, env, user) }); if (qr) return qr; }
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
         dropOwnImage: async (key, uid) => { if ((await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(key, uid).first()) && !(await imageInUse(env, key))) await dropImage(env, key); } });
       if (chatRes) return chatRes;
@@ -3955,7 +3963,7 @@ async function handle(req, env, ctx) {
           else await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id, reaction) VALUES (?, ?, ?)').bind(clm[1], cuid, crx).run();
           /* raio novo avisa como antes; 😂 avisa ao chegar ou ao trocar para ele */
           const co = !cur || crx === 'haha' ? await env.DB.prepare('SELECT user_id, text FROM comments WHERE id = ?').bind(clm[1]).first() : null;
-          if (co) await notify(env, { to: co.user_id, type: crx === 'haha' ? 'chaha' : 'clike', actorId: cuid, ref: clm[1], snippet: co.text, by: cuid, go: `post:${ex.post_id}:${clm[1]}` });
+          if (co) await notify(env, { to: co.user_id, type: crx === 'haha' ? 'chaha' : 'clike', actorId: cuid, ref: clm[1], snippet: figDoTexto(co.text) ? figSnippet(figDoTexto(co.text)) : co.text, by: cuid, go: `post:${ex.post_id}:${clm[1]}` });
         }
         return json({ ok: true });
       }
@@ -3963,6 +3971,7 @@ async function handle(req, env, ctx) {
         const asOfc = await actingOfc(req, env, user);
         const text = str((await readJson(req)).text, COMENTARIO_MAX);
         if (!text) throw bad('Escreva um comentário.');
+        if (FIG_MARCA.test(text) || FIG_MARCA.test(String((await env.DB.prepare('SELECT text FROM comments WHERE id = ?').bind(cmm[1]).first() || {}).text || ''))) throw bad('Comentário com figurinha não pode ser editado.');
         const r = await env.DB.prepare('UPDATE comments SET text = ? WHERE id = ? AND user_id IN (?, ?)').bind(text, cmm[1], user.id, asOfc ? OFC : user.id).run();
         if (!r.meta.changes) throw new HttpError(404, 'Comentário não encontrado.');
         return json({ ok: true });
