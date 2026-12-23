@@ -1,5 +1,5 @@
 /* Quiz divertido: cartão colorido, cor por tema, botões A/B/C/D, tela de acerto (confete) e de erro (mostra a certa),
-   resultado com "Desafiar um colega"; sons gerados no aparelho DESLIGADOS por padrão e a escolha lembrada; vibração
+   resultado com "Desafiar"; sons gerados no aparelho DESLIGADOS por padrão e a escolha lembrada; vibração
    só onde funciona (não no iPhone); cronômetro pronto mas desligado; "reduzir movimento" respeitado.
    Perguntas de teste só no banco local (apagadas no fim). Precisa do wrangler dev em :8787 e das migrações 0058/0059 locais.
    Antes: falha. Depois: passa.  Uso: node testes/quiz-visual-som.cjs */
@@ -83,7 +83,7 @@ const COR = { 'Anatomia': 'qzt-anat', 'Física e técnica': 'qzt-fis', 'Proteç�
   check('som: a escolha fica lembrada ao abrir de novo', await pg.$eval('.qzfull [data-action="qz-som"]', (e) => e.getAttribute('aria-pressed')).catch(() => '') === 'true');
   await responde(pg, true); await pg.$eval('[data-action="qz-prox"]', (e) => e.click()); await sleep(800);
   const fim = await pg.evaluate(() => ({ cls: document.getElementById('gsheet').className, med: !!document.querySelector('.qzmedg'), stats: (document.querySelector('.qzstats') || {}).textContent || '', des: (document.querySelector('.qzbtn.grande[data-action="qz-desafio"]') || {}).textContent }));
-  check('resultado: medalha, pontos, dias seguidos, posição e botão grande "Desafiar um colega"', fim.med && /dias? seguidos?/.test(fim.stats) && /pontos/.test(fim.stats) && /no Brasil/.test(fim.stats) && /Desafiar um colega/.test(fim.des || ''), JSON.stringify(fim));
+  check('resultado: medalha, pontos, dias seguidos, posição e botão grande "Desafiar"', fim.med && /dias? seguidos?/.test(fim.stats) && /pontos/.test(fim.stats) && /no Brasil/.test(fim.stats) && /Desafiar/.test(fim.des || ''), JSON.stringify(fim));
   await pg.goBack(); await sleep(500);
   check('nenhum som fora do quiz', await pg.evaluate(async () => { const n = window.__sons; document.body.click(); await new Promise((r) => setTimeout(r, 300)); return window.__sons === n; }));
   check('sem erros nas telas do quiz', T.av.length === 0, T.av.join(' | '));

@@ -28,7 +28,7 @@ let diaCache = null;
 export function quizCacheLimpa() { diaCache = null; }
 let quiz2Ok = false;
 export async function hasQuiz2(env) { if (!quiz2Ok) { try { await env.DB.prepare('SELECT tipo, tema, enunciado, chave FROM quiz_perguntas LIMIT 0').all(); quiz2Ok = true; } catch { /* 0059 ainda não aplicada */ } } return quiz2Ok; }
-const COLS2 = ', tipo, tema, enunciado';
+export const COLS2 = ', tipo, tema, enunciado';
 async function perguntasDoDia(env, dia) {
   if (diaCache && diaCache.dia === dia && Date.now() - diaCache.t < 600000) return diaCache.ids;
   const c = await env.DB.prepare("SELECT v FROM config WHERE k = 'quiz:dia'").first();
@@ -47,8 +47,8 @@ const medalhasDe = (pl) => [...MEDALHAS.map(([n, k, t]) => ({ k, t, ok: (pl.reco
 const placarVazio = { seq: 0, recorde: 0, ultimo_dia: null, semana: null, pts_semana: 0, acertos: 0, pontos: 0, esconder: 0 };
 /* a sequência só vale se a pessoa jogou hoje ou ontem */
 const seqViva = (pl, dia) => (pl.ultimo_dia === dia || pl.ultimo_dia === diaDe(diaNum(dia) - 1) ? pl.seq : 0);
-const placarOut = (pl, dia) => ({ seq: seqViva(pl, dia), recorde: pl.recorde || 0, acertos: pl.acertos || 0, pontosSemana: pl.semana === semanaDe(dia) ? pl.pts_semana : 0, esconder: !!pl.esconder, medalhas: medalhasDe(pl) });
-const perguntaOut = (q, ordem, resp) => ({
+const placarOut = (pl, dia) => ({ seq: seqViva(pl, dia), recorde: pl.recorde || 0, acertos: pl.acertos || 0, pontosSemana: pl.semana === semanaDe(dia) ? pl.pts_semana : 0, esconder: !!pl.esconder, semDesafio: !!pl.sem_desafio, medalhas: medalhasDe(pl) });
+export const perguntaOut = (q, ordem, resp) => ({
   ordem, tipo: q.tipo === 'texto' ? 'texto' : 'img', tema: q.tema || '', enunciado: q.enunciado || '',
   img: q.tipo === 'texto' ? '' : q.img, ops: JSON.parse(q.ops), fonte: q.fonte, licenca: q.licenca, credito: q.credito,
   ...(resp ? { resp: { escolha: resp.escolha, certo: !!resp.certo, certa: q.certa, explica: q.explica } } : {})
@@ -71,7 +71,7 @@ export async function quizApi(req, env, user, p, m, url, h) {
     const byId = new Map(qs.results.map((q) => [q.id, q]));
     if (ids.some((id) => !byId.has(id))) { quizCacheLimpa(); return json({ on: false }); }
     const perguntas = ids.map((id, i) => perguntaOut(byId.get(id), i + 1, rs.results.find((r) => r.ordem === i + 1)));
-    return json({ on: true, dia, perguntas, placar: placarOut(pl || placarVazio, dia) });
+    return json({ on: true, dia, perguntas, placar: placarOut(pl || placarVazio, dia), desafio: !!h.desafio });
   }
   if (p === '/api/quiz/responder' && m === 'POST') {
     const b = await readJson(req), ordem = Number(b.ordem), escolha = Number(b.escolha);

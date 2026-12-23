@@ -4769,6 +4769,21 @@ async function cvAcao(a, el) {
   }
   return false;
 }
+/* convite do desafio do quiz (/desafio/CÓDIGO) para quem ainda não tem conta (ou não entrou): depois do cadastro ou da entrada, cai direto no desafio */
+function screenPubDesafio() {
+  const v = ui.pubDq || {}, d = v.d;
+  const card = !d ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este desafio não existe ou já foi apagado.' : 'Carregando…'}</p></div>`
+    : `<article class="pubcard qdpub"><span class="qdpubic" aria-hidden="true">⚔️</span><b class="qdtit">${esc(d.dono)} te desafiou</b><p>“Que exame é esse?” · ${d.tipo === '1x1' ? '1 contra 1' : `Grupo de ${d.max}`}</p>
+      <div class="qdchips"><span>${d.n} perguntas</span><span>⏱ ${d.vencido ? 'acabou' : 'falta ' + qdFalta(d.falta)}</span><span>🩻 radiologia</span></div></article>`;
+  const fim = d && (d.vencido || d.cheio);
+  return `<main class="welcome pubpage">
+    <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
+    ${card}
+    <p class="muted center">${fim ? (d.vencido ? 'Este desafio já acabou.' : 'Este desafio já está cheio.') + ' Crie sua conta e desafie seus colegas.' : 'Para aceitar, crie a sua conta no UniRad (é grátis). Depois você joga na hora.'}</p>
+    <button class="btn big" data-action="go-signup">${fim ? 'Criar conta no UniRad' : 'Criar conta e jogar'}</button>
+    <button class="btn out" data-action="go-login">Já tenho conta: entrar</button>
+  </main>`;
+}
 /* página pública do currículo (/cv/NOME) para quem ainda não tem conta */
 function screenPubCv() {
   const v = ui.pubCv || {}, cv = v.cv;
@@ -5561,7 +5576,29 @@ function quizCard() {
   const pl = ui.qz.d.placar, n = qzFeitas().length, fim = n >= 3, me = ui.qz.rank && ui.qz.rank.br && ui.qz.rank.br.eu;
   const sub = fim ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'} · ${qzPts()} pts hoje${me ? `<br>${me.pos}º no Brasil esta semana` : ''}`
     : `${pl.seq ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Comece a sua sequência 🔥'}<br>${3 - n} ${3 - n === 1 ? 'pergunta nova' : 'perguntas novas'} hoje`;
-  return `<section class="qzcard qzfun" aria-label="Que exame é esse?"><span class="qzic" aria-hidden="true">🩻</span><span class="qztx"><b>Que exame é esse?</b><small>${sub}</small></span><button type="button" class="qzbtn${fim ? ' out' : ''}" data-action="qz-abrir">${fim ? 'Volte amanhã' : 'Jogar agora'}</button></section>`;
+  if (qzRecolhido()) return `<button type="button" class="qzselo${fim ? '' : ' pend'}${ui.qzAnim === 'fecha' ? ' entra' : ''}" data-action="qz-expandir" aria-label="Abrir o cartão do quiz. Sequência de ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'}${fim ? '' : '. Você ainda não jogou hoje'}"><span aria-hidden="true">🩻</span><span aria-hidden="true">🔥 ${pl.seq}</span>${fim ? '' : '<i class="qzdot" aria-hidden="true"></i>'}</button>`;
+  return `<section class="qzcard qzfun${ui.qzAnim === 'abre' ? ' qzabre' : ''}" id="qzCard" aria-label="Que exame é esse?"><span class="qzic" aria-hidden="true">🩻</span><span class="qztx"><b>Que exame é esse?</b><small>${sub}</small></span><button type="button" class="qzbtn${fim ? ' out' : ''}" data-action="qz-abrir">${fim ? 'Volte amanhã' : 'Jogar agora'}</button><button type="button" class="qzrecolhe" data-action="qz-recolher" aria-label="Recolher o cartão do quiz">${ic('chev', 16)}</button></section>`;
+}
+/* cartão do quiz no Início: pode ser recolhido num selinho (à direita, acima das abas). A escolha vale pelo dia
+   (horário de Brasília) e fica só no aparelho. Sem escolha: aberto enquanto não jogou; recolhido depois de jogar. */
+const QZ_REC_K = 'unirad-quiz-recolhe';
+function qzRecolhido() {
+  const dia = ui.qz && ui.qz.d && ui.qz.d.dia, fim = qzFeitas().length >= 3;
+  let v = null; try { v = JSON.parse(localStorage.getItem(QZ_REC_K) || 'null'); } catch { v = null; }
+  if (v && v.dia === dia && typeof v.rec === 'boolean') return v.rec;
+  return fim;
+}
+function qzRecolhe(rec) { try { localStorage.setItem(QZ_REC_K, JSON.stringify({ dia: ui.qz.d.dia, rec })); } catch { /* sem espaço: vale só agora */ } }
+function qzRecolheAcao(a) {
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (a === 'qz-expandir') { qzRecolhe(false); ui.qzAnim = calmo ? null : 'abre'; render(); ui.qzAnim = null; return; }
+  const el = document.getElementById('qzCard');
+  const fecha = () => { qzRecolhe(true); ui.qzAnim = calmo ? null : 'fecha'; render(); ui.qzAnim = null; };
+  if (!el || calmo) return fecha();
+  /* sobe e encolhe suave (altura até zero), sem o Início pular */
+  el.style.height = el.offsetHeight + 'px'; el.classList.add('qzsobe'); void el.offsetHeight;
+  el.style.height = '0px';
+  setTimeout(fecha, 280);
 }
 function quizPerfil() {
   if (!qzOn()) return '';
@@ -5585,7 +5622,7 @@ const qzVibPode = () => typeof navigator !== 'undefined' && typeof navigator.vib
 const qzVibOn = () => { try { return qzVibPode() && localStorage.getItem(QZ_VIB_K) === '1'; } catch { return false; } };
 let qzAc = null;
 function qzSom(tipo) {
-  if (!qzSomOn() || ui.modal !== 'quiz') return;
+  if (!qzSomOn() || (ui.modal !== 'quiz' && ui.modal !== 'qdesafio')) return;
   try {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     if (!qzAc) qzAc = new AC(); if (qzAc.state === 'suspended') qzAc.resume();
@@ -5636,7 +5673,7 @@ function qzFimHtml() {
   const med = ['🎖️', '🥉', '🥈', '🥇'][ac], frase = ['Amanhã tem mais!', 'Bom começo!', 'Mandou bem!', 'Perfeito!'][ac];
   return `<div class="qzbody qzfim"><div class="qzfimtop"><span class="qzmedg" aria-hidden="true">${med}</span><b class="qzbig">${frase}</b><p class="qzres"><b>${ac} de 3</b> · +${ac * 10} pontos hoje</p>
     <div class="qzstats"><span><b>🔥 ${pl.seq}</b><small>${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}</small></span><span><b>${pl.pontosSemana || 0}</b><small>pontos na semana</small></span><span><b>${me ? `${me.pos}º` : '–'}</b><small>no Brasil</small></span></div></div>
-    <div class="qzacts col"><button type="button" class="qzbtn grande" data-action="qz-desafio">⚔️ Desafiar um colega</button><button type="button" class="qzbtn out" data-action="qz-status">Compartilhar no status</button><button type="button" class="qzbtn out" data-action="qz-rank">Ver ranking da semana</button></div>
+    <div class="qzacts col"><button type="button" class="qzbtn grande" data-action="qz-desafio">⚔️ Desafiar</button><button type="button" class="qzbtn out" data-action="qz-status">Compartilhar no status</button><button type="button" class="qzbtn out" data-action="qz-rank">Ver ranking da semana</button></div>
     <h4 class="sxradh">Medalhas</h4>${qzMedalhas(pl)}<p class="muted small qzvolta">Novas perguntas amanhã. O dia vale pelo horário de Brasília.</p></div>`;
 }
 async function qzRank(pinta) {
@@ -5652,7 +5689,8 @@ function qzRankHtml() {
   const eu = R && R.eu && !R.lista.some((x) => x.eu) ? `<div class="qzrk me"><i>${R.eu.pos}</i><span>Você</span><b class="p">${R.eu.pts} pts</b></div>` : '';
   return `<div class="qzbody"><div class="segtabs qztabs" role="tablist" aria-label="Ranking"><button role="tab" aria-selected="${aba === 'br'}" class="${aba === 'br' ? 'on' : ''}" data-action="qz-aba" data-v="br">Brasil todo</button><button role="tab" aria-selected="${aba === 'reg'}" class="${aba === 'reg' ? 'on' : ''}" data-action="qz-aba" data-v="reg">Minha região</button></div>
     <p class="muted small">Recomeça toda segunda-feira.</p>${lista}${eu}
-    <button type="button" class="qzhide" role="switch" aria-checked="${pl.esconder}" data-action="qz-esconder"><span><b>Esconder meu nome</b><small class="muted">Aparece “Colega anônimo”</small></span><span class="qzsw${pl.esconder ? ' on' : ''}" aria-hidden="true"></span></button></div>`;
+    <button type="button" class="qzhide" role="switch" aria-checked="${pl.esconder}" data-action="qz-esconder"><span><b>Esconder meu nome</b><small class="muted">Aparece “Colega anônimo”</small></span><span class="qzsw${pl.esconder ? ' on' : ''}" aria-hidden="true"></span></button>${q.d.desafio ? `
+    <button type="button" class="qzhide" role="switch" aria-checked="${!!pl.semDesafio}" data-action="qz-semdesafio"><span><b>Não aceitar desafios</b><small class="muted">Ninguém consegue te desafiar; links de desafio mostram que você não participa</small></span><span class="qzsw${pl.semDesafio ? ' on' : ''}" aria-hidden="true"></span></button>` : ''}</div>`;
 }
 /* cronômetro (só quando QZ_CRONO_S > 0): a barra anda pelo CSS; o tique-taque toca nos últimos 5 segundos */
 let qzCronoT = 0;
@@ -5691,14 +5729,323 @@ async function quizAcao(a, el) {
     try { await Store.quizEsconder(v); q.d.placar.esconder = v; toast(v ? 'Seu nome fica escondido no ranking.' : 'Seu nome volta a aparecer no ranking.'); } catch (e) { toast(e.message); }
     return render();
   }
-  if (a === 'qz-status') {
-    const pl = q.d.placar;
-    if (!confirm('Publicar no seu status o cartão da sua sequência? Ele não mostra nome, foto nem região.')) return;
-    try { await Store.createStory({ text: `🩻 Que exame é esse?\n🔥 ${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}`, bg: 3 }); toast('Publicado no seu status.'); loadStories(); } catch (e) { toast(e.message); }
-    return;
+  if (a === 'qz-status') return qzcAbrir();
+  if (a === 'qz-desafio') { if (q.d.desafio) { ui.qd = { tela: 'escolha', tipo: '1x1', max: 5 }; return openOver('qdesafio'); } return openShareTo({ kind: 'quiz', id: '', name: '', pts: qzPts() }); }
+  if (a === 'qz-semdesafio') {
+    const v = !q.d.placar.semDesafio;
+    try { await Store.qdSem(v); q.d.placar.semDesafio = v; toast(v ? 'Ninguém consegue te desafiar agora.' : 'Você volta a aceitar desafios.'); } catch (e) { toast(e.message); }
+    return render();
   }
-  if (a === 'qz-desafio') return openShareTo({ kind: 'quiz', id: '', name: '', pts: qzPts() });
 }
+/* ===== Desafio por link (quiz) =====
+   Telas no mesmo visual colorido do quiz: escolher (1 contra 1 ou grupo), link criado, convite, jogo das 5 perguntas,
+   esperando os outros, resultado e respostas. O código do link vem do servidor (20 letras e números sorteados). */
+const QD_RE = /^[A-Za-z0-9]{20}$/;
+const qdSt = () => ui.qd || (ui.qd = {});
+/* ícones do WhatsApp e do Instagram (só nos botões que abrem cada um) */
+const QD_WA_SVG = '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path fill="#fff" d="M16 3.2A12.7 12.7 0 0 0 5.1 22.4L3.3 28.8l6.6-1.7A12.7 12.7 0 1 0 16 3.2zm0 23.2a10.5 10.5 0 0 1-5.4-1.5l-.4-.2-3.9 1 1-3.8-.3-.4A10.5 10.5 0 1 1 16 26.4z"/><path fill="#fff" d="M21.8 18.6c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.6 8.6 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.6 3.6 0 0 0-1.1 2.7 6.3 6.3 0 0 0 1.3 3.3 14.3 14.3 0 0 0 5.5 4.8c2 .9 2.8.9 3.8.8.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.7-.4z"/></svg>';
+const QD_IG_SVG = '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect x="5" y="5" width="22" height="22" rx="6.5" fill="none" stroke="#fff" stroke-width="2.6"/><circle cx="16" cy="16" r="5.2" fill="none" stroke="#fff" stroke-width="2.6"/><circle cx="22.3" cy="9.7" r="1.6" fill="#fff"/></svg>';
+const qdFalta = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${Math.max(1, m)} min` : `${Math.ceil(m / 60)} h`; };
+const qdAte = (t) => { const d = new Date(t), h = new Date(); const amanha = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1).toDateString() === d.toDateString(); return `${d.toDateString() === h.toDateString() ? 'hoje' : amanha ? 'amanhã' : d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
+const qdTipoTxt = (d) => (d.tipo === '1x1' ? '1 contra 1' : `Grupo de ${d.max}`);
+const qdAv = (x, cls = '') => (x.anon ? `<span class="qzav anon ${cls}" aria-hidden="true">?</span>` : avatar(x.ini || x.nome, x.avatar, cls));
+const qdMsg = (url) => `⚔️ Te desafio no “Que exame é esse?” do UniRad! 5 perguntas, vale por 24 horas: ${url}`;
+function qdSheet(titulo, inner, cls = 'qzt-fim', pill = '') {
+  return `<div class="overlay" data-action="close-modal"><div class="sheet qzfull ${cls} qdsheet" role="dialog" aria-label="${esc(titulo)}" data-stop="1" id="gsheet">
+    <div class="grab" id="grab"><i></i></div><div class="row between qztop"><h3>${esc(titulo)}</h3>${pill}<button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div><div class="qzbody qdbody">${inner}</div></div></div>`;
+}
+async function qdAbrir(code) {
+  if (!QD_RE.test(code || '') || Store.mode !== 'api') return;
+  ui.qd = { code, tela: 'carrega' }; openOver('qdesafio');
+  await qdCarrega(true);
+}
+async function qdCarrega(decide) {
+  const Q = qdSt();
+  try { Q.d = await Store.qdVer(Q.code); } catch (e) { Q.tela = 'erro'; Q.err = e.message; if (ui.modal === 'qdesafio') render(); return; }
+  if (!Q.d.on) { Q.tela = 'erro'; Q.err = 'O desafio ainda não está disponível.'; }
+  else if (decide) {
+    const d = Q.d;
+    if (d.resultado && (d.entrou || d.placar)) Q.tela = 'res';
+    else if (d.entrou && !d.terminou) { Q.tela = 'jogo'; Q.i = Math.max(0, d.perguntas.findIndex((p) => !p || !p.resp)); }
+    else if (d.terminou) Q.tela = 'espera';
+    else Q.tela = 'convite';
+  }
+  if (ui.modal === 'qdesafio') render();
+}
+function modalQd() {
+  const Q = qdSt(), d = Q.d;
+  if (Q.tela === 'escolha') return qdSheet('Desafiar', qdEscolhaHtml());
+  if (Q.tela === 'link') return qdSheet('Desafio criado', qdLinkHtml());
+  if (Q.tela === 'carrega' || !d) return qdSheet('Desafio', Q.tela === 'erro' ? `<p class="qdlead">${esc(Q.err || 'Não foi possível abrir o desafio.')}</p>` : loadingBox);
+  if (Q.tela === 'erro') return qdSheet('Desafio', `<p class="qdlead">${esc(Q.err)}</p>`);
+  if (Q.tela === 'convite') return qdSheet('Desafio', qdConviteHtml());
+  if (Q.tela === 'jogo') return qdJogo();
+  if (Q.tela === 'espera') return qdSheet('Desafio', qdEsperaHtml());
+  if (Q.tela === 'resp') return qdSheet('Respostas do desafio', qdRespHtml());
+  return qdSheet('Resultado do desafio', qdResHtml());
+}
+function qdEscolhaHtml() {
+  const Q = qdSt(), t = Q.tipo || '1x1', mx = Q.max || 5;
+  const op = (v, ico, tit, sub) => `<button type="button" role="radio" aria-checked="${t === v}" class="qdtipo${t === v ? ' on' : ''}" data-action="qd-tipo" data-v="${v}"><span aria-hidden="true">${ico}</span><b>${tit}</b><small>${sub}</small></button>`;
+  return `<p class="qdlead">5 perguntas iguais para todos. Quem acertar mais vence. Vale por 24 horas.</p>
+    <div class="qdtipos" role="radiogroup" aria-label="Tipo de desafio">${op('1x1', '🤺', '1 contra 1', 'você e mais 1 colega')}${op('grupo', '👥', 'Grupo', 'até 5 pessoas')}</div>
+    ${t === 'grupo' ? `<p class="qdlead small">Quantas pessoas, contando com você?</p><div class="qdmax" role="radiogroup" aria-label="Quantas pessoas, contando com você">${[3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${mx === n}" class="${mx === n ? 'on' : ''}" data-action="qd-max" data-v="${n}">${n}</button>`).join('')}</div>` : ''}
+    <div class="qzacts col"><button type="button" class="qzbtn grande" data-action="qd-criar"${Q.busy ? ' disabled' : ''}>${Q.busy ? 'Criando…' : 'Criar o link do desafio'}</button></div>
+    <p class="qdnota">Limite de 5 desafios por dia. Quem marcou “Não aceitar desafios” não pode ser desafiado.</p>`;
+}
+function qdLinkHtml() {
+  const d = qdSt().d;
+  const b = (a, cls, ico, t) => `<button type="button" class="qdsh" data-action="${a}"><span class="qdshi ${cls}" aria-hidden="true">${ico}</span>${t}</button>`;
+  return `<p class="qdlead">${qdTipoTxt(d)} · o link vale até ${qdAte(d.expira)} (24 horas).</p>
+    <div class="qdlink"><code>${esc(d.url)}</code><button type="button" class="qdcopy" data-action="qd-copiar">Copiar</button></div>
+    <div class="qdshare">${b('qd-wa', 'wa', QD_WA_SVG, 'WhatsApp')}${b('qd-ig', 'ig', QD_IG_SVG, 'Instagram')}${b('qd-chat', 'ch', ic('send', 22), 'Chat UniRad')}${b('qd-mais', 'ma', '•••', 'Mais')}</div>
+    <div class="qzacts col"><button type="button" class="qzbtn grande" data-action="qd-jogar">${d.terminou ? 'Ver como está o placar' : 'Jogar a minha parte agora'}</button></div>
+    <p class="qdnota">O código do link é sorteado (difícil de adivinhar) e para de funcionar quando o prazo acaba.</p>`;
+}
+function qdConviteHtml() {
+  const d = qdSt().d;
+  const topo = `<div class="qdconv">${qdAv(d.dono, 'qdbig')}<b class="qdtit">${esc(d.dono.nome)} te desafiou</b><p>“Que exame é esse?” · ${qdTipoTxt(d)}</p>
+    <div class="qdchips"><span>${d.n} perguntas</span><span>⏱ ${d.vencido ? 'acabou' : 'falta ' + qdFalta(d.falta)}</span><span>🩻 radiologia</span></div></div>`;
+  if (d.vencido) return topo + `<p class="qdaviso">Este desafio já acabou.</p>${d.placar ? '<div class="qzacts col"><button type="button" class="qzbtn grande" data-action="qd-ver-res">Ver o resultado</button></div>' : ''}`;
+  if (d.cheio) return topo + '<p class="qdaviso">Este desafio já está cheio.</p>';
+  if (d.semDesafio) return topo + `<p class="qdaviso">Você marcou “Não aceitar desafios”, então não participa.</p><div class="qzacts col"><button type="button" class="qzbtn out" data-action="qd-sem-off">Voltar a aceitar desafios</button></div>`;
+  return topo + `<div class="qzacts col"><button type="button" class="qzbtn grande" data-action="qd-aceitar"${qdSt().busy ? ' disabled' : ''}>Aceitar e jogar</button><button type="button" class="qzbtn out" data-action="close-modal">Agora não</button></div>
+    <p class="qdnota center">Se não jogar em ${qdFalta(d.falta)}, o desafio acaba sem você.</p>`;
+}
+function qdJogo() {
+  const Q = qdSt(), d = Q.d, p = d.perguntas[Q.i];
+  if (!p) return qdSheet('Desafio', '<p class="qdlead">Esta pergunta não está mais disponível.</p>');
+  const r = p.resp;
+  const pill = `<span class="qzpill">${Q.i + 1} de ${d.n}</span>`;
+  const vs = `<div class="qdvs"><span>⚔️ ${d.souDono ? 'Seu desafio' : 'vs ' + esc(d.dono.nome)}</span><span class="qdtempo">⏱ ${qdFalta(d.falta)}</span></div>`;
+  const prog = `<div class="qzprog qdprog" aria-label="Pergunta ${Q.i + 1} de ${d.n}">${d.perguntas.map((x, i) => `<i class="${x && x.resp ? 'on' : i === Q.i ? 'cur' : ''}"></i>`).join('')}</div>`;
+  const ops = p.ops.map((t, i) => { const c = r ? (i === r.certa ? ' ok' : i === r.escolha ? ' no' : ' apaga') : ''; return `<button type="button" class="qzop qzc${i}${c}" data-action="qd-op" data-i="${i}"${r ? ' disabled aria-disabled="true"' : ''}><i aria-hidden="true">${'ABCD'[i]}</i><span>${esc(t)}</span>${r && i === r.certa ? '<b aria-hidden="true">✓</b>' : ''}</button>`; }).join('');
+  const ultima = Q.i >= d.n - 1;
+  const ex = r ? `<div class="qzbanner ${r.certo ? 'ok' : 'no'}" role="status">${r.certo ? `<span class="qzconf" aria-hidden="true">${'<i></i>'.repeat(14)}</span><b class="qzbig">Acertou! <span class="qzmais">+10 pontos</span></b>` : `<b class="qzbig">Quase!</b><span>A certa é <b>${'ABCD'[r.certa]}: ${esc(p.ops[r.certa])}</b></span>`}</div>
+    <div class="qzex"><b>${r.certo ? 'Por quê' : 'Para a próxima'}</b>${esc(r.explica)}</div><div class="qzacts"><button type="button" class="qzbtn grande" data-action="qd-prox">${ultima ? 'Ver resultado' : 'Próxima pergunta'}</button></div>` : '';
+  const tema = p.tema ? `<span class="qztag">${esc(p.tema)}</span>` : '';
+  const cor = `qzt-${QZ_COR[p.tema] || (p.tipo === 'texto' ? 'outro' : 'img')}${r ? (r.certo ? ' qzr-ok' : ' qzr-no') : ''}`;
+  const corpo = p.tipo === 'texto' ? `<div class="qztxt"><p class="qzq grande">${esc(p.enunciado)}</p></div>`
+    : `<div class="qzcq"><div class="qzimg"><img src="${imgUrl(p.img)}" alt="Radiografia da pergunta ${Q.i + 1}"></div><p class="qzq">${esc(p.enunciado || 'Qual é a incidência?')}</p></div><p class="qzcred">Imagem: ${esc(p.credito)} · ${esc(p.licenca)} · <button type="button" class="qzlink" data-action="open-link" data-url="${esc(p.fonte)}">ver fonte</button></p>`;
+  return qdSheet('Desafio', `${vs}${prog}${tema}${corpo}<div class="qzops">${ops}</div>${ex}`, cor, pill);
+}
+function qdEsperaHtml() {
+  const d = qdSt().d, ac = d.perguntas.filter((p) => p && p.resp && p.resp.certo).length;
+  return `<div class="qzfim"><div class="qzfimtop"><span class="qzmedg" aria-hidden="true">⏳</span><b class="qzbig">Você fez ${ac * 10} pontos</b>
+    <p class="qzres"><b>${ac} de ${d.n}</b> · ${d.espera || 1} de ${d.max} já jogaram. O placar sai quando todos jogarem ou quando o prazo acabar (falta ${qdFalta(d.falta)}).</p></div>
+    <div class="qzacts col">${d.cheio ? '' : '<button type="button" class="qzbtn grande" data-action="qd-link">Chamar colegas</button>'}<button type="button" class="qzbtn out" data-action="qd-resp">Ver as respostas</button></div></div>`;
+}
+function qdResHtml() {
+  const d = qdSt().d, P = d.placar || [];
+  const linha = (x) => `<div class="qzrk qdrk${x.eu ? ' me' : ''}${x.jogou ? '' : ' off'}"><i>${x.pos || '–'}</i>${qdAv(x, 'sm')}<span>${esc(x.nome)}<small>${x.jogou ? `${x.acertos} de ${d.n}${x.min ? ` · ${x.min} min` : ''}` : 'não jogou a tempo'}${x.anon && !x.eu ? ' · nome escondido' : ''}</small></span><b class="p">${x.jogou ? `${x.pontos} pts` : '–'}</b></div>`;
+  const btnResp = d.perguntas ? '<button type="button" class="qzbtn out" data-action="qd-resp">Ver as respostas</button>' : '';
+  if (d.tipo === '1x1') {
+    const me = P.find((x) => x.eu), ou = P.find((x) => !x.eu);
+    let fr = '';
+    if (!ou) fr = 'Ninguém aceitou a tempo.';
+    else if (me && !ou.jogou) fr = '🏆 Seu colega não jogou a tempo.';
+    else if (me && !me.jogou) fr = 'Você não jogou a tempo.';
+    else if (me && ou && me.pontos === ou.pontos) fr = '🤝 Empate!';
+    else if (me && me.pos === 1) fr = '🏆 Você venceu!';
+    else if (me) fr = `${esc(ou.nome)} venceu!`;
+    else { const v = P[0]; fr = v ? `🏆 ${esc(v.nome)} venceu!` : ''; }
+    const lado = (x) => x ? `<span class="qdlado">${qdAv(x, 'qdbig')}<b>${x.jogou ? x.acertos : '–'}</b><small>${esc(x.nome)}</small></span>` : `<span class="qdlado"><span class="qzav anon qdbig" aria-hidden="true">?</span><b>–</b><small>ninguém</small></span>`;
+    const [a, b] = me ? [me, ou] : [P[0], P[1]];
+    return `<div class="qdduelo">${lado(a)}<span class="qdx" aria-hidden="true">✕</span>${lado(b)}</div><p class="qdvenc">${fr}</p>${P.map(linha).join('')}
+      <div class="qzacts col">${me ? '<button type="button" class="qzbtn grande" data-action="qd-revanche">Revanche</button>' : ''}${btnResp}</div>`;
+  }
+  return `<p class="qdlead">Grupo · ${d.max} pessoas · ${d.vencido ? 'terminou ' + qdAte(d.expira) : 'todos jogaram'}</p>${P.map(linha).join('')}
+    <p class="qdnota">Só aparece o nome de quem tem perfil público e não escondeu o nome. Publicações anônimas nunca revelam quem é.</p><div class="qzacts col">${btnResp}</div>`;
+}
+function qdRespHtml() {
+  const d = qdSt().d;
+  return (d.perguntas || []).map((p, i) => {
+    if (!p) return '';
+    const r = p.resp, sua = r && r.escolha >= 0 ? `${'ABCD'[r.escolha]}: ${esc(p.ops[r.escolha])}` : 'não respondeu';
+    return `<div class="qdresp"><small>${i + 1} de ${d.n}${p.tema ? ' · ' + esc(p.tema) : ''}</small><b>${esc(p.enunciado || 'Qual é a incidência?')}</b>${p.tipo === 'texto' ? '' : `<img src="${imgUrl(p.img)}" alt="Radiografia da pergunta ${i + 1}">`}
+      <p class="${r && r.certo ? 'ok' : 'no'}">${r && r.certo ? '✓' : '✗'} Sua resposta: ${sua}</p>${r && r.certa >= 0 && !r.certo ? `<p class="ok">✓ Certa: ${'ABCD'[r.certa]}: ${esc(p.ops[r.certa])}</p>` : ''}${r && r.explica ? `<p class="qdex">${esc(r.explica)}</p>` : ''}</div>`;
+  }).join('') || '<p class="qdlead">As respostas aparecem depois que você joga.</p>';
+}
+async function qdCompartilha(modo) {
+  const d = qdSt().d; if (!d) return;
+  const url = d.url, msg = qdMsg(url);
+  if (modo === 'wa') { window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener'); return; }
+  if (modo === 'mais' && navigator.share) { try { await navigator.share({ title: 'Desafio no UniRad', text: msg, url }); } catch { /* cancelado */ } return; }
+  try { await navigator.clipboard.writeText(modo === 'copiar' ? url : msg); } catch { /* sem área de transferência */ }
+  if (modo === 'ig') { toast('Convite copiado. Cole na conversa do Instagram.'); window.open('https://www.instagram.com/direct/inbox/', '_blank', 'noopener'); return; }
+  toast(modo === 'copiar' ? 'Link copiado.' : 'Convite copiado.');
+}
+async function qdCriar(tipo, max, revanche) {
+  const r = await Store.qdCriar(tipo, max, revanche);
+  ui.qd = { code: r.id, tela: 'link', d: { ...r, on: true, souDono: true, entrou: true, terminou: false, n: 5 } };
+  return r;
+}
+async function qdAcao(a, el) {
+  const Q = qdSt();
+  if (a === 'qd-tipo') { Q.tipo = el.dataset.v === 'grupo' ? 'grupo' : '1x1'; return render(); }
+  if (a === 'qd-max') { Q.max = Number(el.dataset.v) || 5; return render(); }
+  if (a === 'qd-criar') {
+    if (Q.busy) return; Q.busy = true; render();
+    try { await qdCriar(Q.tipo || '1x1', Q.max || 5); } catch (e) { toast(e.message); }
+    qdSt().busy = false; return render();
+  }
+  if (a === 'qd-porlink') { closeModal(); if (ui.qd && ui.qd.d) { ui.qd.tela = 'link'; render(); } return; }
+  if (a === 'qd-copiar') return qdCompartilha('copiar');
+  if (a === 'qd-wa') return qdCompartilha('wa');
+  if (a === 'qd-ig') return qdCompartilha('ig');
+  if (a === 'qd-mais') return qdCompartilha('mais');
+  if (a === 'qd-chat') return openShareTo({ kind: 'quiz', desafio: Q.d.id, url: Q.d.url, id: '', name: '' });
+  if (a === 'qd-link') { if (!Q.d.url) Q.d.url = `${SITE}/desafio/${Q.d.id}`; Q.tela = 'link'; return render(); }
+  if (a === 'qd-jogar' || a === 'qd-ver-res') { Q.tela = 'carrega'; render(); return qdCarrega(true); }
+  if (a === 'qd-aceitar') {
+    if (Q.busy) return; Q.busy = true; render();
+    try { await Store.qdAceitar(Q.code); } catch (e) { toast(e.message); }
+    Q.busy = false; return qdCarrega(true);
+  }
+  if (a === 'qd-sem-off') { try { await Store.qdSem(false); if (ui.qz && ui.qz.d) ui.qz.d.placar.semDesafio = false; } catch (e) { toast(e.message); } return qdCarrega(true); }
+  if (a === 'qd-op') {
+    const p = Q.d.perguntas[Q.i]; if (!p || p.resp || Q.envia) return;
+    Q.envia = true; qzSom('toque'); el.classList.add('aperta');
+    try { const r = await Store.qdResponder(Q.code, Q.i + 1, Number(el.dataset.i)); p.resp = r.resp; if (r.resp && r.resp.certo) { qzSom('certo'); qzVibra(40); } else { qzSom('erro'); qzVibra([60, 40, 60]); } }
+    catch (e) { toast(e.message); }
+    Q.envia = false; render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return;
+  }
+  if (a === 'qd-prox') {
+    if (Q.i < Q.d.n - 1) { Q.i++; render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return; }
+    Q.tela = 'carrega'; render(); return qdCarrega(true);
+  }
+  if (a === 'qd-resp') { Q.volta = Q.tela; Q.tela = 'resp'; pushH(); return render(); }
+  if (a === 'qd-revanche') {
+    const ou = (Q.d.placar || []).find((x) => !x.eu);
+    try { await qdCriar('1x1', 2, Q.d.id); if (ou && ou.id) await Store.qdConvidar(ui.qd.code, ou.id).then(() => toast(`Revanche enviada para ${ou.nome}.`)).catch(() => {}); } catch (e) { toast(e.message); }
+    return render();
+  }
+}
+/* lista "Desafiar um colega": busca enquanto digita (na lista já carregada e, com 2 letras ou mais, no servidor) */
+let qdBuscaT = 0;
+document.addEventListener('input', (ev) => {
+  const t = ev.target; if (!t || t.id !== 'qdBusca') return;
+  const sh = ui.shareTo; if (!sh) return;
+  sh.q = t.value; const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList();
+  clearTimeout(qdBuscaT);
+  const q = sh.q.trim(); if (q.length < 2) return;
+  qdBuscaT = setTimeout(async () => {
+    let r; try { r = await Store.qdColegas(q); } catch { return; }
+    if (ui.shareTo !== sh || sh.q.trim() !== q) return;
+    const tem = new Set((sh.people || []).map((x) => x.id));
+    sh.people = (sh.people || []).concat(r.people.filter((x) => !tem.has(x.id)));
+    const b2 = document.getElementById('sharelist'); if (b2) b2.innerHTML = shareToList();
+  }, 350);
+});
+const qdDobra = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/* ===== Cartão do quiz no status =====
+   Tela com o cartão em miniatura e 4 chaves (a escolha fica salva no aparelho). O cartão é desenhado num canvas 9:16
+   (1080 × 1920) e entra no status como foto. Mostra só números: nunca nome, foto ou região. */
+const QZC_K = 'unirad-quiz-cartao';
+const QZC_ITENS = [['seq', '🔥', 'Sequência de dias'], ['pts', '⭐', 'Pontos da semana'], ['rank', '🏆', 'Minha posição no ranking'], ['ac', '🎯', 'Total de acertos']];
+function qzcEscolha() { let v = null; try { v = JSON.parse(localStorage.getItem(QZC_K) || 'null'); } catch { v = null; } return v && typeof v === 'object' ? v : { seq: true, pts: true, rank: false, ac: false }; }
+function qzcValores() {
+  const pl = ui.qz.d.placar, me = ui.qz.rank && ui.qz.rank.br && ui.qz.rank.br.eu;
+  return { seq: { n: pl.seq, t: pl.seq === 1 ? 'dia seguido' : 'dias seguidos', sub: `${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}` },
+    pts: { n: pl.pontosSemana || 0, t: 'pontos da semana', sub: `${pl.pontosSemana || 0} pontos` },
+    rank: me ? { n: `#${me.pos}`, t: 'no ranking da semana', sub: `#${me.pos} no Brasil` } : null,
+    ac: { n: pl.acertos || 0, t: 'acertos', sub: `${pl.acertos || 0} acertos` } };
+}
+async function qzcAbrir() {
+  const C = ui.qzc = { k: qzcEscolha(), img: null, busy: false };
+  openOver('qzcartao');
+  if (!ui.qz.rank || !ui.qz.rank.br) await qzRank(false);
+  if (ui.qzc === C) qzcDesenha();
+}
+async function qzcDesenha() {
+  const C = ui.qzc; if (!C) return;
+  const cv = await qzcCanvas(C.k); C.cv = cv; C.img = cv.toDataURL('image/jpeg', 0.82);
+  const im = document.getElementById('qzcImg'); if (im && ui.modal === 'qzcartao') im.src = C.img; else if (ui.modal === 'qzcartao') render();
+}
+function modalQzCartao() {
+  const C = ui.qzc, V = qzcValores(), algum = QZC_ITENS.some(([k]) => C.k[k] && V[k]);
+  const linha = ([k, ico, tit]) => { const v = V[k], on = !!(C.k[k] && v); return `<button type="button" class="qzcrow" role="switch" aria-checked="${on}" data-action="qzc-chave" data-k="${k}"${v ? '' : ' disabled aria-disabled="true"'}><span class="qzcico" aria-hidden="true">${ico}</span><span class="qzctx"><b>${tit}</b><small>${v ? v.sub : 'ainda sem posição esta semana'}</small></span><span class="qzsw${on ? ' on' : ''}" aria-hidden="true"></span></button>`; };
+  return sheet('Compartilhar no status', `<div class="qzcprev">${C.img ? `<img id="qzcImg" src="${C.img}" alt="Prévia do cartão do quiz">` : `<div class="qzcph">${loadingBox}</div>`}</div>
+    <h4 class="qzch">O que mostrar no seu cartão</h4>${QZC_ITENS.map(linha).join('')}
+    <p class="muted small qzcnota">O cartão mostra só números: nunca seu nome, foto ou região.</p>
+    <button type="button" class="btn full qzcpost" data-action="qzc-postar"${!algum || C.busy || !C.img ? ' disabled' : ''}>${C.busy ? 'Postando…' : algum ? 'Postar no status' : 'Escolha pelo menos um'}</button>`);
+}
+async function qzcCanvas(k) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), V = qzcValores();
+  const itens = QZC_ITENS.filter(([key]) => k[key] && V[key]).map(([key, ico]) => ({ ico, ...V[key] }));
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Color Emoji", sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  /* fundo roxo com raios */
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#7b3ff2'); g.addColorStop(0.55, '#4b1fb0'); g.addColorStop(1, '#1d0e4a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const cx = W / 2, cy = 620;
+  x.save(); x.fillStyle = 'rgba(255,255,255,0.07)';
+  for (let i = 0; i < 24; i += 2) { const a0 = (i / 24) * Math.PI * 2, a1 = ((i + 1) / 24) * Math.PI * 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a0) * 2600, cy + Math.sin(a0) * 2600); x.lineTo(cx + Math.cos(a1) * 2600, cy + Math.sin(a1) * 2600); x.closePath(); x.fill(); }
+  x.restore();
+  const fade = x.createLinearGradient(0, H * 0.45, 0, H); fade.addColorStop(0, 'rgba(29,14,74,0)'); fade.addColorStop(1, 'rgba(29,14,74,0.85)'); x.fillStyle = fade; x.fillRect(0, 0, W, H);
+  /* medidas do bloco do meio, para centralizar na vertical acima do botão */
+  const umSo = itens.length === 1, linhas = umSo ? 1 : Math.ceil(itens.length / 2);
+  const BH = umSo ? 460 : 330, GAP = 34;
+  const alturaBlocos = linhas * BH + (linhas - 1) * GAP;
+  const total = 110 + 50 + 270 + 50 + 250 + 60 + alturaBlocos;
+  const BTN_Y = H - 250;
+  let y = Math.max(120, Math.round((BTN_Y - 60 - total) / 2));
+  /* logo + UniRad */
+  x.font = '800 78px UniBrand, Georgia, serif'; const tw = x.measureText('UniRad').width, lx = cx - (110 + 26 + tw) / 2;
+  x.fillStyle = '#ffd43b'; x.beginPath(); x.arc(lx + 55, y + 55, 55, 0, Math.PI * 2); x.fill();
+  if (em) x.drawImage(em, lx + 8, y + 8, 94, 94);
+  x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText('UniRad', lx + 136, y + 60);
+  y += 110 + 50;
+  /* título */
+  x.textBaseline = 'alphabetic'; x.font = `900 128px ${SANS}`; x.shadowColor = 'rgba(0,0,0,.25)'; x.shadowOffsetY = 8;
+  const a = 'Que ', b = 'exame', wa = x.measureText(a).width, wb = x.measureText(b).width, sx = cx - (wa + wb) / 2;
+  x.fillStyle = '#fff'; x.fillText(a, sx, y + 115); x.fillStyle = '#ffd43b'; x.fillText(b, sx + wa, y + 115);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText('é esse?', cx, y + 250); x.shadowColor = 'transparent'; x.shadowOffsetY = 0;
+  y += 270 + 50;
+  /* ícone de raio-X */
+  x.save(); const ix = cx - 125, iy = y; rrect(x, ix, iy, 250, 250, 34); const gi = x.createLinearGradient(0, iy, 0, iy + 250); gi.addColorStop(0, '#d8f0ff'); gi.addColorStop(1, '#6fb6ea'); x.fillStyle = gi; x.fill();
+  rrect(x, ix + 22, iy + 22, 206, 206, 22); x.fillStyle = '#123a63'; x.fill();
+  x.strokeStyle = '#eaf6ff'; x.lineCap = 'round'; x.lineWidth = 10; x.beginPath(); x.moveTo(cx, iy + 48); x.lineTo(cx, iy + 206); x.stroke();
+  x.lineWidth = 9; for (let i = 0; i < 5; i++) { const ry = iy + 72 + i * 28, rw = 62 + i * 6; x.beginPath(); x.moveTo(cx - 8, ry); x.quadraticCurveTo(cx - rw, ry - 4, cx - rw + 6, ry + 26); x.stroke(); x.beginPath(); x.moveTo(cx + 8, ry); x.quadraticCurveTo(cx + rw, ry - 4, cx + rw - 6, ry + 26); x.stroke(); }
+  x.restore();
+  y += 250 + 60;
+  /* blocos */
+  const M = 80, BW = umSo ? W - 2 * M : (W - 2 * M - GAP) / 2;
+  itens.forEach((it, i) => {
+    const col = umSo ? 0 : i % 2, row = umSo ? 0 : Math.floor(i / 2);
+    const solo = !umSo && itens.length === 3 && i === 2; /* 3 blocos: o último fica no meio */
+    const bx = solo ? cx - BW / 2 : M + col * (BW + GAP), by = y + row * (BH + GAP);
+    rrect(x, bx, by, BW, BH, 40); x.fillStyle = 'rgba(255,255,255,0.13)'; x.fill(); x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,0.28)'; x.stroke();
+    const nf = umSo ? 230 : 150, ef = umSo ? 190 : 104;
+    x.font = `900 ${nf}px ${SANS}`; const nw = x.measureText(String(it.n)).width;
+    x.font = `${ef}px ${SANS}`; const emoji = it.ico === '🔥' ? '🔥' : ''; const ew = emoji ? x.measureText(emoji).width + 18 : 0;
+    const startX = bx + BW / 2 - (nw + ew) / 2, baseY = by + (umSo ? 290 : 190);
+    x.textAlign = 'left'; x.fillStyle = '#fff'; if (emoji) x.fillText(emoji, startX, baseY - (umSo ? 10 : 6));
+    x.font = `900 ${nf}px ${SANS}`; x.fillStyle = '#ffd43b'; x.fillText(String(it.n), startX + ew, baseY);
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `800 ${umSo ? 64 : 44}px ${SANS}`; x.fillText(it.t, bx + BW / 2, by + BH - (umSo ? 70 : 52));
+  });
+  /* botão */
+  x.font = `900 56px ${SANS}`; const bt = 'Jogue também no UniRad', bw = x.measureText(bt).width + 120;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowOffsetY = 10; rrect(x, cx - bw / 2, BTN_Y, bw, 120, 60); x.fillStyle = '#ffd43b'; x.fill(); x.restore();
+  x.fillStyle = '#1d0e4a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(bt, cx, BTN_Y + 62);
+  return c;
+}
+async function qzcAcao(a, el) {
+  const C = ui.qzc; if (!C) return;
+  if (a === 'qzc-chave') { const k = el.dataset.k; C.k[k] = !C.k[k]; try { localStorage.setItem(QZC_K, JSON.stringify(C.k)); } catch { /* ok */ } render(); return qzcDesenha(); }
+  if (a === 'qzc-postar') {
+    if (C.busy || !C.cv) return; C.busy = true; render();
+    try {
+      const blob = await new Promise((r) => C.cv.toBlob(r, 'image/jpeg', 0.9));
+      const key = await Store.upload(blob, { w: 1080, h: 1920 });
+      await Store.createStory({ image: key, text: '', bg: 0 });
+      C.busy = false; closeModal(); toast('Publicado no seu status.'); loadStories(); return;
+    } catch (e) { C.busy = false; toast(e.message || 'Não foi possível postar. Tente de novo.'); return render(); }
+  }
+}
+
 /* Painel do fundador: "Perguntas do quiz". A imagem sobe pelo mesmo caminho seguro das fotos (re-gravada no aparelho,
    sem dados escondidos do arquivo); fonte, licença livre e crédito são obrigatórios (o servidor confere tudo de novo). */
 async function qzAdmCarrega() { const A = ui.qza || (ui.qza = {}); try { const r = await Store.quizAdmin(); A.itens = r.itens; A.lic = r.licencas; A.temas = r.temas; A.texto = !!r.texto; A.off = false; } catch (e) { A.itens = []; A.off = e.message; } if (ui.modal === 'qzadm') render(); }
@@ -6022,6 +6369,7 @@ function modalNotifs() {
     if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'quiz') return '<span class="nthumb nqz" aria-hidden="true">🩻</span>';
+    if (/^qd(desafio|vez|res)$/.test(n.type)) return `<span class="nthumb nqz" ${act} aria-hidden="true">${n.type === 'qdres' ? '🏆' : '⚔️'}</span>`;
     if (n.type === 'dmfig' && radNome(n.snippet)) return `<span class="nthumb nfig" aria-hidden="true"><img src="/fig/rad/${n.snippet}.svg" alt=""></span>`;
     if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
     if (n.type === 'cvint' && n.ref) return `<button class="nfol" data-action="cv-ped-abrir" data-id="${esc(n.ref)}">Decidir</button>`;
@@ -6036,7 +6384,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : /^qd(desafio|vez|res)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
@@ -6751,7 +7099,7 @@ const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
 function backModal() { const de = ui.modal, r = backModal0(); if (de === 'story' && r === 'story' && ui.svVolta && ui.svVolta.length) { const v = ui.svVolta.pop(); ui.sv = v.sv; ui.svOne = v.svOne; ui.ringG = v.ringG; } else if (!r) ui.svVolta = []; return r; }
-function backModal0() { if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal0() { if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qdesafio' && ui.qd && ui.qd.tela === 'resp') { ui.qd.tela = ui.qd.volta || 'res'; return 'qdesafio'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -6977,12 +7325,12 @@ function render() {
   document.body.classList.toggle('dark-welcome', !ui.user);
   document.body.classList.toggle('noscroll', ui.modal === 'pview' || ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
-    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubCurso ? screenPubCurso() : ui.pubCv ? screenPubCv() : ui.pubView ? screenPubPost() : screenWelcome();
+    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubDq ? screenPubDesafio() : ui.pubCurso ? screenPubCurso() : ui.pubCv ? screenPubCv() : ui.pubView ? screenPubPost() : screenWelcome();
     bindSignup();
     return;
   }
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -7081,6 +7429,7 @@ async function openGo(go) {
   if (k === 'conselho' && /^(conter|crtr-\d{1,2})$/.test(id || '')) return openCrel(id);
   if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
   if (k === 'quiz') return quizAbrir();
+  if (k === 'desafio' && QD_RE.test(id || '')) { ui.pubDq = null; return qdAbrir(id); }
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
   if (k === 'aviso') return goAviso();
   if (k === 'cursos') return abreVitrine();
@@ -7120,7 +7469,8 @@ async function shareProfile(id, name, mine) {
 }
 async function openShareTo(o) {
   {
-    ui.shareTo = { ...o, people: null }; openOver('shareto');
+    ui.shareTo = { ...o, people: null, q: '' }; openOver('shareto');
+    if (o.kind === 'quiz' && o.desafio) { try { ui.shareTo.people = (await Store.qdColegas()).people; } catch { ui.shareTo.people = []; } if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); } return; }
     try { const r = await Store.chatPeople(); ui.shareTo.people = r.people.filter((p) => p.id !== o.id || o.kind === 'post' || o.kind === 'story'); } catch { ui.shareTo.people = []; }
     if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); }
   }
@@ -7128,12 +7478,24 @@ async function openShareTo(o) {
 function shareToList() {
   const p = ui.shareTo && ui.shareTo.people;
   if (!p) return loadingBox;
+  if (ui.shareTo.desafio) {
+    /* lista do desafio: busca enquanto digita; primeiro quem eu sigo e com quem conversei, depois o resto */
+    const nq = qdDobra((ui.shareTo.q || '').trim());
+    const f = nq ? p.filter((x) => qdDobra(x.name).includes(nq)) : p;
+    if (!f.length) return `<p class="muted small center pad8">${nq ? 'Ninguém com esse nome.' : 'Nenhum colega para desafiar ainda.'}</p>`;
+    const row = (x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${selo(x)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`;
+    const perto = f.filter((x) => x.perto), resto = f.filter((x) => !x.perto);
+    return (perto.length ? `<h4 class="qdgrp">Quem você segue e conversa</h4>${perto.map(row).join('')}` : '') + (resto.length ? `<h4 class="qdgrp">Outros colegas</h4>${resto.map(row).join('')}` : '');
+  }
   if (!p.length) return '<p class="muted small center pad8">Você ainda não tem colegas para conversar. Siga alguém e peça que sigam você de volta.</p>';
   return p.map((x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${selo(x)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`).join('');
 }
 function modalShareTo() {
   const sh = ui.shareTo;
   const post = sh.kind === 'post', story = sh.kind === 'story', curso = sh.kind === 'curso', quiz = sh.kind === 'quiz';
+  if (quiz && sh.desafio) return sheet('Desafiar um colega', `<button type="button" class="btn full qdporlink" data-action="qd-porlink">🔗 Mandar por link</button>
+    <div class="qdbusca">${ic('search', 18)}<input id="qdBusca" type="search" placeholder="Buscar colega" aria-label="Buscar colega" autocomplete="off" enterkeyhint="search" value="${esc(sh.q || '')}"></div>
+    <div class="chlist" id="sharelist">${shareToList()}</div>`);
   return sheet(quiz ? 'Desafiar um colega' : story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${quiz ? 'Mandar o desafio do quiz no chat para:' : story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p><div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso || quiz ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
 }
 async function shareProfileExternal(id, name, mine) {
@@ -8086,6 +8448,10 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chatrow-profile') { const r = chatState().rowMenu; closeModal(); if (!r) return; const u = await Store.getUser(r.uid).catch(() => null); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user'); if (!u.restricted) Store.userPosts(r.uid).then((q) => { if (ui.viewUser && ui.viewUser.id === r.uid) { ui.userPosts = q.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'chatrow-mute') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; try { await Store.chatMute(r.id, !r.muted); } catch (e) { toast(e.message); return; } const x = (c.list || []).find((y) => y.id === r.id); if (x) x.muted = !r.muted; toast(!r.muted ? 'Avisos silenciados.' : 'Avisos reativados.'); return render(); }
     if (a === 'chatrow-clear') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; if (!confirm(`Excluir a conversa com ${r.name}? Ela some só para você.`)) return; try { await Store.chatClear(r.id); } catch (e) { toast(e.message); return; } c.list = (c.list || []).filter((y) => y.id !== r.id); toast('Conversa excluída.'); loadInbox(); return render(); }
+    if (a === 'qd-abrir') return qdAbrir(el.dataset.id);
+    if (a.startsWith('qd-')) return qdAcao(a, el);
+    if (a.startsWith('qzc-')) return qzcAcao(a, el);
+    if (a === 'qz-recolher' || a === 'qz-expandir') return qzRecolheAcao(a);
     if (a.startsWith('qz-')) { if (a === 'qz-abrir') return quizAbrir(); if (a.startsWith('qz-adm') || a.startsWith('qz-imp')) return qzAdmAcao(a, el); return quizAcao(a, el); }
     if (a === 'chat-fig') { const c = chatState(); const i = document.getElementById('chin'); if (i) c.draft = i.value; c.figOpen = !c.figOpen; return chatFootPaint(); }
     if (a === 'cmt-fig') { ui.cFigOpen = ui.cFigOpen === el.dataset.id ? null : el.dataset.id; return figCmtPaint(); }
@@ -8198,6 +8564,10 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
     if (a === 'shareto-send') {
       const sh = ui.shareTo; if (!sh) return;
+      if (sh.kind === 'quiz' && sh.desafio) {
+        try { await Store.qdConvidar(sh.desafio, el.dataset.id); const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { text: qdMsg(sh.url) }); toast('Desafio enviado.'); } catch (e) { return toast(e.message); }
+        return closeModal();
+      }
       try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
       if (sh.kind === 'post') ui.stk = [];
       return closeModal();
@@ -8960,6 +9330,7 @@ let SPLASH = null;
   let rt = null;
   try { const pm = location.pathname.match(/^\/p\/([0-9a-f-]{36}|unirad)$/); if (pm) { ui.pendingUser = pm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const vm = location.pathname.match(/^\/cv\/([a-z0-9-]{1,60})\/?$/); if (vm) { ui.pendingGo = 'cv:' + vm[1]; ui.pubCv = { slug: vm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const dq = location.pathname.match(/^\/desafio\/([A-Za-z0-9]{20})\/?$/) || [0, new URLSearchParams(location.search).get('desafio')]; if (dq[1] && /^[A-Za-z0-9]{20}$/.test(dq[1])) { ui.pendingGo = 'desafio:' + dq[1]; ui.pubDq = { code: dq[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const lm = location.pathname.match(/^\/loja\/([a-z0-9-]{1,80})\/?$/); if (lm) { ui.pendingGo = 'loja:' + lm[1]; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const cm = location.pathname.match(/^\/curso\/([a-z0-9-]{1,80})\/?$/); if (cm) { ui.pendingGo = 'curso:' + cm[1]; ui.pubCurso = { slug: cm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const sm = location.pathname.match(/^\/s\/([0-9a-f-]{36})$/); if (sm) { ui.pendingPost = sm[1]; ui.pubView = { id: sm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
@@ -8969,9 +9340,10 @@ let SPLASH = null;
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; abaLembra(); await refresh(); initPush(); presConvite(); atrResumo(true); return; }
+  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; ui.pubDq = null; abaLembra(); await refresh(); initPush(); presConvite(); atrResumo(true); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
+  if (ui.pubDq && Store.mode === 'api') { const v = ui.pubDq; render(); try { v.d = (await Store.qdPub(v.code)).desafio; } catch { v.err = true; } if (ui.pubDq === v && !ui.user) render(); return; }
   if (ui.pubCv && Store.mode === 'api') { const v = ui.pubCv; render(); try { v.cv = (await Store.pubCv(v.slug)).cv; } catch { v.err = true; } if (ui.pubCv === v && !ui.user) render(); return; }
   if (ui.pubCurso && Store.mode === 'api') { const v = ui.pubCurso; render(); try { v.c = (await Store.pubCurso(v.slug)).curso; } catch { v.err = true; } if (ui.pubCurso === v && !ui.user) render(); return; }
   if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
