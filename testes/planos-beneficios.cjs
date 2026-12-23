@@ -20,8 +20,9 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --
   const figs = fs.existsSync(path.join(ROOT, 'fig/rad')) ? fs.readdirSync(path.join(ROOT, 'fig/rad')).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)).sort() : [];
   const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'), wk = fs.readFileSync(path.join(ROOT, 'worker/index.js'), 'utf8');
   const doApp = ((app.match(/const RAD_FIGS = \[(.*?)\];/) || [])[1] || '').match(/\['([a-z]+)'/g) || [];
-  const doWk = ((wk.match(/const RAD_FIG = \/\^rad:\(([a-z|]+)\)\$\//) || [])[1] || '').split('|').filter(Boolean);
-  check('20 figurinhas desenhadas, as mesmas no app e no servidor', figs.length === 20 && doApp.length === 20 && doWk.slice().sort().join() === figs.join(), `${figs.length}/${doApp.length}/${doWk.length}`);
+  const doWk = ((wk.match(/const RAD_FIG = \/\^rad:\(([a-z0-9|]+)\)\$\//) || [])[1] || '').split('|').filter(Boolean);
+  const doPlus = ((app.match(/const RAD_PLUS = \[(.*?)\];/) || [])[1] || '').match(/\['([a-z0-9]+)'/g) || [];
+  check('20 figurinhas do Básico + 10 do Plus, as mesmas no app e no servidor', figs.length === 30 && doApp.length === 20 && doPlus.length === 10 && doWk.slice().sort().join() === figs.join(), `${figs.length}/${doApp.length}/${doPlus.length}/${doWk.length}`);
   check('nenhum handler inline nas figurinhas', figs.every((f) => !/\son[a-z]+=/i.test(fs.readFileSync(path.join(ROOT, 'fig/rad', f + '.svg'), 'utf8'))));
 
   try { sql('DELETE FROM pw_log'); } catch { /* ok */ }

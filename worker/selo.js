@@ -3,7 +3,10 @@
    Cores dos selos: azul = CRTR conferido pelo fundador; verde = plano pago ou Cortesia (e a conta oficial);
    amarelo = estudante. Anônimo nunca mostra selo. O verde só vale para quem tem o azul. */
 import { notify } from './notify.js';
-import { hasCursos, precoDestaque, destaquePago, destaqueDe } from './cursos.js';
+import { hasCursos, precoDestaque, destaquePago, destaqueDe, precoComPlus } from './cursos.js';
+/* pedidos.cheio (migração 0057): o preço cheio do Destaque quando o pedido teve o desconto do Plus. Antes dela, o desconto não é dado. */
+let pedCheio = null;
+const hasPedCheio = async (env) => { if (pedCheio === null) { try { await env.DB.prepare('SELECT cheio FROM pedidos LIMIT 0').all(); pedCheio = true; } catch { pedCheio = false; } } return pedCheio; };
 import { hasCv } from './cv.js';
 
 const DAY = 86400000;
@@ -240,7 +243,7 @@ export async function seloApi(req, env, user, p, m, H) {
       codigo: await codigoDe(user.id, (pe2.results[0] || {}).n || 0),
       pedido: ped ? { id: ped.id, produto: ped.produto, plano: ped.plano, centavos: ped.centavos, t: ped.criado_em } : null,
       ...(trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) ? { troca: trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) } : {}),
-      ...(cur ? { destaque: { centavos: await precoDestaque(env), ...(await destaqueDe(env, user.id)) } } : {})
+      ...(cur ? { destaque: await (async () => { const c = await precoDestaque(env), plus = temPlano(user, 'plus') && c != null && (await hasPedCheio(env)); return { centavos: plus ? precoComPlus(c) : c, ...(plus ? { cheio: c, descontoPlus: true } : { convitePlus: c != null && precoComPlus(c) }), ...(await destaqueDe(env, user.id)) }; })() } : {})
     });
   }
   /* 1 mês grátis do Básico: uma única vez por pessoa, na primeira ativação (quem já teve qualquer plano não ganha) */
@@ -256,12 +259,14 @@ export async function seloApi(req, env, user, p, m, H) {
   if (p === '/api/selo/pedido' && m === 'POST') {
     const b = await H.readJson(req), plano = String(b.plano || '');
     const pagador = String(b.pagador || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    let centavos, produto;
+    let centavos, produto, cheio = null;
     if (plano === 'destaque') {
       if (user.role === ROLE_EST) throw new H.HttpError(403, 'Estudante não vende cursos.');
       if (!(await hasCursos(env))) throw new H.HttpError(409, 'Em breve.');
       centavos = await precoDestaque(env); produto = 'curso';
       if (centavos == null) throw new H.HttpError(409, 'O preço do Destaque ainda não foi definido. Em breve.');
+      /* Plus ativo no momento do pedido: metade do preço do Painel. A renovação depois do Plus vencer volta ao preço cheio. */
+      if (temPlano(user, 'plus') && (await hasPedCheio(env))) { cheio = centavos; centavos = precoComPlus(centavos); }
       if (!(await destaqueDe(env, user.id)).gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Pedir o Destaque".');
     } else {
       const pl = PLANOS[plano];
@@ -278,8 +283,9 @@ export async function seloApi(req, env, user, p, m, H) {
     for (let i = 0; i < 5; i++) {
       const id = i === 0 ? await codigoDe(user.id, (nPed && nPed.n) || 0) : novoCodigo(); /* o mesmo código que a tela do Pix mostrou */
       if (await env.DB.prepare('SELECT 1 AS x FROM pedidos WHERE id = ?').bind(id).first()) continue;
-      await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?)").bind(id, user.id, produto, plano, centavos, pagador, now).run();
-      return H.json({ ok: true, pedido: { id, produto, plano, centavos, t: now } }, 201);
+      if (cheio != null) await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em, cheio) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?, ?)").bind(id, user.id, produto, plano, centavos, pagador, now, cheio).run();
+      else await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?)").bind(id, user.id, produto, plano, centavos, pagador, now).run();
+      return H.json({ ok: true, pedido: { id, produto, plano, centavos, ...(cheio != null ? { cheio } : {}), t: now } }, 201);
     }
     throw new Error('código de pedido');
   }
@@ -290,7 +296,7 @@ export async function seloApi(req, env, user, p, m, H) {
   /* aba Selos do Painel: pedidos aguardando, quem tem selo (e quando vence), vencidos e Cortesias marcadas */
   if (p === '/api/admin/selos' && m === 'GET') {
     const [ped, as, marc] = await env.DB.batch([
-      env.DB.prepare("SELECT p.id, p.user_id, p.produto, p.plano, p.centavos, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' ORDER BY p.criado_em LIMIT 100"),
+      env.DB.prepare(`SELECT p.id, p.user_id, p.produto, p.plano, p.centavos, ${(await hasPedCheio(env)) ? 'p.cheio' : 'NULL AS cheio'}, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' ORDER BY p.criado_em LIMIT 100`),
       env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.role, u.selo_plano, u.cortesia, u.selo_ate, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
       env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE cortesia = 1 ORDER BY name LIMIT 50')
     ]);
@@ -304,7 +310,7 @@ export async function seloApi(req, env, user, p, m, H) {
     vencidos.sort((a, b) => b.ate - a.ate);
     return H.json({
       chave: await chavePix(env),
-      pedidos: ped.results.map((r) => ({ id: r.id, user: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, produto: r.produto, plano: r.plano, centavos: r.centavos, gratis: !!r.gratis, pagador: r.pagador || '', t: r.criado_em })),
+      pedidos: ped.results.map((r) => ({ id: r.id, user: r.user_id, name: r.name, avatar: r.avatar || '', blue: !!r.verified, produto: r.produto, plano: r.plano, centavos: r.centavos, ...(r.cheio ? { cheio: r.cheio, descontoPlus: true } : {}), gratis: !!r.gratis, pagador: r.pagador || '', t: r.criado_em })),
       com, vencidos, marcadas: marc.results.map((r) => ({ id: r.id, name: r.name, avatar: r.avatar || '', blue: !!r.verified })),
       vence7: com.filter((x) => x.ate && x.ate - now <= 7 * DAY).length
     });

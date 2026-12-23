@@ -5,8 +5,10 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
-import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque } from './cursos.js';
-import { hasCv, cvApi, cvPublico, cvFoto } from './cv.js';
+import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoTurbo } from './cursos.js';
+import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
+/* IP com hash (nunca guardado puro), para o limite contra spam do "Tenho interesse" sem conta */
+const ipHash = async (req) => (await sha256('cvi|' + (req.headers.get('cf-connecting-ip') || 'x'))).slice(0, 24);
 import { COMENTARIO_MAX, IDADE_MIN } from '../limites.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
@@ -864,7 +866,66 @@ async function listSaved(env, user) {
   return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at), image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
 }
 
+/* Plus: turbinar 1 post por mês (migração 0057: posts.turbo_ate). Sem a coluna, nada muda e a rota avisa "em breve". */
+let turboOk = false;
+async function hasTurbo(env) { if (!turboOk) { try { await env.DB.prepare('SELECT turbo_ate FROM posts LIMIT 0').all(); turboOk = true; } catch { /* 0057 ainda não aplicada */ } } return turboOk; }
+const TURBO_DUR = DAY, TURBO_JANELA = 30 * DAY;
+async function turbinar(env, user, id) {
+  if (!(await hasTurbo(env))) throw new HttpError(409, 'Turbinar post chega em breve.');
+  if (!temPlano(user, 'plus')) throw new HttpError(403, 'Turbinar post é um benefício do plano Plus.');
+  const po = await env.DB.prepare('SELECT user_id, anon, official, community_id, turbo_ate FROM posts WHERE id = ?').bind(id).first();
+  if (!po || po.user_id !== user.id) throw new HttpError(404, 'Publicação não encontrada.');
+  if (po.anon) throw bad('Post anônimo não pode ser turbinado (o anônimo nunca revela quem escreveu).');
+  if (po.official || po.community_id) throw bad('Este post não pode ser turbinado.');
+  if (user.is_private) throw bad('Perfil privado não pode turbinar: o post apareceria para quem não segue você.');
+  const agora = Date.now();
+  /* 1 por 30 dias: o último turbinar acaba 24 h depois de começar, então conta quem terminou há menos de 29 dias (lê só os posts da pessoa, idx_posts_user) */
+  await cotaTurbo(env, user, agora);
+  const ate = agora + TURBO_DUR;
+  await env.DB.prepare('UPDATE posts SET turbo_ate = ? WHERE id = ? AND user_id = ?').bind(ate, id, user.id).run();
+  return json({ ok: true, ate });
+}
+/* a cota é uma só: 1 turbinar a cada 30 dias, num post OU num curso (lê os posts da pessoa por idx_posts_user e os cursos dela por idx_cursos_user) */
+async function cotaTurbo(env, user, agora) {
+  let t = ((await env.DB.prepare('SELECT MAX(turbo_ate) AS t FROM posts WHERE user_id = ? AND turbo_ate IS NOT NULL').bind(user.id).first()) || {}).t || 0;
+  if (await hasCursoTurbo(env)) t = Math.max(t, ((await env.DB.prepare('SELECT MAX(turbo_ate) AS t FROM cursos WHERE user_id = ? AND turbo_ate IS NOT NULL').bind(user.id).first()) || {}).t || 0);
+  if (t && t - TURBO_DUR + TURBO_JANELA > agora) throw bad(`Você já turbinou um post ou curso neste mês. O próximo fica liberado em ${new Date(t - TURBO_DUR + TURBO_JANELA).toLocaleDateString('pt-BR', { timeZone: 'America/Manaus' })}.`);
+}
+/* turbinar curso (Plus): só curso aprovado (ativo) da própria pessoa; fica no topo da aba Cursos por 24 horas */
+async function turbinarCurso(env, user, id) {
+  if (!(await hasCursoTurbo(env))) throw new HttpError(409, 'Turbinar curso chega em breve.');
+  if (!temPlano(user, 'plus')) throw new HttpError(403, 'Turbinar é um benefício do plano Plus.');
+  const c = await env.DB.prepare('SELECT user_id, estado FROM cursos WHERE id = ?').bind(id).first();
+  if (!c || c.user_id !== user.id) throw new HttpError(404, 'Curso não encontrado.');
+  if (c.estado !== 'aprovado') throw bad('Só curso aprovado e ativo pode ser turbinado.');
+  const agora = Date.now();
+  await cotaTurbo(env, user, agora);
+  const ate = agora + TURBO_DUR;
+  await env.DB.prepare('UPDATE cursos SET turbo_ate = ? WHERE id = ? AND user_id = ?').bind(ate, id, user.id).run();
+  return json({ ok: true, ate });
+}
+/* Início (região ou Brasil todo, "Tudo", 1ª página): no máximo 1 post turbinado, na 3ª posição, marcado "Em destaque".
+   A ordem do resto não muda e as páginas seguintes ficam iguais. Lê pelo índice idx_posts_turbo (só os turbinados agora). */
 async function listPosts(url, env, user) {
+  const res = await listPosts0(url, env, user);
+  const q = url.searchParams;
+  if (res.status !== 200 || q.get('one') || q.get('author') || q.get('community') || q.get('before') || (q.get('cat') || 'tudo') !== 'tudo' || (q.get('scope') || 'brasil') === 'seguindo' || !(await hasTurbo(env))) return res;
+  const d = await res.json();
+  try {
+    const t = await env.DB.prepare('SELECT id FROM posts WHERE turbo_ate > ? AND anon = 0 AND community_id IS NULL ORDER BY turbo_ate DESC LIMIT 5').bind(Date.now()).all();
+    const tem = new Set(d.posts.map((p) => p.id));
+    for (const r of t.results) {
+      if (tem.has(r.id)) continue;
+      const u2 = new URL(url); u2.search = ''; u2.searchParams.set('one', r.id); u2.searchParams.set('tb', '1');
+      const one = await listPosts0(u2, env, user).catch(() => null);
+      if (!one || one.status !== 200) continue;
+      const po = (await one.json()).posts[0];
+      if (po) { d.posts.splice(Math.min(2, d.posts.length), 0, { ...po, turbo: true }); break; }
+    }
+  } catch { /* destaque é opcional */ }
+  return json(d);
+}
+async function listPosts0(url, env, user) {
   const scopeQ = url.searchParams.get('scope') || 'brasil';
   const authorQ = url.searchParams.get('author') || '';
   const oneQ = url.searchParams.get('one') || '';
@@ -918,7 +979,7 @@ async function listPosts(url, env, user) {
   }
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ && authorQ !== OFC;
   const visibleSql = "p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
-  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official, p.concurso';
+  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official, p.concurso' + ((await hasTurbo(env)) ? ', p.turbo_ate' : '');
   let inner, iargs;
   if (sharedQ) {
     inner = `SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id = ?${catSql} AND (${visibleSql})`;
@@ -970,7 +1031,7 @@ async function listPosts(url, env, user) {
     for (const r of mine.results) myRx.set(r.post_id, r.reaction);
     /* no feed vão só os primeiros comentários de cada post (o app busca o resto ao abrir os comentários);
        um post aberto pelo link (one) leva todos. nc = total visível do post. */
-    const cmax = oneQ ? 1e9 : FEED_COMMENTS;
+    const cmax = oneQ && !url.searchParams.get('tb') ? 1e9 : FEED_COMMENTS; /* o destaque turbinado leva só os primeiros, como o feed */
     const cm = await env.DB.prepare(
       `SELECT c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole, CASE WHEN c.anon = 0 AND c.user_id != 'unirad' THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = c.user_id) END AS sel,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
@@ -1012,7 +1073,7 @@ async function listPosts(url, env, user) {
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null,
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
@@ -1534,12 +1595,14 @@ async function gravarPost(env, user, v, id) {
   if (cat === 'vagas') {
     const job = (async () => {
       /* só quem ligou "Avisar de vagas" naquela região: lê pelo índice idx_users_jobalert (region, job_alert), sem varrer a tabela de pessoas */
-      const rs = await env.DB.prepare('SELECT id FROM users WHERE region = ? AND job_alert = 1 AND suspended = 0 AND id != ? LIMIT 300').bind(user.region, user.id).all().catch(() => ({ results: [] }));
+      /* Plus (vaga em primeira mão): quem tem o Plus é avisado primeiro e sempre no celular (sem o limite diário). Quem não tem: igual a antes */
+      const plusSql = (await hasSelo(env)) ? "(selo_plano = 'plus' AND selo_ate > ?3) OR is_admin = 1" : '?3 = 0';
+      const rs = await env.DB.prepare(`SELECT id, (${plusSql}) AS plus FROM users WHERE region = ?1 AND job_alert = 1 AND suspended = 0 AND id != ?2 ORDER BY plus DESC LIMIT 300`).bind(user.region, user.id, nowT).all().catch(() => ({ results: [] }));
       const place = v.place, desde = Math.floor((nowT - MANAUS) / DAY) * DAY + MANAUS; /* meia-noite de Manaus */
       for (const r of rs.results) {
         /* limite diário: as primeiras VAGA_AVISOS_DIA vagas do dia avisam no celular; as outras ficam só no sino (idx_notif_user) */
-        const hoje = await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND created_at >= ? AND type = 'vaga'").bind(r.id, desde).first().catch(() => ({ n: 0 }));
-        await notify(env, { to: r.id, type: 'vaga', ref: id, snippet: place ? `${place}: ${text}` : text, push: (hoje && hoje.n) < VAGA_AVISOS_DIA });
+        const hoje = r.plus ? { n: 0 } : await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND created_at >= ? AND type = 'vaga'").bind(r.id, desde).first().catch(() => ({ n: 0 }));
+        await notify(env, { to: r.id, type: 'vaga', ref: id, snippet: place ? `${place}: ${text}` : text, push: !!r.plus || (hoje && hoje.n) < VAGA_AVISOS_DIA });
       }
     })().catch(() => {});
     if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;
@@ -1697,7 +1760,9 @@ let sldOk = false, cntOk = false;
 async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 FROM story_deslizes LIMIT 0').all(); sldOk = true; } catch { /* 0052 ainda não aplicada */ } } return sldOk; }
 async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
 const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
-const RAD_FIG = /^rad:(plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+const RAD_PLUS = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10)$/; /* pacote extra: só Plus */
+const RAD_FIG = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+const RAD_GRATIS = /^rad:(plantao|raiox|tomografia|ressonancia|unida)$/; /* 5 figurinhas da radiologia liberadas para todo mundo */
 const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 const DEN_MOTIVOS = { ofensivo: 'Ofensivo ou discriminatório', assedio: 'Assédio ou ameaça', paciente: 'Expõe paciente ou dado de saúde', golpe: 'Golpe ou spam', falso: 'Informação falsa', outro: 'Outro motivo' };
@@ -2016,7 +2081,8 @@ async function createStory(req, env, user) {
   if (b.image) { image = str(b.image, 60); if (!(await vezFotoBase(env, user, b, image))) await ownUpload(env, user, image); }
   if (!image && text.length < 2) throw bad('Escreva algo ou escolha uma foto.');
   const stickers = storyStickers(b.stickers, !!image && !postId, !!postId); /* confere antes de contar no limite diário */
-  if (stickers && JSON.parse(stickers).items.some((x) => x.k === 'emo' && RAD_FIG.test(x.e)) && !temPlano(user, 'basico')) throw new HttpError(403, 'As figurinhas da radiologia são um benefício dos planos do UniRad.');
+  if (stickers && JSON.parse(stickers).items.some((x) => x.k === 'emo' && RAD_PLUS.test(x.e)) && !temPlano(user, 'plus')) throw new HttpError(403, 'Estas figurinhas são do plano Plus.');
+  if (stickers && JSON.parse(stickers).items.some((x) => x.k === 'emo' && RAD_FIG.test(x.e) && !RAD_GRATIS.test(x.e)) && !temPlano(user, 'basico')) throw new HttpError(403, 'As figurinhas da radiologia são um benefício dos planos do UniRad.');
   /* "Publicar como UniRad": só o fundador; nunca anônimo; aparece para todos */
   const asOfc = !!b.asOfc || user.rxId === OFC; /* no modo UniRad, todo status (inclusive post compartilhado) sai pela conta oficial */
   if (asOfc && !user.is_admin) throw new HttpError(403, 'Só o fundador publica pela conta oficial.');
@@ -3188,6 +3254,8 @@ async function handle(req, env, ctx) {
       }
       /* curso aprovado para a página pública /curso/NOME (sem conta: sem o link de compra, que fica para depois do cadastro) */
       /* currículo digital (/cv/NOME) para quem abre sem conta: conta a visita */
+      const pci = p.match(/^\/api\/pub\/cv\/([a-z0-9-]{1,60})\/interesse$/);
+      if (pci && m === 'POST') return await cvInteressePub(req, env, pci[1], { json, bad, readJson, HttpError, pwAllow, notify, ipHash });
       const pcv = p.match(/^\/api\/pub\/cv\/([a-z0-9-]{1,60})$/);
       if (pcv && m === 'GET') {
         const cv = await cvPublico(env, pcv[1], { contar: true });
@@ -3235,9 +3303,10 @@ async function handle(req, env, ctx) {
       /* atuando como UniRad, o chat é o da conta oficial (o servidor confere fundador + senha das últimas 24 h a cada pedido);
          as conversas pessoais do fundador não aparecem e nada sai pela conta pessoal */
       const chatUser = p.startsWith('/api/chats') && (await actingOfc(req, env, user)) ? { id: OFC, name: 'UniRad', show_presence: 0, is_admin: 0 } : user;
-      const cvRes = await cvApi(req, env, user, p, m, { json, bad, readJson, HttpError });
+      const cvRes = await cvApi(req, env, user, p, m, { json, bad, readJson, HttpError, pwAllow, notify, ipHash });
       if (cvRes) return cvRes;
-      const cursoRes = await cursosApi(req, env, user, p, m, url, { json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
+      { const tc = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/turbo$/); if (tc && m === 'POST') return await turbinarCurso(env, user, tc[1]); }
+      const cursoRes = await cursosApi(req, env, user, p, m, url, { temPlano, json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
       if (cursoRes) return cursoRes;
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
         dropOwnImage: async (key, uid) => { if ((await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(key, uid).first()) && !(await imageInUse(env, key))) await dropImage(env, key); } });
@@ -3780,7 +3849,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['msgreact', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['cvint', 'msgreact', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade'].includes(r.type) ? r.ref : null, text: textFor(r.type, r.actor_name, r.n), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
@@ -3910,7 +3979,7 @@ async function handle(req, env, ctx) {
       { const vm = p.match(/^\/api\/stories\/vez\/([0-9a-f-]{36})(?:\/(denunciar))?$/); if (vm) return await vezApi(env, user, vm[1], vm[2] || '', m, url); }
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|deslize|contagem|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
-      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin|concurso))?$/);
+      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin|concurso|turbo))?$/);
       if (pm) {
         const [, id, action] = pm;
         if (!action && m === 'DELETE') return await deletePost(env, user, id);
@@ -3942,6 +4011,7 @@ async function handle(req, env, ctx) {
         if (action === 'concurso' && m === 'POST') return await moverConcurso(env, user, id, await readJson(req));
         if (action === 'comments' && m === 'POST') return await addComment(req, env, user, id);
         if (action === 'report' && m === 'POST') return await reportPost(env, user, id);
+        if (action === 'turbo' && m === 'POST') return await turbinar(env, user, id);
         if (action === 'vote' && m === 'POST') return await votePoll(req, env, user, id);
       }
       throw new HttpError(404, 'Não encontrado.');

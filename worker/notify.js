@@ -92,6 +92,8 @@ export function textFor(type, actor, n = 1) {
     case 'stpergunta': return n > 1 ? `${n} perguntas novas na caixinha do seu status` : 'Nova pergunta na caixinha do seu status';
     case 'repost': return n > 1 ? `${n} pessoas compartilharam sua publicação` : 'Alguém compartilhou sua publicação';
     case 'vaga': return 'Vaga nova na sua região';
+    case 'cvint': return 'Alguém tem interesse no seu currículo';
+    case 'cvlib': return 'Liberou o contato para você';
     case 'placenew': return `Novas avaliações em ${actor || 'um local que você acompanha'}`;
     case 'official': return n > 1 ? `O UniRad fez ${n} novas publicações` : 'Nova publicação';
     case 'novidade': return n > 1 ? `O UniRad fez ${n} novas publicações` : 'Novidade';
