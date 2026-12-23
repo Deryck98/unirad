@@ -3179,7 +3179,7 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', () =
 function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
-  if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); if (!atuOn() || g.official) Store.viewStory(s.id).catch(() => {}); } /* o próprio status também: o anel fica cinza depois de visto */
+  if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); Store.viewStory(s.id).catch(() => {}); } /* atuando como UniRad, o servidor guarda na conta UniRad, sem entrar em "quem viu" */ /* o próprio status também: o anel fica cinza depois de visto */
   sv.del = false; sv.cta = false; sv.com = false; sv.cjan = false; sv.comDel = null; clearTimeout(sv.ctaT);
   if (first) return;
   const ov = document.getElementById('stv'); if (!ov) return render();
@@ -5290,7 +5290,7 @@ function chatRowsHtml() {
   if (!c.list) return loadingBox;
   if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Puxe conversa com um colega', 'Mande um oi para quem você segue: pode ser uma dúvida de plantão, uma vaga ou só para trocar ideia.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
-  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked && !(celular() && x.last) ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread && !(celular() && x.last) ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : x.last.fig ? `${x.last.mine ? 'Você enviou' : esc(fname(x.other.name)) + ' enviou'} uma figurinha` : `${x.last.mine ? 'Você: ' : ''}${esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
+  return `<p class="muted small chhint">${w2 ? 'Clique com o botão direito numa conversa para excluir ou silenciar.' : 'Segure uma conversa para excluir ou silenciar.'}</p>` + c.list.map((x) => `<button class="chrow ${x.unread ? 'unr' : ''}${x.id === curId ? ' cur' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b>${esc(x.other.name)}${chatBadge(x.other)}${x.plano ? '<span class="chplano">Plano</span>' : ''}</b><small class="muted ${x.other.presence && x.other.presence.on && !x.unread && !x.blocked && !(celular() && x.last) ? 'pron' : ''}">${x.blocked ? 'Você bloqueou esta pessoa' : x.other.presence && !x.unread && !(celular() && x.last) ? presTxt(x.other.presence) : x.last ? (x.last.deleted ? (x.last.mine ? 'Você apagou uma mensagem' : 'Mensagem apagada') : x.last.fig ? `${x.last.mine ? 'Você enviou' : esc(fname(x.other.name)) + ' enviou'} uma figurinha` : `${x.last.mine ? 'Você: ' : ''}${qdDoTexto(x.last.text) ? '⚔️ Desafio no Que exame é esse?' : esc(x.last.text)}`) : ''}</small></span><span class="chmeta"><small class="muted">${ago(x.t)}${x.muted ? ' 🔕' : ''}</small>${x.unread ? `<i class="chdot">${x.unread > 9 ? '9+' : x.unread}</i>` : ''}</span></button>`).join('');
 }
 function chatPeopleHtml() {
   const c = chatState();
@@ -5344,7 +5344,7 @@ function chatMsgsHtml() {
     const cd = m.card ? (m.card.gone ? goneCard(m.card.why || 'unavailable') : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}" aria-label="Abrir perfil de ${esc(m.card.name)}">${m.card.official ? `<span class="avofc avsm">${logo(28, 'pc')}</span>` : avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${m.card.official ? obadgeS() : vbadge(m.card.verified, m.card.verde)}</b><small>${esc(m.card.role)}</small></span>${pgo('Ver perfil')}</button>`) : '';
     const so = m.story;
     const sc = so ? (so.gone ? goneCard(so.why) : `<button class="pcard postc stc" data-action="chat-story" data-id="${m.id}" aria-label="Abrir status de ${esc(so.name)}">${so.image ? `<img src="${imgUrl(so.image)}" alt="" loading="lazy">` : ''}<span><small>Status · ${esc(so.name)} · ${ago(so.t)}</small><b class="ptx">${esc(so.post ? so.post.text.slice(0, 120) : so.text.slice(0, 120) || 'Foto')}</b></span>${pgo('Ver status')}</button>`) : '';
-    out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${sc}${m.text ? `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
+    out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} ${m.pending ? 'pend' : ''} ${m.image && !m.text ? 'imgonly' : ''}" ${m.pending ? '' : `data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"`}>${rq}${im}${cd}${pc}${sc}${m.text ? qdBolha(m) || `<span class="bt">${esc(m.text)}</span>` : ''}<small>${hm(m.t)}${m.edited ? ' · editada' : ''}${msgTick(m, t)}</small></div>`);
     out += rxRowHtml(m);
   }
   return out;
@@ -5576,10 +5576,11 @@ function quizCard() {
   const pl = ui.qz.d.placar, n = qzFeitas().length, fim = n >= 3, me = ui.qz.rank && ui.qz.rank.br && ui.qz.rank.br.eu;
   const sub = fim ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'} · ${qzPts()} pts hoje${me ? `<br>${me.pos}º no Brasil esta semana` : ''}`
     : `${pl.seq ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Comece a sua sequência 🔥'}<br>${3 - n} ${3 - n === 1 ? 'pergunta nova' : 'perguntas novas'} hoje`;
-  if (qzRecolhido()) return `<button type="button" class="qzselo${fim ? '' : ' pend'}${ui.qzAnim === 'fecha' ? ' entra' : ''}" data-action="qz-expandir" aria-label="Abrir o cartão do quiz. Sequência de ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'}${fim ? '' : '. Você ainda não jogou hoje'}"><span aria-hidden="true">🩻</span><span aria-hidden="true">🔥 ${pl.seq}</span>${fim ? '' : '<i class="qzdot" aria-hidden="true"></i>'}</button>`;
+  /* recolhido: faixa pequena no lugar do cartão (alinhada à direita), que rola junto com o Início */
+  if (qzRecolhido()) return `<div class="qzfaixa"><button type="button" class="qzselo${fim ? '' : ' pend'}${ui.qzAnim === 'fecha' ? ' entra' : ''}" data-action="qz-expandir" aria-label="Abrir o cartão do quiz. Sequência de ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'}${fim ? '' : '. Você ainda não jogou hoje'}"><span aria-hidden="true">🩻</span><span class="qzselot">Que exame é esse?</span><span aria-hidden="true">🔥 ${pl.seq}</span>${ic('chev', 14)}${fim ? '' : '<i class="qzdot" aria-hidden="true"></i>'}</button></div>`;
   return `<section class="qzcard qzfun${ui.qzAnim === 'abre' ? ' qzabre' : ''}" id="qzCard" aria-label="Que exame é esse?"><span class="qzic" aria-hidden="true">🩻</span><span class="qztx"><b>Que exame é esse?</b><small>${sub}</small></span><button type="button" class="qzbtn${fim ? ' out' : ''}" data-action="qz-abrir">${fim ? 'Volte amanhã' : 'Jogar agora'}</button><button type="button" class="qzrecolhe" data-action="qz-recolher" aria-label="Recolher o cartão do quiz">${ic('chev', 16)}</button></section>`;
 }
-/* cartão do quiz no Início: pode ser recolhido num selinho (à direita, acima das abas). A escolha vale pelo dia
+/* cartão do quiz no Início: pode ser recolhido numa faixa pequena no próprio lugar (à direita, rola junto). A escolha vale pelo dia
    (horário de Brasília) e fica só no aparelho. Sem escolha: aberto enquanto não jogou; recolhido depois de jogar. */
 const QZ_REC_K = 'unirad-quiz-recolhe';
 function qzRecolhido() {
@@ -5749,6 +5750,19 @@ const qdFalta = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return 
 const qdAte = (t) => { const d = new Date(t), h = new Date(); const amanha = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1).toDateString() === d.toDateString(); return `${d.toDateString() === h.toDateString() ? 'hoje' : amanha ? 'amanhã' : d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
 const qdTipoTxt = (d) => (d.tipo === '1x1' ? '1 contra 1' : `Grupo de ${d.max}`);
 const qdAv = (x, cls = '') => (x.anon ? `<span class="qzav anon ${cls}" aria-hidden="true">?</span>` : avatar(x.ini || x.nome, x.avatar, cls));
+/* link de desafio (unirad.app.br/desafio/CÓDIGO ou /?desafio=CÓDIGO, deste app): abre DENTRO do app */
+function qdDoLink(u) {
+  let x; try { x = new URL(String(u).replace(/&amp;/g, '&')); } catch { return null; }
+  if (x.origin !== location.origin && !/^(www\.)?unirad\.app\.br$/i.test(x.hostname)) return null;
+  const c = (x.pathname.match(/^\/desafio\/([A-Za-z0-9]{20})\/?$/) || [])[1] || (x.pathname === '/' ? x.searchParams.get('desafio') : null);
+  return QD_RE.test(c || '') ? c : null;
+}
+function qdDoTexto(t) { const m = String(t || '').match(/https?:\/\/[^\s<]+/g) || []; for (const u of m) { const c = qdDoLink(u); if (c) return c; } return null; }
+/* convite no chat: cartão no visual do quiz (o link comprido não aparece) */
+function qdBolha(m) {
+  const c = qdDoTexto(m.text); if (!c) return '';
+  return `<span class="qdbolha"><b>⚔️ Desafio no Que exame é esse?</b><small>5 perguntas · vale por 24 horas</small><button type="button" class="qzbtn grande" data-action="qd-abrir" data-id="${c}">${m.mine ? 'Ver o desafio' : 'Aceitar e jogar'}</button></span>`;
+}
 const qdMsg = (url) => `⚔️ Te desafio no “Que exame é esse?” do UniRad! 5 perguntas, vale por 24 horas: ${url}`;
 function qdSheet(titulo, inner, cls = 'qzt-fim', pill = '') {
   return `<div class="overlay" data-action="close-modal"><div class="sheet qzfull ${cls} qdsheet" role="dialog" aria-label="${esc(titulo)}" data-stop="1" id="gsheet">
@@ -5766,6 +5780,7 @@ async function qdCarrega(decide) {
   else if (decide) {
     const d = Q.d;
     if (d.resultado && (d.entrou || d.placar)) Q.tela = 'res';
+    else if (d.souDono && decide !== 'jogar') Q.tela = 'dono';
     else if (d.entrou && !d.terminou) { Q.tela = 'jogo'; Q.i = Math.max(0, d.perguntas.findIndex((p) => !p || !p.resp)); }
     else if (d.terminou) Q.tela = 'espera';
     else Q.tela = 'convite';
@@ -5781,6 +5796,7 @@ function modalQd() {
   if (Q.tela === 'convite') return qdSheet('Desafio', qdConviteHtml());
   if (Q.tela === 'jogo') return qdJogo();
   if (Q.tela === 'espera') return qdSheet('Desafio', qdEsperaHtml());
+  if (Q.tela === 'dono') return qdSheet('Seu desafio', qdDonoHtml());
   if (Q.tela === 'resp') return qdSheet('Respostas do desafio', qdRespHtml());
   return qdSheet('Resultado do desafio', qdResHtml());
 }
@@ -5828,6 +5844,15 @@ function qdJogo() {
   const corpo = p.tipo === 'texto' ? `<div class="qztxt"><p class="qzq grande">${esc(p.enunciado)}</p></div>`
     : `<div class="qzcq"><div class="qzimg"><img src="${imgUrl(p.img)}" alt="Radiografia da pergunta ${Q.i + 1}"></div><p class="qzq">${esc(p.enunciado || 'Qual é a incidência?')}</p></div><p class="qzcred">Imagem: ${esc(p.credito)} · ${esc(p.licenca)} · <button type="button" class="qzlink" data-action="open-link" data-url="${esc(p.fonte)}">ver fonte</button></p>`;
   return qdSheet('Desafio', `${vs}${prog}${tema}${corpo}<div class="qzops">${ops}</div>${ex}`, cor, pill);
+}
+/* o dono abre o próprio link: quem já entrou, quem já jogou, o tempo que falta e o compartilhar */
+function qdDonoHtml() {
+  const d = qdSt().d, P = d.parcial || [], livres = Math.max(0, d.max - P.length);
+  const linha = (x) => `<div class="qzrk qdrk${x.eu ? ' me' : ''}${x.jogou ? '' : ' off'}"><i>${x.pos || '–'}</i>${qdAv(x, 'sm')}<span>${esc(x.nome)}<small>${x.jogou ? `${x.acertos} de ${d.n}${x.min ? ` · ${x.min} min` : ''}` : 'ainda não jogou'}</small></span><b class="p">${x.jogou ? `${x.pontos} pts` : '–'}</b></div>`;
+  return `<p class="qdlead">${qdTipoTxt(d)} · falta ${qdFalta(d.falta)} · ${P.filter((x) => x.jogou).length} de ${d.max} já jogaram</p>
+    <div class="qdlista">${P.map(linha).join('')}${livres ? `<div class="qzrk qdrk off qdlivre"><i>+</i><span>${livres === 1 ? '1 lugar livre' : `${livres} lugares livres`}<small>esperando colegas</small></span></div>` : ''}</div>
+    <p class="qdnota">O placar final sai quando todos jogarem ou quando o prazo acabar.</p>
+    <div class="qzacts col">${d.terminou ? '' : '<button type="button" class="qzbtn grande" data-action="qd-jogar">Jogar a minha parte</button>'}${d.cheio ? '' : `<button type="button" class="qzbtn ${d.terminou ? 'grande' : 'out'}" data-action="qd-link">Compartilhar o link</button>`}${d.terminou ? '<button type="button" class="qzbtn out" data-action="qd-resp">Ver as respostas</button>' : ''}</div>`;
 }
 function qdEsperaHtml() {
   const d = qdSt().d, ac = d.perguntas.filter((p) => p && p.resp && p.resp.certo).length;
@@ -5896,7 +5921,7 @@ async function qdAcao(a, el) {
   if (a === 'qd-mais') return qdCompartilha('mais');
   if (a === 'qd-chat') return openShareTo({ kind: 'quiz', desafio: Q.d.id, url: Q.d.url, id: '', name: '' });
   if (a === 'qd-link') { if (!Q.d.url) Q.d.url = `${SITE}/desafio/${Q.d.id}`; Q.tela = 'link'; return render(); }
-  if (a === 'qd-jogar' || a === 'qd-ver-res') { Q.tela = 'carrega'; render(); return qdCarrega(true); }
+  if (a === 'qd-jogar' || a === 'qd-ver-res') { Q.tela = 'carrega'; render(); return qdCarrega(a === 'qd-jogar' ? 'jogar' : true); }
   if (a === 'qd-aceitar') {
     if (Q.busy) return; Q.busy = true; render();
     try { await Store.qdAceitar(Q.code); } catch (e) { toast(e.message); }
@@ -6290,7 +6315,7 @@ function modalUser() {
   <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`, u);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { quiz: 'medal', dmfig: 'msg', cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
@@ -6324,7 +6349,7 @@ function modalNotifs() {
   const lead = (n) => {
     const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
     const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
-    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad') return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
+    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
     if (n.type === 'vaga') return '<span class="nav2 nanon nvaga" aria-hidden="true">💼</span>'; /* alerta de vaga: igual à prévia */
     if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
@@ -6352,6 +6377,8 @@ function modalNotifs() {
       case 'request': return !w ? esc(n.text) : n.req === 'ok' ? `${quem} começou a seguir você` : `${quem} pediu para seguir você${n.req === 'none' ? ' <span class="nres">· Recusado</span>' : ''}`;
       case 'approved': return w ? `${quem} aceitou seu pedido para seguir` : esc(n.text);
       case 'stmention': return w ? `${nm(w)} marcou você num status` : esc(n.text);
+      /* desafio do quiz: nome e foto de quem desafiou; "Um colega" (com a logo) quando a pessoa se escondeu */
+      case 'qdesafio': case 'qdvez': return `${w && w.id ? nm(w) : '<b>Um colega</b>'} ${n.type === 'qdvez' ? 'jogou o desafio do grupo. Sua vez!' : 'te desafiou no “Que exame é esse?”'}${n.snippet ? ` · ${esc(n.snippet)}` : ''}`;
       case 'stcontagem': return `${esc(n.text)}: <b>${esc(n.snippet || '')}</b>`;
       case 'vaga': return `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}`;
       case 'cvint': return `${w ? `${quem} tem interesse no seu currículo` : `<b>${esc(n.text)}</b>`}${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}`;
@@ -6369,7 +6396,7 @@ function modalNotifs() {
     if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'quiz') return '<span class="nthumb nqz" aria-hidden="true">🩻</span>';
-    if (/^qd(desafio|vez|res)$/.test(n.type)) return `<span class="nthumb nqz" ${act} aria-hidden="true">${n.type === 'qdres' ? '🏆' : '⚔️'}</span>`;
+    if (/^qd(desafio|vez|res)$/.test(n.type)) return `<span class="nthumb nqz" ${act} aria-hidden="true">${n.type === 'qdres' ? '🏆' : '⚔️'}</span>`; /* desafio: miniatura ⚔️ (🏆 no resultado) */
     if (n.type === 'dmfig' && radNome(n.snippet)) return `<span class="nthumb nfig" aria-hidden="true"><img src="/fig/rad/${n.snippet}.svg" alt=""></span>`;
     if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
     if (n.type === 'cvint' && n.ref) return `<button class="nfol" data-action="cv-ped-abrir" data-id="${esc(n.ref)}">Decidir</button>`;
@@ -8285,7 +8312,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'ofc-more') { el.disabled = true; el.textContent = 'Carregando…'; return loadOfcProf(true); }
     if (a === 'ofc-edit') { const v = ui.modal === 'user' && ui.viewUser && ui.viewUser.official ? ui.viewUser : (ui.ofcProf && ui.ofcProf.u) || ui.viewUser; ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit'); }
-    if (a === 'open-link') { const u = String(el.dataset.url || ''); if (!/^https?:\/\//i.test(u)) return; ui.linkUrl = u; return openOver('link'); }
+    if (a === 'open-link') { const u = String(el.dataset.url || ''); if (!/^https?:\/\//i.test(u)) return; const dq = qdDoLink(u); if (dq) return qdAbrir(dq); ui.linkUrl = u; return openOver('link'); }
     if (a === 'link-opened') { return closeModal(); }
     if (a === 'copy-link') {
       const u = el.dataset.url || SITE;
@@ -8565,7 +8592,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'shareto-send') {
       const sh = ui.shareTo; if (!sh) return;
       if (sh.kind === 'quiz' && sh.desafio) {
-        try { await Store.qdConvidar(sh.desafio, el.dataset.id); const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { text: qdMsg(sh.url) }); toast('Desafio enviado.'); } catch (e) { return toast(e.message); }
+        try { const cv = await Store.qdConvidar(sh.desafio, el.dataset.id); if (cv && cv.repetido) return toast('Você já enviou esse desafio.'); const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { text: qdMsg(sh.url) }); toast('Desafio enviado.'); } catch (e) { return toast(e.message); }
         return closeModal();
       }
       try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
