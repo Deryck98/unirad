@@ -1857,6 +1857,41 @@ async function admOnlTick(manual) {
 }
 setInterval(() => admOnlTick(false), 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) admOnlTick(false); });
+/* ===== Pedir correção ===== */
+const CORR_MOT = { crtr: 'CRTR errado', mat: 'Matrícula errada', escola: 'Escola ou curso errado', outro: 'Outro' };
+const CORR_DO_TIPO = { crtr: ['crtr', 'outro'], est: ['mat', 'escola', 'outro'] };
+function corrForm(F, u) {
+  const ops = CORR_DO_TIPO[F.k] || CORR_DO_TIPO.crtr;
+  return `<div class="lnkbox corrform"><p class="muted small">Motivo da correção (a pessoa vê no topo do Início, no sino, no celular e por e-mail):</p>
+    <div class="corrmots" role="radiogroup" aria-label="Motivo">${ops.map((k) => `<button type="button" role="radio" aria-checked="${F.motivo === k}" class="chip2${F.motivo === k ? ' on' : ''}" data-action="adm-corr-mot" data-v="${k}">${CORR_MOT[k]}</button>`).join('')}</div>
+    <input id="corrNota" maxlength="140" placeholder="${F.motivo === 'outro' ? 'Escreva o que precisa corrigir (obrigatório)' : 'Uma linha a mais (opcional)'}" value="${esc(F.nota || '')}" autocomplete="off">
+    <p class="muted small">Prazo de 7 dias, contado de quando a pessoa abrir o app e vir o cartão. Lembretes nos dias 3 e 6. Depois, a conta fica limitada (não suspensa) até corrigir.</p>
+    <div class="arow gap8"><button class="btn small" data-action="adm-corr-env" data-id="${u.id}">Enviar pedido</button><button class="btn out small" data-action="adm-corr-canc">Cancelar</button></div></div>`;
+}
+const corrDados = (o, tipo) => !o ? '' : tipo === 'est' ? `Matrícula ${esc(o.mat || '–')} · ${esc(o.escola || '–')} · ${esc(o.curso || '–')}` : `CRTR ${esc(String(o.crtr || '–'))} · ${esc(o.funcao || '–')} · ${esc(regionLabel(o.regiao).split(' · ')[0] || '–')}`;
+function corrPainel(A) {
+  const L = A.corrL;
+  if (!L) return loadingBox;
+  if (L.off) return '<p class="muted small">Falta aplicar a migração do "Pedir correção".</p>';
+  if (!L.itens.length) return '<p class="muted small">Ninguém aguardando correção.</p>';
+  return `<div class="corrlista">${L.itens.map((c) => {
+    const sit = c.estado === 'corrigido' ? `<span class="atag good">Corrigiu · conferir</span>` : c.limitada ? '<span class="atag bad">Limitada</span>' : !c.visto ? '<span class="atag warn">Ainda não viu</span>' : `<span class="atag warn">${c.dias} ${c.dias === 1 ? 'dia restante' : 'dias restantes'}</span>`;
+    return `<div class="acard corrit" data-id="${c.id}"><div class="row between"><b>${esc(c.name)}</b>${sit}</div>
+      <p class="small"><b>${esc(c.motivoTxt)}</b>${c.nota ? ` · ${esc(c.nota)}` : ''}</p>
+      <p class="muted small">Pedido ${ago(c.pedido)} · ${c.visto ? `viu ${ago(c.visto)}` : 'ainda não abriu o app'}</p>
+      <div class="corrdif"><span><small class="muted">Antes</small>${corrDados(c.antes, c.tipo)}</span>${c.depois ? `<span><small class="muted">Depois</small>${corrDados(c.depois, c.tipo)}</span>` : '<span><small class="muted">Depois</small>ainda não corrigiu</span>'}</div>
+      <div class="corrbts"><button class="btn small" data-action="adm-corr-acao" data-acao="ok" data-id="${c.id}">Ok, pode ficar</button><button class="btn out small" data-action="adm-corr-acao" data-acao="denovo" data-id="${c.id}">Pedir de novo</button>${c.estado === 'aberto' ? `<button class="btn out small" data-action="adm-corr-acao" data-acao="mais7" data-id="${c.id}">Dar mais 7 dias</button>` : ''}<button class="btn out small danger" data-action="adm-corr-acao" data-acao="suspender" data-id="${c.id}">Suspender</button></div></div>`;
+  }).join('')}</div>`;
+}
+/* cartão FIXO no topo do Início: não some até a pessoa corrigir */
+function corrCard() {
+  const c = Store.mode === 'api' && ui.user && !atuOn() && ui.user.corr;
+  if (!c) return '';
+  if (!c.visto && !ui.corrVisto) { ui.corrVisto = true; Store.corrVisto().then((r) => { if (r && r.prazo && ui.user.corr) { ui.user.corr = { ...ui.user.corr, visto: true, prazo: r.prazo }; render(); } }).catch(() => {}); }
+  const dias = c.prazo ? Math.max(0, Math.ceil((c.prazo - Date.now()) / 86400000)) : 7;
+  const sub = c.limitada ? 'Sua conta está limitada: você entra e lê, mas não publica, não comenta e não relata atraso. Corrija para liberar na hora.' : `Você tem ${dias} ${dias === 1 ? 'dia' : 'dias'} para corrigir. Depois, a conta fica limitada (sem publicar nem comentar) até você corrigir.`;
+  return `<section class="corrcard${c.limitada ? ' lim' : ''}" role="alert" aria-label="Correção pedida pelo UniRad"><span class="corric" aria-hidden="true">${ic('alert', 22)}</span><div class="corrtx"><b>Confira seus dados: ${esc(c.motivoTxt)}</b>${c.nota ? `<p>${esc(c.nota)}</p>` : ''}<small>${sub}</small></div><button type="button" class="btn corrbtn" data-action="${c.tipo === 'est' ? 'estfix-open' : 'crtrfix-open'}">Corrigir agora</button></section>`;
+}
 function modalAdmin() {
   const A = ui.adm || (ui.adm = { tab: 'vis', f: 'pending', q: '' });
   const tabs = `<div class="utabs adm">${ADM_TABS.map(([k, l]) => `<button class="${A.tab === k ? 'on' : ''}" data-action="adm-tab" data-v="${k}">${l}${k === 'mod' && A.ov && A.ov.reports ? `<i class="cnt">${A.ov.reports}</i>` : ''}</button>`).join('')}</div>`;
@@ -1879,12 +1914,13 @@ function modalAdmin() {
     const r = A.rep;
     body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p class="muted small" style="margin:6px 0 0">${esc(x.reporter)} já fez ${x.rtot} denúncia${x.rtot > 1 ? 's' : ''} · ${esc(x.reported)} já foi denunciado ${x.dtot}x por ${x.dppl} pessoa${x.dppl > 1 ? 's' : ''}</p><p style="margin:8px 0 12px;white-space:pre-line">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 1500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button>${x.gone ? '<span class="muted small">Conta já apagada</span>' : `<button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button>`}</div></div>`).join('')}` : ''}`;
   } else if (A.tab === 'usr') {
-    const fl = [['pending', 'A conferir'], ['est', 'Estudantes'], ['suspeitos', 'Suspeitos'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
+    const fl = [['pending', 'A conferir'], ['corr', 'Aguardando correção'], ['est', 'Estudantes'], ['suspeitos', 'Suspeitos'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
     const us = A.us;
+    if (A.f === 'corr') body = `<div class="chips">${fl.map(([v, l]) => `<button type="button" class="chip2 ${A.f === v ? 'on' : ''}" data-action="adm-f" data-v="${v}">${l}</button>`).join('')}</div>${corrPainel(A)}`; else
     body = `<input class="asearch" id="admq" type="search" placeholder="Buscar nome, CRTR ou e-mail…" value="${esc(A.q)}" autocomplete="off"><div class="chips">${fl.map(([v, l]) => `<button type="button" class="chip2 ${A.f === v ? 'on' : ''}" data-action="adm-f" data-v="${v}">${l}</button>`).join('')}</div>
       ${!us ? load : `<div class="acard flush" id="admlist">${wide() && us.length ? '<div class="authead" aria-hidden="true"><span></span><span>Nome</span><span>CRTR</span><span>Região</span><span>Visto</span><span>Situação</span></div>' : ''}${us.map((u) => `<button class="aurow ${A.sel === u.id ? 'sel' : ''}${wide() ? ' tbl' : ''}" data-action="adm-sel" data-id="${u.id}">${avatar(u.name, u.avatar, 'sm')}${wide() ? `<span class="aun"><b>${esc(u.name)}${u.verde ? gseal(u.verde) : ''}</b><small class="muted">cadastro ${ago(u.t)}</small>${estFlags(u)}</span><span>${u.est ? `${sbadge(1)} ${esc(u.est.mat)}` : esc(u.crtr)}</span><span>${esc(regionLabel(u.region).split(' · ')[0])}</span><span class="muted">${u.seen ? ago(u.seen) : '—'}</span>` : `<span class="aun"><b>${esc(u.name)}${u.verde ? gseal(u.verde) : ''}</b><small class="muted">${u.est ? `${sbadge(1)} Matrícula ${esc(u.est.mat)}` : `CRTR ${esc(u.crtr)}`} · ${esc(regionLabel(u.region).split(' · ')[0])} · ${ago(u.t)}</small>${estFlags(u)}</span>`}<span class="atag ${u.suspended ? 'bad' : u.pw ? 'warn' : u.est ? (u.est.ok ? 'estok' : 'est') : u.verified ? 'good' : 'warn'}">${u.suspended ? 'Suspenso' : u.pw ? 'Pediu senha' : u.est ? (u.est.ok ? 'Estudante' : 'Olhar') : u.verified ? 'Verificado' : 'Conferir'}</span></button>${A.sel === u.id ? `<div class="aact">${u.est ? `<div class="estbox"><div><span class="muted small">Curso</span><b>${esc(u.est.course || 'Não informado')}</b></div><div><span class="muted small">Escola ou faculdade</span><b>${esc(u.est.school)}</b></div><div><span class="muted small">Número da matrícula (sigilo: só você vê)</span><b>${esc(u.est.mat)}</b></div><div><span class="muted small">E-mail</span><b>${esc(u.est.email || '')}</b></div></div>
       <ul class="estsig">${u.est.sus ? `<li class="bad">${ic('alert', 14)} Matrícula fora das regras novas (curta, sem número, repetida ou de teste)</li>` : ''}${u.est.dup ? `<li class="bad">${ic('alert', 14)} Matrícula repetida: o mesmo número está em mais ${u.est.dup} ${u.est.dup > 1 ? 'contas' : 'conta'}</li>` : `<li class="ok">${ic('check', 14)} Número da matrícula só nesta conta</li>`}${u.est.edu ? `<li class="edu">${ic('alert', 14)} E-mail .edu.br (de instituição de ensino)</li>` : ''}</ul>
-      <p class="muted small">Estudante não recebe o selo azul. Se o nome, a escola ou o número parecerem falsos, suspenda. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>` : `${u.exEst ? `<div class="estbox"><div><span class="muted small">Veio de estudante · número da matrícula (sigilo: só você vê)</span><b>${esc(u.exEst.mat)}</b></div><div><span class="muted small">Escola ou faculdade</span><b>${esc(u.exEst.school || '')}</b></div><div><span class="muted small">Curso</span><b>${esc(u.exEst.course || 'Não informado')}</b></div></div>${u.exEst.dup ? `<ul class="estsig"><li class="bad">${ic('alert', 14)} Matrícula repetida: o mesmo número está em mais ${u.exEst.dup} ${u.exEst.dup > 1 ? 'contas' : 'conta'}</li></ul>` : ''}` : ''}<p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>`}<div class="arow gap8">${u.admin ? (u.fundador ? '<span class="atag good">Fundador UniRad</span>' : '<span class="muted small">Administrador</span>') : `${u.est ? `<button class="btn small" data-action="adm-review" data-id="${u.id}" data-on="${u.est.ok ? 0 : 1}">${u.est.ok ? 'Voltar para a lista' : 'Ok, pode ficar'}</button>` : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button>`}<button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>${A.selosOn && u.verified ? (u.cortesia === 2 ? '<span class="atag good">Cortesia resgatada</span>' : `<button class="btn out small full" data-action="adm-cortesia" data-id="${u.id}">${u.cortesia ? 'Desmarcar Cortesia' : 'Marcar Cortesia UniRad'}</button>`) : ''}`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${!u.admin ? (A.fixed === u.id ? '<p class="muted small estfixok">Pedido de correção enviado.</p>' : `<button class="btn out small full" style="margin-top:8px" data-action="adm-fix" data-id="${u.id}" data-k="${u.est ? 'est' : 'crtr'}">${ic('edit', 18)} Pedir correção</button>`) : ''}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
+      <p class="muted small">Estudante não recebe o selo azul. Se o nome, a escola ou o número parecerem falsos, suspenda. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>` : `${u.exEst ? `<div class="estbox"><div><span class="muted small">Veio de estudante · número da matrícula (sigilo: só você vê)</span><b>${esc(u.exEst.mat)}</b></div><div><span class="muted small">Escola ou faculdade</span><b>${esc(u.exEst.school || '')}</b></div><div><span class="muted small">Curso</span><b>${esc(u.exEst.course || 'Não informado')}</b></div></div>${u.exEst.dup ? `<ul class="estsig"><li class="bad">${ic('alert', 14)} Matrícula repetida: o mesmo número está em mais ${u.exEst.dup} ${u.exEst.dup > 1 ? 'contas' : 'conta'}</li></ul>` : ''}` : ''}<p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>`}<div class="arow gap8">${u.admin ? (u.fundador ? '<span class="atag good">Fundador UniRad</span>' : '<span class="muted small">Administrador</span>') : `${u.est ? `<button class="btn small" data-action="adm-review" data-id="${u.id}" data-on="${u.est.ok ? 0 : 1}">${u.est.ok ? 'Voltar para a lista' : 'Ok, pode ficar'}</button>` : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button>`}<button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>${A.selosOn && u.verified ? (u.cortesia === 2 ? '<span class="atag good">Cortesia resgatada</span>' : `<button class="btn out small full" data-action="adm-cortesia" data-id="${u.id}">${u.cortesia ? 'Desmarcar Cortesia' : 'Marcar Cortesia UniRad'}</button>`) : ''}`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${!u.admin ? (A.fixed === u.id ? '<p class="muted small estfixok">Pedido de correção enviado.</p>' : A.corrF && A.corrF.id === u.id ? corrForm(A.corrF, u) : `<button class="btn out small full" style="margin-top:8px" data-action="adm-fix" data-id="${u.id}" data-k="${u.est ? 'est' : 'crtr'}">${ic('edit', 18)} Pedir correção</button>`) : ''}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
   } else if (A.tab === 'agd') {
     body = agendaPanel(A);
   } else if (A.tab === 'mur') {
@@ -1955,6 +1991,7 @@ async function admLoad(tab) {
   try {
     if (tab === 'vis') { Store.adminSelos().then((r) => { A.selos = r; if (ui.modal === 'admin' && A.tab === 'vis') render(); }).catch(() => {}); let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
+    else if (tab === 'usr' && A.f === 'corr') A.corrL = await Store.adminCorrecoes();
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'cur') { try { A.cur = await Store.adminCursos(); } catch (e) { A.cur = { err: e.message }; } }
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: e.message }; } }
@@ -3700,6 +3737,7 @@ function feedCards(posts) {
 }
 function screenHome() {
   return `<main class="feed">
+    ${corrCard()}
     ${storyBar()}
     ${quizCard()}
     ${topoCartao()}
@@ -5904,7 +5942,7 @@ function modalUser() {
   <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`, u);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz'].includes(n.type) || n.actorId === 'unirad' ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { quiz: 'medal', dmfig: 'msg', cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
@@ -5938,7 +5976,7 @@ function modalNotifs() {
   const lead = (n) => {
     const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
     const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
-    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad') return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
+    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad') return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
     if (n.type === 'vaga') return '<span class="nav2 nanon nvaga" aria-hidden="true">💼</span>'; /* alerta de vaga: igual à prévia */
     if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
@@ -5974,7 +6012,7 @@ function modalNotifs() {
       case 'dmfig': return w ? `${quem} enviou uma figurinha` : esc(n.text);
       case 'quiz': return `<b>Sua sequência de 🔥 ${esc(n.snippet || '')} dias vai acabar hoje.</b> Jogue as 3 perguntas de “Que exame é esse?”`;
       case 'ofcdm': return w ? `${quem} respondeu à mensagem do UniRad${s}` : esc(n.text) + s;
-      default: return OFCN.includes(n.type) ? `<b class="nofc">UniRad${obadgeS()}</b> ${esc(n.text)}${s}` : SELON.includes(n.type) ? `<b>${esc(n.snippet || n.text)}</b>` : n.type === 'notice' || n.type === 'welcome' ? `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}` : `<b>${esc(n.text)}</b>${s}`;
+      default: return OFCN.includes(n.type) ? `<b class="nofc">UniRad${obadgeS()}</b> ${esc(n.text)}${s}` : SELON.includes(n.type) ? `<b>${esc(n.snippet || n.text)}</b>` : n.type === 'notice' || n.type === 'welcome' || /^corr(?!feita)/.test(n.type) ? `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}` : `<b>${esc(n.text)}</b>${s}`;
     }
   };
   /* direita: miniatura do post (foto, começo do texto ou a logo) ou "Seguir de volta" */
@@ -7667,10 +7705,22 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     if (a === 'adm-notice') { ui.adm.notice = ui.adm.notice === el.dataset.id || !el.dataset.id ? null : el.dataset.id; render(); const t = document.getElementById('admnt'); if (t) t.focus(); return; }
-    if (a === 'adm-fix') {
-      /* só manda o Aviso do UniRad: não marca, não suspende, não mexe na conta */
+    if (a === 'adm-fix') { ui.adm.corrF = { id: el.dataset.id, k: el.dataset.k === 'est' ? 'est' : 'crtr', motivo: el.dataset.k === 'est' ? 'mat' : 'crtr', nota: '' }; return render(); }
+    if (a === 'adm-corr-mot') { const n = document.getElementById('corrNota'); if (ui.adm.corrF) { ui.adm.corrF.nota = n ? n.value : ''; ui.adm.corrF.motivo = el.dataset.v; } return render(); }
+    if (a === 'adm-corr-canc') { ui.adm.corrF = null; return render(); }
+    if (a === 'adm-corr-env') {
+      const F = ui.adm.corrF, n = document.getElementById('corrNota'), nota = n ? n.value.trim() : '';
+      if (!F) return;
+      if (F.motivo === 'outro' && nota.length < 3) { toast('Em "Outro", escreva o que precisa corrigir.'); return; }
       el.disabled = true;
-      try { await Store.adminNotice(el.dataset.id, el.dataset.k === 'crtr' ? CRTR_FIX_TXT : EST_FIX_TXT); ui.adm.fixed = el.dataset.id; toast('Pedido de correção enviado.'); render(); } catch (e) { el.disabled = false; toast(e.message); }
+      try { await Store.adminCorrPedir(el.dataset.id, F.motivo, nota); ui.adm.corrF = null; ui.adm.fixed = el.dataset.id; ui.adm.corrL = null; toast('Pedido de correção enviado.'); render(); } catch (e) { el.disabled = false; toast(e.message); }
+      return;
+    }
+    if (a === 'adm-corr-acao') {
+      const ac = el.dataset.acao, msg = { ok: 'Fechar o pedido e marcar os dados como conferidos?', denovo: 'Mandar o pedido de novo (com novo prazo de 7 dias)?', mais7: 'Dar mais 7 dias para a pessoa corrigir?', suspender: 'Suspender esta conta? Ela não consegue mais entrar.' }[ac];
+      if (!msg || !confirm(msg)) return;
+      el.disabled = true;
+      try { await Store.adminCorrAcao(el.dataset.id, ac); toast({ ok: 'Pedido fechado.', denovo: 'Pedido enviado de novo.', mais7: 'Mais 7 dias dados.', suspender: 'Conta suspensa.' }[ac]); ui.adm.corrL = await Store.adminCorrecoes(); render(); } catch (e) { el.disabled = false; toast(e.message); }
       return;
     }
     if (a === 'adm-notice-send') {
@@ -8527,6 +8577,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { await Store.estudanteSalva({ mat, school, course }); }
       finally { busy(f, false); }
+      if (ui.user && ui.user.corr) { try { ui.user = { ...ui.user, corr: null, ...(await Store.meNow()) }; } catch { ui.user = { ...ui.user, corr: null }; } }
       ui.estFix = null; closeModal(); toast('Dados de estudante corrigidos.'); return;
     }
     if (kind === 'crtrfix') {
@@ -8537,7 +8588,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { await Store.crtrFix({ crtr: num + (role.startsWith('Tecnólogo') ? 'N' : 'T'), region: ui.regionPick }); }
       finally { busy(f, false); }
-      ui.user = { ...ui.user, ...(await Store.meNow()) }; ui.crtrFix = null; ui.regionPick = null; ui.posts = null; ui.stats = null;
+      ui.user = { ...ui.user, corr: null, ...(await Store.meNow()) }; ui.crtrFix = null; ui.regionPick = null; ui.posts = null; ui.stats = null;
       closeModal(); toast('CRTR corrigido. A equipe do UniRad vai conferir de novo.'); return;
     }
     if (kind === 'becomecrtr') {

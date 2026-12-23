@@ -147,12 +147,12 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     if (CAP && (n === '390 claro' || n === '390 escuro')) await A.pg.screenshot({ path: path.join(PREV, `painel-suspeito-${n.replace(' ', '-')}.png`) });
     const antesA = rows(`SELECT est_mat, est_school, est_course, suspended, verified, est_ok_at FROM users WHERE id = '${alvo}'`)[0];
     const nAntes = rows(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${alvo}'`)[0].n;
-    await A.tap('.aact [data-action="adm-fix"]'); await sleep(900);
+    await A.tap('.aact [data-action="adm-fix"]'); await sleep(600); await A.tap('.aact [data-action="adm-corr-env"]'); await sleep(1200); /* agora escolhe o motivo antes de enviar */
     const okTxt = await A.pg.evaluate(() => (document.querySelector('.aact .estfixok') || {}).textContent || '');
     const nDep = rows(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${alvo}'`)[0].n;
     const ult = rows(`SELECT snippet FROM notifications WHERE user_id = '${alvo}' ORDER BY created_at DESC LIMIT 1`)[0] || {};
     const depA = rows(`SELECT est_mat, est_school, est_course, suspended, verified, est_ok_at FROM users WHERE id = '${alvo}'`)[0];
-    check(`${n}: "Pedir correção" manda o Aviso do UniRad apontando o Perfil`, nDep === nAntes + 1 && /Corrigir dados de estudante/.test(ult.snippet || '') && /enviado/.test(okTxt), `${nAntes}->${nDep} ${okTxt}`);
+    check(`${n}: "Pedir correção" manda o aviso com o motivo e "Corrigir agora"`, nDep === nAntes + 1 && /Matrícula errada/.test(ult.snippet || '') && /Corrigir agora/.test(ult.snippet || '') && /enviado/.test(okTxt), `${nAntes}->${nDep} ${okTxt}`);
     check(`${n}: "Pedir correção" não mexe na conta (sem marca, sem suspensão)`, JSON.stringify(antesA) === JSON.stringify(depA), JSON.stringify(depA));
     check(`${n}: sem erro de JS nem de CSP (Painel)`, A.errs.length === 0, A.errs.join(' | '));
     await A.c.close();

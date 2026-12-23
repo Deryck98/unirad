@@ -108,6 +108,11 @@ export function textFor(type, actor, n = 1) {
     case 'ofcdm': return `${who} respondeu à mensagem do UniRad`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;
     case 'crtrfix': return `CRTR corrigido para conferir: ${actor || 'um profissional'}`;
+    case 'corr': return 'Confira seus dados no UniRad';
+    case 'corrlemb': return 'Lembrete: corrija seus dados no UniRad';
+    case 'corrlim': return 'Sua conta ficou limitada até você corrigir os dados';
+    case 'corrok': return 'Seus dados foram conferidos';
+    case 'corrfeita': return `Correção feita, para conferir: ${actor || 'uma pessoa'}`;
     case 'newcrtr': return `CRTR novo para conferir: ${actor || 'um profissional'} (veio de estudante)`;
     case 'dest5': return 'Seu Destaque dos cursos vence em 5 dias';
     case 'dest0': return 'Seu Destaque dos cursos vence hoje';
@@ -145,14 +150,14 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
   }
   if (type !== 'dm' && !skipInsert) {
     await env.DB.prepare('INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 0)')
-      .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, type === 'notice' || type === 'welcome' ? 300 : 100), now).run();
+      .bind(crypto.randomUUID(), to, type, actorId, actorName, ref, String(snippet).slice(0, type === 'notice' || type === 'welcome' || /^corr/.test(type) ? 300 : 100), now).run();
   }
   if (!push) return; /* aviso só no sino (ex.: vagas além do limite diário) */
   const job = (async () => {
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
     /* vaga: igual à prévia, título "💼 Vaga nova na sua região" e o texto da vaga embaixo */
-    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia)/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
+    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go) };
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

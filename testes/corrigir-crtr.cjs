@@ -107,11 +107,11 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     check(`${n}: Painel: técnico tem "Pedir correção"`, !!tem);
     if (tem) {
       const antes = rows(`SELECT crtr, role, region, verified, suspended FROM users WHERE id = '${O.id}'`)[0];
-      const n0 = rows(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${O.id}' AND type = 'notice'`)[0].n;
-      await A.tap('.aact [data-action="adm-fix"]'); await sleep(900);
-      const ult = rows(`SELECT snippet FROM notifications WHERE user_id = '${O.id}' AND type = 'notice' ORDER BY created_at DESC LIMIT 1`)[0] || {};
+      const n0 = rows(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${O.id}' AND type = 'corr'`)[0].n;
+      await A.tap('.aact [data-action="adm-fix"]'); await sleep(600); await A.tap('.aact [data-action="adm-corr-env"]'); await sleep(1200); /* agora escolhe o motivo antes de enviar */
+      const ult = rows(`SELECT snippet FROM notifications WHERE user_id = '${O.id}' AND type = 'corr' ORDER BY created_at DESC LIMIT 1`)[0] || {};
       const depois = rows(`SELECT crtr, role, region, verified, suspended FROM users WHERE id = '${O.id}'`)[0];
-      check(`${n}: "Pedir correção" manda o Aviso apontando "Corrigir meu CRTR"`, rows(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${O.id}' AND type = 'notice'`)[0].n === n0 + 1 && /Corrigir meu CRTR/.test(ult.snippet || ''), ult.snippet);
+      check(`${n}: "Pedir correção" manda o aviso com o motivo e "Corrigir agora"`, rows(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${O.id}' AND type = 'corr'`)[0].n === n0 + 1 && /CRTR errado/.test(ult.snippet || '') && /Corrigir agora/.test(ult.snippet || ''), ult.snippet);
       check(`${n}: e não mexe na conta (sem marcar, sem suspender)`, JSON.stringify(antes) === JSON.stringify(depois), JSON.stringify(depois));
       if (CAP && n === '390 escuro') { await pa.evaluate(() => document.querySelector('.aact .estfixok')?.scrollIntoView({ block: 'center' })); await pa.screenshot({ path: path.join(PREV, 'painel-pedido-390-escuro.png') }); }
     }

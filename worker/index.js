@@ -7,6 +7,8 @@ import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { quizApi, quizAdmin, quizLembrete, quizUsaImagem } from './quiz.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
+import { runBackup, BACKUP_KEEP } from './backup.js';
+import { corrReady, corrDoUser, corrVisto, corrFeita, corrPedir, corrLista, corrAcao, corrCron, limitada, rotaBloqueada, LIMITADA_MSG } from './correcao.js';
 import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoTurbo } from './cursos.js';
 import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
 /* IP com hash (nunca guardado puro), para o limite contra spam do "Tenho interesse" sem conta */
@@ -128,7 +130,7 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await perguntadaReady(env)) ? ', u.presenca_perguntada' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await perguntadaReady(env)) ? ', u.presenca_perguntada' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''}${(await corrReady(env)) ? ', u.corr_ate' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
   /* último uso: no máximo 1 gravação a cada 5 min, aproveitando a chamada que o app já fez.
      Publicar (post, comentário, status) não conta aqui: só conta depois, se NÃO for anônimo (marcaUso). */
@@ -352,6 +354,7 @@ async function corrigeCrtr(req, env, user, m) {
   catch (e) { if (/UNIQUE/i.test(String(e))) throw new HttpError(409, CRTR_DUP); throw e; }
   await env.DB.prepare('INSERT INTO pw_log (k, t) VALUES (?, ?)').bind('crtrfix:' + user.id, Date.now()).run();
   if (region !== atual.region) await regiaoGostos(env, user.id, region);
+  if (await corrFeita(env, user, { notify }).catch(() => false)) return json({ ok: true, role });
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'crtrfix', actorId: user.id, actorName: user.name, ref: user.id }); } catch { /* aviso é opcional */ }
   return json({ ok: true, role });
 }
@@ -463,6 +466,7 @@ async function meuEstudante(req, env, user, m) {
   if (!ROLES.includes(course)) throw bad('Escolha o seu curso.');
   if (!(await pwAllow(env, 'estfix:' + user.id, 10, DAY))) throw new HttpError(429, 'Você já corrigiu muitas vezes hoje. Tente de novo amanhã.');
   await env.DB.prepare('UPDATE users SET est_mat = ?, est_school = ?, est_course = ? WHERE id = ?').bind(mat, school, course, user.id).run();
+  await corrFeita(env, user, { notify }).catch(() => false);
   return json({ ok: true, mat, school, course });
 }
 async function pwAllow(env, key, max, win) {
@@ -509,6 +513,20 @@ function resetEmailHtml(link) {
 <tr><td bgcolor="#eef2f8" style="padding:16px 28px;background:#eef2f8;font-size:12px;color:#5f6b80">UniRad · a rede dos técnicos e tecnólogos em radiologia<br>E-mail automático. Não responda.</td></tr>
 </table></div>`;
 }
+/* envio de e-mail genérico (mesmo remetente da recuperação de senha) */
+async function sendMail(env, to, subject, text, html) {
+  if (!env.RESEND_API_KEY) return false;
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ from: env.MAIL_FROM || 'UniRad <nao-responda@unirad.app.br>', to: [to], subject, text, html })
+    });
+    return r.ok;
+  } catch { return false; }
+}
+const withOrigin = (env, url) => Object.assign(Object.create(env), { ctx: env.ctx, origin: String(env.APP_URL || (url ? url.origin : 'https://unirad.app.br')).replace(/\/$/, '') });
 async function sendResetEmail(env, to, link) {
   try {
     const r = await fetch('https://api.resend.com/emails', {
@@ -2431,30 +2449,7 @@ async function storyAction(env, user0, id, action, m, req) {
   throw new HttpError(404, 'Não encontrado.');
 }
 
-const BACKUP_SKIP = new Set(['sessions', 'push_subs', 'd1_migrations', 'pw_resets', 'pw_log', 'messages']);
-const BACKUP_KEEP = 14;
-
-async function runBackup(env) {
-  const names = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all()).results.map((r) => r.name).filter((n) => !BACKUP_SKIP.has(n));
-  const out = {};
-  for (const t of names) {
-    const rows = [];
-    for (let off = 0; off < 200000; off += 5000) {
-      const r = await env.DB.prepare(`SELECT * FROM "${t}" LIMIT 5000 OFFSET ${off}`).all();
-      rows.push(...r.results);
-      if (r.results.length < 5000) break;
-    }
-    out[t] = rows;
-  }
-  const body = JSON.stringify({ app: 'unirad', created: new Date().toISOString(), tables: out });
-  const key = `backups/${new Date().toISOString().slice(0, 10)}.json`;
-  await env.PHOTOS.put(key, body, { httpMetadata: { contentType: 'application/json' } });
-  const list = await env.PHOTOS.list({ prefix: 'backups/' });
-  const old = list.objects.map((o) => o.key).sort().reverse().slice(BACKUP_KEEP);
-  if (old.length) await env.PHOTOS.delete(old);
-  await env.DB.prepare("INSERT INTO config (k, v) VALUES ('last_backup', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify({ t: Date.now(), size: body.length, tables: names.length, key })).run();
-  return { t: Date.now(), size: body.length, tables: names.length };
-}
+/* backup do banco: em partes (worker/backup.js) */
 
 async function removePost(env, id) {
   const p = await env.DB.prepare('SELECT image FROM posts WHERE id = ?').bind(id).first();
@@ -2479,6 +2474,12 @@ async function rateLimitSimple(env, name, max, win) {
 async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
   if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
+  /* "Pedir correção": pedido com motivo, lista "Aguardando correção" e as ações do fundador */
+  const corrD = { notify, sendMail, esc: escHtml, HttpError, bad, setSuspended, ROLE_EST };
+  if (p === '/api/admin/correcoes' && m === 'GET') return json(await corrLista(env));
+  if (p === '/api/admin/correcao' && m === 'POST') return json(await corrPedir(withOrigin(env, url), user, await readJson(req), corrD));
+  const cam = p.match(/^\/api\/admin\/correcao\/([0-9a-f-]{36})$/);
+  if (cam && m === 'POST') return json(await corrAcao(withOrigin(env, url), user, cam[1], String((await readJson(req)).acao || ''), corrD));
   const now = Date.now(), n1 = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
   if (p === '/api/admin/pergunta-do-dia' && m === 'GET') return json(await proximaPergunta(env));
   /* posts oficiais programados (agenda) */
@@ -3210,7 +3211,7 @@ const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref 
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -3259,6 +3260,8 @@ async function handle(req, env, ctx) {
       if (user && m !== 'GET') {
         if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM pw_log WHERE t < ?').bind(Date.now() - 2 * DAY).run().catch(() => {});
         if (!(await pwAllow(env, 'w:' + user.id, 150, 60000))) throw new HttpError(429, 'Muitas ações em pouco tempo. Aguarde um minuto.');
+        /* conta limitada (prazo do "Pedir correção" passou): entra, lê e corrige, mas não publica, não comenta e não relata atraso */
+        if (limitada(user) && rotaBloqueada(p, m) && !req.headers.get('x-atuar')) throw new HttpError(403, LIMITADA_MSG);
       }
       /* dados de uma publicação aberta para a página pública e para a imagem de compartilhar (sem conta também) */
       const pub = p.match(/^\/api\/pub\/post\/([0-9a-f-]{36})$/);
@@ -3292,7 +3295,8 @@ async function handle(req, env, ctx) {
           env.DB.prepare(`SELECT SUM(n.user_id != 'unirad') AS n, SUM(n.user_id = 'unirad') AS o FROM notifications n WHERE n.user_id IN (?, ?) AND n.read = 0 AND ${NOTIF_OK}`).bind(user.id, user.is_admin ? OFC : user.id, user.id, user.id).first(),
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
-        return json({ user: { ...publicUser(user), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) } });
+        const corr = await corrDoUser(env, user);
+        return json({ user: { ...publicUser(user), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } });
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
       if (p === '/api/retro' && m === 'GET') return json(await retroAno(env, user)); /* Seu 2026 no UniRad */
@@ -3332,6 +3336,7 @@ async function handle(req, env, ctx) {
 
       if (p === '/api/me/crtr' && m === 'POST') return await becomeCrtr(req, env, user);
       if (p === '/api/me/crtrfix') return await corrigeCrtr(req, env, user, m);
+      if (p === '/api/me/correcao/visto' && m === 'POST') return json(await corrVisto(env, user));
       if (p === '/api/me/estudante') return await meuEstudante(req, env, user, m);
       if (p === '/api/me' && m === 'PATCH') {
         if (user.rxId === OFC) { /* nunca mistura os perfis: no modo UniRad, foto, nome, bio, links e o resto do perfil pessoal não mudam */
