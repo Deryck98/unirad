@@ -3249,6 +3249,10 @@ async function handle(req, env, ctx) {
       if (p === '/api/me/crtrfix') return await corrigeCrtr(req, env, user, m);
       if (p === '/api/me/estudante') return await meuEstudante(req, env, user, m);
       if (p === '/api/me' && m === 'PATCH') {
+        if (user.rxId === OFC) { /* nunca mistura os perfis: no modo UniRad, foto, nome, bio, links e o resto do perfil pessoal não mudam */
+          const pb = await req.clone().json().catch(() => ({}));
+          if (pb && ['name', 'bio', 'links', 'avatar', 'cover', 'workplace', 'trainings', 'experience', 'role'].some((k) => k in pb)) throw bad('Você está atuando como UniRad: o perfil editado aqui é o da conta oficial. Saia do modo para editar o seu perfil pessoal.');
+        }
         const b = await readJson(req);
         if ('region' in b) {
           /* Trocar região: 1 gravação na linha do usuário, nenhuma linha nova. Sem pedir o CRTR de novo: só confere se ele já existe na região nova. */
