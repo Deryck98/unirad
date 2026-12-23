@@ -419,7 +419,7 @@ function postCard(p) {
   const html = `<article class="post${ccEnc(p) ? ' ccenc' : ''}${p.image ? ' pmid' : ''}" data-pid="${esc(p.id)}">
     <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
-      ${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}${selo(p.sharedBy)}</button> compartilhou</div>` : ''}
+      ${p.turbo ? `<div class="rehead pturbo">${ic('bolt', 15)} Em destaque</div>` : ''}${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}${selo(p.sharedBy)}</button> compartilhou</div>` : ''}
       <div class="phead">
         <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}</span>
           <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}${p.cat !== 'geral' && p.cat !== 'concursos' && CATS[p.cat] ? `<span class="pcat c-${p.cat}">${CATS[p.cat]}</span>` : ''}</div>
@@ -449,7 +449,7 @@ function menuSheet() {
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
   const mv = m.mover ? `<button class="mi ccmi" data-action="cc-mover"><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Mover para Concursos</b><small class="muted">Muda o tipo, sem apagar nada</small></span></button>` : '';
   const items = mv + (m.mine
-    ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
+    ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' ? it('menu-edit', 'edit', 'Editar') : '') + (m.turbo ? it('menu-turbo', 'bolt', m.turbo === 'on' ? 'Em destaque agora' : 'Turbinar post (Plus)') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
     : it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
 }
@@ -1331,6 +1331,7 @@ const cuConf = (c) => (c.conferido ? `<span class="cuconf">${ic('check', 12)} Ve
 const cuVend = (c) => `<small class="cuv" data-action="cu-loja" data-id="${esc(c.vendedor.id)}" role="link" aria-label="Loja de ${esc(c.vendedor.name)}">${esc(c.vendedor.name)}${selo(c.vendedor)}</small>`; /* tocar no nome abre a loja */
 function cuCard(c) {
   const img = c.imagem ? `<img src="${imgUrl(c.imagem)}" alt="" loading="lazy" decoding="async">` : `<span class="cuph">${ic('book', c.destaque ? 40 : 24)}</span>`;
+  if (c.turbo && !c.destaque) c = { ...c, destaque: true };
   if (c.destaque) return `<button type="button" class="cucard dest" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}<i class="cutag">Em destaque</i></span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><small class="cud">${esc(c.descricao)}</small><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
   return `<button type="button" class="cucard" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}</span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
 }
@@ -1673,11 +1674,11 @@ function modalMeusCursos() {
   const v = M.vendedor || {};
   const faltam = v.destaque ? Math.max(0, Math.ceil((v.destaque - Date.now()) / 86400000)) : 0;
   const dest = v.destaque ? `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="cufalta">${faltam <= 1 ? 'Vence hoje' : `Faltam ${faltam} dias`}</small><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small>${!v.gratis && M.preco != null ? '<button class="btn out sm" data-action="pg-destaque">Renovar</button>' : ''}</div>`
-    : `<div class="cudest">${v.venceu ? `<p class="cuvenc">Seu Destaque venceu em ${diaMes(v.venceu)}. Seus cursos continuam na vitrine, no cartão compacto.</p>` : ''}<b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? ` ${cuPreco(M.preco)} por mês.` : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} ${v.gratis ? ' O UniRad ativa o mês grátis para você.' : ' Pagamento por Pix, conferido pelo UniRad.'}</small>${!v.gratis ? `<button class="btn out sm" data-action="pg-destaque"${M.preco == null ? ' disabled' : ''}>${M.preco == null ? 'Em breve' : 'Quero o Destaque'}</button>` : M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
+    : `<div class="cudest">${v.venceu ? `<p class="cuvenc">Seu Destaque venceu em ${diaMes(v.venceu)}. Seus cursos continuam na vitrine, no cartão compacto.</p>` : ''}<b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? (M.plus && M.precoPlus != null ? ` <b>${cuPreco(M.precoPlus)}</b> por mês <s class="pgcheio">${cuPreco(M.preco)}</s> <i class="pgdesc">Desconto do Plus</i>.` : ` ${cuPreco(M.preco)} por mês.${M.precoPlus != null ? ` <span class="pgconv">Com o Plus, o Destaque sai pela metade.</span>` : ''}`) : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} ${v.gratis ? ' O UniRad ativa o mês grátis para você.' : ' Pagamento por Pix, conferido pelo UniRad.'}</small>${!v.gratis ? `<button class="btn out sm" data-action="pg-destaque"${M.preco == null ? ' disabled' : ''}>${M.preco == null ? 'Em breve' : 'Quero o Destaque'}</button>` : M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
   const item = (c) => `<div class="cumeu"><div class="row between gap8"><b class="cut">${esc(c.titulo)}</b>${cuEstTag(c.estado)}</div>
     ${c.motivo && c.estado !== 'aprovado' ? `<p class="small cumot">${c.estado === 'recusado' ? 'Motivo' : 'O que corrigir'}: ${esc(c.motivo)}</p>` : ''}
     <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · ${c.cliques != null ? `<b class="cucl">${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</b> em "Ver curso"` : `<span class="cutrava">${ic('lock', 12)} O contador é do plano Destaque</span>`}</small>
-    <div class="arow gap8 cuacts"><button class="btn out sm" data-action="cu-abrir" data-s="${esc(c.slug)}">Ver</button><button class="btn out sm" data-action="cu-editar" data-id="${c.id}">Editar</button>${c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-pausa" data-id="${c.id}" data-p="1">Pausar</button>` : c.estado === 'pausado' ? `<button class="btn sm" data-action="cu-pausa" data-id="${c.id}" data-p="0">Reativar</button>` : ''}<button class="btn out sm danger" data-action="cu-apagar" data-id="${c.id}">${ui.cuDel === c.id ? 'Excluir de vez' : 'Excluir'}</button></div>
+    <div class="arow gap8 cuacts"><button class="btn out sm" data-action="cu-abrir" data-s="${esc(c.slug)}">Ver</button><button class="btn out sm" data-action="cu-editar" data-id="${c.id}">Editar</button>${M.plus && M.turboOk && c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-turbo" data-id="${c.id}">${ic('bolt', 14)} ${c.turboAte > Date.now() ? 'Em destaque' : 'Turbinar'}</button>` : ''}${c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-pausa" data-id="${c.id}" data-p="1">Pausar</button>` : c.estado === 'pausado' ? `<button class="btn sm" data-action="cu-pausa" data-id="${c.id}" data-p="0">Reativar</button>` : ''}<button class="btn out sm danger" data-action="cu-apagar" data-id="${c.id}">${ui.cuDel === c.id ? 'Excluir de vez' : 'Excluir'}</button></div>
     ${ui.cuDel === c.id ? '<p class="small cudelav" role="alert">Excluir apaga o curso e os cliques. Não dá para desfazer. Toque em "Excluir de vez" para confirmar.</p>' : ''}</div>`;
   return sheet('Meus cursos', `${v.conferido ? `<p class="cuconfp">${cuConf({ conferido: true })} Seus cursos mostram o selo.</p>` : ''}${dest}
     <div class="shact"><button class="btn out sm" data-action="cu-loja" data-id="${esc((ui.user || {}).id || '')}">${ic('book', 16)} Minha loja</button><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>
@@ -2725,7 +2726,14 @@ const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036
 /* figurinhas exclusivas da radiologia (Básico e Plus). Desenho próprio, em /fig/rad/. Sem plano: cadeado e abre o plano. */
 const RAD_FIGS = [['plantao', 'Plantão'], ['raiox', 'Raio-X'], ['tomografia', 'Dia de tomografia'], ['ressonancia', 'Ressonância'], ['unida', 'Radiologia unida'], ['piso', 'Piso já!'], ['protecao', 'Proteção radiológica'], ['tecnico', 'Técnico em ação'], ['cafe', 'Café e contraste'], ['naosemexa', 'Paciente, não se mexa!'], ['respira', 'Respira e segura'], ['dosimetro', 'Dosímetro em dia'], ['sobrevivi', 'Sobrevivi ao plantão'], ['posicionamento', 'Posicionamento perfeito'], ['sextou', 'Sextou na radiologia'], ['orgulho', 'Orgulho da radiologia'], ['folga', 'Hoje tô de folga'], ['laudo', 'Cadê o laudo?'], ['bora', 'Bora, equipe!'], ['segunda', 'Socorro, é segunda!']];
 const temPlanoC = () => { const u = ui.user; return !!(u && u.selo && u.selo.verde); };
-const radFigHtml = () => `<h4 class="sxradh">Radiologia ${temPlanoC() ? '' : `<small>${ic('lock', 12)} dos planos</small>`}</h4><div class="sxrad">${RAD_FIGS.map(([k, n]) => `<button type="button" class="sxradb${temPlanoC() ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" aria-label="${esc(n)}${temPlanoC() ? '' : ' (dos planos)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${temPlanoC() ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>`;
+/* pacote extra só do Plus (e do fundador): 10 figurinhas, no mesmo estilo; sem o Plus, cadeado */
+const RAD_PLUS = [['chassi', 'Chassi na mão'], ['kvmas', 'kV e mAs no ponto'], ['rosa', 'Outubro Rosa'], ['avental', 'Avental é estilo'], ['fratura', 'Achei a fratura'], ['repete', 'Repetir? Nem pensar'], ['noturno', 'Plantão noturno'], ['colega', 'Boa, colega!'], ['marcador', 'Marcador sempre'], ['nota10', 'Técnico nota 10']];
+const temPlusC = () => { const s = ui.user && ui.user.selo; return !!(s && s.verde && /plus|fundador/.test(s.plano || '')); };
+const RAD_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida']; /* liberadas para todo mundo; as outras ficam apagadas com cadeado */
+const radLivre = (k) => temPlanoC() || RAD_GRATIS.includes(k);
+const radNome = (k) => ((RAD_FIGS.find((x) => x[0] === k) || RAD_PLUS.find((x) => x[0] === k) || [0, ''])[1]);
+const radFigHtml = () => `<h4 class="sxradh">Radiologia ${temPlanoC() ? '' : `<small>5 liberadas · ${ic('lock', 12)} as outras com selo</small>`}</h4><div class="sxrad">${RAD_FIGS.map(([k, n]) => `<button type="button" class="sxradb${radLivre(k) ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" aria-label="${esc(n)}${radLivre(k) ? '' : ' (dos planos)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${radLivre(k) ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>
+  <h4 class="sxradh">Plus ${temPlusC() ? '' : `<small>${ic('lock', 12)} do plano Plus</small>`}</h4><div class="sxrad">${RAD_PLUS.map(([k, n]) => `<button type="button" class="sxradb${temPlusC() ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" data-plus="1" aria-label="${esc(n)}${temPlusC() ? '' : ' (do plano Plus)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${temPlusC() ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>`;
 function stFigOpcoes() {
   const sn = ui.sharePost && ui.sharePost.foto ? ui.sn : null, so = !!(sn && !sn.fila && Store.mode === 'api'), api6 = Store.mode === 'api' && !(sn && sn.fila);
   return [sn && !sn.vez ? ['sn-vez', 'Sua vez', 'repeat', '#d6336c'] : null, so ? ['sx-ask', 'Pergunta aí', '?', '#7048e8'] : null, so ? ['sx-link', 'Link', 'link', '#1f6feb'] : null,
@@ -2770,7 +2778,7 @@ async function stFaseAcao(a, el) {
   /* editor */
   if (a === 'sx-fig') { ui.stX = 'fig'; render(); return true; }
   if (a === 'sx-emo') { if (stAdesCheio(ui.stEmo)) return true; ui.stX = 'emo'; render(); return true; }
-  if (a === 'sx-rad') { if (!temPlanoC()) { ui.stX = null; abrePagar('basico'); return true; } ui.stEmo = { e: 'rad:' + el.dataset.r }; ui.stX = null; render(); return true; }
+  if (a === 'sx-rad') { if (el.dataset.plus && !temPlusC()) { ui.stX = null; abrePagar('plus'); return true; } if (!radLivre(el.dataset.r)) { ui.stX = null; abrePagar('basico'); return true; } ui.stEmo = { e: 'rad:' + el.dataset.r }; ui.stX = null; render(); return true; }
   if (a === 'sx-emo-ok') { ui.stEmo = { e: el.dataset.e }; ui.stX = null; render(); return true; }
   if (a === 'sx-foto') { if (stAdesCheio(ui.stFoto2)) return true; ui.stX = null; render(); const i = document.getElementById('sxFotoIn'); if (i) i.click(); return true; }
   if (a === 'sx-tag') { if (stAdesCheio(ui.stTag)) return true; ui.stX = 'tag'; ui.stTagEd = null; ui.stTagErr = ''; render(); const i = document.getElementById('sxTag'); if (i) i.focus(); return true; }
@@ -4459,7 +4467,7 @@ function modalRenovar() {
 const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const PAG_INFO = {
   basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Mais alcance', 'Você aparece primeiro na busca de pessoas e nas sugestões para seguir.'], ['Figurinhas da radiologia', '20 figurinhas exclusivas para o seu status.'], ['Banner do Instagram no perfil', 'Seu @ em destaque, logo abaixo da bio.'], ['Agendar posts', 'Até 5 posts agendados ao mesmo tempo.'], ['Apoiador UniRad', 'Uma etiqueta no seu perfil.']] },
-  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Com até 3 banners no perfil: Instagram, YouTube e um site.'], ['Turbinar 1 post por mês', 'Seu post aparece para mais gente por 24 horas.'], ['Currículo digital', 'Link público e PDF, sem seus contatos. Recrutador fala com você pelo UniRad.'], ['Vaga em primeira mão', 'Aviso na hora, no celular, quando sai vaga na sua região.'], ['Mais figurinhas e agendamento sem limite', 'Novas figurinhas a cada mês.']] },
+  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Com até 3 pílulas de links no perfil: Instagram, YouTube, Facebook ou site.'], ['Currículo digital', 'Link público e PDF, sem seus contatos. Quem tiver interesse fala com você pelo UniRad, e você decide se libera o contato.'], ['Turbinar 1 post ou curso por mês', 'O post fica em destaque no Início por 24 horas, na sua região e no Brasil todo. Ou o curso sobe na aba Cursos, logo depois dos que têm Destaque.'], ['Destaque de Cursos pela metade', 'Quem vende curso paga 50% do Destaque enquanto o Plus estiver ativo.'], ['Vaga em primeira mão', 'Com "Avisar de vagas" ligado, você é avisado primeiro e sempre no celular.'], ['30 figurinhas da radiologia', 'As 20 do Básico e mais 10 que só o Plus tem.'], ['Agendar sem limite', 'O Básico agenda 5 posts de cada vez.']] },
   destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e o selo "Em destaque".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
 };
 /* cada plano tem a sua janela (o Plus abre por cima do Básico e o voltar volta para ele) */
@@ -4472,6 +4480,9 @@ async function abrePagar(plano) {
   if (['pagar', 'pagplus', 'pagpix'].includes(ui.modal)) render();
 }
 const pagAtual = () => (ui.modal === 'pagpix' ? ui.pgX : ui.modal === 'pagplus' ? ui.pgP : ui.pg);
+/* Destaque com desconto do Plus: preço cheio riscado + etiqueta; sem Plus, convite discreto */
+const pagRisco = (P) => { const x = P.plano === 'destaque' && P.d && P.d.destaque; return x && x.descontoPlus ? ` <s class="pgcheio">${reaisDe(x.cheio)}</s> <i class="pgdesc">Desconto do Plus</i>` : ''; };
+const pagConvite = (P) => { const x = P.plano === 'destaque' && P.d && P.d.destaque; return x && x.convitePlus ? `<p class="muted small pgconv">Com o Plus, o Destaque sai pela metade (${reaisDe(x.convitePlus)}).</p>` : ''; };
 function pagValor(P) { const d = P.d; return P.plano === 'destaque' ? (d.destaque ? d.destaque.centavos : null) : d.planos[P.plano] ? d.planos[P.plano].centavos : null; }
 function modalPagar(P0) {
   const P = P0 || ui.pg || {}, I = PAG_INFO[P.plano] || PAG_INFO.basico;
@@ -4479,7 +4490,7 @@ function modalPagar(P0) {
   if (!P.d) return sheet(I.t, loadingBox);
   const d = P.d, v = pagValor(P), dest = P.plano === 'destaque';
   const lista = `<ul class="pgben">${I.b.map(([t, s]) => `<li>${ic('check', 18)}<span><b>${t}</b><small class="muted">${s}</small></span></li>`).join('')}</ul>`;
-  const preco = `<p class="pgpreco">${v != null ? `<b>${reaisDe(v)}</b> por mês` : '<b>Preço a definir</b>'}</p>`;
+  const preco = `<p class="pgpreco">${v != null ? `<b>${reaisDe(v)}</b> por mês${pagRisco(P)}` : '<b>Preço a definir</b>'}</p>${v != null ? pagConvite(P) : ''}`;
   const ped = d.pedido;
   let acao;
   const ativo = dest ? d.destaque && d.destaque.ate : d.ate && d.plano === P.plano;
@@ -4508,7 +4519,7 @@ function modalPagPix() {
   if (!d || !d.chave) return sheet('Pagar por Pix', loadingBox);
   const v = pagValor(P);
   return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>${P.plano === 'plus' ? pagTroca(d) : ''}
-    <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(v)}</b></div>
+    <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(v)}</b>${pagRisco(P)}</div>
     <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="pg-copiar">${ic('copy', 16)} Copiar chave</button></div>
     ${d.codigo ? `<div class="pgcod"><small class="muted">Código do pedido: escreva na descrição do Pix</small><b>${esc(d.codigo)}</b><button class="btn out sm" data-action="pg-copcod">${ic('copy', 16)} Copiar código</button></div>` : ''}
     <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(v)}</b>${d.codigo ? ` e cole o código <b>${esc(d.codigo)}</b> na descrição` : ' para essa chave'}.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
@@ -4551,9 +4562,9 @@ const cvLink = (slug) => `${location.origin}/cv/${slug}`;
 function cvCartao(cv, foto) {
   const sec = (t, l) => (l.length ? `<h4 class="cvsec">${t}</h4><ul class="cvlist">${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   return `<div class="cvtop">${foto ? `<img class="avatar xl" src="${esc(foto)}" alt="">` : `<div class="avatar xl ini av${hue(cv.nome)}">${esc(initials(cv.nome))}</div>`}
-    <div><h3 class="cvnome">${esc(cv.nome)}</h3><div class="muted">${esc(cv.funcao)}${cv.regiao ? ' · ' + esc(regionLabel(cv.regiao).split(' · ')[0]) : ''}</div></div></div>
-    ${cv.bio ? `<p class="cvbio">${esc(cv.bio)}</p>` : ''}${sec('Formação', cv.formacao || [])}${sec('Locais de trabalho', cv.locais || [])}
-    ${!(cv.formacao || []).length && !(cv.locais || []).length && !cv.bio ? '<p class="muted small">Nada marcado para mostrar ainda.</p>' : ''}`;
+    <div><h3 class="cvnome">${esc(cv.nome)}</h3><div class="muted">${esc(cv.funcao)}${cv.regiao ? ' · ' + esc(regionLabel(cv.regiao).split(' · ')[0]) : ''}</div>${cv.verificado ? `<span class="cvverif">${ic('check', 12)} ${esc(cv.verificado)}</span>` : ''}</div></div>
+    ${cv.disponivel ? `<div class="cvdisp">${ic('check', 14)} Disponível para o mercado</div>` : ''}${cv.resumo ? `<p class="cvres">${esc(cv.resumo)}</p>` : ''}${cv.bio ? `<p class="cvbio">${esc(cv.bio)}</p>` : ''}${sec('Formação', cv.formacao || [])}${sec('Locais de trabalho', cv.locais || [])}
+    ${!(cv.formacao || []).length && !(cv.locais || []).length && !cv.bio && !cv.resumo ? '<p class="muted small">Nada marcado para mostrar ainda.</p>' : ''}`;
 }
 async function abreCvMeu() {
   ui.cvm = null; if (ui.modal) openOver('cvmeu'); else openModal('cvmeu');
@@ -4570,7 +4581,10 @@ function modalCvMeu() {
   const link = M.slug ? `<div class="pgchave"><small class="muted">Seu link</small><code>${esc(cvLink(M.slug))}</code><div class="arow gap8"><button class="btn out sm" data-action="cv-copiar">${ic('copy', 16)} Copiar link</button><button class="btn out sm" data-action="cv-ver">Ver meu currículo</button></div></div>
     <p class="cvvis">${ic('eye', 18)} <span>Aberto <b>${M.visitas}</b> ${M.visitas === 1 ? 'vez' : 'vezes'}</span><small class="muted">Só você vê este número.</small></p>`
     : '<p class="muted small">Marque o que quer mostrar e toque em Salvar para criar o seu link.</p>';
-  return sheet('Currículo digital', `${link}
+  const extra = M.v2 ? `<label class="cvchk cvon"><input type="checkbox" id="cvdisp"${M.disponivel ? ' checked' : ''}><span><b>Disponível para o mercado</b><small class="muted">Mostra a etiqueta e o botão "Tenho interesse". Você decide cada pedido.</small></span></label>
+    <label>Resumo curto <span class="muted small">(opcional)</span><textarea id="cvres" rows="3" maxlength="300" placeholder="Ex.: 6 anos em tomografia e raio-X, plantão noturno, gosto de ensinar estagiários.">${esc(M.resumo || '')}</textarea></label>
+    <button type="button" class="lrow" data-action="cv-pedidos"><span>Pedidos de contato<small class="muted">Quem tocou em "Tenho interesse"</small></span>${ic('chev', 18)}</button>` : '';
+  return sheet('Currículo digital', `${link}${extra}
     <h4 class="cvsec">O que fica público</h4><p class="muted small" style="margin:0 0 6px">Seu nome e sua função sempre aparecem. O resto, só o que você marcar.</p>
     ${o.foto ? chk('a', '1', 'Foto do perfil', x.a) : ''}${chk('r', '1', 'Região', x.r)}${o.bio ? chk('b', '1', 'Bio', x.b) : ''}
     <h4 class="cvsec">Formação</h4>${o.formacao.length ? o.formacao.map((l) => chk('f', l, l, x.f.includes(l))).join('') : '<p class="muted small">Adicione capacitações em Editar perfil.</p>'}
@@ -4581,9 +4595,70 @@ function modalCv() {
   const v = ui.cvv || {};
   if (v.err) return sheet('Currículo', `<p class="muted">${esc(v.err)}</p>`);
   if (!v.cv) return sheet('Currículo', loadingBox);
-  return sheet('Currículo', `<div class="cvcard">${cvCartao(v.cv, v.cv.foto ? `/cv/${v.cv.slug}/foto` : '')}</div>
-    <button class="btn out" style="width:100%;margin-top:10px" data-action="cv-share" data-s="${esc(v.cv.slug)}">${ic('share', 18)} Compartilhar</button>`);
+  return sheet('Currículo', `<div class="cvcard">${cvCartao(v.cv, v.cv.foto ? `/cv/${v.cv.slug}/foto` : '')}</div>${cvBotoes(v.cv, !v.dono)}`);
 }
+/* botões do currículo (com e sem conta): Tenho interesse (se disponível), Baixar PDF e Compartilhar */
+const cvBotoes = (cv, pode) => `${pode && cv.disponivel ? `<button class="btn big" style="width:100%;margin-top:10px" data-action="cv-int-abrir" data-s="${esc(cv.slug)}" data-n="${esc(cv.nome)}">Tenho interesse</button>` : ''}
+    <div class="row gap8" style="margin-top:8px"><button class="btn out" style="flex:1" data-action="cv-pdf">${ic('out', 18)} Baixar PDF</button><button class="btn out" style="flex:1" data-action="cv-share" data-s="${esc(cv.slug)}">${ic('share', 18)} Compartilhar</button></div>
+    <p class="muted small center" style="margin-top:8px">Este currículo não mostra telefone, e-mail, WhatsApp nem número do CRTR.</p>`;
+/* "Tenho interesse": com conta vira pedido de contato; sem conta, nome + contato + mensagem. Quem decide é o dono. */
+function modalCvInt() {
+  const c = ui.cvInt || {};
+  if (c.ok) return sheet('Mensagem enviada', `<div class="dlyok"><span class="dlyokic">${ic('check', 28)}</span><b>Pronto! ${esc(c.nome || 'A pessoa')} recebe um aviso</b><p class="muted small">Ela decide se responde e se libera o contato dela. Os dados dela não aparecem até ela aprovar.</p><button class="btn big" data-action="close-modal">Fechar</button></div>`);
+  return sheet('Tenho interesse', `<form data-form="cvint" novalidate><p class="muted small" style="margin:0 0 10px">Mande uma mensagem curta para ${esc(c.nome || 'esta pessoa')}. O contato dela só aparece se ela aprovar.</p>
+    ${c.semConta ? '<label>Seu nome <i class="req">*</i><input name="nome" maxlength="60" autocomplete="name" placeholder="Ex.: Recrutadora Exemplo" required></label><label>Seu contato <i class="req">*</i><input name="contato" maxlength="80" placeholder="E-mail ou telefone" required></label>' : ''}
+    <label>Mensagem <i class="req">*</i><textarea name="msg" rows="3" maxlength="300" placeholder="Ex.: Temos uma vaga de técnico em tomografia. Podemos conversar?" required></textarea></label>
+    ${c.semConta ? '<p class="muted small">Sem conta no UniRad: no máximo 3 mensagens por hora.</p>' : ''}
+    <div class="error" id="formError" role="alert"></div>
+    <button class="btn big" type="submit"${c.busy ? ' disabled' : ''}>${c.busy ? 'Enviando…' : 'Enviar'}</button></form>`);
+}
+/* o dono decide o pedido (aviso no sino). Com conta: liberar o contato (só o que ele digitar), responder pelo chat sem liberar, ou recusar.
+   Sem conta: a pessoa deixou um contato; o dono copia e fala com ela, ou recusa. */
+function modalCvPed() {
+  const d = ui.cvPed || {};
+  if (d.err) return sheet('Pedido de contato', `<p class="muted">${esc(d.err)}</p>`);
+  const x = d.p; if (!x) return sheet('Pedido de contato', loadingBox);
+  const SIT = ['', 'Você liberou o seu contato.', 'Você respondeu pelo chat.', 'Você recusou este pedido.'];
+  const topo = `<div class="cvped"><b>${esc(x.nome)}</b><small class="muted">${x.comConta ? 'Tem conta no UniRad' : 'Sem conta no UniRad'} · pelo seu currículo</small><p>"${esc(x.msg)}"</p>${x.contato ? `<small>Contato deixado: <b>${esc(x.contato)}</b></small>` : ''}</div>`;
+  if (x.situacao) return sheet('Pedido de contato', `${topo}<p class="muted small">${SIT[x.situacao] || ''}</p>${x.comConta ? `<button class="btn big out" data-action="cv-ped" data-v="chat">Abrir conversa</button>` : ''}`);
+  if (d.lib) return sheet('Liberar meu contato', `<form data-form="cvlib" novalidate>${topo}<label>O contato que você quer enviar <i class="req">*</i><input name="contato" maxlength="80" placeholder="Ex.: seu WhatsApp ou e-mail" required></label>
+    <p class="muted small">Só ${esc(x.nome)} recebe, no sino. Nada mais do seu perfil é enviado.</p><div class="error" id="formError" role="alert"></div>
+    <button class="btn big" type="submit">Enviar meu contato</button></form>`);
+  return sheet('Pedido de contato', `${topo}
+    <p class="muted small">${x.comConta ? 'Seu contato só é enviado se você tocar em "Liberar meu contato". Ninguém vê seus dados antes.' : 'Quem escreveu não tem conta. Se quiser conversar, use o contato que a pessoa deixou.'}</p>
+    ${x.comConta ? '<button class="btn big" data-action="cv-ped" data-v="lib">Liberar meu contato</button><button class="btn big out" data-action="cv-ped" data-v="chat">Responder sem liberar</button>' : `<button class="btn big" data-action="cv-ped" data-v="copiar" data-c="${esc(x.contato || '')}">${ic('copy', 18)} Copiar contato da pessoa</button>`}
+    <button class="btn big out danger" data-action="cv-ped" data-v="recusar">Recusar</button>`);
+}
+/* lista de pedidos (Perfil › Currículo digital › Pedidos de contato) */
+function modalCvPeds() {
+  const L = ui.cvPeds;
+  if (!L) return sheet('Pedidos de contato', loadingBox);
+  if (L.err) return sheet('Pedidos de contato', `<p class="muted">${esc(L.err)}</p>`);
+  const SIT = ['Novo', 'Contato liberado', 'Respondido', 'Recusado'];
+  return sheet('Pedidos de contato', L.itens.length ? `<div class="list">${L.itens.map((x) => `<button class="lrow" data-action="cv-ped-abrir" data-id="${x.id}"><span>${esc(x.nome)}<small class="muted">${esc(x.msg.slice(0, 60))}</small></span><small class="${x.situacao ? 'muted' : 'cvnovo'}">${SIT[x.situacao] || ''}</small>${ic('chev', 18)}</button>`).join('')}</div>` : '<p class="muted">Ninguém tocou em "Tenho interesse" ainda. Ligue "Disponível para o mercado" para mostrar o botão.</p>');
+}
+/* PDF do currículo: montado aqui no celular (impressão do aparelho: "Salvar como PDF"), sem custo de servidor */
+function cvPdf(cv) {
+  if (!cv) return;
+  let box = document.getElementById('cvprint'); if (!box) { box = document.createElement('div'); box.id = 'cvprint'; document.body.appendChild(box); }
+  box.innerHTML = `<div class="cvcard">${cvCartao(cv, cv.foto ? `/cv/${cv.slug}/foto` : '')}</div><p class="cvpfoot">Currículo no UniRad · ${esc(cvLink(cv.slug))}</p>`;
+  document.documentElement.classList.add('cvimprime');
+  const fim = () => { document.documentElement.classList.remove('cvimprime'); box.innerHTML = ''; window.removeEventListener('afterprint', fim); };
+  window.addEventListener('afterprint', fim);
+  setTimeout(() => { try { window.print(); } catch { fim(); } setTimeout(fim, 60000); }, 300);
+}
+/* turbinar 1 post por mês (Plus): o post fica em destaque no Início por 24 horas */
+function modalTurbo() {
+  const t = ui.turbo || {};
+  if (t.curso) {
+    if (t.ate) return sheet('Curso turbinado', `<div class="dlyok"><span class="dlyokic">${ic('bolt', 28)}</span><b>Seu curso sobe na aba Cursos até ${new Date(t.ate).toLocaleString('pt-BR', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'America/Manaus' })}</b><p class="muted small">Ele aparece marcado como "Em destaque". O próximo turbinar (post ou curso) fica livre daqui a 30 dias.</p><button class="btn big" data-action="close-modal">Entendi</button></div>`);
+    return sheet('Turbinar curso', `<div class="dlyok"><span class="dlyokic">${ic('bolt', 28)}</span><b>Subir este curso na aba Cursos por 24 horas?</b><p class="muted small">Você tem <b>1 turbinar por mês</b> no plano Plus, para um post <b>ou</b> um curso. O curso aparece logo depois dos cursos com Destaque, marcado como "Em destaque". Nenhum outro curso sai da vitrine.</p><button class="btn big" data-action="turbo-ok"${t.busy ? ' disabled' : ''}>${ic('bolt', 18)} ${t.busy ? 'Turbinando…' : 'Turbinar agora'}</button><button class="btn big out" data-action="close-modal">Agora não</button></div>`);
+  }
+  if (t.ate) return sheet('Post turbinado', `<div class="dlyok"><span class="dlyokic">${ic('bolt', 28)}</span><b>Seu post fica em destaque até ${new Date(t.ate).toLocaleString('pt-BR', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'America/Manaus' })}</b><p class="muted small">Ele aparece no Início da sua região e do Brasil todo, marcado como "Em destaque". O próximo turbinar fica livre daqui a 30 dias.</p><button class="btn big" data-action="close-modal">Entendi</button></div>`);
+  return sheet('Turbinar post', `<div class="dlyok"><span class="dlyokic">${ic('bolt', 28)}</span><b>Mostrar este post para mais gente por 24 horas?</b><p class="muted small">Você tem <b>1 turbinar por mês</b> no plano Plus. Quem não segue você também pode ver o post no Início, marcado como "Em destaque". Nada é escondido de ninguém.</p><button class="btn big" data-action="turbo-ok"${t.busy ? ' disabled' : ''}>${ic('bolt', 18)} ${t.busy ? 'Turbinando…' : 'Turbinar agora'}</button><button class="btn big out" data-action="close-modal">Agora não</button></div>`);
+}
+MODAIS_EXTRA.turbo = () => modalTurbo(); MODAIS_EXTRA.cvint = () => modalCvInt(); MODAIS_EXTRA.cvped = () => modalCvPed(); MODAIS_EXTRA.cvpeds = () => modalCvPeds();
+VOLTA_UM.add('cvint'); VOLTA_UM.add('cvped'); VOLTA_UM.add('cvpeds'); VOLTA_UM.add('turbo');
 async function abreCv(slug) {
   ui.cvv = {}; if (ui.modal) openOver('cv'); else openModal('cv');
   try { ui.cvv.cv = (await Store.cvVer(slug)).cv; } catch (e) { ui.cvv.err = e.message; }
@@ -4597,13 +4672,26 @@ async function cvAcao(a, el) {
     if (a === 'cv-share' && navigator.share) { try { await navigator.share({ title: 'Meu currículo no UniRad', url }); } catch { /* cancelado */ } return true; }
     try { await navigator.clipboard.writeText(url); toast('Link do currículo copiado.'); } catch { toast(url); } return true;
   }
-  if (a === 'cv-ver') { ui.cvv = { cv: ui.cvm && ui.cvm.cv }; openOver('cv'); return true; } /* o dono vendo não conta visita */
+  if (a === 'cv-ver') { ui.cvv = { cv: ui.cvm && ui.cvm.cv, dono: true }; openOver('cv'); return true; }
+  if (a === 'cv-pdf') { cvPdf((ui.modal === 'cv' && ui.cvv && ui.cvv.cv) || (ui.pubCv && ui.pubCv.cv)); return true; }
+  if (a === 'cv-int-abrir') { ui.cvInt = { slug: el.dataset.s, nome: el.dataset.n, semConta: !ui.user }; if (ui.modal) openOver('cvint'); else openModal('cvint'); return true; }
+  if (a === 'cv-pedidos') { ui.cvPeds = null; openOver('cvpeds'); try { ui.cvPeds = { itens: (await Store.cvMeuPedidos()).pedidos }; } catch (e) { ui.cvPeds = { err: e.message }; } if (ui.modal === 'cvpeds') render(); return true; }
+  if (a === 'cv-ped-abrir') { ui.cvPed = {}; if (ui.modal) openOver('cvped'); else openModal('cvped'); try { ui.cvPed.p = (await Store.cvPedido(el.dataset.id)).pedido; } catch (e) { ui.cvPed.err = e.message; } if (ui.modal === 'cvped') render(); return true; }
+  if (a === 'cv-ped') {
+    const d = ui.cvPed, x = d && d.p; if (!x) return true; const v = el.dataset.v;
+    if (v === 'lib') { d.lib = true; render(); return true; }
+    if (v === 'copiar') { try { await navigator.clipboard.writeText(el.dataset.c || ''); toast('Contato copiado.'); } catch { toast(el.dataset.c || ''); } return true; }
+    if (v === 'chat') { try { if (!x.situacao) await Store.cvPedidoAcao(x.id, { acao: 'responder' }); x.situacao = x.situacao || 2; const r = await Store.chatWith(x.de); ui.stk = []; ui.modal = null; await openChat(r.id, { id: x.de, name: x.nome, avatar: x.avatar || '' }); } catch (e) { toast(e.message); } return true; }
+    if (v === 'recusar') { try { await Store.cvPedidoAcao(x.id, { acao: 'recusar' }); x.situacao = 3; render(); toast('Pedido recusado. A pessoa não recebe aviso.'); } catch (e) { toast(e.message); } return true; }
+    return true;
+  } /* o dono vendo não conta visita */
   if (a === 'cv-salvar') {
     const M = ui.cvm; if (!M) return true;
     const m = { a: false, r: false, b: false, w: false, f: [], t: [] };
     document.querySelectorAll('input[data-cvk]').forEach((i) => { if (!i.checked) return; const k = i.dataset.cvk; if (k === 'f' || k === 't') m[k].push(i.value); else m[k] = true; });
     M.busy = true; render();
-    try { ui.cvm = await Store.cvSalvar(m); toast('Currículo salvo.'); } catch (e) { M.busy = false; toast(e.message); }
+    const dsp = document.getElementById('cvdisp'), res = document.getElementById('cvres');
+    try { ui.cvm = await Store.cvSalvar(m, M.v2 ? { disponivel: !!(dsp && dsp.checked), resumo: res ? res.value : '' } : {}); toast('Currículo salvo.'); } catch (e) { M.busy = false; toast(e.message); }
     render(); return true;
   }
   return false;
@@ -4612,7 +4700,7 @@ async function cvAcao(a, el) {
 function screenPubCv() {
   const v = ui.pubCv || {}, cv = v.cv;
   const card = !cv ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este currículo não está disponível.' : 'Carregando…'}</p></div>`
-    : `<article class="pubcard cvcard">${cvCartao(cv, cv.foto ? `/cv/${cv.slug}/foto` : '')}</article>`;
+    : `<article class="pubcard cvcard">${cvCartao(cv, cv.foto ? `/cv/${cv.slug}/foto` : '')}${cvBotoes(cv, true)}</article>`;
   return `<main class="welcome pubpage">
     <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
     ${card}
@@ -4631,7 +4719,7 @@ function seloPanel(A) {
   const b = (act, id, label, cls = 'out') => `<button class="btn ${cls} small" data-action="${act}" data-id="${esc(id)}">${label}</button>`;
   const conv = (x) => b('adm-selo-conv', x.id || x.user, 'Conversar');
   const quando = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const ped = S.pedidos.length ? S.pedidos.map((x) => `<div class="selrow pgrow">${who(x, `<b class="pgpl">${esc(PLANO_NOME[x.plano] || x.plano)} · ${reaisDe(x.centavos || 0)}</b><br>Pagador: ${esc(x.pagador || 'não informado')}<br>${quando(x.t)} · código ${esc(x.id)}`)}${A.recusa === x.id
+  const ped = S.pedidos.length ? S.pedidos.map((x) => `<div class="selrow pgrow">${who(x, `<b class="pgpl">${esc(PLANO_NOME[x.plano] || x.plano)} · ${reaisDe(x.centavos || 0)}</b>${x.descontoPlus ? ` <i class="pgdesc">Desconto do Plus (cheio ${reaisDe(x.cheio)})</i>` : ''}<br>Pagador: ${esc(x.pagador || 'não informado')}<br>${quando(x.t)} · código ${esc(x.id)}`)}${A.recusa === x.id
     ? `<div class="pgrec"><input id="selRecMot" maxlength="140" placeholder="Motivo (ex.: Pix não encontrado)"><div class="arow gap8">${b('adm-selo-recusa', '', 'Cancelar')}${b('adm-selo-recusar', x.id, 'Recusar pagamento', 'out danger')}</div></div>`
     : `<div class="arow gap8">${b('adm-selo-ativar', x.id, 'Ativar', '')}${b('adm-selo-recusa', x.id, 'Recusar')}${b('adm-selo-conv', x.user, 'Conversar')}</div>`}</div>`).join('') : '<p class="muted small">Nenhum pagamento para conferir.</p>';
   const tirar = (x) => (A.tirar === x.id ? b('adm-selo-tirar', x.id, 'Toque de novo para tirar', 'out danger') : b('adm-selo-tirar', x.id, 'Tirar selo', 'out danger'));
@@ -5483,7 +5571,7 @@ function modalUser() {
 }
 
 const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade'].includes(n.type) || n.actorId === 'unirad' ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
-const NIC = { stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
+const NIC = { cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
   try { const d = await Store.notifs(box, true); if ((ui.nbox === 'unirad' ? 'unirad' : 'eu') !== box) return; ui.notifs = d; } catch (e) { toast(e.message); return; }
@@ -5546,6 +5634,8 @@ function modalNotifs() {
       case 'stmention': return w ? `${nm(w)} marcou você num status` : esc(n.text);
       case 'stcontagem': return `${esc(n.text)}: <b>${esc(n.snippet || '')}</b>`;
       case 'vaga': return `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}`;
+      case 'cvint': return `${w ? `${quem} tem interesse no seu currículo` : `<b>${esc(n.text)}</b>`}${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}`;
+      case 'cvlib': return `${w ? quem : 'Uma pessoa'} liberou o contato para você: <b>${esc(n.snippet || '')}</b>`;
       case 'msgreact': return w ? `${quem} reagiu à sua mensagem` : esc(n.text);
       case 'ofcdm': return w ? `${quem} respondeu à mensagem do UniRad${s}` : esc(n.text) + s;
       default: return OFCN.includes(n.type) ? `<b class="nofc">UniRad${obadgeS()}</b> ${esc(n.text)}${s}` : SELON.includes(n.type) ? `<b>${esc(n.snippet || n.text)}</b>` : n.type === 'notice' || n.type === 'welcome' ? `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}` : `<b>${esc(n.text)}</b>${s}`;
@@ -5557,6 +5647,7 @@ function modalNotifs() {
     if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'request' && n.req === 'pending' && n.who) return `<div class="nreqb" role="group" aria-label="Pedido de ${esc(n.who.name)}"><button class="nfol" data-action="n-req" data-v="approve" data-nid="${n.id}">Aprovar</button><button class="nfol nout" data-action="n-req" data-v="decline" data-nid="${n.id}">Recusar</button></div>`;
+    if (n.type === 'cvint' && n.ref) return `<button class="nfol" data-action="cv-ped-abrir" data-id="${esc(n.ref)}">Decidir</button>`;
     if (n.fbGrupo) return ''; /* linha agrupada: cada perfil tem o seu botão na lista de seguidores */
     if ((['follow', 'followback', 'approved'].includes(n.type) || (n.type === 'request' && n.req === 'ok')) && n.who && n.who.id !== 'unirad') return `<button class="nfol ${n.following ? 'on' : ''}" data-action="n-follow" data-id="${n.who.id}" data-nid="${n.id}">${n.following === 'pending' ? 'Solicitado' : n.following ? 'Seguindo' : 'Seguir de volta'}</button>`;
     if (!n.ref || !['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'official', 'novidade'].includes(n.type)) return '';
@@ -5953,7 +6044,7 @@ function radBoom(lay) {
   if (!lay || !lay.querySelector('.radfig')) return;
   ev.stopPropagation(); if (t === 'click') radBoom(lay);
 }, true));
-const emo = (e) => (e === '😂' ? HAHA : /^rad:[a-z]{2,12}$/.test(e) ? `<img class="radfig" src="/fig/rad/${e.slice(4)}.svg" alt="${esc((RAD_FIGS.find((x) => x[0] === e.slice(4)) || [0, ''])[1])}" draggable="false">` : esc(e));
+const emo = (e) => (e === '😂' ? HAHA : /^rad:[a-z]{2,12}$/.test(e) ? `<img class="radfig" src="/fig/rad/${e.slice(4)}.svg" alt="${esc(radNome(e.slice(4)))}" draggable="false">` : esc(e));
 const RX = [['raio', '⚡', 'Raio'], ['haha', HAHA, 'Haha'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
 const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
 /* leitor de tela: diz se está marcado e a contagem (o número na tela não é lido sozinho) */
@@ -7924,11 +8015,19 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)) }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
+    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
     if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return ui.tab === 'inicio' ? render() : refresh({ quiet: true }); }
     if (a === 'prof-tab') { ui.profTab = el.dataset.v; return render(); }
     if (a === 'utab') { ui.uTab = el.dataset.v; return render(); }
+    if (a === 'menu-turbo') { const m = ui.menu; if (m.turbo === 'on') { const p = findPost((x) => x.id === m.id); ui.turbo = { id: m.id, ate: p && p.turboAte }; } else ui.turbo = { id: m.id }; ui.modal = 'turbo'; return render(); }
+    if (a === 'cu-turbo') { const c = ((ui.cuMeus && ui.cuMeus.cursos) || []).find((x) => x.id === el.dataset.id); ui.turbo = { id: el.dataset.id, curso: true, ate: c && c.turboAte > Date.now() ? c.turboAte : null }; return openOver('turbo'); }
+    if (a === 'turbo-ok') {
+      const t = ui.turbo; if (!t || t.busy) return; t.busy = true; render();
+      if (t.curso) { try { const r = await Store.turbinarCurso(t.id); t.ate = r.ate; const c = ((ui.cuMeus && ui.cuMeus.cursos) || []).find((x) => x.id === t.id); if (c) c.turboAte = r.ate; } catch (e) { t.busy = false; render(); return toast(e.message); } t.busy = false; return render(); }
+      try { const r = await Store.turbinar(t.id); t.ate = r.ate; const p = findPost((x) => x.id === t.id); if (p) { p.turboAte = r.ate; p.turbo = true; } } catch (e) { t.busy = false; render(); return toast(e.message); }
+      t.busy = false; return render();
+    }
     if (a === 'menu-edit') { const m = ui.menu; ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
     if (a === 'menu-report') { const m = ui.menu; closeModal(); if (confirm(m.kind === 'comment' ? 'Denunciar este comentário por ofensa ou dados de paciente?' : 'Denunciar esta publicação por ofensa ou dados de paciente?')) { const cp = m.kind === 'comment' ? postOfComment(m.id) : null; await (m.kind === 'comment' ? Store.reportComment(m.id) : Store.report(m.id)); toast('Denúncia enviada. Obrigado.'); syncPost(cp ? cp.id : m.kind === 'comment' ? null : m.id); } return; }
     if (a === 'menu-delete') {
@@ -8266,6 +8365,23 @@ document.addEventListener('submit', async (ev) => {
       const k0 = homeKey();
       ui.cat = 'tudo'; ui.view = ui.view === 'brasil' || /^\d+$/.test(String(ui.view)) ? ui.view : 'mine';
       return afterPublish(res && res.id, k0);
+    }
+    if (kind === 'cvint') {
+      const c = ui.cvInt; if (!c || c.busy) return;
+      const fe = document.getElementById('formError'), b = { msg: String(d.get('msg') || '').trim() };
+      if (c.semConta) { b.nome = String(d.get('nome') || '').trim(); b.contato = String(d.get('contato') || '').trim(); if (b.nome.length < 2 || b.contato.length < 5) { if (fe) fe.textContent = 'Preencha seu nome e um contato.'; return; } }
+      if (b.msg.length < 5) { if (fe) fe.textContent = 'Escreva uma mensagem curta.'; return; }
+      c.busy = true; render();
+      try { await Store.cvInteresse(c.slug, b, c.semConta); c.ok = true; } catch (e) { c.busy = false; render(); const f2 = document.getElementById('formError'); if (f2) f2.textContent = e.message; return; }
+      c.busy = false; return render();
+    }
+    if (kind === 'cvlib') {
+      const x = ui.cvPed && ui.cvPed.p; if (!x) return;
+      const contato = String(d.get('contato') || '').trim(); const fe = document.getElementById('formError');
+      if (contato.length < 5) { if (fe) fe.textContent = 'Escreva o contato que você quer enviar.'; return; }
+      busy(f, true);
+      try { await Store.cvPedidoAcao(x.id, { acao: 'liberar', contato }); x.situacao = 1; ui.cvPed.lib = false; toast('Contato enviado.'); } catch (e) { if (fe) fe.textContent = e.message; return; } finally { busy(f, false); }
+      return render();
     }
     if (kind === 'ofcp') {
       const bio = String(d.get('bio') || '');

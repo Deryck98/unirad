@@ -53,6 +53,8 @@ const DEST_AVISO = {
   destx: 'Seu Destaque dos cursos venceu. Seus cursos continuam na vitrine, no cartão compacto. Renove para voltar ao topo.',
   destlemb: 'Lembrete do UniRad: renove o Destaque para seus cursos voltarem ao topo da vitrine.'
 };
+/* Destaque para quem tem Plus: metade do preço do Painel, em centavos (R$ 29,90 → R$ 14,95). Sempre calculado, nunca fixo. */
+export const precoComPlus = (c) => (c == null ? null : Math.round(c / 2));
 export async function precoDestaque(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PRECO).first(); const n = r ? Number(r.v) : NaN; return Number.isInteger(n) && n >= 0 ? n : null; }
 
 /* Destaque pago pelo Pix manual (Painel › Selos › "Confirmar pagamento"): mais 30 dias a partir de hoje, ou do fim do
@@ -75,6 +77,12 @@ export async function destaqueDe(env, uid) {
 
 let cursosCols = false;
 /* a migração 0047 já foi aplicada? Antes dela, a vitrine mostra "em breve" e nada é gravado. */
+/* turbinar curso (Plus): coluna cursos.turbo_ate, da migração 0057 (antes dela, nada muda) */
+let cursoTurboCol = null;
+export async function hasCursoTurbo(env) {
+  if (cursoTurboCol === null) { try { await env.DB.prepare('SELECT turbo_ate FROM cursos LIMIT 0').all(); cursoTurboCol = true; } catch { cursoTurboCol = false; } }
+  return cursoTurboCol;
+}
 export async function hasCursos(env) {
   if (!cursosCols) { try { await env.DB.prepare('SELECT (SELECT 1 FROM cursos LIMIT 0), (SELECT 1 FROM curso_cliques LIMIT 0), (SELECT 1 FROM vendedores LIMIT 0)').all(); cursosCols = true; } catch { /* ainda sem a migração */ } }
   return cursosCols;
@@ -158,7 +166,22 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     if (MODS.includes(mod)) { where.push('c.modalidade = ?2'); args.push(mod); }
     const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE ${where.join(' AND ')} ORDER BY dest DESC, c.updated_at DESC LIMIT ${POR_PAGINA + 1} OFFSET ${off}`).bind(...args).all();
     const l = r.results;
-    return json({ cursos: l.slice(0, POR_PAGINA).map((x) => cursoOut(x, { dono: x.user_id === user.id })), more: l.length > POR_PAGINA, pode: user.role !== ROLE_EST });
+    let lista = l.slice(0, POR_PAGINA).map((x) => cursoOut(x, { dono: x.user_id === user.id }));
+    /* curso turbinado (Plus): logo depois dos cursos com Destaque, por 24 horas, marcado "Em destaque". Só na 1ª página; os outros seguem na mesma ordem
+       (quem tem Destaque continua antes de quem não tem). Ninguém some: o curso só sai da posição dele para ir ao topo. */
+    if (!off && (await hasCursoTurbo(env))) {
+      try {
+        const tb = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.turbo_ate > ?${args.length + 1} AND ${where.join(' AND ')} ORDER BY c.turbo_ate DESC LIMIT 1`).bind(...args, now).first(); /* idx_cursos_turbo */
+        if (tb) {
+          const sai = lista.findIndex((x) => x.id === tb.id);
+          if (sai >= 0) lista.splice(sai, 1); /* se ele estava mais abaixo, a 1ª página só ganha um a mais: ninguém sai da lista */
+          /* logo DEPOIS dos cursos com Destaque (quem pagou o Destaque continua na frente); se ele mesmo tem Destaque, fica no começo */
+          let k = tb.dest ? 0 : lista.findIndex((x) => !x.destaque); if (k < 0) k = lista.length;
+          lista.splice(k, 0, { ...cursoOut(tb, { dono: tb.user_id === user.id }), turbo: true });
+        }
+      } catch { /* destaque é opcional */ }
+    }
+    return json({ cursos: lista, more: l.length > POR_PAGINA, pode: user.role !== ROLE_EST });
   }
   const lm = p.match(/^\/api\/cursos\/loja\/([a-z0-9-]{1,80})$/);
   if (lm && m === 'GET') {
@@ -216,7 +239,10 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     const v = await env.DB.prepare('SELECT conferido_at, destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(user.id).first();
     const ativo = !!(v && v.destaque_ate > now);
     /* sem Destaque, o contador fica trancado: os cliques continuam somando, mas o número não vai para a tela */
-    return json({ cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; return o; }), vendedor: { conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
+    const tb = new Map();
+    if (await hasCursoTurbo(env)) { try { for (const x of (await env.DB.prepare('SELECT id, turbo_ate FROM cursos WHERE user_id = ? AND turbo_ate IS NOT NULL').bind(user.id).all()).results) tb.set(x.id, x.turbo_ate); } catch { /* opcional */ } }
+    const plus = !!(h.temPlano && h.temPlano(user, 'plus')), pr = await precoDestaque(env);
+    return json({ plus, precoPlus: precoComPlus(pr), turboOk: await hasCursoTurbo(env), cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; if (tb.has(x.id)) o.turboAte = tb.get(x.id); return o; }), vendedor: { conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
   }
   const em = p.match(/^\/api\/cursos\/([0-9a-f-]{36})$/);
   if (em && (m === 'PUT' || m === 'DELETE')) {

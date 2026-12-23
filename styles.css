@@ -3306,3 +3306,25 @@ html[data-theme=dark] .pbanner{background:#1b2436;border-color:#2c3850;color:#f1
 .radmini{position:fixed;z-index:2147483000;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
 #stv .stad-emo:has(.radfig){pointer-events:auto;cursor:pointer}
 .pbans .pbanner:only-child{max-width:100%}
+/* Plus: currículo (disponível, selo verificado, resumo, pedidos), "Em destaque" e PDF no celular */
+.cvdisp{display:flex;align-items:center;justify-content:center;gap:5px;margin:10px 0 0;padding:6px 10px;border-radius:999px;background:#e6f4ea;color:#1e7b34;font-weight:700;font-size:13px}
+html[data-theme=dark] .cvdisp{background:#143322;color:#6fdc8c}
+.cvverif{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 8px;border-radius:999px;background:#e8f0ff;color:#1f5fbf;font-size:12px;font-weight:700}
+html[data-theme=dark] .cvverif{background:#16294a;color:#8cb8ff}
+.cvres{margin:10px 0 0;font-weight:600;white-space:pre-line}
+.cvon{align-items:flex-start}.cvon span{display:flex;flex-direction:column}
+.cvped{padding:12px;border:1px solid var(--line);border-radius:14px;margin:0 0 10px;display:flex;flex-direction:column;gap:2px}
+.cvped p{margin:6px 0 0;font-style:italic;overflow-wrap:anywhere}
+.cvnovo{color:#1e7b34;font-weight:700}
+.pturbo{color:#b26b00;font-weight:700}
+html[data-theme=dark] .pturbo{color:#ffc451}
+#cvprint{display:none}
+@media print{
+  html.cvimprime body>*:not(#cvprint){display:none!important}
+  html.cvimprime #cvprint{display:block;padding:24px;color:#000;background:#fff}
+  html.cvimprime #cvprint .cvpfoot{margin-top:18px;font-size:12px;color:#555}
+}
+.pgcheio{color:var(--muted);font-weight:500}
+.pgdesc{display:inline-block;font-style:normal;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fff4d6;color:#8a5a00}
+html[data-theme=dark] .pgdesc{background:#3a2c08;color:#ffc451}
+.pgconv{color:var(--muted);font-size:13px}
