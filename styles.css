@@ -3280,3 +3280,6 @@ html[data-theme=dark] .btn.cuenv.bok-on{background:#16a34a;border-color:#16a34a}
 .vendapub>p{margin:0 0 4px}
 .vendapic{align-self:center;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--soft);color:var(--navy,#0b1f3a)}
 html[data-theme=dark] .vendapic{color:var(--gold)}
+/* tela do Pix: código do pedido bem visível (vai na descrição do Pix) */
+.pgcod{display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px 0;padding:12px;border:2px dashed var(--gold,#f5b301);border-radius:14px;text-align:center}
+.pgcod>b{font-size:28px;letter-spacing:3px;font-family:ui-monospace,Menlo,monospace}
