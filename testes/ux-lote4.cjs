@@ -78,7 +78,7 @@ const REG = 13; /* região com poucos posts no banco local, para o feed acabar *
     if (CAP && W === 390) await T.pg.screenshot({ path: path.join(DIR, `depois-mural-vazio-${W}-${tema}.png`) });
     /* ---- conversas vazias */
     await T.tap('.top [data-action="open-inbox"]'); await sleep(1500);
-    check(`${t}: conversas vazias convidam a puxar conversa`, /Puxe conversa com um colega/.test(await T.pg.textContent('body')));
+    check(`${t}: conversas vazias convidam a puxar conversa`, /Comece uma conversa/.test(await T.pg.textContent('body')));
     check(`${t}: sem erros nem bloqueio de segurança`, !T.av.length, T.av.join(' | '));
     await T.c.close();
     /* ---- estudante: mural sem o botão de relatar (regra atual); perfil próprio sem posts convida */

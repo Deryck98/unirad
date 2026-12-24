@@ -203,8 +203,8 @@ const uid = () => require('crypto').randomUUID();
   /* sem internet: fica "não enviada" e sai sozinha quando a internet volta */
   await t.cx.setOffline(true);
   await t.pg.fill('#chin', 'mensagem sem internet'); await t.pg.click('[data-action="chat-send"]'); await sleep(1500);
-  const off = await t.pg.evaluate(() => { const b = [...document.querySelectorAll('#chmsgs .bub')].pop(); return b ? b.innerText : ''; });
-  check('sem internet: a mensagem fica na conversa com "não enviada ⚠️ toque para reenviar"', /não enviada/.test(off) && /mensagem sem internet/.test(off), off);
+  const off = await t.pg.evaluate(() => { const b = [...document.querySelectorAll('#chmsgs .bub')].pop(), f = document.querySelector('#chmsgs .chfalha'); return b ? b.innerText + ' ' + (f ? f.innerText : '') : ''; });
+  check('sem internet: a mensagem fica na conversa com "Não enviada. Toque para reenviar"', /não enviada/i.test(off) && /mensagem sem internet/.test(off), off);
   check('sem internet: nada gravado ainda', !msgs(cab).some((x) => x.text === 'mensagem sem internet'));
   await t.cx.setOffline(false); await t.pg.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(3000);
   const on = await t.pg.evaluate(() => [...document.querySelectorAll('#chmsgs .bub')].pop().innerText);
@@ -246,7 +246,7 @@ const uid = () => require('crypto').randomUUID();
   check('o voltar seguinte sai da conversa (um passo de cada vez)', await t.pg.evaluate(() => !document.getElementById('chmsgs')));
   await t.cx.close();
   /* seta para descer e linha de não lidas */
-  for (let i = 0; i < 18; i++) await api(Bo.pg, 'POST', `/api/chats/${cab}/messages`, { id: uid(), text: `aviso ${i} do plantão` });
+  for (let i = 0; i < 18; i++) await api(Bo.pg, 'POST', `/api/chats/${cab}/messages`, { id: uid(), text: `aviso ${i} do plantão, com um texto mais comprido para ocupar duas linhas do balão` });
   t = await tela(A, '/?go=chat:' + cab); await sleep(1500);
   const ul = await t.pg.evaluate(() => { const l = document.getElementById('chunl'); const b = document.getElementById('chmsgs'); return { txt: l && l.innerText, fab: !document.getElementById('chfab').hidden, n: document.getElementById('chfabn').innerText, vis: l ? l.getBoundingClientRect().top - b.getBoundingClientRect().top : -1 }; });
   check('linha "25 mensagens não lidas" e a conversa abre nela', /18 mensagens não lidas/.test(ul.txt) && ul.vis >= 0 && ul.vis < 60, JSON.stringify(ul));
@@ -258,15 +258,15 @@ const uid = () => require('crypto').randomUUID();
   await t.pg.click('[data-action="cm-fwd"]'); await sleep(1500);
   check('encaminhar: janela "Encaminhar mensagem" com "Encaminhar esta mensagem para:"', await t.pg.evaluate(() => /Encaminhar mensagem/.test(document.querySelector('.sheet').innerText) && /Encaminhar esta mensagem para:/.test(document.querySelector('.sheet').innerText)));
   await t.pg.locator('#sharelist [data-action="shareto-send"]', { hasText: 'Cida' }).first().click(); await sleep(1500);
-  check('encaminhar: a mensagem chega na outra conversa', msgs(cac).some((x) => x.text === 'aviso 3 do plantão'));
+  check('encaminhar: a mensagem chega na outra conversa', msgs(cac).some((x) => x.text.startsWith('aviso 3 do plantão')));
   await t.cx.close();
   /* pedido: aba Pedidos, Aceitar/Apagar/Bloquear, foto e link escondidos */
   const K = await conta('Kai Exemplo');
   const cke = (await api(K.pg, 'POST', '/api/chats', { userId: E.id })).d.id;
   await api(K.pg, 'POST', `/api/chats/${cke}/messages`, { id: uid(), text: 'Oi! Tenho uma dúvida sobre o plantão.' });
   t = await tela(E, '/'); await t.pg.locator('[data-action="open-inbox"]:visible').first().click(); await sleep(1500);
-  const ab = await t.pg.evaluate(() => [...document.querySelectorAll('.chabas button')].map((x) => x.innerText));
-  check('lista de conversas com a aba "Pedidos (1)"', ab.length === 2 && /Pedidos \(1\)/.test(ab[1]), JSON.stringify(ab));
+  const ab = await t.pg.evaluate(() => [...document.querySelectorAll('.chfil button')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+  check('lista de conversas com o filtro "Pedidos 1"', ab.length === 3 && ab[2] === 'Pedidos 1', JSON.stringify(ab));
   await t.pg.click('[data-action="chat-aba"][data-k="pedidos"]'); await sleep(500);
   await t.pg.click('#chlist [data-action="chat-open"]'); await sleep(1800);
   const pd = await t.pg.evaluate(() => ({ t: (document.querySelector('.chped') || {}).innerText || '', comp: !!document.getElementById('chin') }));

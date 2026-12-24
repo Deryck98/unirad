@@ -3934,10 +3934,11 @@ async function handle(req, env, ctx) {
         return json({ ok: true });
       }
       if (p === '/api/follow-requests' && m === 'GET') {
-        const rq = await env.DB.prepare("SELECT u.id, u.name, u.avatar, " + SELO_COL('u') + " AS sel FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 100").bind(user.id, user.id, user.id).all();
+        const leve = new URL(req.url).searchParams.get('leve') === '1'; /* janela de compartilhar: sem pedidos e sem anel de status (menos leituras) */
+        const rq = leve ? { results: [] } : await env.DB.prepare("SELECT u.id, u.name, u.avatar, " + SELO_COL('u') + " AS sel FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'pending' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 100").bind(user.id, user.id, user.id).all();
         const fl = await env.DB.prepare("SELECT u.id, u.name, u.avatar, " + SELO_COL('u') + " AS sel FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 200").bind(user.id, user.id, user.id).all();
         const fg = await env.DB.prepare("SELECT u.id, u.name, u.avatar, " + SELO_COL('u') + " AS sel FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND f.status = 'ok' AND " + NOBLK('u.id') + " ORDER BY f.created_at DESC LIMIT 300").bind(user.id, user.id, user.id).all();
-        const rings = await storyRings(env, user);
+        const rings = leve ? new Map() : await storyRings(env, user);
         const sl = (l) => l.map(({ sel, ...x }) => ({ ...x, ...(x.id === OFC ? { official: true } : seloDe(sel)) }));
         return json({ requests: withRing(sl(rq.results), rings), followers: withRing(sl(fl.results), rings), following: withRing(sl(fg.results), rings) });
       }
