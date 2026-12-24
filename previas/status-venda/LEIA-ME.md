@@ -10,10 +10,38 @@ Cada captura existe em 360 e 390 de largura, no claro e no escuro.
 | 02 | Editor **com plano**: "Botão de venda" no alto da folha de figurinhas |
 | 03 e 04 | Escolher o texto e o destino: curso, outro site ou WhatsApp |
 | 05 | Editor com o botão pronto, embaixo da foto |
-| 06 e 08 | Visto de fora: no **vídeo** e na **foto** |
+| 05b | Ligou "Anônimo": o botão sai |
+| 06 e 08 | Visto de fora, com botão e "Patrocinado": no **vídeo** e na **foto** |
 | 07 | Confirmação ao tocar: a mesma folha que já existe no app |
 | 11 | O dono desliza para cima: quantos viram e quantos tocaram |
-| 09 e 10 | Fileira do Início: hoje e com a ordem nova |
+| 09 | Fileira do Início como é hoje |
+| 10a e 10b | Fileira com a ordem nova: **anel dourado** (recomendo) ou a palavra embaixo do nome |
+| 12 | Status normal de quem só tem o Básico: sem etiqueta |
+| 13 | O mesmo status da 06 com o plano vencido: sem botão e sem etiqueta |
+| 14 e 15 | Aba Cursos: "Patrocinado" no cartão grande e no compacto |
+| 16 | Curso aberto, com "Patrocinado" ao lado da modalidade |
+
+## Etiqueta "Patrocinado"
+O botão de venda e o Destaque do curso funcionam como **anúncio por mensalidade**: o Destaque de hoje, R$ 29,90, editável no Painel.
+
+**Texto escolhido:** só a palavra **Patrocinado**, igual em todo lugar.
+
+| Onde | Como fica |
+|---|---|
+| Status com botão (foto e vídeo) | Ao lado da hora: "agora · Patrocinado". O dono também vê |
+| Fileira do Início | Anel **dourado liso** em volta da foto; depois de visto, fica cinza como os outros |
+| Cartão grande do curso | No canto da foto, em azul-escuro, no lugar de "Em destaque" |
+| Cartão compacto | Depois da modalidade: "Online · Patrocinado" |
+| Curso aberto | Ao lado da modalidade |
+
+- **Não leva:** status sem botão (mesmo de quem tem Básico, Plus ou Destaque), curso sem Destaque e status anônimo, sempre.
+- **Plano venceu:** botão, etiqueta e anel dourado somem juntos, na mesma hora. O curso volta ao cartão compacto, sem etiqueta.
+- **Na fileira, por que o anel:** a palavra embaixo do nome deixa a fileira 16 pontos mais alta e empurra o Início inteiro, por causa de um status só. O anel não mexe em nada, e a palavra aparece ao abrir. O leitor de tela diz "patrocinado". A ordem proposta não muda.
+- **Cartão compacto:** hoje o curso com Destaque sai **sempre** no cartão grande. A captura 15 mostra como ficaria se um dia ele aparecer no compacto.
+- **Curso turbinado do Plus** (24 horas) continua "Em destaque": é benefício do Plus, não o plano Destaque. Se a pessoa tiver os dois, aparece "Patrocinado".
+- **Ao construir:** a tela do plano Destaque hoje promete o selo "Em destaque"; esse texto mudaria junto.
+- **Custo:** nada muda. A etiqueta usa a mesma conferência do plano já proposta para o botão, e a aba Cursos já recebe quem tem Destaque. Sem consulta, gravação, coluna ou tabela a mais.
+- **Fica para depois:** o modelo de saldo, que desconta por visualização ou toque, só depois do Mercado Pago. Nada dele foi desenhado nem construído.
 
 ## 1. Botão de venda
 - Só para quem tem o **Destaque dos cursos** ativo. O servidor confere ao publicar, não só a tela.
@@ -84,7 +112,7 @@ Contas feitas com: cada pessoa abre o Início 3 vezes por dia; 1 status com bot�
 - **Índices:** todas usam chaves que já existem (status + pessoa; vendedor). Nenhum índice novo.
 
 ## O que preciso que você decida
-1. Aprova o desenho e o lugar do botão?
+1. Aprova o botão e a etiqueta "Patrocinado", com o anel dourado na fileira?
 2. A fileira continua mostrando a região, como hoje, ou passa a mostrar **só quem você segue**? Recomendo manter: quem é novo e segue pouca gente ficaria com a fileira vazia.
 3. Pode ser 3 botões por dia e 3 denúncias para tirar o botão?
 4. Os números podem sumir com o status em 24 h, ou quer guardar o número final (outro pedido)?
