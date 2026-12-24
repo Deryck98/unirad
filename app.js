@@ -1,7 +1,8 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX } from './limites.js';
+import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 
 const $app = document.getElementById('app');
 let Store = null;
@@ -695,7 +696,7 @@ function stAdesPedido(foto, post = false) {
 function stEditado() {
   stSave(); const p0 = ST_POS0(), p = ui.stPos || p0;
   const mexeu = Object.keys(p0).some((k) => p[k] && ['x', 'y', 's', 'r'].some((c) => Math.abs((p[k][c] || 0) - p0[k][c]) > 0.5));
-  return !!((ui.sn && ui.sn.fila && ui.sn.fila.itens.length > 1) || (ui.stText || '').trim() || (ui.stCap || '').trim() || (ui.stMentions || []).length || ui.stPoll || ui.stEmo || ui.stFoto2 || ui.stTag || ui.stSld || ui.stCnt || mexeu);
+  return !!((ui.sn && ui.sn.video) || (ui.sn && ui.sn.fila && ui.sn.fila.itens.length > 1) || (ui.stText || '').trim() || (ui.stCap || '').trim() || (ui.stMentions || []).length || ui.stPoll || ui.stEmo || ui.stFoto2 || ui.stTag || ui.stSld || ui.stCnt || mexeu);
 }
 function modalStEdit() {
   const p = ui.sharePost; if (!p) return '';
@@ -708,7 +709,7 @@ function modalStEdit() {
   const cab = `<div class="sed-cab">${p.official ? `<span class="avofc">${logo(28, 'sed' + p.id)}</span>` : avatar(quem, p.authorAvatar, 'sm')}<b>${esc(quem)}</b></div>`;
   const texto = String(p.text || '').replace(/\s+/g, ' ').trim();
   const mini = img && texto ? `<p class="sed-mini"><b>${esc(quem)}</b> ${esc(texto.slice(0, 90))}${texto.length > 90 ? '… <span>mais</span>' : ''}</p>` : '';
-  const cartao = sn ? `<div class="sed-cartao sed-minha${sn.ar ? '' : ' sem-ar'}" id="sedCartao" data-g="img" style="transform:${stTf('img')};--ar:${sn.ar || 1}"><img class="sed-img" src="${img}" alt="Sua foto" draggable="false"></div>` : `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
+  const cartao = sn ? `<div class="sed-cartao sed-minha${sn.ar ? '' : ' sem-ar'}" id="sedCartao" data-g="img" style="transform:${stTf('img')};--ar:${sn.ar || 1}"><img class="sed-img" src="${img}" alt="${sn.video ? 'Capa do seu vídeo' : 'Sua foto'}" draggable="false">${sn.video ? `<video class="sed-vid" src="${sn.video.url}" muted loop autoplay playsinline aria-hidden="true"></video>` : ''}</div>` : `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
     ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cab}${img ? `<img class="sed-img" src="${img}" alt="Imagem do post" draggable="false">` : `<div class="sed-txt">${esc(texto.slice(0, 220))}</div>`}${mini}<p class="sed-autor">@${esc(quem)}</p></div>`;
   const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
@@ -728,7 +729,7 @@ function modalStEdit() {
   const leg = (ui.stCap || '').trim();
   const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
   const legw = leg ? `<div class="sed-legw">${bolha}</div>` : '<div class="sed-legw"><button type="button" class="sed-leg sed-legbtn" data-action="stedit-leg">Adicione uma legenda…</button></div>';
-  const enviar = `${ui.stEnviando ? '<span class="sed-envst" role="status">Enviando…</span>' : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${sn ? SED_IC.seguir : SED_IC.enviar}</button>`;
+  const enviar = `${ui.stEnviando ? '<span class="sed-envst' + (ui.sn && ui.sn.video ? ' vid' : '') + '" id="sedenvst" role="status">Enviando…</span>' : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${sn ? SED_IC.seguir : SED_IC.enviar}</button>`;
   /* foto minha (como no Instagram): a legenda fica por cima da foto, no canto de baixo à esquerda; embaixo, uma linha só */
   const fila = sn && sn.fila, fit = fila && fila.itens[fila.i], falhas = fila ? fila.itens.filter((x) => x.err).length : 0;
   const filaH = fila ? `<span class="sed-fila" role="status">${fila.i + 1} de ${fila.itens.length}${fit.ok ? ' · publicada' : fit.err ? ' · não foi enviada' : ''}</span>` : '';
@@ -2449,11 +2450,11 @@ function modalStory() {
   const head = g.anon ? `<div class="avatar anonst">${ic('user', 18)}</div><div><b>Anônimo</b><small>${agoA(s)}</small>${vezL}</div>`
     : g.official ? `<span class="avofc"${tapU('unirad')}>${logo(36, 'sth')}</span><div${tapU('unirad')}><b>UniRad${obadgeS()}</b><small>${ago(s.t)}</small>${vezL}</div>`
     : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : nomeSelo(g.name, g)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small>${vezL}${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
-  const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? 'cur' : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
+  const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? `cur${x.video ? ' vid' : ''}` : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
   const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
-  const body = s.post ? '' : s.image ? (sk && !s.postId ? stAdesHtml(sk, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : `<p class="sttext">${esc(s.text)}</p>`;
+  const body = s.post ? '' : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button>${s.post ? '' : `<button class="stbtn stcomn" data-action="st-com-lista" aria-label="Comentários">${ic('msg', 18)} <span id="stcomn">${(s.coms || []).length}</span></button>`}<button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
     : sv.com ? `<div class="strep stcomf"><input id="stcin" type="text" maxlength="${sv.ask ? 100 : STCOM_MAX}" placeholder="${sv.ask ? 'Sua pergunta (só quem publicou vê)' : 'Comentar no status'}" enterkeyhint="send" autocomplete="off" aria-label="${sv.ask ? 'Pergunta para a caixinha' : 'Comentário no status'}"><button class="stsend" data-action="st-com-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}${stComBtn()}`
@@ -2471,10 +2472,10 @@ function modalStory() {
   const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
-  return `<div class="overlay stv" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
-    <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="Denunciar">${ic('dots', 22)}</button>` : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
+  return `<div class="overlay stv${s.video ? ' tv' : ''}" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
+    <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="Denunciar">${ic('dots', 22)}</button>` : ''}${s.video ? stVidBotoes() : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div><div class="stsombra" aria-hidden="true"></div>
-    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}</div>${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
+    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}${s.video ? `<button type="button" class="stvplay" data-action="st-vpausa" aria-label="Continuar o vídeo">${vic('toca', 44)}</button>` : ''}</div>${s.video ? stVidBarra(s) : ''}${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
 }
 /* ---------- "Sua vez" (corrente de status) ----------
    Cartão com a pergunta em cada status da corrente: "Sua vez" abre o editor já com a pergunta (fixa); "+N status" abre o
@@ -2577,7 +2578,7 @@ async function vezAcao(a, el) {
   if (a === 'st-vez-mural' || a === 'vez-semana') { await abreVezMural(el.dataset.m); return true; }
   if (a === 'vez-abre') {
     const d = ui.vez && ui.vez.d, x = d && d.itens[Number(el.dataset.i)]; if (!x) return true;
-    const st = { id: x.id, text: x.text, bg: x.bg, image: x.image, caption: x.caption, stickers: x.stickers, t: x.t, seen: true, mine: !!x.mine && !x.anon, anon: !!x.anon, postId: null, vezN: d.n };
+    const st = { id: x.id, text: x.text, bg: x.bg, image: x.image, caption: x.caption, stickers: x.stickers, t: x.t, seen: true, mine: !!x.mine && !x.anon, anon: !!x.anon, postId: null, vezN: d.n, ...(x.video ? { video: x.video, vseg: x.vseg } : {}) };
     ui.svOne = { userId: x.anon ? null : x.userId, name: x.anon ? 'Anônimo' : x.name, avatar: x.avatar || null, anon: !!x.anon, official: !!x.official, mine: !!x.mine && !x.anon, chat: false, stories: [st] };
     ui.sv = { g: 0, i: 0 }; showStory(true); openOver('story'); return true;
   }
@@ -3046,7 +3047,7 @@ function bindStCJan() {
 function stAdesHtml(sk, image, s = null) {
   const it = [...(sk.items || [])].sort((a, b) => (a.z || 0) - (b.z || 0));
   const h = it.map((a, i) => {
-    if (a.k === 'img') return image ? `<img class="stad stad-img" data-i="${i}" src="${imgUrl(image)}" alt="" decoding="async">` : '';
+    if (a.k === 'img') return image ? s && s.video ? stVidHtml(s, i) : `<img class="stad stad-img" data-i="${i}" src="${imgUrl(image)}" alt="" decoding="async">` : '';
     if (a.k === 'text') { const ff = (ST_FONTS.find((f) => f[0] === a.f) || ST_FONTS[0])[2]; return `<p class="stad sed-atxt" data-i="${i}" style="font-size:${+a.fs || 28}px;color:${/^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#fff'};font-family:${ff};max-width:${Math.max(120, (+sk.w || 390) - 132)}px">${esc(a.t)}</p>`; }
     if (a.k === 'draw') return a.key ? `<img class="stdraw" src="${imgUrl(a.key)}" alt="" decoding="async">` : ''; /* Fase 4: camada do desenho, do tamanho do palco */
     if (a.k === 'vez') { if (!s || !a.m || s.vezN === 0) return ''; return `<div class="stad stvzl" data-i="${i}" role="group" aria-label="Sua vez: ${esc(a.q)}">${vezPilula({ q: a.q, m: a.m, n: s.vezN, ult: s.vezUlt, mine: s.mine })}</div>`; }
@@ -3064,7 +3065,7 @@ function stAdesHtml(sk, image, s = null) {
     return '';
   }).join('');
   const temImg = image && !it.some((a) => a.k === 'img');
-  return `<div class="stades${image ? ' foto' : ''}" id="stades" data-w="${+sk.w || 390}" data-h="${+sk.h || 693}" data-it="${esc(JSON.stringify(it.map((a) => [a.x, a.y, a.s, a.r, a.k])))}">${temImg ? `<img class="stad stad-img" src="${imgUrl(image)}" alt="" decoding="async">` : ''}${h}</div>`;
+  return `<div class="stades${image ? ' foto' : ''}" id="stades" data-w="${+sk.w || 390}" data-h="${+sk.h || 693}" data-it="${esc(JSON.stringify(it.map((a) => [a.x, a.y, a.s, a.r, a.k])))}">${temImg ? (s && s.video ? stVidHtml(s) : `<img class="stad stad-img" src="${imgUrl(image)}" alt="" decoding="async">`) : ''}${h}</div>`;
 }
 /* PR 7b: enquete no status aberto. Quem vê toca numa opção: o voto vai na hora (pode trocar) e aparecem as porcentagens.
    O dono vê as porcentagens e, deslizando para cima, quem votou em quê. Ninguém mais vê nomes nem contagem. */
@@ -3173,7 +3174,7 @@ function stFlutua(e) {
 /* legenda: acima da barra de mensagem (que pode ficar por cima da parte de baixo da moldura em tela baixa) */
 function stCapMin() {
   if (wide()) return 96;
-  const cv = document.getElementById('stcanvas'), ft = document.querySelector('#stv .stfoot'); if (!cv || !ft) return 96;
+  const cv = document.getElementById('stcanvas'), ft = document.querySelector('#stv .stvbar') || document.querySelector('#stv .stfoot'); if (!cv || !ft) return 96;
   const c = cv.getBoundingClientRect(), f = ft.getBoundingClientRect(); return Math.max(16, Math.round(c.bottom - f.top + 12));
 }
 /* legenda do status sempre dentro da foto: em foto deitada (mais baixa que a tela) ela sobe junto com a borda de baixo da foto */
@@ -3190,6 +3191,7 @@ function showStory(first) {
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
   if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); Store.viewStory(s.id).catch(() => {}); } /* atuando como UniRad, o servidor guarda na conta UniRad, sem entrar em "quem viu" */ /* o próprio status também: o anel fica cinza depois de visto */
   sv.del = false; sv.cta = false; sv.com = false; sv.cjan = false; sv.comDel = null; clearTimeout(sv.ctaT);
+  sv.vpausa = false; sv.varr = false; stVidSolta(); /* outro status (ou o mesmo de novo): o vídeo começa do zero */
   if (first) return;
   const ov = document.getElementById('stv'); if (!ov) return render();
   ov.outerHTML = modalStory(); bindStory();
@@ -3236,7 +3238,7 @@ function stCta(on) {
 }
 function bindStory() {
   const z = document.getElementById('stzone'), ov = document.getElementById('stv'); if (!z || !ov) return;
-  stLayout(); stAdesFit();
+  bindStVid(ov); stLayout(); stAdesFit();
   { const c = curStory(); if (c) { stEnqCarrega(c.s); stComCarrega(c.s); stVezCarrega(c.s); stSldCarrega(c.s); stCntCarrega(c.s); } }
   bindStCJan(); bindStSld(); stCntTick();
   const cin = ov.querySelector('#stcin');
@@ -3266,7 +3268,7 @@ function bindStory() {
   let swallow = false;
   /* segurar (200 ms): pausa e esconde tudo, fica só a imagem com os adesivos; soltar mostra de novo e segue de onde parou */
   let segT = 0;
-  const vids = (play) => ov.querySelectorAll('video').forEach((v) => { try { if (play) v.play(); else v.pause(); } catch { /* sem vídeo */ } });
+  const vids = (play) => ov.querySelectorAll('video').forEach((v) => { try { if (play) stVidSync(); else v.pause(); } catch { /* sem vídeo */ } });
   const solta = () => { clearTimeout(segT); segT = 0; if (ov.classList.contains('segura')) { ov.classList.remove('segura'); vids(true); return true; } return false; };
   /* REGRA ÚNICA para todo tipo de status (foto, texto, enquete, post compartilhado, adesivos, links): os gestos valem na
      tela inteira do status (#stcanvas: imagem, cartão do post e camada de adesivos), não só no fundo.
@@ -3316,6 +3318,220 @@ function bindStory() {
   };
   wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
 }
+/* ---------- VÍDEO NO STATUS (só no status; feed e chat não aceitam) ----------
+   Criar: câmera de status > "Vídeo" > gravar ou escolher da galeria > (cortar) > reduzir no celular > o mesmo editor da
+   foto. A capa do vídeo ocupa o lugar da foto; texto, figurinhas, enquete, desenho e legenda ficam por cima, como na foto.
+   Limites num lugar só: limites.js. A camada fica fora do #app para um redesenho não interromper gravação nem redução. */
+const VIC = {
+  pausa: '<rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/>',
+  toca: '<polygon points="8 5 19 12 8 19 8 5" fill="currentColor"/>',
+  som: '<polygon points="4 9 8 9 13 5 13 19 8 15 4 15 4 9" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/>',
+  mudo: '<polygon points="4 9 8 9 13 5 13 19 8 15 4 15 4 9" fill="currentColor"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
+  grade: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/>',
+};
+const vic = (n, z = 20) => `<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VIC[n]}</svg>`;
+const vMin = (s) => { const t = Math.max(0, Math.round(s || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const vMB = (b) => { const m = b / 1048576; return `${m < 10 ? m.toFixed(1).replace('.', ',') : Math.round(m)} MB`; };
+const vCam = () => document.getElementById('stvid');
+let vStream = null;
+function vParaCamera() { if (vStream) { vStream.getTracks().forEach((t) => t.stop()); vStream = null; } }
+/* larga tudo o que estiver em andamento nesta tela (gravação, redução, vídeo aberto) */
+function vLarga() {
+  const v = ui.vid; if (!v) return; clearInterval(v.rel); if (v.sinal) v.sinal.cancelado = true; if (v.rec) { v.rec.para().catch(() => {}); v.rec = null; } vParaCamera();
+  if (v.som) { v.som.close().catch(() => {}); v.som = null; }
+  const e = vCam() && vCam().querySelector('video'); if (e) { e.pause(); e.srcObject = null; e.removeAttribute('src'); e.load(); }
+  if (v.url) { URL.revokeObjectURL(v.url); v.url = null; } v.file = null; v.sinal = null;
+}
+function vFecha() { vLarga(); ui.vid = null; const c = vCam(); if (c) c.remove(); }
+/* voltar do aparelho e do app: das telas de dentro para o menu; do menu para a câmera de foto */
+function vVolta() { const v = ui.vid; if (v.tela === 'menu') { vFecha(); return; } vLarga(); v.tela = 'menu'; v.erro = ''; vPinta(); }
+function vAbre() {
+  if (ui.vid) return; ui.vid = { tela: 'menu', quota: null, face: 'environment' }; pushH(); stopCam(); vPinta();
+  const v = ui.vid; Store.videoQuota().then((q) => { v.quota = q; }, (e) => { v.erro = e.message; }).then(() => { if (ui.vid === v && v.tela === 'menu') vPinta(); });
+}
+function vEntra(tela) { const v = ui.vid; if (v.tela === 'menu') pushH(); v.tela = tela; vPinta(); }
+function vPinta() {
+  const v = ui.vid; if (!v) return; let c = vCam();
+  if (!c) { c = document.createElement('div'); c.id = 'stvid'; document.body.appendChild(c); }
+  c.className = 'vid-' + v.tela; c.innerHTML = v.tela === 'menu' ? vMenu(v) : v.tela === 'grava' ? vGrava(v) : v.tela === 'corta' ? vCorta(v) : vProc(v);
+  if (v.tela === 'menu') {
+    bindSwipeDown(c.querySelector('.vidfolha'), () => { if (ui.vid) history.back(); }, 'input');
+    c.querySelectorAll('input[type=file]').forEach((i) => i.addEventListener('change', () => { const f = i.files && i.files[0]; i.value = ''; if (f) vEscolheu(f); }));
+  }
+  if (v.tela === 'corta') vLigaCorte();
+}
+function vMenu(v) {
+  const q = v.quota, cheio = !!q && q.usados >= q.max, off = !q || cheio;
+  const op = (acao, cls, i, t, s, des) => `<button type="button" class="vidop" data-action="${acao}"${des ? ' disabled' : ''}><i class="${cls}" aria-hidden="true">${i}</i><span><b>${t}</b><small>${s}</small></span></button>`;
+  return `<div class="viddim" data-action="vid-fecha"></div><div class="vidfolha" role="dialog" aria-modal="true" aria-label="Vídeo no status"><div class="grab"><i></i></div><h3>Vídeo no status</h3>
+    <p>Até ${VIDEO_SEG_MAX} segundos. O UniRad comprime no seu celular antes de enviar.</p>
+    <div class="vidchips"><span>⏱ até ${VIDEO_SEG_MAX} s</span><span>📦 até ${VIDEO_MB_MAX} MB</span><span${cheio ? ' class="cheio"' : ''}>🎬 ${q ? Math.min(q.usados, q.max) : '…'} de ${VIDEO_DIA_MAX} hoje</span></div>
+    ${cheio ? `<p class="vidaviso" role="alert">Você já enviou ${q.max} vídeos nas últimas 24 horas. Foto e texto continuam liberados.</p>` : v.erro ? `<p class="vidaviso" role="alert">${esc(v.erro)}</p>` : ''}
+    ${op('vid-gravar', 'verm', '<u></u>', 'Gravar vídeo', 'Abre a câmera do celular', off)}${op('vid-galeria', 'azul', vic('grade', 24), 'Escolher da galeria', `Se passar de ${VIDEO_SEG_MAX} s, você escolhe o trecho`, off)}${op('vid-foto', 'cinza', ic('camera', 24), 'Foto', 'Como hoje', false)}
+    <input type="file" id="vidGal" accept="video/*" hidden><input type="file" id="vidNat" accept="video/*" capture="environment" hidden></div>`;
+}
+/* ---- gravar */
+function vGrava(v) {
+  return `<video id="vidcam" class="${v.face === 'user' ? 'mir' : ''}" autoplay playsinline muted></video><button type="button" class="sn-gl tl" data-action="vid-volta" aria-label="Voltar">${sic('back')}</button><button type="button" class="sn-gl tr" data-action="vid-vira" aria-label="Virar câmera">${sic('flip')}</button>
+    <span class="viddica" id="viddica">Toque para gravar · máximo ${VIDEO_SEG_MAX} s</span><span class="vidtempo" id="vidtempo" hidden></span>
+    <button type="button" class="vidbot" id="vidbot" data-action="vid-rec" aria-label="Começar a gravar"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle class="anel" id="vidanel" cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="0 100"/></svg><i></i></button>`;
+}
+async function vLigaCamera() {
+  const v = ui.vid; vParaCamera(); stopCam();
+  const pede = (audio) => navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: v.face }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } }, audio });
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !tipoGravacao()) throw new Error('sem câmera');
+    let s; try { s = await pede(true); } catch { s = await pede(false); toast('Sem o microfone: o vídeo sai sem som.', false, 4000); }
+    if (ui.vid !== v || v.tela !== 'grava') { s.getTracks().forEach((t) => t.stop()); return; }
+    vStream = s; const e = document.getElementById('vidcam'); if (e) { e.srcObject = s; e.play().catch(() => {}); }
+  } catch {
+    if (ui.vid !== v || v.tela !== 'grava') return;
+    v.erro = 'Não consegui abrir a câmera aqui. Libere a câmera para o UniRad ou use "Escolher da galeria".'; history.back();
+  }
+}
+function vRec() {
+  const v = ui.vid; if (!v || !vStream) return; if (v.rec) return vRecPara();
+  try { v.rec = gravaCamera(vStream); } catch { return toast('Este celular não consegue gravar por aqui. Use "Escolher da galeria".'); }
+  const $ = (i) => document.getElementById(i), pinta = () => {
+    const s = Math.min(VIDEO_SEG_MAX, v.rec ? v.rec.passou() : 0), t = $('vidtempo'); if (!v.rec || !t) return clearInterval(v.rel);
+    t.innerHTML = `<i></i>${vMin(Math.floor(s))} / ${vMin(VIDEO_SEG_MAX)}`; $('vidanel').setAttribute('stroke-dasharray', `${(s / VIDEO_SEG_MAX) * 100} 100`);
+    if (s >= VIDEO_SEG_MAX) vRecPara();
+  };
+  vCam().classList.add('gravando'); $('vidtempo').hidden = false; $('viddica').textContent = `Toque para parar · máximo ${VIDEO_SEG_MAX} s`; $('vidbot').setAttribute('aria-label', 'Parar de gravar');
+  pinta(); v.rel = setInterval(pinta, 200);
+}
+async function vRecPara() {
+  const v = ui.vid, r = v && v.rec; if (!r) return; if (r.passou() < 1) return; v.rec = null; clearInterval(v.rel);
+  try { const x = await r.para(); if (ui.vid !== v) return; vParaCamera(); if (!x.blob.size) throw new Error('A gravação falhou. Tente de novo.'); await vPronto(x.blob, x.seg); }
+  catch (e) { if (ui.vid === v) { v.erro = e.message; history.back(); } }
+}
+/* ---- escolher, cortar e reduzir */
+async function vEscolheu(f) {
+  const v = ui.vid; if (!v) return; if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name || '')) return toast('Escolha um vídeo.');
+  if (v.url) URL.revokeObjectURL(v.url);
+  Object.assign(v, { file: f, url: URL.createObjectURL(f), dur: 0, ini: 0, max: VIDEO_SEG_MAX, erro: '' }); vEntra('corta');
+}
+const vSeg = (v) => Math.max(1, Math.min(v.max, v.dur - v.ini));
+function vCorta(v) {
+  const m = v.max;
+  return `<video id="vidver" playsinline muted loop></video><button type="button" class="sn-gl tl" data-action="vid-volta" aria-label="Voltar">${sic('back')}</button>
+    <div class="vidcorte"><b id="vidct">Abrindo o vídeo…</b><div id="vidcs" hidden><input type="range" id="vidini" min="0" step="0.1" value="${v.ini}" aria-label="Começo do trecho"><p id="vidcf"></p></div><button type="button" class="btn" data-action="vid-usar" disabled>${m < VIDEO_SEG_MAX ? `Usar ${m} s` : 'Continuar'}</button></div>`;
+}
+async function vLigaCorte() {
+  const v = ui.vid, e = document.getElementById('vidver'), $ = (i) => document.getElementById(i);
+  try { await abreVideo(v.url, e); } catch (x) { if (ui.vid === v && v.tela === 'corta') { v.erro = x.message; history.back(); } return; }
+  if (ui.vid !== v || !e.isConnected) return;
+  v.dur = e.duration; const longo = v.dur > v.max + 0.5; if (!longo) v.ini = 0;
+  $('vidct').textContent = longo ? `Seu vídeo tem ${vMin(v.dur)}. Escolha ${v.max} segundos.` : `Seu vídeo · ${vMin(v.dur)}`;
+  const mostra = () => { $('vidcf').textContent = `De ${vMin(v.ini)} até ${vMin(v.ini + vSeg(v))}`; };
+  if (longo) { const r = $('vidini'); r.max = String(Math.max(0, v.dur - v.max)); r.value = String(v.ini); $('vidcs').hidden = false; mostra(); r.addEventListener('input', () => { v.ini = Number(r.value); mostra(); e.currentTime = v.ini; }); }
+  e.currentTime = v.ini; e.addEventListener('timeupdate', () => { if (v.tela === 'corta' && !v.sinal && (e.currentTime > v.ini + vSeg(v) || e.currentTime < v.ini - 0.5)) e.currentTime = v.ini; });
+  e.play().catch(() => {}); document.querySelector('#stvid [data-action="vid-usar"]').disabled = false;
+}
+function vProc(v) {
+  const x = v.falha;
+  return `<video id="vidver" playsinline muted></video><div class="vidcartao" role="dialog" aria-modal="true" aria-label="${x ? 'Vídeo grande demais' : 'Comprimindo o vídeo'}">${x ? `<b>Não coube em ${VIDEO_MB_MAX} MB</b><p>${esc(x.txt)}</p>${x.corta ? `<button type="button" class="btn" data-action="vid-cortar">Cortar para ${x.corta} s</button>` : ''}<button type="button" class="btn out" data-action="vid-volta">Escolher outro</button>`
+    : `<b>Comprimindo no seu celular…</b><div class="vidbarra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progresso"><i id="vidpb"></i></div><p><span id="vidpc">0%</span> · não feche o app</p><p class="vidmb"><s>${vMB(v.file.size)}</s> <span aria-hidden="true">➔</span> <b>cerca de ${vMB(vSeg(v) * (BITS_VIDEO + BITS_SOM) / 8)}</b></p><p>O vídeo sai em 720p e fica guardado só por 24 horas, junto com o status.</p><button type="button" class="btn out" data-action="vid-volta">Cancelar</button>`}</div>`;
+}
+const vMax = () => VIDEO_MB_MAX * 1048576;
+async function vUsar() {
+  const v = ui.vid; if (!v || v.tela !== 'corta' || !v.dur) return; const seg = vSeg(v), inteiro = v.dur <= VIDEO_SEG_MAX + 0.5 && v.max === VIDEO_SEG_MAX;
+  /* o iPhone só libera o som dentro do toque: o som do vídeo é ligado aqui, sem esperar nada, e o MESMO vídeo da tela segue
+     para a redução. Ele vai direto para a gravação: não sai no alto-falante. */
+  const el = document.getElementById('vidver'); let fonte = null; el.loop = false;
+  if (podeReduzir()) try { const C = window.AudioContext || window.webkitAudioContext; v.som = new C(); v.som.resume().catch(() => {}); fonte = v.som.createMediaElementSource(el); el.muted = false; el.play().catch(() => {}); } catch { fonte = null; }
+  v.falha = null; const sinal = v.sinal = { cancelado: false };
+  try {
+    if (inteiro && (await jaServe(v.file, seg))) return await vPronto(v.file, Math.min(VIDEO_SEG_MAX, Math.max(1, Math.round(v.dur))));
+    if (sinal.cancelado || ui.vid !== v) return;
+    if (!podeReduzir()) {
+      if (inteiro && v.file.size <= vMax()) return await vPronto(v.file, Math.min(VIDEO_SEG_MAX, Math.max(1, Math.round(v.dur))));
+      v.falha = { txt: `Este celular não consegue cortar nem reduzir o vídeo por aqui (${vMB(v.file.size)}, ${vMin(v.dur)}). Corte no app de fotos, até ${VIDEO_SEG_MAX} segundos, e escolha de novo.` }; return vEntra('proc');
+    }
+    vEntra('proc'); document.getElementById('vidver').replaceWith(el);
+    const r = await reduzVideo(el, v.ini, seg, { som: v.som, fonte, sinal, avisa: (p) => { const b = document.getElementById('vidpb'), n = Math.round(p * 100); if (b) { b.style.width = n + '%'; b.parentNode.setAttribute('aria-valuenow', n); document.getElementById('vidpc').textContent = n + '%'; } } });
+    if (sinal.cancelado || ui.vid !== v) return;
+    if (r.blob.size > vMax()) { v.falha = { txt: `Mesmo reduzido, o vídeo ficou com ${vMB(r.blob.size)}. Quer cortar um pedaço?`, corta: Math.max(3, Math.floor(r.seg * vMax() / r.blob.size * 0.9)) }; return vPinta(); }
+    await vPronto(r.blob, r.seg);
+  } catch (e) { if (ui.vid === v && !sinal.cancelado) { v.erro = e.message || 'Não consegui reduzir este vídeo.'; history.back(); } }
+}
+/* pronto: a capa entra no editor no lugar da foto e o vídeo toca por cima dela */
+async function vPronto(blob, seg) {
+  const v = ui.vid, capa = await (async () => { const u = URL.createObjectURL(blob); try { return await capaVideo(u); } finally { URL.revokeObjectURL(u); } })();
+  if (ui.vid !== v || (v.sinal && v.sinal.cancelado) || !ui.sn) return;
+  vFecha();
+  await new Promise((r) => { const t = setTimeout(r, 800); window.addEventListener('popstate', () => { clearTimeout(t); r(); }, { once: true }); ui.skipPop = 1; history.go(-2); }); /* tira o menu e a tela de dentro do histórico */
+  if (!ui.sn || ui.modal !== 'snew') return;
+  snSetBlob(capa.blob, { blob, seg, url: URL.createObjectURL(blob), w: capa.w, h: capa.h });
+}
+function vAcao(a) {
+  const v = ui.vid; if (a === 'vid-abrir') return vAbre(); if (!v) return;
+  if (a === 'vid-fecha' || a === 'vid-volta' || a === 'vid-foto') return history.back();
+  if (a === 'vid-galeria') return document.getElementById('vidGal').click();
+  if (a === 'vid-gravar') { v.erro = ''; if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !tipoGravacao()) return document.getElementById('vidNat').click(); vEntra('grava'); return vLigaCamera(); }
+  if (a === 'vid-vira') { if (v.rec) return; v.face = v.face === 'user' ? 'environment' : 'user'; document.getElementById('vidcam').classList.toggle('mir', v.face === 'user'); return vLigaCamera(); }
+  if (a === 'vid-rec') return vRec();
+  if (a === 'vid-usar') return vUsar();
+  if (a === 'vid-cortar') { v.max = v.falha.corta; v.falha = null; v.sinal = null; if (v.som) { v.som.close().catch(() => {}); v.som = null; } return vEntra('corta'); }
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('#stvid [data-action], #snew [data-action="vid-abrir"]'); if (!b) return; ev.stopPropagation(); ev.preventDefault(); if (!b.disabled) vAcao(b.dataset.action); }, true);
+
+/* ---- assistir. O arquivo só é pedido aqui, com o status aberto. "paused" (segurar, escrever, painel) e o botão de pausa
+   param o vídeo; assistir, pausar e voltar não fazem nenhum pedido que grave no banco. */
+const vidUrl = (k) => `/api/status-video/${encodeURIComponent(k)}`;
+let stVid = null; /* { id, el }: o mesmo vídeo continua quando a tela do status é redesenhada */
+function stVidSolta() { if (!stVid) return; const e = stVid.el; stVid = null; e.pause(); e.removeAttribute('src'); e.load(); }
+const stVidDur = (s) => { const d = stVid && stVid.el.duration; return Number.isFinite(d) && d > 0 ? d : s.vseg || VIDEO_SEG_MAX; };
+/* a capa e o vídeo no mesmo lugar, tamanho e giro em que a pessoa deixou no editor */
+const stVidHtml = (s, i) => `<div class="stad stad-img stad-vid"${i == null ? '' : ` data-i="${i}"`}><img src="${imgUrl(s.image)}" alt="" decoding="async"><video playsinline muted preload="none" aria-label="Vídeo do status"></video></div>`;
+const stVidBotoes = () => `<button class="stx stvb" id="stvp" data-action="st-vpausa"></button><button class="stx stvb" id="stvs" data-action="st-vsom"></button>`;
+const stVidBarra = (s) => `<div class="stvbar"><time id="stvt">0:00</time><input type="range" id="stvr" min="0" max="1000" step="1" value="0" aria-label="Voltar ou avançar no vídeo"><time>${vMin(s.vseg)}</time></div>`;
+function stVidBotoesPinta() {
+  const sv = ui.sv, p = document.getElementById('stvp'), m = document.getElementById('stvs'), ov = document.getElementById('stv'); if (!sv || !p || !m || !ov) return;
+  p.innerHTML = vic(sv.vpausa ? 'toca' : 'pausa', 20); p.setAttribute('aria-label', sv.vpausa ? 'Continuar o vídeo' : 'Pausar o vídeo');
+  m.innerHTML = vic(sv.som ? 'som' : 'mudo', 20); m.setAttribute('aria-label', sv.som ? 'Desligar o som' : 'Ligar o som'); m.setAttribute('aria-pressed', String(!!sv.som));
+  ov.classList.toggle('vpausa', !!sv.vpausa);
+}
+function stVidSync() {
+  const ov = document.getElementById('stv'), sv = ui.sv; if (!stVid || !ov || !sv) return; const e = stVid.el, toca = !ov.classList.contains('paused') && !sv.vpausa && !sv.varr && !document.hidden;
+  if (!toca) { if (!e.paused) e.pause(); return; }
+  if (!e.paused || e.ended) return;
+  e.play().catch((x) => { if (x && x.name === 'NotAllowedError' && !e.muted) { e.muted = true; sv.som = false; stVidBotoesPinta(); e.play().catch(() => {}); } });
+}
+document.addEventListener('visibilitychange', stVidSync);
+function bindStVid(ov) {
+  const c = curStory(), s = c && c.s, novo = ov.querySelector('.stad-vid video'); if (!s || !novo) return stVidSolta();
+  const sv = ui.sv, cur = ov.querySelector('.stprog i.cur'), barra = cur && cur.querySelector('b'), r = ov.querySelector('#stvr'), tt = ov.querySelector('#stvt'), caixa = novo.parentNode;
+  if (stVid && stVid.id === s.id) novo.replaceWith(stVid.el);
+  else {
+    stVidSolta(); stVid = { id: s.id, el: novo }; const e = novo, meu = () => stVid && stVid.el === e;
+    e.muted = !sv.som;
+    e.addEventListener('ended', () => { if (meu() && ui.sv && !ui.sv.varr) stNext(); });
+    e.addEventListener('error', () => { if (!meu()) return; stVid.erro = true; stVidErro(); });
+    e.addEventListener('playing', () => { if (meu()) e.parentNode.classList.add('tocou'); });
+    ['waiting', 'playing', 'canplay', 'pause'].forEach((n) => e.addEventListener(n, () => { if (meu() && e.parentNode) e.parentNode.classList.toggle('espera', n === 'waiting'); }));
+    e.src = vidUrl(s.video); e.preload = 'auto';
+  }
+  const e = stVid.el; if (stVid.tocou || e.currentTime > 0) caixa.classList.add('tocou');
+  stVidBotoesPinta(); if (stVid.erro) return stVidErro();
+  const mostra = (t) => { const d = stVidDur(s), p = Math.max(0, Math.min(1, t / d)); if (barra) barra.style.width = p * 100 + '%'; if (tt) tt.textContent = vMin(Math.min(t, s.vseg || d)); if (r) { if (!sv.varr) r.value = String(Math.round(p * 1000)); r.style.setProperty('--p', p * 100 + '%'); } };
+  const anda = () => { if (!ov.isConnected || !stVid || stVid.el !== e) return; if (!sv.varr) mostra(e.currentTime); requestAnimationFrame(anda); }; anda();
+  new MutationObserver(stVidSync).observe(ov, { attributes: true, attributeFilter: ['class'] });
+  if (r) {
+    const alvo = () => Number(r.value) / 1000 * stVidDur(s);
+    const dica = (t) => { let b = ov.querySelector('.stvdica'); if (t == null) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.className = 'stvdica'; ov.querySelector('.stwrap').appendChild(b); } b.textContent = `Solte para continuar de ${vMin(t)}`; };
+    r.addEventListener('input', () => { sv.varr = true; stVidSync(); const t = Math.min(alvo(), stVidDur(s) - 0.15); dica(t); mostra(t); clearTimeout(sv.varT); sv.varT = setTimeout(() => { if (sv.varr) e.currentTime = t; }, 60); });
+    const solta = () => { if (!sv.varr) return; clearTimeout(sv.varT); sv.varr = false; sv.vpausa = false; dica(null); e.currentTime = Math.min(alvo(), Math.max(0, stVidDur(s) - 0.15)); stVidBotoesPinta(); stVidSync(); };
+    ['change', 'pointerup', 'pointercancel', 'touchend'].forEach((n) => r.addEventListener(n, solta));
+  }
+  stVidSync();
+}
+/* não deu para tocar (sem internet ou formato que o aparelho não abre): fica a capa, com aviso, e o status segue em 6 s */
+function stVidErro() {
+  const ov = document.getElementById('stv'), cur = ov && ov.querySelector('.stprog i.cur'); if (!ov) return;
+  ov.classList.add('verro'); if (cur) { cur.classList.remove('vid'); const b = cur.querySelector('b'); if (b) b.style.width = ''; }
+  if (!ov.querySelector('.stvdica')) { const d = document.createElement('div'); d.className = 'stvdica'; d.setAttribute('role', 'status'); d.textContent = 'Não consegui tocar o vídeo aqui.'; ov.querySelector('.stwrap').appendChild(d); }
+}
 const STORY_BG_N = 48, RECENT_KEY = 'unirad-cores';
 const recentBgs = () => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter((x) => Number.isInteger(x) && x >= 0 && x < STORY_BG_N); return [...new Set([...r, 0, 1, 2, 3])].slice(0, 4); } catch { return [0, 1, 2, 3]; } };
 const pushRecentBg = (i) => { try { const r = [i, ...recentBgs().filter((x) => x !== i)].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(r)); } catch { /* sem histórico */ } };
@@ -3336,7 +3552,7 @@ function modalStoryNew() {
   /* o fundador escolhe: publicar com o próprio nome ou como UniRad (oficial). Oficial nunca é anônimo. */
   const anon = n.asOfc ? `<span class="sn-anon sn-asofc" role="status"><span class="avofc">${logo(20, 'sn')}</span> Como UniRad</span>` : `<button type="button" class="sn-anon ${n.anon ? 'on' : ''}" data-action="sn-anon" aria-pressed="${n.anon}">${sic('user', 16)} Anônimo<i></i></button>`;
   const who = ui.user && ui.user.admin && !atuOn() && n.mode === 'texto' ? `<div class="sn-who" role="group" aria-label="Publicar como"><button type="button" class="${n.asOfc ? '' : 'on'}" data-action="sn-who" data-v="eu">${esc(ui.user.name.split(' ')[0])}</button><button type="button" class="${n.asOfc ? 'on' : ''}" data-action="sn-who" data-v="ofc">UniRad</button></div>` : '';
-  const modes = `<div class="sn-modes" role="group" aria-label="Tipo de status"><button class="${n.mode === 'foto' ? 'on' : ''}" data-action="sn-mode" data-v="foto">Foto</button><button class="${n.mode === 'texto' ? 'on' : ''}" data-action="sn-mode" data-v="texto">Texto</button></div>`;
+  const modes = `<div class="sn-modes" role="group" aria-label="Tipo de status"><button class="${n.mode === 'foto' ? 'on' : ''}" data-action="sn-mode" data-v="foto">Foto</button>${wide() || Store.mode !== 'api' ? '' : '<button data-action="vid-abrir">Vídeo</button>'}<button class="${n.mode === 'texto' ? 'on' : ''}" data-action="sn-mode" data-v="texto">Texto</button></div>`;
   const files = '<input type="file" id="snFile" accept="image/*" multiple hidden><input type="file" id="snCap" accept="image/*" capture="environment" hidden>';
   let frame, bar;
   if (n.mode === 'texto') {
@@ -3362,13 +3578,13 @@ function modalStoryNew() {
   return `<div class="overlay stv snew" id="snew">${frame}<div class="sn-bar">${who}${bar}</div>${files}${pal}${escV}${vezAsk()}</div>`;
 }
 async function startCam() {
-  const n = ui.sn; if (!n || n.mode !== 'foto' || n.blob || n.camErr) return;
+  const n = ui.sn; if (!n || n.mode !== 'foto' || n.blob || n.camErr || ui.vid) return;
   const v = document.getElementById('snvideo'); if (!v) return;
   stopCam();
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('sem câmera');
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: n.facing }, width: { ideal: 1280 } }, audio: false });
-    if (ui.modal !== 'snew' || !ui.sn || ui.sn.blob) { stream.getTracks().forEach((t) => t.stop()); return; }
+    if (ui.modal !== 'snew' || !ui.sn || ui.sn.blob || ui.vid) { stream.getTracks().forEach((t) => t.stop()); return; }
     snStream = stream; v.srcObject = stream;
   } catch { if (ui.sn) { ui.sn.camErr = true; snRender(); } }
 }
@@ -3443,8 +3659,8 @@ async function snAddParts(files) {
   for (const f of files.slice(0, room)) { const b = await processImage(f, 1280, 0.82), url = URL.createObjectURL(b); n.parts.push({ blob: b, url, img: await loadImg(url) }); }
   n.sel = null; await snRebuild();
 }
-function snSetBlob(blob) {
-  const n = ui.sn; if (!n) return;
+function snSetBlob(blob, video = null) {
+  const n = ui.sn; if (!n) return; if (n.video) URL.revokeObjectURL(n.video.url); n.video = video;
   if (n.url) URL.revokeObjectURL(n.url);
   n.blob = blob; n.url = URL.createObjectURL(blob); n.ar = null; n.text = ''; stopCam(); snMostra();
 }
@@ -3457,7 +3673,7 @@ function snMostra() {
   stZera(); ui.stFoto = true; ui.sharePost = { id: null, foto: true }; openModal('stedit');
 }
 /* volta da foto para a câmera (o "Refazer" de antes): tira a foto e a colagem */
-function snLimpa() { const n = ui.sn; ui.stFoto = false; if (!n) return; if (n.fila) { n.fila.itens.forEach((x) => URL.revokeObjectURL(x.url)); n.fila = null; n.url = null; } if (n.parts) n.parts.forEach((x) => URL.revokeObjectURL(x.url)); n.parts = null; n.sel = null; if (n.url) URL.revokeObjectURL(n.url); n.blob = null; n.url = null; n.text = ''; }
+function snLimpa() { const n = ui.sn; ui.stFoto = false; if (!n) return; if (n.video) { URL.revokeObjectURL(n.video.url); n.video = null; } if (n.fila) { n.fila.itens.forEach((x) => URL.revokeObjectURL(x.url)); n.fila = null; n.url = null; } if (n.parts) n.parts.forEach((x) => URL.revokeObjectURL(x.url)); n.parts = null; n.sel = null; if (n.url) URL.revokeObjectURL(n.url); n.blob = null; n.url = null; n.text = ''; }
 async function snPick(inp) {
   const fs = [...(inp.files || [])]; if (!fs.length) return;
   try {
@@ -7591,7 +7807,7 @@ const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); openModal(m); }
 function backModal() { const de = ui.modal, r = backModal0(); if (de === 'story' && r === 'story' && ui.svVolta && ui.svVolta.length) { const v = ui.svVolta.pop(); ui.sv = v.sv; ui.svOne = v.svOne; ui.ringG = v.ringG; } else if (!r) ui.svVolta = []; return r; }
-function backModal0() { if (ui.modal === 'chat' && ui.chat && ui.chat.busca) { ui.chat.busca = null; return 'chat'; } if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qdesafio' && ui.qd && ui.qd.tela === 'resp') { ui.qd.tela = ui.qd.volta || 'res'; return 'qdesafio'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
+function backModal0() { if (ui.modal === 'snew' && ui.vid) { vVolta(); return 'snew'; } if (ui.modal === 'chat' && ui.chat && ui.chat.busca) { ui.chat.busca = null; return 'chat'; } if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qdesafio' && ui.qd && ui.qd.tela === 'resp') { ui.qd.tela = ui.qd.volta || 'res'; return 'qdesafio'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -8104,6 +8320,7 @@ function fitSheet() {
 }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitSheet); window.visualViewport.addEventListener('scroll', fitSheet); }
 function bindModal() {
+  if (ui.modal !== 'story') stVidSolta(); /* saiu do status: para de baixar o vídeo */
   if (ui.modal === 'crtr' || (ui.modal === 'crtrfix' && ui.crtrFix)) bindSignup(); /* mesma busca de região e mesma letra automática do cadastro */
   if (ui.modal === 'story') bindStory();
   if (ui.modal === 'snew') bindSn();
@@ -8408,6 +8625,8 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
     if (a === 'quick-emoji') { const ci=document.getElementById('cin'); if(ci){ci.value=(ci.value?ci.value+' ':'')+el.dataset.e; ci.focus(); cConta();} return; }
+    if (a === 'st-vpausa') { if (ui.sv) { ui.sv.vpausa = !ui.sv.vpausa; stVidBotoesPinta(); stVidSync(); } return; }
+    if (a === 'st-vsom') { if (ui.sv && stVid) { ui.sv.som = !ui.sv.som; stVid.el.muted = !ui.sv.som; stVidBotoesPinta(); stVidSync(); } return; }
     if (a === 'st-quick') { const inp = document.getElementById('strin'), e = el.dataset.e; if (!inp) return; rxUsed(e); inp.blur(); stFlutua(e); return stReply(e); } /* envia, fecha o teclado, o status segue e o emoji sobe flutuando */
     if (a === 'st-reply') return stReply(); /* no modo UniRad a resposta vai pelas mensagens da UniRad (o servidor troca a conta do chat) */
     if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
@@ -9080,12 +9299,15 @@ document.addEventListener('click', async (ev) => {
       if (p.foto) {
         /* foto minha: o mesmo envio da tela antiga (mesma foto já reduzida, mesmo upload, anônimo e "como UniRad" como antes) */
         const n=ui.sn; if(!n||!(n.blob||n.key)){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
-        try { const image=n.key||await Store.upload(n.blob); /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
+        try {
+          /* vídeo primeiro (é ele que tem limite); se algo falhar depois, o arquivo já enviado é reaproveitado e não conta de novo */
+          if (n.video && !n.video.key) n.video.key = await Store.uploadVideo(n.video.blob, n.video.seg, (p) => { const e = document.getElementById('sedenvst'); if (e) e.textContent = `Enviando… ${Math.round(p * 100)}%`; });
+          const image=n.key||(n.video&&n.video.capa)||await Store.upload(n.blob); if (n.video) n.video.capa=image; /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
           let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
           { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await Store.upload(f2.blob,{w:f2.w,h:f2.h}); } } /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
-          await Store.createStory({text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...vezPedido(n),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
+          await Store.createStory({text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
-        ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
+        ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); if(n.video)URL.revokeObjectURL(n.video.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
       const ofcP=atuOn(); try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
@@ -10280,7 +10502,7 @@ document.addEventListener('keydown', (ev) => {
   const t = ev.target; if (t && t.matches && t.matches('input,textarea')) return;
   if (ev.key === 'ArrowRight') { ev.preventDefault(); stNext(); }
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); stPrev(); }
-  else if (ev.key === ' ' || ev.code === 'Space') { ev.preventDefault(); const ov = document.getElementById('stv'); if (ov) ov.classList.toggle('paused'); }
+  else if (ev.key === ' ' || ev.code === 'Space') { ev.preventDefault(); const ov = document.getElementById('stv'); if (stVid && ui.sv) { ui.sv.vpausa = !ui.sv.vpausa; stVidBotoesPinta(); stVidSync(); } else if (ov) ov.classList.toggle('paused'); }
 });
 
 /* toque longo na foto com anel de status: amplia a foto (o toque curto abre o status) */
