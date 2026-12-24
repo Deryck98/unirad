@@ -16,6 +16,7 @@ import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
 /* IP com hash (nunca guardado puro), para o limite contra spam do "Tenho interesse" sem conta */
 const ipHash = async (req) => (await sha256('cvi|' + (req.headers.get('cf-connecting-ip') || 'x'))).slice(0, 24);
 import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX } from '../limites.js';
+import { hasVideo, videoRota, videoDoStatus, serveVideo, tiraVideo, videosDaConta, limpaVideos } from './statusvideo.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
@@ -64,7 +65,7 @@ const PAGE = 20;
 const MAX_IMG = 1500000;
 /* foto: id + (opcional) medidas no nome, ex. 0b1c…_1080x1350.jpg; a miniatura do feed fica em t/<nome> */
 const KEY_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
-/* fotos extras do post (coluna fotos, migração 0063): lista de chaves, sem a capa */
+/* fotos extras do post (coluna fotos, migração 0064): lista de chaves, sem a capa */
 const lerFotos = (s) => { if (!s) return []; try { const a = JSON.parse(s); return Array.isArray(a) ? a.filter((k) => typeof k === 'string' && KEY_RE.test(k)).slice(0, FOTOS_MAX - 1) : []; } catch { return []; } };
 async function dropFotos(env, s) { for (const k of lerFotos(s)) await dropImage(env, k); }
 const THUMB_MAX = 600 * 1024;
@@ -140,7 +141,8 @@ async function currentUser(req, env) {
   ).bind(await sha256(token), Date.now()).first();
   /* último uso: no máximo 1 gravação a cada 5 min, aproveitando a chamada que o app já fez.
      Publicar (post, comentário, status) não conta aqui: só conta depois, se NÃO for anônimo (marcaUso). */
-  if (row && !criaConteudo(req)) await marcaUso(env, row);
+  /* vídeo de status: assistir nunca grava no banco, e enviar não marca presença (o status pode ser anônimo) */
+  if (row && !criaConteudo(req) && !new URL(req.url).pathname.startsWith('/api/status-video')) await marcaUso(env, row);
   return row || null;
 }
 const criaConteudo = (req) => { if (req.method !== 'POST') return false; const p = new URL(req.url).pathname; return p === '/api/posts' || p === '/api/stories' || /^\/api\/posts\/[^/]+\/comments$/.test(p); };
@@ -639,6 +641,7 @@ async function deleteAccount(req, env, user) {
   const ups = await env.DB.prepare('SELECT key FROM uploads WHERE user_id = ?').bind(id).all();
   const allKeys = ups.results.flatMap((r) => [r.key, 't/' + r.key]); /* a foto e a miniatura */
   for (let i = 0; i < allKeys.length; i += 500) await env.PHOTOS.delete(allKeys.slice(i, i + 500));
+  await videosDaConta(env, id); /* vídeos de status */
   await copiaParaLixeiraFundo(env, ups.results.map((r) => r.key)); /* conta apagada: as cópias ficam 30 dias na lixeira */
   for (const c of (await env.DB.prepare("SELECT community_id FROM community_members WHERE user_id = ? AND role != 'banned'").bind(id).all()).results) {
     const adm = await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND role = 'admin' AND user_id != ?").bind(c.community_id, id).first();
@@ -1861,13 +1864,13 @@ async function vezApi(env, user, m, acao, method, url) {
     const ult = u3.results.map((x) => (x.anon ? { anon: true } : x.user_id === OFC ? { ofc: true } : { name: x.name || 'Profissional', avatar: x.avatar || null }));
     return json({ id: m, q: mo.pergunta, n, ult });
   }
-  const r = await env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.region, s.created_at, s.caption, s.stickers, u.name, u.avatar, u.region AS ureg
+  const r = await env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.region, s.created_at, s.caption, s.stickers,${(await hasVideo(env)) ? ' s.video, s.video_seg,' : ''} u.name, u.avatar, u.region AS ureg
     FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${VEZ_WHERE} ORDER BY s.created_at DESC LIMIT 60`).bind(m, Date.now() - STORY_TTL, user.id, user.region).all();
   const itens = r.results.map((x) => {
     const ofc = x.user_id === OFC, eu = x.user_id === user.id;
     /* anônimo: nunca nome, foto, região nem id de quem publicou; a hora só cheia (como na fileira) */
     const quem = x.anon ? { anon: true, name: 'Anônimo' } : ofc ? { userId: OFC, name: 'UniRad', official: true } : { userId: x.user_id, name: x.name || 'Profissional', avatar: x.avatar || null, region: x.ureg || null };
-    return { id: x.id, text: x.text, bg: x.bg, image: x.image || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...quando(!!x.anon && !eu, x.created_at), mine: eu && !x.anon ? true : eu, ...quem };
+    return { id: x.id, text: x.text, bg: x.bg, image: x.image || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...quando(!!x.anon && !eu, x.created_at), mine: eu && !x.anon ? true : eu, ...quem };
   });
   return json({ id: m, q: mo.pergunta, n, itens });
 }
@@ -1878,8 +1881,9 @@ const STORY_BGS = 48;
 
 /* apaga status vencidos (e a foto); devolve quantos apagou */
 async function dropExpiredStories(env, max = 30) {
-  const old = await env.DB.prepare('SELECT id, image, stickers FROM stories WHERE created_at < ? LIMIT ?').bind(Date.now() - STORY_TTL, max).all();
+  const old = await env.DB.prepare(`SELECT id, image, stickers${(await hasVideo(env)) ? ', video' : ''} FROM stories WHERE created_at < ? LIMIT ?`).bind(Date.now() - STORY_TTL, max).all();
   for (const r of old.results) {
+    await tiraVideo(env, r.video); /* antes da linha: se o depósito falhar, a próxima rodada tenta de novo */
     await env.DB.batch([...(await stComDel(env, r.id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(r.id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(r.id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(r.id)]);
     if (r.image && !(await imageInUse(env, r.image))) await dropImage(env, r.image, true); /* a foto pode estar num post (ou destaque): só apaga se ninguém mais usa */
     for (const dk of camadaKeys(r.stickers)) await dropImage(env, dk, true).catch(() => {});
@@ -1890,6 +1894,12 @@ async function dropExpiredStories(env, max = 30) {
 async function dropAllExpiredStories(env) {
   if (await hasVez(env)) await env.DB.prepare('DELETE FROM story_modelos WHERE created_at < ? AND NOT EXISTS (SELECT 1 FROM stories s WHERE s.modelo_id = story_modelos.id)').bind(Date.now() - 8 * DAY).run().catch(() => {});
   for (let i = 0; i < 40; i++) if ((await dropExpiredStories(env, 50)) < 50) break;
+}
+/* a cada 10 minutos: status vencido sai com a foto e o vídeo perto da hora certa, e nenhum vídeo fica órfão.
+   Sem nada vencido são 2 consultas pequenas, pelos índices de data (idx_stories_time e idx_story_videos_time) */
+async function limpaStatus(env) {
+  for (let i = 0; i < 10; i++) if ((await dropExpiredStories(env, 50)) < 50) break;
+  await limpaVideos(env);
 }
 /* quem abre a barra de status não espera a limpeza: ela roda depois da resposta, no máximo a cada 5 min por servidor */
 let storyCleanAt = 0;
@@ -1934,7 +1944,7 @@ async function userStories(env, user, uid) {
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers) };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}) };
     if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -1948,9 +1958,9 @@ async function listStories(env, user, ctx, brasil = false) {
     const job = dropExpiredStories(env).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
   }
-  const since = Date.now() - STORY_TTL;
+  const since = Date.now() - STORY_TTL, vid = (await hasVideo(env)) ? ' s.video, s.video_seg,' : '';
   const rows = await env.DB.prepare(
-    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,
+    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,${vid}
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
@@ -1989,7 +1999,7 @@ async function listStories(env, user, ctx, brasil = false) {
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
     /* status anônimo de outra pessoa: só a hora cheia (o minuto exato não sai do servidor, como nos posts anônimos) */
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers) };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}) };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -2144,6 +2154,8 @@ async function createStory(req, env, user) {
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND created_at > ?').bind(owner, Date.now() - STORY_TTL).first()).n;
   if (n >= 10) throw new HttpError(429, asOfc ? 'O UniRad já publicou 10 status hoje. Aguarde um deles expirar.' : 'Você já publicou 10 status hoje. Aguarde um deles expirar.');
   await rateLimit(env, 'stories', user.id, 20, DAY);
+  if (b.video && (postId || !image)) throw bad('O vídeo precisa da imagem de capa.');
+  const video = b.video ? await videoDoStatus(env, user, owner, b.video, HttpError) : null;
   const id = crypto.randomUUID();
   /* "Sua vez": entrar numa corrente (m = id do modelo; a pergunta é a do modelo, não a enviada) ou lançar uma nova */
   let vez = null, stk = stickers;
@@ -2192,8 +2204,8 @@ async function createStory(req, env, user) {
     }
     if (mexeu) stk = JSON.stringify(o);
   }
-  const now0 = Date.now(), ins = env.DB.prepare(`INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers${vez ? ', modelo_id' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${vez ? ', ?' : ''})`)
-    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, now0, postId, caption, stk, ...(vez ? [vez.m] : []));
+  const now0 = Date.now(), ins = env.DB.prepare(`INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers${vez ? ', modelo_id' : ''}${video ? ', video, video_seg' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${vez ? ', ?' : ''}${video ? ', ?, ?' : ''})`)
+    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, now0, postId, caption, stk, ...(vez ? [vez.m] : []), ...(video ? [video.key, video.seg] : []));
   if (vez && vez.novo) {
     const st = [env.DB.prepare('INSERT INTO story_modelos (id, story_id, user_id, pergunta, fixo, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(vez.m, id, owner, vez.q, vez.fixo, now0), ins];
     if (vez.fixo) st.push(env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(VEZ_SEMANA, vez.m));
@@ -2345,12 +2357,13 @@ async function stPerguntas(env, user, id, st, rest, m, req) {
 
 async function storyAction(env, user0, id, action, m, req) {
   const user = comoUnirad(user0); /* no modo UniRad: ver, reagir, votar, deslizar, comentar, perguntar e denunciar são da conta oficial */
-  const st = await env.DB.prepare('SELECT user_id, anon, image, created_at, region, stickers FROM stories WHERE id = ?').bind(id).first();
+  const st = await env.DB.prepare('SELECT * FROM stories WHERE id = ?').bind(id).first();
   if (!st || st.created_at < Date.now() - STORY_TTL) throw new HttpError(404, 'Este status não está mais disponível.');
   if (!action && m === 'DELETE') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
     /* o dono apagou: as respostas do deslizante e os avisos pedidos da contagem saem junto */
     await env.DB.batch([...(await stComDel(env, id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(id)] : []), ...((await hasCnt(env)) ? [env.DB.prepare('DELETE FROM story_contagem_avisos WHERE story_id = ?').bind(id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
+    await tiraVideo(env, st.video);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image, true);
     for (const dk of camadaKeys(st.stickers)) await dropImage(env, dk, true).catch(() => {});
     return json({ ok: true });
@@ -3238,7 +3251,7 @@ function secure(res) {
   r.headers.set('x-content-type-options', 'nosniff');
   r.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
   r.headers.set('strict-transport-security', 'max-age=31536000');
-  r.headers.set('permissions-policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+  r.headers.set('permissions-policy', 'camera=(self), microphone=(self), geolocation=(), payment=()');
   return r;
 }
 /* avisos em que o texto não revela quem foi: não entregamos nem o id, nem o nome, nem a foto */
@@ -3248,8 +3261,8 @@ const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref 
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
-    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), copiaRotina(env)]));
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
+    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
@@ -3482,6 +3495,8 @@ async function handle(req, env, ctx) {
       if (p.startsWith('/api/mural/')) { if (!(await hasMural(env))) throw new HttpError(503, 'O mural novo abre em breve.'); const mr = await muralRotas(req, env, user, p, m, url); if (mr) return mr; }
       if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);
+      if (p === '/api/status-video') return await videoRota(req, env, user, url, { json, HttpError });
+      { const vd = p.match(/^\/api\/status-video\/([0-9a-f-]{36}\.(?:mp4|webm))$/); if (vd && m === 'GET') return await serveVideo(req, env, vd[1], HttpError); }
       const im = p.match(/^\/api\/img\/([0-9a-f-]{36}(?:_\d{2,5}x\d{2,5})?\.[a-z]{3,4})$/);
       if (im && m === 'GET') return await serveImage(env, im[1], url.searchParams.get('t') === '1');
 

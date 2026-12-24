@@ -1,4 +1,4 @@
-/* Post com várias fotos (carrossel). Limite em limites.js (FOTOS_MAX = 5). Coluna nova posts.fotos (migração 0063).
+/* Post com várias fotos (carrossel). Limite em limites.js (FOTOS_MAX = 5). Coluna nova posts.fotos (migração 0064).
    - Servidor: grava a capa em image e as outras em fotos, na ordem; recusa mais de 5, foto repetida, foto de outra
      pessoa e fotos sem capa; devolve fotos no Início, nos salvos e (como contagem) no cartão do chat; agendado leva
      as fotos; apagar o post ou cancelar o agendado apaga TODAS as fotos (nada fica no registro de fotos).
@@ -6,7 +6,7 @@
      contador "1/3" e bolinhas, só baixa a foto da tela e a vizinha, altura limitada para contador e bolinhas caberem;
      tocar: igual à foto única de hoje; ícone de várias fotos na grade do perfil, nos salvos e no chat; post de uma foto igual.
    Antes: falha (o servidor ignora as fotos extras). Depois: passa.
-   Precisa do wrangler dev em :8787 e da migração 0063 no banco local. Uso: node testes/post-varias-fotos.cjs */
+   Precisa do wrangler dev em :8787 e da migração 0064 no banco local. Uso: node testes/post-varias-fotos.cjs */
 const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), os = require('os');

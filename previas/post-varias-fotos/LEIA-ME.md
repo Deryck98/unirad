@@ -22,10 +22,10 @@ Como funciona:
 - **Carregar aos poucos:** só baixa a foto que está na tela e a vizinha.
 - **Apagar:** apagar o post (ou cancelar um agendado) apaga TODAS as fotos, pela mesma rotina da foto única. A cópia diária de segurança já inclui as fotos extras.
 
-## SQL para aprovar (não aplicado na produção)
+## SQL (aprovado e já aplicado na produção em 24/12/2026)
 
 ```sql
 ALTER TABLE posts ADD COLUMN fotos TEXT;
 ```
 
-Arquivo: `migrations/0063_post_fotos.sql`. Só acrescenta: os posts antigos ficam com a coluna vazia e não mudam.
+Arquivo: `migrations/0064_post_fotos.sql`. Só acrescenta: os posts antigos ficam com a coluna vazia e não mudam.
