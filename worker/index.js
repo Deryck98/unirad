@@ -15,7 +15,8 @@ import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoT
 import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
 /* IP com hash (nunca guardado puro), para o limite contra spam do "Tenho interesse" sem conta */
 const ipHash = async (req) => (await sha256('cvi|' + (req.headers.get('cf-connecting-ip') || 'x'))).slice(0, 24);
-import { COMENTARIO_MAX, IDADE_MIN } from '../limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, VENDA_DIA_MAX } from '../limites.js';
+import { hasAnuncio, AD_OK, vendaDoStatus, vendaOut, anunciosDaVez, tocouVenda, numerosVenda, denunciaVenda } from './anuncio.js';
 import { hasVideo, videoRota, videoDoStatus, serveVideo, tiraVideo, videosDaConta, limpaVideos } from './statusvideo.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
@@ -669,6 +670,7 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM reposts WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)').bind(id, id),
     ...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
     ...((await hasAsk(env)) ? [env.DB.prepare('DELETE FROM story_perguntas WHERE user_id = ? OR dono_id = ?').bind(id, id)] : []),
+    ...((await hasAnuncio(env)) ? [env.DB.prepare('DELETE FROM story_botao_den WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
     ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE user_id = ? OR story_id IN (SELECT id FROM stories WHERE user_id = ?)').bind(id, id)] : []),
     ...((await hasCnt(env)) ? [env.DB.prepare('DELETE FROM story_contagem_avisos WHERE user_id = ? OR dono_id = ?').bind(id, id)] : []),
     ...((await hasVez(env)) ? [env.DB.prepare("UPDATE story_modelos SET user_id = '' WHERE user_id = ?").bind(id)] : []), /* a corrente segue para quem já entrou; o modelo não guarda mais quem lançou */
@@ -1861,7 +1863,7 @@ async function vezApi(env, user, m, acao, method, url) {
   return json({ id: m, q: mo.pergunta, n, itens });
 }
 /* apagar os comentários de um status, junto com ele (só depois da migração) */
-const stComDel = async (env, id) => [...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE story_id = ?').bind(id)] : []), ...((await hasAsk(env)) ? [env.DB.prepare('DELETE FROM story_perguntas WHERE story_id = ?').bind(id)] : [])];
+const stComDel = async (env, id) => [...((await hasStCom(env)) ? [env.DB.prepare('DELETE FROM story_comments WHERE story_id = ?').bind(id)] : []), ...((await hasAsk(env)) ? [env.DB.prepare('DELETE FROM story_perguntas WHERE story_id = ?').bind(id)] : []), ...((await hasAnuncio(env)) ? [env.DB.prepare('DELETE FROM story_botao_den WHERE story_id = ?').bind(id)] : [])];
 const STORY_MAX = 200; /* status que vão de uma vez para a barra */
 const STORY_BGS = 48;
 
@@ -1920,7 +1922,7 @@ async function storyRings(env, user, only = null) {
 const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key]) ? { ...x, ring: rings.get(x[key]) } : x));
 /* status com nome de uma pessoa, para abrir pelo anel da foto (nunca traz status anônimo) */
 async function userStories(env, user, uid) {
-  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers, u.name, u.avatar, ${SELO_COL('u')} AS sel,
+  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers,${(await hasVideo(env)) ? ' s.video, s.video_seg,' : ''}${(await hasAnuncio(env)) ? ` ${AD_OK(Date.now())} AS adok,` : ''} u.name, u.avatar, ${SELO_COL('u')} AS sel,
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
@@ -1930,7 +1932,7 @@ async function userStories(env, user, uid) {
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}) };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...vendaOut(x) };
     if (x.post_id && x.p_author) { let poll = null; try { const o = x.p_poll ? JSON.parse(x.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((y) => String(y).slice(0, 40)); } catch { poll = null; } st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -1945,8 +1947,10 @@ async function listStories(env, user, ctx, brasil = false) {
     if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
   }
   const since = Date.now() - STORY_TTL, vid = (await hasVideo(env)) ? ' s.video, s.video_seg,' : '';
+  /* anúncios (quem tem o Destaque dos cursos): os que valem para a minha região, até 5 anunciantes por vez. Atuando como UniRad, não entram */
+  const adOn = await hasAnuncio(env), ads = adOn && user.rxId !== OFC ? await anunciosDaVez(env, user, ctx, since, NOBLK) : null;
   const rows = await env.DB.prepare(
-    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,${vid}
+    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,${vid}${adOn ? ` ${AD_OK(now)} AS adok, s.region AS sreg,` : ''}
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
@@ -1962,7 +1966,7 @@ async function listStories(env, user, ctx, brasil = false) {
        /* até STORY_MAX status: primeiro os meus, depois os de quem eu sigo, depois os da região; em cada grupo, os mais novos.
           Antes eram os 200 mais antigos, e os mais novos (até de quem eu sigo) sumiam quando havia mais de 200. */
        SELECT s.*, CASE WHEN s.user_id = ? THEN 0 WHEN s.user_id = 'unirad' THEN 1
-         WHEN s.anon = 0 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok') THEN 1
+         WHEN s.anon = 0 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok') THEN 1${ads && ads.size ? '\n         WHEN s.anuncio_onde IS NOT NULL THEN 1.5' : ''}
          WHEN s.region = ? THEN 2 ELSE 3 END AS pri
        FROM stories s
        WHERE s.created_at > ? AND (
@@ -1970,22 +1974,25 @@ async function listStories(env, user, ctx, brasil = false) {
          OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok')
          OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0))
          /* visão "Brasil todo": também status com nome de perfis públicos de outras regiões (anônimo continua só na região) */
-         OR (? = 1 AND s.anon = 0 AND (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0))
+         OR (? = 1 AND s.anon = 0 AND (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)${ads && ads.size ? '\n         OR s.id IN (SELECT value FROM json_each(?))' : ''})
          AND (s.anon = 1 OR ${NOBLK('s.user_id')})
          /* mesma regra do anel (RING_WHERE): conta suspensa não aparece; assim todo anel desenhado abre o status */
          AND (s.user_id = 'unirad' OR (SELECT suspended FROM users u WHERE u.id = s.user_id) = 0)
        ORDER BY pri ASC, s.created_at DESC LIMIT ${STORY_MAX}
      ) s
      ORDER BY s.created_at ASC`
-  ).bind(user.id, user.id, eu(user), eu(user), eu(user), user.id, user.id, user.region, since, user.id, user.id, user.region, brasil ? 1 : 0, user.id, user.id).all();
+  ).bind(user.id, user.id, eu(user), eu(user), eu(user), user.id, user.id, user.region, since, user.id, user.id, user.region, brasil ? 1 : 0, ...(ads && ads.size ? [JSON.stringify([...ads])] : []), user.id, user.id).all();
   const rel = await env.DB.prepare("SELECT follower_id, followee_id FROM follows WHERE status = 'ok' AND (follower_id = ?1 OR followee_id = ?1)").bind(user.id).all();
   const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
   for (const r of rows.results) {
     const isMine = r.user_id === user.id;
+    /* anúncio de quem não sigo: só o que está numa das vagas agora (e vale para a minha região) */
+    const vaga = !!ads && ads.has(r.id), tier = r.pri === 1.5 ? (vaga ? 1.5 : r.sreg === user.region ? 2 : 3) : r.pri;
+    if (ads && r.adok && !isMine && r.pri !== 1 && !vaga) continue;
     /* status anônimo de outra pessoa: só a hora cheia (o minuto exato não sai do servidor, como nos posts anônimos) */
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}) };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}), ...vendaOut(r) };
     if (r.post_id && r.p_author) {
       let poll = null; try { const o = r.p_poll ? JSON.parse(r.p_poll) : null; if (Array.isArray(o)) poll = o.slice(0, 4).map((x) => String(x).slice(0, 40)); } catch { poll = null; }
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -1994,16 +2001,19 @@ async function listStories(env, user, ctx, brasil = false) {
     if (r.anon) { if (!isMine) anon.stories.push(st); continue; }
     if (isMine) continue;
     let g = groups.get(r.user_id);
-    if (!g) { const ofc = r.user_id === OFC; g = { tier: r.pri, userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), ...(ofc ? {} : seloDe(r.sel)), stories: [] }; groups.set(r.user_id, g); }
+    if (!g) { const ofc = r.user_id === OFC; g = { tier, userId: r.user_id, name: ofc ? 'UniRad' : r.name || 'Profissional', avatar: ofc ? null : r.avatar || null, anon: false, mine: false, official: ofc, chat: !ofc && related.has(r.user_id), ...(ofc ? {} : seloDe(r.sel)), stories: [] }; groups.set(r.user_id, g); }
     if (r.user_id === OFC && storyOwner(user, OFC)) { st.mine = true; st.views = r.views; st.zaps = r.zaps; } /* o fundador vê quem viu e pode apagar */
+    if (tier < g.tier) g.tier = tier;
     g.stories.push(st);
   }
   const list = [...groups.values()];
   if (anon.stories.length) list.push(anon);
   anon.tier = 2; /* anônimos só vêm da minha região */
   for (const g of list) { g.seen = g.stories.every((x) => x.seen); g.last = g.stories[g.stories.length - 1].t; }
-  /* ordem da fileira: de quem eu sigo (e o UniRad), da minha região e por último do resto do Brasil; em cada grupo, não vistos e mais novos primeiro */
-  list.sort((a, b) => (a.tier - b.tier) || (a.seen - b.seen) || (b.last - a.last));
+  /* ordem da fileira: de quem eu sigo (e o UniRad), da minha região e por último do resto do Brasil (os anúncios ficam entre quem eu sigo e a região).
+     Em cada grupo: não vistos, quem tem plano (o selo verde que a lista já traz; o UniRad conta) e mais novos primeiro */
+  const pl = (g) => (g.official || g.verde ? 0 : 1);
+  list.sort((a, b) => (a.tier - b.tier) || (a.seen - b.seen) || (pl(a) - pl(b)) || (b.last - a.last));
   for (const g of list) delete g.tier;
   /* "Sua vez da semana" da conta oficial: fica no topo por 7 dias, enquanto houver status dela no ar que eu possa ver */
   let vezSemana = null;
@@ -2105,7 +2115,7 @@ function storyStickers(b, foto, post = false) {
 /* o que a tela recebe: os adesivos sem a lista de marcados */
 function stickersOut(v) {
   if (!v) return null;
-  try { const o = JSON.parse(v); return o && Array.isArray(o.items) && o.items.length ? { w: o.w, h: o.h, items: o.items } : null; } catch { return null; }
+  try { const o = JSON.parse(v); const it = o && Array.isArray(o.items) ? o.items.filter((x) => x.k !== 'venda') : []; /* o botão de venda sai à parte, e só com o plano valendo (vendaOut) */ return it.length ? { w: o.w, h: o.h, items: it } : null; } catch { return null; }
 }
 
 async function createStory(req, env, user) {
@@ -2142,6 +2152,7 @@ async function createStory(req, env, user) {
   await rateLimit(env, 'stories', user.id, 20, DAY);
   if (b.video && (postId || !image)) throw bad('O vídeo precisa da imagem de capa.');
   const video = b.video ? await videoDoStatus(env, user, owner, b.video, HttpError) : null;
+  const venda = b.venda && typeof b.venda === 'object' ? await vendaDoStatus(env, user, b.venda, { bad, HttpError, linkSeguro, anon: !!b.anon, oficial: asOfc, foto: !!image && !postId }) : null;
   const id = crypto.randomUUID();
   /* "Sua vez": entrar numa corrente (m = id do modelo; a pergunta é a do modelo, não a enviada) ou lançar uma nova */
   let vez = null, stk = stickers;
@@ -2188,10 +2199,12 @@ async function createStory(req, env, user) {
       const pp = o.men.map((i) => r.results.find((x) => x.id === i)).filter(Boolean).slice(0, 6).map((x) => ({ i: x.id, n: String(x.name).slice(0, 40) }));
       if (pp.length) { o.items = [...(o.items || []).filter((x) => x.k !== 'mtag'), { k: 'mtag', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length, p: pp }]; mexeu = true; }
     }
+    if (venda) { o.items = [...(o.items || []), venda.item]; mexeu = true; }
     if (mexeu) stk = JSON.stringify(o);
   }
-  const now0 = Date.now(), ins = env.DB.prepare(`INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers${vez ? ', modelo_id' : ''}${video ? ', video, video_seg' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${vez ? ', ?' : ''}${video ? ', ?, ?' : ''})`)
-    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, now0, postId, caption, stk, ...(vez ? [vez.m] : []), ...(video ? [video.key, video.seg] : []));
+  if (venda && !(await pwAllow(env, 'svenda:' + user.id, VENDA_DIA_MAX, DAY))) throw new HttpError(429, `Você já publicou ${VENDA_DIA_MAX} status com botão de venda hoje. Tire o botão ou tente de novo amanhã.`);
+  const now0 = Date.now(), ins = env.DB.prepare(`INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, post_id, caption, stickers${vez ? ', modelo_id' : ''}${video ? ', video, video_seg' : ''}${venda ? ', anuncio_onde' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${vez ? ', ?' : ''}${video ? ', ?, ?' : ''}${venda ? ', ?' : ''})`)
+    .bind(id, owner, text, bg, image, !asOfc && b.anon ? 1 : 0, asOfc ? 0 : user.region, now0, postId, caption, stk, ...(vez ? [vez.m] : []), ...(video ? [video.key, video.seg] : []), ...(venda ? [venda.onde] : []));
   if (vez && vez.novo) {
     const st = [env.DB.prepare('INSERT INTO story_modelos (id, story_id, user_id, pergunta, fixo, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(vez.m, id, owner, vez.q, vez.fixo, now0), ins];
     if (vez.fixo) st.push(env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(VEZ_SEMANA, vez.m));
@@ -2357,7 +2370,14 @@ async function storyAction(env, user0, id, action, m, req) {
   if (action === 'views' && m === 'GET') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Só quem publicou vê isso.');
     const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t, ' + SELO_COL('u') + ' AS sel FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
-    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t, ...seloDe(x.sel) })) });
+    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t, ...seloDe(x.sel) })), ...(await numerosVenda(env, st, VIEWER_OK)) });
+  }
+  if (action === 'toque' && m === 'POST') {
+    /* botão de venda: o dono e a conta oficial não contam */
+    if (storyOwner(user, st.user_id) || user.rxId === OFC || !(await hasAnuncio(env)) || !st.anuncio_onde) return json({ ok: true });
+    if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
+    await tocouVenda(env, user, st);
+    return json({ ok: true });
   }
   if (action === 'comments' || action.startsWith('comments/')) return await stComentarios(env, user, id, st, action.slice(9), m, req);
   if (action === 'perguntas' || action.startsWith('perguntas/')) return await stPerguntas(env, user, id, st, action.slice(10), m, req);
@@ -2374,6 +2394,11 @@ async function storyAction(env, user0, id, action, m, req) {
       if (c.user_id === user.id) throw new HttpError(403, 'Você não denuncia o próprio comentário.');
       await denuncia(env, user, `Comentário de status denunciado (${mot}): “${c.text}” (comentário ${c.id}, status ${id})`);
     } else await denuncia(env, user, `Status denunciado (${mot}): status ${id}${st.anon ? ' (anônimo)' : ''}`);
+    if (!b.comentario && b.motivo === 'golpe' && (await denunciaVenda(env, user, st))) {
+      /* 3 pessoas: o botão saiu sozinho; o fundador recebe no sino e pode desligar o botão da pessoa em Painel › Cursos */
+      const q = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(st.user_id).first(), adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all();
+      for (const a of adms.results) await notify(env, { to: a.id, type: 'notice', snippet: `O botão de venda de um status de ${(q && q.name) || 'um vendedor'} saiu: 3 pessoas denunciaram como golpe ou spam. Se precisar, desligue o botão em Painel › Cursos.` }).catch(() => {});
+    }
     return json({ ok: true });
   }
   if (action === 'votes' && m === 'GET') {
@@ -4056,7 +4081,7 @@ async function handle(req, env, ctx) {
       { const su = p.match(/^\/api\/stories\/user\/([0-9a-f-]{36}|unirad)$/); if (su && m === 'GET') return json({ group: await userStories(env, user, su[1]) }); }
       if (p === '/api/stories' && m === 'POST') return await createStory(req, env, user);
       { const vm = p.match(/^\/api\/stories\/vez\/([0-9a-f-]{36})(?:\/(denunciar))?$/); if (vm) return await vezApi(env, user, vm[1], vm[2] || '', m, url); }
-      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|zap|views|vote|votes|deslize|contagem|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
+      const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|toque|zap|views|vote|votes|deslize|contagem|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
       const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin|concurso|turbo))?$/);
       if (pm) {

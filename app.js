@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, VENDA_TEXTOS, VENDA_REGIOES_MAX, linkCurto, zapNumero } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 
 const $app = document.getElementById('app');
@@ -696,7 +696,7 @@ function stAdesPedido(foto, post = false) {
 function stEditado() {
   stSave(); const p0 = ST_POS0(), p = ui.stPos || p0;
   const mexeu = Object.keys(p0).some((k) => p[k] && ['x', 'y', 's', 'r'].some((c) => Math.abs((p[k][c] || 0) - p0[k][c]) > 0.5));
-  return !!((ui.sn && ui.sn.video) || (ui.sn && ui.sn.fila && ui.sn.fila.itens.length > 1) || (ui.stText || '').trim() || (ui.stCap || '').trim() || (ui.stMentions || []).length || ui.stPoll || ui.stEmo || ui.stFoto2 || ui.stTag || ui.stSld || ui.stCnt || mexeu);
+  return !!((ui.sn && ui.sn.video) || (ui.sn && ui.sn.fila && ui.sn.fila.itens.length > 1) || (ui.stText || '').trim() || (ui.stCap || '').trim() || (ui.stMentions || []).length || ui.stPoll || ui.stVenda || ui.stEmo || ui.stFoto2 || ui.stTag || ui.stSld || ui.stCnt || mexeu);
 }
 function modalStEdit() {
   const p = ui.sharePost; if (!p) return '';
@@ -734,7 +734,7 @@ function modalStEdit() {
   const fila = sn && sn.fila, fit = fila && fila.itens[fila.i], falhas = fila ? fila.itens.filter((x) => x.err).length : 0;
   const filaH = fila ? `<span class="sed-fila" role="status">${fila.i + 1} de ${fila.itens.length}${fit.ok ? ' · publicada' : fit.err ? ' · não foi enviada' : ''}</span>` : '';
   const filaB = fila ? `<div class="sed-filab">${ui.stEnviando ? '<span class="sed-envst" role="status">Enviando…</span>' : ''}${fila.i < fila.itens.length - 1 ? `<button type="button" class="btn out sed-prox" data-action="sn-fila-prox" ${ui.stEnviando ? 'disabled' : ''}>Próxima</button>` : ''}<button type="button" class="btn sed-todas" data-action="sn-fila-pub" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${falhas ? 'Reenviar a que falhou' + (falhas > 1 ? ` (${falhas})` : '') : 'Publicar todas'}</button></div>` : '';
-  const base = panel ? '' : fila ? `<div class="sed-legsobre">${legw}</div><div class="sed-baixo">${filaB}<div class="sed-base">${stFotoQuem(sn)}</div></div>` : sn ? `<div class="sed-legsobre">${legw}</div><div class="sed-baixo">${snTira(sn)}<div class="sed-base">${stFotoQuem(sn)}${enviar}</div></div>`
+  const base = panel ? '' : fila ? `<div class="sed-legsobre">${legw}</div><div class="sed-baixo">${filaB}<div class="sed-base">${stFotoQuem(sn)}</div></div>` : sn ? `${svEdH()}<div class="sed-legsobre${svNoEd() ? ' svsobe' : ''}">${legw}</div><div class="sed-baixo">${snTira(sn)}<div class="sed-base">${stFotoQuem(sn)}${enviar}</div></div>`
     : `<div class="sed-baixo">${legw}
     <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>${enviar}</div></div>`;
   return `<div class="overlay sed${panel ? ' com-painel' : ''}${panel === 'leg' ? ' legenda' : ''}${sn ? ' foto' + (sn.parts && sn.parts.length > 1 ? ' tira' : '') : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
@@ -1306,7 +1306,7 @@ function modalDelayOk() {
 MODAIS_EXTRA.delayok = () => modalDelayOk();
 /* ---------- UniRad Cursos (fase 1): vitrine ----------
    O UniRad só mostra o curso: a compra é no link do vendedor. Todo curso passa pela aprovação do fundador antes de aparecer.
-   Curso de vendedor em Destaque vem primeiro, com cartão maior, borda amarela e a etiqueta "Em destaque". */
+   Curso de vendedor em Destaque vem primeiro, com cartão maior, borda amarela e a etiqueta "Patrocinado" ("Em destaque" é só do curso turbinado no Plus). */
 const CU_MOD = { online: 'Online', presencial: 'Presencial', ebook: 'E-book' };
 /* preço em reais, sempre completo enquanto digita (como no app do banco): os números entram pela direita,
    2 → 0,02 · 299 → 2,99 · 2990 → 29,90 · 125000 → 1.250,00. Só números; apagar tudo = vazio ("a combinar").
@@ -1341,8 +1341,9 @@ const cuConf = (c) => (c.conferido ? `<span class="cuconf">${ic('check', 12)} Ve
 const cuVend = (c) => `<small class="cuv" data-action="cu-loja" data-id="${esc(c.vendedor.id)}" role="link" aria-label="Loja de ${esc(c.vendedor.name)}">${esc(c.vendedor.name)}${selo(c.vendedor)}</small>`; /* tocar no nome abre a loja */
 function cuCard(c) {
   const img = c.imagem ? `<img src="${imgUrl(c.imagem)}" alt="" loading="lazy" decoding="async">` : `<span class="cuph">${ic('book', c.destaque ? 40 : 24)}</span>`;
+  const pago = !!c.destaque, cid = pago && !!c.cidade; /* presencial patrocinado: a cidade vai ao lado da etiqueta, na foto */
   if (c.turbo && !c.destaque) c = { ...c, destaque: true };
-  if (c.destaque) return `<button type="button" class="cucard dest" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}<i class="cutag">Em destaque</i></span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><small class="cud">${esc(c.descricao)}</small><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
+  if (c.destaque) return `<button type="button" class="cucard dest" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}<i class="cutag${pago ? ' svtag' : ''}">${pago ? PAT : 'Em destaque'}</i>${cid ? `<i class="cutag svtag svcid">${cuOnde(c)}</i>` : ''}</span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><small class="cud">${esc(c.descricao)}</small>${cid ? '' : `<span class="cumeta">${cuOnde(c)}</span>`}<span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
   return `<button type="button" class="cucard" data-action="cu-abrir" data-s="${esc(c.slug)}"><span class="cuimg">${img}</span><span class="cubody"><b class="cut">${esc(c.titulo)}</b><span class="cumeta">${cuOnde(c)}</span><span class="curow"><b class="cupr">${cuPreco(c.preco)}</b>${cuVend(c)}</span>${cuConf(c)}</span></button>`;
 }
 function modalCursos() {
@@ -1369,7 +1370,7 @@ function modalCurso() {
   if (!c) return sheet('Curso', `<p class="muted center" style="padding:30px 0" role="status">${v.err ? esc(v.err) : 'Carregando…'}</p>`);
   const est = c.estado && c.estado !== 'aprovado' ? `<p class="cuanal">${c.estado === 'analise' ? 'Em análise: só você vê este curso até o UniRad aprovar.' : c.estado === 'recusado' ? 'Recusado' + (c.motivo ? ': ' + esc(c.motivo) : '.') : 'Precisa de correção' + (c.motivo ? ': ' + esc(c.motivo) : '.')}</p>` : '';
   return sheet('Curso', `<div class="cudet">${est}${c.imagem ? `<img class="cudimg" src="${imgUrl(c.imagem)}" alt="Foto do curso">` : ''}
-    <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? '<span class="cutag in">Em destaque</span>' : ''}</div>
+    <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? '<span class="cutag in svtag">${PAT}</span>' : ''}</div>
     <h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b>
     <p class="cudd">${esc(c.descricao)}</p>
     <button type="button" class="cudv" data-action="cu-loja" data-id="${esc(c.vendedor.id)}" aria-label="Loja de ${esc(c.vendedor.name)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${selo(c.vendedor)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}<small class="muted cuvl">Ver a loja ›</small></span></button>
@@ -1408,7 +1409,7 @@ function modalCursoNovo() {
     <label>Descrição curta <i class="req">*</i><textarea name="descricao" maxlength="300" rows="3" required placeholder="O que a pessoa aprende, carga horária, certificado…">${vl('descricao')}</textarea></label>
     <div class="chips" role="group" aria-label="Modalidade">${Object.entries(CU_MOD).map(([v, t]) => `<button type="button" class="chip2 ${m === v ? 'on' : ''}" data-action="cu-mod" data-v="${v}">${t}</button>`).join('')}</div>
     <label ${m === 'presencial' ? '' : 'hidden'} id="cuCid">Cidade <i class="req">*</i><input name="cidade" maxlength="60" placeholder="Ex.: Cidade Inventada" value="${vl('cidade')}"></label>
-    <label>Preço <span class="muted small">(opcional)</span><input name="preco" data-preco inputmode="numeric" autocomplete="off" maxlength="15" aria-label="Preço em reais" value="${precoCampo(pr)}"></label>
+    <div id="svCampo">${svCampo(m)}</div><label>Preço <span class="muted small">(opcional)</span><input name="preco" data-preco inputmode="numeric" autocomplete="off" maxlength="15" aria-label="Preço em reais" value="${precoCampo(pr)}"></label>
     <p class="muted small cuhint">Digite só os números: 2990 vira R$ 29,90. Sem valor aparece "a combinar". Curso grátis: digite 0.</p>
     <label>Link de compra <i class="req">*</i><input name="link" data-link type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" required placeholder="https://site.com/curso" value="${esc(cuLinkNorm(vl('link') || '') || 'https://')}"></label>
     <div class="cufoto"><input type="file" id="cuFotoIn" accept="image/*" hidden><img id="cuFotoPrev" alt="Foto escolhida" ${ui.cuFoto || (E && E.imagem) ? `${!ui.cuFoto && E && E.imagem ? `src="${imgUrl(E.imagem)}"` : ''}` : 'hidden'}><button type="button" class="btn out sm" data-action="cu-foto">${ic('camera', 16)} ${ui.cuFoto || (E && E.imagem) ? 'Trocar foto' : 'Escolher foto'}</button></div>
@@ -1430,6 +1431,7 @@ async function cursoEnviar(f, d) {
   if (b.titulo.length < 5) return err('Dê um título de pelo menos 5 letras.');
   if (b.descricao.length < 10) return err('Escreva uma descrição curta (pelo menos 10 letras).');
   if (b.modalidade === 'presencial' && b.cidade.length < 2) return err('Curso presencial: informe a cidade.');
+  if (ui.cuO && !ui.cuO.auto && document.querySelector('#svCampo #svOnde')) { if (ui.cuO.m === 'reg' && !ui.cuO.r.length) return err('Escolha pelo menos uma região para o Destaque.'); b.onde = svEnvia(ui.cuO); }
   b.link = cuLinkNorm(b.link); { const lk = f.querySelector('input[data-link]'); if (lk && b.link) lk.value = b.link; }
   if (!cuLinkOk(b.link)) return err('Esse link não parece certo. Cole o endereço da página de compra, por exemplo: site.com/curso ou wa.me/5592999999999');
   if (f.dataset.env) return; /* toque duplo: só um envio (não cria curso repetido) */
@@ -1615,8 +1617,8 @@ async function cursoAcao(a, el) {
   if (a === 'cu-share') { openOver('cushare'); return true; }
   if (a === 'cu-out') { const c = ui.cuv && ui.cuv.c; if (c) await openCursoOut(c); return true; }
   if (a === 'cu-chat') { const c = ui.cuv && ui.cuv.c; if (c) { openShareTo({ kind: 'curso', id: c.id, name: c.titulo, url: cuLink(c.slug), preco: cuPreco(c.preco) }); } return true; }
-  if (a === 'cu-novo') { ui.cuEdit = null; ui.cuMod = 'online'; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
-  if (a === 'cu-mod') { ui.cuMod = el.dataset.v; for (const b of document.querySelectorAll('[data-action="cu-mod"]')) b.classList.toggle('on', b === el); const cid = document.getElementById('cuCid'); if (cid) cid.hidden = ui.cuMod !== 'presencial'; return true; }
+  if (a === 'cu-novo') { ui.cuO = null; ui.cuEdit = null; ui.cuMod = 'online'; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
+  if (a === 'cu-mod') { ui.cuMod = el.dataset.v; for (const b of document.querySelectorAll('[data-action="cu-mod"]')) b.classList.toggle('on', b === el); const cid = document.getElementById('cuCid'); if (cid) cid.hidden = ui.cuMod !== 'presencial'; if (!ui.cuO || ui.cuO.auto) ui.cuO = null; { const sc = document.getElementById('svCampo'); if (sc) { sc.innerHTML = svCampo(ui.cuMod); bindVenda(); } } return true; }
   if (a === 'cu-foto') { const pin = document.getElementById('cuFotoIn'); if (pin) pin.click(); return true; }
   if (a === 'cu-feed') { ui.stk = []; ui.modal = null; popSilently(); ui.cat = 'cursos'; await refresh({ quiet: true }); return true; }
   return false;
@@ -1702,7 +1704,7 @@ async function cuMeusCarrega() {
 }
 async function cursoAcao2(a, el) {
   if (a === 'cu-meus') { ui.cuMeus = null; ui.cuDel = null; openOver('meuscursos'); cuMeusCarrega(); return true; }
-  if (a === 'cu-editar') { const c = ((ui.cuMeus || {}).cursos || []).find((x) => x.id === el.dataset.id); if (!c) return true; ui.cuEdit = c; ui.cuMod = c.modalidade; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
+  if (a === 'cu-editar') { const c = ((ui.cuMeus || {}).cursos || []).find((x) => x.id === el.dataset.id); if (!c) return true; ui.cuO = null; ui.cuEdit = c; ui.cuMod = c.modalidade; ui.cuFoto = null; ui.cuFotoUrl = null; openOver('cursonew'); return true; }
   if (a === 'cu-apagar') {
     if (ui.cuDel !== el.dataset.id) { ui.cuDel = el.dataset.id; render(); return true; }
     let msg = '';
@@ -1730,6 +1732,7 @@ async function cursoAcao2(a, el) {
     el.disabled = true; try { await Store.adminCursoDecisao(mo.id, mo.acao, tx.trim()); ui.adm.cuMot = null; toast(mo.acao === 'recusar' ? 'Curso recusado. Quem vende recebe o motivo.' : 'Pedido de correção enviado.'); } catch (e) { el.disabled = false; toast(e.message); return true; } return admLoad('cur'), true;
   }
   if (a === 'adm-cu-selo') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { conferido: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Selo Vendedor conferido dado.' : 'Selo tirado.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-botao') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { botao: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Botão de venda ligado.' : 'Botão de venda desligado: o botão e a etiqueta saem dos status dessa pessoa.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
   if (a === 'adm-cu-dest') { el.disabled = true; try { const r = await Store.adminVendedor(el.dataset.id, { destaque: el.dataset.v }); toast(el.dataset.v === 'tirar' ? 'Destaque tirado.' : `Destaque ativo até ${diaMes(r.destaque)}${r.gratis ? ' (mês grátis)' : ''}.`); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
   if (a === 'adm-cu-preco') { const v = precoVal((document.getElementById('cuPrecoIn') || {}).value); try { const r = await Store.adminCursosPreco(v); toast(r.preco == null ? 'Preço do plano: a definir.' : `Preço do plano: ${cuPreco(r.preco)} por mês.`); } catch (e) { toast(e.message); return true; } return admLoad('cur'), true; }
   return false;
@@ -1750,7 +1753,7 @@ function cursosPanel(A) {
   const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${selo(v)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
     <div class="cuvtags">${v.conferido ? cuConf({ conferido: true }) : ''}${v.destaque ? `<span class="cutag in">Destaque até ${diaMes(v.destaque)}</span>` : ''}</div>
     ${v.cursos.map((c) => `<div class="arow2"><span><b>${esc(c.titulo)}</b></span><small class="muted">${(CU_EST[c.estado] || [c.estado])[0]} · ${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</small>${c.estado === 'aprovado' ? `<button class="linkbtn small danger" data-action="adm-cu-tirar" data-id="${c.id}">Tirar da vitrine</button>` : c.estado === 'retirado' ? `<button class="linkbtn small" data-action="adm-cu-tirar" data-id="${c.id}" data-v="aprovar">Voltar à vitrine</button>` : ''}</div>`).join('')}
-    <div class="arow gap8"><button class="btn out small" data-action="adm-cu-selo" data-id="${v.id}" data-on="${v.conferido ? 0 : 1}">${v.conferido ? 'Tirar selo Vendedor conferido' : 'Dar selo Vendedor conferido'}</button><button class="btn small" data-action="adm-cu-dest" data-id="${v.id}" data-v="ativar">${v.gratis ? 'Ativar Destaque (1 mês grátis)' : v.destaque ? 'Mais 1 mês de Destaque' : 'Ativar Destaque (1 mês)'}</button>${v.destaque ? `<button class="btn out small danger" data-action="adm-cu-dest" data-id="${v.id}" data-v="tirar">Tirar Destaque</button>` : ''}</div></div>`).join('') : '<p class="muted small">Ninguém divulgou curso ainda.</p>';
+    <div class="arow gap8"><button class="btn out small" data-action="adm-cu-selo" data-id="${v.id}" data-on="${v.conferido ? 0 : 1}">${v.conferido ? 'Tirar selo Vendedor conferido' : 'Dar selo Vendedor conferido'}</button><button class="btn small" data-action="adm-cu-dest" data-id="${v.id}" data-v="ativar">${v.gratis ? 'Ativar Destaque (1 mês grátis)' : v.destaque ? 'Mais 1 mês de Destaque' : 'Ativar Destaque (1 mês)'}</button>${v.destaque ? `<button class="btn out small danger" data-action="adm-cu-dest" data-id="${v.id}" data-v="tirar">Tirar Destaque</button>` : ''}${v.botao != null && (v.destaque || !v.botao) ? `<button class="btn out small${v.botao ? ' danger' : ''}" data-action="adm-cu-botao" data-id="${v.id}" data-on="${v.botao ? 0 : 1}">${v.botao ? 'Desligar botão de venda' : 'Ligar botão de venda'}</button>` : ''}</div></div>`).join('') : '<p class="muted small">Ninguém divulgou curso ainda.</p>';
   /* quem vence nos próximos 7 dias ou venceu nos últimos 15 (como na aba Selos): Renovar, Lembrar, Tirar destaque */
   const agora = Date.now(), DD = 86400000;
   const venc = d.vendedores.filter((v) => v.ate && v.ate > agora - 15 * DD && v.ate < agora + 7 * DD).sort((a, b) => a.ate - b.ate);
@@ -2433,7 +2436,7 @@ function storyBar() {
   if (atuOn()) return storyBarOfc();
   const st = ui.stories, mine = st ? st.mine : { stories: [] }, off = mine.stories.length ? 1 : 0;
   const me = `<div class="stitem"><button class="stav ${mine.stories.length ? `ring${mine.stories.every((x) => x.seen) ? ' seen' : ''}` : 'add'}" ${mine.stories.length ? 'data-action="st-open" data-g="0" aria-label="Ver seu status"' : `data-action="view-user" data-id="${esc(ui.user.id)}" aria-label="Abrir seu perfil"`}>${avatar(ui.user.name, ui.user.avatar)}</button><button class="stplus out${mine.stories.length ? '' : ' novo'}" data-action="new-story" aria-label="${mine.stories.length ? 'Novo status' : 'Criar status'}">${ic('plus', 14)}</button><span class="stname">Seu status</span></div>`;
-  const others = (st ? st.groups : []).map((g, i) => `<div class="stitem"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : g.official ? `<span class="avofc">${logo(54, 'stb' + i)}</span>` : avatar(g.name, g.avatar)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
+  const others = (st ? st.groups : []).map((g, i) => `<div class="stitem${svGr(g) ? ' svgr' : ''}"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}${svGr(g) ? ', patrocinado' : ''}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : g.official ? `<span class="avofc">${logo(54, 'stb' + i)}</span>` : avatar(g.name, g.avatar)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
   const vs = st && st.vezSemana, sem = vs ? `<div class="stitem"><button class="stav vezsem" data-action="vez-semana" data-m="${esc(vs.id)}" aria-label="Sua vez da semana: ${esc(vs.q)}"><span class="avofc">${logo(54, 'vzs')}</span><i class="vezbdg">Sua vez</i></button><span class="stname b">Da semana</span></div>` : '';
   return `<div class="stbar" role="group" aria-label="Status">${me}${sem}${others}</div>`;
 }
@@ -2450,7 +2453,7 @@ function modalStory() {
   const vz = vezDe(s), vezL = vz && vz.m && s.vezN !== 0 ? `<button type="button" class="stvezl" data-action="st-vez-mural" data-m="${esc(vz.m)}">${ic('repeat', 13)}<span>Modelo${s.vezN ? ` · ${s.vezN} status` : ''}</span></button>` : '';
   const head = g.anon ? `<div class="avatar anonst">${ic('user', 18)}</div><div><b>Anônimo</b><small>${agoA(s)}</small>${vezL}</div>`
     : g.official ? `<span class="avofc"${tapU('unirad')}>${logo(36, 'sth')}</span><div${tapU('unirad')}><b>UniRad${obadgeS()}</b><small>${ago(s.t)}</small>${vezL}</div>`
-    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : nomeSelo(g.name, g)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}</small>${vezL}${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
+    : `${g.mine ? avatar(g.name, g.avatar) : avTap(avatar(g.name, g.avatar), g.userId, g.name)}<div${g.mine ? '' : tapU(g.userId, g.name)}><b>${g.mine ? 'Seu status' : nomeSelo(g.name, g)}</b><small>${ago(s.t)}${g.mine && s.anon ? ' · anônimo' : ''}${s.venda ? ` · <span class="svpat">${PAT}</span>` : ''}</small>${vezL}${s.post ? `<span class="stsub">Post de ${esc(s.post.author)}</span>` : ''}</div>`;
   const bars = g.stories.map((x, k) => `<i class="${k < sv.i ? 'done' : k === sv.i ? `cur${x.video ? ' vid' : ''}` : ''}"><b ${k === sv.i ? 'data-cur="1"' : ''}></b></i>`).join('');
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
@@ -2470,13 +2473,13 @@ function modalStory() {
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
   const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
   const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? loadingBox : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
-  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
+  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${s.mine ? svNumeros(sv.numeros) : ''}${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv${s.video ? ' tv' : ''}" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
     <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="Denunciar">${ic('dots', 22)}</button>` : ''}${s.video ? stVidBotoes() : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div><div class="stsombra" aria-hidden="true"></div>
-    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}${s.video ? `<button type="button" class="stvplay" data-action="st-vpausa" aria-label="Continuar o vídeo">${vic('toca', 44)}</button>` : ''}</div>${s.video ? stVidBarra(s) : ''}${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
+    ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}${s.video ? `<button type="button" class="stvplay" data-action="st-vpausa" aria-label="Continuar o vídeo">${vic('toca', 44)}</button>` : ''}</div>${s.venda ? svBotao(s.venda) : ''}${s.video ? stVidBarra(s) : ''}${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
 }
 /* ---------- "Sua vez" (corrente de status) ----------
    Cartão com a pergunta em cada status da corrente: "Sua vez" abre o editor já com a pergunta (fixa); "+N status" abre o
@@ -2640,7 +2643,7 @@ async function stAskCarrega(s, pinta) {
 /* folha "Você está saindo do UniRad" (link de venda: o mesmo aviso do feed, guiando para Cursos, sem bloquear) */
 function modalStLink() {
   const u = ui.stLinkAbre || '';
-  return sheet('Você está saindo do UniRad', `<p class="muted">O link abre fora do app. Confira o endereço antes de continuar.</p><p class="stlinku"><b>${esc(stHost(u))}</b><br><small class="muted">${esc(u)}</small></p>${vendaAviso(u)}<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Abrir o link</a><button type="button" class="btn out" data-action="close-modal">Cancelar</button>`);
+  return sheet('Você está saindo do UniRad', `<p class="muted">O link abre fora do app. Confira o endereço antes de continuar.</p><p class="stlinku"><b>${esc(stHost(u))}</b><br><small class="muted">${esc(u)}</small></p>${ui.stLinkVenda ? '' : vendaAviso(u)}<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Abrir o link</a><button type="button" class="btn out" data-action="close-modal">Cancelar</button>`);
 }
 const DEN_OPC = [['ofensivo', 'Ofensivo ou discriminatório'], ['assedio', 'Assédio ou ameaça'], ['paciente', 'Expõe paciente ou dado de saúde'], ['golpe', 'Golpe ou spam'], ['falso', 'Informação falsa'], ['outro', 'Outro motivo']];
 function modalStDen() {
@@ -2651,10 +2654,148 @@ function modalStDen() {
 MODAIS_EXTRA.stlink = () => modalStLink(); MODAIS_EXTRA.stden = () => modalStDen(); VOLTA_UM.add('stlink'); VOLTA_UM.add('stden');
 /* ---- editor: caixinha, link e desenho (só na foto minha) ---- */
 const DRAW_CORES = ['#ffffff', '#111111', '#f5b301', '#e53935', '#1d9e75', '#2e5fbf'], DRAW_ESP = [4, 8, 14];
+/* ---------- Status para quem vende: botão de venda, "Patrocinado" e onde o anúncio aparece ----------
+   Só para quem tem o Destaque dos cursos (o servidor confere ao publicar e a cada entrega do status). s.venda só chega com o
+   plano valendo: sem ela, não há botão, etiqueta nem anel dourado. A região é a do CRTR (1 a 19), a única que o app guarda.
+   A escolha de onde aparece (svOnde) é a mesma no botão do status (ui.svO) e no cadastro do curso (ui.cuO). */
+const PAT = 'Patrocinado', SV_ZAP = VENDA_TEXTOS.length - 1;
+const svGr = (g) => !g.anon && g.stories.some((x) => x.venda);
+const svSub = (v) => (v.d === 'curso' ? 'Curso no UniRad' : v.d === 'zap' ? 'WhatsApp' : stHost(v.u));
+const svCorpo = (v) => `<span><b>${esc(v.t)}</b><small>${esc(svSub(v))}</small></span>${ic(v.d === 'curso' ? 'book' : v.d === 'zap' ? 'msg' : 'link', 22)}`;
+const svBotao = (v, act = 'sv-toca') => `<button type="button" class="svbot" data-action="${act}">${svCorpo(v)}</button>`;
+/* o botão no editor: some com "Anônimo" ligado (status anônimo nunca é anúncio) */
+const svNoEd = () => (ui.stVenda && ui.sn && !ui.sn.fila && !ui.sn.anon && !atuOn() ? ui.stVenda : null);
+const svEdH = () => { const v = svNoEd(); return v ? `<div class="svsed">${svBotao({ ...v, t: VENDA_TEXTOS[v.t] }, 'sv-abre')}</div>` : ''; };
+const svPadrao = (mod) => (mod === 'presencial' ? 'meu' : 'br');
+const svReg = (r) => `${r}ª Região`;
+const svNovo = (mod) => ({ m: svPadrao(mod), r: [], q: '', auto: true });
+/* do banco ("BR" ou ",19,14,") para a tela, e da tela para o servidor */
+function svDoBanco(onde, mod) {
+  if (!onde) return svNovo(mod);
+  if (onde === 'BR') return { ...svNovo(mod), m: 'br', auto: false };
+  const r = String(onde).split(',').filter(Boolean).map(Number);
+  return r.length === 1 && r[0] === Number(ui.user.region) ? { ...svNovo(mod), m: 'meu', auto: false } : { ...svNovo(mod), m: 'reg', r, auto: false };
+}
+const svEnvia = (o) => (o.m === 'reg' ? o.r : o.m);
+const svVazias = () => ui.svVazias || [];
+function svCarregaVazias() {
+  if (ui.svVazias || ui.svVaziasBusca) return; ui.svVaziasBusca = true;
+  Store.regioesVazias().then((r) => { ui.svVazias = r.vazias || []; svRefaz(); }).catch(() => {}).finally(() => { ui.svVaziasBusca = false; });
+}
+function svListaReg(o) {
+  const q = norm(o.q || ''), cheio = o.r.length >= VENDA_REGIOES_MAX;
+  return REGIONS.map((x) => x.id).filter((r) => !q || norm(`${svReg(r)} ${TR_NOMES[r]}`).includes(q)).map((r) => { const on = o.r.includes(r); return `<button type="button" class="svrg${on ? ' on' : ''}" role="checkbox" aria-checked="${on}"${cheio && !on ? ' disabled' : ''} data-action="sv-r" data-v="${r}"><span><b>${TR_NOMES[r]}</b><small>${svReg(r)}${svVazias().includes(r) ? ' · ninguém ainda' : ''}</small></span><em aria-hidden="true">${on ? '✓' : ''}</em></button>`; }).join('') || '<p class="muted small pad8">Nenhuma região encontrada.</p>';
+}
+const svOp = (on, act, v, i, t, s, sug) => `<button type="button" class="svop${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-action="${act}" data-v="${v}"><i>${ic(i, 20)}</i><span><b>${t}${sug ? '<q>Sugerido</q>' : ''}</b><small>${s}</small></span><em aria-hidden="true"></em></button>`;
+function svOnde(k, mod) {
+  const o = ui[k] || (ui[k] = svNovo(mod)), sug = svPadrao(mod), eu = Number(ui.user.region);
+  const vaz = o.m === 'reg' ? o.r.filter((r) => svVazias().includes(r)) : [];
+  return `<div id="svOnde" data-k="${k}" data-mod="${esc(mod)}"><div role="radiogroup" aria-label="Onde aparece">${svOp(o.m === 'br', 'sv-m', 'br', 'home', 'Brasil todo', 'Todo mundo no UniRad pode ver', sug === 'br')}${svOp(o.m === 'meu', 'sv-m', 'meu', 'user', 'Minha região', esc(`${svReg(eu)} · ${TR_NOMES[eu] || ''}`), sug === 'meu')}${svOp(o.m === 'reg', 'sv-m', 'reg', 'search', 'Escolher regiões', `Até ${VENDA_REGIOES_MAX} regiões do CRTR`)}</div>${o.m !== 'reg' ? '' : `<div class="svrgh"><b>${o.r.length} de ${VENDA_REGIOES_MAX} regiões</b>${o.r.length >= VENDA_REGIOES_MAX ? '<small role="status">Limite: tire uma para trocar</small>' : ''}</div>
+    ${o.r.length ? `<div class="svchs">${o.r.map((r) => `<button type="button" data-action="sv-r" data-v="${r}" aria-label="Tirar ${TR_NOMES[r]}">${TR_NOMES[r]} ${ic('x', 13)}</button>`).join('')}</div>` : ''}${vaz.length ? `<p class="svvaz" role="status">${ic('alert', 16)}<span>Ainda não há ninguém do UniRad em <b>${vaz.map((r) => TR_NOMES[r]).join(', ')}</b>. Seu anúncio só aparece lá quando alguém entrar.</span></p>` : ''}
+    <input class="svin" id="svBusca" type="search" value="${esc(o.q)}" placeholder="Buscar estado ou região" aria-label="Buscar estado ou região" autocomplete="off"><div class="svlr" id="svLr">${svListaReg(o)}</div>`}</div>`;
+}
+/* troca só o bloco da escolha (não perde o que já foi digitado no formulário nem a rolagem) */
+function svRefaz() {
+  const cx = document.getElementById('svOnde'); if (!cx) return;
+  const rl = document.getElementById('svRola'), y = rl ? rl.scrollTop : 0, lr = document.getElementById('svLr'), ly = lr ? lr.scrollTop : 0;
+  cx.outerHTML = svOnde(cx.dataset.k, cx.dataset.mod);
+  const l2 = document.getElementById('svLr'); if (l2) l2.scrollTop = ly; if (rl) rl.scrollTop = y;
+  const pr = document.querySelector('#svFolha [data-action="sv-volta"].btn'); if (pr) pr.disabled = ui.svO.m === 'reg' && !ui.svO.r.length;
+  bindVenda();
+}
+/* cadastro do curso: só com o Destaque ativo */
+function svCampo(mod) {
+  const M = ui.cuMeus && ui.cuMeus.vendedor ? ui.cuMeus : ui.svM, E = ui.cuEdit;
+  if (!M) { svCarrega(() => { const sc = document.getElementById('svCampo'); if (sc) { sc.innerHTML = svCampo(ui.cuMod || 'online'); bindVenda(); } }); return ''; }
+  if (!M.anuncio || !M.vendedor || !M.vendedor.destaque) return '';
+  if (!ui.cuO) ui.cuO = svDoBanco(E && E.onde, mod);
+  return `<fieldset class="svfs"><legend>Onde o Destaque aparece</legend>${svOnde('cuO', mod)}<p class="muted small">Mudar aqui vale na hora, sem nova análise. Fora dessas regiões, o curso continua na vitrine, sem o Destaque.</p></fieldset>`;
+}
+/* Meus cursos (plano e cursos aprovados), 1 vez por edição de status ou formulário aberto */
+function svCarrega(fim) {
+  if (ui.svM || ui.svMBusca || Store.mode !== 'api') return; ui.svMBusca = true;
+  Store.cursosMeus().then((r) => { ui.svM = r; fim(); }).catch(() => {}).finally(() => { ui.svMBusca = false; });
+}
+const svCursos = () => ((ui.svM || {}).cursos || []).filter((c) => c.estado === 'aprovado');
+/* linha no alto da folha de Figurinhas (só foto ou vídeo meu, com nome) */
+function svLinha() {
+  const sn = ui.sharePost && ui.sharePost.foto ? ui.sn : null;
+  if (!sn || sn.fila || sn.anon || atuOn() || isEst() || Store.mode !== 'api') return '';
+  const M = ui.svM; if (!M) { svCarrega(() => { if (ui.modal === 'stedit' && ui.stX === 'fig') { const f = document.getElementById('svLin'); if (f) f.outerHTML = svLinha(); } }); return '<div id="svLin"></div>'; }
+  if (!M.anuncio || !M.pode) return '';
+  if (!M.vendedor.destaque) return `<button type="button" class="svlin" id="svLin" data-action="sv-plano">${ic('lock', 15)}<span>Botão de venda no status: para quem tem o plano Destaque dos cursos.</span><u>Ver plano</u></button>`;
+  if (M.vendedor.botaoOff) return `<p class="svlin" id="svLin">${ic('lock', 15)}<span>Seu botão de venda foi desligado pelo UniRad.</span></p>`;
+  return `<button type="button" class="svlin on" id="svLin" data-action="sv-abre"><i>${ic('book', 20)}</i><span><b>Botão de venda</b><small>${ui.stVenda ? 'Já está no seu status. Toque para mudar' : 'Grande e fixo, embaixo do seu status'}</small></span>${ic('chev', 18)}</button>`;
+}
+/* sugestão de onde aparece: segue o curso escolhido; site ou WhatsApp, a minha região */
+const svMod = () => { const v = ui.svEd || {}, c = v.d === 'curso' && svCursos().find((x) => x.id === v.c); return c ? c.modalidade : 'presencial'; };
+const svSug = () => { if (!ui.svO || ui.svO.auto) ui.svO = svNovo(svMod()); };
+const svOndeNome = () => { const o = ui.svO; return o.m === 'br' ? 'Brasil todo' : o.m === 'meu' ? 'Minha região' : o.r.length === 1 ? svReg(o.r[0]) : `${o.r.length} regiões`; };
+const svOndeSub = () => { const o = ui.svO; return o.m === 'br' ? 'Todo mundo no UniRad pode ver' : o.m === 'meu' ? TR_NOMES[ui.user.region] || '' : o.r.map((r) => TR_NOMES[r]).join(', '); };
+function svFolha() {
+  const v = ui.svEd, cs = svCursos(), c = cs.find((x) => x.id === v.c), zap = v.t === SV_ZAP;
+  return `<div class="sn-dim" data-action="sx-cancel"></div><div class="svfolha" id="svFolha" role="dialog" aria-modal="true" aria-label="Botão de venda"><div class="grab"><i></i></div><div class="svrola" id="svRola"><h3>Botão de venda</h3><h4>Texto do botão</h4><div class="svtxt" role="group" aria-label="Texto do botão">${VENDA_TEXTOS.map((t, i) => `<button type="button" class="${i === v.t ? 'on' : ''}" aria-pressed="${i === v.t}" data-action="sv-t" data-v="${i}">${t}</button>`).join('')}</div>
+    <h4>Para onde leva</h4><div role="radiogroup" aria-label="Para onde leva">${zap ? '' : `${cs.length ? svOp(v.d === 'curso', 'sv-d', 'curso', 'book', esc((c || cs[0]).titulo), 'Abre dentro do UniRad') : ''}${v.d === 'curso' && cs.length > 1 ? `<select class="svin" id="svCurso" aria-label="Qual curso">${cs.map((x) => `<option value="${x.id}"${x.id === v.c ? ' selected' : ''}>${esc(x.titulo)}</option>`).join('')}</select>` : ''}${svOp(v.d === 'link', 'sv-d', 'link', 'link', 'Outro site', 'Só endereço https://')}${v.d === 'link' ? `<input class="svin" id="svLink" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" value="${esc(v.link)}" aria-label="Endereço do site" placeholder="https://" autocomplete="off">` : ''}`}${svOp(v.d === 'zap', 'sv-d', 'zap', 'msg', 'Meu WhatsApp', 'Abre uma conversa com você')}${v.d === 'zap' ? `<input class="svin" id="svZap" type="tel" inputmode="tel" maxlength="20" value="${esc(v.zap)}" aria-label="Seu WhatsApp" placeholder="DDD e número" autocomplete="tel-national"><p class="svav">Quem tocar no botão vê o seu número.</p>` : ''}</div>
+    <h4>Onde aparece</h4><button type="button" class="svop svir" data-action="sv-onde"><i>${ic('search', 20)}</i><span><b>${svOndeNome()}</b><small>${esc(svOndeSub())}</small></span>${ic('chev', 18)}</button>
+    <p class="svav">${ui.user.private ? 'Seu perfil é privado: o anúncio só aparece para quem segue você. ' : ''}Seu status sai com a etiqueta <b>${PAT}</b>. Status anônimo não leva botão nem etiqueta.</p></div><p class="sxerr" id="svErr" role="alert"></p><button type="button" class="btn" data-action="sv-ok">Colocar no status</button>${ui.stVenda ? '<button type="button" class="btn out" data-action="sv-tira">Tirar o botão</button>' : ''}</div>`;
+}
+const svFolhaOnde = () => `<div class="sn-dim" data-action="sx-cancel"></div><div class="svfolha" id="svFolha" role="dialog" aria-modal="true" aria-label="Onde o anúncio aparece"><div class="grab"><i></i></div><div class="svcab"><button type="button" data-action="sv-volta" aria-label="Voltar">${ic('back', 22)}</button><h3>Onde o anúncio aparece</h3></div><div class="svrola" id="svRola">${svOnde('svO', svMod())}</div><button type="button" class="btn" data-action="sv-volta"${ui.svO.m === 'reg' && !ui.svO.r.length ? ' disabled' : ''}>Pronto</button></div>`;
+const svRender = () => { const y = (document.getElementById('svRola') || {}).scrollTop || 0; render(); const r = document.getElementById('svRola'); if (r) r.scrollTop = y; };
+function bindVenda() {
+  const v = ui.svEd, liga = (id, ev, f) => { const e = document.getElementById(id); if (e && !e.dataset.b) { e.dataset.b = '1'; e.addEventListener(ev, () => f(e)); } };
+  liga('svBusca', 'input', (e) => { const o = ui[document.getElementById('svOnde').dataset.k]; o.q = e.value; document.getElementById('svLr').innerHTML = svListaReg(o); });
+  const lim = () => { const e = document.getElementById('svErr'); if (e) e.textContent = ''; };
+  liga('svLink', 'input', (e) => { v.link = e.value; lim(); }); liga('svZap', 'input', (e) => { v.zap = e.value; lim(); });
+  liga('svCurso', 'change', (e) => { v.c = e.value; svSug(); svRender(); });
+  { const l = document.getElementById('svLr'); if (l && !l.dataset.b) { l.dataset.b = '1'; l.addEventListener('touchstart', (e) => { if (l.scrollTop > 0) e.stopPropagation(); }, { passive: true }); } } /* rolar a lista de regiões não fecha a janela */
+  const f = document.getElementById('svFolha'); if (f && !f.dataset.b) { f.dataset.b = '1'; bindSheetDrag('svFolha', 'svRola', svUmPasso); }
+}
+/* voltar um passo (botão do aparelho, do app e deslizar): regiões -> botão de venda -> editor */
+function svUmPasso() {
+  if (ui.stX === 'vendaonde') { if (ui.svO.m === 'reg' && !ui.svO.r.length) ui.svO = svNovo(svMod()); ui.stX = 'venda'; } else ui.stX = null;
+  render();
+}
+const svNumeros = (n) => (!n ? '' : `<div class="svnum"><div><b>${n.viram}</b><small>${n.viram === 1 ? 'pessoa viu' : 'pessoas viram'}</small></div><div><b>${n.tocaram}</b><small>${n.tocaram === 1 ? 'tocou' : 'tocaram'} no botão</small></div></div><p class="svnumx">Cada pessoa conta uma vez. Só você vê estes números.</p>`);
+const svPedido = () => { const v = svNoEd(); return v ? { venda: { t: VENDA_TEXTOS[v.t], d: v.d, ...(v.d === 'curso' ? { c: v.c } : { u: v.u }), onde: v.onde } } : {}; };
+async function svAcao(a, el) {
+  if (a === 'sv-toca') {
+    const c = curStory(), v = c && c.s.venda; if (!v) return;
+    if (!c.s.mine && !c.s.svTocou) { c.s.svTocou = true; Store.storyToque(c.s.id).catch(() => { c.s.svTocou = false; }); }
+    if (v.d === 'curso') return abreCurso(v.c);
+    ui.stLinkAbre = linkOk(v.u); ui.stLinkVenda = true; if (ui.stLinkAbre) openOver('stlink'); return;
+  }
+  if (a === 'sv-plano') { ui.stX = null; ui.cuMeus = null; ui.cuDel = null; ui.svM = null; openOver('meuscursos'); return cuMeusCarrega(); }
+  if (a === 'sv-abre') {
+    const cs = svCursos(), s = ui.stVenda;
+    if (!ui.svEd) ui.svEd = s ? { ...s } : { t: 0, d: cs.length ? 'curso' : 'link', c: cs.length ? cs[0].id : '', link: '', zap: '' };
+    svSug(); ui.stX = 'venda'; return render();
+  }
+  const v = ui.svEd;
+  if (a === 'sv-t') { v.t = Number(el.dataset.v); if (v.t === SV_ZAP) v.d = 'zap'; svSug(); return svRender(); }
+  if (a === 'sv-d') { v.d = el.dataset.v; svSug(); return svRender(); }
+  if (a === 'sv-onde') { ui.stX = 'vendaonde'; svCarregaVazias(); return render(); }
+  if (a === 'sv-volta') return svUmPasso();
+  if (a === 'sv-m' || a === 'sv-r') {
+    const o = ui[el.closest('#svOnde').dataset.k]; o.auto = false;
+    if (a === 'sv-m') { o.m = el.dataset.v; if (o.m === 'reg') svCarregaVazias(); }
+    else { const r = Number(el.dataset.v); if (o.r.includes(r)) o.r = o.r.filter((x) => x !== r); else if (o.r.length < VENDA_REGIOES_MAX) o.r = o.r.concat(r); }
+    return svRefaz();
+  }
+  if (a === 'sv-tira') { ui.stVenda = null; ui.svEd = null; ui.svO = null; ui.stX = null; return render(); }
+  if (a === 'sv-ok') {
+    const erro = (t) => { const e = document.getElementById('svErr'); if (e) e.textContent = t; };
+    let u = '';
+    if (v.d === 'link') { const r = linkNorm(v.link); if (!r.u) return erro(r.err || 'Confira o endereço do site.'); if (linkCurto(r.u)) return erro('Link encurtado não vai no botão. Cole o endereço completo.'); u = r.u; }
+    if (v.d === 'zap') { const n = zapNumero(v.zap); if (!n) return erro('Confira o WhatsApp: DDD e número.'); u = `https://wa.me/${n}`; }
+    ui.stVenda = { ...v, u, onde: svEnvia(ui.svO) }; ui.stX = null; return render();
+  }
+}
 function stFaseDlg() {
   const x = ui.stX; if (!x) return '';
+  if (x === 'venda') return svFolha();
+  if (x === 'vendaonde') return svFolhaOnde();
   if (x === 'ask') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Pergunta aí"><b>Caixinha de perguntas</b><p class="muted small">Colegas mandam perguntas. Só você vê quem perguntou, e pode responder num status novo.</p><input id="sxAsk" maxlength="60" value="${esc((ui.stAsk && ui.stAsk.q) || 'Pergunta aí')}" autocomplete="off"><button type="button" class="btn" data-action="sx-ask-ok">Pronto</button>${ui.stAsk ? '<button type="button" class="btn out" data-action="sx-ask-tira">Tirar a caixinha</button>' : ''}<button type="button" class="btn out" data-action="sx-cancel">Cancelar</button></div>`;
-  if (x === 'fig') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig" id="sxFig" role="dialog" aria-modal="true" aria-label="Figurinhas"><div class="grab"><i></i></div><label class="sxfigq">${ic('search', 18)}<input id="sxFigQ" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar figurinhas"></label><div class="sxfigl" id="sxFigL">${stFigOpcoes().map(([a, nome, ico, cor]) => `<button type="button" class="sxpil" data-action="${a}" data-fig="1" data-n="${esc(semAcento(nome))}"><span class="sxpi" style="--c:${cor}">${ico.length > 1 ? ic(ico, 18) : `<b>${ico}</b>`}</span>${esc(nome)}</button>`).join('')}<p class="muted small sxfig0" hidden>Nenhuma figurinha com esse nome.</p>${radFigHtml()}</div></div>`;
+  if (x === 'fig') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig" id="sxFig" role="dialog" aria-modal="true" aria-label="Figurinhas"><div class="grab"><i></i></div><label class="sxfigq">${ic('search', 18)}<input id="sxFigQ" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar figurinhas"></label>${svLinha()}<div class="sxfigl" id="sxFigL">${stFigOpcoes().map(([a, nome, ico, cor]) => `<button type="button" class="sxpil" data-action="${a}" data-fig="1" data-n="${esc(semAcento(nome))}"><span class="sxpi" style="--c:${cor}">${ico.length > 1 ? ic(ico, 18) : `<b>${ico}</b>`}</span>${esc(nome)}</button>`).join('')}<p class="muted small sxfig0" hidden>Nenhuma figurinha com esse nome.</p>${radFigHtml()}</div></div>`;
   if (x === 'emo') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sxfig sxemo" id="sxEmo" role="dialog" aria-modal="true" aria-label="Emoji"><div class="grab"><i></i></div>${emojiPickerHtml('sx-emo-ok')}</div>`;
   if (x === 'tag') return `<div class="sn-dim" data-action="sx-cancel"></div><div class="sn-esc vezask" role="dialog" aria-modal="true" aria-label="Hashtag"><b>Hashtag</b><p class="muted small">Quem tocar na figurinha abre a página do tema no feed.</p><input id="sxTag" maxlength="31" placeholder="#tema" value="${esc(ui.stTagEd != null ? ui.stTagEd : ui.stTag ? '#' + ui.stTag.t : '')}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="sxerr" id="sxTagErr" role="alert">${esc(ui.stTagErr || '')}</p><button type="button" class="btn" data-action="sx-tag-ok">Pronto</button>${ui.stTag ? '<button type="button" class="btn out" data-action="sx-tag-tira">Tirar a hashtag</button>' : ''}</div>`;
   if (x === 'sld') {
@@ -2913,7 +3054,7 @@ async function stFaseAcao(a, el) {
     stCntPinta(s); return true;
   }
   if (a === 'st-sld-lista') { const sv = ui.sv; if (!sv) return true; if (!sv.panel) { const b = document.querySelector('#stv [data-action="st-views"]'); if (b) b.click(); } setTimeout(() => { const t = document.querySelector('#stv .stpanel .stsldlista'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); return true; }
-  if (a === 'st-link') { ui.stLinkAbre = linkOk(el.dataset.u); if (!ui.stLinkAbre) return true; openOver('stlink'); return true; }
+  if (a === 'st-link') { ui.stLinkVenda = false; ui.stLinkAbre = linkOk(el.dataset.u); if (!ui.stLinkAbre) return true; openOver('stlink'); return true; }
   if (a === 'st-den') { if (!c) return true; ui.stDen = { id: c.s.id, com: '', coms: (c.s.coms || []).filter((x) => !x.eu) }; openOver('stden'); return true; }
   if (a === 'st-den-alvo') { ui.stDen.com = el.dataset.id || ''; render(); return true; }
   if (a === 'st-den-mot') {
@@ -3175,7 +3316,7 @@ function stFlutua(e) {
 /* legenda: acima da barra de mensagem (que pode ficar por cima da parte de baixo da moldura em tela baixa) */
 function stCapMin() {
   if (wide()) return 96;
-  const cv = document.getElementById('stcanvas'), ft = document.querySelector('#stv .stvbar') || document.querySelector('#stv .stfoot'); if (!cv || !ft) return 96;
+  const cv = document.getElementById('stcanvas'), ft = document.querySelector('#stv .svbot') || document.querySelector('#stv .stvbar') || document.querySelector('#stv .stfoot'); if (!cv || !ft) return 96;
   const c = cv.getBoundingClientRect(), f = ft.getBoundingClientRect(); return Math.max(16, Math.round(c.bottom - f.top + 12));
 }
 /* legenda do status sempre dentro da foto: em foto deitada (mais baixa que a tela) ela sobe junto com a borda de baixo da foto */
@@ -3693,7 +3834,7 @@ function snSetBlob(blob, video = null) {
 }
 /* foto minha (galeria ou câmera) pronta: abre no mesmo editor do compartilhar post (imagem inteira, fundo desfocado,
    Aa, @, enquete, gestos, lixeira, legenda, voltar com aviso). As regras de foto e envio continuam as de antes. */
-function stZera() { ui.stVezBase=null; ui.stOrd={}; ui.stZc=0; ui.stSld=null; ui.stSldEd=null; ui.stCnt=null; ui.stCntEd=null; stFoto2Tira(); ui.stEmo=null; ui.stTag=null; ui.stTagEd=null; ui.stTagErr=''; ui.stAsk=null; ui.stLink=null; ui.stDraw=null; ui.stX=null; ui.stNota=null; ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; ui.stRes=null; }
+function stZera() { ui.stVenda=null; ui.svEd=null; ui.svO=null; ui.svM=null; ui.stVezBase=null; ui.stOrd={}; ui.stZc=0; ui.stSld=null; ui.stSldEd=null; ui.stCnt=null; ui.stCntEd=null; stFoto2Tira(); ui.stEmo=null; ui.stTag=null; ui.stTagEd=null; ui.stTagErr=''; ui.stAsk=null; ui.stLink=null; ui.stDraw=null; ui.stX=null; ui.stNota=null; ui.stMenId={}; ui.stCap=''; ui.stMention=''; ui.stMentions=[]; ui.stSel=[]; ui.stPoll=null; ui.stText=''; ui.stColor='#ffffff'; ui.stFont='padrao'; ui.stPanel=''; ui.stDesc=false; ui.stDicaVista=false; ui.stPeople=null; ui.stMq=''; ui.stPos=ST_POS0(); ui.stArrastouEm=0; ui.stSize=28; ui.stSair=false; ui.stPollRasc=null; ui.stEnviando=false; ui.stRes=null; }
 function snMostra() {
   if (ui.modal === 'stedit' && ui.stFoto) return render();
   if (ui.modal !== 'snew') return snRender();
@@ -4793,7 +4934,7 @@ const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const PAG_INFO = {
   basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Mais alcance', 'Você aparece primeiro na busca de pessoas e nas sugestões para seguir.'], ['Figurinhas da radiologia', '20 figurinhas exclusivas para o seu status.'], ['Banner do Instagram no perfil', 'Seu @ em destaque, logo abaixo da bio.'], ['Agendar posts', 'Até 5 posts agendados ao mesmo tempo.'], ['Apoiador UniRad', 'Uma etiqueta no seu perfil.']] },
   plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Com até 3 pílulas de links no perfil: Instagram, YouTube, Facebook ou site.'], ['Currículo digital', 'Link público e PDF, sem seus contatos. Quem tiver interesse fala com você pelo UniRad, e você decide se libera o contato.'], ['Turbinar 1 post ou curso por mês', 'O post fica em destaque no Início por 24 horas, na sua região e no Brasil todo. Ou o curso sobe na aba Cursos, logo depois dos que têm Destaque.'], ['Destaque de Cursos pela metade', 'Quem vende curso paga 50% do Destaque enquanto o Plus estiver ativo.'], ['Vaga em primeira mão', 'Com "Avisar de vagas" ligado, você é avisado primeiro e sempre no celular.'], ['30 figurinhas da radiologia', 'As 20 do Básico e mais 10 que só o Plus tem.'], ['Agendar sem limite', 'O Básico agenda 5 posts de cada vez.']] },
-  destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e o selo "Em destaque".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
+  destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e a etiqueta "Patrocinado".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
 };
 /* cada plano tem a sua janela (o Plus abre por cima do Básico e o voltar volta para ele) */
 const PAG_MODAL = { plus: ['pagplus', 'pgP'] };
@@ -4814,7 +4955,8 @@ function modalPagar(P0) {
   if (P.err) return sheet(I.t, `<p class="muted">${esc(P.err)}</p>`);
   if (!P.d) return sheet(I.t, loadingBox);
   const d = P.d, v = pagValor(P), dest = P.plano === 'destaque';
-  const lista = `<ul class="pgben">${I.b.map(([t, s]) => `<li>${ic('check', 18)}<span><b>${t}</b><small class="muted">${s}</small></span></li>`).join('')}</ul>`;
+  const ben = dest && d.destaque && d.destaque.anuncio ? [...I.b.slice(0, 2), ['Botão de venda no status', 'Leva para o seu curso, site ou WhatsApp.'], ['Você escolhe onde aparece', `Brasil todo, sua região ou até ${VENDA_REGIOES_MAX} regiões.`], ...I.b.slice(2)] : I.b;
+  const lista = `<ul class="pgben">${ben.map(([t, s]) => `<li>${ic('check', 18)}<span><b>${t}</b><small class="muted">${s}</small></span></li>`).join('')}</ul>`;
   const preco = `<p class="pgpreco">${v != null ? `<b>${reaisDe(v)}</b> por mês${pagRisco(P)}` : '<b>Preço a definir</b>'}</p>${v != null ? pagConvite(P) : ''}`;
   const ped = d.pedido;
   let acao;
@@ -7842,7 +7984,7 @@ window.addEventListener('popstate', () => {
   if (ui.skipPop) { ui.skipPop = 0; return; }
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
   /* editor de status sem painel e com edição: o voltar do aparelho pergunta antes de sair (repõe o passo do editor e o da caixa) */
-  if (ui.modal === 'stedit' && ui.stX) { ui.stX = null; ui.stLinkEd = null; pushH(); return render(); } /* folha de Figurinhas, link, caixinha ou desenho: o voltar fecha só ela */
+  if (ui.modal === 'stedit' && ui.stX) { ui.stLinkEd = null; pushH(); return svUmPasso(); } /* folha de Figurinhas, link, caixinha ou desenho: o voltar fecha só ela */
   if (ui.modal === 'stedit' && filaVolta()) { pushH(); return; } /* várias fotos: volta para a anterior e repõe o passo */
   if (ui.modal === 'stedit' && !ui.stPanel && !ui.stSair && stEditado()) { ui.stSair = true; pushH(); pushH(); return render(); }
   if (ui.cFigOpen || (ui.chat && ui.chat.figOpen)) { const ch = ui.chat && ui.chat.figOpen; if (ch) ui.chat.figOpen = false; ui.cFigOpen = null; pushH(); if (ch) chatFootPaint(); else figCmtPaint(); return; } /* bandeja de figurinhas: o voltar fecha só ela */
@@ -8351,8 +8493,8 @@ function bindModal() {
   if (ui.modal === 'crtr' || (ui.modal === 'crtrfix' && ui.crtrFix)) bindSignup(); /* mesma busca de região e mesma letra automática do cadastro */
   if (ui.modal === 'story') bindStory();
   if (ui.modal === 'snew') bindSn();
-  if (ui.modal === 'stedit') { bindStEdit(); bindDraw(); bindFig(); stCntTick(); { const pl = document.getElementById('sedPalco'); if (pl) stOrdem(pl); } }
-  if (ui.modal === 'cursonew') bindCursoNovo();
+  if (ui.modal === 'stedit') { bindStEdit(); bindDraw(); bindFig(); bindVenda(); stCntTick(); { const pl = document.getElementById('sedPalco'); if (pl) stOrdem(pl); } }
+  if (ui.modal === 'cursonew') { bindCursoNovo(); bindVenda(); }
   if (ui.modal === 'post' && ui.postForm) setTimeout(() => { const f = ui.postForm, nf = document.querySelector('form[data-form="post"]'); ui.postForm = null; if (!f || !nf || ui.modal !== 'post') return; if (nf !== f) nf.replaceWith(f); if (ui.vendaPub) { ui.vendaPub = false; f.requestSubmit(); } }, 0);
   if (ui.modal === 'zoom') bindSwipeDown($app.querySelector('.overlay.zoom'), closeModal);
   bindSheetDrag('msheet'); bindSheetDrag('csheet', 'clist'); bindSheetDrag('gsheet'); bindSheetDrag('shsheet', 'shgrade'); fitSheet();
@@ -8709,6 +8851,7 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     if ((a.startsWith('st-com') || a.startsWith('st-cjan')) && (await stComAcao(a, el))) return;
+    if (a.startsWith('sv-')) return svAcao(a, el);
     if ((a.startsWith('sx-') || a.startsWith('st-ask') || a.startsWith('st-den') || a === 'st-link' || a === 'st-cnt-av' || a === 'st-sld-lista') && (await stFaseAcao(a, el))) return;
     if ((a.startsWith('sn-vez') || a.startsWith('st-vez') || a.startsWith('vez-')) && (await vezAcao(a, el))) return;
     if (a === 'notif-story') {
@@ -8721,11 +8864,11 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-com-lista') { stCJan(true); return; } /* dono: o balão abre a mesma janela de comentários, com × para apagar */
     if (a === 'st-views') {
-      const sv = ui.sv; sv.panel = !sv.panel; sv.viewers = null; const s = storyList()[sv.g].stories[sv.i];
+      const sv = ui.sv; sv.panel = !sv.panel; sv.viewers = null; sv.numeros = null; const s = storyList()[sv.g].stories[sv.i];
       const ov = document.getElementById('stv'); ov.outerHTML = modalStory(); bindStory();
       if (sv.panel && stTemEnq(s)) stEnqCarrega(s, true);
       if (sv.panel && stItem(s, 'ask')) stAskCarrega(s, true);
-      if (sv.panel) { try { const r = await Store.storyViews(s.id); if (ui.sv === sv && sv.panel) { sv.viewers = r.views; const o2 = document.getElementById('stv'); if (o2) { o2.outerHTML = modalStory(); bindStory(); } } } catch (e) { toast(e.message); } }
+      if (sv.panel) { try { const r = await Store.storyViews(s.id); if (ui.sv === sv && sv.panel) { sv.viewers = r.views; sv.numeros = r.numeros || null; const o2 = document.getElementById('stv'); if (o2) { o2.outerHTML = modalStory(); bindStory(); } } } catch (e) { toast(e.message); } }
       return;
     }
     if (a === 'st-del') {
@@ -9299,7 +9442,7 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     /* voltar: com painel aberto fecha só o painel; sem painel e com edição, pergunta antes ("Descartar edição?") */
-    if (a === 'stedit-back') { if (ui.stX) { ui.stX = null; ui.stLinkEd = null; return render(); } if(ui.stPanel)return stPanelSet(''); if(filaVolta())return; if(stEditado()){ ui.stSair=true; pushH(); return render(); } return closeModal(); }
+    if (a === 'stedit-back') { if (ui.stX) { ui.stLinkEd = null; return svUmPasso(); } if(ui.stPanel)return stPanelSet(''); if(filaVolta())return; if(stEditado()){ ui.stSair=true; pushH(); return render(); } return closeModal(); }
     if (a === 'stedit-nada') return;
     if (a === 'sed-troca') { const i = document.getElementById('sedTrocaIn'); if (i) i.click(); return; }
     if (a === 'stedit-sair-nao') { if(!ui.stSair)return; ui.stSair=false; popSilently(); return render(); }
@@ -9333,7 +9476,7 @@ document.addEventListener('click', async (ev) => {
           const image=n.key||(n.video&&n.video.capa)||await Store.upload(n.blob); if (n.video) n.video.capa=image; /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
           let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
           { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await Store.upload(f2.blob,{w:f2.w,h:f2.h}); } } /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
-          await Store.createStory({text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
+          await Store.createStory({text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...svPedido(),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
         ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); if(n.video)URL.revokeObjectURL(n.video.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }

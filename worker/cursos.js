@@ -16,6 +16,7 @@
      cliques numa leitura de todos os cursos (até 1000), agrupada aqui; preço do plano: 1 leitura em config.
    - Aprovar, recusar ou pedir correção: 1 leitura, 1 gravação e o aviso no sino de quem vende. */
 import { VERDE } from './selo.js';
+import { hasAnuncio, ondeDe } from './anuncio.js';
 import { notify } from './notify.js';
 
 const DAY = 86400000;
@@ -72,7 +73,7 @@ export async function destaquePago(env, uid, pedidoSt) {
 /* situação do Destaque de uma pessoa (para a tela de pagar) */
 export async function destaqueDe(env, uid) {
   const v = await env.DB.prepare('SELECT destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(uid).first();
-  return { ate: v && v.destaque_ate > Date.now() ? v.destaque_ate : null, gratisUsado: !!(v && v.gratis_usado) };
+  return { ate: v && v.destaque_ate > Date.now() ? v.destaque_ate : null, gratisUsado: !!(v && v.gratis_usado), anuncio: await hasAnuncio(env) };
 }
 
 let cursosCols = false;
@@ -102,8 +103,11 @@ export function precoDe(v) {
   return c > 10000000 ? NaN : c;
 }
 
-const COLS = (now) => `c.id, c.slug, c.user_id, c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, c.estado, c.motivo, c.cliques, c.created_at, c.updated_at,
-  u.name, u.avatar, u.is_private, u.verified, ${VERDE('u')} AS verde, v.conferido_at, (COALESCE(v.destaque_ate, 0) > ${Number(now)}) AS dest`;
+/* reg = região de quem está vendo: fora de onde o Destaque aparece, o curso vem como os comuns. Sem reg (dono, painel, página pública): vale em todo lugar.
+   Vazio no banco = a sugestão: online e e-book no Brasil todo; presencial na região de quem vende. */
+const ondeCol = "COALESCE(c.destaque_onde, CASE WHEN c.modalidade = 'presencial' THEN ',' || u.region || ',' ELSE 'BR' END)";
+const COLS = (now, reg = 0) => `c.id, c.slug, c.user_id, c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, c.estado, c.motivo, c.cliques, c.created_at, c.updated_at,
+  u.name, u.avatar, u.is_private, u.verified, ${VERDE('u')} AS verde, v.conferido_at, (COALESCE(v.destaque_ate, 0) > ${Number(now)}${reg ? ` AND (${ondeCol} = 'BR' OR ${ondeCol} LIKE '%,${Number(reg)},%')` : ''}) AS dest`;
 const FROM = 'FROM cursos c JOIN users u ON u.id = c.user_id LEFT JOIN vendedores v ON v.user_id = c.user_id';
 
 /* o que o app recebe. link e imagem só para quem tem conta; o dono (e o fundador) veem também estado, motivo e cliques */
@@ -158,20 +162,20 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     if (p === '/api/cursos' && m === 'GET') return json({ cursos: [], more: false, off: true, pode: user.role !== ROLE_EST });
     throw new HttpError(503, 'A aba Cursos ainda não está disponível. Tente de novo mais tarde.');
   }
-  const now = Date.now();
+  const now = Date.now(), adOn = await hasAnuncio(env), reg = adOn ? user.region : 0;
   if (p === '/api/cursos' && m === 'GET') {
     const mod = url.searchParams.get('m'), off = Math.max(0, Math.min(3000, Number(url.searchParams.get('o')) | 0));
     const where = ["c.estado = 'aprovado'", 'u.suspended = 0', 'NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ?1 AND b.blocked_id = c.user_id) OR (b.blocker_id = c.user_id AND b.blocked_id = ?1))'];
     const args = [user.id];
     if (MODS.includes(mod)) { where.push('c.modalidade = ?2'); args.push(mod); }
-    const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE ${where.join(' AND ')} ORDER BY dest DESC, c.updated_at DESC LIMIT ${POR_PAGINA + 1} OFFSET ${off}`).bind(...args).all();
+    const r = await env.DB.prepare(`SELECT ${COLS(now, reg)} ${FROM} WHERE ${where.join(' AND ')} ORDER BY dest DESC, c.updated_at DESC LIMIT ${POR_PAGINA + 1} OFFSET ${off}`).bind(...args).all();
     const l = r.results;
     let lista = l.slice(0, POR_PAGINA).map((x) => cursoOut(x, { dono: x.user_id === user.id }));
     /* curso turbinado (Plus): logo depois dos cursos com Destaque, por 24 horas, marcado "Em destaque". Só na 1ª página; os outros seguem na mesma ordem
        (quem tem Destaque continua antes de quem não tem). Ninguém some: o curso só sai da posição dele para ir ao topo. */
     if (!off && (await hasCursoTurbo(env))) {
       try {
-        const tb = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.turbo_ate > ?${args.length + 1} AND ${where.join(' AND ')} ORDER BY c.turbo_ate DESC LIMIT 1`).bind(...args, now).first(); /* idx_cursos_turbo */
+        const tb = await env.DB.prepare(`SELECT ${COLS(now, reg)} ${FROM} WHERE c.turbo_ate > ?${args.length + 1} AND ${where.join(' AND ')} ORDER BY c.turbo_ate DESC LIMIT 1`).bind(...args, now).first(); /* idx_cursos_turbo */
         if (tb) {
           const sai = lista.findIndex((x) => x.id === tb.id);
           if (sai >= 0) lista.splice(sai, 1); /* se ele estava mais abaixo, a 1ª página só ganha um a mais: ninguém sai da lista */
@@ -191,7 +195,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     const u = await env.DB.prepare(`SELECT u.id, u.name, u.avatar, u.is_private, u.verified, u.role, ${VERDE('u')} AS verde, v.conferido_at, (COALESCE(v.destaque_ate, 0) > ?) AS dest FROM users u LEFT JOIN vendedores v ON v.user_id = u.id WHERE u.id >= ? AND u.id < ? AND u.suspended = 0 LIMIT 1`).bind(now, pre, pre + 'g').first();
     if (!u || u.role === ROLE_EST) throw new HttpError(404, 'Loja não encontrada.');
     if (await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1)').bind(user.id, u.id).first()) throw new HttpError(404, 'Loja não encontrada.');
-    const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.user_id = ? AND c.estado = 'aprovado' ORDER BY c.updated_at DESC LIMIT 60`).bind(u.id).all();
+    const r = await env.DB.prepare(`SELECT ${COLS(now, reg)} ${FROM} WHERE c.user_id = ? AND c.estado = 'aprovado' ORDER BY c.updated_at DESC LIMIT 60`).bind(u.id).all();
     return json({ vendedor: { id: u.id, name: u.name, ...(u.avatar && !u.is_private ? { avatar: u.avatar } : {}), verified: !!u.verified, ...(u.verde ? { verde: u.verde } : {}), conferido: !!u.conferido_at, destaque: !!u.dest, slug: lojaSlug(u) }, cursos: r.results.map((x) => cursoOut(x)) });
   }
   /* pausar e reativar o próprio curso (sai e volta da vitrine; nada é apagado). Curso retirado pelo UniRad o vendedor não reativa. */
@@ -207,7 +211,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
   }
   const sm = p.match(/^\/api\/cursos\/s\/([a-z0-9-]{1,80})$/);
   if (sm && m === 'GET') {
-    const r = await env.DB.prepare(`SELECT ${COLS(now)}, u.suspended ${FROM} WHERE c.slug = ?`).bind(sm[1]).first();
+    const r = await env.DB.prepare(`SELECT ${COLS(now, reg)}, u.suspended ${FROM} WHERE c.slug = ?`).bind(sm[1]).first();
     const dono = !!r && (r.user_id === user.id || !!user.is_admin);
     if (!r || (!dono && (r.estado !== 'aprovado' || r.suspended))) throw new HttpError(404, 'Este curso não está disponível.');
     return json({ curso: cursoOut(r, { dono }) });
@@ -215,12 +219,13 @@ export async function cursosApi(req, env, user, p, m, url, h) {
   if (p === '/api/cursos' && m === 'POST') {
     if (user.role === ROLE_EST) throw new HttpError(403, 'Estudante não vende cursos. Divulgar curso é para quem tem CRTR.');
     const b = await readJson(req);
-    const c = limpa(b, { str, bad });
+    const c = limpa(b, { str, bad }), onde = adOn && b.onde != null ? ondeDe(b.onde, user.region, bad) : null;
     if (c.imagem) await ownUpload(env, user, c.imagem);
     if (!(await pwAllow(env, 'cu:' + user.id, 10, DAY))) throw new HttpError(429, 'Você já enviou 10 cursos hoje. Tente de novo amanhã.');
     const id = crypto.randomUUID(), slug = await slugLivre(env, c.titulo);
     await env.DB.prepare('INSERT INTO cursos (id, slug, user_id, titulo, descricao, imagem, modalidade, preco, link, cidade, estado, cliques, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'analise\', 0, ?, ?)')
       .bind(id, slug, user.id, c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, now, now).run();
+    if (onde) await env.DB.prepare('UPDATE cursos SET destaque_onde = ? WHERE id = ?').bind(onde, id).run();
     return json({ ok: true, id, slug, estado: 'analise' }, 201);
   }
   const cm = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/clique$/);
@@ -236,13 +241,19 @@ export async function cursosApi(req, env, user, p, m, url, h) {
   /* ---- painel do vendedor: Meus cursos (estado, motivo e cliques de cada um), editar e apagar ---- */
   if (p === '/api/cursos/meus' && m === 'GET') {
     const r = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.user_id = ? ORDER BY c.created_at DESC LIMIT 100`).bind(user.id).all();
-    const v = await env.DB.prepare('SELECT conferido_at, destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(user.id).first();
+    const v = await env.DB.prepare(`SELECT conferido_at, destaque_ate, gratis_usado${adOn ? ', botao_off' : ''} FROM vendedores WHERE user_id = ?`).bind(user.id).first(), od = new Map();
+    if (adOn) for (const x of (await env.DB.prepare('SELECT id, destaque_onde FROM cursos WHERE user_id = ? AND destaque_onde IS NOT NULL').bind(user.id).all()).results) od.set(x.id, x.destaque_onde);
     const ativo = !!(v && v.destaque_ate > now);
     /* sem Destaque, o contador fica trancado: os cliques continuam somando, mas o número não vai para a tela */
     const tb = new Map();
     if (await hasCursoTurbo(env)) { try { for (const x of (await env.DB.prepare('SELECT id, turbo_ate FROM cursos WHERE user_id = ? AND turbo_ate IS NOT NULL').bind(user.id).all()).results) tb.set(x.id, x.turbo_ate); } catch { /* opcional */ } }
     const plus = !!(h.temPlano && h.temPlano(user, 'plus')), pr = await precoDestaque(env);
-    return json({ plus, precoPlus: precoComPlus(pr), turboOk: await hasCursoTurbo(env), cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; if (tb.has(x.id)) o.turboAte = tb.get(x.id); return o; }), vendedor: { conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
+    return json({ plus, precoPlus: precoComPlus(pr), turboOk: await hasCursoTurbo(env), cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; if (tb.has(x.id)) o.turboAte = tb.get(x.id); if (od.has(x.id)) o.onde = od.get(x.id); return o; }), anuncio: adOn, vendedor: { ...(v && v.botao_off ? { botaoOff: true } : {}), conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
+  }
+  /* regiões do CRTR onde ainda não há ninguém (até 19 leituras, pelo índice de região), para avisar quem escolhe onde o anúncio aparece */
+  if (p === '/api/cursos/regioes' && m === 'GET') {
+    const r = await env.DB.prepare('WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 19) SELECT n FROM r WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.region = r.n)').all();
+    return json({ vazias: r.results.map((x) => x.n) });
   }
   const em = p.match(/^\/api\/cursos\/([0-9a-f-]{36})$/);
   if (em && (m === 'PUT' || m === 'DELETE')) {
@@ -254,7 +265,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
       return json({ ok: true });
     }
     if (user.role === ROLE_EST) throw new HttpError(403, 'Estudante não vende cursos. Divulgar curso é para quem tem CRTR.');
-    const c = limpa(await readJson(req), { str, bad });
+    const b = await readJson(req), c = limpa(b, { str, bad }), onde = adOn && b.onde != null ? ondeDe(b.onde, user.region, bad) : null; /* onde o Destaque aparece: muda na hora, sem nova análise */
     if (c.imagem && c.imagem !== cur.imagem) await ownUpload(env, user, c.imagem);
     /* volta para a análise só se mudar título, descrição ou link (ou se o curso ainda não estava aprovado ou pausado);
        preço, tipo, cidade e foto mudam sem nova análise. Curso retirado pelo UniRad volta para a análise. O link /curso/nome não muda. */
@@ -262,6 +273,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     const estado = !muda && (cur.estado === 'aprovado' || cur.estado === 'pausado') ? cur.estado : 'analise';
     await env.DB.prepare('UPDATE cursos SET titulo = ?, descricao = ?, imagem = ?, modalidade = ?, preco = ?, link = ?, cidade = ?, estado = ?, motivo = CASE WHEN ? = \'analise\' THEN NULL ELSE motivo END, updated_at = ? WHERE id = ?')
       .bind(c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, estado, estado, estado === 'analise' ? now : cur.updated_at, cur.id).run();
+    if (onde) await env.DB.prepare('UPDATE cursos SET destaque_onde = ? WHERE id = ?').bind(onde, cur.id).run();
     if (cur.imagem && cur.imagem !== c.imagem && h.soltaFoto) await h.soltaFoto(cur.imagem);
     return json({ ok: true, estado });
   }
@@ -270,11 +282,11 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     if (!user.is_admin) throw new HttpError(403, 'Só o fundador aprova cursos.');
     if (p === '/api/cursos/admin' && m === 'GET') {
       const fila = await env.DB.prepare(`SELECT ${COLS(now)} ${FROM} WHERE c.estado = 'analise' ORDER BY c.updated_at ASC LIMIT 50`).all();
-      const todos = await env.DB.prepare(`SELECT c.id, c.slug, c.user_id, c.titulo, c.estado, c.cliques, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde, v.conferido_at, v.destaque_ate, v.gratis_usado ${FROM} ORDER BY c.created_at DESC LIMIT 1000`).all();
+      const todos = await env.DB.prepare(`SELECT c.id, c.slug, c.user_id, c.titulo, c.estado, c.cliques, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde, v.conferido_at, v.destaque_ate, v.gratis_usado${adOn ? ', v.botao_off' : ''} ${FROM} ORDER BY c.created_at DESC LIMIT 1000`).all();
       const vend = new Map();
       for (const x of todos.results) {
         let a = vend.get(x.user_id);
-        if (!a) vend.set(x.user_id, (a = { id: x.user_id, name: x.name, ...(x.avatar ? { avatar: x.avatar } : {}), verified: !!x.verified, ...(x.verde ? { verde: x.verde } : {}), conferido: !!x.conferido_at, destaque: x.destaque_ate > now ? x.destaque_ate : null, ate: x.destaque_ate || null, gratis: !x.gratis_usado, cliques: 0, cursos: [] }));
+        if (!a) vend.set(x.user_id, (a = { id: x.user_id, name: x.name, ...(x.avatar ? { avatar: x.avatar } : {}), verified: !!x.verified, ...(x.verde ? { verde: x.verde } : {}), conferido: !!x.conferido_at, destaque: x.destaque_ate > now ? x.destaque_ate : null, ate: x.destaque_ate || null, gratis: !x.gratis_usado, ...(adOn ? { botao: !x.botao_off } : {}), cliques: 0, cursos: [] }));
         a.cliques += x.cliques; a.cursos.push({ id: x.id, slug: x.slug, titulo: x.titulo, estado: x.estado, cliques: x.cliques });
       }
       return json({ fila: fila.results.map((x) => cursoOut(x, { dono: true })), vendedores: [...vend.values()].sort((a, b) => b.cliques - a.cliques || a.name.localeCompare(b.name)), preco: await precoDestaque(env) });
@@ -319,6 +331,7 @@ export async function cursosApi(req, env, user, p, m, url, h) {
       else if (b.destaque === 'lembrar') { await notify(env, { to: uid, type: 'destlemb', snippet: DEST_AVISO.destlemb, go: 'meuscursos' }).catch(() => {}); return json({ ok: true, lembrado: true }); }
       await env.DB.prepare('INSERT INTO vendedores (user_id, conferido_at, destaque_ate, gratis_usado) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET conferido_at = excluded.conferido_at, destaque_ate = excluded.destaque_ate, gratis_usado = excluded.gratis_usado')
         .bind(uid, v.conferido_at, v.destaque_ate, v.gratis_usado ? 1 : 0).run();
+      if (adOn && typeof b.botao === 'boolean') await env.DB.prepare('UPDATE vendedores SET botao_off = ? WHERE user_id = ?').bind(b.botao ? 0 : 1, uid).run(); /* botão de venda no status */
       return json({ ok: true, conferido: !!v.conferido_at, destaque: v.destaque_ate && v.destaque_ate > now ? v.destaque_ate : null, gratis });
     }
     throw new HttpError(404, 'Não encontrado.');

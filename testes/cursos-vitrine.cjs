@@ -1,6 +1,6 @@
 /* UniRad Cursos, fase 1: vitrine e cursos (dez/2026).
    Aba Cursos (o atalho "Cursos" do Início) com filtros Todos / Online / Presencial / E-books; curso de vendedor em Destaque
-   vem primeiro, com cartão maior, borda amarela e a etiqueta "Em destaque"; sem Destaque o cartão é compacto.
+   vem primeiro, com cartão maior, borda amarela e a etiqueta "Patrocinado"; sem Destaque o cartão é compacto.
    Curso só aparece aprovado; "Ver curso" abre o link externo e conta 1 clique por pessoa a cada 24 horas.
    "Divulgar meu curso": quem tem CRTR envia para análise; estudante não vende. Link unirad.app.br/curso/nome:
    sem conta mostra o curso e leva ao cadastro; com conta abre o curso. Compartilhar curso: chat, status/outras redes,
@@ -115,7 +115,7 @@ const fotoPng = (pg, cor) => pg.evaluate(async (cor) => { const c = document.cre
     await X.tap('.pill[data-c="cursos"]'); await pg.waitForSelector('.cucard', { timeout: 8000 }).catch(() => {}); await sleep(500);
     const v = await pg.evaluate(() => { const sh = document.querySelector('.sheet'); const cs = [...document.querySelectorAll('.cucard')]; const d = cs[0]; return { titulo: sh && sh.querySelector('h3') && sh.querySelector('h3').textContent, fil: [...document.querySelectorAll('[data-action="cu-filtro"]')].map((b) => b.textContent), n: cs.length, dest: d && d.classList.contains('dest'), tag: d && (d.querySelector('.cutag') || {}).textContent, borda: d && getComputedStyle(d).borderTopColor, hd: d && d.getBoundingClientRect().height, hc: cs[1] && cs[1].getBoundingClientRect().height, segundoDest: cs[1] && cs[1].classList.contains('dest'), novo: !!document.querySelector('[data-action="cu-novo"]') }; });
     check(`${n}: o atalho "Cursos" abre a vitrine com Todos / Online / Presencial / E-books`, v.titulo === 'Cursos' && v.fil.join('|') === 'Todos|Online|Presencial|E-books' && v.novo, JSON.stringify(v));
-    check(`${n}: Destaque primeiro, cartão maior com borda amarela e "Em destaque"; os outros compactos`, v.dest && v.tag === 'Em destaque' && v.borda === 'rgb(245, 179, 1)' && v.hd > v.hc * 2 && !v.segundoDest, JSON.stringify(v));
+    check(`${n}: Destaque primeiro, cartão maior com borda amarela e "Patrocinado"; os outros compactos`, v.dest && v.tag === 'Patrocinado' && v.borda === 'rgb(245, 179, 1)' && v.hd > v.hc * 2 && !v.segundoDest, JSON.stringify(v));
     check(`${n}: vitrine sem rolagem para o lado`, (await larg(pg)) <= 0);
     if (CAP && (n === '390 claro' || n === '360 escuro')) await pg.screenshot({ path: path.join(PREV, `vitrine-${nomeCap(n)}.png`) });
     await X.tap('[data-action="cu-filtro"][data-v="ebook"]'); await sleep(900);

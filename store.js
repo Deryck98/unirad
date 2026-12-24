@@ -182,6 +182,8 @@ const api = {
   viewStory(id) { return call('POST', `/stories/${id}/view`); },
   async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },
   zapStory(id, reaction) { return call('POST', `/stories/${id}/zap`, reaction ? { reaction } : undefined); },
+  storyToque(id) { return call('POST', `/stories/${id}/toque`); },
+  regioesVazias() { return call('GET', '/cursos/regioes'); },
   storyViews(id) { return call('GET', `/stories/${id}/views`); },
   storyVotes(id) { return call('GET', `/stories/${id}/votes`); },
   storyDeslize(id) { return call('GET', `/stories/${id}/deslize`); },
