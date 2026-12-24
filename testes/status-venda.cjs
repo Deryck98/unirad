@@ -4,7 +4,7 @@
    fora quem a pessoa segue; toque contado uma vez por pessoa; números só para o dono; plano vencido tira tudo na hora;
    anônimo nunca; 3 por dia; 3 denúncias de golpe tiram o botão; fundador desliga; cursos com "Patrocinado" e região.
    No código antigo falha; no novo passa. Só nomes inventados e foto desenhada.
-   Uso: node testes/status-venda.cjs (servidor local, migração 0064 no banco local; PARTE=servidor ou PARTE=tela roda só uma;
+   Uso: node testes/status-venda.cjs (servidor local, migração 0065 no banco local; PARTE=servidor ou PARTE=tela roda só uma;
    CAPTURA=1 salva as telas em previas/status-venda-pronto) */
 const { chromium, devices } = require('playwright');
 const { execSync } = require('child_process');

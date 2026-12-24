@@ -12,7 +12,7 @@ const ID = /^[0-9a-f-]{36}$/;
 
 let pronto = false;
 export async function hasAnuncio(env) {
-  if (!pronto) { try { await env.DB.batch([env.DB.prepare('SELECT anuncio_onde, anuncio_mostras FROM stories LIMIT 0'), env.DB.prepare('SELECT toque FROM story_views LIMIT 0'), env.DB.prepare('SELECT destaque_onde FROM cursos LIMIT 0'), env.DB.prepare('SELECT botao_off FROM vendedores LIMIT 0'), env.DB.prepare('SELECT 1 FROM story_botao_den LIMIT 0')]); pronto = true; } catch { /* migração 0064 ainda não aplicada */ } }
+  if (!pronto) { try { await env.DB.batch([env.DB.prepare('SELECT anuncio_onde, anuncio_mostras FROM stories LIMIT 0'), env.DB.prepare('SELECT toque FROM story_views LIMIT 0'), env.DB.prepare('SELECT destaque_onde FROM cursos LIMIT 0'), env.DB.prepare('SELECT botao_off FROM vendedores LIMIT 0'), env.DB.prepare('SELECT 1 FROM story_botao_den LIMIT 0')]); pronto = true; } catch { /* migração 0065 ainda não aplicada */ } }
   return pronto;
 }
 /* anúncio valendo agora (s = stories) */
