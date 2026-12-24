@@ -6,3 +6,12 @@ export const FOTOS_MAX = 5; /* fotos por post (a 1ª é a capa). Mudar só aqui:
 export const VIDEO_SEG_MAX = 30; /* duração máxima, em segundos */
 export const VIDEO_MB_MAX = 15; /* tamanho máximo do arquivo, em MB */
 export const VIDEO_DIA_MAX = 3; /* vídeos por pessoa a cada 24 horas */
+/* Botão de venda no status (só para quem tem o plano Destaque dos cursos): vale para o app e para o servidor. */
+export const VENDA_TEXTOS = ['Saiba mais', 'Ver oferta', 'Chamar no WhatsApp']; /* o último só leva para o WhatsApp */
+export const VENDA_DIA_MAX = 3; /* status com botão por pessoa a cada 24 horas (apagar não devolve a vez) */
+export const VENDA_REGIOES_MAX = 5; /* regiões por anúncio */
+/* encurtadores: escondem o endereço de verdade, por isso não entram no botão */
+const ENCURTA = ['bit.ly', 'bitly.com', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'v.gd', 'buff.ly', 'cutt.ly', 'rb.gy', 'rebrand.ly', 'shorturl.at', 'short.io', 't.ly', 'tiny.cc', 'encurtador.com.br', 'encurta.net', 'bl.ink', 'adf.ly', 'lnkd.in', 'shre.ink', 'x.gd', 'l1nq.com', 'encr.pw', 'abre.ai', 'acesse.one', 'acesse.dev', 'l1nk.dev', 'surl.li', 'dub.sh', 'soo.gd', 's.id', 'qr.ae'];
+export const linkCurto = (u) => { let h = ''; try { h = new URL(u).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, ''); } catch { return false; } return ENCURTA.some((d) => h === d || h.endsWith('.' + d)); };
+/* WhatsApp digitado (DDD e número, com ou sem +55) -> só os números com o 55; vazio se não parece um telefone */
+export const zapNumero = (v) => { let n = String(v || '').replace(/\D/g, '').replace(/^0+/, ''); if (n.length >= 12 && n.startsWith('55')) n = n.slice(2); return /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(n) ? '55' + n : ''; };
