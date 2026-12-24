@@ -3654,6 +3654,27 @@ html[data-theme=dark] .sghost{--sgc:#5f6774;--sgl:#c9d0da}
 .sghost>svg>.sgp,.sghost>svg>.sgc{stroke:var(--sgc)}
 .sghost .sgp{stroke-width:1.5;stroke-dasharray:.1 1.75}
 .sghost .sgc{stroke-width:1.7}
-.sghost .sgluz{animation:sgluz 4s ease-in-out infinite}
-@keyframes sgluz{0%,65%{transform:translateX(0)}100%{transform:translateX(34px)}}
+.sghost .sgluz{animation:sgluz 2s ease-in-out infinite} /* a luz cruza em ~0,8 s e repete a cada ~2 s */
+@keyframes sgluz{0%,60%{transform:translateX(0)}100%{transform:translateX(34px)}}
 @media (prefers-reduced-motion:reduce){.sghost .sgluz{animation:none;display:none}}
+
+/* ===== Planos UniRad: um cartão por plano (o fechado aparece "Em breve") ===== */
+.pgintro{margin:0 0 10px}
+.pgcard{border:1px solid var(--line);border-radius:16px;padding:14px 14px 6px;margin:0 0 12px;background:var(--card)}
+.pgcard.seu{border-color:#1fa85a;box-shadow:0 0 0 1px #1fa85a inset}
+.pgcard.breve{border-style:dashed}
+.pgchead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pgchead b{font-size:17px}
+.pgcard .pgpreco{margin:4px 0 6px}
+.pgcard>.btn{width:100%;margin-bottom:10px}
+.pgtag{font-size:12px;font-weight:800;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pgtag.seu{background:rgba(31,168,90,.14);color:#137a40}
+.pgtag.breve{background:rgba(245,179,1,.18);color:#8a6100}
+html[data-theme=dark] .pgtag.seu{color:#4ad08a}
+html[data-theme=dark] .pgtag.breve{color:#f5c542}
+/* compositor: etiqueta Cursos vai para a aba Cursos */
+.cuaviso{display:flex;gap:10px;align-items:flex-start;border:1px solid rgba(245,179,1,.5);background:rgba(245,179,1,.1);border-radius:14px;padding:12px;margin:0 0 10px}
+.cuaviso[hidden]{display:none}
+.cuaviso>svg{flex:none;color:#b07d00;margin-top:2px}
+.cuaviso span{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+html[data-theme=dark] .cuaviso>svg{color:#f5c542}

@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   };
   const perfil = async (pg) => { await pg.evaluate(() => document.querySelector('nav.nav [data-t="perfil"]').click()); await sleep(1500); };
   const info = (pg) => pg.evaluate(() => { const g = document.querySelectorAll('.sghost'), h = document.querySelector('h2.pname'); const b = g[0]; const p = b && b.querySelector('svg > .sgp');
-    return { n: g.length, depoisDoNome: !!(b && h && h.contains(b) && b.previousElementSibling), cor: p ? getComputedStyle(p).stroke : '', anim: b ? getComputedStyle(b.querySelector('.sgluz')).animationName : '', luz: b ? getComputedStyle(b.querySelector('.sgluz')).display : '', larg: b ? b.getBoundingClientRect().width : 0 }; });
+    return { n: g.length, depoisDoNome: !!(b && h && h.contains(b) && b.previousElementSibling), cor: p ? getComputedStyle(p).stroke : '', anim: b ? getComputedStyle(b.querySelector('.sgluz')).animationName : '', dur: b ? getComputedStyle(b.querySelector('.sgluz')).animationDuration : '', luz: b ? getComputedStyle(b.querySelector('.sgluz')).display : '', larg: b ? b.getBoundingClientRect().width : 0 }; });
 
   /* 1) técnico com selo azul e sem plano: vê o selo no próprio perfil */
   let t = await tela(SEM);
@@ -52,7 +52,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('próprio perfil: um selo pontilhado logo depois do nome (e do selo azul)', a.n === 1 && a.depoisDoNome && a.larg >= 20 && a.larg <= 28, JSON.stringify(a));
   check('tema claro: cinza claro quase apagado', a.cor === 'rgb(180, 186, 195)', a.cor);
   check('a luzinha fica presa ao desenho (a máscara não anda junto com ela)', await t.pg.evaluate(() => { const l = document.querySelector('.sghost .sgluz'); return !l.hasAttribute('mask') && !!l.parentElement.getAttribute('mask'); }));
-  check('a luzinha anda (a cada ~4 s)', a.anim === 'sgluz' && a.luz !== 'none', JSON.stringify(a));
+  check('a luzinha anda e repete a cada ~2 s', a.anim === 'sgluz' && a.dur === '2s' && a.luz !== 'none', JSON.stringify(a));
+  { const css2 = css.replace(/\s/g, ''), k = (css2.match(/@keyframessgluz\{0%,(\d+)%/) || [])[1];
+    check('a luz cruza o desenho em ~0,8 s (o último 40% dos 2 s)', k && Math.abs((100 - Number(k)) / 100 * 2 - 0.8) < 0.05, k); }
   check('nenhuma consulta a mais por causa do selo', !rq.some((x) => /selo|plano/i.test(x)), JSON.stringify(rq));
   await t.pg.screenshot({ path: process.env.SHOT || '/dev/null' }).catch(() => {});
   await t.pg.click('h2.pname .sghost'); await sleep(1500);

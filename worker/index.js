@@ -53,6 +53,7 @@ async function hasEst(env) { if (!estCols) { try { await env.DB.prepare('SELECT 
 const WELCOME_EST = 'Que bom ter você aqui! O UniRad é a rede da radiologia do Brasil, e estudantes fazem parte dela. Seu selo amarelo mostra que você é estudante. Toque para ver o que você pode fazer no app.';
 const noEst = (user) => { if (user.role === ROLE_EST) throw new HttpError(403, EST_ONLY); };
 const DELAY_TYPES = ['Salário atrasado', 'Pagamento abaixo do piso', 'Hora extra / plantão sem pagar', 'Adicional não pago', 'Outro'];
+const CURSO_POST_MSG = 'Para divulgar curso, cadastre na aba Cursos. Lá ele passa pela análise antes de aparecer.';
 const CATS = ['geral', 'vagas', 'concursos', 'cursos', 'enquete', 'aviso', 'novidade']; /* novidade: só a conta oficial (Novidade do UniRad) */
 const TOPICS = { estrutura: 'scale', protecao: 'scale', dosimetro: 'scale', ambiente: 'scale', piso: 'yn', jornada: 'yn', pagamento: 'yn', desconto: 'yn', exigiu: 'yn', cresp: 'scale', cfisc: 'scale', cconta: 'scale', cdef: 'scale', couve: 'scale' };
 const COUNCIL = ['cresp', 'cfisc', 'cconta', 'cdef', 'couve'];
@@ -1580,6 +1581,8 @@ async function conferirPost(env, user, b, comLimite) {
   const official = b.official === true;
   if (official && !user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica como UniRad.');
   if (cat === 'novidade' && !official) throw bad('Escolha o tipo da publicação.');
+  /* divulgar curso é pela aba Cursos (passa pela aprovação do fundador). Só o fundador/Painel e a conta UniRad usam a etiqueta */
+  if (cat === 'cursos' && !user.is_admin) throw bad(CURSO_POST_MSG);
   const anon = official ? 0 : cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
   let community = null;
   if (b.community && !official) {
@@ -2790,8 +2793,10 @@ function badgesOf({ posts, bolts, followers, verified, created }) {
   return b.map(([id, name, desc]) => ({ id, name, desc }));
 }
 async function toggleRepost(env, user, id) {
-  const po = await env.DB.prepare('SELECT user_id, text, anon, community_id, official FROM posts WHERE id = ?').bind(id).first();
+  const po = await env.DB.prepare('SELECT user_id, text, anon, community_id, official, cat FROM posts WHERE id = ?').bind(id).first();
   if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+  /* post antigo com a etiqueta Cursos: dá para desfazer o compartilhamento, mas não para espalhar de novo */
+  if (po.cat === 'cursos' && !user.is_admin && !(await env.DB.prepare('SELECT 1 AS x FROM reposts WHERE post_id = ? AND user_id = ?').bind(id, eu(user)).first())) throw bad(CURSO_POST_MSG);
   if (po.community_id) throw new HttpError(403, 'Posts de comunidade não podem ser compartilhados fora dela.');
   const uid = eu(user);
   if (po.user_id === uid && !po.official) throw bad('Suas publicações já aparecem no seu perfil.');
