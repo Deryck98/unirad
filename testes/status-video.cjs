@@ -44,11 +44,11 @@ const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', 
   await q.click('#snew [data-action=vid-abrir]'); await sleep(400);
   await q.setInputFiles('#vidGal', longo); await q.waitForSelector('#vidcs:not([hidden])'); check('vídeo de 48 s: oferece cortar para 30 s', /0:48.*30 segundos/.test(await q.textContent('#vidct')), await q.textContent('#vidct'));
   await q.evaluate(() => { const r = document.getElementById('vidini'); r.value = 10; r.dispatchEvent(new Event('input', { bubbles: true })); }); check('escolhe o trecho', /De 0:10 até 0:40/.test(await q.textContent('#vidcf')));
-  await q.click('[data-action=vid-usar]'); await q.waitForSelector('.vidbarra'); check('mostra que está comprimindo no celular', /Comprimindo no seu celular.*não feche o app/s.test(await q.textContent('.vidcartao')) && /MB.*cerca de/s.test(await q.textContent('.vidmb')));
+  await q.click('[data-action=vid-usar]'); await q.waitForSelector('#vidprep'); check('mostra que está preparando no celular', /Preparando….*Não feche o app/s.test(await q.textContent('.vidgira')));
   await q.waitForSelector('#sed .sed-vid', { timeout: 90000 }); const v = await q.evaluate(async () => { const e = document.querySelector('.sed-vid'); return { d: e.duration, w: e.videoWidth, h: e.videoHeight }; });
   check('sai com até 30 s e em 720p', v.d <= 30.8 && v.d > 27 && Math.max(v.w, v.h) <= 1280, JSON.stringify(v));
   await q.route('**/api/status-video?seg=*', async (r) => { await sleep(500); await r.continue(); });
-  const env = q.waitForFunction(() => /Enviando… \d+%/.test((document.getElementById('sedenvst') || {}).textContent || '')).then(() => true, () => false);
+  const env = q.waitForFunction(() => /\d+%.*Enviando…/.test((document.getElementById('sedenv') || {}).textContent || '')).then(() => true, () => false);
   await q.click('[data-action=stedit-send]:visible'); check('mostra o progresso do envio', await env); await q.waitForFunction(() => !document.getElementById('sed'), null, { timeout: 20000 });
   await sleep(500); const meu = sql(`SELECT video, video_seg AS s, image FROM stories WHERE user_id = '${C.u.id}'`); check('status publicado com capa e vídeo', meu.length === 1 && !!meu[0].video && !!meu[0].image && meu[0].s === 30, JSON.stringify(meu));
   await q.reload(); await q.waitForSelector('.stitem'); await sleep(500); await q.click('.stitem [data-action=st-open]'); await q.waitForFunction(() => { const v = document.querySelector('.stad-vid video'); return v && v.currentTime > 0.4; });

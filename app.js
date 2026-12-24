@@ -709,7 +709,7 @@ function modalStEdit() {
   const cab = `<div class="sed-cab">${p.official ? `<span class="avofc">${logo(28, 'sed' + p.id)}</span>` : avatar(quem, p.authorAvatar, 'sm')}<b>${esc(quem)}</b></div>`;
   const texto = String(p.text || '').replace(/\s+/g, ' ').trim();
   const mini = img && texto ? `<p class="sed-mini"><b>${esc(quem)}</b> ${esc(texto.slice(0, 90))}${texto.length > 90 ? '… <span>mais</span>' : ''}</p>` : '';
-  const cartao = sn ? `<div class="sed-cartao sed-minha${sn.ar ? '' : ' sem-ar'}" id="sedCartao" data-g="img" style="transform:${stTf('img')};--ar:${sn.ar || 1}"><img class="sed-img" src="${img}" alt="${sn.video ? 'Capa do seu vídeo' : 'Sua foto'}" draggable="false">${sn.video ? `<video class="sed-vid" src="${sn.video.url}" muted loop autoplay playsinline aria-hidden="true"></video>` : ''}</div>` : `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
+  const cartao = sn ? `<div class="sed-cartao sed-minha${sn.ar ? '' : ' sem-ar'}" id="sedCartao" data-g="img" style="transform:${stTf('img')};--ar:${sn.ar || 1}"><img class="sed-img" src="${img}" alt="${sn.video ? 'Capa do seu vídeo' : 'Sua foto'}" draggable="false">${sn.video ? `<i class="sed-vidl" hidden></i><button type="button" class="sed-toca" aria-label="Continuar o vídeo" hidden>${vic('toca', 40)}</button>` : ''}</div>` : `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
     ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cab}${img ? `<img class="sed-img" src="${img}" alt="Imagem do post" draggable="false">` : `<div class="sed-txt">${esc(texto.slice(0, 220))}</div>`}${mini}<p class="sed-autor">@${esc(quem)}</p></div>`;
   const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
@@ -724,12 +724,12 @@ function modalStEdit() {
     + (ui.stSld ? `<div class="sed-ades stsld prev" data-g="sld" role="img" aria-label="${enqAria('Deslizante', ui.stSld.q)}" style="transform:${stTf('sld')}">${stSldCorpo(ui.stSld, null)}</div>` : '')
     + (ui.stCnt ? `<div class="sed-ades stcnt prev" data-g="cnt" role="img" aria-label="Contagem: ${esc(ui.stCnt.t)}" style="transform:${stTf('cnt')}">${stCntCorpo(ui.stCnt)}</div>` : '');
   /* coluna da direita: só Texto, Figurinhas e Desenho; o resto fica na folha de Figurinhas (stFigOpcoes) */
-  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="sx-fig" aria-label="Figurinhas">${ic('fig', 22)}</button>${sn && !sn.fila && Store.mode === 'api' ? `<button type="button" class="sed-fx" data-action="sx-draw" aria-label="Desenhar">${ic('edit', 18)}</button>` : ''}</div>`;
+  const ferr = `<div class="sed-ferr" role="group" aria-label="Ferramentas"><button type="button" data-action="stedit-text" aria-label="Texto">Aa</button><button type="button" data-action="sx-fig" aria-label="Figurinhas">${ic('fig', 22)}</button>${sn && !sn.fila && Store.mode === 'api' ? `<button type="button" class="sed-fx" data-action="sx-draw" aria-label="Desenhar">${ic('edit', 18)}</button>` : ''}${sn && sn.video ? '<button type="button" id="sedsom" data-action="sed-som"></button>' : ''}</div>`;
   /* legenda confirmada: bolhinha clara lá embaixo à esquerda, no lugar do campo, logo acima da pílula (como no Instagram); tocar reabre a folha */
   const leg = (ui.stCap || '').trim();
   const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
   const legw = leg ? `<div class="sed-legw">${bolha}</div>` : '<div class="sed-legw"><button type="button" class="sed-leg sed-legbtn" data-action="stedit-leg">Adicione uma legenda…</button></div>';
-  const enviar = `${ui.stEnviando ? '<span class="sed-envst' + (ui.sn && ui.sn.video ? ' vid' : '') + '" id="sedenvst" role="status">Enviando…</span>' : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${sn ? SED_IC.seguir : SED_IC.enviar}</button>`;
+  const enviar = `${ui.stEnviando ? (ui.sn && ui.sn.video ? `<div class="sed-envvid vidveu">${vAnel('sedenv', 'Enviando…', ui.sn.video.key ? '' : '0%')}</div>` : '<span class="sed-envst" role="status">Enviando…</span>') : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${sn ? SED_IC.seguir : SED_IC.enviar}</button>`;
   /* foto minha (como no Instagram): a legenda fica por cima da foto, no canto de baixo à esquerda; embaixo, uma linha só */
   const fila = sn && sn.fila, fit = fila && fila.itens[fila.i], falhas = fila ? fila.itens.filter((x) => x.err).length : 0;
   const filaH = fila ? `<span class="sed-fila" role="status">${fila.i + 1} de ${fila.itens.length}${fit.ok ? ' · publicada' : fit.err ? ' · não foi enviada' : ''}</span>` : '';
@@ -825,6 +825,7 @@ function bindStGestos(ov) {
     /* foto minha ocupa quase a tela toda: tocar nela (sem arrastar) também abre o texto */
     const naFoto = ui.stFoto && e.target.closest && e.target.closest('.sed-minha');
     if ((e.target !== palco && !naFoto) || ui.stPanel || ui.stSair || Date.now() - (ui.stArrastouEm || 0) < 250) return;
+    if (naFoto && ui.sn && ui.sn.video) return sedVidToca(); /* vídeo: tocar nele pausa ou continua; o texto fica no Aa */
     stPanelSet('text'); setTimeout(() => { const i = document.getElementById('sttextin'); if (i) i.focus(); }, 50);
   });
   palco.addEventListener('pointerdown', (e) => {
@@ -3332,6 +3333,9 @@ const VIC = {
 const vic = (n, z = 20) => `<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VIC[n]}</svg>`;
 const vMin = (s) => { const t = Math.max(0, Math.round(s || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const vMB = (b) => { const m = b / 1048576; return `${m < 10 ? m.toFixed(1).replace('.', ',') : Math.round(m)} MB`; };
+/* progresso do vídeo (preparar e enviar): anel girando com a porcentagem no meio */
+const vAnel = (id, fase, pct) => `<div class="vidanel" id="${id}" role="progressbar" aria-label="${fase}" aria-valuemin="0" aria-valuemax="100"${pct ? ' aria-valuenow="0"' : ''}><i class="luz" aria-hidden="true"></i><i class="aro" aria-hidden="true"></i><span><b>${pct}</b><small>${fase}</small></span></div>`;
+function vAnelPct(id, p) { const e = document.getElementById(id), n = Math.round(p * 100); if (e) { e.querySelector('b').textContent = n + '%'; e.setAttribute('aria-valuenow', n); } }
 const vCam = () => document.getElementById('stvid');
 let vStream = null;
 function vParaCamera() { if (vStream) { vStream.getTracks().forEach((t) => t.stop()); vStream = null; } }
@@ -3390,7 +3394,7 @@ async function vLigaCamera() {
   }
 }
 function vRec() {
-  const v = ui.vid; if (!v || !vStream) return; if (v.rec) return vRecPara();
+  const v = ui.vid; if (!v || !vStream) return; vLibera(); if (v.rec) return vRecPara();
   try { v.rec = gravaCamera(vStream); } catch { return toast('Este celular não consegue gravar por aqui. Use "Escolher da galeria".'); }
   const $ = (i) => document.getElementById(i), pinta = () => {
     const s = Math.min(VIDEO_SEG_MAX, v.rec ? v.rec.passou() : 0), t = $('vidtempo'); if (!v.rec || !t) return clearInterval(v.rel);
@@ -3430,15 +3434,15 @@ async function vLigaCorte() {
 }
 function vProc(v) {
   const x = v.falha;
-  return `<video id="vidver" playsinline muted></video><div class="vidcartao" role="dialog" aria-modal="true" aria-label="${x ? 'Vídeo grande demais' : 'Comprimindo o vídeo'}">${x ? `<b>Não coube em ${VIDEO_MB_MAX} MB</b><p>${esc(x.txt)}</p>${x.corta ? `<button type="button" class="btn" data-action="vid-cortar">Cortar para ${x.corta} s</button>` : ''}<button type="button" class="btn out" data-action="vid-volta">Escolher outro</button>`
-    : `<b>Comprimindo no seu celular…</b><div class="vidbarra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progresso"><i id="vidpb"></i></div><p><span id="vidpc">0%</span> · não feche o app</p><p class="vidmb"><s>${vMB(v.file.size)}</s> <span aria-hidden="true">➔</span> <b>cerca de ${vMB(vSeg(v) * (BITS_VIDEO + BITS_SOM) / 8)}</b></p><p>O vídeo sai em 720p e fica guardado só por 24 horas, junto com o status.</p><button type="button" class="btn out" data-action="vid-volta">Cancelar</button>`}</div>`;
+  if (!x) return `<video id="vidver" playsinline muted></video><div class="vidgira vidveu" role="dialog" aria-modal="true" aria-label="Preparando o vídeo no seu celular">${vAnel('vidprep', 'Preparando…', '0%')}<div class="vidgtx"><p>Não feche o app</p><button type="button" class="btn" data-action="vid-volta">Cancelar</button></div></div>`;
+  return `<video id="vidver" playsinline muted></video><div class="vidcartao" role="dialog" aria-modal="true" aria-label="Vídeo grande demais"><b>Não coube em ${VIDEO_MB_MAX} MB</b><p>${esc(x.txt)}</p>${x.corta ? `<button type="button" class="btn" data-action="vid-cortar">Cortar para ${x.corta} s</button>` : ''}<button type="button" class="btn out" data-action="vid-volta">Escolher outro</button></div>`;
 }
 const vMax = () => VIDEO_MB_MAX * 1048576;
 async function vUsar() {
   const v = ui.vid; if (!v || v.tela !== 'corta' || !v.dur) return; const seg = vSeg(v), inteiro = v.dur <= VIDEO_SEG_MAX + 0.5 && v.max === VIDEO_SEG_MAX;
   /* o iPhone só libera o som dentro do toque: o som do vídeo é ligado aqui, sem esperar nada, e o MESMO vídeo da tela segue
      para a redução. Ele vai direto para a gravação: não sai no alto-falante. */
-  const el = document.getElementById('vidver'); let fonte = null; el.loop = false;
+  vLibera(); const el = document.getElementById('vidver'); let fonte = null; el.loop = false;
   if (podeReduzir()) try { const C = window.AudioContext || window.webkitAudioContext; v.som = new C(); v.som.resume().catch(() => {}); fonte = v.som.createMediaElementSource(el); el.muted = false; el.play().catch(() => {}); } catch { fonte = null; }
   v.falha = null; const sinal = v.sinal = { cancelado: false };
   try {
@@ -3449,7 +3453,7 @@ async function vUsar() {
       v.falha = { txt: `Este celular não consegue cortar nem reduzir o vídeo por aqui (${vMB(v.file.size)}, ${vMin(v.dur)}). Corte no app de fotos, até ${VIDEO_SEG_MAX} segundos, e escolha de novo.` }; return vEntra('proc');
     }
     vEntra('proc'); document.getElementById('vidver').replaceWith(el);
-    const r = await reduzVideo(el, v.ini, seg, { som: v.som, fonte, sinal, avisa: (p) => { const b = document.getElementById('vidpb'), n = Math.round(p * 100); if (b) { b.style.width = n + '%'; b.parentNode.setAttribute('aria-valuenow', n); document.getElementById('vidpc').textContent = n + '%'; } } });
+    const r = await reduzVideo(el, v.ini, seg, { som: v.som, fonte, sinal, avisa: (p) => vAnelPct('vidprep', p) });
     if (sinal.cancelado || ui.vid !== v) return;
     if (r.blob.size > vMax()) { v.falha = { txt: `Mesmo reduzido, o vídeo ficou com ${vMB(r.blob.size)}. Quer cortar um pedaço?`, corta: Math.max(3, Math.floor(r.seg * vMax() / r.blob.size * 0.9)) }; return vPinta(); }
     await vPronto(r.blob, r.seg);
@@ -3459,11 +3463,34 @@ async function vUsar() {
 async function vPronto(blob, seg) {
   const v = ui.vid, capa = await (async () => { const u = URL.createObjectURL(blob); try { return await capaVideo(u); } finally { URL.revokeObjectURL(u); } })();
   if (ui.vid !== v || (v.sinal && v.sinal.cancelado) || !ui.sn) return;
-  vFecha();
+  const el = vLibera(); vFecha();
   await new Promise((r) => { const t = setTimeout(r, 800); window.addEventListener('popstate', () => { clearTimeout(t); r(); }, { once: true }); ui.skipPop = 1; history.go(-2); }); /* tira o menu e a tela de dentro do histórico */
   if (!ui.sn || ui.modal !== 'snew') return;
-  snSetBlob(capa.blob, { blob, seg, url: URL.createObjectURL(blob), w: capa.w, h: capa.h });
+  snSetBlob(capa.blob, { blob, seg, url: URL.createObjectURL(blob), w: capa.w, h: capa.h, el, para: false, mudo: false });
 }
+/* o vídeo do editor nasce dentro do toque (Continuar ou o botão de gravar): é o que o iPhone exige para tocar com som depois */
+function vLibera() {
+  const v = ui.vid; if (v.prev) return v.prev; const e = v.prev = document.createElement('video');
+  e.className = 'sed-vid'; e.playsInline = true; e.setAttribute('playsinline', ''); e.setAttribute('aria-hidden', 'true'); e.loop = true; e.play().catch(() => {}); e.pause(); return e;
+}
+/* revisar antes de publicar: toca COM som; tocar no vídeo pausa ou continua. Com um painel aberto, enviando ou fora do app, espera.
+   Roda a cada redesenho e devolve o MESMO vídeo ao lugar (não reinicia). Depois de publicado, quem assiste abre sem som. */
+let sedVidEl = null;
+function sedVid() {
+  const v = ui.sn && ui.sn.video, e = v && v.el;
+  if (sedVidEl && sedVidEl !== e) { sedVidEl.pause(); sedVidEl.removeAttribute('src'); sedVidEl.load(); }
+  sedVidEl = e || null; if (!e) return;
+  const l = document.querySelector('#sed .sed-vidl'); if (l) l.replaceWith(e);
+  if (e.src !== v.url) e.src = v.url;
+  e.muted = v.mudo;
+  const b = document.getElementById('sedsom'), k = document.querySelector('#sed .sed-toca');
+  if (b) { b.innerHTML = vic(v.mudo ? 'mudo' : 'som', 20); b.setAttribute('aria-label', v.mudo ? 'Ligar o som' : 'Desligar o som'); b.setAttribute('aria-pressed', String(!v.mudo)); }
+  if (k) k.hidden = !v.para;
+  if (ui.modal !== 'stedit' || !e.isConnected || v.para || ui.stPanel || ui.stX || ui.vezAsk || ui.stSair || ui.stEnviando || document.hidden) return e.pause();
+  if (e.paused) e.play().catch((x) => { if (x && x.name === 'NotAllowedError' && !e.muted) { v.mudo = true; toast('Toque no alto-falante para ouvir o vídeo.', false, 4000); sedVid(); } });
+}
+function sedVidToca() { const v = ui.sn && ui.sn.video; if (v) { v.para = !v.para; sedVid(); } }
+document.addEventListener('visibilitychange', () => { if (sedVidEl) sedVid(); });
 function vAcao(a) {
   const v = ui.vid; if (a === 'vid-abrir') return vAbre(); if (!v) return;
   if (a === 'vid-fecha' || a === 'vid-volta' || a === 'vid-foto') return history.back();
@@ -8320,7 +8347,7 @@ function fitSheet() {
 }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitSheet); window.visualViewport.addEventListener('scroll', fitSheet); }
 function bindModal() {
-  if (ui.modal !== 'story') stVidSolta(); /* saiu do status: para de baixar o vídeo */
+  sedVid(); if (ui.modal !== 'story') stVidSolta(); /* saiu do status: para de baixar o vídeo */
   if (ui.modal === 'crtr' || (ui.modal === 'crtrfix' && ui.crtrFix)) bindSignup(); /* mesma busca de região e mesma letra automática do cadastro */
   if (ui.modal === 'story') bindStory();
   if (ui.modal === 'snew') bindSn();
@@ -8625,6 +8652,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-open') { ui.sv = { g: Number(el.dataset.g), i: 0 }; const g = storyList()[ui.sv.g]; if (!g) { ui.sv = null; return; } if (!g.mine) { const k = g.stories.findIndex((x) => !x.seen); ui.sv.i = k < 0 ? 0 : k; } showStory(true); return openModal('story'); }
     if (a === 'quick-emoji') { const ci=document.getElementById('cin'); if(ci){ci.value=(ci.value?ci.value+' ':'')+el.dataset.e; ci.focus(); cConta();} return; }
+    if (a === 'sed-som') { const v = ui.sn && ui.sn.video; if (v) { v.mudo = !v.mudo; sedVid(); } return; }
     if (a === 'st-vpausa') { if (ui.sv) { ui.sv.vpausa = !ui.sv.vpausa; stVidBotoesPinta(); stVidSync(); } return; }
     if (a === 'st-vsom') { if (ui.sv && stVid) { ui.sv.som = !ui.sv.som; stVid.el.muted = !ui.sv.som; stVidBotoesPinta(); stVidSync(); } return; }
     if (a === 'st-quick') { const inp = document.getElementById('strin'), e = el.dataset.e; if (!inp) return; rxUsed(e); inp.blur(); stFlutua(e); return stReply(e); } /* envia, fecha o teclado, o status segue e o emoji sobe flutuando */
@@ -9301,7 +9329,7 @@ document.addEventListener('click', async (ev) => {
         const n=ui.sn; if(!n||!(n.blob||n.key)){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
         try {
           /* vídeo primeiro (é ele que tem limite); se algo falhar depois, o arquivo já enviado é reaproveitado e não conta de novo */
-          if (n.video && !n.video.key) n.video.key = await Store.uploadVideo(n.video.blob, n.video.seg, (p) => { const e = document.getElementById('sedenvst'); if (e) e.textContent = `Enviando… ${Math.round(p * 100)}%`; });
+          if (n.video && !n.video.key) n.video.key = await Store.uploadVideo(n.video.blob, n.video.seg, (p) => vAnelPct('sedenv', p));
           const image=n.key||(n.video&&n.video.capa)||await Store.upload(n.blob); if (n.video) n.video.capa=image; /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
           let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
           { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await Store.upload(f2.blob,{w:f2.w,h:f2.h}); } } /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
