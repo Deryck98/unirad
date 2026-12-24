@@ -196,7 +196,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const Vn = await tela(N0);
   check('Início: convite para quem não escolheu', await Vn.pg.evaluate(() => /Ache colegas parecidos com você/.test((document.querySelector('.ginv') || {}).textContent || '')));
   await Vn.pg.click('[data-action="tab"][data-t="perfil"]'); await sleep(1000);
-  check('meu perfil sem gostos: convite "Escolha seus hobbies e gostos" e convite da 1ª publicação', await Vn.pg.evaluate(() => /Escolha seus hobbies e gostos/.test(document.querySelector('main.prof').textContent) && /Faça sua primeira publicação/.test(document.querySelector('main.prof').textContent)));
+  check('meu perfil sem gostos: convite de hobbies (no celular, só no "Complete seu perfil") e convite da 1ª publicação', await Vn.pg.evaluate(() => (/Escolha seus hobbies e gostos/.test(document.querySelector('main.prof').textContent) || /Hobbies/.test((document.querySelector('main.prof .pcomp') || {}).textContent || '')) && /Faça sua primeira publicação/.test(document.querySelector('main.prof').textContent)));
   const vn = (await api(A.pg, 'GET', `/api/users/${N0.id}`)).d.user;
   check('perfil dos outros sem gostos: nada aparece', vn.gostos && vn.gostos.itens.length === 0);
   check('sem erro de JS', errs.length === 0, errs.join(' | '));

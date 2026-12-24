@@ -72,7 +72,8 @@ const PROIBIDO = /R\$|\d\s?%|Fale de salário|Relate atraso|cobranças ao consel
   await E.pg.evaluate(() => document.querySelector('.sheet.onb [data-action="onb-finish"], .sheet.onb [data-action="onb-next"]')?.click()); await sleep(800);
   await E.pg.evaluate(() => { if (document.querySelector('.sheet.onb')) document.querySelector('.sheet.onb [data-action="onb-next"]')?.click(); }); await sleep(800);
   await E.pg.evaluate(() => document.querySelector('.nav [data-action="tab"][data-t="perfil"]')?.click()); await sleep(1200);
-  await E.pg.evaluate(() => document.querySelector('main [data-action="open-guide"]')?.click()); await sleep(800);
+  await E.pg.evaluate(() => document.querySelector('.phero .pmenu')?.click()); await sleep(700); /* celular: Configurações no ☰ */
+  await E.pg.evaluate(() => document.querySelector('.sheet [data-action="open-guide"], main [data-action="open-guide"]')?.click()); await sleep(800);
   const guia = await E.pg.evaluate(() => (document.querySelector('.sheet') || {}).innerText || '');
   check('guia do estudante: explica o selo, as vagas e o "Estudante anônimo"', /Seu selo amarelo/.test(guia) && /Vagas/.test(guia) && /Estudante anônimo/.test(guia), guia.slice(0, 120));
   check('guia do estudante: sem "Relate atraso", sem convite a cobrar, com a nota do CRTR', !/Relate atraso|cobranças ao conselho/.test(guia) && /Fica com quem tem CRTR/.test(guia) && !PROIBIDO.test(guia), (guia.match(PROIBIDO) || [''])[0]);
@@ -98,7 +99,8 @@ const PROIBIDO = /R\$|\d\s?%|Fale de salário|Relate atraso|cobranças ao consel
   await T.pg.evaluate(() => document.querySelector('.sheet.onb [data-action="onb-skip"]')?.click()); await sleep(300);
   for (let i = 0; i < 4 && (await T.pg.evaluate(() => !!document.querySelector('.sheet.onb'))); i++) { await T.pg.evaluate(() => document.querySelector('.sheet.onb [data-action="onb-finish"], .sheet.onb [data-action="onb-next"]')?.click()); await sleep(600); }
   await T.pg.evaluate(() => document.querySelector('.nav [data-action="tab"][data-t="perfil"]')?.click()); await sleep(1200);
-  await T.pg.evaluate(() => document.querySelector('main [data-action="open-guide"]')?.click()); await sleep(800);
+  await T.pg.evaluate(() => document.querySelector('.phero .pmenu')?.click()); await sleep(700); /* celular: Configurações no ☰ */
+  await T.pg.evaluate(() => document.querySelector('.sheet [data-action="open-guide"], main [data-action="open-guide"]')?.click()); await sleep(800);
   const g2 = await T.pg.evaluate(() => (document.querySelector('.sheet') || {}).innerText || '');
   check('CRTR: guia de sempre', /Relate atraso de pagamento/.test(g2) && /cobranças ao conselho/.test(g2) && !/Seu selo amarelo|Fica com quem tem CRTR/.test(g2), g2.slice(0, 120));
   check('CRTR: sem erro de JS', T.errs.length === 0, T.errs.join(' | '));

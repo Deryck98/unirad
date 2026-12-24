@@ -56,6 +56,14 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --
   });
   const perfil = async (pg) => {
     await pg.locator('.nav [data-action="tab"][data-t="perfil"]').click(); await sleep(1000);
+    if (await pg.$('.phero .pmenu')) { /* celular: Configurações no ☰ do canto do perfil */
+      await pg.evaluate(() => document.querySelector('.phero .pmenu').click()); await sleep(800);
+      const r = await pg.evaluate(() => { const sh = document.querySelector('.sheet'), ap = sh && sh.querySelector('.themerow');
+        return { temConfig: !!(sh && document.getElementById('cfgBusca')), aparencia: ap ? [...ap.querySelectorAll('[data-action="theme"]')].map((b) => b.textContent.trim()) : [],
+          aparenciaPrimeiro: !!(ap && ap.parentElement.firstElementChild === ap && ap.parentElement === sh.querySelector('.cfglist')),
+          painel: sh ? [...sh.querySelectorAll('.cfglist [data-action="open-admin"]')].map((b) => b.textContent.trim()) : [] }; });
+      return r; /* deixa as Configurações abertas: os passos seguintes trocam o tema e abrem o Painel por elas */
+    }
     await pg.evaluate(() => { const h = [...document.querySelectorAll('h4.usec')].find((e) => /Configura/.test(e.textContent)); if (h) h.scrollIntoView({ block: 'start' }); }); await sleep(300);
     return pg.evaluate(() => {
       const h = [...document.querySelectorAll('h4.usec')].find((e) => /Configura/.test(e.textContent)), list = h && h.nextElementSibling;

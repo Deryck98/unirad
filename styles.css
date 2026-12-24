@@ -4066,3 +4066,27 @@ html:root .pcar .pcs .pimg,html:root .post .pimgwrap.fix.pcar .pcs .pimg{object-
 .svfs{border:0;padding:0;margin:0 0 14px;min-width:0}.svfs legend{padding:0;margin-bottom:8px;font-weight:600}.svfs .svop{background:var(--card)}
 html:root .svgr .stav.ring:not(.seen){background:#f5b301}
 .svnum{display:flex;gap:10px;margin:4px 0 8px}.svnum div{flex:1;padding:14px;border-radius:16px;background:var(--bg);text-align:center}.svnum b{display:block;font-size:30px;line-height:1.1}.svnum small{color:var(--muted);font-size:13px}.svnum div:last-child b{color:#c98f00}html[data-theme=dark] .svnum div:last-child b{color:#f5b301}.svnumx{margin:0 0 14px;font-size:13px;color:var(--muted);text-align:center}
+
+/* Perfil organizado (só no celular): ☰ no canto, Configurações em tela própria, aba Salvos, editar em grupos */
+@media (max-width:1023px){
+  html:root .phero.ig>.pmenu{position:absolute;top:0;right:0;z-index:3;width:44px;height:40px;border:0;border-radius:var(--r-s);background:transparent;color:var(--text);display:grid;place-items:center;padding:0}
+  html:root .phero.ig>.pmenu:active{background:var(--soft)}
+  html:root .phero.ig:has(>.pmenu){padding-top:20px} /* folga para o ☰ não encostar nos números */
+  html:root .phero.ig .prow:has(>[data-action=edit-profile]) .btn{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ptabs.tres button{flex:1}
+  .salvoinfo{display:flex;align-items:center;gap:6px;margin:10px 6px}
+  .savedtab{background:var(--card);border-radius:var(--r);margin:0 2px}
+  .cfgatalho{margin:18px 0 8px;border-radius:var(--r);background:var(--card)}
+  .cfgatalho>span{display:flex;align-items:center;gap:10px}
+  .cfgbusca{display:flex;align-items:center;gap:8px;margin:0 0 6px;padding:0 12px;height:44px;border-radius:var(--r);background:var(--soft);color:var(--muted)}
+  .cfgbusca input{flex:1;min-width:0;border:0;background:transparent;height:100%;font-size:16px;color:var(--text);padding:0;outline:none;box-shadow:none}
+  .cfgg{margin:16px 4px 6px;font-size:13px;color:var(--muted);font-weight:700}
+  .cfgg[hidden],.cfglist[hidden],.cfglist .lrow[hidden]{display:none}
+  .edatal{display:flex;gap:8px;overflow-x:auto;margin:0 0 4px;padding-bottom:2px;scrollbar-width:none}
+  .edatal::-webkit-scrollbar{display:none}
+  .edatal button{flex:none;height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--text);font-weight:600;font-size:14px}
+  .edg{margin:14px 0 0;padding:14px;border-radius:var(--r);background:var(--soft);scroll-margin-top:8px}
+  .edgt{margin:0 0 10px;font-size:16px;display:flex;flex-direction:column;gap:2px}
+  .edgt small{font-weight:400;font-size:13px}
+  .edav{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+}
