@@ -3911,3 +3911,53 @@ html:root .shresp textarea::placeholder{white-space:nowrap;overflow:hidden;text-
 @media(max-width:374px){html:root .chatfs .shlin .bub.shb{width:236px}.shrxs button{width:40px}html:root .shresp textarea{padding:11px 12px}}
 @media(prefers-reduced-motion:reduce){html:root .sheet.shsheet,.shok,html:root .shft .avatar{transition:none}.shp.esq i,.shp.esq b{animation:none}}
 }
+/* ===== post com várias fotos (carrossel) ===== */
+.pcar{position:relative;overflow:hidden}
+.pctrack{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.pctrack::-webkit-scrollbar{display:none}
+.pcs{flex:0 0 100%;width:100%;height:100%;padding:0;border:0;scroll-snap-align:start;scroll-snap-stop:always;background:var(--soft) linear-gradient(100deg,transparent 35%,rgba(255,255,255,.5) 50%,transparent 65%) 0 0/300% 100% no-repeat;animation:pcesq 1.3s linear infinite;touch-action:pan-x pan-y}
+html[data-theme=dark] .pcs{background-image:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.07) 50%,transparent 65%)}
+.pcs.ok{animation:none;background-image:none}
+.pcs .pimg{display:block;width:100%;height:100%;object-fit:cover}
+.pcs img:not([src]){visibility:hidden}
+@keyframes pcesq{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.pcs{animation:none}}
+.pcnt{position:absolute;top:10px;right:10px;padding:3px 9px;border-radius:999px;background:rgba(18,18,18,.68);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.02em;pointer-events:none}
+.pdots{display:flex;justify-content:center;gap:5px;padding:8px 0 2px}
+.pdots i{width:6px;height:6px;border-radius:50%;background:var(--muted);opacity:.35;transition:opacity .2s,background .2s}
+.pdots i.on{background:#2f6fed;opacity:1}
+.pmulti{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:2px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));pointer-events:none}
+.pmulti b{font-size:12px;font-weight:800}
+.pgi{position:relative}
+.pcthumb{position:relative;display:block;flex:none}
+.pcthumb>img{display:block}
+.svrow{align-items:center}
+.svth{position:relative;flex:none;width:56px;height:56px;border-radius:10px;overflow:hidden;background:var(--soft);margin-right:6px}
+.svth img{width:100%;height:100%;object-fit:cover;display:block}
+.svth .pmulti{top:3px;right:3px}
+.svth .pmulti svg{width:15px;height:15px}
+/* compositor: fileira de miniaturas */
+.fstrip[hidden]{display:none}
+.fsrow{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
+.fsrow::-webkit-scrollbar{display:none}
+.fth{position:relative;flex:none;width:76px;height:76px;border-radius:12px;overflow:hidden;background:var(--soft);touch-action:pan-x;user-select:none;-webkit-user-select:none;transition:transform .15s,box-shadow .15s}
+.fth img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.fth.drag{z-index:2;box-shadow:0 8px 22px rgba(0,0,0,.35);transition:none;outline:2px solid #2f6fed}
+.fth.alvo{outline:2px dashed #2f6fed;outline-offset:-2px;opacity:.7}
+.arrastando .fsrow{overflow:visible}
+.fcapa{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:6px;background:rgba(18,18,18,.7);color:#fff;font-size:11px;font-weight:700}
+.fx{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;background:rgba(18,18,18,.72);color:#fff}
+.fmais{flex:none;width:76px;height:76px;border-radius:12px;border:1.5px dashed var(--line);background:none;color:var(--muted);display:grid;place-items:center}
+.fsinfo{margin:2px 0 8px}
+.photobox .photobtn[hidden]{display:none}
+.pcard.postc>.pcthumb{padding:0}
+.pcard.postc .pcthumb .pmulti{top:8px;right:8px;background:rgba(18,18,18,.6);padding:3px 7px;border-radius:999px;filter:none;gap:4px}
+.pcard.postc .pcthumb .pmulti svg{width:14px;height:14px}
+/* celular: a foto do carrossel nunca passa da área livre entre as abas e a barra de baixo, para o contador (em cima)
+   e as bolinhas (embaixo) sempre caberem juntos na tela. Post de uma foto só fica como era. */
+@media (max-width:1023px){
+  html:root .post .pimgwrap.fix.pcar{max-height:calc(100vh - 215px)}
+  @supports (height:100svh){html:root .post .pimgwrap.fix.pcar{max-height:calc(100svh - 215px)}}
+}
+.shcard .pmulti{top:auto;bottom:8px;right:8px;z-index:2;background:rgba(18,18,18,.6);padding:3px 7px;border-radius:999px;filter:none;gap:4px}
+.shcard .pmulti svg{width:14px;height:14px}

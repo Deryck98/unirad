@@ -15,7 +15,7 @@ import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoT
 import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
 /* IP com hash (nunca guardado puro), para o limite contra spam do "Tenho interesse" sem conta */
 const ipHash = async (req) => (await sha256('cvi|' + (req.headers.get('cf-connecting-ip') || 'x'))).slice(0, 24);
-import { COMENTARIO_MAX, IDADE_MIN } from '../limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX } from '../limites.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
@@ -64,6 +64,9 @@ const PAGE = 20;
 const MAX_IMG = 1500000;
 /* foto: id + (opcional) medidas no nome, ex. 0b1c…_1080x1350.jpg; a miniatura do feed fica em t/<nome> */
 const KEY_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
+/* fotos extras do post (coluna fotos, migração 0063): lista de chaves, sem a capa */
+const lerFotos = (s) => { if (!s) return []; try { const a = JSON.parse(s); return Array.isArray(a) ? a.filter((k) => typeof k === 'string' && KEY_RE.test(k)).slice(0, FOTOS_MAX - 1) : []; } catch { return []; } };
+async function dropFotos(env, s) { for (const k of lerFotos(s)) await dropImage(env, k); }
 const THUMB_MAX = 600 * 1024;
 const REGION_MAX = 19;
 const AVISO_DIAS = 30; /* por quantos dias o Aviso do UniRad aparece no feed de cada região (no Brasil todo fica sempre) */
@@ -890,13 +893,13 @@ async function mentionSuggest(url, env, user) {
 
 async function listSaved(env, user) {
   const r = await env.DB.prepare(
-    `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.place, p.salary, p.image, p.poll, p.created_at FROM saves s JOIN posts p ON p.id = s.post_id
+    `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.place, p.salary, p.image, p.fotos, p.poll, p.created_at FROM saves s JOIN posts p ON p.id = s.post_id
      WHERE s.user_id = ?
        AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
        AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
      ORDER BY s.created_at DESC LIMIT 200`
   ).bind(eu(user), user.id, user.id, user.id, user.id).all();
-  return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at), image: p.image || '', place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
+  return json({ posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at), image: p.image || '', ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}), place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
 }
 
 /* Plus: turbinar 1 post por mês (migração 0057: posts.turbo_ate). Sem a coluna, nada muda e a rota avisa "em breve". */
@@ -1012,7 +1015,7 @@ async function listPosts0(url, env, user) {
   }
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ && authorQ !== OFC;
   const visibleSql = "p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
-  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official, p.concurso' + ((await hasTurbo(env)) ? ', p.turbo_ate' : '');
+  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official, p.concurso, p.fotos' + ((await hasTurbo(env)) ? ', p.turbo_ate' : '');
   let inner, iargs;
   if (sharedQ) {
     inner = `SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id = ?${catSql} AND (${visibleSql})`;
@@ -1103,7 +1106,7 @@ async function listPosts0(url, env, user) {
   return json({
     posts: posts.map((p) => ({
       id: p.id, cat: p.cat, scope: p.scope, region: p.region,
-      author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null,
+      author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null, ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}),
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
@@ -1416,8 +1419,8 @@ async function imageInUse(env, key) {
 async function removeCommunity(env, id) {
   await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)', [id], 'Apagado junto com a comunidade');
   await keepReportedPosts(env, 'SELECT id FROM posts WHERE community_id = ?', [id], 'Apagada junto com a comunidade');
-  const posts = await env.DB.prepare('SELECT id, image FROM posts WHERE community_id = ?').bind(id).all();
-  for (const po of posts.results) await dropImage(env, po.image);
+  const posts = await env.DB.prepare('SELECT id, image, fotos FROM posts WHERE community_id = ?').bind(id).all();
+  for (const po of posts.results) { await dropImage(env, po.image); await dropFotos(env, po.fotos); }
   await env.DB.batch([
     ...postPurge(env, 'SELECT id FROM posts WHERE community_id = ?', id),
     env.DB.prepare('DELETE FROM reports WHERE post_id IN (SELECT id FROM posts WHERE community_id = ?)').bind(id),
@@ -1576,6 +1579,16 @@ async function conferirPost(env, user, b, comLimite) {
   }
   let image = null;
   if (b.image) { image = str(b.image, 60); await ownUpload(env, user, image); }
+  /* várias fotos: a capa vai em image; as outras (até FOTOS_MAX - 1), na ordem, em fotos */
+  let fotos = null;
+  if (Array.isArray(b.fotos) && b.fotos.length) {
+    if (!image) throw bad('Escolha a foto de capa.');
+    if (b.fotos.length > FOTOS_MAX - 1) throw bad(`Até ${FOTOS_MAX} fotos por publicação.`);
+    const ks = b.fotos.map((k) => str(k, 60));
+    if (new Set([image, ...ks]).size !== ks.length + 1) throw bad('Foto repetida.');
+    for (const k of ks) await ownUpload(env, user, k);
+    fotos = JSON.stringify(ks);
+  }
   if (comLimite) await rateLimit(env, 'posts', user.id, 20, DAY);
   /* oficial: só o fundador publica como "UniRad" (sem nome nem foto pessoal) */
   const official = b.official === true;
@@ -1591,7 +1604,7 @@ async function conferirPost(env, user, b, comLimite) {
     if (!(await commRole(env, community, user.id))) throw new HttpError(403, 'Entre na comunidade para publicar.');
   }
   const concurso = cat === 'concursos' ? conferirConcurso(b.concurso) : null;
-  return { cat, scope, text, poll, image, official, anon, community, place: cat === 'vagas' ? str(b.place, 80) : null, salary: cat === 'vagas' ? str(b.salary, 30) : null, concurso, mentions: b.mentions };
+  return { cat, scope, text, poll, image, fotos, official, anon, community, place: cat === 'vagas' ? str(b.place, 80) : null, salary: cat === 'vagas' ? str(b.salary, 30) : null, concurso, mentions: b.mentions };
 }
 
 /* Concurso: nome, órgão, vagas (opcional), inscrições até (AAAA-MM-DD) e link do edital (só https). Vai na coluna "concurso". */
@@ -1622,11 +1635,12 @@ const lerConcurso = (s) => { if (!s) return null; try { const c = JSON.parse(s);
 
 async function gravarPost(env, user, v, id) {
   const { cat, scope, text, poll, image, official, anon, community } = v;
+  const fotos = v.fotos || null;
   /* Aviso do UniRad: vale para o Brasil todo e para todas as regiões (região 0 = nenhuma região em especial) */
   const ofcAviso = official && cat === 'aviso';
-  await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official, concurso) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  await env.DB.prepare(`INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official, concurso${fotos ? ', fotos' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${fotos ? ', ?' : ''})`)
     .bind(id, user.id, cat, ofcAviso ? 'brasil' : scope, ofcAviso ? 0 : user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
-      v.place, v.salary, Date.now(), poll, image, community, official ? 1 : 0, v.concurso || null).run();
+      v.place, v.salary, Date.now(), poll, image, community, official ? 1 : 0, v.concurso || null, ...(fotos ? [fotos] : [])).run();
   const nowT = Date.now();
   if (!community) await saveTags(env, id, text, nowT);
   await saveMentions(env, user, id, text, v.mentions, official ? 'UniRad' : anon ? null : user.name, official);
@@ -1662,7 +1676,7 @@ function agdQuando(v, agora = Date.now()) {
   if (q > agora + AGD_ATE) throw bad('Dá para agendar até 30 dias para a frente.');
   return q;
 }
-const agdItem = (r) => { let d = {}; try { d = JSON.parse(r.dados); } catch { /* linha estragada */ } return { id: r.id, quando: r.quando, text: d.text || '', cat: d.cat || 'geral', scope: d.scope === 'brasil' ? 'brasil' : 'regiao', anon: d.anon !== false, image: d.image || null, poll: Array.isArray(d.poll) ? d.poll : null }; };
+const agdItem = (r) => { let d = {}; try { d = JSON.parse(r.dados); } catch { /* linha estragada */ } return { id: r.id, quando: r.quando, text: d.text || '', cat: d.cat || 'geral', scope: d.scope === 'brasil' ? 'brasil' : 'regiao', anon: d.anon !== false, image: d.image || null, ...(Array.isArray(d.fotos) && d.fotos.length ? { fotos: d.fotos } : {}), poll: Array.isArray(d.poll) ? d.poll : null }; };
 
 async function agendarPost(req, env, user) {
   if (user.role === ROLE_EST) throw new HttpError(403, 'Agendar posts é um benefício dos planos do UniRad para quem tem CRTR.');
@@ -1675,7 +1689,7 @@ async function agendarPost(req, env, user) {
   const max = agdMax(user);
   if (n >= max) throw bad(`Você já tem ${max} posts agendados. Espere um sair ou cancele um para marcar outro.`);
   const v = await conferirPost(env, user, b, true);
-  const dados = { cat: v.cat, scope: v.scope, text: v.text, poll: v.poll ? JSON.parse(v.poll) : null, image: v.image, anon: !!v.anon, place: v.place, salary: v.salary, concurso: v.concurso ? JSON.parse(v.concurso) : null, mentions: (Array.isArray(b.mentions) ? b.mentions : []).slice(0, 5).map((x) => ({ id: String(x && x.id ? x.id : x).slice(0, 36) })) };
+  const dados = { cat: v.cat, scope: v.scope, text: v.text, poll: v.poll ? JSON.parse(v.poll) : null, image: v.image, ...(v.fotos ? { fotos: JSON.parse(v.fotos) } : {}), anon: !!v.anon, place: v.place, salary: v.salary, concurso: v.concurso ? JSON.parse(v.concurso) : null, mentions: (Array.isArray(b.mentions) ? b.mentions : []).slice(0, 5).map((x) => ({ id: String(x && x.id ? x.id : x).slice(0, 36) })) };
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO agendados (id, user_id, quando, dados, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, user.id, quando, JSON.stringify(dados), Date.now()).run();
   return json({ id, quando }, 201);
@@ -1701,7 +1715,7 @@ async function cancelarAgendado(env, user, id) {
   const r = await env.DB.prepare('DELETE FROM agendados WHERE id = ? AND user_id = ? RETURNING dados').bind(id, user.id).first();
   if (!r) throw new HttpError(404, 'Este post já saiu ou foi cancelado.');
   /* a foto que ia junto não é de nenhum post: apaga */
-  try { const img = JSON.parse(r.dados).image; if (img && !(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE image = ? LIMIT 1').bind(img).first())) await dropImage(env, img); } catch { /* a foto é o de menos */ }
+  try { const d = JSON.parse(r.dados); for (const img of [d.image, ...(Array.isArray(d.fotos) ? d.fotos : [])]) if (img && !(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE image = ? LIMIT 1').bind(img).first())) await dropImage(env, img); } catch { /* a foto é o de menos */ }
   return json({ ok: true });
 }
 /* Chamado a cada 10 minutos. O id do agendado vira o id do post: se duas rodadas se cruzarem, o segundo INSERT falha e o
@@ -2473,11 +2487,11 @@ async function storyAction(env, user0, id, action, m, req) {
 /* backup do banco: em partes (worker/backup.js) */
 
 async function removePost(env, id) {
-  const p = await env.DB.prepare('SELECT image FROM posts WHERE id = ?').bind(id).first();
+  const p = await env.DB.prepare('SELECT image, fotos FROM posts WHERE id = ?').bind(id).first();
   if (!p) return;
   await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id = ?', [id], 'Removido junto com a publicação pelo administrador', true);
   await keepReportedPosts(env, 'SELECT ?', [id], 'Removida pelo administrador', true);
-  await dropImage(env, p.image);
+  await dropImage(env, p.image); await dropFotos(env, p.fotos);
   await env.DB.batch([
     ...postPurge(env, 'SELECT ?', id),
     env.DB.prepare('DELETE FROM reports WHERE post_id = ?').bind(id),
@@ -2883,16 +2897,16 @@ async function reportPost(env, user, id) {
 }
 
 async function deletePost(env, user, id) {
-  let own = await env.DB.prepare('SELECT image, community_id FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  let own = await env.DB.prepare('SELECT image, fotos, community_id FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first();
   if (!own) {
-    const any = await env.DB.prepare('SELECT image, community_id FROM posts WHERE id = ?').bind(id).first();
+    const any = await env.DB.prepare('SELECT image, fotos, community_id FROM posts WHERE id = ?').bind(id).first();
     if (any && any.community_id && (await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ? AND role = 'admin'").bind(any.community_id, user.id).first())) own = any;
   }
   if (!own) throw new HttpError(404, 'Publicação não encontrada.');
   const byAuthor = !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first());
   await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id = ?', [id], 'Apagado junto com a publicação');
   await keepReportedPosts(env, 'SELECT ?', [id], byAuthor ? 'Apagada pelo autor' : 'Apagada pela administração da comunidade');
-  await dropImage(env, own.image);
+  await dropImage(env, own.image); await dropFotos(env, own.fotos);
   await env.DB.batch([
     ...postPurge(env, 'SELECT ?', id),
     env.DB.prepare('DELETE FROM reports WHERE post_id = ?').bind(id),
