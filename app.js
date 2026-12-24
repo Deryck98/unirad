@@ -1718,7 +1718,7 @@ function modalMeusCursos() {
   const item = (c) => `<div class="cumeu"><div class="row between gap8"><b class="cut">${esc(c.titulo)}</b>${cuEstTag(c.estado)}</div>
     ${c.motivo && c.estado !== 'aprovado' ? `<p class="small cumot">${c.estado === 'recusado' ? 'Motivo' : 'O que corrigir'}: ${esc(c.motivo)}</p>` : ''}
     <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · ${c.cliques != null ? `<b class="cucl">${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</b> em "Ver curso"` : `<span class="cutrava">${ic('lock', 12)} O contador é do plano Destaque</span>`}</small>
-    <div class="arow gap8 cuacts"><button class="btn out sm" data-action="cu-abrir" data-s="${esc(c.slug)}">Ver</button><button class="btn out sm" data-action="cu-editar" data-id="${c.id}">Editar</button>${M.plus && M.turboOk && c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-turbo" data-id="${c.id}">${ic('bolt', 14)} ${c.turboAte > Date.now() ? 'Em destaque' : 'Turbinar'}</button>` : ''}${c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-pausa" data-id="${c.id}" data-p="1">Pausar</button>` : c.estado === 'pausado' ? `<button class="btn sm" data-action="cu-pausa" data-id="${c.id}" data-p="0">Reativar</button>` : ''}<button class="btn out sm danger" data-action="cu-apagar" data-id="${c.id}">${ui.cuDel === c.id ? 'Excluir de vez' : 'Excluir'}</button></div>
+    <div class="arow gap8 cuacts"><button class="btn out sm" data-action="cu-abrir" data-s="${esc(c.slug)}">Ver</button><button class="btn out sm" data-action="cu-editar" data-id="${c.id}">Editar</button>${M.plus && M.turboOk && c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-turbo" data-id="${c.id}">${ic('bolt', 14)} ${c.turboAte > Date.now() ? 'Em destaque' : 'Turbinar'}</button>` : ''}${c.estado === 'aprovado' ? `<button class="btn out sm" data-action="cu-pausa" data-id="${c.id}" data-p="1">Pausar</button>` : c.estado === 'pausado' ? `<button class="btn sm" data-action="cu-pausa" data-id="${c.id}" data-p="0">Reativar</button>` : ''}<button class="btn out sm danger${ui.cuDel === c.id ? ' fim' : ''}" data-action="cu-apagar" data-id="${c.id}">${ui.cuDel === c.id ? 'Excluir de vez' : 'Excluir'}</button></div>
     ${ui.cuDel === c.id ? '<p class="small cudelav" role="alert">Excluir apaga o curso e os cliques. Não dá para desfazer. Toque em "Excluir de vez" para confirmar.</p>' : ''}</div>`;
   return sheet('Meus cursos', `${v.conferido ? `<p class="cuconfp">${cuConf({ conferido: true })} Seus cursos mostram o selo.</p>` : ''}${dest}
     <div class="shact"><button class="btn out sm" data-action="cu-loja" data-id="${esc((ui.user || {}).id || '')}">${ic('book', 16)} Minha loja</button><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>
@@ -2198,7 +2198,7 @@ function modalComments() {
   const p = findPost((x) => x.id === ui.cpost);
   if (!p) return '';
   return `<div class="overlay" id="cov" data-action="close-modal"><div class="sheet csheet" role="dialog" aria-label="Comentários" data-stop="1" id="csheet">
-    <div class="grab" id="cgrab"><i></i></div><div class="ctitle">Comentários</div>${atuBar('in')}
+    <div class="grab" id="cgrab"><i></i></div><div class="ctitle">Comentários<button type="button" class="ghost cfecha" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${atuBar('in')}
     <div class="clist" id="clist">${commentsList(p)}</div>
     <div class="mlist" id="mlist" hidden></div>
     ${commentForm(p)}</div></div>`;
@@ -2254,7 +2254,7 @@ function composer() {
 
 function sheet(title, inner, sl) {
   return `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="${esc(title)}" data-stop="1" id="gsheet">
-    <div class="grab" id="grab"><i></i></div><div class="row between"><h3>${sl ? nomeSelo(title, sl) : esc(title)}</h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
+    <div class="grab" id="grab"><i></i></div><div class="row between shh"><h3>${sl ? nomeSelo(title, sl) : esc(title)}</h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
 }
 
 const TERMS = `<ul class="rules">
@@ -7326,12 +7326,18 @@ function followBtn(u) {
   const label = u.state === 'ok' ? 'Seguindo' : u.state === 'pending' ? 'Pedido enviado' : u.private ? 'Pedir para seguir' : 'Seguir';
   return `<div class="prow"><button class="btn ${u.state === 'none' ? 'navy' : 'out'}" id="ufollow" data-action="follow" data-id="${u.id}">${label}</button>${msgBtn(u)}${shareBtn(u)}</div>`;
 }
-function askReason() {
+/* "Qual o motivo?": janela de baixo como as outras (alça, deslizar para fechar e um passo no botão voltar).
+   Quem fecha é sempre o voltar (popstate): só então a resposta sai, para não cruzar com outro passo do histórico. */
+async function askReason() {
+  /* vindo de um menu que acabou de fechar, espera o passo dele sair do histórico antes de pôr o seu */
+  if (ui.skipPop) await new Promise((r) => { window.addEventListener('popstate', r, { once: true }); setTimeout(r, 500); });
   return new Promise((res) => {
     const d = document.createElement('div'); d.className = 'reasonov';
-    d.innerHTML = `<div class="reasonbox"><b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button></div>`;
-    d.addEventListener('click', (e) => { const b = e.target.closest('[data-why]'); if (!b && e.target !== d) return; d.remove(); res(b ? b.dataset.why : ''); });
-    document.body.appendChild(d);
+    d.innerHTML = `<div class="reasonbox" id="motivo" role="dialog" aria-modal="true" aria-label="Qual o motivo?"><div class="grab"><i></i></div><b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button></div>`;
+    const m = { why: '', saindo: false, fim: () => { ui.motivo = null; d.remove(); res(m.why); } };
+    const fecha = (why = '') => { if (m.saindo) return; m.saindo = true; m.why = why; d.hidden = true; history.back(); };
+    d.addEventListener('click', (e) => { const b = e.target.closest('[data-why]'); if (b) fecha(b.dataset.why); else if (e.target === d) fecha(); });
+    ui.motivo = m; document.body.appendChild(d); pushH(); bindSheetDrag('motivo', null, () => fecha());
   });
 }
 function modalUser() {
@@ -7411,7 +7417,7 @@ function agrupaVolta(items, grp) {
 function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
-  const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Avisos" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between"><h3 class="ntitle">Avisos <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
+  const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Avisos" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between shh"><h3 class="ntitle">Avisos <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
   if (!d) return ntitle(loadingBox);
   const POSTREF = ['mention', 'like', 'haha', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'chaha', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
   const uni = ui.nbox === 'unirad';
@@ -8080,7 +8086,7 @@ function modalComm() {
   const mem = !!c.role;
   const posts = ui.commPosts;
   return sheet(c.name, `<div class="chead">${cbadge(c, 1)}<div><div class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'} · criada por ${esc(c.owner || 'alguém')}</div>${c.description ? `<p class="cabout">${esc(c.description)}</p>` : ''}</div></div>
-    <div class="row gap8" style="margin:10px 0">${mem ? `<button class="btn" style="flex:2" data-action="comm-post">${ic('plus', 18)} Publicar</button>${c.role === 'admin' ? `<button class="btn out" data-action="comm-members">Membros</button>` : ''}<button class="btn out" data-action="comm-leave">Sair</button>${c.role === 'admin' ? `<button class="btn out cmore" data-action="comm-menu" aria-label="Mais opções da comunidade" aria-expanded="${!!ui.commMenu}">${ic('dots', 20)}</button>` : ''}` : c.banned ? '' : `<button class="btn" style="flex:1" data-action="comm-join">Entrar na comunidade</button>`}</div>
+    <div class="row gap8 commact" style="margin:10px 0">${mem ? `<button class="btn" style="flex:2" data-action="comm-post">${ic('plus', 18)} Publicar</button>${c.role === 'admin' ? `<button class="btn out" data-action="comm-members">Membros</button>` : ''}<button class="btn out" data-action="comm-leave">Sair</button>${c.role === 'admin' ? `<button class="btn out cmore" data-action="comm-menu" aria-label="Mais opções da comunidade" aria-expanded="${!!ui.commMenu}">${ic('dots', 20)}</button>` : ''}` : c.banned ? '' : `<button class="btn" style="flex:1" data-action="comm-join">Entrar na comunidade</button>`}</div>
     ${c.role === 'admin' && ui.commMenu ? `<div class="cmenu2"><button class="shrow danger" data-action="comm-delete"><span class="shic">${ic('trash', 20)}</span><span><b>Apagar comunidade</b><small class="muted">Apaga a comunidade e as publicações dela</small></span></button></div>` : ''}
     ${c.banned ? '<p class="muted small">Os administradores tiraram você desta comunidade.</p>' : !mem ? '<p class="muted small">Entre para ver e publicar. Qualquer pessoa pode entrar.</p>' : !posts ? loadingBox : posts.length ? posts.map(postCard).join('') : emptyState('users', 'Nada por aqui ainda', 'Seja o primeiro a publicar.')}`);
 }
@@ -8212,6 +8218,7 @@ function openRootModal(html) { document.getElementById('modalRoot').innerHTML = 
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
 window.addEventListener('popstate', () => {
   if (ui.skipPop) { ui.skipPop = 0; return; }
+  if (ui.motivo) { ui.motivo.fim(); return; } /* janela "Qual o motivo?": o voltar fecha só ela */
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
   /* editor de status sem painel e com edição: o voltar do aparelho pergunta antes de sair (repõe o passo do editor e o da caixa) */
   if (ui.modal === 'stedit' && ui.stX) { ui.stLinkEd = null; pushH(); return svUmPasso(); } /* folha de Figurinhas, link, caixinha ou desenho: o voltar fecha só ela */
@@ -10844,7 +10851,7 @@ document.addEventListener('click', (ev) => {
 }, true);
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape' || ev.defaultPrevented || !wide()) return;
-  if (!ui.modal && !ui.rootModal) return;
+  if (!ui.modal && !ui.rootModal && !ui.motivo) return;
   /* digitando: o primeiro Esc só sai do campo (não perde o que foi escrito) */
   const t = ev.target;
   if (t && t.matches && t.matches('input,textarea,select,[contenteditable="true"]') && (t.value || t.textContent)) { t.blur(); return; }
