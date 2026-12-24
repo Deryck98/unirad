@@ -1,5 +1,5 @@
 /* Técnico/tecnólogo corrige o próprio CRTR (dez/2026).
-   - Perfil > Configurações: "Corrigir meu CRTR" (só quem tem CRTR; estudante e administrador não veem).
+   - Perfil > Configurações (no celular, pelo ☰ do canto): "Corrigir meu CRTR" (só quem tem CRTR; estudante e administrador não veem).
    - Mesmas travas do cadastro: letra T/N automática pela função, região, CRTR repetido recusado sem revelar de quem é.
    - No máximo 3 correções por dia. Ao corrigir: volta para "a conferir" (sem selo azul) e o fundador recebe
      "CRTR corrigido para conferir" no sino.
@@ -75,10 +75,11 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     };
     const S = await ctx(U), pg = S.pg;
     await S.tap('.nav [data-action="tab"][data-t="perfil"]'); await sleep(700);
-    const bt = await pg.$('main.prof [data-action="crtrfix-open"]');
+    if (await pg.$('.phero .pmenu')) { await S.tap('.phero .pmenu'); await sleep(700); } /* celular: Configurações ficam no ☰ do canto do perfil */
+    const bt = await pg.$('.sheet [data-action="crtrfix-open"], main.prof [data-action="crtrfix-open"]');
     check(`${n}: Perfil > Configurações tem "Corrigir meu CRTR"`, !!bt);
     if (!bt) { await S.c.close(); continue; }
-    await S.tap('main.prof [data-action="crtrfix-open"]'); await pg.waitForSelector('.sheet form[data-form="crtrfix"]', { timeout: 6000 }).catch(() => {});
+    await S.tap('.sheet [data-action="crtrfix-open"], main.prof [data-action="crtrfix-open"]'); await pg.waitForSelector('.sheet form[data-form="crtrfix"]', { timeout: 6000 }).catch(() => {});
     const fo = await pg.evaluate(() => { const s = document.querySelector('.sheet'); const f = s && s.querySelector('form[data-form="crtrfix"]'); return f ? { n: f.crtr.value, role: f.role.value, letra: document.getElementById('crtrLetter').textContent, reg: !!s.querySelector('#regionSearch'), grab: !!s.querySelector('.grab'), larg: s.scrollWidth - s.clientWidth, aviso: /selo azul sai/.test(s.textContent) } : null; });
     check(`${n}: folha já vem com o CRTR atual, função, letra T e região; avisa que o selo sai`, !!(fo && /^\d{3,6}$/.test(fo.n) && fo.role === 'Técnico em Radiologia' && fo.letra === 'T' && fo.reg && fo.grab && fo.larg === 0 && fo.aviso), JSON.stringify(fo));
     await pg.selectOption('.sheet select[name="role"]', 'Tecnólogo em Radiologia'); await sleep(200);
@@ -90,7 +91,7 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     const nn = num(); await pg.fill('.sheet #crtrIn', nn); await S.tap('.sheet form[data-form="crtrfix"] button[type="submit"]'); await sleep(1200);
     const d2 = rows(`SELECT crtr, role, verified FROM users WHERE id = '${U.id}'`)[0] || {};
     check(`${n}: salvar corrige, fecha a folha e mostra aviso`, d2.crtr === nn.padStart(5, '0') + 'N' && d2.role === 'Tecnólogo em Radiologia' && d2.verified === 0 && (await pg.evaluate(() => !document.querySelector('.sheet form[data-form="crtrfix"]'))), JSON.stringify(d2));
-    await S.tap('main.prof [data-action="crtrfix-open"]'); await pg.waitForSelector('.sheet form[data-form="crtrfix"]', { timeout: 6000 }).catch(() => {});
+    await S.tap('.sheet [data-action="crtrfix-open"], main.prof [data-action="crtrfix-open"]'); await pg.waitForSelector('.sheet form[data-form="crtrfix"]', { timeout: 6000 }).catch(() => {});
     await pg.goBack().catch(() => {}); await sleep(600);
     check(`${n}: voltar fecha a folha e fica no Perfil`, await pg.evaluate(() => !document.querySelector('.sheet form[data-form="crtrfix"]') && !!document.querySelector('main.prof')));
     check(`${n}: sem erro de JS nem de CSP`, !S.av.length, S.av.join(' | '));

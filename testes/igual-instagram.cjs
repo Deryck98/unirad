@@ -167,7 +167,7 @@ const IMG = /\/api\/img\//;
         check(`${tag}: ${nome}: nome com o selo certo e inteiro`, !!m && m.selo === sel && m.seloInteiro && m.corta !== 'clip', JSON.stringify(m && [m.nome, m.selo, m.seloInteiro, m.corta]));
         check(`${tag}: ${nome}: botões numa linha, 44 px`, !!m && m.bs.length > 0 && m.bs.every((b) => b.h === 44 && b.top === m.bs[0].top), JSON.stringify(m && m.bs));
         check(`${tag}: ${nome}: nada saindo da tela`, !!m && !m.fora.length, JSON.stringify(m && m.fora));
-        if (extra.abas !== false) { const t = await abas(extra.abasRaiz || '#gsheet'); check(`${tag}: ${nome}: abas com ícone, a ativa com traço embaixo`, t.length === 2 && t.every((b) => b.svg && !b.txt) && t.some((b) => b.on && b.bb >= 2) && t.every((b) => b.on || b.bb < 2), JSON.stringify(t)); }
+        if (extra.abas !== false) { const t = await abas(extra.abasRaiz || '#gsheet'); check(`${tag}: ${nome}: abas com ícone, a ativa com traço embaixo`, t.length === (nome === 'meu perfil' ? 3 : 2) && t.every((b) => b.svg && !b.txt) && t.some((b) => b.on && b.bb >= 2) && t.every((b) => b.on || b.bb < 2), JSON.stringify(t)); }
         return m;
       };
       const grade = async (raiz, act, nome) => {

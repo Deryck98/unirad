@@ -85,7 +85,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     await pg.evaluate(() => document.querySelector('.overlay [data-action="close-modal"]')?.click()); await sleep(300);
     return { c, pg };
   };
-  const perfil = async (pg) => { await pg.evaluate(() => document.querySelector('.nav [data-action="tab"][data-t="perfil"]').click()); await sleep(1500); };
+  const perfil = async (pg) => { await pg.evaluate(() => document.querySelector('.nav [data-action="tab"][data-t="perfil"]').click()); await sleep(1500); await pg.evaluate(() => document.querySelector('.phero .pmenu')?.click()); await sleep(800); }; /* celular: Configurações no ☰ */
   const P1 = await abre(Pl); await perfil(P1.pg);
   const linha = await P1.pg.evaluate(() => { const b = document.querySelector('[data-action="open-suporte"]'); return b ? b.innerText : null; });
   check('Perfil de quem tem plano: "Suporte direto UniRad"', linha && /Suporte direto UniRad/.test(linha) && /Fale direto com a equipe do UniRad/.test(linha), linha);

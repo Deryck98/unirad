@@ -108,8 +108,9 @@ process.on('exit', restaura); process.on('SIGINT', () => { restaura(); process.e
       try {
         await pg.goto(B + '/', { waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('nav.nav'), null, { timeout: 25000 }); await sleep(1000);
         await pg.locator('nav.nav [data-t="perfil"]').tap(); await sleep(1200);
+        if (await pg.locator('.phero .pmenu').count()) { await pg.locator('.phero .pmenu').tap(); await sleep(800); } /* celular: Configurações no ☰ */
         const row = pg.locator('[data-action="senha-open"]');
-        check(`${tag}: Perfil › Configurações tem "Trocar senha"`, (await row.count()) === 1);
+        check(`${tag}: Perfil › ☰ Configurações tem "Trocar senha"`, (await row.count()) === 1);
         await row.scrollIntoViewIfNeeded(); await row.tap(); await sleep(900);
         const campos = await pg.evaluate(() => [...document.querySelectorAll('form[data-form="senha"] input')].map((i) => [i.name, i.type]));
         check(`${tag}: janela com senha atual, nova e confirmação`, JSON.stringify(campos) === JSON.stringify([['atual', 'password'], ['nova', 'password'], ['nova2', 'password']]), JSON.stringify(campos));

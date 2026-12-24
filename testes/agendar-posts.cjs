@@ -163,6 +163,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
   await P.pg.evaluate(() => document.querySelector('[data-action="close-modal"]').click()); await sleep(400);
   /* Perfil > Posts agendados */
   await perfil(P.pg);
+  await P.pg.evaluate(() => document.querySelector('.phero .pmenu')?.click()); await sleep(700); /* celular: Configurações no ☰ */
   check('Perfil: linha "Posts agendados"', await P.pg.evaluate(() => /Posts agendados/.test((document.querySelector('[data-action="open-agd"]') || {}).innerText || '')));
   await P.pg.evaluate(() => document.querySelector('[data-action="open-agd"]').click()); await sleep(1500);
   const l1 = await P.pg.evaluate(() => [...document.querySelectorAll('.agdrow')].map((r) => r.innerText));
@@ -181,6 +182,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
     const Q = await abre(x); await mais(Q.pg);
     const q1 = await Q.pg.evaluate(() => ({ box: !!document.getElementById('agdBox'), go: (document.getElementById('postGo') || {}).textContent }));
     await Q.pg.evaluate(() => document.querySelector('[data-action="close-modal"]').click()); await sleep(300); await perfil(Q.pg);
+    await Q.pg.evaluate(() => document.querySelector('.phero .pmenu')?.click()); await sleep(700); /* olha também dentro do ☰ */
     const q2 = await Q.pg.evaluate(() => !!document.querySelector('[data-action="open-agd"]'));
     check(`${n}: sem "Agendar" no + e sem "Posts agendados" no Perfil`, !q1.box && q1.go === 'Publicar' && !q2, JSON.stringify({ q1, q2 }));
     await Q.c.close();
@@ -191,6 +193,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
   const Z = await abre(Pl, () => localStorage.setItem('unirad-agd', '1')); await mais(Z.pg);
   const z1 = await Z.pg.evaluate(() => !!document.getElementById('agdBox'));
   await Z.pg.evaluate(() => document.querySelector('[data-action="close-modal"]').click()); await sleep(300); await perfil(Z.pg);
+  await Z.pg.evaluate(() => document.querySelector('.phero .pmenu')?.click()); await sleep(700);
   await Z.pg.evaluate(() => document.querySelector('[data-action="open-agd"]').click()); await sleep(1500);
   const z2 = await Z.pg.evaluate(() => document.querySelector('.agdlist') ? document.querySelector('.sheet, .modal, .overlay').innerText : '');
   check('plano vencido com post marcado: sem "Agendar", mas a lista continua com o aviso', aw2.s === 201 && !z1 && /Venceu com marcado/.test(z2) && /não dá para agendar novos/.test(z2), z2.slice(0, 160));

@@ -118,7 +118,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   await M.pg.keyboard.press('Escape'); await sleep(400);
   await M.pg.goto(B + '/'); await sleep(1500); await perfil(M.pg);
   await M.pg.click('.ofcatl [data-action="atu-off"]'); await sleep(1500);
-  const back = await M.pg.evaluate(() => ({ ofc: !!document.querySelector('main.ofcprof'), faixa: !!document.querySelector('.atubar'), nome: (document.querySelector('.pname') || {}).textContent || '', cfg: /Posts salvos/.test(document.querySelector('main').textContent) }));
+  const back = await M.pg.evaluate(() => ({ ofc: !!document.querySelector('main.ofcprof'), faixa: !!document.querySelector('.atubar'), nome: (document.querySelector('.pname') || {}).textContent || '', cfg: /Posts salvos/.test(document.querySelector('main').textContent) || !!document.querySelector('main .phero .pmenu') })); /* celular: Configurações no ☰ */
   check('"Sair do modo": o Perfil volta a ser o pessoal', !back.ofc && !back.faixa && /Fundador Perfil/.test(back.nome) && back.cfg, JSON.stringify(back));
   check('celular: sem erro de JS', M.errs.length === 0, M.errs.join(' | '));
   await M.c.close();

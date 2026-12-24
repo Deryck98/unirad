@@ -174,8 +174,10 @@ const MIN = 60000, H = 3600000;
     check(`seguidores e seguindo (${tema}): bolinha e texto`, fl[0].d.includes('on') && fl[0].t === 'Online agora' && fl[1].d.includes('on'), JSON.stringify(fl));
     check(`seguidores (${tema}): o botão continua à direita`, await pg.evaluate(() => { const r = [...document.querySelectorAll('.frow')].find((x) => x.querySelector('[data-presl]')); if (!r) return false; const b = r.querySelector('.btn'); return Math.abs(b.getBoundingClientRect().right - r.getBoundingClientRect().right) <= 2; }));
     await pg.goBack(); await sleep(700);
+    await pg.evaluate(() => document.querySelector('.phero .pmenu')?.click()); await sleep(700); /* celular: Configurações no ☰ */
     const txt = await pg.evaluate(() => { const l = [...document.querySelectorAll('label.lrow')].find((x) => /Mostrar quando estou online/.test(x.textContent)); return l ? l.textContent : ''; });
     check(`Configurações (${tema}): texto novo da chave, com o aviso do Painel`, /Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes/.test(txt) && /bolinha verde/.test(txt), txt.slice(0, 80));
+    await pg.evaluate(() => { if (document.getElementById('cfgBusca')) history.back(); }); await sleep(700); /* fecha o ☰ */
     check(`meu perfil (${tema}): nunca bolinha no próprio avatar`, await pg.evaluate(() => !document.querySelector('main.prof .pig .prdot, main.prof .avwrap .prdot')));
     await pg.click('main.prof [data-action="open-admin"]'); await pg.waitForSelector('#aonl', { timeout: 15000 }); await sleep(800);
     const pa = await pg.evaluate(() => { const c = document.getElementById('aonl'); return c ? { t: c.textContent, n: c.querySelectorAll('.astat').length, b: !!c.querySelector('[data-action="adm-onl"]') } : null; });
