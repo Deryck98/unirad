@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, FOTOS_MAX } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 
 const $app = document.getElementById('app');
@@ -403,12 +403,39 @@ const imgWH = (src) => { const d = imgDims.get(src); return d ? ` width="${d[0]}
 /* fotos novas trazem as medidas no nome (ex. …_1080x1350.jpg) e têm miniatura (?t=1); as antigas seguem como antes */
 const keyWH = (k) => { const m = /_(\d{2,5})x(\d{2,5})\.[a-z]+$/.exec(k || ''); return m ? [Number(m[1]), Number(m[2])] : null; };
 const thumbUrl = (k) => (keyWH(k) ? imgUrl(k) + '?t=1' : imgUrl(k));
+/* ---- post com várias fotos (carrossel). O limite (FOTOS_MAX) fica em limites.js ---- */
+const ICO_VARIAS = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="7.5" y="3" width="13.5" height="13.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7.5V18a2 2 0 0 0 2 2h10.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const fotosDe = (p) => (p && p.image ? [p.image, ...((p.fotos || []).filter(Boolean))] : []);
+const variasTag = (p, mais) => { const n = p && p.image && p.nfotos ? p.nfotos + 1 : fotosDe(p).length; return n > 1 ? `<span class="pmulti" aria-label="${n} fotos">${ICO_VARIAS}${mais ? `<b>+${n - 1}</b>` : ''}</span>` : ''; };
+function postCar(p) {
+  const ks = fotosDe(p), d = keyWH(p.image), r = d ? Math.min(1.91, Math.max(0.8, d[0] / d[1])) : 1;
+  const sl = ks.map((k, i) => `<button type="button" class="pcs" data-action="zoom" data-pid="${p.id}" data-src="${esc(imgUrl(k))}" aria-label="Foto ${i + 1} de ${ks.length}"><img class="pimg" ${i === 0 ? `src="${thumbUrl(k)}"` : `data-src="${thumbUrl(k)}"`} alt="Foto ${i + 1} da publicação" decoding="async"></button>`).join('');
+  return `<div class="pimgwrap fix pcar" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)};--arn:${r.toFixed(4)}"><div class="pctrack" data-n="${ks.length}">${sl}</div><span class="pcnt" aria-hidden="true">1/${ks.length}</span></div><div class="pdots" aria-hidden="true">${ks.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
+}
+/* carrega só a foto em que a pessoa está e a vizinha */
+function pcCarrega(tr, i) { [i - 1, i, i + 1].forEach((j) => { const im = tr.children[j] && tr.children[j].querySelector('img[data-src]'); if (im) { im.src = im.dataset.src; im.removeAttribute('data-src'); } }); }
+document.addEventListener('scroll', (e) => {
+  const tr = e.target; if (!tr.classList || !tr.classList.contains('pctrack')) return;
+  const i = Math.round(tr.scrollLeft / tr.clientWidth), n = tr.children.length, w = tr.parentElement;
+  pcCarrega(tr, i);
+  const c = w.querySelector('.pcnt'); if (c) c.textContent = `${i + 1}/${n}`;
+  const dt = w.nextElementSibling; if (dt && dt.classList.contains('pdots')) [...dt.children].forEach((b, j) => b.classList.toggle('on', j === i));
+}, true);
+document.addEventListener('touchstart', (e) => { const tr = e.target.closest && e.target.closest('.pctrack'); if (tr) pcCarrega(tr, Math.round(tr.scrollLeft / tr.clientWidth)); }, { passive: true, capture: true });
+document.addEventListener('load', (e) => { const t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.pcs')) t.closest('.pcs').classList.add('ok'); }, true);
 function postImg(p) {
+  if (fotosDe(p).length > 1) return postCar(p);
   const src = imgUrl(p.image), d = keyWH(p.image);
   if (!d) return `<button class="pimgwrap" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${src}"${imgWH(src)} alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
   const r = Math.min(1.91, Math.max(0.8, d[0] / d[1])); /* como no Instagram: entre 4:5 e 1,91:1; a foto aberta fica inteira */
   const alta = d[0] / d[1] < 0.999; /* mais alta que quadrada: no celular aparece inteira, com o fundo da própria foto desfocado */
   return `<button class="pimgwrap fix${alta ? ' alta' : ''}" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)};--arn:${(d[0] / d[1]).toFixed(4)}${alta ? `;--bgimg:url('${esc(thumbUrl(p.image))}')` : ''}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
+}
+/* sobe as fotos do post na ordem escolhida (cada uma sobe uma vez só: tentar de novo reaproveita) */
+async function sobeFotos() {
+  const L = ui.fotos && ui.fotos.length ? ui.fotos : ui.photoBlob ? [ui.photoBlob] : [];
+  for (const b of L) if (!b._key) b._key = ui.photoKey && b === ui.photoBlob && !(ui.fotos || []).length ? ui.photoKey : await uploadPostPhoto(b);
+  return L.length ? { image: L[0]._key, fotos: L.slice(1).map((b) => b._key) } : { image: null, fotos: [] };
 }
 /* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
 const THUMB_W = 1080;
@@ -1667,7 +1694,7 @@ function vendaPubAcao(a) {
   if (a === 'vp-publicar') { f.dataset.vendaOk = '1'; ui.vendaPub = true; closeModal(); return; } /* volta ao formulário e publica */
   /* Ir para Cursos: guarda o rascunho (texto, tipo e foto) e troca as duas janelas pela vitrine */
   const d = new FormData(f);
-  ui.postRasc = { text: String(d.get('text') || ''), cat: ui.postComm ? 'geral' : String(d.get('cat') || ui.postCat || 'geral'), photoBlob: ui.photoBlob || null, photoKey: ui.photoKey || null };
+  ui.postRasc = { text: String(d.get('text') || ''), cat: ui.postComm ? 'geral' : String(d.get('cat') || ui.postCat || 'geral'), photoBlob: ui.photoBlob || null, photoKey: ui.photoKey || null, fotos: (ui.fotos || []).slice() };
   lsSet(POST_RASC, ui.postRasc.text);
   ui.postForm = null; ui.postComm = null; ui.stk = []; ui.skipPop = 1; history.go(-1); /* tira a entrada do post do voltar */
   ui.cu = { m: 'todos', list: null }; ui.modal = 'cursos'; render(); cuCarrega();
@@ -5200,7 +5227,7 @@ async function loadMyPosts() {
     if (!ui.myPosts) { ui.myPosts = (await Store.userPosts(id)).posts; if (ui.tab === 'perfil') render(); }
   } catch { ui.myPosts = []; if (ui.tab === 'perfil') render(); }
 }
-const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" ${celular() ? `data-action="st-post" data-id="${p.id}" aria-label="Abrir publicação"` : `data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"`}><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
+const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" ${celular() ? `data-action="st-post" data-id="${p.id}" aria-label="Abrir publicação"` : `data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"`}><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async">${variasTag(p)}</button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
 /* ---------- Hobbies e gostos + "Pessoas em comum" (migração 0040) ----------
    Lista fechada (ninguém digita texto), até 5 por grupo. No perfil: até 3 bolinhas (1 hobby, 1 música e 1 série ou filme;
    o que é em comum vem primeiro) e o selinho "+N", que abre a folha com tudo. Só aparece quando o servidor já tem as tabelas
@@ -5661,7 +5688,7 @@ function chatMsgsBase() {
     const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'sprivate' ? 'Siga o perfil para ver este status.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : w === 'blocked' ? 'Este conteúdo não está disponível.' : 'Esta publicação foi apagada pelo autor.');
     const goneCard = (w) => `<div class="pcard gone">${ic(w === 'private' || w === 'sprivate' ? 'lock' : 'eyeoff', 18)}<i>${goneTxt(w)}</i></div>`;
     const pgo = (t) => `<i class="pgo" aria-hidden="true">${t}${ic('chev', 14)}</i>`;
-    const pc = m.post ? (m.post.gone ? goneCard(m.post.why) : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}" aria-label="Abrir publicação de ${esc(m.post.author)}">${m.post.image ? `<img src="${thumbUrl(m.post.image)}" alt="" loading="lazy">` : ''}<span><small>${esc(m.post.poll ? 'Enquete' : CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}${m.post.official ? obadgeS() : ''}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b></span>${pgo('Ver publicação')}</button>`) : '';
+    const pc = m.post ? (m.post.gone ? goneCard(m.post.why) : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}" aria-label="Abrir publicação de ${esc(m.post.author)}">${m.post.image ? `<span class="pcthumb"><img src="${thumbUrl(m.post.image)}" alt="" loading="lazy">${variasTag(m.post, true)}</span>` : ''}<span><small>${esc(m.post.poll ? 'Enquete' : CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}${m.post.official ? obadgeS() : ''}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b></span>${pgo('Ver publicação')}</button>`) : '';
     const cd = m.card ? (m.card.gone ? goneCard(m.card.why || 'unavailable') : `<button class="pcard" data-action="chat-profile" data-id="${m.card.id}" aria-label="Abrir perfil de ${esc(m.card.name)}">${m.card.official ? `<span class="avofc avsm">${logo(28, 'pc')}</span>` : avatar(m.card.name, m.card.avatar, 'sm')}<span><b>${esc(m.card.name)}${m.card.official ? obadgeS() : vbadge(m.card.verified, m.card.verde)}</b><small>${esc(m.card.role)}</small></span>${pgo('Ver perfil')}</button>`) : '';
     const so = m.story;
     const sc = so ? (so.gone ? goneCard(so.why) : `<button class="pcard postc stc" data-action="chat-story" data-id="${m.id}" aria-label="Abrir status de ${esc(so.name)}">${so.image ? `<img src="${imgUrl(so.image)}" alt="" loading="lazy">` : ''}<span><small>Status · ${esc(so.name)} · ${ago(so.t)}</small><b class="ptx">${esc(so.post ? so.post.text.slice(0, 120) : so.text.slice(0, 120) || 'Foto')}</b></span>${pgo('Ver status')}</button>`) : '';
@@ -5884,7 +5911,7 @@ function chCartao(m) {
   const p = m.post; if (p.gone) return `<div class="shcard fora">${ic('eyeoff', 24)}<b>Publicação indisponível</b></div>`;
   const anon = isAnon(p.author), d = p.image && keyWH(p.image), ar = d ? Math.min(1.25, Math.max(0.8, d[0] / d[1])) : 1, a = !anon && p.autor;
   const cab = `<span class="shcab">${anon ? `<i class="shan">${ic('user', 15)}</i>` : a ? avatar(p.author, a.avatar, '') : ''}<b>${anon ? 'Publicação anônima' : esc(p.author)}</b>${p.official ? obadgeS() : a ? selo(a) : ''}</span>`;
-  return `<button type="button" class="shcard${p.image ? '' : ' txt'}" data-action="chat-post" data-id="${m.id}" aria-label="Abrir ${anon ? 'publicação anônima' : 'publicação de ' + esc(p.author)}"${p.image ? ` style="aspect-ratio:${ar.toFixed(3)}"` : ''}>${p.image ? `<img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async">` : `<span class="shtx">${esc(String(p.text || (p.poll ? 'Enquete' : 'Publicação')).slice(0, 180))}</span>`}${cab}</button>`;
+  return `<button type="button" class="shcard${p.image ? '' : ' txt'}" data-action="chat-post" data-id="${m.id}" aria-label="Abrir ${anon ? 'publicação anônima' : 'publicação de ' + esc(p.author)}"${p.image ? ` style="aspect-ratio:${ar.toFixed(3)}"` : ''}>${p.image ? `<img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async">${variasTag(p, true)}` : `<span class="shtx">${esc(String(p.text || (p.poll ? 'Enquete' : 'Publicação')).slice(0, 180))}</span>`}${cab}</button>`;
 }
 function chPostCel(b, m) {
   const pc = b.querySelector(':scope > .pcard'); if (!pc) return;
@@ -7269,7 +7296,7 @@ function modalNews() {
 function modalSaved() {
   const l = ui.bookmarks;
   if (!l) return sheet('Posts salvos', loadingBox);
-  return sheet('Posts salvos', l.length ? l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)}${seloPost(p)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button><button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('') : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
+  return sheet('Posts salvos', l.length ? l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)}${seloPost(p)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>${p.image ? `<span class="svth"><img src="${thumbUrl(p.image)}" alt="" loading="lazy">${variasTag(p)}</span>` : ''}<button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('') : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
 }
 function modalPeople() {
   const d = ui.ppl;
@@ -7466,9 +7493,9 @@ function modalPost() {
     <div id="pollExtra" ${c === 'enquete' ? '' : 'hidden'}>
       ${[1, 2, 3, 4].map((n) => `<label>Opção ${n}${n < 3 ? ' <i class="req">*</i>' : ' <span class="muted small">(opcional)</span>'}<input name="poll${n}" maxlength="40" placeholder="Resposta ${n}"></label>`).join('')}
     </div>
-    ${Store.mode === 'api' ? `<div class="photobox"><input type="file" id="photoIn" accept="image/*" hidden>
+    ${Store.mode === 'api' ? `<div class="photobox"><input type="file" id="photoIn" accept="image/*" multiple hidden>
       <button type="button" class="photobtn" data-action="pick-photo" id="photoBtn">${ic('camera', 20)} Adicionar foto ou print</button>
-      <div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div></div>` : ''}
+      <div id="fotoStrip" class="fstrip" hidden></div><div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div></div>` : ''}
     <div class="chips" role="group" aria-label="Onde aparece" ${inC ? 'hidden' : ''}><button type="button" class="chip2 ${ui.postOfc ? '' : 'on'}" data-action="chip" data-for="scopeSel" data-v="regiao">Minha região</button><button type="button" class="chip2 ${ui.postOfc ? 'on' : ''}" data-action="chip" data-for="scopeSel" data-v="brasil">Brasil todo</button></div>
     <select name="scope" id="scopeSel" hidden><option value="regiao">Só na minha região</option><option value="brasil" ${ui.postOfc ? 'selected' : ''}>Brasil todo</option></select>
     ${ui.user.admin && !inC ? `<label class="anonbox ofcbox"><span class="anontxt"><b>Publicar como UniRad (oficial)</b><span class="muted small">Aparece com a marca do app, não com o seu nome.</span></span><input type="checkbox" class="sw" name="official" id="ofcChk" ${ui.postOfc ? 'checked' : ''}></label>` : ''}<label class="anonbox" id="anonBox" ${inC ? 'hidden' : ''}><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon ? 'checked' : ''}></label>
@@ -8283,7 +8310,31 @@ async function processImage(file, max, q) {
   }
   throw new Error('Não consegui reduzir essa foto. Tente outra.');
 }
+function fotoFila() {
+  const box = document.getElementById('fotoStrip'); if (!box) return;
+  const L = ui.fotos || [];
+  box.hidden = !L.length; document.getElementById('photoBtn').hidden = !!L.length;
+  if (!L.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="fsrow">${L.map((b, i) => `<div class="fth" data-i="${i}"><img src="${b._url || (b._url = URL.createObjectURL(b))}" alt="Foto ${i + 1}">${i === 0 ? '<span class="fcapa">Capa</span>' : ''}<button type="button" class="fx" data-action="foto-rm" data-i="${i}" aria-label="Tirar a foto ${i + 1}">${ic('x', 14)}</button></div>`).join('')}${L.length < FOTOS_MAX ? `<button type="button" class="fmais" data-action="pick-photo" aria-label="Adicionar mais fotos">${ic('plus', 22)}</button>` : ''}</div><p class="muted small fsinfo">${L.length >= FOTOS_MAX ? `<b>Limite de ${FOTOS_MAX} fotos por post.</b> Tire uma para trocar.` : `${L.length} de ${FOTOS_MAX} fotos. Segure e arraste para mudar a ordem. A primeira é a capa.`}</p>`;
+  ui.photoBlob = L[0] || null;
+}
+/* arrastar para mudar a ordem: segura um instante e arrasta para o lado */
+function fotoArrasto(box) {
+  if (!box || box.dataset.arr) return; box.dataset.arr = '1';
+  let g = null;
+  box.addEventListener('pointerdown', (e) => { const t = e.target.closest('.fth'); if (!t || e.target.closest('.fx')) return; g = { t, x0: e.clientX, id: e.pointerId, on: false, tm: setTimeout(() => { if (g) { g.on = true; t.classList.add('drag'); box.classList.add('arrastando'); try { box.setPointerCapture(g.id); } catch { /* sem captura */ } } }, 220) }; });
+  box.addEventListener('pointermove', (e) => {
+    if (!g || !g.on) { if (g && Math.abs(e.clientX - g.x0) > 8) { clearTimeout(g.tm); g = null; } return; }
+    e.preventDefault(); const dx = e.clientX - g.x0; g.t.style.transform = `translateX(${dx}px) scale(1.08)`;
+    const tiles = [...box.querySelectorAll('.fth')], r = g.t.getBoundingClientRect(), cx = r.left + r.width / 2;
+    g.alvo = tiles.findIndex((o) => { if (o === g.t) return false; const q = o.getBoundingClientRect(); return cx >= q.left && cx < q.right; });
+    tiles.forEach((o, j) => o.classList.toggle('alvo', j === g.alvo && o !== g.t));
+  });
+  const fim = () => { if (!g) return; clearTimeout(g.tm); if (g.on) { const de = Number(g.t.dataset.i), para = g.alvo; if (para >= 0 && para !== de) { const L = ui.fotos; L.splice(para, 0, L.splice(de, 1)[0]); } box.classList.remove('arrastando'); fotoFila(); } g = null; };
+  box.addEventListener('pointerup', fim); box.addEventListener('pointercancel', fim);
+}
 function showPhotoPrev() {
+  if (document.getElementById('fotoStrip')) { fotoFila(); fotoArrasto(document.getElementById('fotoStrip')); return; }
   const img = document.getElementById('photoImg');
   if (!img || !ui.photoBlob) return;
   img.src = URL.createObjectURL(ui.photoBlob);
@@ -8359,8 +8410,11 @@ function bindModal() {
   const pin = document.getElementById('photoIn');
   if (pin) {
     pin.addEventListener('change', async () => {
-      const f = pin.files && pin.files[0]; if (!f) return;
-      try { ui.photoBlob = await processImage(f, 1600, 0.85); showPhotoPrev(); } catch (e) { toast(e.message); }
+      const fs = [...(pin.files || [])]; if (!fs.length) return;
+      ui.fotos = ui.fotos || [];
+      const cabe = FOTOS_MAX - ui.fotos.length; if (fs.length > cabe) toast(`Até ${FOTOS_MAX} fotos por post. Entraram as ${Math.max(0, cabe)} primeiras.`);
+      for (const f of fs.slice(0, Math.max(0, cabe))) { try { ui.fotos.push(await processImage(f, 1600, 0.85)); } catch (e) { toast(e.message); } }
+      showPhotoPrev();
       pin.value = '';
     });
     showPhotoPrev();
@@ -8922,7 +8976,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'so-feed') {
       /* publicar no feed: abre "Nova publicação" com o texto e o link da nota; o post mostra o quadro para votar */
       const s = ui.shareOut; if (!s || !s.feed) return;
-      ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null;
+      ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = [];
       ui.postText = s.feed; ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
     }
     if (a === 'cv-rate') {
@@ -9051,7 +9105,7 @@ document.addEventListener('click', async (ev) => {
       toast('Link copiado'); return;
     }
     if (a === 'union') { try { await Store.toggleUnion(); ui.union = await Store.union(); render(); } catch (e) { toast(e.message); } return; }
-    if (a === 'open-announce') { ui.postComm = null; ui.postCat = 'aviso'; ui.postOfc = true; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return ui.modal ? openOver('post') : openModal('post'); }
+    if (a === 'open-announce') { ui.postComm = null; ui.postCat = 'aviso'; ui.postOfc = true; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; return ui.modal ? openOver('post') : openModal('post'); }
     if (a === 'open-news') { ui.newsBlob = null; ui.newsKind = 'news'; ui.newsCap = ''; if (ui.modal) openOver('news'); else openModal('news'); return; }
     if (a === 'news-kind') { const ta = document.querySelector('[data-form="news"] textarea[name="cap"]'); ui.newsCap = ta ? ta.value : ''; ui.newsKind = el.dataset.v === 'novidade' ? 'novidade' : 'news'; render(); return; }
     if (a === 'news-pick') { const fi = document.getElementById('newsIn'); if (fi) fi.click(); return; }
@@ -9526,19 +9580,19 @@ document.addEventListener('click', async (ev) => {
     if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(e.message); } ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
     if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
-    if (a === 'comm-post') { ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.postComm = ui.commId; return openOver('post'); }
+    if (a === 'comm-post') { ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; ui.postComm = ui.commId; return openOver('post'); }
     if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
     if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade? Ele pode entrar de novo.')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
     if (a === 'post-apresento') {
       /* texto de partida, a pessoa edita antes de publicar; nada é publicado sozinho */
       const u = ui.user || {}, oQue = u.student ? 'estudante de radiologia' : /Tecnólogo/.test(u.role || '') ? 'tecnólogo(a) em radiologia' : 'técnico(a) em radiologia';
       const doOnb = ui.modal === 'onb';
-      ui.postText = `Me apresento: sou ${oQue}, da ${regionLabel(u.region).split(' · ')[0]}. Trabalho com … e gosto de … Bora trocar ideia!`; ui.postComm = null; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null;
+      ui.postText = `Me apresento: sou ${oQue}, da ${regionLabel(u.region).split(' · ')[0]}. Trabalho com … e gosto de … Bora trocar ideia!`; ui.postComm = null; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = [];
       if (doOnb) { ui.onb = null; ui.stk = []; ui.modal = 'post'; return render(); } /* toma o lugar do passo a passo: o voltar fecha e volta ao Início */
       return openModal('post');
     }
-    if (a === 'new-post') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; { const r = ui.postRasc || (localStorage.getItem(POST_RASC) ? { text: localStorage.getItem(POST_RASC), cat: 'geral' } : null); if (r) { ui.postText = r.text; ui.postCat = r.cat || 'geral'; ui.photoBlob = r.photoBlob || null; ui.photoKey = r.photoKey || null; ui.postRasc = null; try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } } } return openModal('post'); }
-    if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; return openModal('post'); }
+    if (a === 'new-post') { ui.fotos = []; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; { const r = ui.postRasc || (localStorage.getItem(POST_RASC) ? { text: localStorage.getItem(POST_RASC), cat: 'geral' } : null); if (r) { ui.postText = r.text; ui.postCat = r.cat || 'geral'; ui.photoBlob = r.photoBlob || null; ui.photoKey = r.photoKey || null; ui.fotos = r.fotos && r.fotos.length ? r.fotos : r.photoBlob ? [r.photoBlob] : []; ui.postRasc = null; try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } } } return openModal('post'); }
+    if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; return openModal('post'); }
     if (a === 'estfix-open') {
       if (!isEst()) return;
       ui.estFix = null; openModal('estfix');
@@ -9596,8 +9650,9 @@ document.addEventListener('click', async (ev) => {
       }
       return;
     }
-    if (a === 'new-photo') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
+    if (a === 'new-photo') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
+    if (a === 'foto-rm') { (ui.fotos || []).splice(Number(el.dataset.i), 1); fotoFila(); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
     if (a === 'zoom' && el.dataset.pid) {
       /* foto do post: dois toques curtem (só curtem, nunca descurtem); um toque abre a foto */
@@ -9900,9 +9955,9 @@ document.addEventListener('submit', async (ev) => {
         if (e1) return err(e1);
         busy(f, true);
         try {
-          if (ui.photoBlob && !ui.photoKey) ui.photoKey = await uploadPostPhoto(ui.photoBlob);
-          await Store.agendar({ quando, cat, poll, concurso, image: ui.photoBlob ? ui.photoKey : null, scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
-          ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
+          const fx = await sobeFotos();
+          await Store.agendar({ quando, cat, poll, concurso, image: fx.image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+          ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
         } finally { busy(f, false); }
         try { localStorage.setItem('unirad-agd', '1'); } catch { /* sem armazenamento */ }
         ui.agd = null; closeModal(); toast(`Post agendado para ${fmtManaus(quando)} (horário de Manaus). Veja em Perfil > Posts agendados.`); return;
@@ -9911,12 +9966,11 @@ document.addEventListener('submit', async (ev) => {
       let res;
       try {
         /* a foto sobe uma vez só; tentar de novo reaproveita a foto e o id (não duplica) */
-        if (ui.photoBlob && !ui.photoKey) ui.photoKey = await uploadPostPhoto(ui.photoBlob);
-        const image = ui.photoBlob ? ui.photoKey : null;
+        const fx = await sobeFotos(), image = fx.image;
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
         if (d.get('official')) ui.ofcProf = null; /* o Perfil do UniRad recarrega com o post novo */
-        res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
-        ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null;
+        res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+        ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
       } finally { busy(f, false); }
       if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
       if (ui.postVolta) { const n = ui.postVolta; ui.postVolta = 0; ui.postText = ''; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); }
