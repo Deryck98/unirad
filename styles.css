@@ -4111,3 +4111,107 @@ html:root .svgr .stav.ring:not(.seen){background:#f5b301}
   .g3posts>article.post{margin-left:0;margin-right:0}
 }
 @media (prefers-reduced-motion:reduce){.g3sk{animation:none}}
+
+/* ===== Polimento, lotes 1 a 3 (só celular): um padrão para botões, janelas de baixo, busca, escolhas e listas.
+   Espaços 4, 8, 12, 16 e 24; cantos 8, 14, 20 e pílula. Telas vazias, "carregando" e cartões do Início e do Perfil não entram aqui. ===== */
+.ctitle .cfecha{display:none}
+.reasonbox>.grab{display:none}
+.reasonov[hidden]{display:none}
+@media (max-width:1023px){
+  :root{--cinza:color-mix(in srgb,var(--text) 9%,transparent);--perigo:#c62828}
+
+  /* botões: principal amarelo, secundário cinza suave sem contorno, perigo vermelho; sempre pílula; 48 nos formulários, 40 nas listas */
+  .btn.big{min-height:48px}
+  .btn.sm{padding:0 16px}
+  .btn.out,html[data-theme=dark] .btn.out,html[data-theme=dark] .unioncard .btn.out{background:var(--cinza);border-color:transparent;color:var(--text)}
+  .btn.out.danger,html[data-theme=dark] .btn.out.danger{color:var(--red)}
+  .btn.out.bok-on{color:var(--green)}html[data-theme=dark] .btn.out.bok-on{color:#4ade80} /* "Atualizado" */
+  .btn.out.berr{color:var(--red)}html[data-theme=dark] .btn.out.berr{color:#f87171} /* "Tente de novo" */
+  html[data-theme=dark] .sed-filab .btn.out{background:transparent;border-color:rgba(255,255,255,.5);color:#eef3ff} /* editor de status: fica como era */
+  .btn.danger:not(.out),.btn.danger.fim,html[data-theme=dark] .btn.danger:not(.out):not(.wa),html[data-theme=dark] .btn.danger.fim{background:var(--perigo);border-color:transparent;color:#fff}
+  .welcome .btn.out,html[data-theme=dark] .welcome .btn.out{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
+  html:root .uhero .prow .btn,html:root .phero.ig .prow .btn{border-radius:999px}
+  html:root .uhero .prow #ufollow:not(.out),html:root .phero.ig .prow .btn:not(.out),html:root[data-theme=dark] .uhero .prow #ufollow:not(.out){background:var(--gold);color:#0b1f3a;font-weight:700}
+  .nfol{border-radius:999px;padding:8px 14px}
+  .nfol.on,.nfol.nout{background:var(--cinza);color:var(--text);box-shadow:none}
+  /* lado a lado: a regra "#gsheet .btn+.btn" (botões empilhados) descia o segundo botão */
+  #gsheet .row:not(.commact):not(.stickybtns)>.btn+.btn{margin-top:10px}
+  #gsheet .row>.btn.small+.btn.small{margin-top:0}
+  #gsheet .arow>.btn,#gsheet .arow>.btn+.btn{margin-top:0;margin-bottom:0}
+  .cuacts{padding:8px 0}
+
+  /* janela de baixo: alça curta, título no meio, fechar à direita, linha fina */
+  .sheet:not(.qzfull)>.grab i,.reasonbox>.grab i{width:36px;height:4px}
+  .sheet>.grab:has(+.shh){padding:0 0 4px;margin-top:-6px}
+  .shh{position:relative;justify-content:center;min-height:48px;margin:0 -16px 12px;padding:0 40px 4px;border-bottom:1px solid var(--line)}
+  .shh>h3,.shh>h3.ntitle{flex:1;min-width:0;margin:0;font-size:var(--fs4);text-align:center;display:flex;align-items:center;justify-content:center;gap:4px;overflow-wrap:anywhere}
+  .shh>.ghost{position:absolute;right:4px;top:0}
+  .ctitle{position:relative;font-size:var(--fs4);border-bottom-color:var(--line)}
+  .csheet .ctitle .cfecha{display:inline-flex;position:absolute;right:4px;top:-12px}
+  .sheet .usec,.sheet .ngrp{font-size:var(--fs3);font-weight:700;margin:16px 0 4px}
+  .msheet .mi.cancel{border-radius:999px;min-height:48px;background:var(--cinza);color:var(--text);font-weight:700}
+  /* botões fixos: encostam no fim da janela e cobrem a largura toda (nada aparece por baixo) */
+  .sheet .stickybtns{bottom:calc(-20px - env(safe-area-inset-bottom));margin:12px -16px calc(-20px - env(safe-area-inset-bottom));padding:12px 16px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--line);z-index:3}
+  #gsheet .stickybtns>.btn,#gsheet .stickybtns>.btn+.btn{margin:0}
+  /* "Qual o motivo?" */
+  .reasonbox{gap:0;padding:8px 16px calc(16px + env(safe-area-inset-bottom))}
+  .reasonbox>.grab{display:flex;padding:2px 0 8px}
+  .reasonbox>b{text-align:center;font-size:var(--fs4);margin:0 -16px 4px;padding:4px 16px 12px;border-bottom:1px solid var(--line)}
+  .reasonbox .lrow{padding:0;min-height:52px}
+  .reasonbox .lnk{min-height:48px;margin-top:12px;border-radius:999px;background:var(--cinza);color:var(--text);font-weight:700;font-size:var(--fs3)}
+
+  /* um só campo de busca: cinza, pílula */
+  .searchbar,html[data-theme=dark] .searchbar,.cfgbusca,.csearch{height:44px;min-height:44px;border:0;border-radius:999px;background-color:var(--soft);margin:0 0 8px;padding:0 14px}
+  html:root .searchbar input,html:root .cfgbusca input{background:transparent}
+  html:root .csearch{background-color:var(--soft);padding-left:40px;background-repeat:no-repeat;background-position:14px 50%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%237c89a0' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E")}
+
+  /* um só jeito de escolher: pílula de 36, marcada em azul-marinho (amarelo no escuro); o toque continua com 44 */
+  .chip2,.cctab,.edatal button,html[data-theme=dark] .chip2{position:relative;min-height:36px;height:auto;padding:0 14px;border:0;border-radius:999px;background:var(--soft);color:var(--text);font-weight:600;font-size:var(--fs2)}
+  .chip2::after,.cctab::after{content:"";position:absolute;inset:-4px 0}
+  .chip2.on,.cctab.on{background:var(--navy);color:#fff;box-shadow:none;font-weight:600}
+  html[data-theme=dark] .chip2.on,html[data-theme=dark] .cctab.on{background:var(--gold);color:#0b1f3a}
+  .edatal button{height:36px}
+  .segtabs:not(.ptabs),.segtabs:not(.ptabs) button{border-radius:999px}
+  /* fora das janelas o fundo da página já é cinza: um tom acima, para o campo e as escolhas aparecerem */
+  :root main .searchbar,:root main .chip2:not(.on),:root main .segtabs:not(.ptabs){background-color:var(--cinza)}
+  /* abas de região: a margem dos formulários (label) vazava para cá e deixava 24 px sobrando */
+  .vtabs label{margin:0}
+  .vtabs button,.vtabs label{font-size:var(--fs2)}
+
+  /* ação principal da lista: na largura toda */
+  .shact{margin:0 0 12px;gap:8px}
+  #gsheet .shact>.btn{flex:1 1 0;min-height:44px;margin:0;padding:0 12px;justify-content:center}
+  #gsheet .commact>.btn,#gsheet .commact>.btn+.btn{flex:0 1 auto;width:auto;min-width:0;min-height:44px;margin:0;padding:0 14px;font-size:var(--fs2)}
+  #gsheet .commact>.btn:first-child{flex:1 1 auto!important} /* vence o flex escrito no botão */
+  #gsheet .commact>.btn.cmore{flex:none;width:44px;padding:0}
+
+  /* listas de pessoas: foto de 44; com ou sem anel de status o tamanho é o mesmo e os nomes ficam alinhados */
+  .sheet .frow,.sheet .srp{min-height:64px;gap:12px;padding:8px 0;border-bottom:0}
+  #gsheet .frow>.btn{margin:0}
+  .sheet .frow .fname{padding:0}
+  .sheet .frow .fname small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sheet .frow .avatar,.sheet .srp .avatar,.sheet .frow .avofc,.sheet .srp .avofc{width:44px;height:44px;font-size:var(--fs3)}
+  .sheet .srp b{font-size:var(--fs3)}
+  .sheet .frow .avring,.sheet .srp .avring{box-sizing:border-box;width:44px;height:44px;padding:2px;align-items:center;justify-content:center}
+  .sheet .frow .avring .avatar,.sheet .srp .avring .avatar,.sheet .frow .avring .avofc,.sheet .srp .avring .avofc{box-sizing:border-box;width:40px;height:40px;border:2px solid var(--card)!important} /* .avring>.avatar também usa !important */
+  /* comunidades, salvos e compartilhar: linhas simples */
+  .crow{padding:12px 0;gap:12px;border-bottom:0}
+  .crow .cdesc{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .svrow{padding:12px 0;gap:8px;border-bottom:1px solid var(--line)}
+  .svrow .srpost{border:0;padding:0;margin:0}
+  .shrow{min-height:60px;margin:0;padding:8px 0;border:0;background:none}
+  .shic{width:44px;height:44px;border-radius:50%}
+  /* avisos: a linha vai de ponta a ponta */
+  html:root .sheet .nrow.ni{width:calc(100% + 32px);margin:0 -16px;padding:10px 16px 10px 20px}
+  html:root .sheet .nrow.ni.new{border-radius:0}
+  html:root .sheet .nrow.ni.new::before{left:6px}
+
+  /* chave desligada visível no escuro; link legível no azul-marinho da entrada */
+  html[data-theme=dark] input.sw:not(:checked){background:#5a6a8a}
+  html[data-theme=dark] input.sw::after{background:#fff}
+  body.dark-welcome .linkbtn{color:#8fb8ff}
+}
+@media (max-width:374px){
+  html:root .phero.ig .pig .pstats.rede span,html:root .uhero.ig .pig .ustats span{font-size:var(--fs1)} /* "publicações" não encosta em "seguidores" */
+  #gsheet .frow>.btn{padding:0 12px}
+}

@@ -190,10 +190,10 @@ const IMG = /\/api\/img\//;
       check(`${tag}: perfil de outra pessoa: nenhuma foto presa`, !(await presas(pg, '#gsheet')).length, JSON.stringify(await presas(pg, '#gsheet')));
       await pg.evaluate(() => document.querySelector('#gsheet').scrollTo(0, 0)); await sleep(300); await shot('7-perfil-de-outra-pessoa');
       await grade('#gsheet', 'utab', 'perfil azul'); await shot('12-grade-de-fotos');
-      /* verde, sem nenhum post, sem bio (Seguir azul preenchido) */
+      /* verde, sem nenhum post, sem bio (Seguir amarelo preenchido) */
       await inicio(); await abrePerfil(VD.me.id); m = await confere('#gsheet', 'perfil verde sem posts e sem bio', 'verde');
       const sf = m && m.bs.find((b) => /^Seguir$/.test(b.t)), ms2 = m && m.bs.find((b) => /Mensagem/.test(b.t));
-      check(`${tag}: perfil que não sigo: "Seguir" azul preenchido, "Mensagem" cinza`, !!sf && !!ms2 && sf.bg !== ms2.bg && /rgb\(31, 111, 235\)/.test(sf.bg), JSON.stringify(m && m.bs));
+      check(`${tag}: perfil que não sigo: "Seguir" amarelo preenchido, "Mensagem" cinza`, !!sf && !!ms2 && sf.bg !== ms2.bg && /rgb\(245, 179, 1\)/.test(sf.bg), JSON.stringify(m && m.bs));
       /* estudante sem foto e sem bio */
       await inicio(); await abrePerfil(ES.me.id); m = await confere('#gsheet', 'estudante sem foto e sem bio', 'amarelo');
       check(`${tag}: estudante sem foto: bolinha com as iniciais`, await pg.evaluate(() => !!document.querySelector('#gsheet .pig .avatar.ini'))); await shot('10-perfil-estudante');

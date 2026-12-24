@@ -1,6 +1,6 @@
 /* Etapa 7, lote A (comunidade e agenda): itens 10 e 12 da revisão de design.
    10) "Apagar comunidade" sai do topo da comunidade e vai para o menu ⋯ (só para quem administra);
-       "Criar comunidade" e "Divulgar evento ou curso" viram botões compactos, não faixas amarelas da largura da janela.
+       "Criar comunidade" e "Divulgar evento ou curso" vão de ponta a ponta no celular (padrão do polimento, lote 2), com 44 de altura.
    12) Agenda: o local vira um link discreto "Ver no mapa" (com ícone) e "Eu vou" fica como o botão principal.
    Roda igual antes e depois (antes: falha; depois: passa).
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/design-comunidade-agenda.cjs */
@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('— 10) Comunidades —');
   await act('open-comms'); await sleep(1500);
   const cr = await pg.evaluate(() => { const b = document.querySelector('[data-action="comm-new"]'), sh = b.closest('.sheet'); const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), sw: Math.round(sh.getBoundingClientRect().width) }; });
-  check('"Criar comunidade" é um botão compacto (menos de 60% da largura da janela)', cr.w < cr.sw * 0.6, `${cr.w} de ${cr.sw} px`);
+  check('"Criar comunidade" vai na largura da janela (mais de 85%)', cr.w > cr.sw * 0.85, `${cr.w} de ${cr.sw} px`);
   check('"Criar comunidade" tem pelo menos 44 px de altura para o toque', cr.h >= 44, `${cr.h} px`);
   await act('comm-open', { id: cm.d.id }); await sleep(1800);
   const vis = await pg.evaluate(() => [...document.querySelectorAll('.sheet button')].filter((b) => /Apagar comunidade/.test(b.textContent) && b.offsetParent).length);
@@ -47,7 +47,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('— 10 e 12) Agenda —');
   await act('open-agenda'); await sleep(1800);
   const ag = await pg.evaluate(() => { const b = document.querySelector('[data-action="ev-new"]'), sh = b.closest('.sheet'); return { w: Math.round(b.getBoundingClientRect().width), sw: Math.round(sh.getBoundingClientRect().width) }; });
-  check('"Divulgar evento ou curso" é um botão compacto (menos de 60% da largura)', ag.w < ag.sw * 0.6, `${ag.w} de ${ag.sw} px`);
+  check('"Divulgar evento ou curso" vai na largura da janela (mais de 85%)', ag.w > ag.sw * 0.85, `${ag.w} de ${ag.sw} px`);
   const ev = await pg.evaluate(() => {
     const m = document.querySelector('.evcard .evmap'), go = document.querySelector('.evcard [data-action="ev-going"]');
     const cs = (e) => getComputedStyle(e);
