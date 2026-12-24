@@ -259,6 +259,17 @@ const api = {
     if (!res.ok) throw new Error((data && data.error) || 'Não consegui enviar a foto.');
     return data.key;
   },
+  /* vídeo no status: quantos já foram hoje e o envio com progresso (0 a 1) */
+  videoQuota() { return call('GET', '/status-video'); },
+  uploadVideo(blob, seg, avisa = () => {}) {
+    return new Promise((res, rej) => {
+      const x = new XMLHttpRequest(); x.open('POST', '/api/status-video?seg=' + seg); x.setRequestHeader('content-type', String(blob.type || 'video/mp4').split(';')[0]);
+      x.upload.onprogress = (e) => { if (e.lengthComputable) avisa(e.loaded / e.total); };
+      x.onerror = () => rej(new Error('Sem conexão. Verifique a internet e tente de novo.'));
+      x.onload = () => { let d = null; try { d = JSON.parse(x.responseText); } catch { /* sem corpo */ } if (x.status === 201 && d && d.key) res(d.key); else rej(new Error((d && d.error) || 'Não consegui enviar o vídeo.')); };
+      x.send(blob);
+    });
+  },
   addPost(p) { return call('POST', '/posts', p); },
   agendados() { return call('GET', '/agendados'); },
   agendar(p) { return call('POST', '/agendados', p); },
