@@ -109,13 +109,41 @@ const CORES = ['#2f6fed', '#0f9d8a', '#e07a5f', '#6d5bd0', '#264653', '#8a5a44']
   const c3 = await t.pg.evaluate(() => ({ n: document.querySelectorAll('#fotoStrip .fth').length, capa: !!document.querySelector('#fotoStrip .fth:first-child .fcapa'), x: document.querySelectorAll('#fotoStrip .fx').length, mais: !!document.querySelector('#fotoStrip .fmais'), btn: document.getElementById('photoBtn').hidden, info: document.querySelector('.fsinfo').innerText }));
   check('3 escolhidas: miniaturas com "Capa" na 1ª, X em cada uma e "+"', c3.n === 3 && c3.capa && c3.x === 3 && c3.mais && c3.btn && /3 de 5/.test(c3.info), JSON.stringify(c3));
   const ordem = () => t.pg.evaluate(() => [...document.querySelectorAll('#fotoStrip .fth img')].map((i) => i.src));
+  const capaNa1 = () => t.pg.evaluate(() => { const c = [...document.querySelectorAll('#fotoStrip .fth')].map((x) => !!x.querySelector('.fcapa')); return c[0] && c.filter(Boolean).length === 1; });
+  /* toque de verdade (eventos de toque do aparelho, como no Android e no iPhone), não mouse */
+  const cdp = await t.cx.newCDPSession(t.pg);
+  const toque = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1, radiusX: 8, radiusY: 8, force: 1 }] });
+  const rolagem = () => t.pg.evaluate(() => [...document.querySelectorAll('.sheet, .sheet *')].reduce((m, x) => m + x.scrollTop, 0) + scrollY);
   const o1 = await ordem();
-  const th = await t.pg.$$('#fotoStrip .fth'); const a = await th[0].boundingBox(), b = await th[2].boundingBox();
-  await t.pg.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await t.pg.mouse.down(); await sleep(350);
-  for (let s = 1; s <= 8; s++) { await t.pg.mouse.move(a.x + a.width / 2 + (b.x - a.x) * s / 8, a.y + a.height / 2); await sleep(30); }
-  await t.pg.mouse.up(); await sleep(400);
+  let th = await t.pg.$$('#fotoStrip .fth'); let a = await th[0].boundingBox(), b = await th[2].boundingBox();
+  const x0 = a.x + a.width / 2, y0 = a.y + a.height / 2, sy = await rolagem();
+  await toque('touchStart', x0, y0); await sleep(450);
+  let meio = null;
+  for (let k2 = 1; k2 <= 10; k2++) { await toque('touchMove', x0 + (b.x - a.x) * k2 / 10, y0 + 2); await sleep(35); if (k2 === 6) meio = await t.pg.evaluate(() => ({ drag: !!document.querySelector('.fth.drag'), outras: [...document.querySelectorAll('.fth:not(.drag)')].map((o) => o.style.transform) })); }
+  const sy2 = await rolagem();
+  await toque('touchEnd', 0, 0); await sleep(500);
   const o2 = await ordem();
-  check('segurar e arrastar muda a ordem (a 1ª vai para o 3º lugar)', o2[2] === o1[0] && o2[0] === o1[1], JSON.stringify([o1.map((x) => x.slice(-6)), o2.map((x) => x.slice(-6))]));
+  check('toque: segurar ~0,3 s "levanta" a miniatura e as outras abrem espaço', meio && meio.drag && meio.outras.some((x) => /translateX\(-/.test(x)), JSON.stringify(meio));
+  check('toque: arrastar com o dedo muda a ordem (a 1ª vai para o 3º lugar)', o2[2] === o1[0] && o2[0] === o1[1], JSON.stringify([o1.map((x) => x.slice(-6)), o2.map((x) => x.slice(-6))]));
+  check('toque: arrastar não rolou a tela', sy2 === sy, `${sy} -> ${sy2}`);
+  check('"Capa" sempre na 1ª da fila depois de arrastar', await capaNa1());
+  check('arrastar não deixa miniatura selecionada por engano', await t.pg.evaluate(() => !document.querySelector('.fth.sel')));
+  /* toque rápido e mover (sem segurar) não arrasta: deixa a fileira rolar */
+  await toque('touchStart', x0, y0); await toque('touchMove', x0 + 40, y0); await toque('touchEnd', 0, 0); await sleep(300);
+  check('toque rápido e mover: não arrasta', JSON.stringify(await ordem()) === JSON.stringify(o2));
+  /* setinhas: tocar numa miniatura mostra ◀ ▶ */
+  th = await t.pg.$$('#fotoStrip .fth'); a = await th[1].boundingBox();
+  await t.pg.touchscreen.tap(a.x + 20, a.y + a.height - 14); await sleep(300);
+  const st = await t.pg.evaluate(() => { const s2 = document.querySelector('.fth.sel'); return s2 ? { i: s2.dataset.i, b: [...s2.querySelectorAll('.fmv button')].map((x) => x.textContent + (x.disabled ? '-off' : '')) } : null; });
+  check('tocar numa miniatura mostra ◀ ▶', st && st.i === '1' && st.b.join() === '◀,▶', JSON.stringify(st));
+  const o3 = await ordem();
+  await t.pg.click('.fth.sel .fmv button[data-d="-1"]'); await sleep(300);
+  const o4 = await ordem();
+  check('◀ move uma casa para a esquerda (vira a capa)', o4[0] === o3[1] && o4[1] === o3[0] && (await capaNa1()), JSON.stringify([o3.map((x) => x.slice(-6)), o4.map((x) => x.slice(-6))]));
+  check('na 1ª casa, ◀ fica apagado', await t.pg.evaluate(() => { const b2 = document.querySelector('.fth.sel .fmv button[data-d="-1"]'); return !!b2 && b2.disabled; }));
+  await t.pg.click('.fth.sel .fmv button[data-d="1"]'); await sleep(300);
+  check('▶ devolve para a direita', JSON.stringify(await ordem()) === JSON.stringify(o3));
+  check('miniatura mostra a foto inteira (sem corte)', await t.pg.evaluate(() => getComputedStyle(document.querySelector('#fotoStrip .fth img')).objectFit === 'contain'));
   await t.pg.click('#fotoStrip .fth:nth-child(2) .fx'); await sleep(300);
   check('X tira a foto', await t.pg.evaluate(() => document.querySelectorAll('#fotoStrip .fth').length === 2));
   await t.pg.setInputFiles('#photoIn', fotos.slice(0, 5)); await sleep(2200);
@@ -123,9 +151,31 @@ const CORES = ['#2f6fed', '#0f9d8a', '#e07a5f', '#6d5bd0', '#264653', '#8a5a44']
   check('limite: no máximo 5, o "+" some e aparece o aviso', c5.n === 5 && !c5.mais && /Limite de 5 fotos/.test(c5.info), JSON.stringify(c5));
   await t.pg.click('#fotoStrip .fth:nth-child(5) .fx'); await t.pg.click('#fotoStrip .fth:nth-child(4) .fx'); await sleep(300);
   await t.pg.fill('form[data-form="post"] textarea', 'Publicado pelo app com três fotos de exemplo');
-  await t.pg.click('#postGo'); await sleep(3500);
-  const novo = sqlj(`SELECT id, image, fotos FROM posts WHERE user_id = '${A.id}' AND text LIKE 'Publicado pelo app%'`)[0];
-  check('publicar pelo app grava a capa e as 2 extras', novo && novo.image && JSON.parse(novo.fotos || '[]').length === 2, JSON.stringify(novo));
+  /* rede lenta: dá para ver "Enviando foto 2 de 3" e "Publicando…"; a 1ª tentativa cai (sem internet) */
+  let falha = true, nPost = 0;
+  await t.pg.route('**/api/upload**', async (r) => { await sleep(700); return r.continue(); });
+  await t.pg.route('**/api/posts', async (r) => { if (r.request().method() !== 'POST') return r.continue(); nPost++; await sleep(900); if (falha) return r.abort('internetdisconnected'); return r.continue(); });
+  const fases = [];
+  const olha = setInterval(async () => { try { const tx = await t.pg.evaluate(() => { const b2 = document.getElementById('postGo'); return b2 ? `${b2.disabled ? '[off]' : ''}${b2.innerText.trim()}${b2.querySelector('.bspin') ? '[gira]' : ''}` : ''; }); if (tx && fases[fases.length - 1] !== tx) fases.push(tx); } catch { /* ok */ } }, 100);
+  await t.pg.evaluate(() => { const b2 = document.getElementById('postGo'); b2.click(); b2.click(); }); /* toque duplo */
+  await sleep(5200);
+  check('ao tocar: botão desligado, "Publicando…" com o círculo girando', fases.some((x) => x === '[off]Publicando…[gira]'), JSON.stringify(fases));
+  check('com várias fotos: mostra "Enviando foto 2 de 3"', fases.some((x) => /Enviando foto 2 de 3/.test(x)), JSON.stringify(fases));
+  const er = await t.pg.evaluate(() => ({ msg: (document.getElementById('pubErr') || {}).innerText || '', vis: (() => { const x = document.getElementById('pubErr'), r = x && x.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; })(), bt: document.getElementById('postGo').innerText.trim(), off: document.getElementById('postGo').disabled, txt: document.querySelector('form[data-form="post"] textarea').value, n: document.querySelectorAll('#fotoStrip .fth').length, aberto: !!document.querySelector('form[data-form="post"]') }));
+  check('falhou (sem internet): diz o que houve e oferece "Tentar de novo"', /Não publicou/.test(er.msg) && /internet/i.test(er.msg) && er.bt === 'Tentar de novo' && !er.off, JSON.stringify(er));
+  check('falhou: o aviso aparece na tela, acima do botão (não fica escondido)', er.vis, JSON.stringify(er));
+  check('falhou: o texto e as 3 fotos continuam lá', er.aberto && /três fotos/.test(er.txt) && er.n === 3, JSON.stringify(er));
+  check('toque duplo: só um envio', nPost === 1, nPost);
+  falha = false;
+  await t.pg.click('#postGo'); await sleep(4000);
+  clearInterval(olha);
+  const ok2 = await t.pg.evaluate(() => ({ aberto: !!document.querySelector('form[data-form="post"]'), toast: [...document.querySelectorAll('.toast, [role=status]')].map((x) => x.innerText).join('|') }));
+  check('tentar de novo: publica, fecha a janela e avisa "Publicado!"', !ok2.aberto && /Publicado!/.test(ok2.toast), JSON.stringify(ok2));
+  const novo = sqlj(`SELECT id, image, fotos FROM posts WHERE user_id = '${A.id}' AND text LIKE 'Publicado pelo app%'`);
+  check('publicou uma vez só, com a capa e as 2 extras', novo.length === 1 && novo[0].image && JSON.parse(novo[0].fotos || '[]').length === 2, JSON.stringify(novo));
+  const topo = await t.pg.evaluate((id) => { const a2 = document.querySelector('main article.post'); return a2 ? a2.dataset.pid === id : null; }, novo[0] && novo[0].id);
+  check('o post novo aparece no topo do Início', topo === true, topo);
+  await t.pg.unroute('**/api/upload**'); await t.pg.unroute('**/api/posts');
   check('compositor sem erro de JS', t.erros.length === 0, t.erros.join(' | '));
   await t.cx.close();
 
@@ -142,6 +192,8 @@ const CORES = ['#2f6fed', '#0f9d8a', '#e07a5f', '#6d5bd0', '#264653', '#8a5a44']
     }, P3);
     check(`${nome}: contador "1/3" e 3 bolinhas, a 1ª marcada`, f && f.cnt === '1/3' && f.dots === 3 && f.on === 0, JSON.stringify(f));
     check(`${nome}: só a 1ª foto baixou (as outras esperam)`, f && f.src[0] && !f.src[1] && !f.src[2], JSON.stringify(f && f.src));
+    const inteira = await t.pg.evaluate((id) => { const w = document.querySelector(`article[data-pid="${id}"] .pcar`); const im = w.querySelector('.pcs img'); return { fit: getComputedStyle(im).objectFit, fundo: getComputedStyle(w).backgroundColor }; }, P3);
+    check(`${nome}: cada foto aparece inteira (sem corte), com fundo neutro nas sobras`, inteira.fit === 'contain' && inteira.fundo !== 'rgba(0, 0, 0, 0)', JSON.stringify(inteira));
     check(`${nome}: foto + bolinhas cabem entre as abas e a barra de baixo`, f && f.altura + 24 <= f.livre, JSON.stringify(f));
     await t.pg.evaluate((id) => { const tr = document.querySelector(`article[data-pid="${id}"] .pctrack`); tr.scrollTo({ left: tr.clientWidth, behavior: 'instant' }); }, P3); await sleep(900);
     const g = await t.pg.evaluate((id) => { const ar = document.querySelector(`article[data-pid="${id}"]`); return { cnt: ar.querySelector('.pcnt').innerText, on: [...ar.querySelector('.pdots').children].findIndex((d) => d.classList.contains('on')), src: [...ar.querySelectorAll('.pcs img')].map((i) => !!i.getAttribute('src')) }; }, P3);
@@ -176,6 +228,8 @@ const CORES = ['#2f6fed', '#0f9d8a', '#e07a5f', '#6d5bd0', '#264653', '#8a5a44']
   check('chat: cartão mostra o ícone e "+2"', ch === '+2', ch);
   await t.pg.click('[data-action="chat-post"]'); await sleep(2500);
   check('publicação aberta: mesmo carrossel, com "1/3"', await t.pg.evaluate(() => { const c = document.querySelector('.pvpost .pcnt'); return !!c && c.innerText === '1/3'; }));
+  check('publicação aberta: foto inteira (sem corte)', await t.pg.evaluate(() => getComputedStyle(document.querySelector('.pvpost .pcs img')).objectFit === 'contain'));
+  check('publicação aberta: contador e bolinhas visíveis na tela', await t.pg.evaluate(() => { const c = document.querySelector('.pvpost .pcnt').getBoundingClientRect(), d = document.querySelector('.pvpost .pdots').getBoundingClientRect(); return c.top >= 0 && d.bottom <= innerHeight; }));
   await t.pg.evaluate(() => document.querySelector('.pvpost .pcs').click()); await sleep(900);
   check('publicação aberta: tocar na foto amplia', await t.pg.evaluate(() => !!document.querySelector('.overlay.zoom')));
   await t.pg.goBack(); await sleep(700);
