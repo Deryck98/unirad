@@ -1,91 +1,85 @@
-# Prévia: status em vídeo para quem vende (SÓ PRÉVIA, nada construído)
+# Prévia: status para quem vende (SÓ PRÉVIA, nada construído)
 
-O app, a versão e o banco não mudaram. As telas são do app real, com o desenho novo encaixado só na hora da captura. Nomes, curso, link, telefone e números (48 e 9) são inventados.
+O app, a versão e o banco não mudaram. As telas são do app real, com o desenho novo encaixado só na hora da captura. Nomes, cursos, link, telefone e números são inventados. Cada captura existe em 360 e 390 de largura, no claro e no escuro.
 
-Cada captura existe em 360 e 390 de largura, no claro e no escuro.
+## O que mudou desde a versão anterior
+- **Novo:** o anunciante escolhe **onde o anúncio aparece** (17 a 22).
+- **Novo:** na fileira, no máximo **5 patrocinados por vez, girando** (10a a 10d). Agora entra anúncio de quem você não segue e de fora da sua região.
+- **Novo:** curso presencial patrocinado mostra a **cidade** ao lado da etiqueta (14b).
+- **Novo:** a tela do plano Destaque fala de "Patrocinado", do botão e da escolha de onde aparece (23).
+- **Saiu:** a opção da palavra embaixo do nome na fileira. Ficou o anel dourado.
+- **Banco e custo:** mais 3 colunas e 1 índice na proposta, e o custo subiu. Está explicado abaixo.
 
+## Capturas
 | Captura | O que mostra |
 |---|---|
-| 01 | Editor **sem plano**: linha discreta com "Ver plano", que leva para Meus cursos (onde fica o plano Destaque) |
-| 02 | Editor **com plano**: "Botão de venda" no alto da folha de figurinhas |
-| 03 e 04 | Escolher o texto e o destino: curso, outro site ou WhatsApp |
-| 05 | Editor com o botão pronto, embaixo da foto |
+| 01 | Editor sem plano: linha discreta com "Ver plano" |
+| 02 a 05 | Editor com plano: escolher texto, destino e onde aparece; botão pronto |
 | 05b | Ligou "Anônimo": o botão sai |
-| 06 e 08 | Visto de fora, com botão e "Patrocinado": no **vídeo** e na **foto** |
-| 07 | Confirmação ao tocar: a mesma folha que já existe no app |
-| 11 | O dono desliza para cima: quantos viram e quantos tocaram |
-| 09 | Fileira do Início como é hoje |
-| 10a e 10b | Fileira com a ordem nova: **anel dourado** (recomendo) ou a palavra embaixo do nome |
-| 12 | Status normal de quem só tem o Básico: sem etiqueta |
-| 13 | O mesmo status da 06 com o plano vencido: sem botão e sem etiqueta |
-| 14 e 15 | Aba Cursos: "Patrocinado" no cartão grande e no compacto |
-| 16 | Curso aberto, com "Patrocinado" ao lado da modalidade |
+| 06, 07 e 08 | Visto de fora (vídeo e foto) e a confirmação ao tocar |
+| 09 | Fileira de hoje |
+| 10a | Fileira nova: quem a pessoa segue e, depois, os patrocinados |
+| 10b e 10c | A mesma pessoa abrindo o app **duas vezes**: os patrocinados giram |
+| 10d | Fim da fileira: depois dos patrocinados, segue a região, como hoje |
+| 11 | Números do dono |
+| 12 e 13 | Status normal; e o patrocinado depois que o plano venceu |
+| 14 e 14b | Cursos: online e **presencial com a cidade** |
+| 14c | O mesmo curso para quem está **fora** da região escolhida: cartão comum, sem etiqueta |
+| 15 e 16 | Cartão compacto e curso aberto |
+| 17 | Onde aparece: três opções, com a sugestão marcada |
+| 18 | Escolher regiões, com busca por estado |
+| 19 | Aviso: a região escolhida **ainda não tem ninguém** |
+| 20 | Limite de **5 regiões** |
+| 21 e 22 | A mesma escolha no cadastro do curso: online e presencial |
+| 23 | Tela do plano Destaque. O botão diz "Em breve" só porque o app de teste não tem chave Pix |
 
-## Etiqueta "Patrocinado"
-O botão de venda e o Destaque do curso funcionam como **anúncio por mensalidade**: o Destaque de hoje, R$ 29,90, editável no Painel.
+## 1. Onde o anúncio aparece
+**Como o app guarda a região hoje:** só o **número da região do CRTR**, de 1 a 19 (por exemplo, 19 = Amazonas e Roraima). O app **não guarda a cidade nem o estado** de ninguém. A cidade só existe no curso presencial, como texto que o vendedor digita.
 
-**Texto escolhido:** só a palavra **Patrocinado**, igual em todo lugar.
+Por isso a escolha é por **região do CRTR**, com o nome dos estados na tela. Não dá para anunciar só em uma cidade, nem separar Amazonas de Roraima. Para isso, seria preciso pedir a cidade de todo mundo: outro pedido.
 
-| Onde | Como fica |
-|---|---|
-| Status com botão (foto e vídeo) | Ao lado da hora: "agora · Patrocinado". O dono também vê |
-| Fileira do Início | Anel **dourado liso** em volta da foto; depois de visto, fica cinza como os outros |
-| Cartão grande do curso | No canto da foto, em azul-escuro, no lugar de "Em destaque" |
-| Cartão compacto | Depois da modalidade: "Online · Patrocinado" |
-| Curso aberto | Ao lado da modalidade |
+- **Sugestão:** online ou e-book = Brasil todo; presencial = minha região. Pode trocar.
+- **No status:** se o botão leva para o curso, vale a sugestão daquele curso. Se leva para site ou WhatsApp, sugere minha região.
+- **No curso:** a escolha só aparece para quem tem Destaque. Vale na hora, sem nova análise. Fora da região escolhida, o curso continua na vitrine, sem Destaque nem etiqueta.
+- **Perfil privado:** o anúncio só aparece para seguidores. O editor deve avisar. Bloqueios continuam valendo.
 
-- **Não leva:** status sem botão (mesmo de quem tem Básico, Plus ou Destaque), curso sem Destaque e status anônimo, sempre.
-- **Plano venceu:** botão, etiqueta e anel dourado somem juntos, na mesma hora. O curso volta ao cartão compacto, sem etiqueta.
-- **Na fileira, por que o anel:** a palavra embaixo do nome deixa a fileira 16 pontos mais alta e empurra o Início inteiro, por causa de um status só. O anel não mexe em nada, e a palavra aparece ao abrir. O leitor de tela diz "patrocinado". A ordem proposta não muda.
-- **Cartão compacto:** hoje o curso com Destaque sai **sempre** no cartão grande. A captura 15 mostra como ficaria se um dia ele aparecer no compacto.
-- **Curso turbinado do Plus** (24 horas) continua "Em destaque": é benefício do Plus, não o plano Destaque. Se a pessoa tiver os dois, aparece "Patrocinado".
-- **Ao construir:** a tela do plano Destaque hoje promete o selo "Em destaque"; esse texto mudaria junto.
-- **Custo:** nada muda. A etiqueta usa a mesma conferência do plano já proposta para o botão, e a aba Cursos já recebe quem tem Destaque. Sem consulta, gravação, coluna ou tabela a mais.
-- **Fica para depois:** o modelo de saldo, que desconta por visualização ou toque, só depois do Mercado Pago. Nada dele foi desenhado nem construído.
+## 2. Fileira do Início
+**Ordem:** seu status → quem você segue e o UniRad → até 5 patrocinados → sua região → resto do Brasil (só na visão "Brasil todo"). Em cada grupo de pessoas: não visto, quem tem plano, mais novo.
 
-## 1. Botão de venda
-- Só para quem tem o **Destaque dos cursos** ativo. O servidor confere ao publicar, não só a tela.
-- Curso abre dentro do UniRad, sem aviso de saída. Site e WhatsApp passam pela confirmação.
-- A figurinha de link continua igual, para todos. O botão é outra coisa.
-- **Plano venceu:** o mais simples e seguro é o servidor conferir a data sempre que entrega o status. O botão some na hora, dos novos e dos antigos, sem apagar nada. Se a pessoa renovar em menos de 24 h, ele volta.
-- **Anônimo:** ligar "Anônimo" tira o botão, e o servidor recusa os dois juntos. O botão revelaria quem publicou.
+- **Quem entra nas 5 vagas:** só anúncio que vale para a região de quem está vendo, com plano ativo. Primeiro os que a pessoa ainda não viu e, entre eles, **os que apareceram menos vezes**.
+- **Quem você segue nunca some.** O anúncio dessa pessoa fica no lugar dela, com anel dourado, e ocupa uma das 5 vagas. Se você seguir mais de 5 anunciantes, todos aparecem.
+- **Quando houver mais de 5 anúncios:** o anúncio de alguém da sua região também espera a vez. Os status comuns não são afetados.
+- **Como contar sem gastar muito:** gravar cada aparição seria caro. A proposta é gravar 1 em cada 20 aberturas, por sorteio, valendo 20. O giro fica justo no conjunto, mas o número é **aproximado**, por isso não aparece para o anunciante. Com 5 anúncios ou menos, não grava nada.
 
-## 2. Números
-- "Viram" usa o "quem viu" de hoje. "Tocaram" conta **uma vez por pessoa** em cada status. Rever o vídeo não grava nada.
-- **Hoje não existe arquivo de status:** depois de 24 h, o status e a lista de quem viu são apagados. Sem criar algo novo, os números somem junto. Guardar o número final seria outro pedido.
+## 3. Curso presencial
+No cartão grande: "Patrocinado" e, ao lado, "Presencial · Manaus". No compacto: "Presencial · Manaus · Patrocinado".
 
-## 3. Ordem da fileira
-**Hoje:**
-1. seu status;
-2. quem você segue e o UniRad;
-3. sua região (perfis públicos e os anônimos);
-4. o resto do Brasil, só na visão "Brasil todo".
-
-Em cada grupo vêm antes os não vistos e, entre eles, os mais novos.
-
-**Atenção:** quem você segue **não é** a única fonte hoje. Perfis públicos da sua região também aparecem, mesmo sem você seguir. Conta privada só aparece para seguidor aceito.
-
-**Proposta:** manter os grupos e trocar só o desempate: não visto → **quem tem plano** → mais novo. Assim, alguém da região com plano nunca passa na frente de quem você segue, e status já visto não passa na frente de não visto.
-
-**Sem consulta nem campo novo:** a lista já traz o selo de cada pessoa. Pela regra do app, Cortesia e Fundador contam como plano. O grupo dos anônimos não entra nessa regra.
-
-## 4. Contra spam (minha opinião)
-- **Limite:** 3 status com botão por dia, dentro do limite atual de 20 status.
-- **Links:** só https, sem usuário e senha no endereço, como já é. **O app ainda não barra encurtadores**: isso seria novo, com uma lista dos mais comuns. O WhatsApp seria montado pelo app a partir do número, sem link colado.
-- **Aviso de link de venda:** hoje ele diz "Quer divulgar curso? Publique na aba Cursos". Para quem já paga o Destaque não faz sentido, então eu não mostraria nesse botão.
-- **Denúncia:** hoje ela só chega ao Painel e não esconde o status. Proposta: com **3 pessoas diferentes** denunciando por "Golpe ou spam", o botão sai daquele status e você é avisado. O status fica.
-- **Reincidência:** você desliga o botão daquela pessoa no Painel. Eu não puniria automaticamente, para um grupo não derrubar um concorrente.
-- **Telefone:** quem escolher WhatsApp mostra o próprio número a quem tocar. O editor deve avisar isso.
+## 4. O que já estava aprovado e continua
+- Botão só para quem tem **Destaque** ativo, conferido no servidor. Etiqueta "Patrocinado" e anel dourado.
+- **Plano venceu:** botão, etiqueta, anel e anúncio fora da região somem juntos. Se renovar em menos de 24 horas, voltam.
+- **Anônimo** nunca é patrocinado.
+- **3 status com botão por dia.** Denúncia de **3 pessoas diferentes** por "Golpe ou spam" tira o botão, a etiqueta e as vagas daquele status, e você é avisado.
+- Números só para o dono; somem com o status em 24 horas.
+- **Links:** só https e sem encurtadores conhecidos (essa trava é nova). O WhatsApp é montado a partir do número, e o editor avisa que ele fica visível.
+- Curso turbinado do Plus continua "Em destaque".
+- **Pagamento:** mensalidade, R$ 29,90, editável no Painel. O modelo de saldo que vai descontando fica para depois do Mercado Pago; nada dele foi feito.
 
 ## Banco: PROPOSTA, NÃO APLICAR
-Só acrescenta. O botão em si vai no campo de figurinhas que já existe.
+Só acrescenta. Testado apenas num banco descartável. O texto e o destino do botão vão no campo de figurinhas que já existe.
 
 ```sql
--- quem tocou no botão: 0 ou 1, na linha de "quem viu" que já existe
+-- NOVO: onde o anúncio do status aparece. Vazio = não é anúncio; 'BR' = Brasil todo; ',19,14,' = essas regiões
+ALTER TABLE stories ADD COLUMN anuncio_onde TEXT;
+-- NOVO: quantas vezes apareceu na fileira (aproximado), para girar
+ALTER TABLE stories ADD COLUMN anuncio_mostras INTEGER NOT NULL DEFAULT 0;
+-- NOVO: onde o Destaque do curso aparece. Vazio = a sugestão (online: Brasil; presencial: região do vendedor)
+ALTER TABLE cursos ADD COLUMN destaque_onde TEXT;
+-- NOVO: achar só os anúncios no ar, sem ler os outros status
+CREATE INDEX IF NOT EXISTS idx_stories_anuncio ON stories (created_at) WHERE anuncio_onde IS NOT NULL;
+
+-- já estavam na versão anterior
 ALTER TABLE story_views ADD COLUMN toque INTEGER NOT NULL DEFAULT 0;
--- botão desligado pelo fundador para um vendedor
 ALTER TABLE vendedores ADD COLUMN botao_off INTEGER NOT NULL DEFAULT 0;
--- uma denúncia do botão por pessoa em cada status
 CREATE TABLE IF NOT EXISTS story_botao_den (
   story_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
@@ -94,25 +88,19 @@ CREATE TABLE IF NOT EXISTS story_botao_den (
 );
 ```
 
-As denúncias do botão são apagadas junto com o status.
+## Custo por mês (estimativa)
+Contas feitas com: cada pessoa abre o Início 3 vezes por dia; 1 anúncio no ar por vendedor; metade de quem vê vem de fora da região; 10% de quem vê toca.
 
-## Custo (estimativa)
-Contas feitas com: cada pessoa abre o Início 3 vezes por dia; 1 status com botão por vendedor por dia; 10% de quem vê toca.
-
-| Por mês | 800 pessoas (10 vendedores, 80 viram cada) | 5.000 pessoas (50 vendedores, 300 viram cada) |
+| | 800 pessoas (10 anúncios no ar, 160 viram cada) | 5.000 pessoas (50 anúncios no ar, 600 viram cada) |
 |---|---|---|
-| Toques: gravações | cerca de 2.400 | cerca de 45 mil |
-| Toques: leituras (5 por toque) | cerca de 12 mil | cerca de 225 mil |
-| Conferir o plano ao abrir o Início: leituras | até 720 mil | até 22,5 milhões |
-| Ordem nova da fileira | zero | zero |
+| **Leituras:** achar e mostrar os anúncios | cerca de 6 milhões | cerca de 90 milhões |
+| **Gravações:** "quem viu" das pessoas de fora | cerca de 48 mil | cerca de 900 mil |
+| **Gravações:** toques no botão | cerca de 5 mil | cerca de 90 mil |
+| **Gravações:** contagem para girar | até 18 mil | cerca de 113 mil |
+| **Total de gravações** | **cerca de 70 mil** | **cerca de 1,1 milhão** |
 
-- **Toque repetido:** não grava de novo.
-- **Conferir o plano:** 1 leitura por status **com botão** que aparece na fileira, dentro da consulta que já existe. O teto acima supõe que todos veem todos os vendedores; na prática é bem menos.
-- **Números do dono:** contados só ao deslizar para cima, 1 leitura por pessoa que viu.
-- **Índices:** todas usam chaves que já existem (status + pessoa; vendedor). Nenhum índice novo.
-
-## O que preciso que você decida
-1. Aprova o botão e a etiqueta "Patrocinado", com o anel dourado na fileira?
-2. A fileira continua mostrando a região, como hoje, ou passa a mostrar **só quem você segue**? Recomendo manter: quem é novo e segue pouca gente ficaria com a fileira vazia.
-3. Pode ser 3 botões por dia e 3 denúncias para tirar o botão?
-4. Os números podem sumir com o status em 24 h, ou quer guardar o número final (outro pedido)?
+- **Por que subiu:** na versão anterior eram até 22,5 milhões de leituras e 45 mil gravações com 5.000 pessoas. Agora o anúncio chega a mais gente, e cada pessoa nova que abre grava uma vez em "quem viu", como em todo status.
+- **Consulta nova:** antes eu disse que a ordem não pedia consulta nova. Com anúncio de fora da região, passa a ter **uma consulta pequena** ao abrir o Início. Ela usa o índice novo e lê só os anúncios no ar.
+- **Aba Cursos:** nenhuma consulta a mais; a região de quem vê já é conhecida.
+- **Aviso de região vazia:** até 19 leituras, só ao abrir a lista, com um índice que já existe.
+- Rever o vídeo ou tocar de novo não grava nada.
