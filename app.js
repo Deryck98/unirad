@@ -432,9 +432,9 @@ function postImg(p) {
   return `<button class="pimgwrap fix${alta ? ' alta' : ''}" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)};--arn:${(d[0] / d[1]).toFixed(4)}${alta ? `;--bgimg:url('${esc(thumbUrl(p.image))}')` : ''}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
 }
 /* sobe as fotos do post na ordem escolhida (cada uma sobe uma vez só: tentar de novo reaproveita) */
-async function sobeFotos() {
+async function sobeFotos(prog) {
   const L = ui.fotos && ui.fotos.length ? ui.fotos : ui.photoBlob ? [ui.photoBlob] : [];
-  for (const b of L) if (!b._key) b._key = ui.photoKey && b === ui.photoBlob && !(ui.fotos || []).length ? ui.photoKey : await uploadPostPhoto(b);
+  for (let i = 0; i < L.length; i++) { const b = L[i]; if (b._key) continue; if (prog && L.length > 1) prog(i + 1, L.length); b._key = ui.photoKey && b === ui.photoBlob && !(ui.fotos || []).length ? ui.photoKey : await uploadPostPhoto(b); }
   return L.length ? { image: L[0]._key, fotos: L.slice(1).map((b) => b._key) } : { image: null, fotos: [] };
 }
 /* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
@@ -7645,7 +7645,7 @@ function modalPost() {
     <div id="agdExtra" hidden>${agdCampos(pd.dia, pd.hora)}<p class="muted small">Horário de Manaus. De 5 minutos a 30 dias a partir de agora (pode levar até 10 minutos para aparecer).</p></div>`; })() : ''}
     <p class="muted small">Não publique dados de pacientes ou exames. Em prints, cubra nomes, CPF e dados pessoais antes de enviar.</p>
     <div class="error" id="formError" role="alert"></div>
-    <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit" id="postGo">Publicar</button></div></form>`);
+    <div class="row gap8 stickybtns"><p class="puberr" id="pubErr" role="alert" hidden></p><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit" id="postGo">Publicar</button></div></form>`);
 }
 
 const CCOL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#ca8a04', '#475569'];
@@ -8454,26 +8454,55 @@ async function processImage(file, max, q) {
 }
 function fotoFila() {
   const box = document.getElementById('fotoStrip'); if (!box) return;
-  const L = ui.fotos || [];
+  const L = ui.fotos || [], sel = ui.fotoSel != null && ui.fotoSel < L.length ? ui.fotoSel : null;
   box.hidden = !L.length; document.getElementById('photoBtn').hidden = !!L.length;
   if (!L.length) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="fsrow">${L.map((b, i) => `<div class="fth" data-i="${i}"><img src="${b._url || (b._url = URL.createObjectURL(b))}" alt="Foto ${i + 1}">${i === 0 ? '<span class="fcapa">Capa</span>' : ''}<button type="button" class="fx" data-action="foto-rm" data-i="${i}" aria-label="Tirar a foto ${i + 1}">${ic('x', 14)}</button></div>`).join('')}${L.length < FOTOS_MAX ? `<button type="button" class="fmais" data-action="pick-photo" aria-label="Adicionar mais fotos">${ic('plus', 22)}</button>` : ''}</div><p class="muted small fsinfo">${L.length >= FOTOS_MAX ? `<b>Limite de ${FOTOS_MAX} fotos por post.</b> Tire uma para trocar.` : `${L.length} de ${FOTOS_MAX} fotos. Segure e arraste para mudar a ordem. A primeira é a capa.`}</p>`;
+  /* tocar numa miniatura mostra ◀ ▶ (move uma casa); segurar ~0,3 s e arrastar também muda a ordem. A 1ª é sempre a capa */
+  box.innerHTML = `<div class="fsrow">${L.map((b, i) => `<div class="fth${i === sel ? ' sel' : ''}" data-i="${i}" data-action="foto-sel" role="button" tabindex="0" aria-label="Foto ${i + 1}${i === 0 ? ', capa' : ''}. Toque para mover"><img src="${b._url || (b._url = URL.createObjectURL(b))}" alt="" draggable="false">${i === 0 ? '<span class="fcapa">Capa</span>' : ''}<button type="button" class="fx" data-action="foto-rm" data-i="${i}" aria-label="Tirar a foto ${i + 1}">${ic('x', 14)}</button>${i === sel ? `<span class="fmv"><button type="button" data-action="foto-mv" data-i="${i}" data-d="-1" aria-label="Mover para a esquerda"${i === 0 ? ' disabled' : ''}>◀</button><button type="button" data-action="foto-mv" data-i="${i}" data-d="1" aria-label="Mover para a direita"${i === L.length - 1 ? ' disabled' : ''}>▶</button></span>` : ''}</div>`).join('')}${L.length < FOTOS_MAX ? `<button type="button" class="fmais" data-action="pick-photo" aria-label="Adicionar mais fotos">${ic('plus', 22)}</button>` : ''}</div><p class="muted small fsinfo">${L.length >= FOTOS_MAX ? `<b>Limite de ${FOTOS_MAX} fotos por post.</b> Tire uma para trocar.` : `${L.length} de ${FOTOS_MAX} fotos. Toque numa foto para mudar de lugar, ou segure e arraste. A primeira é a capa.`}</p>`;
   ui.photoBlob = L[0] || null;
 }
-/* arrastar para mudar a ordem: segura um instante e arrasta para o lado */
+function fotoMove(de, para, marca) {
+  const L = ui.fotos || []; if (para < 0 || para >= L.length || de === para) return;
+  L.splice(para, 0, L.splice(de, 1)[0]); ui.fotoSel = marca ? para : null; fotoFila();
+}
+/* arrastar com o dedo (Android e iPhone) ou com o mouse: segura ~0,3 s, a miniatura "levanta" e acompanha o dedo,
+   as outras abrem espaço e, ao soltar, ela encaixa. Enquanto arrasta, a página não rola e o menu de segurar da foto não abre. */
+const FOTO_SEGURA = 300;
 function fotoArrasto(box) {
   if (!box || box.dataset.arr) return; box.dataset.arr = '1';
   let g = null;
-  box.addEventListener('pointerdown', (e) => { const t = e.target.closest('.fth'); if (!t || e.target.closest('.fx')) return; g = { t, x0: e.clientX, id: e.pointerId, on: false, tm: setTimeout(() => { if (g) { g.on = true; t.classList.add('drag'); box.classList.add('arrastando'); try { box.setPointerCapture(g.id); } catch { /* sem captura */ } } }, 220) }; });
-  box.addEventListener('pointermove', (e) => {
-    if (!g || !g.on) { if (g && Math.abs(e.clientX - g.x0) > 8) { clearTimeout(g.tm); g = null; } return; }
-    e.preventDefault(); const dx = e.clientX - g.x0; g.t.style.transform = `translateX(${dx}px) scale(1.08)`;
-    const tiles = [...box.querySelectorAll('.fth')], r = g.t.getBoundingClientRect(), cx = r.left + r.width / 2;
-    g.alvo = tiles.findIndex((o) => { if (o === g.t) return false; const q = o.getBoundingClientRect(); return cx >= q.left && cx < q.right; });
-    tiles.forEach((o, j) => o.classList.toggle('alvo', j === g.alvo && o !== g.t));
-  });
-  const fim = () => { if (!g) return; clearTimeout(g.tm); if (g.on) { const de = Number(g.t.dataset.i), para = g.alvo; if (para >= 0 && para !== de) { const L = ui.fotos; L.splice(para, 0, L.splice(de, 1)[0]); } box.classList.remove('arrastando'); fotoFila(); } g = null; };
-  box.addEventListener('pointerup', fim); box.addEventListener('pointercancel', fim);
+  const comeca = (t, x, y) => {
+    g = { t, x0: x, y0: y, on: false, de: Number(t.dataset.i) };
+    g.tm = setTimeout(() => {
+      if (!g) return; g.on = true;
+      const tiles = [...box.querySelectorAll('.fth')], r0 = tiles[0].getBoundingClientRect(), r1 = tiles[1] ? tiles[1].getBoundingClientRect() : r0;
+      g.tiles = tiles; g.passo = tiles[1] ? r1.left - r0.left : r0.width + 8; g.alvo = g.de;
+      t.classList.add('drag'); box.classList.add('arrastando'); try { navigator.vibrate && navigator.vibrate(12); } catch { /* sem vibrar */ }
+    }, FOTO_SEGURA);
+  };
+  const anda = (x, y) => {
+    if (!g) return false;
+    if (!g.on) { if (Math.hypot(x - g.x0, y - g.y0) > 8) { clearTimeout(g.tm); g = null; } return false; }
+    const dx = x - g.x0, n = g.tiles.length;
+    g.alvo = Math.max(0, Math.min(n - 1, g.de + Math.round(dx / g.passo)));
+    g.t.style.transform = `translate(${dx}px,${(y - g.y0) * 0.25}px) scale(1.08)`;
+    g.tiles.forEach((o, j) => { if (o === g.t) return; const m = g.de < g.alvo && j > g.de && j <= g.alvo ? -1 : g.alvo < g.de && j >= g.alvo && j < g.de ? 1 : 0; o.style.transform = m ? `translateX(${m * g.passo}px)` : ''; });
+    return true;
+  };
+  const solta = () => {
+    if (!g) return; clearTimeout(g.tm); const x = g; g = null;
+    if (!x.on) return;
+    box.dataset.arrastou = String(Date.now()); box.classList.remove('arrastando');
+    ui.fotoSel = null; if (x.alvo !== x.de) fotoMove(x.de, x.alvo); else fotoFila();
+  };
+  const alvoOk = (e) => { const t = e.target.closest('.fth'); return t && !e.target.closest('.fx, .fmv') ? t : null; };
+  box.addEventListener('touchstart', (e) => { const t = alvoOk(e); if (!t || e.touches.length !== 1) return; comeca(t, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  box.addEventListener('touchmove', (e) => { if (!g) return; const p = e.touches[0]; if (anda(p.clientX, p.clientY)) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); } }, { passive: false }); /* não rola a página nem arrasta a janela */
+  box.addEventListener('touchend', (e) => { if (g && g.on) e.stopPropagation(); solta(); }); box.addEventListener('touchcancel', solta);
+  box.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; const t = alvoOk(e); if (!t) return; comeca(t, e.clientX, e.clientY); });
+  window.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && g) anda(e.clientX, e.clientY); });
+  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') solta(); });
+  box.addEventListener('contextmenu', (e) => { if (e.target.closest('.fth')) e.preventDefault(); });
 }
 function showPhotoPrev() {
   if (document.getElementById('fotoStrip')) { fotoFila(); fotoArrasto(document.getElementById('fotoStrip')); return; }
@@ -8581,6 +8610,28 @@ function bindModal() {
     cursoTrava();
     if (ac) ac.dispatchEvent(new Event('change'));
   });
+}
+/* botão Publicar: "Publicando…" com o círculo girando (o mesmo dos outros botões do app), o progresso das fotos
+   ("Enviando foto 2 de 4") e, se falhar, o motivo e "Tentar de novo" — o texto e as fotos ficam como estavam */
+function pubFases(f, rot) {
+  const bt = f.querySelector('#postGo'), ini = bt ? bt.innerHTML : '', fe = () => document.getElementById('formError');
+  /* o aviso de erro fica na própria barra dos botões, logo acima de "Tentar de novo" (sempre à vista) */
+  const pe = (html) => { const x = f.querySelector('#pubErr'); if (!x) return; x.innerHTML = html || ''; x.hidden = !html; if (x.parentElement) x.parentElement.classList.toggle('comerr', !!html); };
+  const pinta = (cls, html) => { if (!bt) return; bt.classList.remove('busy', 'berr'); if (cls) bt.classList.add(cls); bt.innerHTML = html; };
+  return {
+    liga() { f.dataset.env = '1'; if (fe()) fe().textContent = ''; pe(''); if (bt) { bt.disabled = true; bt.setAttribute('aria-busy', 'true'); } pinta('busy', btnFase('busy', { busy: rot })); },
+    foto(i, n) { pinta('busy', btnFase('busy', { busy: `Enviando foto ${i} de ${n}` })); },
+    texto() { pinta('busy', btnFase('busy', { busy: rot })); },
+    volta() { delete f.dataset.env; if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); } pinta('', ini); },
+    falhou(e) {
+      delete f.dataset.env; if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); }
+      const sem = !navigator.onLine || /conex|internet|network|failed to fetch|tempo/i.test(String(e && e.message));
+      const msg = sem ? 'Sem internet agora.' : String((e && e.message) || 'Não deu para publicar agora.');
+      if (fe()) fe().textContent = '';
+      pe(`<b>Não publicou.</b> ${esc(msg)} Seu texto e suas fotos continuam aqui.`);
+      pinta('berr', 'Tentar de novo');
+    }
+  };
 }
 /* etiqueta Cursos: divulgar curso é pela aba Cursos (passa pela aprovação). Só o fundador/Painel e a conta UniRad publicam com ela */
 const cursoBloq = () => !(ui.user && ui.user.admin);
@@ -9734,7 +9785,7 @@ document.addEventListener('click', async (ev) => {
       if (doOnb) { ui.onb = null; ui.stk = []; ui.modal = 'post'; return render(); } /* toma o lugar do passo a passo: o voltar fecha e volta ao Início */
       return openModal('post');
     }
-    if (a === 'new-post') { ui.fotos = []; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; { const r = ui.postRasc || (localStorage.getItem(POST_RASC) ? { text: localStorage.getItem(POST_RASC), cat: 'geral' } : null); if (r) { ui.postText = r.text; ui.postCat = r.cat || 'geral'; ui.photoBlob = r.photoBlob || null; ui.photoKey = r.photoKey || null; ui.fotos = r.fotos && r.fotos.length ? r.fotos : r.photoBlob ? [r.photoBlob] : []; ui.postRasc = null; try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } } } return openModal('post'); }
+    if (a === 'new-post') { ui.fotoSel = null; ui.fotos = []; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; { const r = ui.postRasc || (localStorage.getItem(POST_RASC) ? { text: localStorage.getItem(POST_RASC), cat: 'geral' } : null); if (r) { ui.postText = r.text; ui.postCat = r.cat || 'geral'; ui.photoBlob = r.photoBlob || null; ui.photoKey = r.photoKey || null; ui.fotos = r.fotos && r.fotos.length ? r.fotos : r.photoBlob ? [r.photoBlob] : []; ui.postRasc = null; try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } } } return openModal('post'); }
     if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; return openModal('post'); }
     if (a === 'estfix-open') {
       if (!isEst()) return;
@@ -9795,7 +9846,9 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'new-photo') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
-    if (a === 'foto-rm') { (ui.fotos || []).splice(Number(el.dataset.i), 1); fotoFila(); return; }
+    if (a === 'foto-rm') { (ui.fotos || []).splice(Number(el.dataset.i), 1); ui.fotoSel = null; fotoFila(); return; }
+    if (a === 'foto-sel') { const bx = document.getElementById('fotoStrip'); if (bx && Date.now() - Number(bx.dataset.arrastou || 0) < 500) return; const i = Number(el.dataset.i); ui.fotoSel = ui.fotoSel === i ? null : i; fotoFila(); return; }
+    if (a === 'foto-mv') { const i = Number(el.dataset.i); fotoMove(i, i + Number(el.dataset.d), true); return; }
     if (a === 'rm-photo') { ui.photoBlob = null; document.getElementById('photoPrev').hidden = true; document.getElementById('photoBtn').hidden = false; return; }
     if (a === 'zoom' && el.dataset.pid) {
       /* foto do post: dois toques curtem (só curtem, nunca descurtem); um toque abre a foto */
@@ -10093,29 +10146,34 @@ document.addEventListener('submit', async (ev) => {
       const concurso = cat === 'concursos' && !ui.postComm ? ccDoForm(d) : null;
       if (concurso && concurso.erro) return err(concurso.erro);
       if (Store.mode === 'api' && !d.get('official') && !f.dataset.vendaOk && temLinkVenda(text, cat === 'vagas' || cat === 'concursos')) { ui.postForm = f; return openOver('vendapub'); }
+      if (f.dataset.env) return; /* toque duplo: um envio só */
+      const pub = pubFases(f, d.get('agendar') ? 'Agendando…' : 'Publicando…');
       if (d.get('agendar')) {
         const quando = deManaus(d.get('agdDia'), d.get('agdHora')), e1 = agdConfere(quando);
-        if (e1) return err(e1);
-        busy(f, true);
+        if (e1) { pub.volta(); return err(e1); }
+        pub.liga();
         try {
-          const fx = await sobeFotos();
+          const fx = await sobeFotos(pub.foto);
           await Store.agendar({ quando, cat, poll, concurso, image: fx.image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
           ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
-        } finally { busy(f, false); }
+        } catch (e) { return pub.falhou(e); }
+        pub.volta();
         try { localStorage.setItem('unirad-agd', '1'); } catch { /* sem armazenamento */ }
         ui.agd = null; closeModal(); toast(`Post agendado para ${fmtManaus(quando)} (horário de Manaus). Veja em Perfil > Posts agendados.`); return;
       }
-      busy(f, true);
+      pub.liga();
       let res;
       try {
-        /* a foto sobe uma vez só; tentar de novo reaproveita a foto e o id (não duplica) */
-        const fx = await sobeFotos(), image = fx.image;
+        /* cada foto sobe uma vez só; tentar de novo reaproveita as fotos e o id (não duplica) */
+        const fx = await sobeFotos(pub.foto), image = fx.image; pub.texto();
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
         if (d.get('official')) ui.ofcProf = null; /* o Perfil do UniRad recarrega com o post novo */
         res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
         ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
-      } finally { busy(f, false); }
+      } catch (e) { return pub.falhou(e); }
+      pub.volta();
       if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
+      toast('Publicado!', false, 3500, true);
       if (ui.postVolta) { const n = ui.postVolta; ui.postVolta = 0; ui.postText = ''; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); }
       else if (ui.modal) { ui.modal = null; popSilently(); }
       const k0 = homeKey();

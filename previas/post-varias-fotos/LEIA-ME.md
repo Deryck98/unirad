@@ -29,3 +29,24 @@ ALTER TABLE posts ADD COLUMN fotos TEXT;
 ```
 
 Arquivo: `migrations/0064_post_fotos.sql`. Só acrescenta: os posts antigos ficam com a coluna vazia e não mudam.
+
+## Correções depois do teste no celular (13 a 24)
+
+| Arquivo | O que mostra |
+|---|---|
+| `13-publicar-enviando-foto-2-de-3` | Ao tocar em Publicar: botão desligado, círculo girando e o progresso das fotos. |
+| `14-publicar-publicando` | Fotos enviadas, gravando o post: "Publicando…". |
+| `15-publicar-erro-tentar-de-novo` | Sem internet: aviso vermelho logo acima do botão, que vira "Tentar de novo". O texto e as fotos continuam lá. |
+| `16-publicado` | Deu certo: a janela fecha, aparece "Publicado!" e o post novo fica no topo do Início. |
+| `17-arrastando-com-o-dedo` | Segurando ~0,3 s com o dedo: a miniatura "levanta", acompanha o dedo e as outras abrem espaço. |
+| `18-setinhas-para-mover` | Tocar numa miniatura mostra ◀ ▶ para mover uma casa, sem arrastar. |
+| `19` a `22` | No Início, fotos em pé, deitada, quadrada e bem alta aparecem inteiras. A moldura branca desenhada na borda de cada foto aparece toda, sem corte. |
+| `23-publicacao-aberta-inteira` | Publicação aberta: foto inteira, com contador e bolinhas. |
+| `24-ampliada-inteira` | Foto ampliada: inteira. |
+
+O que ficou em cada lugar:
+- **Carrossel** (Início, perfil, publicação aberta): cada foto aparece inteira, com fundo neutro nas sobras (cinza-claro no tema claro, quase preto no escuro). A área continua com a altura limitada no celular.
+- **Ampliada:** já mostrava a foto inteira e continua assim.
+- **Miniaturas do compositor:** agora mostram a foto inteira, para a pessoa saber qual é qual.
+- **Cartão no chat, grade do perfil e Salvos:** continuam com o corte de capa (miniatura quadrada), como no Instagram.
+- **Post de uma foto só:** não mudou.
