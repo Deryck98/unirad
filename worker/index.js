@@ -1846,6 +1846,9 @@ const RAD_FIG = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|m
 const RAD_GRATIS = /^rad:(plantao|raiox|tomografia|ressonancia|unida)$/; /* 5 figurinhas da radiologia liberadas para todo mundo */
 const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
+/* "Qual o motivo?" de perfil, post e comentário */
+const DEN_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
+const denWhy = async (req) => { const b = await readJson(req).catch(() => null), r = String((b && b.reason) || ''); return !r ? '' : DEN_WHY.includes(r) ? r : 'Outro'; }; /* app antigo não manda motivo */
 const DEN_MOTIVOS = { ofensivo: 'Ofensivo ou discriminatório', assedio: 'Assédio ou ameaça', paciente: 'Expõe paciente ou dado de saúde', golpe: 'Golpe ou spam', falso: 'Informação falsa', outro: 'Outro motivo' };
 async function denuncia(env, user, texto) {
   const nd = (await env.DB.prepare("SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND kind = 'denuncia' AND created_at > ?").bind(user.id, Date.now() - DAY).first()).n;
@@ -2648,7 +2651,7 @@ async function adminApi(req, env, user, p, m, url) {
         (SELECT COUNT(*) FROM msg_reports z WHERE z.reporter_id = mr.reporter_id) AS rtot,
         (SELECT COUNT(*) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dtot,
         (SELECT COUNT(DISTINCT z.reporter_id) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dppl
-       FROM msg_reports mr WHERE mr.handled = 0 ORDER BY mr.created_at DESC LIMIT 50`
+       FROM msg_reports mr WHERE mr.handled = 0 ORDER BY mr.text_snapshot LIKE '[Motivo: Dados de paciente]%' DESC, mr.created_at DESC LIMIT 50`
     ).all().catch(() => ({ results: [] }));
     return json({ items: r.results.map((x) => ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended, gone: !x.alive, rtot: x.rtot, dtot: x.dtot, dppl: x.dppl })) });
   }
@@ -2665,7 +2668,7 @@ async function adminApi(req, env, user, p, m, url) {
   }
   if (p.startsWith('/api/admin/mural')) { if (!(await hasMural(env))) throw new HttpError(503, 'Falta aplicar a migração do mural.'); const mr = await muralAdmin(req, env, user, p, m, url); if (mr) return mr; }
   if (p === '/api/admin/feedback' && m === 'GET') {
-    const r = await env.DB.prepare('SELECT f.id, f.kind, f.text, f.created_at, (SELECT name FROM users u WHERE u.id = f.user_id) AS who FROM feedback f WHERE f.done = 0 ORDER BY f.created_at DESC LIMIT 50').all();
+    const r = await env.DB.prepare('SELECT f.id, f.kind, f.text, f.created_at, (SELECT name FROM users u WHERE u.id = f.user_id) AS who FROM feedback f WHERE f.done = 0 ORDER BY (f.kind = \'denuncia\' AND (f.text LIKE \'Status denunciado (Expõe paciente%\' OR f.text LIKE \'Comentário de status denunciado (Expõe paciente%\')) DESC, f.created_at DESC LIMIT 50').all();
     return json({ items: r.results.map((f) => ({ id: f.id, kind: f.kind, text: f.text, t: f.created_at, who: f.who || 'Conta removida' })) });
   }
   const afb = p.match(/^\/api\/admin\/feedback\/([0-9a-f-]{36})\/done$/);
@@ -2694,10 +2697,11 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/reports' && m === 'GET') {
     const r = await env.DB.prepare(
       `SELECT p.id, p.text, p.anon, p.author_name, p.user_id, p.region, p.created_at, p.image,
-        (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) AS n, (SELECT suspended FROM users u WHERE u.id = p.user_id) AS suspended, (SELECT name FROM users u WHERE u.id = p.user_id) AS real_name
-       FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id) ORDER BY n DESC, p.created_at DESC LIMIT 50`
+        (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) AS n, (SELECT suspended FROM users u WHERE u.id = p.user_id) AS suspended, (SELECT name FROM users u WHERE u.id = p.user_id) AS real_name,
+        EXISTS (SELECT 1 FROM msg_reports mm WHERE mm.message_id = 'motivo-post:' || p.id AND mm.text_snapshot = '[Motivo: Dados de paciente]') AS pac
+       FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id) ORDER BY pac DESC, n DESC, p.created_at DESC LIMIT 50`
     ).all();
-    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text, anon: !!x.anon, author: x.real_name || x.author_name || 'Profissional', authorId: x.user_id, region: x.region, t: x.created_at, n: x.n, hidden: x.n >= HIDE_AFTER_REPORTS, suspended: !!x.suspended, image: x.image || null })) });
+    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text, anon: !!x.anon, author: x.real_name || x.author_name || 'Profissional', authorId: x.user_id, region: x.region, t: x.created_at, n: x.n, hidden: x.n >= HIDE_AFTER_REPORTS, suspended: !!x.suspended, image: x.image || null, ...(x.pac ? { pac: true } : {}) })) });
   }
   const pm = p.match(/^\/api\/admin\/posts\/([0-9a-f-]{36})\/(keep|delete)$/);
   if (pm && m === 'POST') {
@@ -2996,9 +3000,12 @@ async function addComment(req, env, user, id) {
   return json({ ok: true, id: cId, t: cT, mentions: (await textMents(env, user, [text]))[0] }, 201);
 }
 
-async function reportPost(env, user, id) {
+async function reportPost(req, env, user, id) {
   await seePost(env, user, id);
+  const why = await denWhy(req);
   await env.DB.prepare('INSERT OR IGNORE INTO reports (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, eu(user), Date.now()).run();
+  /* o motivo fica em msg_reports já como resolvido: não vira item da lista, só marca o post e o põe na frente no Painel */
+  if (why) await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at, handled) VALUES (?, ?, ?, ?, ?, ?, ?, 1)').bind(crypto.randomUUID(), 'motivo-post:' + id, '', eu(user), '', `[Motivo: ${why}]`, Date.now()).run();
   return json({ ok: true });
 }
 
@@ -3600,7 +3607,7 @@ async function handle(req, env, ctx) {
         const t = await env.DB.prepare('SELECT name, role, bio FROM users WHERE id = ?').bind(urp[1]).first();
         if (!t) throw new HttpError(404, 'Perfil não encontrado.');
         if ((await env.DB.prepare("SELECT COUNT(*) AS n FROM msg_reports WHERE reporter_id = ? AND message_id LIKE 'perfil:%' AND created_at > ?").bind(user.id, Date.now() - DAY).first()).n >= 10) throw new HttpError(429, 'Muitas denúncias em pouco tempo. Tente mais tarde.');
-        const rb = await readJson(req).catch(() => ({})); const rs = String((rb && rb.reason) || '').slice(0, 40); const reason = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].includes(rs) ? rs : 'Outro';
+        const rb = await readJson(req).catch(() => ({})); const rs = String((rb && rb.reason) || '').slice(0, 40); const reason = DEN_WHY.includes(rs) ? rs : 'Outro';
         await env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), 'perfil:' + urp[1], '', user.id, urp[1], (`[Motivo: ${reason}]\n[Denúncia de perfil] ` + (t.name || '') + (t.role ? ' · ' + t.role : '') + (t.bio ? '\n' + t.bio : '')).slice(0, 700), Date.now()).run();
         return json({ ok: true });
       }
@@ -4080,11 +4087,14 @@ async function handle(req, env, ctx) {
 
       const crm = p.match(/^\/api\/comments\/([0-9a-f-]{36})\/report$/);
       if (crm && m === 'POST') {
-        const co = await env.DB.prepare('SELECT user_id, post_id FROM comments WHERE id = ?').bind(crm[1]).first();
+        const co = await env.DB.prepare('SELECT user_id, post_id, text, anon, (SELECT name FROM users u WHERE u.id = comments.user_id) AS uname, (SELECT text FROM posts p WHERE p.id = comments.post_id) AS ptext FROM comments WHERE id = ?').bind(crm[1]).first();
         if (!co) throw new HttpError(404, 'Comentário não encontrado.');
         await seePost(env, user, co.post_id);
         if (co.user_id === user.id) throw bad('Você não pode denunciar o próprio comentário.');
-        await env.DB.prepare('INSERT OR IGNORE INTO comment_reports (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(crm[1], eu(user), Date.now()).run();
+        const why = await denWhy(req);
+        const nova = await env.DB.prepare('INSERT OR IGNORE INTO comment_reports (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(crm[1], eu(user), Date.now()).run();
+        /* com motivo, vai para a lista de denúncias do Painel (antes o comentário só aparecia lá depois de apagado) */
+        if (why && nova.meta.changes) await reportRow(env, 'comentario', crm[1], eu(user), co.user_id, `[Motivo: ${why}]\n[Denúncia de comentário]\nAutor: ${whoWrote(co.anon, co.uname)}\nNo post: ${cut(String(co.ptext || '').replace(/\s+/g, ' '), 120)}\nComentário: ${co.text}`, false).run();
         return json({ ok: true });
       }
       if (p === '/api/suggestions' && m === 'GET') return await suggestions(env, user);
@@ -4197,7 +4207,7 @@ async function handle(req, env, ctx) {
         if (action === 'pin' && m === 'POST') return await togglePin(env, user, id);
         if (action === 'concurso' && m === 'POST') return await moverConcurso(env, user, id, await readJson(req));
         if (action === 'comments' && m === 'POST') return await addComment(req, env, user, id);
-        if (action === 'report' && m === 'POST') return await reportPost(env, user, id);
+        if (action === 'report' && m === 'POST') return await reportPost(req, env, user, id);
         if (action === 'turbo' && m === 'POST') return await turbinar(env, user, id);
         if (action === 'vote' && m === 'POST') return await votePoll(req, env, user, id);
       }

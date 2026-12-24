@@ -91,14 +91,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('o post ficou fixado no perfil', pp.d && pp.d.posts[0].id === aPin && pp.d.posts[0].pinned);
 
   console.log('--- 5) denunciar um post lá embaixo');
+  const motivo = async () => { await pg.waitForSelector('.reasonbox [data-why="Outro"]'); await pg.click('.reasonbox [data-why="Outro"]'); }; /* v330: "Qual o motivo?" no lugar da pergunta do navegador */
   await center(bRep); a = await where(bRep);
-  await menu(bRep, 'menu-report'); await sleep(2500);
+  await menu(bRep, 'menu-report'); await motivo(); await sleep(2500);
   stays('denunciar', a, await where(bRep));
 
   console.log('--- 5b) a 3ª denúncia esconde o post: só ele sai da tela');
   await center(cHide); const hideNext = await pg.evaluate((id) => { let n = document.querySelector(`main.feed article.post[data-pid="${id}"]`).nextElementSibling; while (n && !(n.matches && n.matches('article.post'))) n = n.nextElementSibling; return n ? n.dataset.pid : null; }, cHide);
   a = await where(hideNext);
-  await menu(cHide, 'menu-report'); await sleep(2500);
+  await menu(cHide, 'menu-report'); await motivo(); await sleep(2500);
   let h = await where(hideNext);
   check('denúncia que esconde: o post sai da tela', !(await has(cHide)));
   check('denúncia que esconde: só ele sai (o feed não encolhe)', h.n === a.n - 1, `${a.n} → ${h.n}`);

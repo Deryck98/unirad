@@ -17,6 +17,8 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-vez-fo
   check('sw.js v283 ou mais nova', Number((sw.match(/unirad-v(\d+)/) || [])[1]) >= 283);
   sql('DELETE FROM pw_log');
   const br = await chromium.launch(); const stamp = Date.now(); let k = 0;
+  /* v330: a janelinha "Foto de exame?" da primeira foto já foi vista (ela tem o próprio teste: aviso-foto-exame) */
+  { const nova = br.newContext.bind(br); br.newContext = async (o) => { const c = await nova(o); await c.addInitScript(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('unirad-exame-visto') ? '1' : g.call(this, k); }; }); return c; }; }
   const conta = async (nome) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
     const r = await api(pg, 'POST', '/api/signup', { idade: true, name: nome, email: `svf${k++}x${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 5, password: 'senha12345', fill: 5000, anon: false });

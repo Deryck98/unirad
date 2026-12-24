@@ -17,6 +17,8 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
 
 (async () => {
   const br = await chromium.launch(); let k = 0;
+  /* v330: a janelinha "Foto de exame?" da primeira foto já foi vista (ela tem o próprio teste: aviso-foto-exame) */
+  { const nova = br.newContext.bind(br); br.newContext = async (o) => { const c = await nova(o); await c.addInitScript(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('unirad-exame-visto') ? '1' : g.call(this, k); }; }); return c; }; }
   const conta = async (nome, region, extra = {}) => {
     const c = await br.newContext(); let r;
     for (let i = 0; i < 8; i++) { r = await c.request.post(B + '/api/signup', { data: { idade: true, name: nome, email: `sv${st}x${k++}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 89000)) + 'T', role: 'Técnico em Radiologia', region, password: 'senha12345', consent: true, fill: 5000, anon: false, ...extra } }); if (r.status() < 300) break; }

@@ -24,6 +24,8 @@ const CORES = ['#2f6fed', '#0f9d8a', '#e07a5f', '#6d5bd0', '#264653', '#8a5a44']
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-')), fotos = [];
   for (let i = 0; i < 6; i++) { const [w, h] = TAM[i]; const f = path.join(dir, `f${i + 1}.jpg`); await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${CORES[i]}"/><text x="80" y="${h - 80}" font-family="sans-serif" font-size="300" fill="#fff">${i + 1}</text></svg>`)).jpeg({ quality: 80 }).toFile(f); fotos.push(f); }
   const br = await chromium.launch(); const stamp = Date.now(); let k = 0;
+  /* v330: a janelinha "Foto de exame?" da primeira foto já foi vista (ela tem o próprio teste: aviso-foto-exame) */
+  { const nova = br.newContext.bind(br); br.newContext = async (o) => { const c = await nova(o); await c.addInitScript(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('unirad-exame-visto') ? '1' : g.call(this, k); }; }); return c; }; }
   const api = (pg, m, u, b, ct) => pg.evaluate(async ({ m, u, b, ct }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': ct || 'application/json' } : {}, body: b ? (ct ? new Uint8Array(b) : JSON.stringify(b)) : undefined }); let d = null; try { d = await r.json(); } catch { /* ok */ } return { s: r.status, d }; }, { m, u, b, ct });
   const conta = async (nome) => {
     try { sql('DELETE FROM pw_log'); } catch { /* ok */ }

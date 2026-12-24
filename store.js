@@ -299,8 +299,8 @@ const api = {
   toggleLike(id, reaction) { return call('POST', `/posts/${id}/like`, reaction ? { reaction } : undefined); },
   addComment(id, text, anon, parent, cid) { return call('POST', `/posts/${id}/comments`, { text, anon, parent: parent || undefined, cid }); },
   likeComment(id, reaction) { return call('POST', `/comments/${id}/like`, reaction === 'haha' ? { reaction } : undefined); },
-  report(id) { return call('POST', `/posts/${id}/report`); },
-  reportComment(id) { return call('POST', `/comments/${id}/report`); },
+  report(id, reason) { return call('POST', `/posts/${id}/report`, { reason }); },
+  reportComment(id, reason) { return call('POST', `/comments/${id}/report`, { reason }); },
   /* post completo (mesmo formato do feed), para a tela de post aberto */
   async post(id) { const r = await call('GET', `/posts?one=${encodeURIComponent(id)}`); return r.posts[0]; },
   savePost(id) { return call('POST', `/posts/${id}/save`); },
