@@ -78,7 +78,9 @@ const api = {
   adminCursoDecisao(id, acao, motivo) { return call('POST', `/cursos/${encodeURIComponent(id)}/decisao`, { acao, motivo }); },
   adminVendedor(uid, b) { return call('POST', `/cursos/vendedor/${encodeURIComponent(uid)}`, b); },
   adminCursosPreco(preco) { return call('PUT', '/cursos/admin/preco', { preco }); },
-  userPosts(id, shared, before) { return call('GET', `/posts?author=${encodeURIComponent(id)}${shared ? '&shared=1' : ''}${before ? '&before=' + encodeURIComponent(before) : ''}`); },
+  /* celular: a grade do perfil vem de 18 em 18 (3 por fileira); computador continua de 20 em 20 */
+  userPosts(id, shared, before) { const g = !shared && typeof matchMedia === 'function' && matchMedia('(max-width:1023px)').matches; return call('GET', `/posts?author=${encodeURIComponent(id)}${shared ? '&shared=1' : ''}${before ? '&before=' + encodeURIComponent(before) : ''}${g ? '&lim=18' : ''}`); },
+  vistas(ids) { return call('POST', '/vistas', { ids }); },
   adminBackup() { return call('GET', '/admin/backup'); },
   adminBackupNow() { return call('POST', '/admin/backup'); },
   adminPergunta() { return call('GET', '/admin/pergunta-do-dia'); },
@@ -382,6 +384,7 @@ const demo = {
   async post() { throw new Error('Indisponível.'); },
   async savePost() { return { saved: false }; },
   async saved() { return { posts: [] }; },
+  async vistas() { return { n: 0 }; },
   async suggestions() { return { people: [] }; },
   async saveGostos() { return {}; },
   async gostosSug() { return { people: [] }; },

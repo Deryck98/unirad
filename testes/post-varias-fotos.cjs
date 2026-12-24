@@ -214,8 +214,8 @@ const CORES = ['#2f6fed', '#0f9d8a', '#e07a5f', '#6d5bd0', '#264653', '#8a5a44']
   /* grade do perfil, salvos, chat */
   t = await tela(A, null, 'escuro');
   await t.pg.evaluate(() => document.querySelector('nav.nav [data-t="perfil"]').click()); await sleep(1500);
-  await t.pg.click('[data-action="prof-tab"][data-v="fotos"]'); await sleep(1500);
-  const gr = await t.pg.evaluate(() => [...document.querySelectorAll('.pgrid .pgi')].map((x) => !!x.querySelector('.pmulti')));
+  /* no celular a grade já vem selecionada e junta tudo (perfil-grade): o ícone de várias fotos é o .g3m */
+  const gr = await t.pg.evaluate(() => [...document.querySelectorAll('main.prof .g3 .g3i')].map((x) => !!x.querySelector('.g3m')));
   check('grade do perfil: ícone de várias fotos só nos posts com várias', gr.filter(Boolean).length === 3 && gr.some((x) => !x), JSON.stringify(gr));
   await t.cx.close();
   t = await tela(V);

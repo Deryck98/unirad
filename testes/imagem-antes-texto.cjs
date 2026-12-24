@@ -86,17 +86,20 @@ const dia = (d) => { const x = new Date(Date.now() + d * 864e5 - 3 * 36e5); retu
     const pMeu = (await api(pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, image: kv, text: `Meu post com foto ${tag} ${tema}.` })).d.id;
     const pMeuTxt = (await api(pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, text: `Meu post sem foto ${tag} ${tema}.` })).d.id;
     await pg.evaluate(() => scrollTo(0, 0)); await pg.locator('[data-action="tab"][data-t="perfil"]').tap(); await sleep(3500);
-    const sm = '.myposts article.post[data-pid="%"]';
+    /* no celular o perfil é uma grade (perfil-grade): tocar na miniatura abre "Publicações" com o cartão do feed */
+    await pg.locator(`.myposts .g3i[data-id="${pMeuTxt}"]`).tap(); await sleep(1800);
+    const sm = '.g3posts article.post[data-pid="%"]';
     confere(`perfil ${tema} (Suas publicações), post com foto`, await ordem(pg, sm.replace('%', pMeu))); await shot(pg, sm.replace('%', pMeu), `${tema}-perfil-meu`);
     const sp = await ordem(pg, sm.replace('%', pMeuTxt));
     check(`perfil ${tema}: post sem imagem continua só com o texto`, sp.achou && !sp.temFoto && sp.temTexto, JSON.stringify(sp));
     /* perfil de outra pessoa / do UniRad: a lista é resumida (só texto); tocar abre a publicação, que tem a foto em cima */
     if (pAgd) {
+      await pg.goBack(); await sleep(800);
       await pg.locator('[data-action="tab"][data-t="inicio"]').tap(); await sleep(1500);
       await pg.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'view-user'; b.dataset.id = 'unirad'; document.body.appendChild(b); b.click(); b.remove(); }); await sleep(3500);
-      const up = pg.locator(`#uposts [data-action="st-post"][data-id="${pAgd}"]`);
+      const up = pg.locator(`#uposts .g3i[data-id="${pAgd}"]`);
       check(`perfil do UniRad ${tema}: o post programado aparece na lista`, (await up.count()) === 1);
-      if (await up.count()) { await up.tap(); await sleep(3500); confere(`perfil do UniRad ${tema} → abrir post programado`, await ordem(pg, `.pvpost article.post[data-pid="${pAgd}"]`)); await shot(pg, `.pvpost article.post[data-pid="${pAgd}"]`, `${tema}-unirad-programado-aberto`); }
+      if (await up.count()) { await up.tap(); await sleep(3500); confere(`perfil do UniRad ${tema} → abrir post programado`, await ordem(pg, `.g3posts article.post[data-pid="${pAgd}"]`)); await shot(pg, `.g3posts article.post[data-pid="${pAgd}"]`, `${tema}-unirad-programado-aberto`); }
     }
     /* página do post /s/ID */
     for (const [nome, id, chip] of [['post comum', pImg, false], ['Novidade oficial', pOfc, true]]) {

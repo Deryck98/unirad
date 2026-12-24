@@ -107,8 +107,9 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   check('atalhos: Caixa do UniRad, Mensagens recebidas, Compartilhar, Sair do modo', v.caixa && /Mensagens recebidas/.test(v.msg) && /Fale com o UniRad/.test(v.msg) && v.share && v.sair, v.msg);
   check('Configurações pessoais escondidas no modo', !v.config && !v.pessoal);
   check('publicações do UniRad: 20 e sem posts pessoais', !/Pessoal /.test(v.txt) && new RegExp(`Oficial ${tag} n22`).test(v.txt) && !new RegExp(`Oficial ${tag} n1\\b`).test(v.txt));
-  check('botão "Ver mais publicações"', !!(await M.pg.$('.ofcprof [data-action="ofc-more"]')));
-  await M.pg.click('.ofcprof [data-action="ofc-more"]'); await sleep(1500);
+  /* celular: a grade carrega o resto sozinha ao chegar perto do fim (perfil-grade); no computador continua o botão */
+  check('mais publicações ao rolar a grade até o fim', !!(await M.pg.$('.ofcprof .g3mais')));
+  await M.pg.evaluate(() => { const e = document.querySelector('.ofcprof .g3mais'); if (e) e.scrollIntoView({ block: 'center' }); }); await sleep(2500);
   const t2 = await M.pg.textContent('main');
   check('"Ver mais" traz os mais antigos', new RegExp(`Oficial ${tag} n1\\b`).test(t2) && new RegExp(`Oficial ${tag} n2\\b`).test(t2));
   check('celular: sem estouro', !(await M.pg.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
