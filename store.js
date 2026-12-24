@@ -216,7 +216,7 @@ const api = {
   presenca(ids) { return call('GET', '/presenca?ids=' + encodeURIComponent(ids.join(','))); },
   adminOnline() { return call('GET', '/admin/online'); },
   adminPainel(q) { return call('GET', '/admin/painel/' + q); },
-  requests() { return call('GET', '/follow-requests'); },
+  requests(leve) { return call('GET', '/follow-requests' + (leve ? '?leve=1' : '')); }, /* leve: só quem eu sigo e quem me segue (janela de compartilhar) */
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
   notifs(box, full) { const q = [box === 'unirad' ? 'box=unirad' : '', full ? 'full=1' : ''].filter(Boolean).join('&'); return call('GET', '/notifications' + (q ? '?' + q : '')); },
   unread(dl) { return call('GET', '/notifications?count=1' + (dl ? '&dl=' + encodeURIComponent(dl) : '')); },

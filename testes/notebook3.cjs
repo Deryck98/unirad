@@ -93,7 +93,7 @@ const n = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].filter
   for (const dev of ['iPhone SE', 'iPhone 13', 'Pixel 7']) {
     const { ctx, p } = await entrar(br, devices[dev], ea);
     await clk(p, '.top [data-action="open-inbox"]'); await p.waitForTimeout(900);
-    check(!(await p.$('.chat2')) && await n(p, '.chatfs') === 1 && await p.evaluate(() => /Segure uma conversa/.test(((document.querySelector('.chhint') || {}).innerText || ''))), `${dev}: Mensagens como antes (só a lista, mesma dica)`);
+    check(!(await p.$('.chat2')) && await n(p, '.chatfs') === 1 && await p.evaluate(() => /Todas/.test(((document.querySelector('.chfil') || {}).innerText || ''))), `${dev}: Mensagens só com a lista, com os filtros do celular`);
     await clk(p, `.chrow[data-id="${cb.d.id}"]`); await p.waitForTimeout(1200);
     check(await n(p, '.chatfs') === 1 && !(await vis(p, '.chrow')) && !(await p.$('.chvp')), `${dev}: a conversa abre sozinha na tela, como antes`);
     check(await p.evaluate(() => (document.getElementById('chin') || {}).placeholder === 'Escreva uma mensagem...' || !/Enter envia/.test((document.getElementById('chin') || {}).placeholder)), `${dev}: campo de mensagem sem a dica de teclado`);

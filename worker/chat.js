@@ -304,7 +304,7 @@ export async function chatApi(req, env, user, p, m, h) {
       ids.length ? env.DB.prepare(`SELECT message_id, user_id, emoji FROM msg_reactions WHERE message_id ${IN}`).bind(J(ids)).all() : none,
       miss.length ? env.DB.prepare(`SELECT id, sender_id, text, image, kind, deleted_at FROM messages WHERE conv_id = ? AND created_at > ? AND id ${IN}`).bind(cid, clr, J(miss)).all() : none,
       pRefs.length ? env.DB.prepare(`SELECT id, name, avatar, verified, (role = 'Estudante de Radiologia') AS est, ${VERDE('users')} AS verde, role, is_private FROM users WHERE suspended = 0 AND id ${IN}`).bind(J(pRefs)).all() : none,
-      poRefs.length ? env.DB.prepare(`SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, p.community_id, u.name, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id ${IN}`).bind(J(poRefs)).all() : none,
+      poRefs.length ? env.DB.prepare(`SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.poll, p.created_at, p.community_id, u.name, u.is_private, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id ${IN}`).bind(J(poRefs)).all() : none,
       sRefs.length ? env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, u.name, u.avatar, u.is_private,
         (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
         (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
@@ -329,7 +329,9 @@ export async function chatApi(req, env, user, p, m, h) {
       /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
       const ok = !(x.is_private && !x.official && x.user_id !== user.id) || fol.has(x.user_id);
       pcards.set(x.id, x.community_id ? { gone: true, why: 'deleted' } : !x.anon && !x.official && blk.has(x.user_id) ? { gone: true, why: 'blocked' } : !ok ? { gone: true, why: 'private' }
-        : { id: x.id, cat: x.cat, author: x.official ? 'UniRad' : x.anon ? 'Profissional anônimo' : x.name, official: !!x.official, text: String(x.text || '').slice(0, 800), image: x.image || '', poll: x.poll ? await pollOf(env, x.id, x.poll, user.id) : null, ...quando(x.anon && !x.official, x.created_at) });
+        : { id: x.id, cat: x.cat, author: x.official ? 'UniRad' : x.anon ? 'Profissional anônimo' : x.name, official: !!x.official,
+          /* foto e selo de quem escreveu, na mesma linha já lida. Post anônimo nunca manda nada disso. */
+          ...(x.anon || x.official ? {} : { autor: comVerde({ avatar: x.avatar || '', verified: !!x.verified, ...(x.est ? { student: true } : {}) }, x.verde) }), text: String(x.text || '').slice(0, 800), image: x.image || '', poll: x.poll ? await pollOf(env, x.id, x.poll, user.id) : null, ...quando(x.anon && !x.official, x.created_at) });
     }
     /* status enviado no chat: cartão enquanto estiver no ar; perfil privado só para quem segue */
     for (const x of so.results) {

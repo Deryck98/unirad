@@ -92,7 +92,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   check('o texto não promete prazo de resposta', linha && !/\d|hora|prazo|dia|minuto|rápid|imediat/i.test(linha), linha);
   check('quem tem plano continua com "Reportar problema ou sugestão"', await P1.pg.evaluate(() => !!document.querySelector('[data-action="open-fb"]')));
   await P1.pg.evaluate(() => document.querySelector('[data-action="open-suporte"]').click()); await sleep(2000);
-  const ch = await P1.pg.evaluate(() => ({ head: (document.querySelector('.chh b, .chh .chname, .chh') || {}).innerText || '', vazio: (document.querySelector('.chempty') || {}).innerText || '', logo: !!document.querySelector('.chh .avofc') }));
+  const ch = await P1.pg.evaluate(() => ({ head: (document.querySelector('.chh b, .chh .chname, .chh') || {}).innerText || '', vazio: (document.querySelector('.chempty, .chola p') || {}).innerText || '', logo: !!document.querySelector('.chh .avofc') }));
   check('tocar abre a conversa com a conta oficial (logo e nome UniRad)', /UniRad/.test(ch.head) && ch.logo, JSON.stringify(ch));
   check('conversa nova: "Fale direto com a equipe do UniRad."', ch.vazio === 'Fale direto com a equipe do UniRad.', ch.vazio);
   await P1.c.close();

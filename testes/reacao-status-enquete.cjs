@@ -150,7 +150,7 @@ const NOMES = ['Lara Fontes', 'Caio Mendes', 'Rita Alves', 'Teo Brandão', 'Nara
     check(`${n}: recebe: linha pequena e cinza "Reagiu ao seu status"`, !!rea && rea.lab === 'Reagiu ao seu status' && rea.fsl <= 13 && lum(rea.cor) > 80 && lum(rea.cor) < 200, JSON.stringify(rea && { lab: rea.lab, cor: rea.cor, fs: rea.fsl }));
     check(`${n}: miniatura 9:16 com cantos arredondados, logo abaixo da linha`, !!rea && rea.th && Math.abs(rea.th.h / rea.th.w - 16 / 9) < 0.03 && rea.btn === 'BUTTON', JSON.stringify(rea && rea.th));
     check(`${n}: emoji GRANDE sobre a quina de baixo, do lado de fora da miniatura`, !!rea && rea.em.fs >= 40 && rea.em.r > rea.th.r + 8 && rea.em.l < rea.th.r && Math.abs(rea.em.b - rea.th.b) < 18, JSON.stringify(rea && { em: rea.em, th: rea.th }));
-    check(`${n}: foto pequena de quem reagiu ao lado esquerdo`, !!rea && rea.av && rea.av.r <= rea.th.l && rea.av.w <= 34, JSON.stringify(rea && rea.av));
+    check(`${n}: sem foto repetida ao lado (ela já está no topo da conversa)`, !!rea && !rea.av, JSON.stringify(rea && rea.av));
     check(`${n}: resposta com texto: "Respondeu ao seu status", a miniatura e o texto no balão logo abaixo`, !!resp && resp.lab === 'Respondeu ao seu status' && resp.th && !resp.em, JSON.stringify(resp && { lab: resp.lab, bal: resp.bal }));
     check(`${n}: raio da UniRad: mesmo desenho, com o ícone do raio grande`, !!raio && raio.lab === 'Reagiu ao seu status' && raio.em.w >= 44, JSON.stringify(raio && raio.em));
     check(`${n}: status apagado: moldura cinza "Status indisponível" (não abre nada)`, !!gone && /Status indisponível/.test(gone.tx) && gone.btn === 'SPAN', JSON.stringify(gone));
