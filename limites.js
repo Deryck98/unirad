@@ -5,7 +5,10 @@ export const FOTOS_MAX = 5; /* fotos por post (a 1ª é a capa). Mudar só aqui:
 /* Vídeo no status: mude só aqui (vale para o app e para o servidor). */
 export const VIDEO_SEG_MAX = 30; /* duração máxima, em segundos */
 export const VIDEO_MB_MAX = 15; /* tamanho máximo do arquivo, em MB */
-export const VIDEO_DIA_MAX = 3; /* vídeos por pessoa a cada 24 horas */
+export const VIDEO_DIA_MAX = 3; /* vídeos por conta a cada 24 horas, sem plano (e plano vencido) */
+export const VIDEO_DIA_BASICO = 5; /* plano Básico (e Cortesia) */
+export const VIDEO_DIA_PLUS = 10; /* plano Plus */
+/* Fundador: sem limite, na conta pessoal e na conta oficial UniRad. Só status publicado e ainda no ar conta; apagar libera. */
 /* Botão de venda no status (só para quem tem o plano Destaque dos cursos): vale para o app e para o servidor. */
 export const VENDA_TEXTOS = ['Saiba mais', 'Ver oferta', 'Chamar no WhatsApp']; /* o último só leva para o WhatsApp */
 export const VENDA_DIA_MAX = 3; /* status com botão por pessoa a cada 24 horas (apagar não devolve a vez) */

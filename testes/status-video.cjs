@@ -68,7 +68,8 @@ const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', 
   await camera(); await q.click('[data-action=vid-gravar]'); await q.waitForFunction(() => { const c = document.getElementById('vidcam'); return c && c.videoWidth > 0; }); await q.click('#vidbot'); await sleep(2300);
   check('gravando: mostra o tempo e o máximo', /0:0[1-3] \/ 0:30/.test(await q.textContent('#vidtempo')) && /máximo 30 s/.test(await q.textContent('#viddica'))); await q.click('#vidbot'); await q.waitForSelector('#sed .sed-vid', { timeout: 15000 }); check('a gravação abre no editor de status', true);
   await q.goBack(); await sleep(400); check('voltar no editor pergunta antes de jogar o vídeo fora', /sair|descartar/i.test(await q.textContent('#sed'))); await q.goto('about:blank');
-  const agora = Date.now(); sql(`INSERT INTO story_videos (key, user_id, bytes, seg, created_at) VALUES ('${crypto.randomUUID()}.mp4','${C.u.id}',1,1,${agora}),('${crypto.randomUUID()}.mp4','${C.u.id}',1,1,${agora})`);
+  /* o limite conta status COM VÍDEO publicados e ainda no ar (limite-video): mais 2 iguais ao já publicado = 3 */
+  for (let i = 0; i < 2; i++) sql(`INSERT INTO stories (id, user_id, text, bg, image, anon, region, created_at, video, video_seg) SELECT '${crypto.randomUUID()}', user_id, text, bg, image, anon, region, created_at, '${crypto.randomUUID()}.mp4', video_seg FROM stories WHERE user_id = '${C.u.id}' AND video IS NOT NULL LIMIT 1`);
   await q.goto(B + '/'); await camera(); check('no limite do dia: aviso claro e vídeo travado, foto liberada', /já enviou 3 vídeos/.test(await q.textContent('.vidaviso')) && await q.isDisabled('[data-action=vid-gravar]') && await q.isDisabled('[data-action=vid-galeria]') && await q.isEnabled('[data-action=vid-foto]'));
   };
 
@@ -97,10 +98,10 @@ const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', 
   check('guarda no aparelho só até vencer', /private, max-age=8[0-6]\d\d\d, immutable/.test(f1.headers()['cache-control']), f1.headers()['cache-control']);
   const fora = await br.newContext(); check('sem entrar na conta não assiste', (await fora.request.get(u1)).status() === 401); await fora.close();
 
-  /* ---- 3 por dia (contando os apagados e envios ao mesmo tempo) */
+  /* ---- enviar não gasta a vez: só status publicado conta (o limite de 3 e o aviso estão em testes/limite-video.cjs) */
   const tres = await Promise.all([1, 2, 3, 4].map(() => envia(A, webm, 4))); const st = tres.map((r) => r.status()).sort().join();
-  check('no máximo 3 por dia, mesmo enviando ao mesmo tempo', st === '201,201,429,429', st);
-  check('aviso claro no limite', /3 vídeos nas últimas 24 horas/.test(await tres.find((r) => r.status() === 429).text()));
+  check('envios ao mesmo tempo passam (teto contra abuso bem acima); o limite é conferido ao publicar', st === '201,201,201,201', st);
+  check('enviar sem publicar não conta no dia', (await (await A.r.get(B + '/api/status-video')).json()).usados === 1);
   const bons = []; for (const r of tres) if (r.status() === 201) bons.push((await r.json()).key);
 
   /* ---- só no status */
@@ -113,9 +114,10 @@ const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', 
   const pa = await posta(A, bons[0], { anon: true }), xa = JSON.stringify(((await lista(V)).groups || []).find((q) => q.stories.some((z) => z.id === pa.d.id)) || {});
   check('vídeo anônimo aparece sem revelar o autor', pa.s === 201 && xa.includes(bons[0]) && !xa.includes(A.u.id) && !xa.includes('Lia Autora'), xa.slice(0, 60));
   check('vídeo anônimo não marca presença nem carrega o autor na resposta', !JSON.stringify((await V.r.get(`${B}/api/status-video/${bons[0]}`)).headers()).includes(A.u.id));
+  const antesDel = (await (await A.r.get(B + '/api/status-video')).json()).usados;
   await A.r.delete(`${B}/api/stories/${pa.d.id}`);
   check('apagar o status apaga o arquivo na hora', (await V.r.get(`${B}/api/status-video/${bons[0]}`)).status() === 404 && !noDeposito('sv/' + bons[0]));
-  check('apagar não devolve a vez do dia', (await (await A.r.get(B + '/api/status-video')).json()).usados === 3);
+  check('apagar o status devolve a vaga na hora', antesDel === 2 && (await (await A.r.get(B + '/api/status-video')).json()).usados === 1, antesDel);
 
   /* ---- visualizador (celular) */
   const p = V.p, ped = []; p.on('request', (r) => { if (r.url().includes('/api/')) ped.push(r.method() + ' ' + new URL(r.url()).pathname); });

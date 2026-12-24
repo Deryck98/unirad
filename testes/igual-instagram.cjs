@@ -167,11 +167,15 @@ const IMG = /\/api\/img\//;
         check(`${tag}: ${nome}: nome com o selo certo e inteiro`, !!m && m.selo === sel && m.seloInteiro && m.corta !== 'clip', JSON.stringify(m && [m.nome, m.selo, m.seloInteiro, m.corta]));
         check(`${tag}: ${nome}: botões numa linha, 44 px`, !!m && m.bs.length > 0 && m.bs.every((b) => b.h === 44 && b.top === m.bs[0].top), JSON.stringify(m && m.bs));
         check(`${tag}: ${nome}: nada saindo da tela`, !!m && !m.fora.length, JSON.stringify(m && m.fora));
-        if (extra.abas !== false) { const t = await abas(extra.abasRaiz || '#gsheet'); check(`${tag}: ${nome}: abas com ícone, a ativa com traço embaixo`, t.length === (nome === 'meu perfil' ? 3 : 2) && t.every((b) => b.svg && !b.txt) && t.some((b) => b.on && b.bb >= 2) && t.every((b) => b.on || b.bb < 2), JSON.stringify(t)); }
+        if (extra.abas !== false) { const t = await abas(extra.abasRaiz || '#gsheet'); check(`${tag}: ${nome}: abas com ícone, a ativa com traço embaixo`, t.length === (nome === 'meu perfil' ? 2 : 1) /* grade única: a aba Fotos juntou-se à grade (perfil-grade) */ && t.every((b) => b.svg && !b.txt) && t.some((b) => b.on && b.bb >= 2) && t.every((b) => b.on || b.bb < 2), JSON.stringify(t)); }
         return m;
       };
       const grade = async (raiz, act, nome) => {
-        await toque(`${raiz} .segtabs.ptabs [data-v="fotos"]`); await sleep(1200);
+        const g = await pg.evaluate((raiz) => { const gr = document.querySelector(`${raiz} .g3`); if (gr) { const it = [...gr.querySelectorAll('.g3i')], r = gr.getBoundingClientRect(), a = it[0].getBoundingClientRect(), b = it[1] && it[1].getBoundingClientRect(); return { n: it.length, cols: new Set(it.slice(0, 6).map((x) => Math.round(x.getBoundingClientRect().left))).size, l: Math.round(r.left), w: Math.round(r.width), gap: b ? Math.round(b.left - a.right) : 0, prop: +(a.height / a.width).toFixed(2), acao: it[0].dataset.action }; } return null; }, raiz);
+        check(`${tag}: ${nome}: grade de 3 colunas de borda a borda, 4:5, espaço de 2 px; tocar abre o post`, !!g && g.cols === 3 && g.l === 0 && g.w === W && g.gap >= 1 && g.gap <= 2 && Math.abs(g.prop - 1.25) < 0.03 && g.acao === 'g3-abre', JSON.stringify(g));
+        return g;
+      };
+      const gradeVelha = async (raiz) => {
         const g = await pg.evaluate((raiz) => { const gr = document.querySelector(`${raiz} .pgrid`); if (!gr) return null; const it = [...gr.querySelectorAll('.pgi')], r = gr.getBoundingClientRect(), a = it[0].getBoundingClientRect(), b = it[1] && it[1].getBoundingClientRect(); return { n: it.length, cols: getComputedStyle(gr).gridTemplateColumns.split(' ').length, l: Math.round(r.left), w: Math.round(r.width), gap: b ? Math.round(b.left - a.right) : -1, prop: Math.round((a.height / a.width) * 100) / 100, acao: it[0].dataset.action }; }, raiz);
         check(`${tag}: ${nome}: Fotos em grade de 3 colunas de borda a borda, 3:4, espaço de 1 a 2 px; tocar abre o post`, !!g && g.cols === 3 && g.l === 0 && g.w === W && g.gap >= 1 && g.gap <= 2 && Math.abs(g.prop - 1.33) < 0.03 && g.acao === 'st-post', JSON.stringify(g));
         return g;
@@ -182,7 +186,7 @@ const IMG = /\/api\/img\//;
       check(`${tag}: números grandes abreviados (12,3 mil)`, !!m && m.num[1] === '12,3 mil', JSON.stringify(m && m.num));
       const sg = m && m.bs.find((b) => /^Seguindo/.test(b.t)), ms = m && m.bs.find((b) => /Mensagem/.test(b.t)), sh = m && m.bs[m.bs.length - 1];
       check(`${tag}: perfil que sigo: "Seguindo" e "Mensagem" cinza; compartilhar estreito`, !!sg && !!ms && sg.bg === ms.bg && sh.w <= 48 && sh.w < ms.w, JSON.stringify(m && m.bs));
-      check(`${tag}: perfil de outra pessoa: publicações com os cartões do feed`, await pg.evaluate(() => document.querySelectorAll('#gsheet #uposts article.post').length >= 5));
+      check(`${tag}: perfil de outra pessoa: publicações com os cartões do feed`, await pg.evaluate(() => document.querySelectorAll('#gsheet #uposts .g3 .g3i').length >= 5));
       check(`${tag}: perfil de outra pessoa: nenhuma foto presa`, !(await presas(pg, '#gsheet')).length, JSON.stringify(await presas(pg, '#gsheet')));
       await pg.evaluate(() => document.querySelector('#gsheet').scrollTo(0, 0)); await sleep(300); await shot('7-perfil-de-outra-pessoa');
       await grade('#gsheet', 'utab', 'perfil azul'); await shot('12-grade-de-fotos');

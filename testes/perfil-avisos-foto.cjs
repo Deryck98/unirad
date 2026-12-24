@@ -102,7 +102,7 @@ const BIO = 'Técnica inventada de tomografia há oito anos, plantão noturno e 
       check(`${tag}: ${nome}: nome com o selo certo e inteiro`, !!m && m.selo === esperado && m.seloInteiro, JSON.stringify(m && [m.selo, m.seloInteiro]));
       check(`${tag}: ${nome}: nada saindo da tela`, !!m && !m.fora.length, JSON.stringify(m && m.fora));
       check(`${tag}: ${nome}: botões com 44 px`, !!m && m.bs.length > 0 && m.bs.every((b) => b.h >= 44), JSON.stringify(m && m.bs));
-      if (extra.tabs !== false) check(`${tag}: ${nome}: abas sublinhadas, a ativa marcada`, !!m && m.tb.length >= 2 && m.tb.some((b) => b.on && b.bb >= 2) && m.tb.every((b) => b.on || b.bb < 2) && m.tb.every((b) => b.bg === 'rgba(0, 0, 0, 0)'), JSON.stringify(m && m.tb));
+      if (extra.tabs !== false) check(`${tag}: ${nome}: abas sublinhadas, a ativa marcada`, !!m && m.tb.length >= 1 /* grade única no celular (perfil-grade): pode ter só a aba da grade */ && m.tb.some((b) => b.on && b.bb >= 2) && m.tb.every((b) => b.on || b.bb < 2) && m.tb.every((b) => b.bg === 'rgba(0, 0, 0, 0)'), JSON.stringify(m && m.tb));
     };
     try {
       /* PERFIL: outra pessoa pública, azul, nome longo, bio longa (não sigo: Seguir preenchido) */

@@ -1,9 +1,13 @@
 /* Vídeo no status (só no status; feed e chat não aceitam: a chave ".mp4"/".webm" não passa nas regras de foto).
    - O arquivo fica no R2 em "sv/<chave>", fora da tabela uploads: por isso não entra na cópia de segurança das fotos.
-   - story_videos guarda uma linha por vídeo enviado: conta os 3 por dia (apagar o status não devolve a vez) e garante a
-     limpeza até de vídeo enviado e nunca publicado. A linha some junto com o arquivo, em cerca de 27 h.
+   - Os 3 por dia contam só status COM VÍDEO que foram publicados e ainda existem, por conta: a pessoal e a do UniRad
+     (atuando como UniRad) têm contadores separados. Apagar o status devolve a vaga na hora; envio que falhou, que foi
+     cancelado ou que nunca foi publicado não conta (consulta pelo índice idx_stories_user).
+   - story_videos guarda uma linha por arquivo enviado: só para a limpeza (até de vídeo enviado e nunca publicado) e para
+     um teto de envios por dia contra abuso, bem acima do uso normal. A linha some junto com o arquivo, em cerca de 27 h.
    - Assistir não lê nem grava nada aqui no banco: o arquivo sai direto do R2, em pedaços. */
-import { VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX } from '../limites.js';
+import { VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS } from '../limites.js';
+import { temPlano, ehFundador } from './selo.js';
 const HORA = 3600000, DIA = 24 * HORA;
 export const VIDEO_KEY = /^[0-9a-f-]{36}\.(mp4|webm)$/;
 const PEDACO = 2 * 1024 * 1024; /* cada pedido de vídeo leva no máximo 2 MB: quem sai no começo não baixa o resto */
@@ -55,30 +59,41 @@ function durWebm(u) {
   return t;
 }
 
-const usados = async (env, uid) => (await env.DB.prepare('SELECT COUNT(*) AS n FROM story_videos WHERE user_id = ? AND created_at > ?').bind(uid, Date.now() - DIA).first()).n;
-const AVISO_DIA = `Você já enviou ${VIDEO_DIA_MAX} vídeos nas últimas 24 horas. Foto e texto continuam liberados.`;
+const OFC = 'unirad';
+/* de quem é a cota: atuando como UniRad, da conta UniRad; senão, da conta pessoal */
+export const contaVideo = (user) => (user.rxId === OFC ? OFC : user.id);
+/* vídeos publicados e ainda no ar desta conta nas últimas 24 h (status apagado sai da tabela e libera a vaga) */
+export const usados = async (env, conta) => (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories INDEXED BY idx_stories_user WHERE user_id = ? AND created_at > ? AND video IS NOT NULL').bind(conta, Date.now() - DIA).first()).n;
+/* limite do dia pelo plano (os números ficam em limites.js). null = sem limite: o fundador, pessoal ou atuando como UniRad.
+   Plano vencido: temPlano já devolve falso e volta ao limite de quem não tem plano. */
+export const limiteVideo = (user, conta) => (conta === OFC || ehFundador(user) ? null : temPlano(user, 'plus') ? VIDEO_DIA_PLUS : temPlano(user, 'basico') ? VIDEO_DIA_BASICO : VIDEO_DIA_MAX);
+const aviso = (user, max) => `Você já enviou ${max} vídeos nas últimas 24 horas${temPlano(user, 'basico') ? ', o limite do seu plano' : ''}. Foto e texto continuam liberados.${temPlano(user, 'plus') ? '' : ' Com o plano você posta mais vídeos por dia.'}`;
+/* teto de ENVIOS por pessoa em 24 h (publicados ou não), só contra abuso de armazenamento: o uso normal nunca chega perto */
+const ENVIOS_DIA = 12;
 
 /* GET: quantos já foram hoje; POST ?seg=N: envia o vídeo já reduzido pelo celular */
 export async function videoRota(req, env, user, url, { json, HttpError }) {
   if (!(await hasVideo(env))) throw new HttpError(409, 'O vídeo no status chega em breve.');
-  if (req.method === 'GET') return json({ usados: await usados(env, user.id), max: VIDEO_DIA_MAX });
+  const conta = contaVideo(user);
+  const lim = limiteVideo(user, conta);
+  if (req.method === 'GET') { const n = await usados(env, conta); return json({ usados: n, max: lim, ...(lim != null && n >= lim ? { aviso: aviso(user, lim) } : {}) }); }
   if (req.method !== 'POST') throw new HttpError(405, 'Ação inválida.');
   const max = VIDEO_MB_MAX * 1024 * 1024, grande = () => new HttpError(413, `O vídeo passou de ${VIDEO_MB_MAX} MB. Corte um pedaço e tente de novo.`), longo = () => new HttpError(400, `O vídeo pode ter até ${VIDEO_SEG_MAX} segundos.`);
   const seg = Math.round(Number(url.searchParams.get('seg')));
   if (!(seg >= 1)) throw new HttpError(400, 'Vídeo inválido.');
   if (seg > VIDEO_SEG_MAX) throw longo();
   if (Number(req.headers.get('content-length') || 0) > max) throw grande();
-  if ((await usados(env, user.id)) >= VIDEO_DIA_MAX) throw new HttpError(429, AVISO_DIA);
+  if (lim != null && (await usados(env, conta)) >= lim) throw new HttpError(429, aviso(user, lim));
   const buf = await req.arrayBuffer();
   if (buf.byteLength > max) throw grande();
   const u = new Uint8Array(buf), k = u.length > 32 && tipo(u);
   if (!k) throw new HttpError(400, 'Envie um vídeo MP4 ou WEBM.');
   if ((duracaoVideo(u) || 0) > VIDEO_SEG_MAX + 1.5) throw longo();
   const key = `${crypto.randomUUID()}.${k[1]}`, agora = Date.now();
-  /* conta e grava num comando só: dois envios ao mesmo tempo não passam do limite */
+  /* teto contra abuso, contado e gravado num comando só (envios ao mesmo tempo não passam); o limite de 3 é conferido ao publicar */
   const g = await env.DB.prepare('INSERT INTO story_videos (key, user_id, bytes, seg, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM story_videos WHERE user_id = ?2 AND created_at > ?6) < ?7')
-    .bind(key, user.id, u.length, seg, agora, agora - DIA, VIDEO_DIA_MAX).run();
-  if (!g.meta.changes) throw new HttpError(429, AVISO_DIA);
+    .bind(key, user.id, u.length, seg, agora, agora - DIA, lim == null ? 1e9 : ENVIOS_DIA).run(); /* sem limite (fundador): sem teto também */
+  if (!g.meta.changes) throw new HttpError(429, 'Muitos envios de vídeo hoje. Publique os que já enviou ou tente mais tarde.');
   try { await env.PHOTOS.put(r2(key), buf, { httpMetadata: { contentType: k[0] } }); }
   catch { await env.DB.prepare('DELETE FROM story_videos WHERE key = ?').bind(key).run(); throw new HttpError(503, 'Não consegui guardar o vídeo. Tente de novo.'); }
   return json({ key }, 201);
@@ -90,6 +105,8 @@ export async function videoDoStatus(env, user, owner, key, HttpError) {
   if (!r) throw new HttpError(400, 'Vídeo inválido. Escolha de novo.');
   if (r.created_at < Date.now() - PUBLICAR_ATE) throw new HttpError(410, 'Este vídeo ficou parado muito tempo. Escolha de novo.');
   if (await env.DB.prepare('SELECT 1 AS x FROM stories WHERE user_id = ? AND video = ?').bind(owner, key).first()) throw new HttpError(409, 'Este vídeo já foi publicado.');
+  const lim = limiteVideo(user, owner); /* a mesma conta e o mesmo plano do número da janela */
+  if (lim != null && (await usados(env, owner)) >= lim) throw new HttpError(429, aviso(user, lim));
   return { key, seg: r.seg };
 }
 
@@ -115,7 +132,7 @@ export async function serveVideo(req, env, key, HttpError) {
   return new Response(o.body, { status: 206, headers: { ...h, 'content-length': String(n), 'content-range': `bytes ${ini}-${ini + n - 1}/${o.size}` } });
 }
 
-/* status apagado ou vencido: o arquivo sai na hora (a linha fica até a limpeza, para o limite do dia) */
+/* status apagado ou vencido: o arquivo sai na hora (a linha fica até a limpeza, só para o teto de envios) */
 export const tiraVideo = async (env, key) => { if (key && VIDEO_KEY.test(key)) await env.PHOTOS.delete(r2(key)); };
 /* conta apagada: arquivos e linhas */
 export async function videosDaConta(env, uid) {

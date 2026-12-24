@@ -909,6 +909,24 @@ async function listSaved(env, user) {
 
 /* Plus: turbinar 1 post por mês (migração 0057: posts.turbo_ate). Sem a coluna, nada muda e a rota avisa "em breve". */
 let turboOk = false;
+/* Perfil: fixar até 3 e visualizações (migração 0066). Antes de aplicar, tudo continua como hoje (1 fixado, sem números). */
+let fixOk = false, vistaOk = false;
+async function hasFixado(env) { if (!fixOk) { try { await env.DB.prepare('SELECT fixado_em FROM posts LIMIT 0').all(); fixOk = true; } catch { /* 0066 ainda não aplicada */ } } return fixOk; }
+async function hasVistas(env) { if (!vistaOk) { try { await env.DB.prepare('SELECT vistas FROM posts LIMIT 0').all(); await env.DB.prepare('SELECT post_id FROM post_vistas LIMIT 0').all(); vistaOk = true; } catch { /* 0066 ainda não aplicada */ } } return vistaOk; }
+const FIX_MAX = 3, VISTA_JANELA = 30 * DAY, VISTA_LOTE = 40;
+/* fixados de um perfil, na ordem: o de hoje (users.pinned_post_id) primeiro; depois os outros, do fixado mais novo
+   para o mais antigo. Lê pelo índice parcial idx_posts_fixado (só as linhas fixadas, no máximo 3). */
+async function fixadosDe(env, autor) {
+  const ids = [];
+  if (autor !== OFC) { const u = await env.DB.prepare('SELECT pinned_post_id FROM users WHERE id = ?').bind(autor).first(); if (u && u.pinned_post_id) ids.push(u.pinned_post_id); }
+  if (await hasFixado(env)) {
+    const r = autor === OFC
+      ? await env.DB.prepare('SELECT id FROM posts WHERE user_id IN (SELECT id FROM users WHERE is_admin = 1) AND fixado_em IS NOT NULL AND official = 1 ORDER BY fixado_em DESC LIMIT 3').all()
+      : await env.DB.prepare('SELECT id FROM posts WHERE user_id = ? AND fixado_em IS NOT NULL AND official = 0 AND anon = 0 AND community_id IS NULL ORDER BY fixado_em DESC LIMIT 3').bind(autor).all();
+    for (const x of r.results) if (!ids.includes(x.id)) ids.push(x.id);
+  }
+  return ids.slice(0, FIX_MAX);
+}
 async function hasTurbo(env) { if (!turboOk) { try { await env.DB.prepare('SELECT turbo_ate FROM posts LIMIT 0').all(); turboOk = true; } catch { /* 0057 ainda não aplicada */ } } return turboOk; }
 const TURBO_DUR = DAY, TURBO_JANELA = 30 * DAY;
 async function turbinar(env, user, id) {
@@ -970,7 +988,7 @@ async function listPosts0(url, env, user) {
   const scopeQ = url.searchParams.get('scope') || 'brasil';
   const authorQ = url.searchParams.get('author') || '';
   const oneQ = url.searchParams.get('one') || '';
-  let sc, pin = null;
+  let sc, pin = [];
   if (oneQ) {
     /* um post só (post aberto: chat, status, busca, salvos, avisos e links), no mesmo formato do feed */
     if (!/^[0-9a-f-]{36}$/.test(oneQ)) throw bad('Publicação inválida.');
@@ -982,6 +1000,7 @@ async function listPosts0(url, env, user) {
   } else if (authorQ === OFC) {
     /* posts do UniRad: lidos pelo índice de autor (os posts oficiais ficam no id de quem administra), sem varrer a tabela */
     sc = { sql: 'p.user_id IN (SELECT id FROM users WHERE is_admin = 1) AND p.official = 1', args: [], idx: 'idx_posts_user' };
+    pin = await fixadosDe(env, OFC);
   } else if (authorQ) {
     if (!/^[0-9a-f-]{36}$/.test(authorQ)) throw bad('Perfil inválido.');
     if (authorQ !== user.id) {
@@ -990,7 +1009,7 @@ async function listPosts0(url, env, user) {
       if (t.is_private && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, authorQ).first())) return json({ posts: [], more: false });
     }
     sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.official = 0 AND p.user_id = ?', args: [authorQ] };
-    pin = (await env.DB.prepare('SELECT pinned_post_id FROM users WHERE id = ?').bind(authorQ).first())?.pinned_post_id || null;
+    pin = await fixadosDe(env, authorQ);
   } else if (scopeQ === 'seguindo') {
     sc = { sql: 'p.community_id IS NULL AND p.anon = 0 AND p.official = 0 AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ? AND status = \'ok\')', args: [user.id] };
   } else if (url.searchParams.get('community')) {
@@ -1020,7 +1039,10 @@ async function listPosts0(url, env, user) {
   }
   const sharedQ = url.searchParams.get('shared') === '1' && !!authorQ && authorQ !== OFC;
   const visibleSql = "p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok')";
-  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official, p.concurso, p.fotos' + ((await hasTurbo(env)) ? ', p.turbo_ate' : '');
+  const baseCols = 'p.id, p.cat, p.scope, p.region, p.anon, p.author_name, p.text, p.place, p.salary, p.poll, p.image, p.created_at, p.user_id, p.mod_ok, p.community_id, p.edited_at, p.official, p.concurso, p.fotos' + ((await hasTurbo(env)) ? ', p.turbo_ate' : '') + (authorQ && (await hasVistas(env)) ? ', p.vistas' : '');
+  /* grade do perfil no celular: 18 por vez (3 por fileira); o resto continua de 20 em 20 */
+  const lim = authorQ ? Math.min(PAGE, Math.max(6, Number(url.searchParams.get('lim')) || PAGE)) : PAGE;
+  const pinOn = pin.length && !before;
   let inner, iargs;
   if (sharedQ) {
     inner = `SELECT ${baseCols}, r.user_id AS shared_by, r.created_at AS sort_at FROM reposts r JOIN posts p ON p.id = r.post_id WHERE r.user_id = ?${catSql} AND (${visibleSql})`;
@@ -1055,10 +1077,10 @@ async function listPosts0(url, env, user) {
      FROM (${inner}) p
      WHERE (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})
        AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')}) AND (p.shared_by IS NULL OR ${NOBLK('p.shared_by')})${beforeSql}
-     ORDER BY ${pin && !before ? '(p.id = ?) DESC, ' : ''}p.sort_at DESC, ${CK} DESC LIMIT ${PAGE + 1}`
-  ).bind(...oargs.slice(0, 3), ...iargs, user.id, user.id, user.id, user.id, ...oargs.slice(3), ...(pin && !before ? [pin] : [])).all();
-  const more = rows.results.length > PAGE;
-  const posts = rows.results.slice(0, PAGE);
+     ORDER BY ${pinOn ? `CASE WHEN p.shared_by IS NOT NULL THEN ${FIX_MAX} ${pin.map(() => 'WHEN p.id = ? THEN ' ).map((w, i) => w + i).join(' ')} ELSE ${FIX_MAX} END, ` : ''}p.sort_at DESC, ${CK} DESC LIMIT ${lim + 1}`
+  ).bind(...oargs.slice(0, 3), ...iargs, user.id, user.id, user.id, user.id, ...oargs.slice(3), ...(pinOn ? pin : [])).all();
+  const more = rows.results.length > lim;
+  const posts = rows.results.slice(0, lim);
   if (oneQ && !posts.length) throw new HttpError(404, 'Esta publicação não está disponível.');
   const byId = new Map(posts.map((p) => [p.id, []]));
   const ncBy = new Map();
@@ -1114,7 +1136,7 @@ async function listPosts0(url, env, user) {
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null, ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}),
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: !!pin && p.id === pin && !p.shared_by, community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
     })),
     more
   });
@@ -1385,6 +1407,7 @@ function postPurge(env, idsSql, ...a) {
     env.DB.prepare(`DELETE FROM comment_reports WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
     env.DB.prepare(`DELETE FROM comments WHERE post_id IN ${P}`).bind(...a),
     ...['likes', 'reposts', 'poll_votes', 'saves', 'post_tags', 'post_mentions'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE post_id IN ${P}`).bind(...a)),
+    ...(vistaOk ? [env.DB.prepare(`DELETE FROM post_vistas WHERE post_id IN ${P}`).bind(...a)] : []), /* quem viu (0066); o que sobrar sai na limpeza da noite */
   ];
 }
 /* Denúncias guardadas (lista do painel): ficam até 180 dias e depois somem sozinhas (rotina diária). */
@@ -2806,14 +2829,59 @@ async function setSuspended(env, admin, id, on) {
 }
 
 async function togglePin(env, user, id) {
-  const po = await env.DB.prepare('SELECT user_id, anon, community_id, official FROM posts WHERE id = ?').bind(id).first();
-  if (!po || po.user_id !== user.id) throw new HttpError(404, 'Publicação não encontrada.');
+  const fx = await hasFixado(env), comoOfc = user.rxId === OFC;
+  const po = await env.DB.prepare(`SELECT user_id, anon, community_id, official${fx ? ', fixado_em' : ''} FROM posts WHERE id = ?`).bind(id).first();
+  if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+  if (comoOfc) {
+    /* atuando como UniRad: fixa no perfil do UniRad (só posts oficiais), nunca no perfil pessoal */
+    if (!po.official) throw bad('Atuando como UniRad, só dá para fixar publicações do UniRad.');
+    if (!fx) throw new HttpError(409, 'Fixar no perfil do UniRad chega em breve.');
+    if (po.fixado_em) { await env.DB.prepare('UPDATE posts SET fixado_em = NULL WHERE id = ?').bind(id).run(); return json({ pinned: false }); }
+    const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id IN (SELECT id FROM users WHERE is_admin = 1) AND fixado_em IS NOT NULL AND official = 1').first()).n;
+    if (n >= FIX_MAX) throw bad('O UniRad já tem 3 posts fixados. Desafixe um para fixar outro.');
+    await env.DB.prepare('UPDATE posts SET fixado_em = ? WHERE id = ?').bind(Date.now(), id).run();
+    return json({ pinned: true });
+  }
+  if (po.user_id !== user.id) throw new HttpError(404, 'Publicação não encontrada.');
   if (po.official) throw bad('Publicações do UniRad não ficam no seu perfil pessoal.');
   if (po.anon || po.community_id) throw bad('Só publicações abertas (não anônimas) podem ser fixadas.');
   const cur = (await env.DB.prepare('SELECT pinned_post_id FROM users WHERE id = ?').bind(user.id).first())?.pinned_post_id;
-  const now = cur === id ? null : id;
-  await env.DB.prepare('UPDATE users SET pinned_post_id = ? WHERE id = ?').bind(now, user.id).run();
-  return json({ pinned: !!now });
+  if (!fx) {
+    const now = cur === id ? null : id;
+    await env.DB.prepare('UPDATE users SET pinned_post_id = ? WHERE id = ?').bind(now, user.id).run();
+    return json({ pinned: !!now });
+  }
+  /* até 3: o fixado de hoje continua em users.pinned_post_id; os outros ficam em posts.fixado_em */
+  if (cur === id) { await env.DB.prepare('UPDATE users SET pinned_post_id = NULL WHERE id = ?').bind(user.id).run(); return json({ pinned: false }); }
+  if (po.fixado_em) { await env.DB.prepare('UPDATE posts SET fixado_em = NULL WHERE id = ?').bind(id).run(); return json({ pinned: false }); }
+  if ((await fixadosDe(env, user.id)).length >= FIX_MAX) throw bad('Você já tem 3 posts fixados. Desafixe um para fixar outro.');
+  await env.DB.prepare('UPDATE posts SET fixado_em = ? WHERE id = ?').bind(Date.now(), id).run();
+  return json({ pinned: true });
+}
+/* Visualizações: o post ficou 1 segundo na tela de alguém. Conta UMA vez por pessoa em cada post (chave post+pessoa),
+   só nos primeiros 30 dias do post, nunca o próprio autor nem post anônimo ou de comunidade. Atuando como UniRad,
+   quem viu é a conta UniRad (nunca a pessoal). O contador só sobe quando a marca é nova (changes() da gravação anterior). */
+async function gravaVistas(req, env, user) {
+  if (!(await hasVistas(env))) return json({ n: 0 });
+  const b = await readJson(req);
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).filter((x) => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)))].slice(0, VISTA_LOTE);
+  if (!ids.length) return json({ n: 0 });
+  const quem = eu(user), now = Date.now(), st = [];
+  for (const id of ids) {
+    st.push(env.DB.prepare(`INSERT OR IGNORE INTO post_vistas (post_id, user_id, em) SELECT id, ?, ? FROM posts WHERE id = ? AND created_at > ? AND anon = 0 AND community_id IS NULL AND (CASE WHEN official = 1 THEN '${OFC}' ELSE user_id END) != ?`).bind(quem, now, id, now - VISTA_JANELA, quem));
+    st.push(env.DB.prepare('UPDATE posts SET vistas = vistas + 1 WHERE id = ? AND changes() > 0').bind(id));
+  }
+  const r = await env.DB.batch(st);
+  let n = 0; for (let k = 1; k < r.length; k += 2) n += r[k].meta.changes || 0;
+  return json({ n });
+}
+/* limpeza da noite: a marca de "quem já viu" só serve nos 30 dias do post; depois o número fica parado */
+async function limpaVistas(env) {
+  if (!(await hasVistas(env))) return;
+  for (let i = 0; i < 20; i++) {
+    const r = await env.DB.prepare('DELETE FROM post_vistas WHERE (post_id, user_id) IN (SELECT post_id, user_id FROM post_vistas WHERE em < ? LIMIT 5000)').bind(Date.now() - VISTA_JANELA - DAY).run();
+    if ((r.meta.changes || 0) < 5000) break;
+  }
 }
 /* ===== Seu 2026 no UniRad =====
    Números da própria pessoa no ano, calculados na hora (sem tabela nova). Nada anônimo nem oficial entra: só posts e
@@ -3287,7 +3355,7 @@ const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
-    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env)]));
+    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
@@ -3494,6 +3562,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/me/senha' && m === 'POST') return await trocarSenha(req, env, user);
       if (p === '/api/stats' && m === 'GET') return await stats(url, env);
       if (p === '/api/saved' && m === 'GET') return await listSaved(env, user);
+      if (p === '/api/vistas' && m === 'POST') return await gravaVistas(req, env, user);
       if (p === '/api/posts' && m === 'GET') return await listPosts(url, env, user);
       if (p === '/api/posts' && m === 'POST') return await createPost(req, env, user);
       if (p === '/api/agendados' && m === 'GET') return await listarAgendados(env, user);

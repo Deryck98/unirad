@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, FOTOS_MAX, VENDA_TEXTOS, VENDA_REGIOES_MAX, linkCurto, zapNumero } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_REGIOES_MAX, linkCurto, zapNumero } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 
 const $app = document.getElementById('app');
@@ -247,7 +247,7 @@ function pollHtml(p) {
 }
 
 /* o feed fica guardado ao trocar de aba: fora do Início, procura primeiro nas listas da tela atual */
-const findPost = (fn) => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); for (const l of ls) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
+const findPost = (fn) => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.userPosts, ui.ofcProf && ui.ofcProf.posts]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); for (const l of ls) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
 const obadge = () => `<button type="button" class="ochk" data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 /* selo oficial sem botão (para dentro de cartões que já são botões) */
 const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
@@ -3534,12 +3534,12 @@ function vPinta() {
   if (v.tela === 'corta') vLigaCorte();
 }
 function vMenu(v) {
-  const q = v.quota, cheio = !!q && q.usados >= q.max, off = !q || cheio;
+  const q = v.quota, livre = !!q && q.max == null, cheio = !!q && !livre && q.usados >= q.max, off = !q || cheio; /* max vazio = sem limite (fundador) */
   const op = (acao, cls, i, t, s, des) => `<button type="button" class="vidop" data-action="${acao}"${des ? ' disabled' : ''}><i class="${cls}" aria-hidden="true">${i}</i><span><b>${t}</b><small>${s}</small></span></button>`;
   return `<div class="viddim" data-action="vid-fecha"></div><div class="vidfolha" role="dialog" aria-modal="true" aria-label="Vídeo no status"><div class="grab"><i></i></div><h3>Vídeo no status</h3>
     <p>Até ${VIDEO_SEG_MAX} segundos. O UniRad comprime no seu celular antes de enviar.</p>
-    <div class="vidchips"><span>⏱ até ${VIDEO_SEG_MAX} s</span><span>📦 até ${VIDEO_MB_MAX} MB</span><span${cheio ? ' class="cheio"' : ''}>🎬 ${q ? Math.min(q.usados, q.max) : '…'} de ${VIDEO_DIA_MAX} hoje</span></div>
-    ${cheio ? `<p class="vidaviso" role="alert">Você já enviou ${q.max} vídeos nas últimas 24 horas. Foto e texto continuam liberados.</p>` : v.erro ? `<p class="vidaviso" role="alert">${esc(v.erro)}</p>` : ''}
+    <div class="vidchips"><span>⏱ até ${VIDEO_SEG_MAX} s</span><span>📦 até ${VIDEO_MB_MAX} MB</span><span${cheio ? ' class="cheio"' : ''}>🎬 ${!q ? '…' : livre ? 'sem limite' : `${Math.min(q.usados, q.max)} de ${q.max} hoje`}</span></div>
+    ${cheio ? `<p class="vidaviso" role="alert">${esc(q.aviso || `Você já enviou ${q.max} vídeos nas últimas 24 horas. Foto e texto continuam liberados.`)}</p>` : v.erro ? `<p class="vidaviso" role="alert">${esc(v.erro)}</p>` : ''}
     ${op('vid-gravar', 'verm', '<u></u>', 'Gravar vídeo', 'Abre a câmera do celular', off)}${op('vid-galeria', 'azul', vic('grade', 24), 'Escolher da galeria', `Se passar de ${VIDEO_SEG_MAX} s, você escolhe o trecho`, off)}${op('vid-foto', 'cinza', ic('camera', 24), 'Foto', 'Como hoje', false)}
     <input type="file" id="vidGal" accept="video/*" hidden><input type="file" id="vidNat" accept="video/*" capture="environment" hidden></div>`;
 }
@@ -4989,8 +4989,8 @@ function modalRenovar() {
    Nada é cobrado pelo app: não existe cartão nem integração com banco nesta etapa. */
 const reaisDe = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 const PAG_INFO = {
-  basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Mais alcance', 'Você aparece primeiro na busca de pessoas e nas sugestões para seguir.'], ['Figurinhas da radiologia', '20 figurinhas exclusivas para o seu status.'], ['Banner do Instagram no perfil', 'Seu @ em destaque, logo abaixo da bio.'], ['Agendar posts', 'Até 5 posts agendados ao mesmo tempo.'], ['Apoiador UniRad', 'Uma etiqueta no seu perfil.']] },
-  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Com até 3 pílulas de links no perfil: Instagram, YouTube, Facebook ou site.'], ['Currículo digital', 'Link público e PDF, sem seus contatos. Quem tiver interesse fala com você pelo UniRad, e você decide se libera o contato.'], ['Turbinar 1 post ou curso por mês', 'O post fica em destaque no Início por 24 horas, na sua região e no Brasil todo. Ou o curso sobe na aba Cursos, logo depois dos que têm Destaque.'], ['Destaque de Cursos pela metade', 'Quem vende curso paga 50% do Destaque enquanto o Plus estiver ativo.'], ['Vaga em primeira mão', 'Com "Avisar de vagas" ligado, você é avisado primeiro e sempre no celular.'], ['30 figurinhas da radiologia', 'As 20 do Básico e mais 10 que só o Plus tem.'], ['Agendar sem limite', 'O Básico agenda 5 posts de cada vez.']] },
+  basico: { t: 'Plano Básico', b: [['Selo verde', 'No seu perfil e nas suas publicações, no lugar do azul.'], ['Mais alcance', 'Você aparece primeiro na busca de pessoas e nas sugestões para seguir.'], ['Figurinhas da radiologia', '20 figurinhas exclusivas para o seu status.'], ['Banner do Instagram no perfil', 'Seu @ em destaque, logo abaixo da bio.'], ['Agendar posts', 'Até 5 posts agendados ao mesmo tempo.'], ['Apoiador UniRad', 'Uma etiqueta no seu perfil.'], ['Mais vídeos no status', `${VIDEO_DIA_BASICO} por dia`]] },
+  plus: { t: 'Plano Plus', b: [['Tudo do Básico', 'Com até 3 pílulas de links no perfil: Instagram, YouTube, Facebook ou site.'], ['Currículo digital', 'Link público e PDF, sem seus contatos. Quem tiver interesse fala com você pelo UniRad, e você decide se libera o contato.'], ['Turbinar 1 post ou curso por mês', 'O post fica em destaque no Início por 24 horas, na sua região e no Brasil todo. Ou o curso sobe na aba Cursos, logo depois dos que têm Destaque.'], ['Destaque de Cursos pela metade', 'Quem vende curso paga 50% do Destaque enquanto o Plus estiver ativo.'], ['Vaga em primeira mão', 'Com "Avisar de vagas" ligado, você é avisado primeiro e sempre no celular.'], ['30 figurinhas da radiologia', 'As 20 do Básico e mais 10 que só o Plus tem.'], ['Agendar sem limite', 'O Básico agenda 5 posts de cada vez.'], ['Mais vídeos no status', `${VIDEO_DIA_PLUS} por dia`]] },
   destaque: { t: 'Plano Destaque', b: [['Primeiro na vitrine', 'Seus cursos aparecem antes dos outros na aba Cursos.'], ['Cartão maior', 'Com borda amarela e a etiqueta "Patrocinado".'], ['Sem perder nada', 'Quando vence, o curso continua na vitrine; só sai do topo.']] }
 };
 /* cada plano tem a sua janela (o Plus abre por cima do Básico e o voltar volta para ele) */
@@ -5396,7 +5396,7 @@ async function loadMyPosts() {
   if (Store.mode !== 'api' || !ui.user) return;
   const id = ui.user.id;
   try {
-    if (!ui.myPosts) { ui.myPosts = (await Store.userPosts(id)).posts; if (ui.tab === 'perfil') render(); }
+    if (!ui.myPosts) { const r = await Store.userPosts(id); ui.myPosts = r.posts; ui.myMore = !!r.more; if (ui.tab === 'perfil') render(); }
   } catch { ui.myPosts = []; if (ui.tab === 'perfil') render(); }
 }
 const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" ${celular() ? `data-action="st-post" data-id="${p.id}" aria-label="Abrir publicação"` : `data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"`}><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async">${variasTag(p)}</button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
@@ -5552,10 +5552,105 @@ function gInicio() {
   return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${selo(p)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
 }
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
-const ptabs = (cur, act, dono) => `<div class="segtabs ptabs${dono ? ' tres' : ''}" role="group" aria-label="Seção">${[['posts', 'Publicações', 'grade'], ['fotos', 'Fotos', 'foto'], ...(dono ? [['salvos', 'Salvos (só você vê)', 'bookmark']] : [])].map(([v, t, i]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}" aria-label="${t}">${celular() ? ic(i, 24) : t}</button>`).join('')}</div>`;
+const ptabs = (cur, act, dono) => `<div class="segtabs ptabs${dono ? ' tres' : ''}" role="group" aria-label="Seção">${[['posts', 'Publicações', 'grade'], ...(celular() ? [] : [['fotos', 'Fotos', 'foto']]), ...(dono ? [['salvos', 'Salvos (só você vê)', 'bookmark']] : [])].map(([v, t, i]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}" aria-label="${t}">${celular() ? ic(i, 24) : t}</button>`).join('')}</div>`;
 /* números como no Instagram (só celular): até 9.999 com ponto; depois "12,3 mil" e "1,2 mi" */
 const nAbr = (n) => { n = n | 0; if (!celular()) return String(n); const f = (v) => (Math.floor(v * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 }); return n >= 1e6 ? f(n / 1e6) + ' mi' : n >= 1e4 ? f(n / 1e3) + ' mil' : n.toLocaleString('pt-BR'); };
 const rotPub = (n, des) => (celular() ? ((n | 0) === 1 ? 'publicação' : 'publicações') : des);
+
+/* ===== Perfil no celular: grade de 3 por fileira (meu perfil, perfil de outra pessoa e perfil do UniRad) =====
+   - já vem selecionada ao entrar em qualquer perfil; post com foto mostra a capa, várias fotos um ícone, fixado o alfinete;
+   - post só de texto: fundo azul-marinho do UniRad, categoria em amarelo e as primeiras linhas;
+   - o dono vê quantas pessoas viram cada post (o servidor só manda o número para o dono);
+   - post anônimo nunca vem do servidor na busca de um perfil;
+   - 18 por vez e mais ao chegar perto do fim; tocar abre "Publicações" (o cartão do feed) a partir do post tocado. */
+const ICO_ALF = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M15.2 2.6l6.2 6.2-1.8 1-3.6 3.6.6 4.6-2 2-4.2-4.2-5.6 5.6H3.6v-1.2l5.6-5.6L5 10.4l2-2 4.6.6 3.6-3.6z"/></svg>';
+const g3Lista = (src) => (src === 'meu' ? ui.myPosts : src === 'ofc' ? ui.ofcProf && ui.ofcProf.posts : ui.userPosts) || [];
+const g3Tem = (src) => (src === 'meu' ? ui.myMore : src === 'ofc' ? !!(ui.ofcProf && ui.ofcProf.more) : ui.userMore === undefined ? (ui.userPosts || []).length >= 18 : ui.userMore);
+const g3Tile = (p, src) => {
+  const n = fotosDe(p).length || (p.nfotos ? p.nfotos + 1 : 0);
+  const tx = esc(String(p.text || '').slice(0, 160));
+  const inner = p.image ? `<img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async">`
+    : `<span class="g3tx"><em>${esc(CAT_NAME[p.cat] || 'Geral')}</em><span class="g3t">${tx}</span></span>`;
+  return `<button type="button" class="g3i" data-action="g3-abre" data-src="${src}" data-id="${esc(p.id)}" aria-label="Abrir publicação${p.pinned ? ' fixada' : ''}">${inner}${n > 1 ? `<i class="g3m">${ICO_VARIAS}</i>` : ''}${p.pinned ? `<i class="g3p" aria-label="Fixado">${ICO_ALF}</i>` : ''}${p.vistas != null ? `<i class="g3v" aria-label="${p.vistas} pessoas viram">${ic('eye', 13)}<b>${nAbr(p.vistas)}</b></i>` : ''}</button>`;
+};
+function grade(src, vazio) {
+  const l = src === 'meu' ? ui.myPosts : src === 'ofc' ? ui.ofcProf && ui.ofcProf.posts : ui.userPosts;
+  if (!l) return `<div class="g3" role="status" aria-label="Carregando">${'<i class="g3sk"></i>'.repeat(9)}</div>`;
+  if (!l.length) return vazio;
+  const dono = l.some((p) => p.vistas != null);
+  return `<div class="g3">${l.map((p) => g3Tile(p, src)).join('')}</div>${g3Tem(src) ? `<div class="g3mais" data-src="${src}" role="status" aria-label="Carregando mais">${'<i class="g3sk"></i>'.repeat(3)}</div>` : ''}${dono ? `<p class="muted small g3nota">${ic('eye', 13)} Só você vê quantas pessoas viram cada post.</p>` : ''}`;
+}
+async function g3Mais(src) {
+  const k = 'g3busy' + src; if (ui[k]) return; const l = g3Lista(src); if (!l.length || !g3Tem(src)) return;
+  const id = src === 'meu' ? ui.user.id : src === 'ofc' ? 'unirad' : ui.viewUser && ui.viewUser.id; if (!id) return;
+  ui[k] = 1;
+  try {
+    const last = l.filter((p) => !p.pinned).slice(-1)[0] || l[l.length - 1];
+    const r = await Store.userPosts(id, false, last && (last.ck ? `${last.t}~${last.ck}` : last.t));
+    const have = new Set(l.map((p) => p.id)), novos = (r.posts || []).filter((p) => !have.has(p.id));
+    const fim = !r.more || !novos.length;
+    if (src === 'meu') { if (ui.myPosts === l) { ui.myPosts = l.concat(novos); ui.myMore = !fim; } }
+    else if (src === 'ofc') { if (ui.ofcProf && ui.ofcProf.posts === l) { ui.ofcProf.posts = l.concat(novos); ui.ofcProf.more = !fim; } }
+    else if (ui.userPosts === l && ui.viewUser && ui.viewUser.id === id) { ui.userPosts = l.concat(novos); ui.userMore = !fim; }
+  } catch { if (src === 'user') ui.userMore = false; else if (src === 'meu') ui.myMore = false; }
+  ui[k] = 0; render();
+}
+let g3io = null;
+function g3Observa() {
+  if (!('IntersectionObserver' in window)) return;
+  if (!g3io) g3io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) g3Mais(e.target.dataset.src); }, { rootMargin: '0px 0px 400px 0px' });
+  document.querySelectorAll('.g3mais').forEach((el) => { if (!el.dataset.ob) { el.dataset.ob = '1'; g3io.observe(el); } });
+}
+/* "Publicações": o post tocado e, rolando para baixo, os outros do perfil, com o mesmo cartão do feed */
+function modalGposts() {
+  const g = ui.g3 || {}, l = g3Lista(g.src), i = Math.max(0, l.findIndex((p) => p.id === g.id));
+  const lista = l.slice(i);
+  return sheet('Publicações', `<div class="g3posts">${lista.map(postCard).join('')}</div>${g3Tem(g.src) ? `<div class="g3mais g3maisl" data-src="${g.src}" role="status" aria-label="Carregando mais">${loadingBox}</div>` : ''}`);
+}
+MODAIS_EXTRA.gposts = () => modalGposts(); VOLTA_UM.add('gposts');
+/* ===== Visualizações: o post ficou 1 segundo na tela (metade dele ou meia tela). Uma vez por pessoa em cada post:
+   o celular guarda o que já mandou e junta tudo num envio a cada 10 segundos. Atuando como UniRad, conta como UniRad. ===== */
+const vis = { q: new Set(), k: '', t: 0, io: null, tm: new Map(), sent: null, sk: '' };
+const visKey = () => 'unirad-vistas-' + (atuOn() ? 'unirad' : (ui.user && ui.user.id) || '');
+function visSent() {
+  const k = visKey(); if (vis.sk === k && vis.sent) return vis.sent;
+  let o = {}; try { o = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { o = {}; }
+  const lim = Date.now() - 31 * 864e5; for (const id of Object.keys(o)) if (o[id] < lim) delete o[id];
+  vis.sent = o; vis.sk = k; return o;
+}
+function visSalva() { try { const o = visSent(), ks = Object.keys(o); if (ks.length > 4000) ks.sort((a, b) => o[a] - o[b]).slice(0, ks.length - 4000).forEach((x) => delete o[x]); localStorage.setItem(vis.sk, JSON.stringify(o)); } catch { /* cheio: tudo bem */ } }
+function visMarca(id) {
+  if (!id || Store.mode !== 'api' || !ui.user) return;
+  const k = visKey(); if (vis.k !== k) { vis.q.clear(); vis.k = k; } /* trocou de conta: nada se mistura */
+  if (visSent()[id]) return;
+  vis.q.add(id); if (!vis.t) vis.t = setTimeout(visEnvia, 10000);
+}
+function visEnvia() {
+  vis.t = 0; if (vis.k !== visKey()) { vis.q.clear(); return; }
+  if (ui.sv) { vis.t = setTimeout(visEnvia, 10000); return; } /* com o status aberto não manda nada: envia depois que fechar */
+  const ids = [...vis.q].slice(0, 40); if (!ids.length) return;
+  ids.forEach((x) => vis.q.delete(x));
+  Store.vistas(ids).then(() => { const o = visSent(), t = Date.now(); ids.forEach((x) => { o[x] = t; }); visSalva(); }).catch(() => { /* tenta de novo quando aparecer outra vez */ });
+  if (vis.q.size) vis.t = setTimeout(visEnvia, 10000);
+}
+/* à vista de verdade: nada por cima (status aberto, outra janela, menu) no meio da parte que aparece */
+function visAVista(el) {
+  const r = el.getBoundingClientRect(), t = Math.max(r.top, 0), b = Math.min(r.bottom, innerHeight); if (b - t < 40) return false;
+  const h = document.elementFromPoint(r.left + r.width / 2, (t + b) / 2); return !!h && el.contains(h);
+}
+function visObserva() {
+  if (!('IntersectionObserver' in window) || Store.mode !== 'api' || !ui.user) return;
+  if (!vis.io) vis.io = new IntersectionObserver((es) => {
+    for (const e of es) {
+      const el = e.target, ok = e.isIntersecting && (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= innerHeight * 0.5);
+      if (ok && !vis.tm.has(el)) vis.tm.set(el, setTimeout(() => { vis.tm.delete(el); if (el.isConnected && visAVista(el)) visMarca(el.dataset.pid); }, 1000));
+      else if (!ok && vis.tm.has(el)) { clearTimeout(vis.tm.get(el)); vis.tm.delete(el); }
+    }
+  }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+  document.querySelectorAll('article.post[data-pid]').forEach((el) => { if (!el.dataset.vob) { el.dataset.vob = '1'; vis.io.observe(el); } });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && vis.q.size) { clearTimeout(vis.t); visEnvia(); } });
+
 function myPostsSection() {
   const list = ui.myPosts;
   if (!list) loadMyPosts();
@@ -5568,7 +5663,7 @@ function myPostsSection() {
     <div class="myposts">${!l ? loadingBox : l.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Só você vê o que salvou.</p><div class="savedtab">${savedRows(l)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'Toque no marcador de um post para guardar aqui.')}</div>`;
   }
   return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab', celular())}
-    <div class="myposts">${!list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button><button class="linkbtn small gapres" data-action="post-apresento">Sugestão: “Me apresento…”</button></div>`}</div>`;
+    <div class="myposts">${celular() ? grade('meu', `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar</button></div>`) : !list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button><button class="linkbtn small gapres" data-action="post-apresento">Sugestão: “Me apresento…”</button></div>`}</div>`;
 }
 /* ---- Mensagens do UniRad (modo UniRad): o que chegou pelo "Fale com o UniRad"; as conversas pessoais ficam escondidas ---- */
 async function loadOfcMsg() {
@@ -5587,7 +5682,7 @@ async function loadOfcProf(more) {
   const o = ui.ofcProf || (ui.ofcProf = { u: null, posts: null, more: false, busy: false });
   if (o.busy) return; o.busy = true;
   try {
-    if (!more) { const [u, r] = await Promise.all([Store.getUser('unirad'), Store.userPosts('unirad')]); o.u = u; o.posts = r.posts; o.more = !!r.more; }
+    if (!more) { const [u, r] = await Promise.all([Store.getUser('unirad'), Store.userPosts('unirad')]); o.u = u; o.posts = r.posts; o.more = !!r.more; ui.ofcSaved = null; }
     else { const last = o.posts[o.posts.length - 1]; const r = await Store.userPosts('unirad', false, last && (last.ck ? `${last.t}~${last.ck}` : last.t)); const have = new Set(o.posts.map((p) => p.id)); o.posts = o.posts.concat(r.posts.filter((p) => !have.has(p.id))); o.more = !!r.more; }
   } catch (e) { if (!o.posts) o.posts = []; toast(e.message); }
   o.busy = false; if (ui.tab === 'perfil' && ui.ofcProf === o) render();
@@ -5599,7 +5694,11 @@ function screenProfileOfc() {
   const pic = `<span class="avofc huge">${logo(96, 'perfofc')}</span>`;
   const n = (ui.user && ui.user.ofcUnread) || 0;
   const stats = `<div class="pstats rede ofcst"><button type="button" data-action="u-posts"><b>${nAbr(u.posts)}</b><span>${rotPub(u.posts, (u.posts | 0) === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="u-list" data-id="unirad" data-t="followers"><b>${nAbr(u.followers)}</b><span>seguidores</span></button></div>`;
-  const list = o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : emptyState('msg', 'Nenhuma publicação do UniRad ainda', 'Os posts publicados como UniRad aparecem aqui.', 'open-announce', 'Publicar aviso');
+  const vazioOfc = emptyState('msg', 'Nenhuma publicação do UniRad ainda', 'Os posts publicados como UniRad aparecem aqui.', 'open-announce', 'Publicar aviso');
+  const sv = celular() && ui.ofcTab === 'salvos';
+  if (sv && !ui.ofcSaved && !ui.ofcSavedLoad) { ui.ofcSavedLoad = 1; Store.saved().then((r) => { ui.ofcSaved = r.posts || []; }).catch(() => { ui.ofcSaved = []; }).finally(() => { ui.ofcSavedLoad = 0; if (ui.tab === 'perfil') render(); }); }
+  const list = celular() ? `${ptabs(sv ? 'salvos' : 'posts', 'ofc-tab', true)}${sv ? (!ui.ofcSaved ? loadingBox : ui.ofcSaved.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Salvos da conta UniRad. Só quem administra vê.</p><div class="savedtab">${savedRows(ui.ofcSaved)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'O que você salvar atuando como UniRad aparece aqui.')) : grade('ofc', vazioOfc)}`
+    : o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : vazioOfc;
   return `<main class="prof ofcprof">
     <section class="phero ig ofcp"><div class="pcover cv0"></div>${ui.user && ui.user.admin ? fndBtn() : ''}
       <div class="pig"><button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>${stats}</div>
@@ -5616,7 +5715,7 @@ function screenProfileOfc() {
     </div>
     <h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Publicações do UniRad</h4>
     <div class="myposts">${list}</div>
-    ${o.more ? `<div class="feedmore"><button class="btn out" data-action="ofc-more" ${o.busy ? 'disabled' : ''}>${o.busy ? 'Carregando…' : 'Ver mais publicações'}</button></div>` : ''}
+    ${o.more && !celular() ? `<div class="feedmore"><button class="btn out" data-action="ofc-more" ${o.busy ? 'disabled' : ''}>${o.busy ? 'Carregando…' : 'Ver mais publicações'}</button></div>` : ''}
   </main>`;
 }
 /* Lote 5: completar o perfil em 3 passos (foto, hobbies, capacitação). Só o que já existe; some quando os 3 estão feitos. */
@@ -7255,15 +7354,15 @@ function modalUser() {
       <div class="ulock">${ic('lock', 18)} Este perfil é privado. ${u.state === 'pending' ? 'Seu pedido está esperando resposta.' : 'Peça para seguir para ver as publicações.'}</div>
       ${followBtn(u)}</div>${rep}`, u);
   }
-  const uf = ui.uTab === 'fotos';
+  const uf = ui.uTab === 'fotos' && !celular();
   if (u.official) {
     /* conta oficial do UniRad: perfil como os outros (contadores, bio, links, status e foto ampliável); sem conversa nem bloqueio */
     if (ui.ringG && ui.ringG.uid === 'unirad' && u.ring && ui.ringG.g.stories.every((x) => x.seen)) u.ring = 'seen';
     const pic = `<span class="avofc huge">${logo(96, 'perfil')}</span>`;
     const oav = u.ring ? `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="unirad" data-src="${ofcPic()}" aria-label="Ver status do UniRad (toque longo amplia a foto)">${pic}</button>`
       : `<button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>`;
-    const ol = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
-      ? celular() ? `<div class="uplist">${ui.userPosts.map(postCard).join('')}</div>` : ui.userPosts.map((p) => `<button class="upost${p.cat === 'aviso' ? ' avbox' : ''}" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
+    const ol = celular() ? grade('user', emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.')) : ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
+      ? ui.userPosts.map((p) => `<button class="upost${p.cat === 'aviso' ? ' avbox' : ''}" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
       <h2 class="pname">UniRad${obadgeS()}</h2><div class="muted small">Conta oficial</div>
@@ -7274,8 +7373,8 @@ function modalUser() {
     <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${ol}</div>`, { official: true });
   }
   const has = u.bio || u.trainings || u.experience;
-  const list = ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
-    ? celular() ? `<div class="uplist">${ui.userPosts.map(postCard).join('')}</div>` : ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
+  const list = celular() ? grade('user', ui.user && u.id === ui.user.id ? emptyState('msg', 'Você ainda não publicou', 'Conte como foi o plantão, divulgue uma vaga ou faça uma pergunta aos colegas.', 'new-post', 'Fazer a primeira publicação') : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.')) : ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
+    ? ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : ui.user && u.id === ui.user.id ? emptyState('msg', 'Você ainda não publicou', 'Conte como foi o plantão, divulgue uma vaga ou faça uma pergunta aos colegas.', 'new-post', 'Fazer a primeira publicação')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
   const pres = u.presence ? `<div class="upres ${u.presence.on ? 'pron' : ''}"><i class="prdot ${u.presence.on ? 'on' : ''}" aria-hidden="true"></i>${presTxt(u.presence)}</div>` : '';
@@ -8243,7 +8342,7 @@ const shellMO = new MutationObserver(() => { shellHtmlLast = null; });
 async function abreUser(id) {
   if (!id) return;
   /* abre na hora com o esqueleto do perfil; os dados entram quando chegam */
-  ui.viewUser = { id, loading: true }; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
+  ui.viewUser = { id, loading: true }; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user');
   let u = null;
   try { u = await Store.getUser(id); } catch (e) { toast(e.message); }
   if (!ui.viewUser || ui.viewUser.id !== id || ui.modal !== 'user') return;
@@ -8346,6 +8445,7 @@ function render() {
   document.body.classList.toggle('est', !!(ui.user && ui.user.student));
   const bodyA = atuOn() ? body.replace(/^(\s*<main[^>]*>)/, (m) => m + atuBar('d')) : body; /* no computador a faixa fica no topo da coluna central */
   const shellHtml = `<div class="shell">${nav()}<div class="col">${header()}${atuBar('m')}${bodyA}${ui.tab === 'inicio' && wide2() ? rightCol() : ''}</div></div>`;
+  const shTop = ui.modal && ui.modal === ui.prevModal && (ui.modal === 'gposts' || ui.modal === 'user') ? ($app.querySelector('.overlay .sheet') || {}).scrollTop : null;
   const shell = $app.firstElementChild;
   if (shell && shell.classList.contains('shell')) {
     /* a tela de fundo (menu, feed...) só troca o que mudou; as janelas abertas são refeitas como antes.
@@ -8363,6 +8463,11 @@ function render() {
     shellMO.disconnect(); const sh = $app.firstElementChild; if (sh) shellMO.observe(sh, { childList: true, subtree: true, attributes: true, characterData: true });
   }
   shellHtmlLast = shellHtml;
+  if (shTop) { const sh = $app.querySelector('.overlay .sheet'); if (sh) sh.scrollTop = shTop; }
+  if (ui.g3volta && ui.modal !== 'gposts' && !(ui.stk || []).includes('gposts')) {
+    const v = ui.g3volta; ui.g3volta = null;
+    if (ui.modal === v.modal) { if (v.modal) { const sh = $app.querySelector('.overlay .sheet'); if (sh) sh.scrollTop = v.top; } else requestAnimationFrame(() => window.scrollTo(0, v.y)); }
+  }
   if (ui.modal && ui.modal !== ui.prevModal) { const ov = $app.querySelector('.overlay:not(.zoom):not(.stv)'); if (ov) ov.classList.add('enter'); }
   ui.prevModal = ui.modal;
   if (ui.modal !== 'snew') stopCam();
@@ -8373,6 +8478,8 @@ function render() {
   chatAfterRender();
   setupMore();
   setupArrows();
+  g3Observa();
+  visObserva();
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -8463,7 +8570,7 @@ async function openPendingUser() {
   ui.pendingUser = null;
   try {
     const u = await Store.getUser(id); if (!u) return;
-    ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
+    ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user');
     if (u.restricted) return;
     Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
   } catch { toast('Não foi possível abrir esse perfil.'); }
@@ -8771,7 +8878,7 @@ document.addEventListener('click', async (ev) => {
       if (!ui.user) { closeRootModal(); return; }
       return closeModal();
     }
-    if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; ui.modal = 'user'; render(); if (u.restricted) return; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
+    if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; ui.modal = 'user'; render(); if (u.restricted) return; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'open-guide') { return ui.modal ? openOver('guide') : openModal('guide'); }
     if (a === 'show-terms') { ev.preventDefault(); if (!ui.user) { openRootModal(sheet('Regras do UniRad', TERMS)); return; } return openModal('terms'); }
     if (a === 'ring-open') {
@@ -9549,11 +9656,11 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-open' && Date.now() - (ui.lpAt || 0) < 700) return;
     if (a === 'chat-open' && ev.target.closest && ev.target.closest('.chrow .avatar') && el.dataset.uid) {
       const id = el.dataset.uid, u = await Store.getUser(id); if (!u) return;
-      ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user');
+      ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user');
       if (!u.restricted) Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
       return;
     }
-    if (a === 'chatrow-profile') { const r = chatState().rowMenu; closeModal(); if (!r) return; const u = await Store.getUser(r.uid).catch(() => null); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; openOver('user'); if (!u.restricted) Store.userPosts(r.uid).then((q) => { if (ui.viewUser && ui.viewUser.id === r.uid) { ui.userPosts = q.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
+    if (a === 'chatrow-profile') { const r = chatState().rowMenu; closeModal(); if (!r) return; const u = await Store.getUser(r.uid).catch(() => null); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user'); if (!u.restricted) Store.userPosts(r.uid).then((q) => { if (ui.viewUser && ui.viewUser.id === r.uid) { ui.userPosts = q.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'chatrow-mute') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; try { await Store.chatMute(r.id, !r.muted); } catch (e) { toast(e.message); return; } const x = (c.list || []).find((y) => y.id === r.id); if (x) x.muted = !r.muted; toast(!r.muted ? 'Avisos silenciados.' : 'Avisos reativados.'); return render(); }
     if (a === 'chatrow-clear') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; if (!confirm(`Excluir a conversa com ${r.name}? Ela some só para você.`)) return; try { await Store.chatClear(r.id); } catch (e) { toast(e.message); return; } c.list = (c.list || []).filter((y) => y.id !== r.id); toast('Conversa excluída.'); loadInbox(); return render(); }
     if (a === 'qd-abrir') return qdAbrir(el.dataset.id);
@@ -9734,7 +9841,7 @@ document.addEventListener('click', async (ev) => {
       const id = el.dataset.id || (chatState().cur && chatState().cur.other.id); if (!id) return;
       if (el.classList.contains('pcard')) await cardGo(el);
       const u = await Store.getUser(id); if (!u) return;
-      ui.viewUser = u; ui.userPosts = null; ui.uTab = 'posts'; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); }
+      ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); }
       openOver('user');
       if (!u.restricted) Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
       return;
@@ -9821,6 +9928,7 @@ document.addEventListener('click', async (ev) => {
       leaveHome();
       if (t === 'inicio') return backHome();
       if (t === 'atrasos' && ui.view === 'seguindo') { ui.homeView = 'seguindo'; ui.view = 'mine'; }
+      if (t === 'perfil') { ui.profTab = 'posts'; ui.ofcTab = 'posts'; } /* a grade já vem selecionada */
       ui.tab = t; window.scrollTo(0, 0); return refresh();
     }
     if (a === 'view') { ui.view = el.dataset.v; abaGuarda(); return refresh(); }
@@ -9924,10 +10032,23 @@ document.addEventListener('click', async (ev) => {
     if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
     if (a === 'post-ir-cursos') { if (ui.modal) { ui.stk = []; ui.modal = null; popSilently(); } return abreVitrine(); } /* sai do compositor e abre a aba Cursos */
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
+    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!((p.official ? atuOn() : p.mine && !atuOn()) && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
-    if (a === 'menu-pin') { const m = ui.menu; closeModal(); try { const r = await Store.pinPost(m.id); toast(r.pinned ? 'Post fixado no seu perfil.' : 'Post desafixado.'); } catch (e) { toast(e.message); } ui.myPosts = null; return ui.tab === 'inicio' ? render() : refresh({ quiet: true }); }
+    if (a === 'menu-pin') {
+      const m = ui.menu, comoOfc = atuOn(); closeModal();
+      try { const r = await Store.pinPost(m.id); toast(r.pinned ? (comoOfc ? 'Post fixado no perfil do UniRad.' : 'Post fixado no seu perfil.') : 'Post desafixado.'); } catch (e) { toast(e.message); return; }
+      ui.myPosts = null;
+      if (comoOfc && ui.ofcProf) { ui.ofcProf.busy = false; loadOfcProf(); }
+      if (ui.viewUser && ui.userPosts) { const id = ui.viewUser.id; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; ui.userMore = !!r.more; render(); } }).catch(() => {}); }
+      return ui.tab === 'inicio' ? render() : refresh({ quiet: true });
+    }
     if (a === 'prof-tab') { ui.profTab = el.dataset.v; return render(); }
+    if (a === 'ofc-tab') { ui.ofcTab = el.dataset.v; if (el.dataset.v === 'salvos') ui.ofcSaved = null; return render(); }
+    if (a === 'g3-abre') {
+      ui.g3 = { src: el.dataset.src, id: el.dataset.id };
+      const sh = document.querySelector('.overlay .sheet'); ui.g3volta = { modal: ui.modal, top: sh ? sh.scrollTop : 0, y: scrollY }; /* ao voltar, a grade fica onde estava */
+      return ui.modal ? openOver('gposts') : openModal('gposts');
+    }
     if (a === 'cfg-open') return openModal('cfg');
     if (a === 'ed-ir') { const e = document.getElementById(el.dataset.id); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (a === 'utab') { ui.uTab = el.dataset.v; return render(); }
