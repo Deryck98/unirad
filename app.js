@@ -762,10 +762,11 @@ function modalStEdit() {
   const fila = sn && sn.fila, fit = fila && fila.itens[fila.i], falhas = fila ? fila.itens.filter((x) => x.err).length : 0;
   const filaH = fila ? `<span class="sed-fila" role="status">${fila.i + 1} de ${fila.itens.length}${fit.ok ? ' · publicada' : fit.err ? ' · não foi enviada' : ''}</span>` : '';
   const filaB = fila ? `<div class="sed-filab">${ui.stEnviando ? '<span class="sed-envst" role="status">Enviando…</span>' : ''}${fila.i < fila.itens.length - 1 ? `<button type="button" class="btn out sed-prox" data-action="sn-fila-prox" ${ui.stEnviando ? 'disabled' : ''}>Próxima</button>` : ''}<button type="button" class="btn sed-todas" data-action="sn-fila-pub" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${falhas ? 'Reenviar a que falhou' + (falhas > 1 ? ` (${falhas})` : '') : 'Publicar todas'}</button></div>` : '';
-  const base = panel ? '' : fila ? `<div class="sed-legsobre">${legw}</div><div class="sed-baixo">${filaB}<div class="sed-base">${stFotoQuem(sn)}</div></div>` : sn ? `${svEdH()}<div class="sed-legsobre${svNoEd() ? ' svsobe' : ''}">${legw}</div><div class="sed-baixo">${snTira(sn)}<div class="sed-base">${stFotoQuem(sn)}${enviar}</div></div>`
+  const exame = snExame(sn) ? exameAv() : '';
+  const base = panel ? '' : fila ? `<div class="sed-legsobre">${legw}</div><div class="sed-baixo">${exame}${filaB}<div class="sed-base">${stFotoQuem(sn)}</div></div>` : sn ? `${svEdH()}<div class="sed-legsobre${svNoEd() ? ' svsobe' : ''}">${legw}</div><div class="sed-baixo">${exame}${snTira(sn)}<div class="sed-base">${stFotoQuem(sn)}${enviar}</div></div>`
     : `<div class="sed-baixo">${legw}
     <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>${enviar}</div></div>`;
-  return `<div class="overlay sed${panel ? ' com-painel' : ''}${panel === 'leg' ? ' legenda' : ''}${sn ? ' foto' + (sn.parts && sn.parts.length > 1 ? ' tira' : '') : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
+  return `<div class="overlay sed${panel ? ' com-painel' : ''}${panel === 'leg' ? ' legenda' : ''}${sn ? ' foto' + (sn.parts && sn.parts.length > 1 ? ' tira' : '') + (exame ? ' comexame' + (fila ? ' comfila' : '') : '') : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
     <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
     <div class="sed-palco" id="sedPalco">${cartao}${ades}${sn && sn.vez ? `<div class="sed-ades sed-avez" data-g="vez" role="group" aria-label="Sua vez: ${esc(sn.vez.q)}" style="transform:${stTf('vez')}">${vezPilula({ q: sn.vez.q, prev: true })}</div>` : ''}${sn ? sedExtras() : ''}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
@@ -1953,7 +1954,7 @@ function modalAdmin() {
     }
   } else if (A.tab === 'mod') {
     const r = A.rep;
-    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div><p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p class="muted small" style="margin:6px 0 0">${esc(x.reporter)} já fez ${x.rtot} denúncia${x.rtot > 1 ? 's' : ''} · ${esc(x.reported)} já foi denunciado ${x.dtot}x por ${x.dppl} pessoa${x.dppl > 1 ? 's' : ''}</p><p style="margin:8px 0 12px;white-space:pre-line">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 1500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button>${x.gone ? '<span class="muted small">Conta já apagada</span>' : `<button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button>`}</div></div>`).join('')}` : ''}`;
+    body = !r ? load : `<p class="muted small">${r.length ? `${r.length} ${r.length > 1 ? 'itens esperando' : 'item esperando'} decisão. Posts com 3 denúncias ficam ocultos até você decidir.` : 'Nada esperando decisão. Tudo em ordem.'}</p>${r.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${x.anon ? 'Anônimo · ' : ''}${esc(x.author)} · ${esc(regionLabel(x.region).split(' · ')[0])}</span><b class="red small">${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}${x.hidden ? ' · oculto' : ''}</b></div>${x.pac ? `<p class="admpac">${ic('alert', 14)} Dados de paciente</p>` : ''}<p style="margin:8px 0 12px">${esc(x.text).slice(0, 400)}</p>${x.image ? `<img class="aimg" src="${imgUrl(x.image)}" alt="" loading="lazy">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-keep" data-id="${x.id}">Manter</button><button class="btn small" data-action="adm-del" data-id="${x.id}">Apagar</button><button class="btn out small danger full" data-action="adm-del" data-id="${x.id}" data-suspend="1" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Apagar e suspender'}</button></div></div>`).join('')}${(A.mrep || []).length ? `<h4 class="usec" style="margin:16px 4px 6px">Mensagens denunciadas</h4>${A.mrep.map((x) => `<div class="acard"><div class="arow"><span class="muted small">${esc(x.reported)} · denunciado por ${esc(x.reporter)}</span><span class="muted small">${ago(x.t)}</span></div><p class="muted small" style="margin:6px 0 0">${esc(x.reporter)} já fez ${x.rtot} denúncia${x.rtot > 1 ? 's' : ''} · ${esc(x.reported)} já foi denunciado ${x.dtot}x por ${x.dppl} pessoa${x.dppl > 1 ? 's' : ''}</p><p style="margin:8px 0 12px;white-space:pre-line">${esc(x.text.replace(/\n?\[foto:[^\]]+\]/, '')).slice(0, 1500)}</p>${(x.text.match(/\[foto:([^\]]+)\]/) || [])[1] ? `<img class="bimg" src="${imgUrl(x.text.match(/\[foto:([^\]]+)\]/)[1])}" alt="Foto denunciada">` : ''}<div class="arow gap8"><button class="btn out small" data-action="adm-mr" data-act="dismiss" data-id="${x.id}">Descartar</button>${x.gone ? '<span class="muted small">Conta já apagada</span>' : `<button class="btn out small danger" data-action="adm-mr" data-act="suspend" data-id="${x.id}" ${x.suspended ? 'disabled' : ''}>${x.suspended ? 'Já suspenso' : 'Suspender autor'}</button>`}</div></div>`).join('')}` : ''}`;
   } else if (A.tab === 'usr') {
     const fl = [['pending', 'A conferir'], ['corr', 'Aguardando correção'], ['est', 'Estudantes'], ['suspeitos', 'Suspeitos'], ['senha', 'Senha'], ['all', 'Todos'], ['suspended', 'Suspensos']];
     const us = A.us;
@@ -2258,12 +2259,13 @@ function sheet(title, inner, sl) {
 }
 
 const TERMS = `<ul class="rules">
-  <li><b>Nada de dados de pacientes:</b> não publique nomes, exames, laudos ou imagens. Isso é sigilo profissional e é protegido pela LGPD.</li>
+  <li><b>Nada de dados de pacientes:</b> não publique nome, data de nascimento, hospital, laudo ou qualquer dado que mostre quem é o paciente. Isso é sigilo profissional e é protegido pela LGPD.</li>
   <li><b>Relate fatos, sem ofensa:</b> diga o que aconteceu (ex.: "salário de outubro atrasado"). Não xingue nem acuse sem prova.</li>
   <li><b>Documentos:</b> se mostrar contracheque ou comprovante, cubra dados que não sejam seus.</li>
   <li><b>Seu número do CRTR, e-mail e senha</b> ficam em sigilo e não aparecem para ninguém. Em posts anônimos, nem o seu nome aparece para os colegas.</li>
   <li><b>Anonimato entre os membros:</b> o sistema guarda internamente quem escreveu, só para conter abusos e permitir que você apague o que postou. Isso não é mostrado a ninguém na rede. Se um post ou comentário anônimo for denunciado, o administrador do UniRad pode ver quem escreveu, só para analisar a denúncia.</li>
-  <li><b>Fotos e prints:</b> nada de imagens de pacientes, exames ou documentos de terceiros. Cubra nomes, CPF e dados pessoais antes de enviar.</li>
+  <li><b>Fotos e prints:</b> exame só com nome, data de nascimento e hospital cobertos. Nada de imagens de pacientes ou documentos de terceiros. Cubra nomes, CPF e dados pessoais antes de enviar.</li>
+  <li><b>Viu dados de paciente?</b> Toque em Denunciar e escolha “Dados de paciente”. O UniRad olha essas denúncias primeiro.</li>
   <li><b>Denúncias:</b> posts denunciados por várias pessoas são ocultados até a análise. O que foi denunciado (post, comentário, mensagem ou perfil) fica guardado para o administrador por até 180 dias, mesmo que seja apagado ou que a conta seja excluída, e depois é apagado sozinho. Ao denunciar uma conversa de chat, as mensagens recentes dessa conversa (inclusive as de quem denunciou) ficam guardadas para o administrador. Se você apagar sua conta, as denúncias que você fez continuam, mas sem o seu nome.</li>
   <li><b>Mensagens privadas:</b> só você e a outra pessoa leem. O UniRad não lê conversas por rotina. Se alguém denunciar uma mensagem, o fundador passa a ver essa mensagem e as anteriores da conversa para analisar. As regras de sigilo e de nada de dados de pacientes valem também no chat.</li>
   <li>Você pode apagar sua conta e seus dados quando quiser, no Perfil. Só o que foi denunciado fica guardado, pelo prazo de até 180 dias explicado acima.</li>
@@ -3867,6 +3869,7 @@ function snMostra() {
   if (ui.modal === 'stedit' && ui.stFoto) return render();
   if (ui.modal !== 'snew') return snRender();
   stZera(); ui.stFoto = true; ui.sharePost = { id: null, foto: true }; openModal('stedit');
+  if (snExame(ui.sn)) exameJanela();
 }
 /* volta da foto para a câmera (o "Refazer" de antes): tira a foto e a colagem */
 function snLimpa() { const n = ui.sn; ui.stFoto = false; if (!n) return; if (n.video) { URL.revokeObjectURL(n.video.url); n.video = null; } if (n.fila) { n.fila.itens.forEach((x) => URL.revokeObjectURL(x.url)); n.fila = null; n.url = null; } if (n.parts) n.parts.forEach((x) => URL.revokeObjectURL(x.url)); n.parts = null; n.sel = null; if (n.url) URL.revokeObjectURL(n.url); n.blob = null; n.url = null; n.text = ''; }
@@ -7328,17 +7331,36 @@ function followBtn(u) {
 }
 /* "Qual o motivo?": janela de baixo como as outras (alça, deslizar para fechar e um passo no botão voltar).
    Quem fecha é sempre o voltar (popstate): só então a resposta sai, para não cruzar com outro passo do histórico. */
-async function askReason() {
+const askReason = () => janelinha('Qual o motivo?', `<b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>`);
+async function janelinha(nome, html) {
   /* vindo de um menu que acabou de fechar, espera o passo dele sair do histórico antes de pôr o seu */
   if (ui.skipPop) await new Promise((r) => { window.addEventListener('popstate', r, { once: true }); setTimeout(r, 500); });
   return new Promise((res) => {
     const d = document.createElement('div'); d.className = 'reasonov';
-    d.innerHTML = `<div class="reasonbox" id="motivo" role="dialog" aria-modal="true" aria-label="Qual o motivo?"><div class="grab"><i></i></div><b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button></div>`;
+    d.innerHTML = `<div class="reasonbox" id="motivo" role="dialog" aria-modal="true" aria-label="${nome}"><div class="grab"><i></i></div>${html}</div>`;
     const m = { why: '', saindo: false, fim: () => { ui.motivo = null; d.remove(); res(m.why); } };
     const fecha = (why = '') => { if (m.saindo) return; m.saindo = true; m.why = why; d.hidden = true; history.back(); };
     d.addEventListener('click', (e) => { const b = e.target.closest('[data-why]'); if (b) fecha(b.dataset.why); else if (e.target === d) fecha(); });
     ui.motivo = m; document.body.appendChild(d); pushH(); bindSheetDrag('motivo', null, () => fecha());
   });
+}
+/* denunciar post ou comentário: o mesmo "Qual o motivo?" do perfil e da mensagem; sem motivo, não denuncia */
+async function denunciaMotivo(kind, id) {
+  const com = kind === 'comment', cp = com ? postOfComment(id) : null;
+  const why = await askReason(); if (!why) return;
+  await (com ? Store.reportComment(id, why) : Store.report(id, why));
+  toast('Denúncia enviada. Obrigado.'); syncPost(com ? (cp ? cp.id : null) : id);
+}
+/* Foto de exame: aviso curto embaixo da prévia sempre que há foto (não olha a imagem) e, na primeira vez da pessoa neste
+   aparelho, a janelinha com o mesmo texto */
+const EXAME_T = 'Foto de exame?', EXAME_TX = 'Cubra nome, data de nascimento e hospital do paciente.';
+const exameAv = (id = '', some = false) => `<p class="examav"${id ? ` id="${id}"` : ''} role="note"${some ? ' hidden' : ''}>${ic('alert', 16)}<span><b>${EXAME_T}</b> ${EXAME_TX}</span></p>`;
+const snExame = (n) => !!(n && n.blob && !n.video); /* foto minha; vídeo e foto já publicada não */
+async function exameJanela() {
+  if (!ui.user || ui.motivo) return; const k = 'unirad-exame-visto:' + ui.user.id;
+  try { if (localStorage.getItem(k)) return; } catch { return; }
+  lsSet(k, 1);
+  await janelinha(EXAME_T, `<b>${EXAME_T}</b><p class="examtx">${EXAME_TX}</p><button type="button" class="btn big" data-why="ok">Entendi</button>`);
 }
 function modalUser() {
   const u = ui.viewUser;
@@ -7845,13 +7867,13 @@ function modalPost() {
     </div>
     ${Store.mode === 'api' ? `<div class="photobox"><input type="file" id="photoIn" accept="image/*" multiple hidden>
       <button type="button" class="photobtn" data-action="pick-photo" id="photoBtn">${ic('camera', 20)} Adicionar foto ou print</button>
-      <div id="fotoStrip" class="fstrip" hidden></div><div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div></div>` : ''}
+      <div id="fotoStrip" class="fstrip" hidden></div><div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div>${exameAv('fotoAviso', true)}</div>` : ''}
     <div class="chips" role="group" aria-label="Onde aparece" ${inC ? 'hidden' : ''}><button type="button" class="chip2 ${ui.postOfc ? '' : 'on'}" data-action="chip" data-for="scopeSel" data-v="regiao">Minha região</button><button type="button" class="chip2 ${ui.postOfc ? 'on' : ''}" data-action="chip" data-for="scopeSel" data-v="brasil">Brasil todo</button></div>
     <select name="scope" id="scopeSel" hidden><option value="regiao">Só na minha região</option><option value="brasil" ${ui.postOfc ? 'selected' : ''}>Brasil todo</option></select>
     ${ui.user.admin && !inC ? `<label class="anonbox ofcbox"><span class="anontxt"><b>Publicar como UniRad (oficial)</b><span class="muted small">Aparece com a marca do app, não com o seu nome.</span></span><input type="checkbox" class="sw" name="official" id="ofcChk" ${ui.postOfc ? 'checked' : ''}></label>` : ''}<label class="anonbox" id="anonBox" ${inC ? 'hidden' : ''}><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon ? 'checked' : ''}></label>
     ${podeAgendar() && !inC && !ui.postOfc ? (() => { const pd = agdPadrao(); return `<label class="anonbox" id="agdBox"><span class="anontxt"><b>Agendar</b><span class="muted small">O post sai sozinho no dia e hora que você escolher.</span></span><input type="checkbox" class="sw" name="agendar" id="agdChk"></label>
     <div id="agdExtra" hidden>${agdCampos(pd.dia, pd.hora)}<p class="muted small">Horário de Manaus. De 5 minutos a 30 dias a partir de agora (pode levar até 10 minutos para aparecer).</p></div>`; })() : ''}
-    <p class="muted small">Não publique dados de pacientes ou exames. Em prints, cubra nomes, CPF e dados pessoais antes de enviar.</p>
+    <p class="muted small">Não publique dados de pacientes. Exame só com nome, data de nascimento e hospital cobertos. Em prints, cubra nomes, CPF e dados pessoais antes de enviar.</p>
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8 stickybtns"><p class="puberr" id="pubErr" role="alert" hidden></p><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit" id="postGo">Publicar</button></div></form>`);
 }
@@ -8674,6 +8696,7 @@ function fotoFila() {
   const box = document.getElementById('fotoStrip'); if (!box) return;
   const L = ui.fotos || [], sel = ui.fotoSel != null && ui.fotoSel < L.length ? ui.fotoSel : null;
   box.hidden = !L.length; document.getElementById('photoBtn').hidden = !!L.length;
+  const av = document.getElementById('fotoAviso'); if (av) av.hidden = !L.length;
   if (!L.length) { box.innerHTML = ''; return; }
   /* tocar numa miniatura mostra ◀ ▶ (move uma casa); segurar ~0,3 s e arrastar também muda a ordem. A 1ª é sempre a capa */
   box.innerHTML = `<div class="fsrow">${L.map((b, i) => `<div class="fth${i === sel ? ' sel' : ''}" data-i="${i}" data-action="foto-sel" role="button" tabindex="0" aria-label="Foto ${i + 1}${i === 0 ? ', capa' : ''}. Toque para mover"><img src="${b._url || (b._url = URL.createObjectURL(b))}" alt="" draggable="false">${i === 0 ? '<span class="fcapa">Capa</span>' : ''}<button type="button" class="fx" data-action="foto-rm" data-i="${i}" aria-label="Tirar a foto ${i + 1}">${ic('x', 14)}</button>${i === sel ? `<span class="fmv"><button type="button" data-action="foto-mv" data-i="${i}" data-d="-1" aria-label="Mover para a esquerda"${i === 0 ? ' disabled' : ''}>◀</button><button type="button" data-action="foto-mv" data-i="${i}" data-d="1" aria-label="Mover para a direita"${i === L.length - 1 ? ' disabled' : ''}>▶</button></span>` : ''}</div>`).join('')}${L.length < FOTOS_MAX ? `<button type="button" class="fmais" data-action="pick-photo" aria-label="Adicionar mais fotos">${ic('plus', 22)}</button>` : ''}</div><p class="muted small fsinfo">${L.length >= FOTOS_MAX ? `<b>Limite de ${FOTOS_MAX} fotos por post.</b> Tire uma para trocar.` : `${L.length} de ${FOTOS_MAX} fotos. Toque numa foto para mudar de lugar, ou segure e arraste. A primeira é a capa.`}</p>`;
@@ -8805,6 +8828,7 @@ function bindModal() {
       for (const f of fs.slice(0, Math.max(0, cabe))) { try { ui.fotos.push(await processImage(f, 1600, 0.85)); } catch (e) { toast(e.message); } }
       showPhotoPrev();
       pin.value = '';
+      if (ui.fotos.length) exameJanela();
     });
     showPhotoPrev();
   }
@@ -10068,7 +10092,7 @@ document.addEventListener('click', async (ev) => {
       t.busy = false; return render();
     }
     if (a === 'menu-edit') { const m = ui.menu; ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
-    if (a === 'menu-report') { const m = ui.menu; closeModal(); if (confirm(m.kind === 'comment' ? 'Denunciar este comentário por ofensa ou dados de paciente?' : 'Denunciar esta publicação por ofensa ou dados de paciente?')) { const cp = m.kind === 'comment' ? postOfComment(m.id) : null; await (m.kind === 'comment' ? Store.reportComment(m.id) : Store.report(m.id)); toast('Denúncia enviada. Obrigado.'); syncPost(cp ? cp.id : m.kind === 'comment' ? null : m.id); } return; }
+    if (a === 'menu-report') { const m = ui.menu; closeModal(); return denunciaMotivo(m.kind, m.id); }
     if (a === 'menu-delete') {
       const m = ui.menu; closeModal();
       if (confirm(m.kind === 'comment' ? 'Apagar seu comentário?' : m.admin ? 'Apagar esta publicação como administrador?' : 'Apagar sua publicação?')) {
@@ -10151,7 +10175,7 @@ document.addEventListener('click', async (ev) => {
       ta.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById(c.lid).hidden = true; ta.focus(); return;
     }
-    if (a === 'report') { if (confirm('Denunciar esta publicação por ofensa ou dados de paciente?')) { await Store.report(el.dataset.id); toast('Denúncia enviada. Obrigado.'); syncPost(el.dataset.id); } return; }
+    if (a === 'report') return denunciaMotivo('post', el.dataset.id);
     if (a === 'delete-post') { if (confirm('Apagar sua publicação?')) { await Store.deletePost(el.dataset.id); dropPost(el.dataset.id); } return; }
     if (a === 'logout') { await Store.logout(); await clearLocalData(); resetSession(); return render(); }
   } catch (e) { toast(e.message); }

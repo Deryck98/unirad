@@ -19,6 +19,8 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
   check('sw.js v252 ou mais nova', Number((sw.match(/unirad-v(\d+)/) || [])[1]) >= 252);
   try { sql('DELETE FROM pw_log'); } catch { /* ok */ }
   const br = await chromium.launch(); const stamp = Date.now(); let k = 0;
+  /* v330: a janelinha "Foto de exame?" da primeira foto já foi vista (ela tem o próprio teste: aviso-foto-exame) */
+  { const nova = br.newContext.bind(br); br.newContext = async (o) => { const c = await nova(o); await c.addInitScript(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('unirad-exame-visto') ? '1' : g.call(this, k); }; }); return c; }; }
   const conta = async (nome) => {
     const c = await br.newContext({ serviceWorkers: 'block' }); const pg = await c.newPage(); await pg.goto(B + '/api/health');
     const r = await api(pg, 'POST', '/api/signup', { idade: true, name: nome, email: `f9${k++}x${stamp}@exemplo.com`, crtr: String(100000 + Math.floor(Math.random() * 800000)) + 'T', role: 'Técnico em Radiologia', region: 5, password: 'senha12345', fill: 5000, anon: false });
@@ -61,7 +63,7 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     check(`${n}: a foto (4:5) preenche a largura toda, inteira, centralizada; o resto é o fundo desfocado`, Math.abs(m.img.w - m.W) < 1.5 && m.img.t >= p.t && m.img.b <= p.b + 0.5 && Math.abs((m.img.t + m.img.b) / 2 - (p.t + p.b) / 2) < 2, JSON.stringify(m.img));
     check(`${n}: "Adicione uma legenda…" fica por cima da foto, no canto de baixo à esquerda`, m.leg && m.leg.l < 30 && m.leg.b <= p.b && m.leg.b > p.b - 60, JSON.stringify(m.leg));
     const tops = new Set(m.row.filter((x) => !/sed-envst/.test(x.cls)).map((x) => Math.round((x.t + x.b) / 2)));
-    check(`${n}: embaixo uma linha só, logo abaixo da foto, cabendo na tela, sem "Refazer"`, tops.size === 1 && m.row[0].t > p.b && m.row[0].t - p.b < 24 && m.row.every((x) => x.r <= m.W + 0.5) && !m.refazer, JSON.stringify(m.row));
+    check(`${n}: embaixo uma linha só, logo abaixo da foto, cabendo na tela, sem "Refazer"`, tops.size === 1 && m.row[0].t > p.b && m.row[0].t - p.b < 24 + 64 && /* v330: o aviso de foto de exame fica entre a foto e a linha */ m.row.every((x) => x.r <= m.W + 0.5) && !m.refazer, JSON.stringify(m.row));
     check(`${n}: sem escolha de quem publica no editor; a pílula não tem toque`, !m.escolha && !m.pilToque, JSON.stringify({ escolha: m.escolha, toque: m.pilToque }));
     check(`${n}: fundo da tela preto (nada transparente)`, m.fundoTela === 'rgb(0, 0, 0)', m.fundoTela);
     if (atu) { const corta = await pg.$eval('#sed .sed-base .sed-pilula .sed-pnome', (e) => e.scrollWidth > e.clientWidth);
