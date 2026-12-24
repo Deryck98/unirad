@@ -388,7 +388,7 @@ const seloPost = (p) => (p.authorId || p.official ? selo({ official: p.official,
 const nomeSelo = (nome, o) => { const sl = selo(o); return sl ? `<span class="nsel"><span class="nst">${esc(nome)}</span>${sl}</span>` : esc(nome); };
 const xbadge = (u, tap) => (u && u.verified ? vbadge(1, u.verde, tap) : sbadge(u && u.student));
 /* selo pontilhado (só no PRÓPRIO perfil): contorno ondulado pontilhado com o certo dentro, quase apagado, e uma luzinha que passa
-   pelo desenho a cada ~4 s (só CSS; parada com "reduzir movimento"). Mesma regra do botão "Planos UniRad": técnico ou tecnólogo
+   pelo desenho (cruza em ~0,8 s, a cada ~2 s; só CSS; parada com "reduzir movimento"). Mesma regra do botão "Planos UniRad": técnico ou tecnólogo
    com selo azul e sem plano. Nunca para estudante, conta UniRad nem contas do Painel. Toque: abre os Planos UniRad. */
 const SELO_ONDA = 'M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z', SELO_CERTO = 'M7.8 12.2l2.9 2.9 5.6-6';
 const seloFantasmaVe = (u) => !!(u && Store.mode === 'api' && u.verified && !u.student && !u.admin && !u.official && u.id !== 'unirad' && !(u.selo && (u.selo.verde || u.selo.convite)));
@@ -2245,7 +2245,7 @@ const installBtn = (cls = 'btn out') => (standalone() ? '' : `<button class="${c
 function catEmpty() {
   if (ui.cat === 'enquete') return emptyState('poll', 'Nenhuma enquete ainda', 'Crie uma enquete e ouça a opinião dos colegas.', 'new-poll', 'Criar enquete');
   if (ui.cat === 'vagas') return isEst() ? emptyState('briefcase', 'Nenhuma vaga por aqui', 'Quando um colega divulgar uma vaga, ela aparece aqui.') : emptyState('briefcase', 'Nenhuma vaga por aqui', 'Sabe de uma vaga? Divulgue para os colegas.', 'new-post', 'Divulgar vaga');
-  if (ui.cat === 'cursos') return emptyState('book', 'Nenhum curso por aqui', 'Indique um curso ou treinamento que vale a pena.', 'new-post', 'Indicar curso');
+  if (ui.cat === 'cursos') return cursoBloq() ? emptyState('book', 'Nenhum curso por aqui', 'Para divulgar curso, cadastre na aba Cursos.', 'post-ir-cursos', 'Ir para Cursos') : emptyState('book', 'Nenhum curso por aqui', 'Indique um curso ou treinamento que vale a pena.', 'new-post', 'Indicar curso');
   return emptyState('msg', 'Nada por aqui ainda', 'Seja o primeiro a publicar nesta região.', 'new-post', 'Publicar agora');
 }
 function screenBootFail() {
@@ -4584,8 +4584,22 @@ function modalPagar(P0) {
   else if (!d.chave || v == null) acao = '<button class="btn big" disabled>Em breve</button>';
   else acao = `<button class="btn big" data-action="pg-pix">${ativo ? 'Renovar por mais 30 dias' : dest ? 'Quero o Destaque' : P.plano === 'plus' ? 'Quero o Plus' : 'Quero o selo Básico'}</button>`;
   const sit = ativo ? `<p class="pgativo">${ic('check', 16)} Ativo até ${diaMes(dest ? d.destaque.ate : d.ate)}</p>` : '';
+  /* "Planos UniRad": todos os planos lado a lado, como cartões (o fechado aparece "Em breve", sem botão de assinar) */
+  if (P.plano === 'basico' && d.vitrine) return sheet('Planos UniRad', pgVitrine(d, sit + acao));
   const plusLk = P.plano === 'basico' && d.planos.plus && !d.pode ? `<button class="linkbtn" data-action="pg-plus">Conhecer o plano Plus (${reaisDe(d.planos.plus.centavos)} por mês)</button>` : '';
   return sheet(I.t, `<div class="pghero">${dest ? ic('medal', 30) : OFC_SVG(34)}</div>${sit}${lista}${preco}${P.plano === 'plus' && !ped ? pagTroca(d) : ''}${acao}${plusLk}`);
+}
+/* cartões dos planos. O Plus só ganha botão quando o servidor diz que está aberto (interruptor: PLANOS.plus.fechado em worker/selo.js) */
+function pgVitrine(d, acaoBasico) {
+  const meu = d.plano === 'fundador' ? null : d.plano;
+  const cartao = (x) => {
+    const I = PAG_INFO[x.k]; if (!I) return '';
+    const seu = meu === x.k, tag = seu ? '<span class="pgtag seu">Seu plano</span>' : !x.aberto ? '<span class="pgtag breve">Em breve</span>' : '';
+    const lista = `<ul class="pgben">${I.b.map(([t, sub]) => `<li>${ic('check', 18)}<span><b>${t}</b><small class="muted">${sub}</small></span></li>`).join('')}</ul>`;
+    const pe = x.k === 'basico' ? acaoBasico : x.aberto && !seu && !d.pode ? '<button class="btn out big" data-action="pg-plus">Conhecer o Plus</button>' : '';
+    return `<section class="pgcard${seu ? ' seu' : ''}${x.aberto ? '' : ' breve'}" aria-label="${esc(I.t)}"><div class="pgchead"><b>${esc(I.t)}</b>${tag}</div><p class="pgpreco"><b>${reaisDe(x.centavos)}</b> por mês</p>${lista}${pe}</section>`;
+  };
+  return `<p class="muted small pgintro">Escolha o plano que combina com você.</p>${d.vitrine.map(cartao).join('')}`;
 }
 /* subir do Básico para o Plus: a conta, em palavras simples, antes de pagar (os dias do mês grátis não convertem) */
 const diasTx = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
@@ -6949,6 +6963,7 @@ function modalPost() {
     <div id="pmlist" class="mlist pml" hidden></div>
     <div class="ccsug" id="ccSug" role="status" hidden><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Parece um concurso. Publicar em Concursos?</b><span class="muted small">Assim ele não se mistura com as vagas.</span><span class="ccsugbt"><button type="button" class="btn sm" data-action="cc-sug-sim">Sim, Concursos</button><button type="button" class="btn out sm" data-action="cc-sug-nao">Manter em Vagas</button></span></span></div>
     ${ccCampos(c === 'concursos')}
+    <div class="cuaviso" id="cuAviso" role="status" ${c === 'cursos' && cursoBloq() ? '' : 'hidden'}>${ic('book', 20)}<span><b>Para divulgar curso, cadastre na aba Cursos</b><small class="muted">Lá ele passa pela análise antes de aparecer para todos.</small><button type="button" class="btn sm" data-action="post-ir-cursos">Ir para Cursos</button></span></div>
     <div id="vagaExtra" ${c === 'vagas' ? '' : 'hidden'}>
       <label>Local<input name="place" maxlength="80" placeholder="Hospital ou clínica"></label>
       <label>Salário<input name="salary" maxlength="30" placeholder="Ex.: R$ 3.500"></label>
@@ -7869,8 +7884,16 @@ function bindModal() {
     const ce = document.getElementById('concExtra'); if (ce) ce.hidden = c.value !== 'concursos';
     document.getElementById('pollExtra').hidden = c.value !== 'enquete';
     document.getElementById('textLabel').textContent = c.value === 'enquete' ? 'Pergunta' : 'Texto';
+    cursoTrava();
     if (ac) ac.dispatchEvent(new Event('change'));
   });
+}
+/* etiqueta Cursos: divulgar curso é pela aba Cursos (passa pela aprovação). Só o fundador/Painel e a conta UniRad publicam com ela */
+const cursoBloq = () => !(ui.user && ui.user.admin);
+function cursoTrava() {
+  const c = document.getElementById('catSel'), box = document.getElementById('cuAviso'), go = document.getElementById('postGo');
+  if (!c || !box) return; const on = c.value === 'cursos' && cursoBloq();
+  box.hidden = !on; if (go) go.disabled = on;
 }
 const err = (m) => { const e = document.getElementById('formError'); if (e) e.textContent = m; };
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) { b.disabled = on; b.style.opacity = on ? '.6' : ''; } };
@@ -9042,6 +9065,7 @@ document.addEventListener('click', async (ev) => {
       ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit');
     }
     if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
+    if (a === 'post-ir-cursos') { if (ui.modal) { ui.stk = []; ui.modal = null; popSilently(); } return abreVitrine(); } /* sai do compositor e abre a aba Cursos */
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!(p.mine && !p.official && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
@@ -9360,6 +9384,7 @@ document.addEventListener('submit', async (ev) => {
       const text = String(d.get('text') || '').trim();
       if (text.length < 3) return err('Escreva algo na publicação.');
       const cat = String(d.get('cat'));
+      if (cat === 'cursos' && cursoBloq()) return err('Para divulgar curso, cadastre na aba Cursos.');
       const poll = cat === 'enquete' ? [1, 2, 3, 4].map((n) => String(d.get('poll' + n) || '').trim()).filter(Boolean) : null;
       if (cat === 'enquete' && poll.length < 2) return err('A enquete precisa de pelo menos 2 opções.');
       const concurso = cat === 'concursos' && !ui.postComm ? ccDoForm(d) : null;

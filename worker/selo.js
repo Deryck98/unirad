@@ -23,7 +23,7 @@ const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília 
    o Plus, quando houver benefício pronto). O vendedor de curso entra depois aqui, com produto 'curso'. */
 export const PLANOS = {
   basico: { produto: 'selo', nome: 'Básico', centavos: 990, aberto: true }, /* Pix manual: o membro paga, toca em "Já paguei" e o fundador confere */
-  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false, fechado: true } /* fechado pelo fundador: não aparece nem com o currículo digital (migração 0048). Para abrir: tirar fechado */
+  plus: { produto: 'selo', nome: 'Plus', centavos: 1990, aberto: false, fechado: true } /* INTERRUPTOR DO PLUS: fechado pelo fundador. Na tela de planos ele aparece "Em breve", sem botão de assinar. Para abrir a venda: tirar fechado (só com aprovação do dono) */
 };
 
 let seloCols = false;
@@ -240,6 +240,8 @@ export async function seloApi(req, env, user, p, m, H) {
     return H.json({
       chave: await chavePix(env), pode: podeSelo(user), gratis: !a.results.length, plano: planoAtual(user), ate: (user.selo_ate || 0) > now ? user.selo_ate : null, cortesia: user.cortesia === 2,
       planos: Object.fromEntries((await Promise.all(Object.entries(PLANOS).map(async ([k, x]) => [k, x, await planoAberto(env, k)]))).filter((e) => e[2]).map(([k, x]) => [k, { nome: x.nome, centavos: x.centavos }])),
+      /* vitrine: todos os planos, para a pessoa conhecer (o fechado aparece "Em breve", sem nenhum caminho de compra) */
+      vitrine: await Promise.all(Object.entries(PLANOS).map(async ([k, x]) => ({ k, nome: x.nome, centavos: x.centavos, aberto: await planoAberto(env, k) }))),
       codigo: await codigoDe(user.id, (pe2.results[0] || {}).n || 0),
       pedido: ped ? { id: ped.id, produto: ped.produto, plano: ped.plano, centavos: ped.centavos, t: ped.criado_em } : null,
       ...(trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) ? { troca: trocaPlus(user, a.results[0] && a.results[0].gratis_em, now) } : {}),
