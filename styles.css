@@ -4248,6 +4248,7 @@ html[data-theme=dark] .admpac{color:#f5c542}
 .ljcapa em{display:inline-block;margin-top:10px;padding:3px 10px;border-radius:20px;background:#f5b301;color:#0b1f3a;font-size:12px;font-style:normal;font-weight:800}
 .ljcapa img{position:absolute;right:-6px;bottom:-30px;height:200px}
 .ljcorpo{padding:10px 14px 14px}
+.ljselo{display:inline-block;margin:6px 0 0;padding:4px 10px;border-radius:20px;background:#f5b301;color:#0b1f3a;font-size:12px;font-weight:800}
 .ljpreco{margin:6px 0}.ljpreco b{font-size:20px}.ljpreco s,.ljpreco small{color:var(--muted)}
 .btn.ljbt{display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;text-decoration:none;background:#f5b301;border-color:#f5b301;color:#0b1f3a;font-weight:800;min-height:52px}
 .btn.out.ljbt{background:transparent;border:1.5px solid var(--gold);color:var(--text)}

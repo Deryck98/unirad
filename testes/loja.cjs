@@ -19,7 +19,7 @@ const FALSO = (t) => `<!DOCTYPE html><html lang="pt-br"><head><meta charset="utf
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   check('sw.js v331 ou mais nova', Number((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/unirad-v(\d+)/) || [])[1]) >= 331);
-  try { sql('DELETE FROM loja_compras; DELETE FROM loja_produtos; DELETE FROM pedidos; DELETE FROM pw_log'); } catch (e) { check('tabelas da Loja no banco local', false); process.exit(1); }
+  try { sql("DELETE FROM loja_compras; DELETE FROM loja_produtos; DELETE FROM pedidos; DELETE FROM pw_log; DELETE FROM config WHERE k >= 'loja:' AND k < 'loja;'"); } catch (e) { check('tabelas da Loja no banco local', false); process.exit(1); }
   const br = await chromium.launch(); const stamp = Date.now();
   const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); const t = await r.text(); let d = null; try { d = JSON.parse(t); } catch { /* não é json */ } return { s: r.status, d, t }; }, { m, u, b });
   let k = 0;

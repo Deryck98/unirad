@@ -104,6 +104,8 @@ const api = {
   seloCompra() { return call('GET', '/selo/compra'); },
   loja() { return call('GET', '/loja'); },
   lojaPedido(produto, pagador) { return call('POST', '/loja/pedido', { produto, pagador }); },
+  lojaCotar(produto) { return call('POST', '/loja/cotar', { produto }); },
+  adminLojaLanc(b) { return call('POST', '/admin/loja/lancamento', b); },
   adminLoja() { return call('GET', '/admin/loja'); },
   adminLojaIniciar() { return call('POST', '/admin/loja/iniciar'); },
   adminLojaProduto(b) { return call('POST', '/admin/loja/produto', b); },

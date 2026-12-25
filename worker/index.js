@@ -637,7 +637,7 @@ async function deleteAccount(req, env, user) {
   if (await hasCursos(env)) await env.DB.batch([env.DB.prepare('DELETE FROM curso_cliques WHERE user_id = ? OR curso_id IN (SELECT id FROM cursos WHERE user_id = ?)').bind(id, id), env.DB.prepare('DELETE FROM cursos WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM vendedores WHERE user_id = ?').bind(id)]);
   if (await hasCv(env)) await env.DB.prepare('DELETE FROM curriculos WHERE user_id = ?').bind(id).run(); /* currículo digital (Plus) */
   await apagarGostos(env, id);
-  if (await hasLoja(env)) await env.DB.prepare('DELETE FROM loja_compras WHERE user_id = ?').bind(id).run(); /* Loja: o pedido pago fica na fila, sem acesso */
+  if (await hasLoja(env)) { await env.DB.prepare('DELETE FROM loja_compras WHERE user_id = ?').bind(id).run(); await env.DB.prepare('DELETE FROM config WHERE k >= ? AND k < ?').bind(`loja:cot:${id}:`, `loja:cot:${id};`).run(); } /* Loja: o pedido pago fica na fila, sem acesso */
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
   await keepReportedPosts(env, 'SELECT id FROM posts WHERE user_id = ?', [id], 'Apagada junto com a conta do autor');
