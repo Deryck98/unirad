@@ -4230,3 +4230,35 @@ html[data-theme=dark] .examav>svg,.sed .examav>svg{color:#f5c542}
 .reasonbox .examtx+.btn{margin-top:12px}
 .admpac{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:14px;font-weight:700;color:#8a5a00}
 html[data-theme=dark] .admpac{color:#f5c542}
+
+/* ---------- Loja UniRad ---------- */
+.pills.atal.seis{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.35fr) repeat(2,minmax(0,1fr))}
+.pills.atal.seis .atic{width:42px;height:42px}
+.pills.atal.seis .atl{font-size:11px}
+.ljintro{margin:0 0 8px}
+.ljmeus{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 14px;margin:10px 0 14px;border:1px solid var(--line2);border-radius:14px;background:var(--card);color:var(--text);font-weight:700}
+.ljmeus span{flex:1;text-align:left}
+.ljcard{border:1px solid var(--line2);border-radius:16px;overflow:hidden;margin:0 0 14px;background:var(--card)}
+.ljtoque{display:block;width:100%;padding:0;text-align:left}
+.ljcapa{position:relative;overflow:hidden;min-height:172px;padding:16px;background:linear-gradient(150deg,#0b1f3a,#173a6b);color:#fff}
+.sheet>.ljcapa{border-radius:16px}
+.ljcapa div{position:relative;z-index:1;width:62%}
+.ljcapa small{display:block;color:#f5b301;font-size:11px;font-weight:800;letter-spacing:.08em;margin-bottom:6px}
+.ljcapa b{display:block;font-size:20px;line-height:1.15}
+.ljcapa em{display:inline-block;margin-top:10px;padding:3px 10px;border-radius:20px;background:#f5b301;color:#0b1f3a;font-size:12px;font-style:normal;font-weight:800}
+.ljcapa img{position:absolute;right:-6px;bottom:-30px;height:200px}
+.ljcorpo{padding:10px 14px 14px}
+.ljpreco{margin:6px 0}.ljpreco b{font-size:20px}.ljpreco s,.ljpreco small{color:var(--muted)}
+.btn.ljbt{display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;text-decoration:none;background:#f5b301;border-color:#f5b301;color:#0b1f3a;font-weight:800;min-height:52px}
+.btn.out.ljbt{background:transparent;border:1.5px solid var(--gold);color:var(--text)}
+.btn.ljbt:disabled{opacity:.55}
+.ljnota{margin:8px 0 0;text-align:center}
+.ljlinha{margin:4px 0}
+.ljvazio{margin:28px 0}
+.ljaviso{display:flex;gap:8px;margin:14px 0 4px;padding:10px 12px;border:1px solid var(--gold);border-radius:12px;font-size:13px;line-height:1.4}
+.ljaviso svg{flex:none;margin-top:2px}
+.ljaviso .linkbtn{display:inline;padding:0;width:auto;font-size:13px}
+.ljform label{display:block;margin-top:10px}
+.ljform input:not([type=checkbox]),.ljform textarea,.ljform select{width:100%}
+.ljform .ljliga{display:flex;align-items:center;gap:8px;min-height:44px}
+.ljform .btn{margin-top:10px}

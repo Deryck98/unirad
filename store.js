@@ -102,6 +102,20 @@ const api = {
   resgatarCortesia() { return call('POST', '/selo/cortesia', {}); },
   /* compra por Pix manual (selo Básico e Destaque dos cursos) */
   seloCompra() { return call('GET', '/selo/compra'); },
+  loja() { return call('GET', '/loja'); },
+  lojaPedido(produto, pagador) { return call('POST', '/loja/pedido', { produto, pagador }); },
+  adminLoja() { return call('GET', '/admin/loja'); },
+  adminLojaIniciar() { return call('POST', '/admin/loja/iniciar'); },
+  adminLojaProduto(b) { return call('POST', '/admin/loja/produto', b); },
+  adminLojaPedido(id, acao, motivo) { return call('POST', '/admin/loja/pedido', { id, acao, motivo }); },
+  async adminLojaArquivo(id, tipo, file) {
+    let r;
+    try { r = await fetch(`/api/admin/loja/arquivo?id=${encodeURIComponent(id)}&tipo=${tipo}`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'text/html' }, body: file }); }
+    catch { throw new ApiError('Sem conexão. Tente de novo.'); }
+    const d = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError((d && d.error) || 'Não deu para enviar o arquivo.');
+    return d;
+  },
   seloGratis() { return call('POST', '/selo/gratis', {}); },
   seloPedido(plano, pagador) { return call('POST', '/selo/pedido', { plano, pagador }); },
   adminPix(chave) { return call('PUT', '/admin/selos/pix', { chave }); },

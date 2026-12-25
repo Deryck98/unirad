@@ -561,7 +561,7 @@ const SR_ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', '
 function srVazia() {
   const tr = (ui.trend || []).slice(0, 8);
   const alta = tr.length ? `<div class="srhh"><span class="srh">Em alta</span></div><div class="srtags">${tr.map((t) => `<button class="htag" data-action="sr-tag" data-tag="${esc(t.tag)}">#${esc(t.tag)}</button>`).join('')}</div>` : '';
-  const at = Store.mode === 'api' ? `<div class="srhh"><span class="srh">Atalhos</span></div><div class="sratal">${SR_ATALHOS.map(([a, e, l]) => `<button type="button" class="sratb" data-action="sr-atalho" data-to="${a}"><span class="atic" aria-hidden="true">${e}</span><span class="atl">${l}</span></button>`).join('')}</div>` : '';
+  const at = Store.mode === 'api' ? `<div class="srhh"><span class="srh">Atalhos</span></div><div class="sratal">${(ui.user && ui.user.loja ? [...SR_ATALHOS, ['lj-abrir', '🛍️', 'Loja']] : SR_ATALHOS).map(([a, e, l]) => `<button type="button" class="sratb" data-action="sr-atalho" data-to="${a}"><span class="atic" aria-hidden="true">${e}</span><span class="atl">${l}</span></button>`).join('')}</div>` : '';
   const rec = srhHtml();
   return rec || alta || at ? rec + alta + at : emptyState('search', 'Busque no UniRad', 'Pessoas, posts, vagas e cursos. Digite pelo menos 2 letras.');
 }
@@ -1849,7 +1849,7 @@ function admQHtml(k, d, A) {
     <div class="aqsub">Relatos de atraso por dia (14 dias): <b>${soma(d.delays)}</b></div>${aqBars(d.delays, 'Relatos por dia')}
     <div class="aqsub">Cadastros por semana (8 semanas)</div>${aqBars(d.sem, 'Cadastros por semana')}`;
 }
-const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['selo', 'Selos'], ['agd', 'Agenda'], ['avi', 'Mais']];
+const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['selo', 'Selos'], ['loj', 'Loja'], ['agd', 'Agenda'], ['avi', 'Mais']];
 /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
    Atualiza sozinho a cada 1 minuto, só com o Painel aberto na Visão e o app à vista; o servidor guarda a conta 1 minuto. */
 /* hora de Manaus (17:01), para "Atualizado às" */
@@ -1971,6 +1971,8 @@ function modalAdmin() {
     body = cursosPanel(A);
   } else if (A.tab === 'selo') {
     body = seloPanel(A);
+  } else if (A.tab === 'loj') {
+    body = lojaPanel(A);
   } else {
     const bk = A.bk, fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     const pq = A.pq, pqCard = `<div class="acard"><b>Pergunta do dia</b><p class="muted small" style="margin:4px 0 10px">Sai sozinha todo dia às 7h (Manaus), como enquete do UniRad. Próxima da fila:</p>${!pq ? loadingBox : `<p class="small" style="margin:0 0 4px"><b>${esc(pq.text)}</b></p><p class="muted small" style="margin:0 0 10px">${pq.options.map(esc).join(' · ')}<br>Pergunta ${pq.index + 1} de ${pq.total}${pq.hoje ? ' · hoje já saiu uma' : ''}</p>`}<button class="btn out" data-action="adm-pq">Postar agora</button></div>`;
@@ -2039,6 +2041,7 @@ async function admLoad(tab) {
     else if (tab === 'cur') { try { A.cur = await Store.adminCursos(); } catch (e) { A.cur = { err: e.message }; } }
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: e.message }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
+    else if (tab === 'loj') await ljAdmCarrega();
     else if (tab === 'selo') A.selos = await Store.adminSelos();
     else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; A.crel = await Store.adminCrel().catch(() => ({ off: true })); }
   } catch (e) { toast(e.message); }
@@ -2292,6 +2295,7 @@ function screenBootFail() {
     <p class="lead">${off ? 'Sem internet' : 'Estamos com um problema'}</p>
     <p class="muted center">${off ? 'Sem internet. Conecte para ver as publicações.' : 'O UniRad está com problema no momento. Tente de novo em instantes.'}</p>
     <button class="btn big" data-action="boot-retry">Tentar de novo</button>
+    ${off ? ljSalvos().map((id) => `<a class="btn out big ljbt" href="/api/loja/ler/${esc(id)}">Abrir ${id === 'colinha-completa' ? 'a Colinha Completa' : id === 'colinha-essencial' ? 'a Colinha Essencial' : 'meu produto'} (sem internet)</a>`).join('') : ''}
   </main>`;
 }
 function screenWelcome() {
@@ -2450,7 +2454,8 @@ const ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cur
 function shortcuts() {
   if (Store.mode === 'api' && !wide()) { /* computador: como antes */
     const filtro = ui.cat === 'vagas' || ui.cat === 'concursos' ? ccAbas() : ui.cat !== 'tudo' ? `<div class="atfil"><span>Mostrando só <b>${esc((SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2])}</b></span><button type="button" class="linkname" data-action="cat" data-c="tudo">Ver tudo</button></div>` : '';
-    return `<div class="pills atal" role="group" aria-label="Atalhos">${ATALHOS.map(([a, i, l]) => {
+    const atl = ui.user && ui.user.loja ? [...ATALHOS, ['lj-abrir', '🛍️', 'Loja']] : ATALHOS;
+    return `<div class="pills atal${atl.length > 5 ? ' seis' : ''}" role="group" aria-label="Atalhos">${atl.map(([a, i, l]) => {
       const vg = a === 'cat', on = vg && (ui.cat === 'vagas' || ui.cat === 'concursos');
       /* filtro ligado: anel azul discreto no círculo (tocar de novo desliga); o leitor de tela anuncia "filtro ligado" */
       return `<button type="button" class="pill atb${on ? ' on' : ''}" data-action="${a}"${vg ? ` data-c="${on ? 'tudo' : 'vagas'}" aria-pressed="${on}"${on ? ` aria-label="${l}: filtro ligado. Toque para desligar"` : ''}` : a === 'cu-vitrine' ? ' data-c="cursos"' : ''}><span class="atic" aria-hidden="true">${i}</span><span class="atl">${l}</span></button>`;
@@ -5096,6 +5101,157 @@ async function pagAcao(a, el) {
   }
   return false;
 }
+/* ---------- Loja UniRad (Pix manual, mesma fila dos planos; o produto abre dentro do app) ----------
+   Vitrine, página do produto, desbloquear com Pix, Meus produtos e termos. O preço vem sempre do Painel. */
+const LJ_CATS = [['tudo', 'Tudo'], ['digital', 'Digital'], ['concurso', 'Concurso'], ['oficial', 'Oficial']];
+const LJ_SALVOS = 'unirad-loja-salvos';
+const ljSalvos = () => { try { return JSON.parse(localStorage.getItem(LJ_SALVOS)) || []; } catch { return []; } };
+const ljAviso = () => `<div class="ljaviso">${ic('lock', 16)}<span><b>Produto pessoal e intransferível.</b> Cópia identificada pelo código da sua compra. Revenda ou compartilhamento pode suspender sua conta na UniRad. <button type="button" class="linkbtn" data-action="lj-termos">Termos de uso</button></span></div>`;
+const ljCapa = (x, tag) => `<div class="ljcapa"><div><small>PRODUTO OFICIAL</small><b>${esc(x.nome)}</b><em>${esc(tag)}</em></div><img src="/fig/loja-boneco.webp" alt=""></div>`;
+const ljPreco = (x) => (x.centavos ? `<p class="ljpreco"><b>${reaisDe(x.centavos)}</b>${x.cheio ? ` <s>${reaisDe(x.cheio)}</s> <small>você paga só a diferença</small>` : ''}</p>` : '');
+const ljAbrirBt = (x) => `<a class="btn big ljbt" href="/api/loja/ler/${esc(x.id)}" data-action="lj-ler" data-id="${esc(x.id)}">Abrir</a>`;
+function ljAcoes(x, d) {
+  if (x.meu) return `${ljAbrirBt(x)}<p class="muted small ljnota">Desbloqueada. Depois de abrir uma vez, funciona sem internet.</p>`;
+  if (x.incluido) return '<p class="muted small ljnota">Já está incluída no produto que você desbloqueou.</p>';
+  const am = x.amostra ? `<a class="btn out big ljbt" href="/api/loja/amostra/${esc(x.id)}">Ver amostra grátis</a>` : '';
+  if (d.pedido && d.pedido.produto === x.id) return `<div class="pgesp">${ic('clock', 18)}<span><b>Pagamento aguardando conferência</b><small class="muted">${reaisDe(d.pedido.centavos)} · código ${esc(d.pedido.id)}. Você recebe um aviso no sino.</small></span></div>${am}`;
+  if (!x.vende || !d.chave) return `<button class="btn big ljbt" disabled>Em breve</button>${am}`;
+  return `<button class="btn big ljbt" data-action="lj-comprar" data-id="${esc(x.id)}">Desbloquear</button>${am}`;
+}
+const ljErro = (t) => { const L = ui.lj || {}; return L.err ? sheet(t, `<p class="muted">${esc(L.err)}</p>`) : !L.d ? sheet(t, loadingBox) : null; };
+function modalLjVit() {
+  const e = ljErro('Loja UniRad'); if (e) return e;
+  const L = ui.lj, d = L.d, cat = L.cat || 'tudo';
+  const l = d.produtos.filter((x) => cat === 'tudo' || (cat === 'oficial' ? true : x.categoria === cat));
+  const cards = l.map((x) => `<section class="ljcard"><button type="button" class="ljtoque" data-action="lj-ver" data-id="${esc(x.id)}" aria-label="Ver ${esc(x.nome)}">${ljCapa(x, x.meu ? 'Desbloqueada ✓' : 'Ver o que vem dentro')}</button><div class="ljcorpo"><p class="muted small">${esc(x.descricao.split('\n')[0])}</p>${x.meu ? '' : ljPreco(x)}${ljAcoes(x, d)}</div></section>`).join('');
+  return sheet('Loja UniRad', `<p class="muted small ljintro">Produtos oficiais, feitos para o seu plantão.</p>
+    <div class="chips" role="group" aria-label="Categoria">${LJ_CATS.map(([k, n]) => `<button type="button" class="chip2${cat === k ? ' on' : ''}" data-action="lj-cat" data-v="${k}">${n}</button>`).join('')}</div>
+    <button type="button" class="ljmeus" data-action="lj-meus">${ic('download', 18)}<span>Meus produtos</span>${ic('chev', 16)}</button>
+    ${cards || '<p class="muted center ljvazio">Em breve.</p>'}`);
+}
+function modalLjProd() {
+  const e = ljErro('Produto'); if (e) return e;
+  const d = ui.lj.d, x = d.produtos.find((y) => y.id === ui.lj.id);
+  if (!x) return sheet('Produto', '<p class="muted">Produto indisponível.</p>');
+  const [chamada, ...linhas] = x.descricao.split('\n').filter((s) => s.trim());
+  return sheet(x.nome, `${ljCapa(x, x.meu ? 'Desbloqueada ✓' : 'UniRad')}<p>${esc(chamada || '')}</p>${linhas.map((s) => `<p class="ljlinha">${esc(s)}</p>`).join('')}${x.meu ? '' : ljPreco(x)}${ljAcoes(x, d)}${ljAviso()}`);
+}
+function modalLjPix() {
+  const L = ui.lj || {}, d = L.d, x = d && d.produtos.find((y) => y.id === L.id);
+  if (!x) return sheet('Desbloquear', loadingBox);
+  return sheet('Desbloquear', `<p class="muted small" style="margin:0 0 10px">${esc(x.nome)}</p>
+    <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(x.centavos)}</b></div>
+    <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="lj-copiar">${ic('copy', 16)} Copiar chave</button></div>
+    <div class="pgcod"><small class="muted">Código do pedido: escreva na descrição do Pix</small><b>${esc(d.codigo)}</b><button class="btn out sm" data-action="lj-copcod">${ic('copy', 16)} Copiar código</button></div>
+    <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(x.centavos)}</b> e cole o código <b>${esc(d.codigo)}</b> na descrição.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
+    <label>Nome que aparece no seu Pix <span class="muted small">(opcional)</span><input id="ljPag" maxlength="60" autocomplete="name" placeholder="Ajuda a achar o pagamento no extrato"></label>
+    <div class="error" id="ljErr" role="alert"></div>
+    <button class="btn big ljbt" data-action="lj-enviar"${L.busy ? ' disabled' : ''}>${L.busy ? 'Enviando…' : 'Já paguei'}</button>
+    ${ljAviso()}`);
+}
+function modalLjMeus() {
+  const e = ljErro('Meus produtos'); if (e) return e;
+  const d = ui.lj.d, meus = d.produtos.filter((x) => x.meu);
+  const cards = meus.map((x) => {
+    const up = d.produtos.find((y) => !y.meu && y.vende && y.cheio);
+    return `<section class="ljcard">${ljCapa(x, 'Desbloqueada ✓')}<div class="ljcorpo">${ljAbrirBt(x)}<p class="muted small ljnota">Código da sua compra: ${esc(x.codigo)}</p>${up ? `<button type="button" class="btn out big ljbt" data-action="lj-ver" data-id="${esc(up.id)}">Passar para a completa (${reaisDe(up.centavos)})</button>` : ''}</div></section>`;
+  }).join('');
+  return sheet('Meus produtos', `${cards || '<p class="muted center ljvazio">Você ainda não desbloqueou nenhum produto.</p>'}${ljAviso()}`);
+}
+function modalLjTermos() {
+  return sheet('Termos de uso da Loja', `<ul class="rules">
+    <li><b>Licença pessoal:</b> o produto desbloqueado é só para o seu uso, na sua conta.</li>
+    <li><b>É proibido</b> revender, compartilhar, copiar ou enviar o conteúdo em grupos.</li>
+    <li><b>Cópia identificada:</b> cada acesso mostra seu nome e o código da sua compra.</li>
+    <li><b>Vazamento identificado</b> pode suspender sua conta na UniRad.</li>
+    <li><b>Material de estudo e consulta.</b> Vale sempre o protocolo do seu serviço.</li></ul>`);
+}
+MODAIS_EXTRA.ljvit = modalLjVit; MODAIS_EXTRA.ljprod = modalLjProd; MODAIS_EXTRA.ljpix = modalLjPix; MODAIS_EXTRA.ljmeus = modalLjMeus; MODAIS_EXTRA.ljtermos = modalLjTermos;
+for (const m of ['ljprod', 'ljpix', 'ljmeus', 'ljtermos']) VOLTA_UM.add(m);
+async function ljCarrega() {
+  const L = ui.lj || (ui.lj = {});
+  try { L.d = await Store.loja(); L.err = null; } catch (e) { if (!L.d) L.err = e.message; }
+  if (String(ui.modal || '').startsWith('lj')) render();
+}
+async function ljAcao(a, el) {
+  const L = ui.lj || (ui.lj = {});
+  if (a === 'lj-abrir') { ui.lj = { cat: 'tudo' }; openModal('ljvit'); await ljCarrega(); return true; }
+  if (a === 'lj-cat') { L.cat = el.dataset.v; render(); return true; }
+  if (a === 'lj-ver') { L.id = el.dataset.id; openOver('ljprod'); return true; }
+  if (a === 'lj-meus') { openOver('ljmeus'); return true; }
+  if (a === 'lj-termos') { openOver('ljtermos'); return true; }
+  if (a === 'lj-comprar') { L.id = el.dataset.id; openOver('ljpix'); return true; }
+  if (a === 'lj-ler') { try { localStorage.setItem(LJ_SALVOS, JSON.stringify([...new Set([...ljSalvos(), el.dataset.id])])); } catch { /* ok */ } location.assign('/api/loja/ler/' + encodeURIComponent(el.dataset.id)); return true; }
+  if (a === 'lj-copiar' || a === 'lj-copcod') { const t = a === 'lj-copiar' ? L.d.chave : L.d.codigo; try { await navigator.clipboard.writeText(t); toast(a === 'lj-copiar' ? 'Chave Pix copiada.' : 'Código copiado.'); } catch { toast(t); } return true; }
+  if (a === 'lj-enviar') {
+    const nome = ((document.getElementById('ljPag') || {}).value || '').trim(), er = document.getElementById('ljErr');
+    if (nome && nome.length < 3) { if (er) er.textContent = 'Escreva o nome como aparece no Pix, ou deixe em branco.'; return true; }
+    L.busy = true; el.disabled = true;
+    try { await Store.lojaPedido(L.id, nome); L.busy = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); await ljCarrega(); }
+    catch (e) { L.busy = false; el.disabled = false; if (er) er.textContent = e.message; }
+    return true;
+  }
+  return ljAdmAcao(a, el);
+}
+/* Painel › Loja (só o fundador): preço, descrição, arquivo, ligar e desligar a venda, conferir pagamentos */
+const ljReais = (c) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
+const ljCent = (s) => { const t = String(s || '').trim(); if (!t) return null; const n = Number(t.replace(/[R$\s.]/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
+function lojaPanel(A) {
+  const L = A.loja;
+  if (!L) return loadingBox;
+  if (L.err) return `<p class="muted">${esc(L.err)}</p>`;
+  const nomeDe = (id) => (L.produtos.find((x) => x.id === id) || {}).nome || id;
+  const quando = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  const pend = L.pendentes.map((r) => `<div class="acard"><b>${esc(r.name)}</b><p class="muted small">${esc(nomeDe(r.produto))}<br>${reaisDe(r.centavos)} · código ${esc(r.id)}${r.pagador ? ` · Pix de ${esc(r.pagador)}` : ''}<br>${quando(r.t)}</p><div class="corrbts"><button class="btn small" data-action="lj-adm-ok" data-id="${esc(r.id)}">Confirmar</button><button class="btn out small" data-action="lj-adm-nao" data-id="${esc(r.id)}">Recusar</button></div></div>`).join('');
+  const prods = L.produtos.map((x) => `<div class="acard ljform" data-id="${esc(x.id)}">
+    <b>${esc(x.nome)}</b> <span class="muted small">${x.ativo ? '· à venda' : '· desligado'}</span>
+    <label>Nome<input data-k="nome" maxlength="80" value="${esc(x.nome)}"></label>
+    <label>Descrição (1ª linha aparece na vitrine)<textarea data-k="descricao" maxlength="400" rows="5">${esc(x.descricao)}</textarea></label>
+    <label>Preço (R$)<input data-k="preco" inputmode="decimal" placeholder="ex.: 19,90" value="${ljReais(x.centavos)}"></label>
+    ${x.upgradeDe ? `<label>Preço para quem já tem a ${esc(nomeDe(x.upgradeDe))} (vazio = só a diferença)<input data-k="up" inputmode="decimal" value="${ljReais(x.upgradeCentavos)}"></label>` : ''}
+    <label>Categoria<select data-k="categoria">${LJ_CATS.slice(1).map(([k, n]) => `<option value="${k}"${x.categoria === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="ljarq">Arquivo completo <span class="muted small">${x.conteudo ? '✓ enviado' : 'falta enviar'}</span><input type="file" accept=".html,text/html" data-lj-arq="conteudo"></label>
+    <label class="ljarq">Amostra grátis <span class="muted small">${x.amostra ? '✓ enviada' : 'opcional'}</span><input type="file" accept=".html,text/html" data-lj-arq="amostra"></label>
+    <label class="ljliga"><input type="checkbox" data-k="ativo"${x.ativo ? ' checked' : ''}> À venda na Loja</label>
+    <button class="btn small" data-action="lj-adm-salvar" data-id="${esc(x.id)}">Salvar</button>
+    ${x.conteudo ? `<a class="btn out small" href="/api/loja/ler/${esc(x.id)}">Ver arquivo</a>` : ''}</div>`).join('');
+  const conf = L.confirmados.map((r) => `<div class="lrow static mrow"><span>${esc(r.name)}<br><span class="muted small">${esc(nomeDe(r.produto))} · ${esc(r.id)} · ${quando(r.t)}</span></span><b>${reaisDe(r.centavos)}</b></div>`).join('');
+  return `${L.pix ? '' : '<p class="muted small">Cadastre a chave Pix na aba Selos para poder vender.</p>'}<h4>Pagamentos para conferir (${L.pendentes.length})</h4>${pend || '<p class="muted small">Nenhum agora.</p>'}
+    <h4>Produtos</h4>${prods || '<button class="btn big ljbt" data-action="lj-adm-iniciar">Criar as duas Colinhas</button>'}
+    <h4>Confirmados</h4>${conf || '<p class="muted small">Nenhum ainda.</p>'}`;
+}
+async function ljAdmCarrega() {
+  const A = ui.adm; if (!A) return;
+  try { A.loja = await Store.adminLoja(); } catch (e) { A.loja = { err: e.message }; }
+  if (ui.modal === 'admin' && A.tab === 'loj') render();
+}
+async function ljAdmAcao(a, el) {
+  if (!a.startsWith('lj-adm-')) return false;
+  try {
+    if (a === 'lj-adm-iniciar') await Store.adminLojaIniciar();
+    else if (a === 'lj-adm-ok') { if (!confirm('O Pix caiu na conta? Confirmar libera o produto na hora.')) return true; await Store.adminLojaPedido(el.dataset.id, 'ativar'); toast('Liberado.'); }
+    else if (a === 'lj-adm-nao') { const m = prompt('Motivo (a pessoa recebe no aviso):'); if (!m) return true; await Store.adminLojaPedido(el.dataset.id, 'recusar', m); toast('Recusado.'); }
+    else if (a === 'lj-adm-salvar') {
+      const f = el.closest('.ljform'), v = (k) => f.querySelector(`[data-k="${k}"]`);
+      const x = ui.adm.loja.produtos.find((y) => y.id === el.dataset.id);
+      const centavos = ljCent(v('preco').value), up = v('up') ? ljCent(v('up').value) : null;
+      if (Number.isNaN(centavos) || Number.isNaN(up)) { toast('Confira o preço. Exemplo: 19,90'); return true; }
+      await Store.adminLojaProduto({ id: x.id, nome: v('nome').value, descricao: v('descricao').value, categoria: v('categoria').value, centavos, upgradeCentavos: up, upgradeDe: x.upgradeDe, ativo: v('ativo').checked });
+      toast('Salvo.');
+    }
+    await ljAdmCarrega();
+  } catch (e) { toast(e.message); }
+  return true;
+}
+document.addEventListener('change', async (ev) => {
+  const i = ev.target, tipo = i && i.dataset && i.dataset.ljArq; if (!tipo || !i.files || !i.files[0]) return;
+  const id = i.closest('.ljform').dataset.id, rot = i.parentElement.querySelector('span');
+  rot.textContent = 'Enviando…';
+  try { await Store.adminLojaArquivo(id, tipo, i.files[0]); rot.textContent = '✓ enviado'; const x = ui.adm.loja.produtos.find((y) => y.id === id); if (x) x[tipo] = true; toast('Arquivo enviado.'); }
+  catch (e) { rot.textContent = 'não enviou'; toast(e.message); }
+  i.value = '';
+});
+
 /* ---------- Plano Plus: currículo digital (unirad.app.br/cv/NOME) e contador de visitas ----------
    Perfil › "Currículo digital" (só com o Plus): o dono marca o que fica público, copia o link e vê quantas vezes ele
    foi aberto (só ele vê o número). Quem abre o link com conta vê o currículo aqui; sem conta, vê e é levado ao cadastro. */
@@ -8900,6 +9056,7 @@ document.addEventListener('click', async (ev) => {
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
     if (a.startsWith('pg-') && (await pagAcao(a, el))) return; /* compra por Pix manual */
+    if (a.startsWith('lj-') && (await ljAcao(a, el))) return; /* Loja UniRad */
     if (a.startsWith('cv-') && a !== 'cv-rate' && (await cvAcao(a, el))) return; /* currículo digital (Plus) */
     if (a.startsWith('cc-') && ccAcao(a, el)) return;
     if (a === 'vp-cursos' || a === 'vp-publicar') return vendaPubAcao(a); /* janela de link de venda ao publicar */
@@ -10184,7 +10341,7 @@ document.addEventListener('click', async (ev) => {
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v144').map((k) => caches.delete(k))); const c = await caches.open('unirad-v144'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
-  try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); } catch { /* ignorado */ }
+  try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); } catch { /* ignorado */ }
 }
 function resetSession() {
   atuSet(false); /* sair da conta desliga o modo UniRad */

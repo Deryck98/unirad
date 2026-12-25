@@ -1,9 +1,22 @@
-const CACHE = 'unirad-v330';
+const CACHE = 'unirad-v331';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'svideo.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda
    'pular' e a versão nova assume na hora (o app recarrega). Se a pessoa ignorar, ela assume na próxima abertura do app.
    'versao' responde o nome da versão (ex.: unirad-v238), mostrado em Perfil › Configurações. */
+/* Loja: produto desbloqueado aberto uma vez fica guardado no aparelho (para abrir sem internet no plantão).
+   Sair da conta apaga. Com internet, o servidor confere de novo; sem permissão, a cópia é apagada. */
+const LOJA = 'unirad-loja';
+async function lojaLer(req) {
+  const c = await caches.open(LOJA), key = new URL(req.url).pathname;
+  const guardado = await c.match(key);
+  const rede = fetch(req).then(async (r) => {
+    if (r.ok) c.put(key, r.clone()).catch(() => {}); else if (r.status === 401 || r.status === 403 || r.status === 404) await c.delete(key);
+    return r;
+  });
+  if (!guardado) return rede.catch(() => Response.error());
+  try { return await Promise.race([rede, new Promise((_, no) => setTimeout(no, 2500))]); } catch { rede.catch(() => {}); return guardado; }
+}
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
 });
@@ -13,7 +26,7 @@ self.addEventListener('message', (e) => {
   else if (d.tipo === 'versao' && e.ports && e.ports[0]) e.ports[0].postMessage({ versao: CACHE });
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== LOJA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 /* Cópia salva primeiro: os arquivos do app (página, app.js, estilos, fontes...) abrem NA HORA pela cópia guardada,
    e a rede atualiza a cópia por trás (vale na próxima abertura). Sem cópia (primeira vez), usa a rede.
@@ -23,6 +36,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin === self.location.origin && url.pathname.startsWith('/api/loja/ler/')) { e.respondWith(lojaLer(req)); return; }
   /* /s/... = publicação compartilhada (página e fotos): sempre da rede, para nada sair do ar depois que o post fica privado ou é apagado.
      /desafio/CÓDIGO: sempre da rede (o servidor leva a /?desafio=CÓDIGO); a cópia da página nesse endereço abria sem estilo (tela vazia) */
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/') || url.pathname.startsWith('/desafio/')) return;
