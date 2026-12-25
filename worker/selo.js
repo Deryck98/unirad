@@ -15,7 +15,7 @@ const ROLE_EST = 'Estudante de Radiologia';
 /* chave Pix do UniRad: o fundador cadastra no Painel (nunca fica no código). Só chave aleatória (formato da chave EVP do Pix), nunca CPF, telefone ou e-mail. */
 const CFG_PIX = 'pix:chave';
 const PIX_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-async function chavePix(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PIX).first(); return r && PIX_RE.test(r.v) ? r.v.toLowerCase() : null; }
+export async function chavePix(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PIX).first(); return r && PIX_RE.test(r.v) ? r.v.toLowerCase() : null; }
 const BRT = -3 * 3600000; /* dia do vencimento contado no horário de Brasília */
 
 /* Catálogo. Preço em centavos só para constar: nada é exibido nem cobrado agora.
@@ -232,7 +232,7 @@ export async function seloApi(req, env, user, p, m, H) {
   if (p === '/api/selo/compra' && m === 'GET') {
     const [a, pe, pe2] = await env.DB.batch([
       env.DB.prepare("SELECT gratis_em FROM assinaturas WHERE user_id = ? AND produto = 'selo'").bind(user.id),
-      env.DB.prepare("SELECT id, produto, plano, centavos, criado_em FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' ORDER BY criado_em DESC LIMIT 1").bind(user.id),
+      env.DB.prepare("SELECT id, produto, plano, centavos, criado_em FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' AND produto <> 'loja' ORDER BY criado_em DESC LIMIT 1").bind(user.id),
       env.DB.prepare('SELECT COUNT(*) AS n FROM pedidos WHERE user_id = ?').bind(user.id) /* índice idx_pedidos_user */
     ]);
     const cur = (await hasCursos(env)) && user.role !== ROLE_EST;
@@ -280,7 +280,7 @@ export async function seloApi(req, env, user, p, m, H) {
     }
     if (!(await chavePix(env))) throw new H.HttpError(409, 'O pagamento por Pix ainda não está aberto. Em breve.');
     if (pagador && pagador.length < 3) throw H.bad('Escreva o nome como aparece no Pix, ou deixe em branco.'); /* nome opcional */
-    if (await env.DB.prepare("SELECT 1 AS x FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' LIMIT 1").bind(user.id).first()) throw new H.HttpError(409, 'Você já tem um pagamento aguardando a conferência. Assim que ele for conferido, você recebe um aviso.');
+    if (await env.DB.prepare("SELECT 1 AS x FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' AND produto <> 'loja' LIMIT 1").bind(user.id).first()) throw new H.HttpError(409, 'Você já tem um pagamento aguardando a conferência. Assim que ele for conferido, você recebe um aviso.');
     const nPed = await env.DB.prepare('SELECT COUNT(*) AS n FROM pedidos WHERE user_id = ?').bind(user.id).first(); /* índice idx_pedidos_user */
     for (let i = 0; i < 5; i++) {
       const id = i === 0 ? await codigoDe(user.id, (nPed && nPed.n) || 0) : novoCodigo(); /* o mesmo código que a tela do Pix mostrou */
@@ -298,7 +298,7 @@ export async function seloApi(req, env, user, p, m, H) {
   /* aba Selos do Painel: pedidos aguardando, quem tem selo (e quando vence), vencidos e Cortesias marcadas */
   if (p === '/api/admin/selos' && m === 'GET') {
     const [ped, as, marc] = await env.DB.batch([
-      env.DB.prepare(`SELECT p.id, p.user_id, p.produto, p.plano, p.centavos, ${(await hasPedCheio(env)) ? 'p.cheio' : 'NULL AS cheio'}, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' ORDER BY p.criado_em LIMIT 100`),
+      env.DB.prepare(`SELECT p.id, p.user_id, p.produto, p.plano, p.centavos, ${(await hasPedCheio(env)) ? 'p.cheio' : 'NULL AS cheio'}, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' AND p.produto <> 'loja' ORDER BY p.criado_em LIMIT 100`),
       env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.role, u.selo_plano, u.cortesia, u.selo_ate, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
       env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE cortesia = 1 ORDER BY name LIMIT 50')
     ]);
@@ -330,7 +330,7 @@ export async function seloApi(req, env, user, p, m, H) {
   /* Ativar ou Recusar um pedido */
   if (p === '/api/admin/selos/pedido' && m === 'POST') {
     const pe = await env.DB.prepare('SELECT id, user_id, produto, plano, meses, centavos, gratis, situacao FROM pedidos WHERE id = ?').bind(uid).first();
-    if (!pe) throw new H.HttpError(404, 'Pedido não encontrado.');
+    if (!pe || pe.produto === 'loja') throw new H.HttpError(404, 'Pedido não encontrado.');
     if (pe.situacao !== 'aguardando') throw new H.HttpError(409, 'Este pedido já foi resolvido.');
     const nomeP = pe.produto === 'curso' ? 'Destaque' : (PLANOS[pe.plano] || {}).nome || pe.plano;
     if (b.acao === 'recusar') {
