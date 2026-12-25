@@ -5108,13 +5108,15 @@ const LJ_SALVOS = 'unirad-loja-salvos';
 const ljSalvos = () => { try { return JSON.parse(localStorage.getItem(LJ_SALVOS)) || []; } catch { return []; } };
 const ljAviso = () => `<div class="ljaviso">${ic('lock', 16)}<span><b>Produto pessoal e intransferível.</b> Cópia identificada pelo código da sua compra. Revenda ou compartilhamento pode suspender sua conta na UniRad. <button type="button" class="linkbtn" data-action="lj-termos">Termos de uso</button></span></div>`;
 const ljCapa = (x, tag) => `<div class="ljcapa"><div><small>PRODUTO OFICIAL</small><b>${esc(x.nome)}</b><em>${esc(tag)}</em></div><img src="/fig/loja-boneco.webp" alt=""></div>`;
-const ljPreco = (x) => (x.centavos ? `<p class="ljpreco"><b>${reaisDe(x.centavos)}</b>${x.cheio ? ` <s>${reaisDe(x.cheio)}</s> <small>você paga só a diferença</small>` : ''}</p>` : '');
+/* no lançamento: preço em destaque, o normal riscado e o selo com a data final de verdade. Depois, só o preço normal */
+const ljPreco = (x, selo) => (x.centavos ? `${x.normal && selo ? `<span class="ljselo">${esc(selo)}</span>` : ''}<p class="ljpreco"><b>${reaisDe(x.centavos)}</b>${x.normal ? ` <s>${reaisDe(x.normal)}</s>` : ''}${x.cheio ? ' <small>você paga só a diferença</small>' : ''}</p>` : '');
 const ljAbrirBt = (x) => `<a class="btn big ljbt" href="/api/loja/ler/${esc(x.id)}" data-action="lj-ler" data-id="${esc(x.id)}">Abrir</a>`;
 function ljAcoes(x, d) {
   if (x.meu) return `${ljAbrirBt(x)}<p class="muted small ljnota">Desbloqueada. Depois de abrir uma vez, funciona sem internet.</p>`;
   if (x.incluido) return '<p class="muted small ljnota">Já está incluída no produto que você desbloqueou.</p>';
   const am = x.amostra ? `<a class="btn out big ljbt" href="/api/loja/amostra/${esc(x.id)}">Ver amostra grátis</a>` : '';
   if (d.pedido && d.pedido.produto === x.id) return `<div class="pgesp">${ic('clock', 18)}<span><b>Pagamento aguardando conferência</b><small class="muted">${reaisDe(d.pedido.centavos)} · código ${esc(d.pedido.id)}. Você recebe um aviso no sino.</small></span></div>${am}`;
+  if (d.abre && x.centavos) return `<button class="btn big ljbt" disabled>Abre em ${esc(d.abre)}</button>${am}`;
   if (!x.vende || !d.chave) return `<button class="btn big ljbt" disabled>Em breve</button>${am}`;
   return `<button class="btn big ljbt" data-action="lj-comprar" data-id="${esc(x.id)}">Desbloquear</button>${am}`;
 }
@@ -5123,7 +5125,7 @@ function modalLjVit() {
   const e = ljErro('Loja UniRad'); if (e) return e;
   const L = ui.lj, d = L.d, cat = L.cat || 'tudo';
   const l = d.produtos.filter((x) => cat === 'tudo' || (cat === 'oficial' ? true : x.categoria === cat));
-  const cards = l.map((x) => `<section class="ljcard"><button type="button" class="ljtoque" data-action="lj-ver" data-id="${esc(x.id)}" aria-label="Ver ${esc(x.nome)}">${ljCapa(x, x.meu ? 'Desbloqueada ✓' : 'Ver o que vem dentro')}</button><div class="ljcorpo"><p class="muted small">${esc(x.descricao.split('\n')[0])}</p>${x.meu ? '' : ljPreco(x)}${ljAcoes(x, d)}</div></section>`).join('');
+  const cards = l.map((x) => `<section class="ljcard"><button type="button" class="ljtoque" data-action="lj-ver" data-id="${esc(x.id)}" aria-label="Ver ${esc(x.nome)}">${ljCapa(x, x.meu ? 'Desbloqueada ✓' : 'Ver o que vem dentro')}</button><div class="ljcorpo"><p class="muted small">${esc(x.descricao.split('\n')[0])}</p>${x.meu ? '' : ljPreco(x, d.selo)}${ljAcoes(x, d)}</div></section>`).join('');
   return sheet('Loja UniRad', `<p class="muted small ljintro">Produtos oficiais, feitos para o seu plantão.</p>
     <div class="chips" role="group" aria-label="Categoria">${LJ_CATS.map(([k, n]) => `<button type="button" class="chip2${cat === k ? ' on' : ''}" data-action="lj-cat" data-v="${k}">${n}</button>`).join('')}</div>
     <button type="button" class="ljmeus" data-action="lj-meus">${ic('download', 18)}<span>Meus produtos</span>${ic('chev', 16)}</button>
@@ -5134,13 +5136,13 @@ function modalLjProd() {
   const d = ui.lj.d, x = d.produtos.find((y) => y.id === ui.lj.id);
   if (!x) return sheet('Produto', '<p class="muted">Produto indisponível.</p>');
   const [chamada, ...linhas] = x.descricao.split('\n').filter((s) => s.trim());
-  return sheet(x.nome, `${ljCapa(x, x.meu ? 'Desbloqueada ✓' : 'UniRad')}<p>${esc(chamada || '')}</p>${linhas.map((s) => `<p class="ljlinha">${esc(s)}</p>`).join('')}${x.meu ? '' : ljPreco(x)}${ljAcoes(x, d)}${ljAviso()}`);
+  return sheet(x.nome, `${ljCapa(x, x.meu ? 'Desbloqueada ✓' : 'UniRad')}<p>${esc(chamada || '')}</p>${linhas.map((s) => `<p class="ljlinha">${esc(s)}</p>`).join('')}${x.meu ? '' : ljPreco(x, d.selo)}${ljAcoes(x, d)}${ljAviso()}`);
 }
 function modalLjPix() {
   const L = ui.lj || {}, d = L.d, x = d && d.produtos.find((y) => y.id === L.id);
   if (!x) return sheet('Desbloquear', loadingBox);
   return sheet('Desbloquear', `<p class="muted small" style="margin:0 0 10px">${esc(x.nome)}</p>
-    <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(x.centavos)}</b></div>
+    <div class="pgval"><small class="muted">Valor</small><b>${L.valor ? reaisDe(L.valor) : '…'}</b></div>${L.guardado ? '<p class="muted small">Preço do dia em que você clicou em Comprar.</p>' : ''}
     <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="lj-copiar">${ic('copy', 16)} Copiar chave</button></div>
     <div class="pgcod"><small class="muted">Código do pedido: escreva na descrição do Pix</small><b>${esc(d.codigo)}</b><button class="btn out sm" data-action="lj-copcod">${ic('copy', 16)} Copiar código</button></div>
     <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(x.centavos)}</b> e cole o código <b>${esc(d.codigo)}</b> na descrição.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
@@ -5180,7 +5182,12 @@ async function ljAcao(a, el) {
   if (a === 'lj-ver') { L.id = el.dataset.id; openOver('ljprod'); return true; }
   if (a === 'lj-meus') { openOver('ljmeus'); return true; }
   if (a === 'lj-termos') { openOver('ljtermos'); return true; }
-  if (a === 'lj-comprar') { L.id = el.dataset.id; openOver('ljpix'); return true; }
+  if (a === 'lj-comprar') {
+    L.id = el.dataset.id; L.valor = null; L.guardado = false; openOver('ljpix');
+    try { const q = await Store.lojaCotar(L.id); L.valor = q.centavos; L.guardado = !!q.guardado; if (ui.modal === 'ljpix') render(); }
+    catch (e) { toast(e.message); }
+    return true;
+  }
   if (a === 'lj-ler') { try { localStorage.setItem(LJ_SALVOS, JSON.stringify([...new Set([...ljSalvos(), el.dataset.id])])); } catch { /* ok */ } location.assign('/api/loja/ler/' + encodeURIComponent(el.dataset.id)); return true; }
   if (a === 'lj-copiar' || a === 'lj-copcod') { const t = a === 'lj-copiar' ? L.d.chave : L.d.codigo; try { await navigator.clipboard.writeText(t); toast(a === 'lj-copiar' ? 'Chave Pix copiada.' : 'Código copiado.'); } catch { toast(t); } return true; }
   if (a === 'lj-enviar') {
@@ -5207,8 +5214,10 @@ function lojaPanel(A) {
     <b>${esc(x.nome)}</b> <span class="muted small">${x.ativo ? '· à venda' : '· desligado'}</span>
     <label>Nome<input data-k="nome" maxlength="80" value="${esc(x.nome)}"></label>
     <label>Descrição (1ª linha aparece na vitrine)<textarea data-k="descricao" maxlength="400" rows="5">${esc(x.descricao)}</textarea></label>
-    <label>Preço (R$)<input data-k="preco" inputmode="decimal" placeholder="ex.: 19,90" value="${ljReais(x.centavos)}"></label>
-    ${x.upgradeDe ? `<label>Preço para quem já tem a ${esc(nomeDe(x.upgradeDe))} (vazio = só a diferença)<input data-k="up" inputmode="decimal" value="${ljReais(x.upgradeCentavos)}"></label>` : ''}
+    <p class="muted small" style="margin:6px 0 0">Vendas confirmadas: <b>${x.vendas}</b></p>
+    <label>Preço normal (R$)<input data-k="preco" inputmode="decimal" value="${ljReais(x.centavos)}"></label>
+    <label>Preço de lançamento (R$)<input data-k="lanc" inputmode="decimal" placeholder="vazio = sem lançamento" value="${ljReais(x.lancamento)}"></label>
+    ${x.upgradeDe ? `<p class="muted small">Quem já tem a ${esc(nomeDe(x.upgradeDe))} paga só a diferença.</p>` : ''}
     <label>Categoria<select data-k="categoria">${LJ_CATS.slice(1).map(([k, n]) => `<option value="${k}"${x.categoria === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="ljarq">Arquivo completo <span class="muted small">${x.conteudo ? '✓ enviado' : 'falta enviar'}</span><input type="file" accept=".html,text/html" data-lj-arq="conteudo"></label>
     <label class="ljarq">Amostra grátis <span class="muted small">${x.amostra ? '✓ enviada' : 'opcional'}</span><input type="file" accept=".html,text/html" data-lj-arq="amostra"></label>
@@ -5217,8 +5226,18 @@ function lojaPanel(A) {
     ${x.conteudo ? `<a class="btn out small" href="/api/loja/ler/${esc(x.id)}">Ver arquivo</a>` : ''}</div>`).join('');
   const conf = L.confirmados.map((r) => `<div class="lrow static mrow"><span>${esc(r.name)}<br><span class="muted small">${esc(nomeDe(r.produto))} · ${esc(r.id)} · ${quando(r.t)}</span></span><b>${reaisDe(r.centavos)}</b></div>`).join('');
   return `${L.pix ? '' : '<p class="muted small">Cadastre a chave Pix na aba Selos para poder vender.</p>'}<h4>Pagamentos para conferir (${L.pendentes.length})</h4>${pend || '<p class="muted small">Nenhum agora.</p>'}
+    <h4>Lançamento</h4>${ljLancForm(L.lanc)}
     <h4>Produtos</h4>${prods || '<button class="btn big ljbt" data-action="lj-adm-iniciar">Criar as duas Colinhas</button>'}
     <h4>Confirmados</h4>${conf || '<p class="muted small">Nenhum ainda.</p>'}`;
+}
+function ljLancForm(c) {
+  const dm = (d) => d.split('-').reverse().slice(0, 2).join('/');
+  const situ = c.fase === 'durante' ? `<b>${c.faltam === 1 ? 'Último dia do lançamento, hoje' : `Faltam ${c.faltam} dias (contando hoje)`}</b>` : c.fase === 'antes' ? `Abre em ${dm(c.inicio)}` : c.fase === 'fim' ? 'Lançamento encerrado. Valendo o preço normal.' : 'Sem data: começa no dia em que você ligar a primeira venda.';
+  return `<div class="acard ljform ljlanc"><p class="small">${situ}</p>
+    <label>Abertura da venda<input type="date" data-k="inicio" value="${esc(c.inicio)}"></label>
+    <label>Último dia do lançamento (vazio = 7 dias)<input type="date" data-k="fim" value="${esc(c.fim)}"></label>
+    <label>Texto do selo ({data} vira o último dia)<input data-k="selo" maxlength="80" value="${esc(c.selo)}"></label>
+    <button class="btn small" data-action="lj-adm-lanc">Salvar lançamento</button></div>`;
 }
 async function ljAdmCarrega() {
   const A = ui.adm; if (!A) return;
@@ -5231,12 +5250,17 @@ async function ljAdmAcao(a, el) {
     if (a === 'lj-adm-iniciar') await Store.adminLojaIniciar();
     else if (a === 'lj-adm-ok') { if (!confirm('O Pix caiu na conta? Confirmar libera o produto na hora.')) return true; await Store.adminLojaPedido(el.dataset.id, 'ativar'); toast('Liberado.'); }
     else if (a === 'lj-adm-nao') { const m = prompt('Motivo (a pessoa recebe no aviso):'); if (!m) return true; await Store.adminLojaPedido(el.dataset.id, 'recusar', m); toast('Recusado.'); }
+    else if (a === 'lj-adm-lanc') {
+      const f = el.closest('.ljform'), v = (k) => f.querySelector(`[data-k="${k}"]`).value;
+      await Store.adminLojaLanc({ inicio: v('inicio'), fim: v('fim'), selo: v('selo') });
+      toast('Salvo.');
+    }
     else if (a === 'lj-adm-salvar') {
       const f = el.closest('.ljform'), v = (k) => f.querySelector(`[data-k="${k}"]`);
       const x = ui.adm.loja.produtos.find((y) => y.id === el.dataset.id);
-      const centavos = ljCent(v('preco').value), up = v('up') ? ljCent(v('up').value) : null;
-      if (Number.isNaN(centavos) || Number.isNaN(up)) { toast('Confira o preço. Exemplo: 19,90'); return true; }
-      await Store.adminLojaProduto({ id: x.id, nome: v('nome').value, descricao: v('descricao').value, categoria: v('categoria').value, centavos, upgradeCentavos: up, upgradeDe: x.upgradeDe, ativo: v('ativo').checked });
+      const centavos = ljCent(v('preco').value), lancamento = ljCent(v('lanc').value);
+      if (Number.isNaN(centavos) || Number.isNaN(lancamento)) { toast('Confira o preço: só números e vírgula.'); return true; }
+      await Store.adminLojaProduto({ id: x.id, nome: v('nome').value, descricao: v('descricao').value, categoria: v('categoria').value, centavos, lancamento, upgradeDe: x.upgradeDe, ativo: v('ativo').checked });
       toast('Salvo.');
     }
     await ljAdmCarrega();
