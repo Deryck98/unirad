@@ -1195,14 +1195,29 @@ async function upload(req, env, user, url) {
   if (!buf.byteLength || buf.byteLength > MAX_IMG) throw new HttpError(413, 'Foto muito grande. Tente outra.');
   const kind = sniff(new Uint8Array(buf.slice(0, 16)));
   if (!kind) throw bad('Envie uma imagem JPG, PNG ou WEBP.');
+  /* código criado no celular: reenviar a mesma foto (a resposta se perdeu) não guarda outra cópia. Uma leitura pela chave da tabela */
+  let cid = cidOf({ cid: url.searchParams.get('id') });
+  if (cid) { const ex = await envioDe(env, cid); if (ex && ex.user_id === user.id) return json({ key: ex.key, dup: true }, 200); if (ex) cid = null; }
   await limit(env, 'up', user.id); /* conta envios, não fotos que ainda existem */
   const w = Number(url.searchParams.get('w')), h = Number(url.searchParams.get('h'));
   const dims = Number.isInteger(w) && Number.isInteger(h) && w >= 10 && h >= 10 && w <= 20000 && h <= 20000 ? `_${w}x${h}` : '';
-  const key = `${crypto.randomUUID()}${dims}.${kind[1]}`;
+  const key = `${cid || crypto.randomUUID()}${dims}.${kind[1]}`;
   await env.PHOTOS.put(key, buf, { httpMetadata: { contentType: kind[0] } });
   await env.DB.prepare('INSERT INTO uploads (key, user_id, created_at) VALUES (?, ?, ?)').bind(key, user.id, Date.now()).run();
   await copiaNova(env, key, buf, kind[0]); /* cópia de segurança das fotos */
   return json({ key }, 201);
+}
+
+const envioDe = (env, cid) => env.DB.prepare('SELECT key, user_id FROM uploads WHERE key >= ? AND key < ? LIMIT 1').bind(cid, cid + '~').first();
+/* a pessoa cancelou o envio: apaga a foto que tiver chegado. Só a própria foto, e nunca uma que já esteja em algo publicado ou agendado */
+async function uploadCancela(env, user, url) {
+  const cid = cidOf({ cid: url.searchParams.get('id') }); if (!cid) throw bad('Foto inválida.');
+  const ex = await envioDe(env, cid); if (!ex || ex.user_id !== user.id) return json({ ok: true });
+  const usa = async (sql) => !!(await env.DB.prepare(sql).bind(user.id, `%${cid}%`).first());
+  if ((await imageInUse(env, ex.key)) || (await usa('SELECT 1 AS x FROM posts WHERE user_id IN (?, \'unirad\') AND fotos LIKE ? LIMIT 1')) || (await usa('SELECT 1 AS x FROM agendados WHERE user_id = ? AND dados LIKE ? LIMIT 1'))
+    || (await usa('SELECT 1 AS x FROM stories WHERE user_id IN (?, \'unirad\') AND stickers LIKE ? LIMIT 1'))) return json({ ok: true, usada: true });
+  await dropImage(env, ex.key, true);
+  return json({ ok: true });
 }
 
 /* miniatura de uma foto sua (só fotos novas); se falhar, o feed usa a foto normal */
@@ -1222,7 +1237,8 @@ async function serveImage(env, key, thumb) {
   if (!KEY_RE.test(key)) throw new HttpError(404, 'Não encontrado.');
   const obj = (thumb && (await env.PHOTOS.get('t/' + key))) || (await env.PHOTOS.get(key));
   if (!obj) throw new HttpError(404, 'Não encontrado.');
-  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
+  /* content-length: o celular sabe quando a foto chegou pela metade e não guarda a cópia cortada */
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'content-length': String(obj.size), 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
 }
 
 async function ownUpload(env, user, key) {
@@ -1359,6 +1375,7 @@ async function listEvents(url, env, user) {
 }
 async function createEvent(req, env, user) {
   const b = await readJson(req);
+  const rep = await jaFoi(env, 'events', b, user); if (rep.dup) return json({ id: rep.id, dup: true }, 200);
   const title = str(b.title, 80), kind = String(b.kind || ''), date = String(b.date || ''), time = String(b.time || '');
   if (title.length < 3) throw bad('Dê um título para o evento.');
   if (!EVENT_KINDS.includes(kind)) throw bad('Escolha o tipo do evento.');
@@ -1367,7 +1384,7 @@ async function createEvent(req, env, user) {
   if (date > new Date(Date.now() + 730 * DAY).toISOString().slice(0, 10)) throw bad('A data está muito distante.');
   if (time && !/^\d{2}:\d{2}$/.test(time)) throw bad('Horário inválido.');
   if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM events WHERE user_id = ? AND created_at > ?').bind(user.id, Date.now() - DAY).first()).n >= 5) throw new HttpError(429, 'Você já criou 5 eventos hoje. Tente amanhã.');
-  const id = crypto.randomUUID();
+  const id = rep.id || crypto.randomUUID();
   await env.DB.prepare('INSERT INTO events (id, user_id, title, kind, date, time, place, description, scope, region, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, user.id, title, kind, date, time, str(b.place, 120), str(b.description, 300), b.scope === 'brasil' ? 'brasil' : 'regiao', user.region, Date.now()).run();
   return json({ id }, 201);
@@ -1483,12 +1500,13 @@ async function listCommunities(url, env, user) {
 }
 async function createCommunity(req, env, user) {
   const b = await readJson(req);
+  const rep = await jaFoi(env, 'communities', b, user, 'owner_id'); if (rep.dup) return json({ id: rep.id, dup: true }, 200);
   const name = str(b.name, 40).replace(/\s+/g, ' ');
   if (name.length < 3) throw bad('Dê um nome de pelo menos 3 letras.');
   if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM communities WHERE owner_id = ? AND created_at > ?').bind(user.id, Date.now() - DAY).first()).n >= 3) throw new HttpError(429, 'Você já criou 3 comunidades hoje. Tente amanhã.');
   const description = str(b.description, 200);
   const color = Math.max(0, Math.min(7, Number(b.color) | 0));
-  const id = crypto.randomUUID(), now = Date.now();
+  const id = rep.id || crypto.randomUUID(), now = Date.now();
   try {
     await env.DB.batch([
       env.DB.prepare('INSERT INTO communities (id, name, name_key, description, color, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, name, commKey(name), description, color, user.id, now),
@@ -1577,6 +1595,12 @@ async function trending(env, user) {
 
 /* id criado no aparelho: reenviar (internet lenta ou caiu) não duplica a publicação nem o comentário */
 const cidOf = (b) => { const c = String((b && b.cid) || ''); return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c) ? c.toLowerCase() : null; };
+/* o mesmo cuidado para evento, comunidade e post agendado: o código vem do celular; se já existe e é da pessoa, foi reenvio */
+async function jaFoi(env, tabela, b, user, dono = 'user_id') {
+  const id = cidOf(b); if (!id) return {};
+  const ex = await env.DB.prepare(`SELECT ${dono} AS u FROM ${tabela} WHERE id = ?`).bind(id).first();
+  return !ex ? { id } : ex.u === user.id ? { id, dup: true } : {};
+}
 async function createPost(req, env, user) {
   const b = await readJson(req);
   let cid = cidOf(b);
@@ -1716,13 +1740,14 @@ async function agendarPost(req, env, user) {
   const b = await readJson(req);
   if (b.official === true) throw bad('Posts do UniRad são agendados pela agenda do Painel do fundador.');
   if (b.community) throw bad('Posts de comunidade não podem ser agendados.');
+  const rep = await jaFoi(env, 'agendados', b, user); if (rep.dup) return json({ id: rep.id, quando: Number(b.quando), dup: true }, 200);
   const quando = agdQuando(b.quando);
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM agendados WHERE user_id = ?').bind(user.id).first()).n;
   const max = agdMax(user);
   if (n >= max) throw bad(`Você já tem ${max} posts agendados. Espere um sair ou cancele um para marcar outro.`);
   const v = await conferirPost(env, user, b, true);
   const dados = { cat: v.cat, scope: v.scope, text: v.text, poll: v.poll ? JSON.parse(v.poll) : null, image: v.image, ...(v.fotos ? { fotos: JSON.parse(v.fotos) } : {}), anon: !!v.anon, place: v.place, salary: v.salary, concurso: v.concurso ? JSON.parse(v.concurso) : null, mentions: (Array.isArray(b.mentions) ? b.mentions : []).slice(0, 5).map((x) => ({ id: String(x && x.id ? x.id : x).slice(0, 36) })) };
-  const id = crypto.randomUUID();
+  const id = rep.id || crypto.randomUUID();
   await env.DB.prepare('INSERT INTO agendados (id, user_id, quando, dados, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, user.id, quando, JSON.stringify(dados), Date.now()).run();
   return json({ id, quando }, 201);
 }
@@ -3295,14 +3320,14 @@ async function cursoFoto(env, slug) {
   if (!c || !c.imagem || !KEY_RE.test(c.imagem)) return new Response('Não encontrado', { status: 404 });
   const obj = await env.PHOTOS.get(c.imagem);
   if (!obj) return new Response('Não encontrado', { status: 404 });
-  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'content-length': String(obj.size), 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
 }
 async function profilePhoto(env, id) {
   const u = await profileRow(env, id);
   if (!u || !u.avatar || u.is_private || !KEY_RE.test(u.avatar)) return new Response('Não encontrado', { status: 404 });
   const obj = await env.PHOTOS.get(u.avatar);
   if (!obj) return new Response('Não encontrado', { status: 404 });
-  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'content-length': String(obj.size), 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
 }
 
 /* ---------- compartilhar publicação fora do UniRad (Stories, WhatsApp, X...) ----------
@@ -3347,7 +3372,7 @@ async function postSharePhoto(req, env, id, which) {
   if (!key || !KEY_RE.test(key)) return new Response('Não encontrado', { status: 404 });
   const obj = (which === 'foto' && (await env.PHOTOS.get('t/' + key))) || (await env.PHOTOS.get(key));
   if (!obj) return new Response('Não encontrado', { status: 404 });
-  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'content-length': String(obj.size), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
 
 /* ---------- entrada ---------- */
@@ -3605,6 +3630,7 @@ async function handle(req, env, ctx) {
       if (p.startsWith('/api/mural/')) { if (!(await hasMural(env))) throw new HttpError(503, 'O mural novo abre em breve.'); const mr = await muralRotas(req, env, user, p, m, url); if (mr) return mr; }
       if (p === '/api/delays' && m === 'POST') { noEst(user); return await createDelay(req, env, user); }
       if (p === '/api/upload' && m === 'POST') return await upload(req, env, user, url);
+      if (p === '/api/upload' && m === 'DELETE') return await uploadCancela(env, user, url);
       if (p === '/api/status-video') return await videoRota(req, env, user, url, { json, HttpError });
       { const vd = p.match(/^\/api\/status-video\/([0-9a-f-]{36}\.(?:mp4|webm))$/); if (vd && m === 'GET') return await serveVideo(req, env, vd[1], HttpError); }
       const im = p.match(/^\/api\/img\/([0-9a-f-]{36}(?:_\d{2,5}x\d{2,5})?\.[a-z]{3,4})$/);

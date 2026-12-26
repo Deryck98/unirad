@@ -222,10 +222,14 @@ export async function cursosApi(req, env, user, p, m, url, h) {
   if (p === '/api/cursos' && m === 'POST') {
     if (user.role === ROLE_EST) throw new HttpError(403, 'Estudante não vende cursos. Divulgar curso é para quem tem CRTR.');
     const b = await readJson(req);
+    /* código criado no celular: reenviar o mesmo curso (a resposta se perdeu) não cria outro. Uma leitura pela chave da tabela */
+    const cid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(b.cid || '')) ? b.cid : null;
+    const ja = cid && (await env.DB.prepare('SELECT user_id, slug, estado FROM cursos WHERE id = ?').bind(cid).first());
+    if (ja && ja.user_id === user.id) return json({ ok: true, id: cid, slug: ja.slug, estado: ja.estado, dup: true }, 200);
     const c = limpa(b, { str, bad }), onde = adOn && b.onde != null ? ondeDe(b.onde, user.region, bad) : null;
     if (c.imagem) await ownUpload(env, user, c.imagem);
     if (!(await pwAllow(env, 'cu:' + user.id, 10, DAY))) throw new HttpError(429, 'Você já enviou 10 cursos hoje. Tente de novo amanhã.');
-    const id = crypto.randomUUID(), slug = await slugLivre(env, c.titulo);
+    const id = (!ja && cid) || crypto.randomUUID(), slug = await slugLivre(env, c.titulo);
     await env.DB.prepare('INSERT INTO cursos (id, slug, user_id, titulo, descricao, imagem, modalidade, preco, link, cidade, estado, cliques, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'analise\', 0, ?, ?)')
       .bind(id, slug, user.id, c.titulo, c.descricao, c.imagem, c.modalidade, c.preco, c.link, c.cidade, now, now).run();
     if (onde) await env.DB.prepare('UPDATE cursos SET destaque_onde = ? WHERE id = ?').bind(onde, id).run();

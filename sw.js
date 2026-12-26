@@ -1,4 +1,4 @@
-const CACHE = 'unirad-v339';
+const CACHE = 'unirad-v340';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'svideo.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda
@@ -7,18 +7,42 @@ const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.j
 /* Loja: produto desbloqueado aberto uma vez fica guardado no aparelho (para abrir sem internet no plantão).
    Sair da conta apaga. Com internet, o servidor confere de novo; sem permissão, a cópia é apagada. */
 const LOJA = 'unirad-loja';
+/* SÓ GUARDA RESPOSTA INTEIRA: a internet pode cair no meio. Lê tudo antes de guardar, confere o tamanho que o servidor anunciou e,
+   em página, o fim do arquivo. Erro, pedaço (206) ou resposta cortada nunca entra na cópia. Devolve true se guardou. */
+async function inteira(r, caminho) {
+  if (!r || r.status !== 200 || r.type === 'opaque') return null;
+  let b; try { b = await r.clone().arrayBuffer(); } catch { return null; }
+  const n = Number(r.headers.get('content-length') || 0);
+  if (!b.byteLength || (n && !r.headers.get('content-encoding') && b.byteLength < n)) return null;
+  if (/html/.test(r.headers.get('content-type') || '') || /\.html$/.test(caminho)) { const t = new TextDecoder().decode(b); if (/<html/i.test(t) && !/<\/html>/i.test(t)) return null; }
+  return b;
+}
+async function guarda(c, key, r, caminho) {
+  const b = await inteira(r, caminho); if (!b) return false;
+  const h = new Headers(r.headers); h.delete('content-encoding'); h.delete('content-length'); /* o conteúdo guardado já está aberto, com o tamanho dele */
+  await c.put(key, new Response(b, { status: 200, headers: h }));
+  return true;
+}
 async function lojaLer(req) {
   const c = await caches.open(LOJA), key = new URL(req.url).pathname;
   const guardado = await c.match(key);
   const rede = fetch(req).then(async (r) => {
-    if (r.ok) c.put(key, r.clone()).catch(() => {}); else if (r.status === 401 || r.status === 403 || r.status === 404) await c.delete(key);
+    if (r.ok) await guarda(c, key, r, key).catch(() => {}); else if (r.status === 401 || r.status === 403 || r.status === 404) await c.delete(key);
     return r;
   });
   if (!guardado) return rede.catch(() => Response.error());
   try { return await Promise.race([rede, new Promise((_, no) => setTimeout(no, 2500))]); } catch { rede.catch(() => {}); return guardado; }
 }
+/* a cópia da Loja passa de uma versão para a outra: a que estiver cortada (de antes desta conferência) sai e é baixada de novo */
+async function lojaConfere() {
+  try { const c = await caches.open(LOJA); for (const k of await c.keys()) if (!(await inteira(await c.match(k), new URL(k.url).pathname))) await c.delete(k); } catch { /* confere na próxima versão */ }
+}
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+  /* baixa tudo da rede (sem a cópia do navegador, que pode estar cortada). Se um arquivo não vier inteiro, a versão nova não entra
+     agora: a atual continua e o celular tenta de novo depois */
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map(async (f) => {
+    if (!(await guarda(c, f, await fetch(f, { cache: 'reload' }), f))) throw new Error('Arquivo incompleto: ' + f);
+  }))));
 });
 self.addEventListener('message', (e) => {
   const d = e.data || {};
@@ -26,7 +50,7 @@ self.addEventListener('message', (e) => {
   else if (d.tipo === 'versao' && e.ports && e.ports[0]) e.ports[0].postMessage({ versao: CACHE });
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== LOJA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== LOJA).map((k) => caches.delete(k)))).then(lojaConfere).then(() => self.clients.claim()));
 });
 /* Cópia salva primeiro: os arquivos do app (página, app.js, estilos, fontes...) abrem NA HORA pela cópia guardada,
    e a rede atualiza a cópia por trás (vale na próxima abertura). Sem cópia (primeira vez), usa a rede.
@@ -44,16 +68,16 @@ self.addEventListener('fetch', (e) => {
   /* página aberta por link (?go=..., ?post=...) usa a mesma cópia da página, sem criar uma por endereço */
   const key = nav ? url.origin + url.pathname : req;
   const net = fetch(req).then((r) => {
-    /* só guarda resposta boa (erro 404/500 não substitui a cópia que funciona) */
-    if (r.ok && r.type === 'basic') { const copy = r.clone(); return caches.open(CACHE).then((c) => c.put(key, copy)).then(() => r, () => r); }
-    return r;
+    /* só guarda resposta boa e inteira (erro 404/500 ou arquivo cortado não substitui a cópia que funciona) */
+    if (r.ok && r.type === 'basic') { const copy = r.clone(); return { r, guardou: caches.open(CACHE).then((c) => guarda(c, key, copy, url.pathname)).catch(() => {}) }; }
+    return { r };
   });
-  e.waitUntil(net.then(() => {}, () => {}));
+  e.waitUntil(net.then((x) => x.guardou, () => {}));
   const saved = () => caches.match(key).then((m) => m || (nav ? caches.match('./').then((x) => x || caches.match('index.html')) : undefined));
   e.respondWith((async () => {
     const m = await saved().catch(() => undefined);
     if (m) return m;
-    try { return await net; } catch { return Response.error(); }
+    try { return (await net).r; } catch { return Response.error(); }
   })());
 });
 

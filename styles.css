@@ -4317,3 +4317,28 @@ html[data-theme=dark] .sairbox .sairdesc{color:#ff7a80}
 .espera>*{opacity:0!important}
 .espera::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid var(--esp,currentColor);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 .envgira{display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+/* ===== INTERNET RUIM (26/12/2026): "Não carregou", faixa "Sem internet", envio com Cancelar e foto que não carregou ===== */
+.naocar{display:grid;justify-items:center;gap:12px;padding:32px 20px;text-align:center;color:var(--text)}
+.naocar p{margin:0;font-size:var(--fs3);color:var(--muted)}
+.naocar p b{display:block;color:var(--text)}
+.semnet{margin:0 0 12px;padding:8px 12px;border-radius:var(--r-s);background:#fff3d6;color:#6d4700;font-size:13px;line-height:1.35;font-weight:600;text-align:center}
+main.feed>.semnet{margin:10px 14px 0}
+html[data-theme=dark] .semnet{background:#2e2509;color:#f3d98a}
+.stpanel .naocar,.stpanel .naocar p b{color:inherit}
+.envpil{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);z-index:280;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:6px 6px 6px 16px;border-radius:999px;background:var(--card);color:var(--text);box-shadow:0 6px 24px rgba(0,0,0,.28);font-size:var(--fs2);font-weight:600;white-space:nowrap}
+.envpil .btn{min-height:40px;padding:0 16px;font-size:var(--fs2)}
+.sed-envvid .envcan{position:absolute;left:50%;top:calc(50% + 96px);transform:translateX(-50%);width:auto;min-height:44px;padding:0 28px;background:rgba(40,46,58,.92);border-color:transparent;color:#fff}
+.reasonbox .envtx{margin:12px 0 16px;color:var(--muted);text-align:center}
+.reasonbox .btn.big+.btn.big{margin-top:8px}
+html:root img[data-ftno]{opacity:0}
+html:root :is(.pimgwrap,.pcs,.pgi,.g3i,.pvimg,.overlay.zoom):has(img[data-ftno])::after{content:"Foto não carregou. Toque para tentar de novo";position:absolute;left:0;right:0;top:50%;bottom:auto;width:auto;height:auto;margin:0;padding:44px 12px 0;transform:translateY(-50%);opacity:1;color:var(--muted);font-size:var(--fs2);font-weight:600;line-height:1.35;text-align:center;white-space:normal;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='3'/%3E%3Ccircle cx='9' cy='10' r='2'/%3E%3Cpath d='M21 16l-5-5-9 9M3 21 21 3'/%3E%3C/svg%3E") center top/36px no-repeat;pointer-events:none}
+html:root :is(.pimgwrap,.pcs,.pgi,.g3i,.pvimg,.overlay.zoom):has(img[data-ftvai])::after{content:"Carregando…"}
+html:root :is(.pcs,.g3i,.pvimg):has(img[data-ftno]){position:relative;animation:none;background-image:none}
+html:root :is(.pgi,.g3i):has(img[data-ftno])::after{font-size:11px;padding:32px 6px 0;background-size:26px}
+html:root .overlay.zoom:has(img[data-ftno])::after{color:#e6ebf5}
+.ftb{display:grid;place-items:center;width:220px;max-width:100%;aspect-ratio:4/3;padding:16px;border-radius:12px;background:var(--soft);color:var(--muted);font-size:var(--fs2);font-weight:600;line-height:1.35;text-align:center;white-space:normal}
+html[data-theme=dark] .ftb{background:#1b2538;color:#c9d3e4}
+.srfull~.ftb,.pubimg+.ftb{width:100%}
+.bimg[data-ftno],.pubimg[data-ftno]{display:none}
+#stcanvas>.ftb{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;width:240px;aspect-ratio:auto;min-height:110px;background:rgba(20,26,38,.86);color:#fff}
+.stv:has(img[data-ftno]) [data-cur]{animation-play-state:paused!important}
