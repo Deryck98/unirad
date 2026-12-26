@@ -28,7 +28,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'ux-lote5');
     await pg.evaluate(() => document.querySelector('[data-action="go-signup"]')?.click()); await sleep(500);
     await pg.fill('input[name="name"]', `Rosa Tecnica ${tag}${'abcdefghij'[k]}`); await pg.fill('input[name="email"]', `ux5${k++}x${stamp}@exemplo.com`); /* nome inventado */
     await pg.fill('input[name="password"]', 'senha12345'); await pg.fill('input[name="password2"]', 'senha12345');
-    await pg.evaluate(() => document.querySelector('form[data-form="signup1"]').requestSubmit()); await sleep(800);
+    await pg.evaluate(() => document.querySelector('form[data-form="signup1"]').requestSubmit()); await sleep(800); await pg.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); await sleep(400); /* confere o e-mail */
     await pg.selectOption('select[name="role"]', 'Técnico em Radiologia'); await pg.fill('input[name="crtr"]', String(10000 + Math.floor(Math.random() * 80000)));
     await pg.evaluate(() => document.querySelector('#reglist [data-action="pick-region"]')?.click()); await sleep(300);
     await pg.evaluate(() => { for (const n of ['decl', 'terms']) { const x = document.querySelector(`input[name="${n}"]`); if (x) x.checked = true; } });

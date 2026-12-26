@@ -81,6 +81,8 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const bad = (m) => new HttpError(400, m);
+/* post apagado e post anônimo de perfil privado (para quem não segue): a MESMA resposta, para não revelar nada do autor */
+const semPost = () => new HttpError(404, 'Esta publicação não está disponível.');
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
@@ -135,11 +137,21 @@ async function contaOnline(env, now = Date.now()) {
   onlineCache = { em: now, r };
   return r;
 }
+/* A SESSÃO SE RENOVA COM O USO: quem abre o app não é desconectado; só cai quem fica 30 dias sem abrir (administrador: 7), sai, troca a senha
+   ou é suspenso. No máximo 1 gravação por semana por aparelho (administrador: 1 por dia), pela chave da tabela. Se a sessão acabou de ser
+   encerrada, a gravação não acha a linha e nada volta. Devolve o cabeçalho com o novo prazo do cookie. */
+async function renovaSessao(req, env, user) {
+  const dias = sessionDays(user), passo = user.is_admin ? 1 : 7, agora = Date.now();
+  if (user.sess_ate > agora + (dias - passo) * DAY) return {};
+  const token = getCookie(req, 'unirad_session');
+  const r = await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?').bind(agora + dias * DAY, await sha256(token), agora).run();
+  return r.meta.changes ? { 'set-cookie': sessionCookie(token, dias * 86400) } : {};
+}
 async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await perguntadaReady(env)) ? ', u.presenca_perguntada' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''}${(await corrReady(env)) ? ', u.corr_ate' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert, s.expires_at AS sess_ate${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await perguntadaReady(env)) ? ', u.presenca_perguntada' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''}${(await corrReady(env)) ? ', u.corr_ate' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
   /* último uso: no máximo 1 gravação a cada 5 min, aproveitando a chamada que o app já fez.
      Publicar (post, comentário, status) não conta aqui: só conta depois, se NÃO for anônimo (marcaUso). */
@@ -292,7 +304,7 @@ async function signup(req, env) {
   if (dupe) {
     /* não diz se foi o e-mail ou o CRTR, nem confirma de quem é a conta; tentativas repetidas ficam mais lentas */
     if (!(await pwAllow(env, 'sud:' + sip, 5, 3600000))) throw new HttpError(429, 'Muitas tentativas de cadastro. Tente de novo mais tarde.');
-    throw new HttpError(409, 'Não foi possível criar a conta com esses dados. Se você já tem cadastro, use Entrar ou "Esqueci minha senha". Se acha que alguém usa o seu CRTR, fale com a equipe do UniRad.');
+    throw new HttpError(409, 'Não foi possível criar a conta com esses dados. Se você já tem cadastro, use Entrar ou "Esqueci minha senha".');
   }
 
   const id = crypto.randomUUID();
@@ -387,7 +399,7 @@ async function login(req, env) {
     await failAdd(env, [kEi, kE, kI]);
     throw new HttpError(401, 'E-mail ou senha incorretos.');
   }
-  if (u.suspended) throw new HttpError(403, 'Esta conta foi suspensa. Fale com a equipe do UniRad.');
+  if (u.suspended) throw new HttpError(403, 'Esta conta foi suspensa.');
   await env.DB.prepare('DELETE FROM pw_log WHERE k = ?').bind(kEi).run();
   const days = sessionDays(u);
   const token = await createSession(env, u.id, days);
@@ -594,7 +606,7 @@ async function passwordReset(req, env) {
   const th = await sha256(token);
   const r = await env.DB.prepare('SELECT r.user_id, u.suspended FROM pw_resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.used_at IS NULL AND r.expires_at > ?').bind(th, Date.now()).first();
   if (!r) throw dead();
-  if (r.suspended) throw new HttpError(403, 'Esta conta foi suspensa. Fale com a equipe do UniRad.');
+  if (r.suspended) throw new HttpError(403, 'Esta conta foi suspensa.');
   const claim = await env.DB.prepare('UPDATE pw_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL').bind(Date.now(), th).run();
   if (!claim.meta.changes) throw dead();
   const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
@@ -994,10 +1006,10 @@ async function listPosts0(url, env, user) {
   if (oneQ) {
     /* um post só (post aberto: chat, status, busca, salvos, avisos e links), no mesmo formato do feed */
     if (!/^[0-9a-f-]{36}$/.test(oneQ)) throw bad('Publicação inválida.');
-    const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(oneQ).first();
-    if (!po) throw new HttpError(404, 'Esta publicação foi apagada pelo autor.');
+    const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, p.anon, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(oneQ).first();
+    if (!po) throw semPost();
     if (po.community_id && !(await commRole(env, po.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
-    if (po.is_private && !po.official && po.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first())) throw new HttpError(403, 'Siga o perfil para ver esta publicação.');
+    if (await privadoFechado(env, user.id, po)) throw po.anon ? semPost() : new HttpError(403, 'Siga o perfil para ver esta publicação.');
     sc = { sql: 'p.id = ?', args: [oneQ] };
   } else if (authorQ === OFC) {
     /* posts do UniRad: lidos pelo índice de autor (os posts oficiais ficam no id de quem administra), sem varrer a tabela */
@@ -1798,11 +1810,17 @@ async function publicarAgendados(env, agora = Date.now()) {
 
 /* A pessoa pode ver (e portanto interagir com) este post? Mesmas regras de abrir o post:
    comunidade só para membros; perfil privado só para quem segue (post do UniRad e o próprio autor sempre). */
+/* autor de perfil privado e quem pede não segue. Post anônimo de comunidade não entra: os membros já o veem no feed da comunidade,
+   e recusar aqui contaria que o autor tem perfil privado */
+async function privadoFechado(env, uid, po) {
+  if (!po.is_private || po.official || po.user_id === uid || (po.anon && po.community_id)) return false;
+  return !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(uid, po.user_id).first());
+}
 async function seePost(env, user, id) {
   const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, p.anon, u.is_private FROM posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(id).first();
-  if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+  if (!po) throw semPost();
   if (po.community_id && !(await commRole(env, po.community_id, user.id))) throw new HttpError(403, 'Esta publicação é de uma comunidade da qual você não participa.');
-  if (po.is_private && !po.official && po.user_id !== user.id && !(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first())) throw new HttpError(403, 'Siga o perfil para interagir com esta publicação.');
+  if (await privadoFechado(env, user.id, po)) throw po.anon ? semPost() : new HttpError(403, 'Siga o perfil para interagir com esta publicação.');
   if (!po.anon && !po.official && (await blockedPair(env, user.id, po.user_id))) throw new HttpError(404, 'Publicação não encontrada.');
   return po;
 }
@@ -2198,8 +2216,9 @@ async function createStory(req, env, user) {
     const fid = String(b.fromPost);
     if (!/^[0-9a-f-]{36}$/.test(fid)) throw bad('Publicação inválida.');
     const po = await env.DB.prepare('SELECT p.text, p.anon, p.official, p.author_name, p.user_id, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?').bind(fid).first();
-    if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+    if (!po) throw semPost();
     if (po.community_id) throw new HttpError(403, 'Posts de comunidade não podem ir para o status.');
+    if (po.anon && po.priv && !po.official && po.user_id !== user.id) { await seePost(env, user, fid); throw new HttpError(403, 'Esta publicação não pode ir para o status.'); }
     if (po.priv && !po.official && po.user_id !== user.id) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ir para o status.');
     postId = fid;
     const who = ' — ' + (po.anon ? 'Profissional anônimo' : po.author_name);
@@ -2951,7 +2970,7 @@ function badgesOf({ posts, bolts, followers, verified, created }) {
 }
 async function toggleRepost(env, user, id) {
   const po = await env.DB.prepare('SELECT user_id, text, anon, community_id, official, cat FROM posts WHERE id = ?').bind(id).first();
-  if (!po) throw new HttpError(404, 'Publicação não encontrada.');
+  if (!po) throw semPost();
   /* post antigo com a etiqueta Cursos: dá para desfazer o compartilhamento, mas não para espalhar de novo */
   if (po.cat === 'cursos' && !user.is_admin && !(await env.DB.prepare('SELECT 1 AS x FROM reposts WHERE post_id = ? AND user_id = ?').bind(id, eu(user)).first())) throw bad(CURSO_POST_MSG);
   if (po.community_id) throw new HttpError(403, 'Posts de comunidade não podem ser compartilhados fora dela.');
@@ -2961,6 +2980,7 @@ async function toggleRepost(env, user, id) {
   let reposted = false;
   if (!del.meta.changes) {
     const au = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(po.user_id).first();
+    if (au && au.is_private && !po.official && po.anon) { await seePost(env, user, id); throw new HttpError(403, 'Esta publicação não pode ser compartilhada.'); }
     if (au && au.is_private && !po.official) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ser compartilhada.');
     await seePost(env, user, id);
     await rateLimit(env, 'reposts', user.id, 30, DAY);
@@ -2976,7 +2996,8 @@ async function votePoll(req, env, user, id) {
   await limit(env, 'vt', user.id);
   const b = await readJson(req);
   const row = await env.DB.prepare('SELECT poll, text FROM posts WHERE id = ?').bind(id).first();
-  if (!row || !row.poll) throw new HttpError(404, 'Enquete não encontrada.');
+  if (!row) throw semPost();
+  if (!row.poll) throw new HttpError(404, 'Enquete não encontrada.');
   if (user.role === ROLE_EST && PAY_POLL.test(row.text)) throw new HttpError(403, 'Votar em enquete de salário e escala: disponível para quem tem CRTR.');
   const opt = Number(b.opt);
   if (!Number.isInteger(opt) || opt < 0 || opt >= JSON.parse(row.poll).length) throw bad('Opção inválida.');
@@ -3488,7 +3509,7 @@ async function handle(req, env, ctx) {
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
         const corr = await corrDoUser(env, user);
-        return json({ user: { ...publicUser(user), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } });
+        return json({ user: { ...publicUser(user), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } }, 200, await renovaSessao(req, env, user).catch(() => ({})));
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
       if (p === '/api/retro' && m === 'GET') return json(await retroAno(env, user)); /* Seu 2026 no UniRad */

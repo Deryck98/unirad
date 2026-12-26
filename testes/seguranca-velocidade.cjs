@@ -85,7 +85,7 @@ process.on('exit', restaura); process.on('SIGINT', () => { restaura(); process.e
         await pg.goto(B + '/', { waitUntil: 'domcontentloaded' }); await pg.click('[data-action="go-signup"]', { timeout: 25000 });
         await pg.fill('[name=name]', 'Pessoa Cadastro Inventada'); await pg.fill('[name=email]', em);
         await pg.fill('[name=password]', 'senha12345'); await pg.fill('[name=password2]', 'senha12345');
-        await pg.locator('form button[type=submit]').click(); await pg.waitForSelector('#crtrIn');
+        await pg.locator('form button[type=submit]').click(); await pg.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); /* confere o e-mail */ await pg.waitForSelector('#crtrIn');
         await pg.fill('#crtrIn', String(100000 + ((stamp % 800000) + (n++) * 7919) % 899999)); await pg.selectOption('#roleSel', { index: 1 });
         await pg.click('#reglist [data-action]'); await sleep(3000);
         const cx = await pg.evaluate(() => { const i = document.querySelector('form [name=terms]'); const l = i && i.closest('label'); return l ? { t: l.textContent.replace(/\s+/g, ' ').replace('*', '').trim(), links: [...l.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.target]), req: i.required } : null; });

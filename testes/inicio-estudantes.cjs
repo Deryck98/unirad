@@ -76,7 +76,7 @@ const ANTES = {
   await X.pg.click('[data-action="go-signup"]'); await sleep(400);
   check('"Criar meu cadastro" abre o passo 1', await X.pg.locator('form[data-form="signup1"]').count() === 1);
   await X.pg.fill('input[name=name]', 'Maria Silva'); await X.pg.fill('input[name=email]', 'maria@email.com'); await X.pg.fill('input[name=password]', 'senha12345'); await X.pg.fill('input[name=password2]', 'senha12345');
-  await X.pg.click('form[data-form=signup1] button[type=submit]'); await sleep(500);
+  await X.pg.click('form[data-form=signup1] button[type=submit]'); await sleep(500); await X.pg.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); await sleep(400); /* confere o e-mail */
   const sub = await X.pg.evaluate(() => [...document.querySelectorAll('main p.muted')].map((p) => p.textContent).find((t) => /^Passo 2 de 2/.test(t)) || '');
   check('passo 2 (Tenho CRTR): "para quem tem CRTR"', sub === 'Passo 2 de 2 · para quem tem CRTR', sub);
   check('a opção "Sou estudante" continua no passo 2', await X.pg.locator('[data-action="su-kind"][data-v="est"]').count() === 1);

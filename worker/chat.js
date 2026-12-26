@@ -332,7 +332,7 @@ export async function chatApi(req, env, user, p, m, h) {
     for (const x of po.results) {
       /* perfil privado: só quem segue vê (mesma regra do post aberto), mesmo que o autor tenha enviado */
       const ok = !(x.is_private && !x.official && x.user_id !== user.id) || fol.has(x.user_id);
-      pcards.set(x.id, x.community_id ? { gone: true, why: 'deleted' } : !x.anon && !x.official && blk.has(x.user_id) ? { gone: true, why: 'blocked' } : !ok ? { gone: true, why: 'private' }
+      pcards.set(x.id, x.community_id ? { gone: true, why: 'deleted' } : !x.anon && !x.official && blk.has(x.user_id) ? { gone: true, why: 'blocked' } : !ok ? { gone: true, why: x.anon ? 'deleted' : 'private' } /* anônimo: igual a post apagado, sem pista do autor */
         : { id: x.id, cat: x.cat, author: x.official ? 'UniRad' : x.anon ? 'Profissional anônimo' : x.name, official: !!x.official,
           /* foto e selo de quem escreveu, na mesma linha já lida. Post anônimo nunca manda nada disso. */
           ...(x.anon || x.official ? {} : { autor: comVerde({ avatar: x.avatar || '', verified: !!x.verified, ...(x.est ? { student: true } : {}) }, x.verde) }), text: String(x.text || '').slice(0, 800), image: x.image || '', ...(x.image && x.fotos ? { nfotos: fotosN(x.fotos) } : {}), poll: x.poll ? await pollOf(env, x.id, x.poll, user.id) : null, ...quando(x.anon && !x.official, x.created_at) });
@@ -409,6 +409,7 @@ export async function chatApi(req, env, user, p, m, h) {
       const po = await env.DB.prepare('SELECT p.user_id, p.community_id, p.official, p.anon, u.is_private FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(ref).first();
       if (!po) throw bad('Esta publicação não está mais disponível.');
       if (po.community_id) throw bad('Posts de comunidade não podem ser enviados fora dela.');
+      if (po.is_private && !po.official && po.user_id !== user.id && po.anon) throw bad((await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ? AND status = 'ok'").bind(user.id, po.user_id).first()) ? 'Esta publicação não pode ser enviada.' : 'Esta publicação não está mais disponível.');
       if (po.is_private && !po.official && po.user_id !== user.id) throw bad('Publicações de perfil privado não podem ser enviadas.');
       if (!po.anon && !po.official && await blockedWith(env, user.id, po.user_id)) throw bad('Esta publicação não está disponível.');
     }

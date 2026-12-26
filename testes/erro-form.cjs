@@ -42,7 +42,7 @@ async function medir(p, nome) {
     await p.goto(B + '/'); await p.click('[data-action="go-signup"]');
     await p.fill('[name=name]', 'Fulano Segundo'); await p.fill('[name=email]', em);
     await p.fill('[name=password]', 'senha12345'); await p.fill('[name=password2]', 'senha12345');
-    await p.locator('form button[type=submit]').click(); await p.waitForSelector('#crtrIn');
+    await p.locator('form button[type=submit]').click(); await p.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); /* confere o e-mail */ await p.waitForSelector('#crtrIn');
     await p.fill('#crtrIn', '12345'); await p.selectOption('#roleSel', { index: 1 });
     await p.click('#reglist [data-action]'); await p.check('[name=terms]');
     await p.waitForTimeout(5500); // o cadastro rejeita envio rápido demais (robô)

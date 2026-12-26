@@ -33,7 +33,7 @@ const PROIBIDO = /R\$|\d\s?%|Fale de salário|Relate atraso|cobranças ao consel
     await pg.evaluate(() => document.querySelector('[data-action="go-signup"]')?.click()); await sleep(500);
     await pg.fill('input[name="name"]', `${est ? 'Lara Estudante' : 'Rui Tecnico'} ${tag}`); await pg.fill('input[name="email"]', `bv${est ? 'e' : 't'}${stamp}@ex.com`);
     await pg.fill('input[name="password"]', 'senha12345'); await pg.fill('input[name="password2"]', 'senha12345');
-    await pg.evaluate(() => document.querySelector('form[data-form="signup1"]').requestSubmit()); await sleep(800);
+    await pg.evaluate(() => document.querySelector('form[data-form="signup1"]').requestSubmit()); await sleep(800); await pg.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); await sleep(400); /* confere o e-mail */
     if (est) {
       await pg.evaluate(() => document.querySelector('.estseg [data-v="est"]')?.click()); await sleep(400);
       await pg.fill('input[name="mat"]', `BV${tag.toUpperCase()}1`); await pg.fill('input[name="school"]', 'Escola Técnica Teste'); await pg.selectOption('select[name="course"]', 'Técnico em Radiologia'); /* curso obrigatório desde dez/2026 */
