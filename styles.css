@@ -4263,3 +4263,19 @@ html[data-theme=dark] .admpac{color:#f5c542}
 .ljform input:not([type=checkbox]),.ljform textarea,.ljform select{width:100%}
 .ljform .ljliga{display:flex;align-items:center;gap:8px;min-height:44px}
 .ljform .btn{margin-top:10px}
+
+/* ---------- "Descartar o que você escreveu?" e "Rascunho recuperado" (mesmo desenho do editor de status) ---------- */
+.sairov{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px}
+.sairov[hidden]{display:none}
+.sairbox{width:min(300px,100%);background:#fff;color:#111;border-radius:22px;overflow:hidden;text-align:center;outline:none}
+.sairbox b{display:block;font-size:17px;padding:22px 20px 6px}
+.sairbox p{margin:0;padding:0 22px 22px;font-size:15px;line-height:1.35;color:#333}
+.sairbox button{display:block;width:100%;min-height:50px;border:0;border-top:1px solid #e3e5e8;background:none;padding:15px;font-size:16px;color:#111}
+.sairbox .sairdesc{color:#c8101a;font-weight:700}
+html[data-theme=dark] .sairbox{background:#262a33;color:#fff}
+html[data-theme=dark] .sairbox p{color:#c9cdd4}
+html[data-theme=dark] .sairbox button{border-top-color:#3a404c;color:#fff}
+html[data-theme=dark] .sairbox .sairdesc{color:#ff7a80}
+.rascl{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:var(--fs2);color:var(--muted)}
+.rascl svg{flex:none}.rascl span{flex:1;min-width:0}
+.rascl button{flex:none;min-height:44px;padding:0 2px;font-size:var(--fs2);font-weight:600;color:var(--link)}

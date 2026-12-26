@@ -1319,7 +1319,7 @@ async function abreRelato() {
   ui.dsel = {}; ui.dy = new Date().getFullYear();
   ui.mo = Store.mode === 'api' ? { places: null, companies: null, pl: null, co: null, q: '', cq: '' } : null;
   const mo = ui.mo, doLocal = ui.modal === 'place' && ui.place && ui.place.place ? ui.place.place.id : ''; openModal('delay');
-  if (mo) { try { const r = await Store.muralOpcoes(); mo.places = r.places; mo.companies = r.companies; if (doLocal && !mo.pl) mo.pl = r.places.find((x) => x.id === doLocal) || null; } catch { mo.off = true; } if (ui.mo === mo && ui.modal === 'delay') { if (mo.off) render(); else moRefresh(); } }
+  if (mo) { let limpo = false; const igual = () => ui.modal === 'delay' && ui.formIni && formFoto() === ui.formIni.v; try { const r = await Store.muralOpcoes(); limpo = igual(); mo.places = r.places; mo.companies = r.companies; if (doLocal && !mo.pl) mo.pl = r.places.find((x) => x.id === doLocal) || null; } catch { limpo = igual(); mo.off = true; } if (ui.mo === mo && ui.modal === 'delay') { if (mo.off) render(); else moRefresh(); if (limpo && ui.formIni) ui.formIni.v = formFoto(); /* a lista chegou depois: isso não é algo que a pessoa escreveu */ } }
 }
 /* convite discreto no Início: técnico ou tecnólogo que ainda não relatou. Fechar esconde de vez (guardado só no aparelho, uma gravação no toque). */
 const MCONV_X = 'unirad_mconv_x', MCONV_OK = 'unirad_relatou', MCONV_CHK = 'unirad_mconv_chk';
@@ -1702,14 +1702,138 @@ function modalVendaPub() {
     <button class="btn big" data-action="vp-cursos">Ir para Cursos</button><button class="btn big out" data-action="vp-publicar">Publicar mesmo assim</button></div>`);
 }
 MODAIS_EXTRA.vendapub = () => modalVendaPub(); VOLTA_UM.add('vendapub');
+/* ---------- não perder o que a pessoa escreveu ----------
+   RASCUNHO da Nova publicação: guardado sozinho neste aparelho a cada letra, numa gaveta por conta: a pessoal e a UniRad
+   são separadas, e cada comunidade tem a sua. Sai ao publicar, ao descartar e ao sair da conta. Nada vai para o servidor.
+   Fotos não entram; só ficam na memória quando o próprio app tira a pessoa do formulário (Ir para Cursos). */
 const POST_RASC = 'unirad_post_rasc';
+const rascChave = (sub = '') => `${POST_RASC}:${ui.user.id}${atuOn() ? ':unirad' : ''}${sub ? ':' + sub : ''}`;
+const RASC_TX = ['text', 'poll1', 'poll2', 'poll3', 'poll4', 'place', 'salary', 'cc_nome', 'cc_orgao', 'cc_vagas', 'cc_ate', 'cc_edital'];
+const RASC_CAMPOS = [...RASC_TX, 'cat', 'scope', 'anon', 'official'];
+const formPost = () => document.querySelector('.overlay form[data-form="post"]');
+/* valores dos campos do formulário (pelo nome). Foto e caixas de busca ficam de fora */
+function camposDe(raiz) {
+  const v = {};
+  for (const e of raiz.querySelectorAll('input, textarea, select')) { const k = e.name || e.id; if (!k || e.type === 'file' || e.type === 'search') continue; v[k] = e.type === 'checkbox' ? e.checked : e.value; }
+  return v;
+}
+/* devolve os valores e avisa quem depende deles (chips, campos escondidos, contadores) */
+function poeCampos(raiz, v) {
+  const mud = [];
+  for (const e of raiz.querySelectorAll('input, textarea, select')) {
+    const k = e.name || e.id; if (!k || !(k in v) || e.type === 'file' || e.type === 'search') continue;
+    if (e.type === 'checkbox') { if (e.checked !== v[k]) { e.checked = v[k]; mud.push(e); } continue; }
+    if (e.value === v[k]) continue;
+    const era = e.value; e.value = v[k]; if (e.tagName === 'SELECT' && e.value !== v[k]) { e.value = era; continue; } /* opção que esta conta não tem */
+    mud.push(e);
+  }
+  for (const e of mud) {
+    if (e.tagName === 'SELECT' && e.id) raiz.querySelectorAll(`[data-for="${e.id}"]`).forEach((b) => b.classList.toggle('on', b.dataset.v === e.value));
+    if (e.name === 'cover') raiz.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b.dataset.v === e.value));
+    if (e.dataset.count) { const o = document.getElementById(e.dataset.count); if (o) o.textContent = [...e.value].length; }
+    if (e.tagName === 'SELECT' || e.type === 'checkbox' || /^cc_/.test(e.name)) e.dispatchEvent(new Event(/^cc_/.test(e.name) ? 'input' : 'change'));
+  }
+}
+function rascGuarda(f = formPost()) {
+  if (!f || !ui.rascK || !ui.user || f.dataset.env) return;
+  const t = camposDe(f), v = {}; for (const k of RASC_CAMPOS) if (k in t) v[k] = t[k];
+  const tem = RASC_TX.some((k) => k !== 'text' && String(v[k] || '').trim()) || (String(v.text || '').trim() && v.text !== (ui.rascBase || ''));
+  try {
+    if (!tem) return localStorage.removeItem(ui.rascK);
+    const men = (ui.pmen || []).filter((m) => v.text.toLowerCase().includes('@' + m.name.toLowerCase()));
+    localStorage.setItem(ui.rascK, JSON.stringify({ v, ...(men.length ? { men } : {}), ...(ui.rascBase ? { base: ui.rascBase } : {}) }));
+  } catch { /* sem armazenamento: segue sem rascunho */ }
+}
+/* capture: os botões de tipo e de "onde aparece" avisam com um evento que não sobe na página */
+for (const t of ['input', 'change']) document.addEventListener(t, (e) => { const f = e.target.form; if (f && f.dataset.form === 'post' && f === formPost()) rascGuarda(f); }, true);
+/* ao abrir o formulário: devolve o rascunho da gaveta. base = texto pronto que o app pôs (nota do conselho, "Me apresento") */
+function rascAbre(sub = '', base = '', cat = '') {
+  try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } /* rascunho antigo, sem dono: não dá para saber de quem é */
+  ui.rascK = rascChave(sub); ui.rascBase = base; ui.formV = null; ui.rascVolta = false; ui.pmen = [];
+  let r = null; try { r = JSON.parse(localStorage.getItem(ui.rascK) || 'null'); } catch { /* ilegível */ }
+  if (r && r.v && (r.base || '') === base) {
+    if (cat && cat !== 'geral') r.v.cat = cat; /* tocou em "Criar enquete": o texto volta e o tipo é o que a pessoa pediu */
+    ui.postText = r.v.text || ''; ui.postCat = r.v.cat || 'geral'; ui.pmen = r.men || []; ui.formV = r.v; ui.rascVolta = true;
+  }
+  const g = ui.rascFotos; ui.rascFotos = null;
+  if (g && g.k === ui.rascK) { ui.fotos = g.fotos; ui.photoBlob = g.fotos[0] || null; ui.photoKey = g.key; }
+}
+function rascApaga() { if (ui.rascK) try { localStorage.removeItem(ui.rascK); } catch { /* sem armazenamento */ } ui.rascFotos = null; ui.rascVolta = false; ui.postText = ''; }
+function rascSegueFotos() { rascGuarda(); ui.rascFotos = (ui.fotos || []).length ? { k: ui.rascK, fotos: ui.fotos.slice(), key: ui.photoKey || null } : null; }
+/* sair da conta: some todo rascunho deste aparelho */
+function rascLimpa() { try { Object.keys(localStorage).filter((k) => k.startsWith(POST_RASC)).forEach((k) => localStorage.removeItem(k)); } catch { /* sem armazenamento */ } ui.rascFotos = null; ui.rascK = null; ui.formV = null; ui.postText = ''; ui.pmen = []; }
+
+/* SAIR SEM SALVAR: janelas com formulário que perguntam "Descartar o que você escreveu?" quando algo mudou.
+   O valor é a lista de campos que não contam sozinhos (tipo, onde aparece). */
+const FORM_SAI = { delay: ['type'], editprofile: [], ofcedit: [], evnew: ['kind', 'scope'], commnew: [], dnew: [], fb: ['kind'], edit: [], agdedit: [] };
+const formSai = () => (ui.modal in FORM_SAI ? $app.querySelector('.overlay #gsheet') : null);
+function formFoto() {
+  const r = formSai(); if (!r) return null;
+  const v = camposDe(r); for (const k of FORM_SAI[ui.modal]) delete v[k];
+  for (const k in v) if (typeof v[k] === 'string') v[k] = v[k].trim();
+  if (ui.modal === 'delay') v._ = [ui.dsel, ui.mo && [(ui.mo.pl || {}).id, (ui.mo.co || {}).id, ui.mo.q, ui.mo.cq]];
+  if (ui.modal === 'ofcedit') v._ = ui.ofcEd.links;
+  return JSON.stringify(v);
+}
+/* depois de cada desenho: devolve o que estava digitado e guarda como o formulário estava ao abrir */
+function formLiga() {
+  if (ui.formIni && ui.formIni.k !== ui.modal && !(ui.stk || []).includes(ui.formIni.k)) ui.formIni = null;
+  if (ui.modal in FORM_SAI && !(ui.formIni && ui.formIni.k === ui.modal)) ui.formIni = { k: ui.modal, v: formFoto() };
+  const r = ui.formV && (ui.modal === 'post' ? formPost() : formSai());
+  if (r) poeCampos(r, ui.formV);
+  ui.formV = null;
+}
+/* redesenho com a mesma janela aberta (chegou algo novo atrás dela): o que a pessoa digitou continua */
+function formSegura() {
+  if (ui.formPula) { ui.formPula = false; return; }
+  if (!ui.modal || ui.modal !== ui.prevModal || ui.formV) return;
+  const r = ui.modal === 'post' ? (ui.postForm ? null : formPost()) : formSai();
+  if (r) ui.formV = camposDe(r);
+}
+const formEnviando = () => { const b = $app.querySelector('.overlay form button[type=submit]'); return !!(b && b.disabled && b.closest('form').dataset.form !== 'post') || !!(formPost() && formPost().dataset.env); };
+function saiMotivo() {
+  if (ui.modal === 'post') {
+    rascGuarda(); const n = (ui.fotos || []).length; if (!n || formEnviando()) return null;
+    let tx = false; try { tx = !!localStorage.getItem(ui.rascK); } catch { /* sem armazenamento */ }
+    return { t: n > 1 ? 'Descartar as fotos?' : 'Descartar a foto?', p: `${n > 1 ? 'As fotos escolhidas se perdem' : 'A foto escolhida se perde'} se você sair.${tx ? ' O texto fica guardado no rascunho.' : ''}` };
+  }
+  if (!ui.formIni || ui.formIni.k !== ui.modal || formEnviando() || !formSai()) return null;
+  return formFoto() !== ui.formIni.v ? { t: 'Descartar o que você escreveu?', p: 'Se sair agora, você perde o que não foi salvo.' } : null;
+}
+/* a pergunta fica por cima da janela, que continua como está atrás. Um passo a mais no voltar: o voltar responde "Continuar editando" */
+function saiPergunta(m, sim) {
+  if (ui.sair) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); /* fecha o teclado */
+  const d = document.createElement('div'); d.className = 'sairov';
+  d.innerHTML = `<div class="sairbox" id="sairbox" role="alertdialog" aria-modal="true" aria-labelledby="sairT" aria-describedby="sairP" tabindex="-1"><b id="sairT">${m.t}</b><p id="sairP">${m.p}</p><button type="button" class="sairdesc" data-sair="1">Descartar</button><button type="button" data-sair="">Continuar editando</button></div>`;
+  let foi = false;
+  const fim = () => { ui.sair = null; d.remove(); };
+  const fica = () => { if (foi) return; foi = true; d.hidden = true; history.back(); }; /* quem tira é o popstate */
+  ui.sair = { fim };
+  d.addEventListener('click', (e) => { const b = e.target.closest('[data-sair]'); if (b && b.dataset.sair) { if (foi) return; foi = true; fim(); sim(); } else if (b || e.target === d) fica(); });
+  document.body.appendChild(d); pushH(); bindSheetDrag('sairbox', null, fica); d.firstElementChild.focus({ preventScroll: true });
+}
+/* sair pela pessoa: X, Cancelar, tocar fora, deslizar ou voltar. Com algo a perder, pergunta; senão fecha direto. true = perguntou */
+function saiJanela(peloVoltar) {
+  if (ui.sair) return true;
+  const m = saiMotivo(); if (!m) { if (!peloVoltar) closeModal(); return false; }
+  if (peloVoltar) pushH(); /* o voltar já gastou o passo da janela: repõe */
+  const s = document.getElementById('gsheet'); if (s) s.style.transform = ''; /* deslizou: a janela volta ao lugar */
+  saiPergunta(m, () => { ui.skipPop = 1; history.go(-2); ui.modal = backModal(); if (!ui.modal) ui.stk = []; render(); });
+  return true;
+}
+function rascDescarta() {
+  const n = (ui.fotos || []).length;
+  saiPergunta({ t: 'Descartar o que você escreveu?', p: `O rascunho será apagado.${n ? (n > 1 ? ' As fotos escolhidas também se perdem.' : ' A foto escolhida também se perde.') : ''}` }, () => {
+    popSilently(); rascApaga(); ui.postText = ui.rascBase || ''; ui.postCat = 'geral'; ui.postOfc = atuOn(); ui.fotoSel = null; ui.fotos = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.pmen = [];
+    ui.formPula = true; render(); toast('Rascunho descartado.');
+  });
+}
 function vendaPubAcao(a) {
   const f = ui.postForm; if (!f) { closeModal(); return; }
   if (a === 'vp-publicar') { f.dataset.vendaOk = '1'; ui.vendaPub = true; closeModal(); return; } /* volta ao formulário e publica */
   /* Ir para Cursos: guarda o rascunho (texto, tipo e foto) e troca as duas janelas pela vitrine */
-  const d = new FormData(f);
-  ui.postRasc = { text: String(d.get('text') || ''), cat: ui.postComm ? 'geral' : String(d.get('cat') || ui.postCat || 'geral'), photoBlob: ui.photoBlob || null, photoKey: ui.photoKey || null, fotos: (ui.fotos || []).slice() };
-  lsSet(POST_RASC, ui.postRasc.text);
+  rascGuarda(f); rascSegueFotos();
   ui.postForm = null; ui.postComm = null; ui.stk = []; ui.skipPop = 1; history.go(-1); /* tira a entrada do post do voltar */
   ui.cu = { m: 'todos', list: null }; ui.modal = 'cursos'; render(); cuCarrega();
   toast('Rascunho do post guardado. Ele volta quando você tocar em publicar de novo.', true, 3500);
@@ -8040,7 +8164,7 @@ function modalPost() {
   if (est && (ui.postCat === 'vagas' || ui.postCat === 'concursos')) ui.postCat = 'geral';
   const c = ui.postCat;
   const inC = !!ui.postComm;
-  return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>
+  return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>${ui.rascVolta ? `<p class="rascl" role="status">${ic('edit', 14)}<span>Rascunho recuperado</span><button type="button" data-action="rasc-descartar">Descartar rascunho</button></p>` : ''}
     <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['concursos', '🏛️ Concurso'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].filter(([v]) => v !== 'concursos' || Store.mode === 'api').map(([v, l]) => est && (v === 'vagas' || v === 'concursos') ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga, concurso e salário: ${CRTR_ONLY}.</p>` : ''}
     <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>${Store.mode === 'api' ? `<option value="concursos" ${c === 'concursos' ? 'selected' : ''}>Concurso</option>` : ''}`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
     <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém">${esc(ui.postText || '')}</textarea></label>
@@ -8430,6 +8554,7 @@ function openRootModal(html) { document.getElementById('modalRoot').innerHTML = 
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
 window.addEventListener('popstate', () => {
   if (ui.skipPop) { ui.skipPop = 0; return; }
+  if (ui.sair) { ui.sair.fim(); return; } /* "Descartar o que você escreveu?": o voltar continua editando */
   if (ui.motivo) { ui.motivo.fim(); return; } /* janela "Qual o motivo?": o voltar fecha só ela */
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
   /* editor de status sem painel e com edição: o voltar do aparelho pergunta antes de sair (repõe o passo do editor e o da caixa) */
@@ -8438,6 +8563,7 @@ window.addEventListener('popstate', () => {
   if (ui.modal === 'stedit' && !ui.stPanel && !ui.stSair && stEditado()) { ui.stSair = true; pushH(); pushH(); return render(); }
   if (ui.cFigOpen || (ui.chat && ui.chat.figOpen)) { const ch = ui.chat && ui.chat.figOpen; if (ch) ui.chat.figOpen = false; ui.cFigOpen = null; pushH(); if (ch) chatFootPaint(); else figCmtPaint(); return; } /* bandeja de figurinhas: o voltar fecha só ela */
   if (ui.modal === 'story' && ui.sv && ui.sv.cjan) { stCJan(false, true); return; } /* janela de comentários: o voltar fecha só ela */
+  if (ui.modal && saiJanela(true)) return;
   if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; return render(); }
   if (!ui.user) {
     ui.pre = Math.max(0, (ui.pre || 0) - 1);
@@ -8655,6 +8781,7 @@ function render() {
     bindSignup();
     return;
   }
+  formSegura();
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
   let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
@@ -8960,7 +9087,7 @@ function bindSwipeDown(el, onClose, ignore = 'input, select') {
   };
   el.addEventListener('touchend', end); el.addEventListener('touchcancel', () => { y0 = null; active = false; el.style.transform = ''; el.style.opacity = ''; });
 }
-function bindSheetDrag(sid, scrollId, fecha = closeModal) {
+function bindSheetDrag(sid, scrollId, fecha = () => saiJanela()) {
   const s = document.getElementById(sid); if (!s) return;
   const sc = scrollId ? document.getElementById(scrollId) : s;
   let y0 = null, dy = 0, active = false;
@@ -9006,6 +9133,7 @@ function bindModal() {
   if (ui.modal === 'snew') bindSn();
   if (ui.modal === 'stedit') { bindStEdit(); bindDraw(); bindFig(); bindVenda(); stCntTick(); { const pl = document.getElementById('sedPalco'); if (pl) stOrdem(pl); } }
   if (ui.modal === 'cursonew') { bindCursoNovo(); bindVenda(); }
+  if (ui.modal === 'post' && ui.postForm) ui.formV = null;
   if (ui.modal === 'post' && ui.postForm) setTimeout(() => { const f = ui.postForm, nf = document.querySelector('form[data-form="post"]'); ui.postForm = null; if (!f || !nf || ui.modal !== 'post') return; if (nf !== f) nf.replaceWith(f); if (ui.vendaPub) { ui.vendaPub = false; f.requestSubmit(); } }, 0);
   if (ui.modal === 'zoom') bindSwipeDown($app.querySelector('.overlay.zoom'), closeModal);
   bindSheetDrag('msheet'); bindSheetDrag('csheet', 'clist'); bindSheetDrag('gsheet'); bindSheetDrag('shsheet', 'shgrade'); fitSheet();
@@ -9042,6 +9170,7 @@ function bindModal() {
     cursoTrava();
     if (ac) ac.dispatchEvent(new Event('change'));
   });
+  formLiga();
 }
 /* botão Publicar: "Publicando…" com o círculo girando (o mesmo dos outros botões do app), o progresso das fotos
    ("Enviando foto 2 de 4") e, se falhar, o motivo e "Tentar de novo" — o texto e as fotos ficam como estavam */
@@ -9098,7 +9227,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
       if (!ui.user) { closeRootModal(); return; }
-      return closeModal();
+      return void saiJanela();
     }
     if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; ui.modal = 'user'; render(); if (u.restricted) return; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'open-guide') { return ui.modal ? openOver('guide') : openModal('guide'); }
@@ -9604,7 +9733,7 @@ document.addEventListener('click', async (ev) => {
       /* publicar no feed: abre "Nova publicação" com o texto e o link da nota; o post mostra o quadro para votar */
       const s = ui.shareOut; if (!s || !s.feed) return;
       ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = [];
-      ui.postText = s.feed; ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
+      ui.postText = s.feed; rascAbre('nota', s.feed); ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
     }
     if (a === 'cv-rate') {
       /* nota dentro do post ou do status: grava na hora (pode trocar); tocar de novo na mesma nota não muda nada */
@@ -10208,7 +10337,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(e.message); } ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
     if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
-    if (a === 'comm-post') { ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; ui.postComm = ui.commId; return openOver('post'); }
+    if (a === 'comm-post') { ui.postText = ''; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; ui.postComm = ui.commId; rascAbre('c' + ui.commId); return openOver('post'); }
     if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
     if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade? Ele pode entrar de novo.')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
     if (a === 'post-apresento') {
@@ -10216,11 +10345,13 @@ document.addEventListener('click', async (ev) => {
       const u = ui.user || {}, oQue = u.student ? 'estudante de radiologia' : /Tecnólogo/.test(u.role || '') ? 'tecnólogo(a) em radiologia' : 'técnico(a) em radiologia';
       const doOnb = ui.modal === 'onb';
       ui.postText = `Me apresento: sou ${oQue}, da ${regionLabel(u.region).split(' · ')[0]}. Trabalho com … e gosto de … Bora trocar ideia!`; ui.postComm = null; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = [];
+      rascAbre('apresento', ui.postText);
       if (doOnb) { ui.onb = null; ui.stk = []; ui.modal = 'post'; return render(); } /* toma o lugar do passo a passo: o voltar fecha e volta ao Início */
       return openModal('post');
     }
-    if (a === 'new-post') { ui.fotoSel = null; ui.fotos = []; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; { const r = ui.postRasc || (localStorage.getItem(POST_RASC) ? { text: localStorage.getItem(POST_RASC), cat: 'geral' } : null); if (r) { ui.postText = r.text; ui.postCat = r.cat || 'geral'; ui.photoBlob = r.photoBlob || null; ui.photoKey = r.photoKey || null; ui.fotos = r.fotos && r.fotos.length ? r.fotos : r.photoBlob ? [r.photoBlob] : []; ui.postRasc = null; try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } } } return openModal('post'); }
-    if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; return openModal('post'); }
+    if (a === 'rasc-descartar') return rascDescarta();
+    if (a === 'new-post') { ui.fotoSel = null; ui.fotos = []; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; rascAbre(); return openModal('post'); }
+    if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; rascAbre('', '', 'enquete'); return openModal('post'); }
     if (a === 'estfix-open') {
       if (!isEst()) return;
       ui.estFix = null; openModal('estfix');
@@ -10252,7 +10383,7 @@ document.addEventListener('click', async (ev) => {
       ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit');
     }
     if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
-    if (a === 'post-ir-cursos') { if (ui.modal) { ui.stk = []; ui.modal = null; popSilently(); } return abreVitrine(); } /* sai do compositor e abre a aba Cursos */
+    if (a === 'post-ir-cursos') { if (ui.modal === 'post') rascSegueFotos(); if (ui.modal) { ui.stk = []; ui.modal = null; popSilently(); } return abreVitrine(); } /* sai do compositor e abre a aba Cursos */
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!((p.official ? atuOn() : p.mine && !atuOn()) && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
@@ -10293,7 +10424,7 @@ document.addEventListener('click', async (ev) => {
       }
       return;
     }
-    if (a === 'new-photo') { ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
+    if (a === 'new-photo') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; rascAbre(); openModal('post'); const pi = document.getElementById('photoIn'); if (pi) pi.click(); return; }
     if (a === 'pick-photo') { document.getElementById('photoIn').click(); return; }
     if (a === 'foto-rm') { (ui.fotos || []).splice(Number(el.dataset.i), 1); ui.fotoSel = null; fotoFila(); return; }
     if (a === 'foto-sel') { const bx = document.getElementById('fotoStrip'); if (bx && Date.now() - Number(bx.dataset.arrastou || 0) < 500) return; const i = Number(el.dataset.i); ui.fotoSel = ui.fotoSel === i ? null : i; fotoFila(); return; }
@@ -10374,6 +10505,7 @@ document.addEventListener('click', async (ev) => {
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
+  rascLimpa(); ui.formIni = null;
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v144').map((k) => caches.delete(k))); const c = await caches.open('unirad-v144'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); } catch { /* ignorado */ }
 }
@@ -10604,7 +10736,7 @@ document.addEventListener('submit', async (ev) => {
         try {
           const fx = await sobeFotos(pub.foto);
           await Store.agendar({ quando, cat, poll, concurso, image: fx.image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
-          ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
+          rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
         } catch (e) { return pub.falhou(e); }
         pub.volta();
         try { localStorage.setItem('unirad-agd', '1'); } catch { /* sem armazenamento */ }
@@ -10618,7 +10750,7 @@ document.addEventListener('submit', async (ev) => {
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
         if (d.get('official')) ui.ofcProf = null; /* o Perfil do UniRad recarrega com o post novo */
         res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
-        ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
+        rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
       } catch (e) { return pub.falhou(e); }
       pub.volta();
       if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
