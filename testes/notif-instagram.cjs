@@ -88,10 +88,10 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const btn = X.pg.locator(`#gsheet .nfol[data-id="${Bt.me.id}"]`);
   await btn.click(); await sleep(1200);
   check('"Seguir de volta": segue e vira "Seguindo"', segue() && (await btn.textContent()) === 'Seguindo');
-  let pergunta = '';
-  X.pg.once('dialog', async (d) => { pergunta = d.message(); await d.dismiss(); }); await btn.click(); await sleep(1000);
+  /* a pergunta agora é a janela do app */
+  await btn.click(); await X.pg.waitForSelector('#motivo'); await sleep(300); const pergunta = await X.pg.textContent('#motivo'); await X.pg.click('#motivo [data-why=""]'); await sleep(1000);
   check('"Seguindo": pergunta antes; "Cancelar" continua seguindo', /Deixar de seguir Beatriz Ig/.test(pergunta) && segue() && (await btn.textContent()) === 'Seguindo', pergunta);
-  X.pg.once('dialog', (d) => d.accept()); await btn.click(); await sleep(1200);
+  await btn.click(); await X.pg.waitForSelector('#motivo [data-why="ok"]'); await sleep(300); await X.pg.click('#motivo [data-why="ok"]'); await sleep(1200);
   check('"Seguindo" + "OK": deixa de seguir e volta para "Seguir de volta"', !segue() && (await btn.textContent()) === 'Seguir de volta');
   /* Seguir de volta quando a tela estava velha (já seguia): nunca deixa de seguir */
   rows(`INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES ('${A.me.id}', '${Bt.me.id}', ${Date.now()}, 'ok')`);

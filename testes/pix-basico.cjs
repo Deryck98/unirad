@@ -196,7 +196,7 @@ const CHAVE = '1a2b3c4d-0000-4000-8000-0123456789ab'; /* chave aleatória invent
       check(`${n}: "Confirmar pagamento" ativa 30 dias e tira da fila`, qa > Date.now() + 29 * DAY && rows(`SELECT situacao FROM pedidos WHERE id = '${pid}'`)[0].situacao === 'ativado' && !(await pz.$(`[data-action="adm-selo-ativar"][data-id="${pid}"]`)), String(qa));
     } else {
       await Z.tap(`[data-action="adm-selo-recusa"][data-id="${pid}"]`); await pz.waitForSelector('#selRecMot', { timeout: 4000 }).catch(() => {});
-      await pz.fill('#selRecMot', 'Valor diferente'); await Z.tap(`[data-action="adm-selo-recusar"][data-id="${pid}"]`); await sleep(1500);
+      await pz.fill('#selRecMot', 'Valor diferente'); await Z.tap(`[data-action="adm-selo-recusar"][data-id="${pid}"]`); /* pergunta antes, na janela do app */ await pz.waitForSelector('#motivo [data-why="ok"]'); await sleep(300); await pz.click('#motivo [data-why="ok"]'); await sleep(1500);
       const nq = notif(Q.id);
       check(`${n}: "Recusar" pede o motivo e avisa no sino`, rows(`SELECT situacao FROM pedidos WHERE id = '${pid}'`)[0].situacao === 'recusado' && /Valor diferente/.test(nq.snippet || ''), JSON.stringify(nq));
     }

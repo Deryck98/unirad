@@ -4362,3 +4362,6 @@ body.dark-welcome main.pad .falaig .btn{margin:10px 0 0;min-height:48px;padding:
 .reasonbox .btn.danger,html[data-theme=dark] .reasonbox .btn.danger{background:#c62828;border-color:transparent;color:#fff}
 html:root .chatfs .chpedb .btn.anda{padding:0 4px;gap:5px;font-size:13px}
 html:root #gsheet .edav .btn+.btn{margin:0}
+/* ===== PAINEL E JANELAS DO APP: campo de motivo na janela de confirmação ===== */
+.reasonbox .pgcampo{display:block;margin:0 0 4px;text-align:left;font-weight:600}
+.reasonbox .pgcampo input{margin-top:6px;font-size:16px}

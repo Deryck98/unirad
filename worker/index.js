@@ -131,9 +131,9 @@ let onlineCache = null;
 async function contaOnline(env, now = Date.now()) {
   if (onlineCache && now - onlineCache.em < 60000) return onlineCache.r;
   const meiaNoite = Math.floor((now - MANAUS) / DAY) * DAY + MANAUS;
-  const c = await env.DB.prepare('SELECT COALESCE(SUM(last_seen > ?1), 0) AS online, COALESCE(SUM(last_seen >= ?2), 0) AS hoje, COALESCE(SUM(last_seen > ?3), 0) AS h24 FROM users WHERE suspended = 0')
+  const c = await env.DB.prepare('SELECT COALESCE(SUM(last_seen > ?1), 0) AS online, COALESCE(SUM(last_seen >= ?2), 0) AS hoje, COALESCE(SUM(last_seen > ?3), 0) AS h24, COUNT(*) AS todos FROM users WHERE suspended = 0')
     .bind(now - ONLINE_MS, meiaNoite, now - DAY).first();
-  const r = { online: c.online, hoje: c.hoje, h24: c.h24, em: now };
+  const r = { online: c.online, hoje: c.hoje, h24: c.h24, todos: c.todos, em: now };
   onlineCache = { em: now, r };
   return r;
 }
@@ -226,13 +226,15 @@ const OFC_BIO = 'Conta oficial do UniRad. Novidades do app, avisos importantes e
      ("O UniRad fez 2 novas publicações", volta a aparecer como nova) e não sai outro alerta no celular.
      A Novidade tem prioridade: um post comum depois dela só soma na contagem (o toque continua abrindo a Novidade).
    O aviso fixo do Início tem regra própria (sempre avisa todos). Status oficial não gera notificação. */
+/* quem segue o UniRad (menos quem publica): a mesma lista para avisar e para contar antes de enviar */
+const OFC_SEGUE = "FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = 'unirad' AND f.follower_id != ?1 AND u.suspended = 0";
 async function notifyOfficial(env, postId, text, by) {
   const now = Date.now(), snip = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140), day = now - DAY;
   const po = await env.DB.prepare('SELECT cat FROM posts WHERE id = ? AND official = 1').bind(postId).first();
   if (!po) return;
   const nov = po.cat === 'novidade', type = nov ? 'novidade' : 'official';
   const WHO = nov ? 'SELECT u.id FROM users u WHERE u.suspended = 0'
-    : "SELECT f.follower_id FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = 'unirad' AND f.follower_id != ?1 AND u.suspended = 0";
+    : `SELECT f.follower_id ${OFC_SEGUE}`;
   /* o mesmo post nunca avisa duas vezes (ex.: publicar de novo pela agenda, editar o texto) */
   if (await env.DB.prepare("SELECT 1 AS x FROM notifications WHERE type IN ('official', 'novidade') AND ref = ? LIMIT 1").bind(postId).first()) return;
   const RECENT = "SELECT 1 FROM notifications n WHERE n.user_id = w.id AND n.type IN ('official', 'novidade') AND n.created_at > ?2";
@@ -1623,7 +1625,11 @@ async function createPost(req, env, user) {
   }
   const v = await conferirPost(env, user, b, true);
   const id = cid || crypto.randomUUID();
-  await gravarPost(env, user, v, id);
+  try { await gravarPost(env, user, v, id); }
+  catch (e) { /* dois envios da mesma tentativa ao mesmo tempo: só o primeiro grava e avisa; o outro recebe o mesmo post */
+    if (cid && (await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ? AND user_id = ?').bind(cid, user.id).first())) return json({ id: cid, dup: true }, 200);
+    throw e;
+  }
   if (!v.anon) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   return json({ id }, 201);
 }
@@ -2636,11 +2642,11 @@ async function adminApi(req, env, user, p, m, url) {
   /* posts oficiais programados (agenda) */
   if (p === '/api/admin/agenda' && m === 'GET') return json({ itens: await listarAgenda(env) });
   if ((p === '/api/admin/agenda' || p === '/api/admin/agenda/conferir') && m === 'POST') {
-    const r = conferirLista((await readJson(req)).csv, now);
+    const lb = await readJson(req), r = conferirLista(lb.csv, now);
     if (p.endsWith('/conferir')) return json(r);
     if (r.erros.length) return json({ error: 'A lista tem erros. Corrija e cole de novo.', erros: r.erros }, 400);
     if (!r.itens.length) throw bad('A lista está vazia.');
-    return json({ itens: await guardarLista(env, r.itens, user.id) }, 201);
+    return json({ itens: await guardarLista(env, r.itens, user.id, cidOf(lb)) }, 201);
   }
   const ag = p.match(/^\/api\/admin\/agenda\/([0-9a-f-]{36})(\/imagem|\/publicar)?$/);
   if (ag) {
@@ -2668,9 +2674,12 @@ async function adminApi(req, env, user, p, m, url) {
       return json({ ...r, item: await lerItem(env, it.id) });
     }
   }
-  if (p === '/api/admin/pergunta-do-dia' && m === 'POST') { const r = await postarPerguntaDoDia(env, { force: true }); return json({ ...r, next: await proximaPergunta(env) }); }
+  if (p === '/api/admin/pergunta-do-dia' && m === 'POST') { const r = await postarPerguntaDoDia(env, { force: true, id: cidOf(await readJson(req).catch(() => ({}))) }); return json({ ...r, next: await proximaPergunta(env) }); }
   /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
      Conta todas as pessoas (não suspensas). Uma leitura do cadastro, guardada 1 minuto no servidor. */
+  /* quantas pessoas vão receber o aviso, antes de enviar. Novidade: todas (usa a conta do Painel, guardada 1 minuto). Aviso: quem segue o
+     UniRad (índice idx_follows_followee). */
+  if (p === '/api/admin/alcance' && m === 'GET') return json({ n: url.searchParams.get('k') === 'novidade' ? (await contaOnline(env, now)).todos : await n1(`SELECT COUNT(*) AS n ${OFC_SEGUE}`, user.id) });
   if (p === '/api/admin/online' && m === 'GET') return json(await contaOnline(env, now));
   const pq = p.match(/^\/api\/admin\/painel\/(acao|cadastros|alertas|atividade)$/);
   if (pq && m === 'GET') return json(await painelQuadro(env, pq[1], now));
@@ -2803,7 +2812,10 @@ async function adminApi(req, env, user, p, m, url) {
     if (!t) throw new HttpError(404, 'Usuário não encontrado.');
     if (t.id === user.id) throw bad('Esse é você mesmo.');
     /* pedido de correção (texto que aponta "Corrigir …" no Perfil): ref começa com "fix:" para o Painel contar pelo índice idx_notif_ref */
-    await notify(env, { to: t.id, type: 'notice', ref: (/Corrigir (dados de estudante|meu CRTR)/.test(text) ? 'fix:' : '') + crypto.randomUUID(), snippet: text });
+    /* a mesma tentativa enviada de novo não avisa duas vezes (índice idx_notif_ref) */
+    const ref = (/Corrigir (dados de estudante|meu CRTR)/.test(text) ? 'fix:' : '') + (cidOf(b) || crypto.randomUUID());
+    if (cidOf(b) && (await env.DB.prepare('SELECT 1 AS x FROM notifications WHERE ref = ? AND user_id = ? LIMIT 1').bind(ref, t.id).first())) return json({ ok: true, dup: true });
+    await notify(env, { to: t.id, type: 'notice', ref, snippet: text });
     return json({ ok: true });
   }
   const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend|review)$/);
@@ -3902,16 +3914,19 @@ async function handle(req, env, ctx) {
       }
       if (p === '/api/announcement' && m === 'POST') {
         if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica avisos oficiais.');
-        const text = str((await readJson(req)).text, 300);
+        const ab = await readJson(req), text = str(ab.text, 300);
         if (text.length < 3) throw bad('Escreva o aviso.');
-        const id = crypto.randomUUID(), now = Date.now();
-        await env.DB.batch([
+        /* o mesmo envio repetido (toque duplo, tentar de novo) não avisa outra vez: o id da tentativa é a chave do aviso, e o lote
+           inteiro volta atrás se ela já existir (nem dois pedidos ao mesmo tempo avisam duas vezes) */
+        const acid = cidOf(ab), id = acid || crypto.randomUUID(), now = Date.now(), jaFoi = async () => !!acid && !!(await env.DB.prepare('SELECT 1 AS x FROM announcements WHERE id = ?').bind(id).first());
+        if (await jaFoi()) return json({ ok: true, dup: true });
+        try { await env.DB.batch([
           env.DB.prepare('UPDATE announcements SET active = 0 WHERE active = 1'),
           env.DB.prepare('INSERT INTO announcements (id, text, created_at, active) VALUES (?, ?, ?, 1)').bind(id, text, now),
           /* aviso fixo: notificação para TODOS (inclusive quem publicou). Aviso anterior ainda não lido vira o novo (sem acumular). */
           env.DB.prepare("UPDATE notifications SET ref = ?, snippet = ?, created_at = ?, n = 1 WHERE type = 'announce' AND read = 0").bind(id, text, now),
           env.DB.prepare("INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), u.id, 'announce', NULL, 'UniRad', ?, ?, 1, ?, 0 FROM users u WHERE u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.type = 'announce' AND n.ref = ?)").bind(id, text, now, id)
-        ]);
+        ]); } catch (e) { if (await jaFoi()) return json({ ok: true, dup: true }); throw e; }
         /* alerta no celular para quem ativou "Avisos no celular" (até 500 por aviso) */
         const all = await env.DB.prepare('SELECT DISTINCT p.user_id AS id FROM push_subs p JOIN users u ON u.id = p.user_id WHERE u.suspended = 0').all();
         if (all.results.length) { const job = pushMany(env, all.results.map((r) => r.id), 'announce', text, '/?go=aviso'); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }

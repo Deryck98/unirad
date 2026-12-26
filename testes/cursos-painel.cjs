@@ -152,8 +152,10 @@ const REG = 16, LINK = 'https://cursos.exemplo.com/painel';
     await Y.tap(`[data-action="adm-cu-ok"][data-id="${Q.id}"]`); await sleep(1500);
     check(`${n}: Aprovar põe o curso na vitrine`, rows(`SELECT estado FROM cursos WHERE id = '${Q.id}'`)[0].estado === 'aprovado');
     /* selo e Destaque */
+    /* tirar agora pergunta antes, na janela do app */
+    const sim = async () => { await py.waitForSelector('#motivo [data-why="ok"]', { timeout: 4000 }); await sleep(300); await Y.tap('#motivo [data-why="ok"]'); await sleep(1300); };
     const vsel = `.cuvend [data-action="adm-cu-selo"][data-id="${V.id}"]`;
-    await Y.tap(vsel); await sleep(1300);
+    await Y.tap(vsel); await sim();
     const c1 = rows(`SELECT conferido_at FROM vendedores WHERE user_id = '${V.id}'`)[0].conferido_at;
     await py.waitForSelector(vsel, { timeout: 6000 }).catch(() => {}); await Y.tap(vsel); await sleep(1300);
     const c2 = rows(`SELECT conferido_at FROM vendedores WHERE user_id = '${V.id}'`)[0].conferido_at;
@@ -161,7 +163,7 @@ const REG = 16, LINK = 'https://cursos.exemplo.com/painel';
     await Y.tap(`.cuvend [data-action="adm-cu-dest"][data-v="ativar"][data-id="${V.id}"]`); await sleep(1300);
     const d1 = rows(`SELECT destaque_ate FROM vendedores WHERE user_id = '${V.id}'`)[0].destaque_ate;
     await py.waitForSelector(`.cuvend [data-action="adm-cu-dest"][data-v="tirar"][data-id="${V.id}"]`, { timeout: 6000 }).catch(() => {});
-    await Y.tap(`.cuvend [data-action="adm-cu-dest"][data-v="tirar"][data-id="${V.id}"]`); await sleep(1300);
+    await Y.tap(`.cuvend [data-action="adm-cu-dest"][data-v="tirar"][data-id="${V.id}"]`); await sim();
     const d2 = rows(`SELECT destaque_ate FROM vendedores WHERE user_id = '${V.id}'`)[0].destaque_ate;
     check(`${n}: "Ativar Destaque" e "Tirar Destaque" funcionam`, d1 > Date.now() && d2 === null, `${d1} ${d2}`);
     /* preço do plano */

@@ -37,13 +37,15 @@ export async function proximaPergunta(env) {
 }
 
 /* Publica a próxima pergunta. Uma por dia, a menos que `force` (botão do painel). */
-export async function postarPerguntaDoDia(env, { force = false } = {}) {
+export async function postarPerguntaDoDia(env, { force = false, id: cid = null } = {}) {
   const hoje = dia(Date.now());
   if (!force && (await cfg(env, 'pq_day')) === hoje) return { skipped: true };
   const adm = await env.DB.prepare('SELECT id, region FROM users WHERE is_admin = 1 AND suspended = 0 ORDER BY created_at ASC LIMIT 1').first();
   if (!adm) return { skipped: true };
+  /* a mesma tentativa enviada de novo não posta outra pergunta */
+  if (cid && (await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ?').bind(cid).first())) return { id: cid, dup: true };
   const { index, text, options } = await proximaPergunta(env);
-  const id = crypto.randomUUID();
+  const id = cid || crypto.randomUUID();
   await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL, NULL, ?, ?, NULL, NULL, 1)')
     .bind(id, adm.id, 'enquete', 'brasil', adm.region, 'UniRad', `Pergunta do dia: ${text}`, Date.now(), JSON.stringify(options)).run();
   await setCfg(env, 'pq_idx', (index + 1) % PERGUNTAS.length);

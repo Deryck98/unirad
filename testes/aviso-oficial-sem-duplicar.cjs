@@ -77,7 +77,7 @@ if (!process.env.PARTE) {
       check(`${w} ${t}: comum sem Aviso; UniRad com Aviso, sem passar da tela`, !(await A.pg.locator(AV).count()) && (await F.pg.locator(AV).isVisible()) && (await F.pg.evaluate(() => document.querySelector('#gsheet').scrollWidth <= innerWidth)));
       await foto(A.pg, `sem-aviso-conta-comum-${w}-${t}`); await foto(F.pg, `com-aviso-unirad-${w}-${t}`);
     }
-    await F.pg.click(AV); await F.pg.fill(POST + ' [name=text]', 'Aviso pela tela ' + tag); await F.pg.click('#postGo'); await sleep(2000);
+    await F.pg.click(AV); await F.pg.fill(POST + ' [name=text]', 'Aviso pela tela ' + tag); await F.pg.click('#postGo'); /* antes de enviar, mostra quantas pessoas recebem */ await F.pg.waitForSelector('#motivo [data-why="ok"]'); await sleep(300); await F.pg.click('#motivo [data-why="ok"]'); await sleep(2000);
     const o = sql(`SELECT cat, official FROM posts WHERE text = 'Aviso pela tela ${tag}'`); check('UniRad publica Aviso pela tela', o.length === 1 && o[0].cat === 'aviso' && o[0].official === 1, JSON.stringify(o));
   };
 
@@ -113,7 +113,7 @@ if (!process.env.PARTE) {
     if (evr.s !== 201) console.log('evento', JSON.stringify(evr));
     await testa('Eu vou', async () => { await act(pg, 'open-agenda'); }, '[data-action="ev-going"]', '/going', `SELECT COUNT(*) AS v FROM event_going WHERE user_id = '${D.id}'`);
     await testa('entrar na comunidade', () => act(pg, 'comm-open', { id: com }), '[data-action="comm-join"]', '/join', `SELECT COUNT(*) AS v FROM community_members WHERE user_id = '${D.id}'`);
-    await inicio(pg); await act(pg, 'comm-open', { id: com }); await sleep(1200); n = {}; await act(pg, 'comm-leave', {}, 2); await sleep(2000); check('sair da comunidade: dois toques, um pedido', uma('/leave') && sql(`SELECT COUNT(*) AS v FROM community_members WHERE user_id = '${D.id}'`)[0].v === 0, JSON.stringify(n));
+    await inicio(pg); await act(pg, 'comm-open', { id: com }); await sleep(1200); n = {}; await act(pg, 'comm-leave', {}, 2); /* a pergunta agora é a janela do app */ await pg.waitForSelector('#motivo [data-why="ok"]'); await sleep(300); await pg.click('#motivo [data-why="ok"]'); await sleep(2000); check('sair da comunidade: dois toques, um pedido', uma('/leave') && sql(`SELECT COUNT(*) AS v FROM community_members WHERE user_id = '${D.id}'`)[0].v === 0, JSON.stringify(n));
     const lg = (await api(C.pg, 'POST', '/api/places', { name: 'Local Inventado ' + tag, kind: 'hospital' })).d.id;
     await testa('acompanhar', () => act(pg, 'open-place', { id: lg }), '[data-action="watch"]', '/watch', `SELECT COUNT(*) AS v FROM watch WHERE user_id = '${D.id}'`);
     }

@@ -59,7 +59,7 @@ const VIDEO = { name: 'plantao.mp4', mimeType: 'video/mp4', buffer: Buffer.from(
     check('Novidade: sem campo Fonte e imagem opcional', t1.kind === 'novidade' && !t1.src && /opcional/i.test(t1.pick), JSON.stringify(t1));
     check('trocar de Notícia para Novidade não apaga o texto digitado', t1.cap === 'Texto de notícia com mais de dez letras.', t1.cap);
     await F.pg.fill('form[data-form=news] textarea[name=cap]', texto);
-    await F.pg.locator('form[data-form=news] button[type=submit]').tap(); await sleep(2500);
+    await F.pg.locator('form[data-form=news] button[type=submit]').tap(); /* antes de enviar, mostra quantas pessoas recebem */ await F.pg.waitForSelector('#motivo [data-why="ok"]'); await sleep(300); await F.pg.click('#motivo [data-why="ok"]'); await sleep(2500);
     const feed = await api(F.pg, 'GET', '/api/posts?scope=brasil&cat=tudo');
     const po = (feed.d && feed.d.posts || []).find((p) => p.text === texto);
     check('Novidade publicada sem fonte, como UniRad oficial, tipo "novidade"', !!po && po.official && po.cat === 'novidade' && !/Fonte:/.test(po.text), JSON.stringify(po && { official: po.official, cat: po.cat, author: po.author }));
