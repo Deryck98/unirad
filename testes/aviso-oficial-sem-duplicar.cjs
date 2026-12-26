@@ -12,7 +12,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tag = [...Array(6)].map(() => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]).join('');
 const uuid = () => crypto.randomUUID(), POST = 'form[data-form="post"]', AV = POST + ' [data-for="catSel"][data-v="aviso"]';
 
-(async () => {
+/* sem PARTE: roda os 5 blocos, 3 por vez, cada um no seu processo (a consulta ao banco para o processo por 1 a 2 s) */
+if (!process.env.PARTE) {
+  const fila = [...'ABCDE']; let ruim = 0;
+  const um = () => { const p = fila.shift(); if (!p) return Promise.resolve(); return new Promise((ok) => require('child_process').execFile(process.execPath, [__filename], { env: { ...process.env, PARTE: p }, maxBuffer: 1e7 }, (e, out, er) => { console.log(`— bloco ${p}\n${out}${e ? er : ''}`); if (e) ruim++; ok(); })).then(um); };
+  Promise.all([um(), um(), um()]).then(() => { console.log(ruim ? `${ruim} bloco(s) com falha` : 'Tudo OK'); process.exit(ruim ? 1 : 0); });
+} else (async () => {
   sql('DELETE FROM pw_log');
   const br = await chromium.launch();
   const api = (pg, m, u, b, h) => pg.evaluate(async ({ m, u, b, h }) => { const r = await fetch(u, { method: m, headers: { ...(b ? { 'content-type': 'application/json' } : {}), ...h }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, d: await r.json().catch(() => null) }; }, { m, u, b, h });
@@ -121,27 +126,28 @@ const uuid = () => crypto.randomUUID(), POST = 'form[data-form="post"]', AV = PO
     const v1 = await vot(); await pg.route('**/vote', (r) => r.abort()); await pg.click(op(1)); await sleep(700); check('trocar o voto sem internet: continua no voto anterior', v1 !== v0 && (await vot()) === v1, JSON.stringify([v1, await vot()])); await pg.unroute('**/vote');
     /* cobrança */
     const cobs = () => sql(`SELECT COUNT(*) AS v FROM demands WHERE user_id = '${D.id}'`)[0].v, SD = '[data-action="send-demand"]';
-    await inicio(pg); await act(pg, 'open-demands'); await sleep(500); await act(pg, 'new-demand'); await pg.fill('#dtext', 'curta'); await pg.click(SD); await sleep(1300);
+    await inicio(pg); await act(pg, 'open-demands'); await sleep(500); await act(pg, 'new-demand'); await pg.fill('#dtext', 'curta'); await pg.click(SD); await pg.waitForFunction(() => /letras/.test(document.getElementById('formError').textContent), null, { timeout: 8000 }).catch(() => {});
     check('cobrança com erro: mensagem clara e o botão volta', /10 letras/.test(await pg.locator('#formError').innerText()) && (await pg.locator(SD).innerText()) === 'Publicar cobrança' && await pg.locator(SD).isEnabled());
-    await pg.fill('#dtext', 'Fiscalizar a carga horária ' + tag); n = {}; cai = '/demands'; await dois(pg, SD); await sleep(200);
+    await pg.fill('#dtext', 'Fiscalizar a carga horária ' + tag); n = {}; lento = 3000; cai = '/demands'; await dois(pg, SD);
     const bt = await pg.evaluate((s) => { const b = document.querySelector(s); return [b.disabled, b.textContent]; }, SD); await foto(pg, 'cobranca-enviando-390-claro');
-    check('cobrança: o botão trava e mostra "Enviando…"', bt[0] && bt[1] === 'Enviando…', JSON.stringify(bt)); await sleep(1500);
+    check('cobrança: o botão trava e mostra "Enviando…"', bt[0] && bt[1] === 'Enviando…', JSON.stringify(bt)); await pg.waitForFunction(() => /Sem conexão/.test((document.getElementById('formError') || {}).textContent), null, { timeout: 15000 }).catch(() => {});
     check('cobrança: dois toques criam uma só; a internet caiu depois de gravar e a pessoa vê o erro', uma('/demands') && cobs() === 1 && /Sem conexão/.test(await pg.locator('#formError').innerText().catch(() => '')), JSON.stringify([n, cobs()]));
-    await pg.click(SD); await sleep(2200); check('cobrança: tentar de novo não cria outra e fecha', cobs() === 1 && !(await pg.locator('#dtext').count()), String(cobs()));
+    await pg.click(SD); await pg.waitForSelector('#dtext', { state: 'detached', timeout: 15000 }).catch(() => {}); check('cobrança: tentar de novo não cria outra e fecha', cobs() === 1 && !(await pg.locator('#dtext').count()), String(cobs()));
     }
     if (bl === 'D') {
     const manda = () => pg.evaluate(() => document.querySelector('[data-action="stedit-send"]').click()); /* a mensagem de erro pode estar por cima por uns segundos */
+    const caiu = () => pg.waitForFunction(() => /Sem conexão/.test((document.getElementById('toast') || {}).textContent), null, { timeout: 20000 }).catch(() => {}), fechou = () => pg.waitForSelector('[data-action="stedit-send"]', { state: 'detached', timeout: 20000 }).catch(() => {});
     /* status: servidor e tela */
     const sts = () => sql(`SELECT COUNT(*) AS v FROM stories WHERE user_id = '${D.id}'`)[0].v, k = uuid();
     const r1 = await api(C.pg, 'POST', '/api/stories', { cid: k, text: 'Status repetido', bg: 1, anon: true }), r2 = await api(C.pg, 'POST', '/api/stories', { cid: k, text: 'Status repetido', bg: 1, anon: true }), r3 = await api(A.pg, 'POST', '/api/stories', { cid: k, text: 'Outra pessoa', bg: 1 });
     check('servidor: o mesmo status enviado duas vezes é um só, e o id de outra pessoa não revela nada', r1.s === 201 && r2.s === 200 && r2.d.id === k && r3.s === 201 && r3.d.id !== k && !r3.d.dup, JSON.stringify([r1, r2, r3]));
     await inicio(pg); await act(pg, 'new-story'); await sleep(500); await pg.setInputFiles('#snFile', { name: 'f.png', mimeType: 'image/png', buffer: await pg.locator('.nav').screenshot() }); await pg.waitForSelector('[data-action="stedit-send"]', { timeout: 10000 }); await sleep(900);
-    n = {}; cai = '/api/stories'; await dois(pg, '[data-action="stedit-send"]'); await sleep(4000); check('status com foto: gravou, a internet caiu, a tela continua aberta', sts() === 1 && (await pg.locator('[data-action="stedit-send"]').count()) > 0, JSON.stringify([n, sts()]));
-    await manda(); await sleep(4000); check('status com foto: tentar de novo não publica duas vezes', sts() === 1 && !(await pg.locator('[data-action="stedit-send"]').count()), String(sts()));
+    n = {}; cai = '/api/stories'; await dois(pg, '[data-action="stedit-send"]'); await caiu(); check('status com foto: gravou, a internet caiu, a tela continua aberta', sts() === 1 && (await pg.locator('[data-action="stedit-send"]').count()) > 0, JSON.stringify([n, sts()]));
+    await manda(); await fechou(); check('status com foto: tentar de novo não publica duas vezes', sts() === 1 && !(await pg.locator('[data-action="stedit-send"]').count()), String(sts()));
     await inicio(pg); const comp = async () => { await act(pg, 'share-post', { id: c }); await sleep(400); await act(pg, 'post-to-status', { id: c }); await pg.waitForSelector('[data-action="stedit-send"]', { timeout: 8000 }); await sleep(700); };
-    await comp(); cai = '/api/stories'; await manda(); await sleep(2500); const s2 = sts(); await manda(); await sleep(2500);
+    await comp(); cai = '/api/stories'; await manda(); await caiu(); const s2 = sts(); await manda(); await fechou();
     check('post no status: tentar de novo não publica duas vezes', s2 === 2 && sts() === 2, JSON.stringify([s2, sts()]));
-    await inicio(pg); await comp(); await manda(); await sleep(2500); check('compartilhar de novo de propósito publica outro', sts() === 3, String(sts()));
+    await inicio(pg); await comp(); await manda(); await fechou(); check('compartilhar de novo de propósito publica outro', sts() === 3, String(sts()));
     }
     if (bl === 'E') {
     /* chat: perfil e publicação */
@@ -150,13 +156,13 @@ const uuid = () => crypto.randomUUID(), POST = 'form[data-form="post"]', AV = PO
     await inicio(pg); await act(pg, 'share-profile', { id: A.id, name: 'Autora Exemplo' }); const row = `#sharelist [data-action="shareto-send"][data-id="${C.id}"]`; await pg.waitForSelector(row, { timeout: 8000 });
     n = {}; cai = '/messages'; await dois(pg, row); await sleep(1000); const env = await pg.evaluate((s) => [document.querySelector(s).disabled, document.querySelector(s).textContent.includes('Enviando…')], row); await foto(pg, 'chat-enviando-390-claro'); await sleep(2500);
     check('perfil no chat: o botão trava, mostra "Enviando…" e dois toques mandam uma vez', env[0] && env[1] && msgs('profile') === 1 && uma('/messages'), JSON.stringify([env, n, msgs('profile')]));
-    if (await pg.locator(row).count()) await pg.click(row); await sleep(3500); check('perfil no chat: tentar de novo não manda repetido e fecha', msgs('profile') === 1 && !(await pg.locator(row).count()), String(msgs('profile')));
+    if (await pg.locator(row).count()) await pg.click(row); await pg.waitForSelector(row, { state: 'detached', timeout: 15000 }).catch(() => {}); check('perfil no chat: tentar de novo não manda repetido e fecha', msgs('profile') === 1 && !(await pg.locator(row).count()), String(msgs('profile')));
     await inicio(pg); await act(pg, 'share-post', { id: c }); await sleep(400); await act(pg, 'post-to-chat'); const pes = `#shgrade [data-id="${C.id}"]`; await pg.waitForSelector(pes, { timeout: 8000 }); await pg.click(pes); await sleep(300);
     n = {}; cai = '/messages'; await dois(pg, '#shpe [data-action="cpt-envia"]'); await sleep(3200); await pg.click('#shpe [data-action="cpt-envia"]').catch(() => {}); await sleep(3200); check('publicação no chat: dois toques, queda e nova tentativa mandam uma só', msgs('post') === 1, JSON.stringify([n, msgs('post')]));
     }
     check(`bloco ${bl}: nenhum erro na página`, !pg.erros.length, pg.erros.join(' | '));
   };
-  const so = process.env.PARTE || 'ABCDE'; const rs = await Promise.allSettled([so.includes('A') && parteA(), ...['B', 'C', 'D', 'E'].filter((x) => so.includes(x)).map(parteB)]);
+  const so = process.env.PARTE; const rs = await Promise.allSettled([so.includes('A') && parteA(), ...['B', 'C', 'D', 'E'].filter((x) => so.includes(x)).map(parteB)]);
   for (const r of rs) if (r.status === 'rejected') check('rodou até o fim', false, String(r.reason).slice(0, 500));
   await br.close(); console.log(`\n${ok} OK, ${fail} falhas`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error('ERRO', e); process.exit(1); });
