@@ -38,7 +38,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
   ids.ano = await post({ text: `Post anônimo de teste ${stamp}`, anon: true });
   ids.velho2 = await post({ text: `Post do ano passado ${stamp}` });
   ids.velho = await post({ text: `Post de semanas atrás ${stamp}` });
-  ids.aviso = await post({ cat: 'aviso', text: `Aviso de teste ${stamp}. ` + LONGO });
+  ids.aviso = await post({ text: `Aviso de teste ${stamp}. ` + LONGO }); sql(`UPDATE posts SET cat = 'aviso' WHERE id = '${ids.aviso}'`); /* Aviso de pessoa: só existe de antes (hoje é só da conta oficial) */
   ids.curto = await post({ text: `Texto curto ${stamp}` });
   ids.alta = await post({ text: `Foto alta ${stamp}`, image: await foto(A.pg, 600, 1200, '#2b5aa8') });
   ids.larga = await post({ text: `Foto larga ${stamp}. ` + LONGO, image: await foto(A.pg, 1200, 600, '#a8452b') });

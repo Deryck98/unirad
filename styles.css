@@ -4279,3 +4279,10 @@ html[data-theme=dark] .sairbox .sairdesc{color:#ff7a80}
 .rascl{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:var(--fs2);color:var(--muted)}
 .rascl svg{flex:none}.rascl span{flex:1;min-width:0}
 .rascl button{flex:none;min-height:44px;padding:0 2px;font-size:var(--fs2);font-weight:600;color:var(--link)}
+
+/* ---------- esperando o servidor: o botão tocado mostra o círculo girando ---------- */
+.esprel{position:relative}
+.espera{color:transparent!important;cursor:progress}
+.espera>*{opacity:0!important}
+.espera::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid var(--esp,currentColor);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+.envgira{display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}

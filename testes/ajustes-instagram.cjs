@@ -43,7 +43,7 @@ const LONGO = 'Plantão de hoje foi puxado, mas valeu cada minuto. Revisamos o p
   const post = async (P, b) => { limpa(); const r = await api(P.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, ...b }); return r.d && r.d.id; };
   const ids = {};
   ids.texto = await post(EU, { text: `Só texto curto ${stamp}` });
-  ids.aviso = await post(EU, { cat: 'aviso', text: `Aviso inventado ${stamp}. ` + LONGO });
+  ids.aviso = await post(EU, { text: `Aviso inventado ${stamp}. ` + LONGO }); sql(`UPDATE posts SET cat = 'aviso' WHERE id = '${ids.aviso}'`); /* Aviso de pessoa: só existe de antes (hoje é só da conta oficial) */
   ids.pri = await post(PRI, { text: `Post da privada ${stamp}`, image: await foto(PRI.pg, 800, 800, '#5a2ba8') });
   ids.lon = await post(LON, { text: `Foto de longe ${stamp}. ` + LONGO, image: await foto(LON.pg, 1000, 800, '#2b7aa8') });
   limpa(); await api(COM.pg, 'POST', `/api/posts/${ids.lon}/comments`, { text: 'Comentário de quem tem status', anon: false });

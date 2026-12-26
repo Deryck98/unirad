@@ -88,7 +88,7 @@ const DAY = 86400000;
   check('cancelar volta ao Painel', await F.pg.evaluate(() => /Painel/i.test((document.querySelector('#gsheet h3') || {}).textContent || '') || !!document.querySelector('[data-action="open-announce"].btn')));
 
   /* aviso de pessoa comum: só na região dela e com a cor de sempre */
-  const pc = await api(U.pg, 'POST', '/api/posts', { cat: 'aviso', scope: 'regiao', anon: false, text: `Aviso comum ${tag}` });
+  const pc = await api(U.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: false, text: `Aviso comum ${tag}` }); sql(`UPDATE posts SET cat = 'aviso' WHERE text = 'Aviso comum ${tag}'`); /* Aviso de pessoa: só existe de antes (hoje é só da conta oficial) */
   const pcId = pc.d && (pc.d.id || (pc.d.post && pc.d.post.id));
   const pcRow = rows(`SELECT id, region, official FROM posts WHERE text = 'Aviso comum ${tag}'`)[0] || {};
   check('Aviso de pessoa comum continua na região dela (5ª) e não vai para a 12ª', pcRow.region === 5 && pcRow.official === 0 && !(await ids(V.pg, 12)).includes(pcRow.id), JSON.stringify(pcRow) + ' ' + pcId);

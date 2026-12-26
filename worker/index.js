@@ -1624,6 +1624,7 @@ async function conferirPost(env, user, b, comLimite) {
   const official = b.official === true;
   if (official && !user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad publica como UniRad.');
   if (cat === 'novidade' && !official) throw bad('Escolha o tipo da publicação.');
+  if (cat === 'aviso' && !official) throw new HttpError(403, 'O tipo Aviso é só da conta oficial UniRad. Escolha Geral para avisar os colegas.');
   /* divulgar curso é pela aba Cursos (passa pela aprovação do fundador). Só o fundador/Painel e a conta UniRad usam a etiqueta */
   if (cat === 'cursos' && !user.is_admin) throw bad(CURSO_POST_MSG);
   const anon = official ? 0 : cat === 'aviso' ? 0 : b.anon === false ? 0 : 1;
@@ -1706,7 +1707,8 @@ function agdQuando(v, agora = Date.now()) {
   if (q > agora + AGD_ATE) throw bad('Dá para agendar até 30 dias para a frente.');
   return q;
 }
-const agdItem = (r) => { let d = {}; try { d = JSON.parse(r.dados); } catch { /* linha estragada */ } return { id: r.id, quando: r.quando, text: d.text || '', cat: d.cat || 'geral', scope: d.scope === 'brasil' ? 'brasil' : 'regiao', anon: d.anon !== false, image: d.image || null, ...(Array.isArray(d.fotos) && d.fotos.length ? { fotos: d.fotos } : {}), poll: Array.isArray(d.poll) ? d.poll : null }; };
+const agdCat = (d) => (d.cat === 'aviso' ? 'geral' : d.cat || 'geral'); /* marcado quando qualquer pessoa podia publicar Aviso: sai como Geral, não se perde */
+const agdItem = (r) => { let d = {}; try { d = JSON.parse(r.dados); } catch { /* linha estragada */ } return { id: r.id, quando: r.quando, text: d.text || '', cat: agdCat(d), scope: d.scope === 'brasil' ? 'brasil' : 'regiao', anon: d.anon !== false, image: d.image || null, ...(Array.isArray(d.fotos) && d.fotos.length ? { fotos: d.fotos } : {}), poll: Array.isArray(d.poll) ? d.poll : null }; };
 
 async function agendarPost(req, env, user) {
   if (user.role === ROLE_EST) throw new HttpError(403, 'Agendar posts é um benefício dos planos do UniRad para quem tem CRTR.');
@@ -1759,7 +1761,7 @@ async function publicarAgendados(env, agora = Date.now()) {
     try {
       const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(it.user_id).first();
       if (user && !user.suspended) {
-        const v = await conferirPost(env, user, JSON.parse(it.dados), false);
+        const v = await conferirPost(env, user, ((d) => ({ ...d, cat: agdCat(d) }))(JSON.parse(it.dados)), false);
         await gravarPost(env, user, v, it.id);
         n++;
       }
@@ -2190,13 +2192,16 @@ async function createStory(req, env, user) {
   const asOfc = !!b.asOfc || user.rxId === OFC; /* no modo UniRad, todo status (inclusive post compartilhado) sai pela conta oficial */
   if (asOfc && !user.is_admin) throw new HttpError(403, 'Só o fundador publica pela conta oficial.');
   const owner = asOfc ? OFC : user.id;
+  /* id criado no aparelho: reenviar (a internet caiu depois de gravar) não publica o status de novo */
+  let cid = cidOf(b);
+  if (cid) { const ex = await env.DB.prepare('SELECT user_id FROM stories WHERE id = ?').bind(cid).first(); if (ex && ex.user_id === owner) return json({ id: cid, dup: true }, 200); if (ex) cid = null; }
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories WHERE user_id = ? AND created_at > ?').bind(owner, Date.now() - STORY_TTL).first()).n;
   if (n >= 10) throw new HttpError(429, asOfc ? 'O UniRad já publicou 10 status hoje. Aguarde um deles expirar.' : 'Você já publicou 10 status hoje. Aguarde um deles expirar.');
   await rateLimit(env, 'stories', user.id, 20, DAY);
   if (b.video && (postId || !image)) throw bad('O vídeo precisa da imagem de capa.');
   const video = b.video ? await videoDoStatus(env, user, owner, b.video, HttpError) : null;
   const venda = b.venda && typeof b.venda === 'object' ? await vendaDoStatus(env, user, b.venda, { bad, HttpError, linkSeguro, anon: !!b.anon, oficial: asOfc, foto: !!image && !postId }) : null;
-  const id = crypto.randomUUID();
+  const id = cid || crypto.randomUUID();
   /* "Sua vez": entrar numa corrente (m = id do modelo; a pergunta é a do modelo, não a enviada) ou lançar uma nova */
   let vez = null, stk = stickers;
   if (b.vez && typeof b.vez === 'object') {
@@ -3922,8 +3927,10 @@ async function handle(req, env, ctx) {
         const text = str(b.text, 200).replace(/\s+/g, ' ');
         if (text.length < 10) throw bad('Escreva a cobrança com pelo menos 10 letras.');
         if (/https?:\/\//i.test(text)) throw bad('Não coloque links na cobrança.');
+        let cid = cidOf(b); /* reenviar com o mesmo id não cria outra cobrança */
+        if (cid) { const ex = await env.DB.prepare('SELECT user_id FROM demands WHERE id = ?').bind(cid).first(); if (ex && ex.user_id === user.id) return json({ id: cid, dup: true }, 200); if (ex) cid = null; }
         await rateLimit(env, 'demands', user.id, 3, DAY);
-        const id = crypto.randomUUID();
+        const id = cid || crypto.randomUUID();
         await env.DB.batch([
           env.DB.prepare('INSERT INTO demands (id, body, user_id, text, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, body, user.id, text, Date.now()),
           env.DB.prepare('INSERT INTO demand_support (demand_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now())
