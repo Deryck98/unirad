@@ -4274,7 +4274,7 @@ async function handle(req, env, ctx) {
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       console.error('erro', e && e.stack || e);
-      return json({ error: 'Erro no servidor. Tente de novo.' }, 500);
+      return json({ error: 'Algo deu errado. Tente de novo.' }, 500);
     }
   }
 }

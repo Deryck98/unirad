@@ -4351,3 +4351,14 @@ body:has(#relog) #toast{z-index:320}
 body.dark-welcome main.pad .falaig p b{color:#fff}
 body.dark-welcome main.pad .falaig .btn{margin:10px 0 0;min-height:48px;padding:0 12px;text-decoration:none;background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
 .mailg{margin:16px 0 0;text-align:center;font-size:22px;font-weight:800;line-height:1.3;color:var(--text);overflow-wrap:anywhere}
+/* ===== RETORNO DOS BOTÕES: texto do andamento no botão (o círculo só aparece se demorar) e "Enviando…" na foto de perfil ===== */
+.btn.anda,.stbtn.anda,.lrow.anda{gap:8px;opacity:1;cursor:progress;white-space:nowrap}
+.anda .bspin{flex:none;animation:spin .8s linear infinite,andaver .01s .4s both}
+@keyframes andaver{from{opacity:0}to{opacity:1}}
+.lrow.anda{justify-content:flex-start}
+.btn.sm.danger{flex:none}
+.avst{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:50%;background:rgba(10,20,40,.86);color:#fff;font-size:12px;font-weight:700;line-height:1.1}
+.edav .avwrap{flex:none}.edav .avst{font-size:0;gap:0}
+.reasonbox .btn.danger,html[data-theme=dark] .reasonbox .btn.danger{background:#c62828;border-color:transparent;color:#fff}
+html:root .chatfs .chpedb .btn.anda{padding:0 4px;gap:5px;font-size:13px}
+html:root #gsheet .edav .btn+.btn{margin:0}

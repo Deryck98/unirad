@@ -1,5 +1,5 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
-import { connect, setAtuar, seVencer, SESSAO_MSG } from './store.js';
+import { connect, setAtuar, seVencer, SESSAO_MSG, ApiError } from './store.js';
 import { emblem, startSmil } from './emblem.js';
 import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
@@ -1171,7 +1171,7 @@ async function openShareOut(id, swap) {
     s.file = new File([blob], 'unirad-publicacao.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Esta publicação não pode ser compartilhada.'; }
+  } catch (e) { s.err = msgDe(e, 'Esta publicação não pode ser compartilhada.'); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* Mural: cartão 9:16 só com números e o nome do local ou da empresa (nada de quem relatou) */
@@ -1221,7 +1221,7 @@ async function openMuralShare(kind, id) {
     s.blob = blob; s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* Mural inteiro: cartão 9:16 só com números da região (relatos, atraso médio, profissionais unidos) e a chamada para relatar.
@@ -1272,7 +1272,7 @@ async function openMuralGeralShare() {
     s.blob = blob; s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* ===== Seu 2026 no UniRad: convite no Início e cartão 9:16 com os números da própria pessoa =====
@@ -1328,7 +1328,7 @@ async function openRetro() {
     const blob = await retroImage(d); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
     s.d = d; s.alt = retroAlt(d); s.blob = blob; s.file = new File([blob], 'unirad-2026.jpg', { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Não deu para abrir agora.'; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para abrir agora.'); }
   if (ui.shareOut === s && ui.modal === 'retro') render();
 }
 function modalRetro() {
@@ -1426,7 +1426,7 @@ async function cuCarrega(mais) {
   if (!mais && !(falhas.cursos && falhas.cursos.busy)) zera('cursos');
   s.busy = true; if (mais) render();
   try { const r = await Store.cursos(s.m, mais ? s.list.length : 0); if (ui.cu !== s) return; s.list = mais ? s.list.concat(r.cursos) : r.cursos; s.more = !!r.more; s.off = !!r.off; s.pode = r.pode; delete falhas.cursos; }
-  catch (e) { if (ui.cu !== s) return; if (s.list) toast(e.message); else falha('cursos', e, () => cuCarrega(), seModal('cursos')); }
+  catch (e) { if (ui.cu !== s) return; if (s.list) toast(msgDe(e)); else falha('cursos', e, () => cuCarrega(), seModal('cursos')); }
   s.busy = false; if (ui.modal === 'cursos') render();
 }
 function abreVitrine() { zera('cursos'); ui.cu = { m: 'todos', list: null }; if (ui.modal) openOver('cursos'); else openModal('cursos'); cuCarrega(); }
@@ -1457,14 +1457,14 @@ function modalLoja() {
 async function abreLoja(id) {
   ui.cuLoja = { id }; if (ui.modal) openOver('loja'); else openModal('loja');
   try { const r = await Store.cursoLoja(id); if (!ui.cuLoja || ui.cuLoja.id !== id) return; ui.cuLoja = { id, v: r.vendedor, cursos: r.cursos }; }
-  catch (e) { if (ui.cuLoja && ui.cuLoja.id === id) ui.cuLoja = { id, err: e.message || 'Esta loja não está disponível.' }; }
+  catch (e) { if (ui.cuLoja && ui.cuLoja.id === id) ui.cuLoja = { id, err: msgDe(e, 'Esta loja não está disponível.') }; }
   if (ui.modal === 'loja') render();
 }
 MODAIS_EXTRA.loja = () => modalLoja(); VOLTA_UM.add('loja');
 async function abreCurso(slug) {
   ui.cuv = { slug }; if (ui.modal) openOver('curso'); else openModal('curso');
   const v = ui.cuv;
-  try { v.c = (await Store.curso(slug)).curso; } catch (e) { v.err = e.message || 'Este curso não está disponível.'; }
+  try { v.c = (await Store.curso(slug)).curso; } catch (e) { v.err = msgDe(e, 'Este curso não está disponível.'); }
   if (ui.cuv === v && ui.modal === 'curso') render();
 }
 function modalCursoNovo() {
@@ -1489,7 +1489,7 @@ function bindCursoNovo() {
   if (ui.cuFoto && pv) { if (!ui.cuFotoUrl) ui.cuFotoUrl = URL.createObjectURL(ui.cuFoto); pv.src = ui.cuFotoUrl; }
   pin.addEventListener('change', async () => {
     const f = pin.files && pin.files[0]; if (!f) return;
-    try { ui.cuFoto = await processImage(f, 1200, 0.85); if (ui.cuFotoUrl) URL.revokeObjectURL(ui.cuFotoUrl); ui.cuFotoUrl = URL.createObjectURL(ui.cuFoto); const p2 = document.getElementById('cuFotoPrev'); if (p2) { p2.src = ui.cuFotoUrl; p2.hidden = false; } } catch (e) { toast(e.message); }
+    try { ui.cuFoto = await processImage(f, 1200, 0.85); if (ui.cuFotoUrl) URL.revokeObjectURL(ui.cuFotoUrl); ui.cuFotoUrl = URL.createObjectURL(ui.cuFoto); const p2 = document.getElementById('cuFotoPrev'); if (p2) { p2.src = ui.cuFotoUrl; p2.hidden = false; } } catch (e) { toast(msgDe(e)); }
     pin.value = '';
   });
 }
@@ -1508,7 +1508,7 @@ async function cursoEnviar(f, d) {
   if (bt) { bt.disabled = true; bt.setAttribute('aria-busy', 'true'); fase(' busy', btnFase('busy', { busy: E ? 'Salvando…' : 'Enviando…' })); }
   const t0 = Date.now(); let r;
   try { if (ui.cuFoto) b.imagem = await subir(ui.cuFoto); else if (E && E.imagem) b.imagem = E.imagem; if (E) r = await Store.cursoEditar(E.id, b); else { r = await Store.cursoNovo({ ...b, cid: cidDe('curso', { ...b, imagem: 0 }, ui.cuFoto) }); tent.delete('curso'); } }
-  catch (e) { delete f.dataset.env; { const cx = f.querySelector('[data-action=close-modal]'); if (cx) cx.hidden = false; } if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); fase('', ini); } return err(e.message || 'Não deu para enviar agora. Confira a internet e tente de novo.'); } /* o que foi digitado continua no formulário */
+  catch (e) { delete f.dataset.env; { const cx = f.querySelector('[data-action=close-modal]'); if (cx) cx.hidden = false; } if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); fase('', ini); } return err(msgDe(e, 'Não deu para enviar agora. Confira a internet e tente de novo.')); } /* o que foi digitado continua no formulário */
   await new Promise((ok) => setTimeout(ok, Math.max(0, BTN_MIN - (Date.now() - t0))));
   const msg = !E ? 'Curso enviado! Vai para aprovação' : r && r.estado === 'analise' ? 'Salvo! Voltou para aprovação' : 'Salvo';
   if (bt) { bt.removeAttribute('aria-busy'); const cx = f.querySelector('[data-action=close-modal]'); if (cx) cx.hidden = true; fase(' bok-on', btnFase('ok', { ok: msg })); } /* confirmação ocupa a linha toda */
@@ -1570,7 +1570,7 @@ async function openCursoOut(c) {
     s.blob = blob; s.file = new File([blob], 'unirad-curso.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* ===== Concursos: tipo de post (cat 'concursos'), campos na coluna "concurso" ===== */
@@ -1653,7 +1653,7 @@ function ccMoverOk() {
   const ate = ccData(v('ate')); if (!ate) return err('Escreva até quando vão as inscrições (dd/mm/aaaa).');
   const ed = v('edital'); if (ed && !ccHttps(ed)) return err('O link do edital precisa começar com https://');
   const id = ui.ccMov.id;
-  ccMove(id, { nome: v('nome'), orgao: v('orgao'), vagas: null, ate, edital: ed ? ccHttps(ed) : '' }).then(() => { ui.ccMov = null; closeModal(); }).catch((e) => err(e.message));
+  ccMove(id, { nome: v('nome'), orgao: v('orgao'), vagas: null, ate, edital: ed ? ccHttps(ed) : '' }).then(() => { ui.ccMov = null; closeModal(); }).catch((e) => err(msgDe(e)));
 }
 function modalSaindo() {
   const u = ui.ccSai || '';
@@ -1668,7 +1668,7 @@ function ccAcao(a, el) {
   if (a === 'cc-mover') {
     const p = findPost((x) => x.id === (ui.menu && ui.menu.id)); if (!p) return true;
     const g = ccPalpite(p);
-    if (g.nome && g.ate) { closeModal(); ccMove(p.id, g).then(() => render()).catch((e) => toast(e.message)); return true; }
+    if (g.nome && g.ate) { closeModal(); ccMove(p.id, g).then(() => render()).catch((e) => toast(msgDe(e))); return true; }
     ui.ccMov = { id: p.id, ...g }; ui.modal = 'ccmover'; render(); setTimeout(ccContadoresMov, 0); return true;
   }
   if (a === 'cc-mover-ok') { ccMoverOk(); return true; }
@@ -1975,7 +1975,7 @@ async function destPede() {
     /* a internet pode ter caído depois de o pedido chegar: antes de repetir, confere se ele já está lá */
     if (!(denovo && (await Store.cursosMeus(true)).pediu)) await Store.sendFeedback('sugestao', DEST_PEDIDO);
     ui.destFase = ''; if (ui.cuMeus) ui.cuMeus.pediu = true;
-  } catch (e) { ui.destFase = 'err'; ui.destErro = e.message || 'Não deu para enviar. Tente de novo.'; }
+  } catch (e) { ui.destFase = 'err'; ui.destErro = msgDe(e, 'Não deu para enviar. Tente de novo.'); }
   if (ui.modal === 'meuscursos') render(); else destPeAtu();
 }
 function modalMeusCursos() {
@@ -1996,7 +1996,7 @@ function modalMeusCursos() {
 }
 async function cuMeusCarrega() {
   const M0 = ui.cuMeus;
-  try { const r = await Store.cursosMeus(true); ui.cuMeus = { ...r, pediu: r.pediu || !!(M0 && M0.pediu) }; } catch (e) { ui.cuMeus = { err: e.message || 'Não deu para carregar agora.' }; }
+  try { const r = await Store.cursosMeus(true); ui.cuMeus = { ...r, pediu: r.pediu || !!(M0 && M0.pediu) }; } catch (e) { ui.cuMeus = { err: msgDe(e, 'Não deu para carregar agora.') }; }
   if (ui.modal === 'meuscursos') render();
 }
 async function cursoAcao2(a, el) {
@@ -2005,34 +2005,34 @@ async function cursoAcao2(a, el) {
   if (a === 'cu-apagar') {
     if (ui.cuDel !== el.dataset.id) { ui.cuDel = el.dataset.id; render(); return true; }
     let msg = '';
-    const ok = await btnRoda(el, async () => { try { await Store.cursoApagar(el.dataset.id); return true; } catch (e) { msg = e.message; return false; } }, { busy: 'Excluindo…', ok: 'Excluído', err: 'Tente de novo' });
+    const ok = await btnRoda(el, async () => { try { await Store.cursoApagar(el.dataset.id); return true; } catch (e) { msg = msgDe(e); return false; } }, { busy: 'Excluindo…', ok: 'Excluído', err: 'Tente de novo' });
     if (!ok) { toast(msg || 'Não deu para excluir agora. Tente de novo.'); return true; }
     ui.cuDel = null; toast('Curso excluído.', false, 2500, true); setTimeout(cuMeusCarrega, 1200); return true;
   }
   if (a === 'cu-pausa') {
     const pz = el.dataset.p === '1'; let msg = '';
-    const ok = await btnRoda(el, async () => { try { await Store.cursoPausa(el.dataset.id, pz); return true; } catch (e) { msg = e.message; return false; } }, { busy: pz ? 'Pausando…' : 'Reativando…', ok: pz ? 'Pausado' : 'Reativado', err: 'Tente de novo' });
+    const ok = await btnRoda(el, async () => { try { await Store.cursoPausa(el.dataset.id, pz); return true; } catch (e) { msg = msgDe(e); return false; } }, { busy: pz ? 'Pausando…' : 'Reativando…', ok: pz ? 'Pausado' : 'Reativado', err: 'Tente de novo' });
     if (!ok) { toast(msg || 'Não deu agora. Tente de novo.'); return true; }
     toast(pz ? 'Curso pausado: saiu da vitrine.' : 'Curso reativado: já está na vitrine.', false, 2500, true); setTimeout(cuMeusCarrega, 1200); return true;
   }
   if (a === 'cu-loja') { if (el.dataset.id) abreLoja(el.dataset.id); return true; }
   if (a === 'cu-loja-share') { const v = ui.cuLoja && ui.cuLoja.v; if (!v) return true; const url = `${SITE}/loja/${v.slug}`; try { if (navigator.share) await navigator.share({ title: `Cursos de ${v.name} no UniRad`, url }); else { await navigator.clipboard.writeText(url); toast('Link da loja copiado.'); } } catch { /* cancelado */ } return true; }
-  if (a === 'adm-cu-lemb') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { destaque: 'lembrar' }); toast('Lembrete enviado no sino.'); } catch (e) { el.disabled = false; toast(e.message); } return true; }
-  if (a === 'adm-cu-tirar') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, el.dataset.v || 'retirar', ''); toast(el.dataset.v === 'aprovar' ? 'Curso de volta na vitrine.' : 'Curso tirado da vitrine. Quem vende recebe um aviso.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-lemb') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { destaque: 'lembrar' }); toast('Lembrete enviado no sino.'); } catch (e) { el.disabled = false; toast(msgDe(e)); } return true; }
+  if (a === 'adm-cu-tirar') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, el.dataset.v || 'retirar', ''); toast(el.dataset.v === 'aprovar' ? 'Curso de volta na vitrine.' : 'Curso tirado da vitrine. Quem vende recebe um aviso.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
   if (a === 'cu-dest') { if (ui.destFase !== 'busy') ui.destFase = ''; openOver('destben'); return true; }
   if (a === 'cu-pdest') { destPede(); return true; }
   /* Painel do fundador, aba Cursos */
-  if (a === 'adm-cu-ok') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, 'aprovar', ''); toast('Curso aprovado. Já aparece na vitrine.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-ok') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, 'aprovar', ''); toast('Curso aprovado. Já aparece na vitrine.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
   if (a === 'adm-cu-mot') { ui.adm.cuMot = ui.adm.cuMot && ui.adm.cuMot.id === el.dataset.id && ui.adm.cuMot.acao === el.dataset.acao ? null : { id: el.dataset.id, acao: el.dataset.acao }; render(); const t = document.getElementById('cuMotTx'); if (t) t.focus(); return true; }
   if (a === 'adm-cu-env') {
     const mo = ui.adm.cuMot, tx = (document.getElementById('cuMotTx') || {}).value || ''; if (!mo) return true;
     if (tx.trim().length < 3) { toast(mo.acao === 'recusar' ? 'Escreva o motivo da recusa.' : 'Escreva o que precisa corrigir.'); return true; }
-    el.disabled = true; try { await Store.adminCursoDecisao(mo.id, mo.acao, tx.trim()); ui.adm.cuMot = null; toast(mo.acao === 'recusar' ? 'Curso recusado. Quem vende recebe o motivo.' : 'Pedido de correção enviado.'); } catch (e) { el.disabled = false; toast(e.message); return true; } return admLoad('cur'), true;
+    el.disabled = true; try { await Store.adminCursoDecisao(mo.id, mo.acao, tx.trim()); ui.adm.cuMot = null; toast(mo.acao === 'recusar' ? 'Curso recusado. Quem vende recebe o motivo.' : 'Pedido de correção enviado.'); } catch (e) { el.disabled = false; toast(msgDe(e)); return true; } return admLoad('cur'), true;
   }
-  if (a === 'adm-cu-selo') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { conferido: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Selo Vendedor conferido dado.' : 'Selo tirado.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
-  if (a === 'adm-cu-botao') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { botao: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Botão de venda ligado.' : 'Botão de venda desligado: o botão e a etiqueta saem dos status dessa pessoa.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
-  if (a === 'adm-cu-dest') { el.disabled = true; try { const r = await Store.adminVendedor(el.dataset.id, { destaque: el.dataset.v }); toast(el.dataset.v === 'tirar' ? 'Destaque tirado.' : `Destaque ativo até ${diaMes(r.destaque)}${r.gratis ? ' (mês grátis)' : ''}.`); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
-  if (a === 'adm-cu-preco') { const v = precoVal((document.getElementById('cuPrecoIn') || {}).value); try { const r = await Store.adminCursosPreco(v); toast(r.preco == null ? 'Preço do plano: a definir.' : `Preço do plano: ${cuPreco(r.preco)} por mês.`); } catch (e) { toast(e.message); return true; } return admLoad('cur'), true; }
+  if (a === 'adm-cu-selo') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { conferido: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Selo Vendedor conferido dado.' : 'Selo tirado.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-botao') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { botao: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Botão de venda ligado.' : 'Botão de venda desligado: o botão e a etiqueta saem dos status dessa pessoa.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-dest') { el.disabled = true; try { const r = await Store.adminVendedor(el.dataset.id, { destaque: el.dataset.v }); toast(el.dataset.v === 'tirar' ? 'Destaque tirado.' : `Destaque ativo até ${diaMes(r.destaque)}${r.gratis ? ' (mês grátis)' : ''}.`); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-preco') { const v = precoVal((document.getElementById('cuPrecoIn') || {}).value); try { const r = await Store.adminCursosPreco(v); toast(r.preco == null ? 'Preço do plano: a definir.' : `Preço do plano: ${cuPreco(r.preco)} por mês.`); } catch (e) { toast(msgDe(e)); return true; } return admLoad('cur'), true; }
   return false;
 }
 MODAIS_EXTRA.meuscursos = () => modalMeusCursos(); VOLTA_UM.add('meuscursos');
@@ -2142,6 +2142,58 @@ async function btnRoda(el, fn, txt) {
   el._btnT = setTimeout(() => { delete el.dataset.fase; el.className = el.className.replace(/ (busy|bok-on|berr)\b/g, ''); el.innerHTML = ini; el.disabled = false; }, BTN_FIM);
   return ok;
 }
+/* ===== RETORNO DOS BOTÕES: um jeito só para o que grava, envia, apaga ou muda algo =====
+   andamento(b, 'Salvando…')  o botão mostra o que está fazendo e trava (o círculo gira se passar de 0,4 s); andamento(b) devolve o texto
+   faz(el, fn, anda, certo)   ação sem pergunta: deu certo, aviso curto com ✓; deu erro, janela "Não deu certo" com "Tentar de novo"
+   pergunta({ t, tx, sim, anda, certo, fn, perigo })  janela que pergunta antes e faz a ação ali mesmo, com o mesmo andamento e o mesmo erro
+   Nos formulários, busy(f, true) usa o mesmo andamento e o erro deixa "Tentar de novo" no botão. Tudo devolve true quando a ação foi feita. */
+const ALGO = 'Algo deu errado. Tente de novo.';
+/* mensagem para a pessoa: a do servidor ou a escrita no app. Falha interna (TypeError e parecidas) nunca aparece: vai para o registro do navegador */
+const msgDe = (e, padrao = ALGO) => { if (e instanceof ApiError || (e && e.constructor === Error)) return e.message || padrao; if (e) console.error(e); return ALGO; };
+const feito = (m) => toast(m, false, 0, true);
+function andamento(b, txt) {
+  if (!b) return;
+  if (txt) { if (b._rot === undefined) b._rot = b.innerHTML; b.disabled = true; b.setAttribute('aria-busy', 'true'); b.classList.add('anda'); b.innerHTML = btnFase('busy', { busy: txt }); }
+  else if (b._rot !== undefined) { b.innerHTML = b._rot; delete b._rot; b.disabled = false; b.removeAttribute('aria-busy'); b.classList.remove('anda'); }
+}
+async function faz(el, fn, anda, certo) {
+  try { await fn(); }
+  catch (e) {
+    if (e && (e.sessao || e.cancelado)) throw e;
+    if (el) travaTira(travaDe(el));
+    return pergunta({ erro: e, fn, anda, certo });
+  }
+  if (certo) feito(certo);
+  return true;
+}
+async function pergunta(o) {
+  let ok = false, indo = null, erro = o.erro, vez = '';
+  const btns = (sim, cls) => `<button type="button" class="btn big${cls}" data-why="ok">${sim}</button><button type="button" class="btn out big" data-why="">Cancelar</button>`;
+  const corpo = () => (erro ? `<b>Não deu certo</b><p class="envtx" role="alert">${esc(msgDe(erro))}</p>${btns('Tentar de novo', '')}`
+    : o.corpo || `<b>${esc(o.t)}</b><p class="envtx">${esc(o.tx)}</p>${btns(o.sim || 'Apagar', o.perigo === false ? '' : ' danger')}`);
+  await janelinha(erro ? 'Não deu certo' : o.t, corpo(), (b, d, fecha) => {
+    if (indo) return;
+    if (!erro) vez = b.dataset.why;
+    d.querySelectorAll('button').forEach((x) => { x.disabled = true; }); andamento(b, o.anda || 'Apagando…');
+    indo = (async () => {
+      try { await o.fn(vez); ok = true; fecha('ok'); return; } catch (e) {
+        if (e && e.cancelado) { erro = null; toast(e.message); fecha(''); return; }
+        if (!e || !e.sessao) erro = e || new Error(ALGO);
+      }
+      indo = null; if (!d.isConnected) return; /* fechou antes do resultado: o erro abre de novo, logo abaixo */
+      const g = d.querySelector('.grab'); while (g.nextSibling) g.nextSibling.remove();
+      g.insertAdjacentHTML('afterend', corpo()); g.parentElement.setAttribute('aria-label', erro ? 'Não deu certo' : o.t);
+    })();
+  });
+  if (indo) { await indo; if (!ok && erro) return pergunta({ ...o, erro, fn: () => o.fn(vez) }); }
+  if (ok && o.certo) feito(o.certo);
+  return ok;
+}
+/* denunciar: "Qual o motivo?" e, ao tocar no motivo, "Enviando…" ali mesmo */
+const denuncia = (fn) => pergunta({ t: 'Qual o motivo?', anda: 'Enviando…', certo: 'Denúncia enviada. Obrigado.', fn,
+  corpo: `<b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>` });
+const NAO_VOLTA = 'Isso não pode ser desfeito.';
+const apagaPergunta = (com, fn, certo, adm) => pergunta({ t: com ? 'Apagar este comentário?' : 'Apagar este post?', tx: `${adm ? 'Você está apagando como administrador. ' : ''}${NAO_VOLTA}`, fn, certo });
 /* Painel: linha fixa embaixo do botão ("Atualizado às 17:01" ou "Não deu para atualizar.") */
 const admAtuTxt = (st) => `<span class="aatu${st.err ? ' err' : ''}" role="status">${st.err ? 'Não deu para atualizar.' : st.at ? `Atualizado às ${horaManaus(st.at)}` : ''}</span>`;
 const admAtuBtn = (st, action) => `<button type="button" class="btn out sm abtu${btnCls(st.fase)}" data-action="${action}"${st.fase === 'busy' ? ' disabled aria-busy="true"' : ''}>${btnFase(st.fase, { ini: 'Atualizar' })}</button>`;
@@ -2309,14 +2361,14 @@ async function admLoad(tab) {
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr' && A.f === 'corr') A.corrL = await Store.adminCorrecoes();
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
-    else if (tab === 'cur') { try { A.cur = await Store.adminCursos(); } catch (e) { A.cur = { err: e.message }; } }
-    else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: e.message }; } }
+    else if (tab === 'cur') { try { A.cur = await Store.adminCursos(); } catch (e) { A.cur = { err: msgDe(e) }; } }
+    else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: msgDe(e) }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'loj') await ljAdmCarrega();
     else if (tab === 'selo') A.selos = await Store.adminSelos();
     else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; A.crel = await Store.adminCrel().catch(() => ({ off: true })); }
     if (falhas.adm) zera('adm');
-  } catch (e) { toast(e.message); falha('adm', e, () => admLoad(tab), seModal('admin')); }
+  } catch (e) { toast(msgDe(e)); falha('adm', e, () => admLoad(tab), seModal('admin')); }
   if (ui.modal === 'admin') render();
 }
 
@@ -2410,7 +2462,7 @@ async function loadPview() {
     if (ui.pview !== v) return;
     const off = !!e.offline;
     if (off && v.post) toast('Sem internet. Mostrando o que já estava carregado.');
-    else { v.post = null; v.err = off ? 'Não deu para abrir a publicação. Confira a conexão e tente de novo.' : e.message || 'Esta publicação não está disponível.'; v.offline = off; }
+    else { v.post = null; v.err = off ? 'Não deu para abrir a publicação. Confira a conexão e tente de novo.' : msgDe(e, 'Esta publicação não está disponível.'); v.offline = off; }
   }
   if (ui.modal === 'pview') { render(); if (v.goto && v.post) pvGoto(v); }
 }
@@ -2554,7 +2606,7 @@ const falhas = {}, buscas = {}, guardado = new Map();
 const zera = (...ks) => { for (const k of ks) { delete falhas[k]; delete buscas[k]; } };
 const seModal = (m) => () => { if (ui.modal === m) render(); };
 const seAba = (t) => () => { if (ui.tab === t) render(); };
-const falhaDe = (e, velho) => { const rede = !e || e.offline || !e.status || e.status >= 500; return { rede, velho: !!velho, txt: rede ? 'Confira sua internet.' : e.message }; };
+const falhaDe = (e, velho) => { const rede = !e || e.offline || !e.status || e.status >= 500; return { rede, velho: !!velho, txt: rede ? 'Confira sua internet.' : msgDe(e) }; };
 const naoCarregou = (k) => { const f = falhas[k]; return `<div class="naocar" role="alert"><p><b>Não carregou.</b> ${esc(f.txt)}</p><button type="button" class="btn${f.busy ? ' busy' : ''}" data-action="tenta" data-k="${k}"${f.busy ? ' disabled aria-busy="true"' : ''}>${f.busy ? btnFase('busy', { busy: 'Carregando…' }) : 'Tentar de novo'}</button></div>`; };
 const espera = (k) => (falhas[k] ? naoCarregou(k) : loadingBox);
 const semNet = (k) => (falhas[k] && falhas[k].velho ? '<div class="semnet" role="status">Sem internet. Mostrando o que já estava salvo.</div>' : '');
@@ -2890,12 +2942,12 @@ async function vezTroca(inp) {
     const b = await processImage(f, 1280, 0.82), url = URL.createObjectURL(b), im = await loadImg(url);
     if (n.url && !n.key) URL.revokeObjectURL(n.url);
     n.blob = b; n.url = url; n.key = null; n.ar = im.naturalWidth / im.naturalHeight || null; ui.stPos.img = ST_POS0().img; render();
-  } catch (e) { toast(e.message || 'Não consegui abrir a foto.'); }
+  } catch (e) { toast(msgDe(e, 'Não consegui abrir a foto.')); }
 }
 async function abreVezMural(m) {
   ui.vez = { m, d: null };
   if (ui.modal) openOver('vezmural'); else openModal('vezmural');
-  try { ui.vez.d = await Store.vezVer(m, true); } catch (e) { ui.vez.err = e.message; }
+  try { ui.vez.d = await Store.vezVer(m, true); } catch (e) { ui.vez.err = msgDe(e); }
   if (ui.modal === 'vezmural') render();
 }
 function modalVezMural() {
@@ -2933,7 +2985,7 @@ async function vezAcao(a, el) {
   if (a === 'vez-den') {
     const V = ui.vez; if (!V || !V.d || V.den === 2) return true;
     if (!V.den) { V.den = 1; render(); return true; }
-    try { await Store.vezDenunciar(V.d.id); V.den = 2; } catch (e) { toast(e.message); V.den = 0; }
+    try { await Store.vezDenunciar(V.d.id); V.den = 2; } catch (e) { toast(msgDe(e)); V.den = 0; }
     render(); return true;
   }
   return false;
@@ -3251,12 +3303,12 @@ function bindStSld() {
     if (ativo !== e.pointerId) return; e.stopPropagation(); ativo = null; t.classList.remove('arrasta');
     const v = val(e.clientX); poe(v); if (!stPausa()) ov.classList.remove('paused');
     const antes = s.sld; s.sld = { ...(antes || {}), my: v };
-    try { const r = await Store.storyDeslizeEnvia(s.id, v); s.sld = r; } catch (er) { s.sld = antes; toast(er.message || 'Resposta não enviada. Tente de novo.'); }
+    try { const r = await Store.storyDeslizeEnvia(s.id, v); s.sld = r; } catch (er) { s.sld = antes; toast(msgDe(er, 'Resposta não enviada. Tente de novo.')); }
     stSldPinta(s);
   };
   t.addEventListener('pointerup', solta); t.addEventListener('pointercancel', solta);
   t.addEventListener('click', (e) => e.stopPropagation());
-  t.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const v = Math.max(0, Math.min(100, (+t.getAttribute('aria-valuenow') || 0) + (e.key === 'ArrowRight' ? 10 : -10))); poe(v); Store.storyDeslizeEnvia(s.id, v).then((r) => { s.sld = r; stSldPinta(s); }).catch((er) => toast(er.message)); });
+  t.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const v = Math.max(0, Math.min(100, (+t.getAttribute('aria-valuenow') || 0) + (e.key === 'ArrowRight' ? 10 : -10))); poe(v); Store.storyDeslizeEnvia(s.id, v).then((r) => { s.sld = r; stSldPinta(s); }).catch((er) => toast(msgDe(er))); });
 }
 /* folha de Figurinhas: [ação, nome, ícone, cor]; cada uma abre o que já existia (só mudou de lugar) */
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -3316,7 +3368,7 @@ function bindFig() {
     fi.addEventListener('change', async () => {
       const f = fi.files && fi.files[0]; fi.value = ''; if (!f) return;
       /* o mesmo preparo das outras fotos: até 1280 px e no máximo o mesmo tamanho de envio */
-      try { const b = await processImage(f, 1280, 0.82); stFoto2Tira(); ui.stFoto2 = { blob: b, url: URL.createObjectURL(b), w: b._w, h: b._h }; ui.stX = null; render(); } catch (e) { toast(e.message || NOT_PHOTO); }
+      try { const b = await processImage(f, 1280, 0.82); stFoto2Tira(); ui.stFoto2 = { blob: b, url: URL.createObjectURL(b), w: b._w, h: b._h }; ui.stX = null; render(); } catch (e) { toast(msgDe(e, NOT_PHOTO)); }
     });
   }
   const l = document.getElementById('sxLink');
@@ -3389,14 +3441,14 @@ async function stFaseAcao(a, el) {
       if (a === 'st-ask-den') { await Store.storyPerguntaAcao(s.id, id, 'denunciar'); ui.sv.askDen = null; toast('Pergunta denunciada.'); }
       if (a === 'st-ask-del') await Store.storyPerguntaApagar(s.id, id);
       s.asks = (s.asks || []).filter((x) => x.id !== id); const o = document.getElementById('stv'); if (o) { o.outerHTML = modalStory(); bindStory(); }
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(msgDe(e)); }
     return true;
   }
   if (a === 'st-cnt-av' && c) {
     const s = c.s, d = s.cnt || {}; if (s.mine || d.off || d.pend) return true;
     const on = !d.on; d.pend = true; s.cnt = { ...d, on }; stCntPinta(s);
     try { const r = await Store.storyContagem(s.id, on); s.cnt = { ...s.cnt, on: !!r.on, pend: false }; if (r.on) toast('Pronto: quando a contagem acabar, o sino avisa.'); }
-    catch (e) { s.cnt = { ...d, pend: false }; toast(e.message); }
+    catch (e) { s.cnt = { ...d, pend: false }; toast(msgDe(e)); }
     stCntPinta(s); return true;
   }
   if (a === 'st-sld-lista') { const sv = ui.sv; if (!sv) return true; if (!sv.panel) { const b = document.querySelector('#stv [data-action="st-views"]'); if (b) b.click(); } setTimeout(() => { const t = document.querySelector('#stv .stpanel .stsldlista'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); return true; }
@@ -3405,7 +3457,8 @@ async function stFaseAcao(a, el) {
   if (a === 'st-den-alvo') { ui.stDen.com = el.dataset.id || ''; render(); return true; }
   if (a === 'st-den-mot') {
     const D = ui.stDen; if (!D || D.env) return true; D.env = true;
-    try { await Store.storyDenunciar(D.id, el.dataset.m, D.com || null); toast('Denúncia enviada. Obrigado.'); closeModal(); } catch (e) { D.env = false; toast(e.message); }
+    andamento(el, 'Enviando…');
+    try { if (await faz(null, () => Store.storyDenunciar(D.id, el.dataset.m, D.com || null), 'Enviando…', 'Denúncia enviada. Obrigado.')) closeModal(); } finally { D.env = false; andamento(el); }
     return true;
   }
   return false;
@@ -3454,11 +3507,11 @@ async function stComEnvia() {
   i.disabled = true;
   if (ui.sv.ask) { /* caixinha: a pergunta vai só para quem publicou */
     try { await Store.storyPergunta(c.s.id, t); ui.sv.com = false; ui.sv.ask = false; i.blur(); stComAbre(false); toast('Pergunta enviada. Só quem publicou vê.'); }
-    catch (e) { i.disabled = false; toast(e.message); }
+    catch (e) { i.disabled = false; toast(msgDe(e)); }
     return;
   }
   try { const r = await Store.storyComment(c.s.id, t); c.s.coms = r.comments || []; ui.sv.com = false; i.blur(); stComAbre(false); toast('Comentário publicado.'); }
-  catch (e) { i.disabled = false; toast(e.message); }
+  catch (e) { i.disabled = false; toast(msgDe(e)); }
 }
 async function stComAcao(a, el) {
   if (a === 'st-com') { stCJan(true); return true; }
@@ -3470,7 +3523,7 @@ async function stComAcao(a, el) {
     const c = curStory(), id = el.dataset.id; if (!c || !ui.sv) return true;
     if (ui.sv.comDel !== id) { ui.sv.comDel = id; const o = document.getElementById('stv'); if (o) o.classList.add('paused'); stComPinta(c.s); const b = document.getElementById('stcoms'); if (b && !(c.s.mine && ui.sv.panel)) b.innerHTML = stComBaloes(c.s); return true; }
     ui.sv.comDel = null;
-    try { await Store.storyCommentDel(c.s.id, id); c.s.coms = (c.s.coms || []).filter((x) => x.id !== id); toast('Comentário apagado.'); } catch (e) { toast(e.message); }
+    try { await Store.storyCommentDel(c.s.id, id); c.s.coms = (c.s.coms || []).filter((x) => x.id !== id); toast('Comentário apagado.'); } catch (e) { toast(msgDe(e)); }
     stComPinta(c.s); const o = document.getElementById('stv'); if (o && !stPausa()) o.classList.remove('paused');
     return true;
   }
@@ -3512,7 +3565,7 @@ async function stCJanEnvia(txt) {
     if (i && txt == null) i.value = '';
     stCJanPinta(c.s); const n = document.getElementById('stcomn'); if (n) n.textContent = c.s.coms.length;
     const b = document.getElementById('stcoms'); if (b) b.innerHTML = stComBaloes(c.s);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(msgDe(e)); }
   ui.sv.cjEnv = false;
 }
 function bindStCJan() {
@@ -3708,10 +3761,10 @@ function stGrupo(d) {
 function curStory() { const g = ui.sv && storyList()[ui.sv.g]; return g ? { g, s: g.stories[ui.sv.i] } : null; }
 async function stReply(rapido) {
   const c = curStory(), inp = document.getElementById('strin'); if (!c || !inp || c.g.anon || c.g.mine) return;
-  if (rapido) { try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: rapido }); } catch (e) { toast(e.message); } return; }
+  if (rapido) { try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: rapido }); } catch (e) { toast(msgDe(e)); } return; }
   const msg = inp.value.trim(); if (!msg) return;
   inp.disabled = true;
-  try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: msg }); inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(e.message); }
+  try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: msg }); inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(msgDe(e)); }
   inp.disabled = false;
 }
 /* mostra/esconde o balão "Veja o post ›"; enquanto aparece, o status fica pausado; some sozinho em 4 s */
@@ -3838,7 +3891,7 @@ function vFecha() { vLarga(); ui.vid = null; const c = vCam(); if (c) c.remove()
 function vVolta() { const v = ui.vid; if (v.tela === 'menu') { vFecha(); return; } vLarga(); v.tela = 'menu'; v.erro = ''; vPinta(); }
 function vAbre() {
   if (ui.vid) return; ui.vid = { tela: 'menu', quota: null, face: 'environment' }; pushH(); stopCam(); vPinta();
-  const v = ui.vid; Store.videoQuota().then((q) => { v.quota = q; }, (e) => { v.erro = e.message; }).then(() => { if (ui.vid === v && v.tela === 'menu') vPinta(); });
+  const v = ui.vid; Store.videoQuota().then((q) => { v.quota = q; }, (e) => { v.erro = msgDe(e); }).then(() => { if (ui.vid === v && v.tela === 'menu') vPinta(); });
 }
 function vEntra(tela) { const v = ui.vid; if (v.tela === 'menu') pushH(); v.tela = tela; vPinta(); }
 function vPinta() {
@@ -3894,7 +3947,7 @@ function vRec() {
 async function vRecPara() {
   const v = ui.vid, r = v && v.rec; if (!r) return; if (r.passou() < 1) return; v.rec = null; clearInterval(v.rel);
   try { const x = await r.para(); if (ui.vid !== v) return; vParaCamera(); if (!x.blob.size) throw new Error('A gravação falhou. Tente de novo.'); await vPronto(x.blob, x.seg); }
-  catch (e) { if (ui.vid === v) { v.erro = e.message; history.back(); } }
+  catch (e) { if (ui.vid === v) { v.erro = msgDe(e); history.back(); } }
 }
 /* ---- escolher, cortar e reduzir */
 async function vEscolheu(f) {
@@ -3910,7 +3963,7 @@ function vCorta(v) {
 }
 async function vLigaCorte() {
   const v = ui.vid, e = document.getElementById('vidver'), $ = (i) => document.getElementById(i);
-  try { await abreVideo(v.url, e); } catch (x) { if (ui.vid === v && v.tela === 'corta') { v.erro = x.message; history.back(); } return; }
+  try { await abreVideo(v.url, e); } catch (x) { if (ui.vid === v && v.tela === 'corta') { v.erro = msgDe(x); history.back(); } return; }
   if (ui.vid !== v || !e.isConnected) return;
   v.dur = e.duration; const longo = v.dur > v.max + 0.5; if (!longo) v.ini = 0;
   $('vidct').textContent = longo ? `Seu vídeo tem ${vMin(v.dur)}. Escolha ${v.max} segundos.` : `Seu vídeo · ${vMin(v.dur)}`;
@@ -3944,7 +3997,7 @@ async function vUsar() {
     if (sinal.cancelado || ui.vid !== v) return;
     if (r.blob.size > vMax()) { v.falha = { txt: `Mesmo reduzido, o vídeo ficou com ${vMB(r.blob.size)}. Quer cortar um pedaço?`, corta: Math.max(3, Math.floor(r.seg * vMax() / r.blob.size * 0.9)) }; return vPinta(); }
     await vPronto(r.blob, r.seg);
-  } catch (e) { if (ui.vid === v && !sinal.cancelado) { v.erro = e.message || 'Não consegui reduzir este vídeo.'; history.back(); } }
+  } catch (e) { if (ui.vid === v && !sinal.cancelado) { v.erro = msgDe(e, 'Não consegui reduzir este vídeo.'); history.back(); } }
 }
 /* pronto: a capa entra no editor no lugar da foto e o vídeo toca por cima dela */
 async function vPronto(blob, seg) {
@@ -4196,7 +4249,7 @@ async function snPick(inp) {
     if (fs.length > 1 && !have && !(ui.sn && ui.sn.fila)) { inp.value = ''; return snEscolhe(fs); }
     if (fs.length === 1 && !have) snSetBlob(await processImage(fs[0], 1280, 0.82));
     else await snAddParts(fs);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(msgDe(e)); }
   inp.value = '';
 }
 function bindSn() {
@@ -4463,7 +4516,7 @@ async function sendComment(p, c) {
       return updateComments(p);
     }
     if (/Confirme a sua senha/.test(e.message || '')) { atuSet(false); render(); } /* a confirmação de 24 h venceu: volta à conta pessoal */
-    if (!e.offline) toast(e.message);
+    if (!e.offline) toast(msgDe(e));
     else if (ui.cpost !== p.id || ui.modal !== 'comments') toast('Comentário não enviado. Abra os comentários para tentar de novo.');
   }
   updateComments(p);
@@ -4769,7 +4822,7 @@ MODAIS_EXTRA.crnew = () => modalCrelNew(); MODAIS_EXTRA.crel = () => modalCrel()
 async function openCrel(id, swap) {
   ui.crel = { id }; if (swap) { ui.modal = 'crel'; render(); } else openOver('crel');
   const C = ui.crel;
-  try { C.d = await Store.crelResumo(id); } catch (e) { C.err = e.message; }
+  try { C.d = await Store.crelResumo(id); } catch (e) { C.err = msgDe(e); }
   if (ui.crel === C && ui.modal === 'crel') render();
 }
 /* cartão 9:16 dos relatos sobre o conselho: só o nome do órgão, assuntos e número de pessoas */
@@ -4818,7 +4871,7 @@ async function openCrelShare(id) {
     s.blob = blob; s.file = new File([blob], 'unirad-conselho.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* Nota do CRTR ou do CONTER: cartão 9:16 com a nota geral, quantas avaliações e os assuntos que já têm 3 respostas.
@@ -4907,7 +4960,7 @@ async function openCouncilShare(id) {
     s.blob = blob; s.file = new File([blob], 'unirad-nota-conselho.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = e.message || 'Não deu para compartilhar agora.'; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 function modalCouncil() {
@@ -5247,7 +5300,7 @@ function profileForm(u) {
   return `<form data-form="profile" novalidate>
       <div class="edatal" role="group" aria-label="Ir para">${[['ed-nome', 'Foto e nome'], ['ed-bio', 'Bio e links'], ['ed-prof', 'Profissional'], ['ed-capa', 'Capa']].map(([id, t]) => `<button type="button" data-action="ed-ir" data-id="${id}">${t}</button>`).join('')}</div>
       <section class="edg" id="ed-nome"><h4 class="edgt">Foto e nome<small class="muted">Como você aparece para os colegas</small></h4>
-      ${u.id && Store.mode === 'api' && document.getElementById('avatarIn') ? `<div class="edav">${avatar(u.name, u.avatar, 'md')}<button type="button" class="btn out sm" data-action="change-avatar">${ic('camera', 16)} Trocar foto</button></div>` : ''}
+      ${u.id && Store.mode === 'api' && document.getElementById('avatarIn') ? `<div class="edav"><span class="avwrap">${avatar(u.name, u.avatar, 'md')}${avCapa()}</span><button type="button" class="btn out sm" data-action="change-avatar">${ic('camera', 16)} Trocar foto</button>${ui.user.avatar ? '<button type="button" class="btn out sm danger" data-action="remove-avatar">Remover</button>' : ''}</div>` : ''}
       <label>Nome que aparece no app <i class="req">*</i><input name="dname" maxlength="40" required placeholder="Ex.: seu primeiro nome ou apelido" value="${esc(u.name)}"></label>
       <p class="muted small" style="margin-top:-4px">Pode ser só o primeiro nome, um apelido ou como preferir. Troca também nas suas publicações antigas (as anônimas continuam anônimas).</p>
       ${u.id && Store.mode === 'api' ? `<button type="button" class="lrow regrow" data-action="tr-open"><span>Região do CRTR<small class="muted">${esc(trLabel(Number(u.region)))}</small></span><span class="lkn">Trocar</span>${ic('chev', 18)}</button>` : ''}
@@ -5331,7 +5384,7 @@ async function abrePagar(plano) {
   const [mo, key] = PAG_MODAL[plano] || ['pagar', 'pg'];
   const P = (ui[key] = { plano, d: null });
   if (ui.modal) openOver(mo); else openModal(mo);
-  try { P.d = await Store.seloCompra(); } catch (e) { P.err = e.message; }
+  try { P.d = await Store.seloCompra(); } catch (e) { P.err = msgDe(e); }
   if (['pagar', 'pagplus', 'pagpix'].includes(ui.modal)) render();
 }
 const pagAtual = () => (ui.modal === 'pagpix' ? ui.pgX : ui.modal === 'pagplus' ? ui.pgP : ui.pg);
@@ -5411,7 +5464,7 @@ async function pagAcao(a, el) {
   if (a === 'pg-ja') { P.ja = true; render(); const i = document.getElementById('pgPag'); if (i) i.focus(); return true; }
   if (a === 'pg-gratis') {
     P.busy = true; render();
-    try { await Store.seloGratis(); toast('Pronto! Seu selo verde está ativo.'); ui.user = { ...ui.user, ...(await Store.meNow()) }; ui.posts = null; P.d = await Store.seloCompra(); } catch (e) { toast(e.message); }
+    try { await Store.seloGratis(); toast('Pronto! Seu selo verde está ativo.'); ui.user = { ...ui.user, ...(await Store.meNow()) }; ui.posts = null; P.d = await Store.seloCompra(); } catch (e) { toast(msgDe(e)); }
     P.busy = false; render(); return true;
   }
   if (a === 'pg-enviar') {
@@ -5420,7 +5473,7 @@ async function pagAcao(a, el) {
     if (nome && nome.length < 3) { if (er) er.textContent = 'Escreva o nome como aparece no Pix, ou deixe em branco.'; return true; } /* opcional */
     P.busy = true; render();
     try { await Store.seloPedido(P.plano, nome); P.d = await Store.seloCompra(); P.busy = false; P.ja = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); }
-    catch (e) { P.busy = false; render(); const e2 = document.getElementById('pgErr'); if (e2) e2.textContent = e.message; }
+    catch (e) { P.busy = false; render(); const e2 = document.getElementById('pgErr'); if (e2) e2.textContent = msgDe(e); }
     return true;
   }
   return false;
@@ -5496,7 +5549,7 @@ MODAIS_EXTRA.ljvit = modalLjVit; MODAIS_EXTRA.ljprod = modalLjProd; MODAIS_EXTRA
 for (const m of ['ljprod', 'ljpix', 'ljmeus', 'ljtermos']) VOLTA_UM.add(m);
 async function ljCarrega() {
   const L = ui.lj || (ui.lj = {});
-  try { L.d = await Store.loja(); L.err = null; } catch (e) { if (!L.d) L.err = e.message; }
+  try { L.d = await Store.loja(); L.err = null; } catch (e) { if (!L.d) L.err = msgDe(e); }
   if (String(ui.modal || '').startsWith('lj')) render();
 }
 async function ljAcao(a, el) {
@@ -5509,7 +5562,7 @@ async function ljAcao(a, el) {
   if (a === 'lj-comprar') {
     L.id = el.dataset.id; L.valor = null; L.guardado = false; openOver('ljpix');
     try { const q = await Store.lojaCotar(L.id); L.valor = q.centavos; L.guardado = !!q.guardado; if (ui.modal === 'ljpix') render(); }
-    catch (e) { toast(e.message); }
+    catch (e) { toast(msgDe(e)); }
     return true;
   }
   if (a === 'lj-ler') { try { localStorage.setItem(LJ_SALVOS, JSON.stringify([...new Set([...ljSalvos(), el.dataset.id])])); } catch { /* ok */ } location.assign('/api/loja/ler/' + encodeURIComponent(el.dataset.id)); return true; }
@@ -5519,7 +5572,7 @@ async function ljAcao(a, el) {
     if (nome && nome.length < 3) { if (er) er.textContent = 'Escreva o nome como aparece no Pix, ou deixe em branco.'; return true; }
     L.busy = true; el.disabled = true;
     try { await Store.lojaPedido(L.id, nome); L.busy = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); await ljCarrega(); }
-    catch (e) { L.busy = false; el.disabled = false; if (er) er.textContent = e.message; }
+    catch (e) { L.busy = false; el.disabled = false; if (er) er.textContent = msgDe(e); }
     return true;
   }
   return ljAdmAcao(a, el);
@@ -5565,7 +5618,7 @@ function ljLancForm(c) {
 }
 async function ljAdmCarrega() {
   const A = ui.adm; if (!A) return;
-  try { A.loja = await Store.adminLoja(); } catch (e) { A.loja = { err: e.message }; }
+  try { A.loja = await Store.adminLoja(); } catch (e) { A.loja = { err: msgDe(e) }; }
   if (ui.modal === 'admin' && A.tab === 'loj') render();
 }
 async function ljAdmAcao(a, el) {
@@ -5588,7 +5641,7 @@ async function ljAdmAcao(a, el) {
       toast('Salvo.');
     }
     await ljAdmCarrega();
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(msgDe(e)); }
   return true;
 }
 document.addEventListener('change', async (ev) => {
@@ -5596,7 +5649,7 @@ document.addEventListener('change', async (ev) => {
   const id = i.closest('.ljform').dataset.id, rot = i.parentElement.querySelector('span');
   rot.textContent = 'Enviando…';
   try { await Store.adminLojaArquivo(id, tipo, i.files[0]); rot.textContent = '✓ enviado'; const x = ui.adm.loja.produtos.find((y) => y.id === id); if (x) x[tipo] = true; toast('Arquivo enviado.'); }
-  catch (e) { rot.textContent = 'não enviou'; toast(e.message); }
+  catch (e) { rot.textContent = 'não enviou'; toast(msgDe(e)); }
   i.value = '';
 });
 
@@ -5613,7 +5666,7 @@ function cvCartao(cv, foto) {
 }
 async function abreCvMeu() {
   ui.cvm = null; if (ui.modal) openOver('cvmeu'); else openModal('cvmeu');
-  try { ui.cvm = await Store.cvMeu(); } catch (e) { ui.cvm = { err: e.message }; }
+  try { ui.cvm = await Store.cvMeu(); } catch (e) { ui.cvm = { err: msgDe(e) }; }
   if (ui.modal === 'cvmeu') render();
 }
 function modalCvMeu() {
@@ -5706,7 +5759,7 @@ MODAIS_EXTRA.turbo = () => modalTurbo(); MODAIS_EXTRA.cvint = () => modalCvInt()
 VOLTA_UM.add('cvint'); VOLTA_UM.add('cvped'); VOLTA_UM.add('cvpeds'); VOLTA_UM.add('turbo');
 async function abreCv(slug) {
   ui.cvv = {}; if (ui.modal) openOver('cv'); else openModal('cv');
-  try { ui.cvv.cv = (await Store.cvVer(slug)).cv; } catch (e) { ui.cvv.err = e.message; }
+  try { ui.cvv.cv = (await Store.cvVer(slug)).cv; } catch (e) { ui.cvv.err = msgDe(e); }
   if (ui.modal === 'cv') render();
 }
 MODAIS_EXTRA.cvmeu = () => modalCvMeu(); MODAIS_EXTRA.cv = () => modalCv(); VOLTA_UM.add('cvmeu'); VOLTA_UM.add('cv');
@@ -5720,14 +5773,14 @@ async function cvAcao(a, el) {
   if (a === 'cv-ver') { ui.cvv = { cv: ui.cvm && ui.cvm.cv, dono: true }; openOver('cv'); return true; }
   if (a === 'cv-pdf') { cvPdf((ui.modal === 'cv' && ui.cvv && ui.cvv.cv) || (ui.pubCv && ui.pubCv.cv)); return true; }
   if (a === 'cv-int-abrir') { ui.cvInt = { slug: el.dataset.s, nome: el.dataset.n, semConta: !ui.user }; if (ui.modal) openOver('cvint'); else openModal('cvint'); return true; }
-  if (a === 'cv-pedidos') { ui.cvPeds = null; openOver('cvpeds'); try { ui.cvPeds = { itens: (await Store.cvMeuPedidos()).pedidos }; } catch (e) { ui.cvPeds = { err: e.message }; } if (ui.modal === 'cvpeds') render(); return true; }
-  if (a === 'cv-ped-abrir') { ui.cvPed = {}; if (ui.modal) openOver('cvped'); else openModal('cvped'); try { ui.cvPed.p = (await Store.cvPedido(el.dataset.id)).pedido; } catch (e) { ui.cvPed.err = e.message; } if (ui.modal === 'cvped') render(); return true; }
+  if (a === 'cv-pedidos') { ui.cvPeds = null; openOver('cvpeds'); try { ui.cvPeds = { itens: (await Store.cvMeuPedidos()).pedidos }; } catch (e) { ui.cvPeds = { err: msgDe(e) }; } if (ui.modal === 'cvpeds') render(); return true; }
+  if (a === 'cv-ped-abrir') { ui.cvPed = {}; if (ui.modal) openOver('cvped'); else openModal('cvped'); try { ui.cvPed.p = (await Store.cvPedido(el.dataset.id)).pedido; } catch (e) { ui.cvPed.err = msgDe(e); } if (ui.modal === 'cvped') render(); return true; }
   if (a === 'cv-ped') {
     const d = ui.cvPed, x = d && d.p; if (!x) return true; const v = el.dataset.v;
     if (v === 'lib') { d.lib = true; render(); return true; }
     if (v === 'copiar') { try { await navigator.clipboard.writeText(el.dataset.c || ''); toast('Contato copiado.'); } catch { toast(el.dataset.c || ''); } return true; }
-    if (v === 'chat') { try { if (!x.situacao) await Store.cvPedidoAcao(x.id, { acao: 'responder' }); x.situacao = x.situacao || 2; const r = await Store.chatWith(x.de); ui.stk = []; ui.modal = null; await openChat(r.id, { id: x.de, name: x.nome, avatar: x.avatar || '' }); } catch (e) { toast(e.message); } return true; }
-    if (v === 'recusar') { try { await Store.cvPedidoAcao(x.id, { acao: 'recusar' }); x.situacao = 3; render(); toast('Pedido recusado. A pessoa não recebe aviso.'); } catch (e) { toast(e.message); } return true; }
+    if (v === 'chat') { try { if (!x.situacao) await Store.cvPedidoAcao(x.id, { acao: 'responder' }); x.situacao = x.situacao || 2; const r = await Store.chatWith(x.de); ui.stk = []; ui.modal = null; await openChat(r.id, { id: x.de, name: x.nome, avatar: x.avatar || '' }); } catch (e) { toast(msgDe(e)); } return true; }
+    if (v === 'recusar') { try { await Store.cvPedidoAcao(x.id, { acao: 'recusar' }); x.situacao = 3; render(); toast('Pedido recusado. A pessoa não recebe aviso.'); } catch (e) { toast(msgDe(e)); } return true; }
     return true;
   } /* o dono vendo não conta visita */
   if (a === 'cv-salvar') {
@@ -5736,7 +5789,7 @@ async function cvAcao(a, el) {
     document.querySelectorAll('input[data-cvk]').forEach((i) => { if (!i.checked) return; const k = i.dataset.cvk; if (k === 'f' || k === 't') m[k].push(i.value); else m[k] = true; });
     M.busy = true; render();
     const dsp = document.getElementById('cvdisp'), res = document.getElementById('cvres');
-    try { ui.cvm = await Store.cvSalvar(m, M.v2 ? { disponivel: !!(dsp && dsp.checked), resumo: res ? res.value : '' } : {}); toast('Currículo salvo.'); } catch (e) { M.busy = false; toast(e.message); }
+    try { ui.cvm = await Store.cvSalvar(m, M.v2 ? { disponivel: !!(dsp && dsp.checked), resumo: res ? res.value : '' } : {}); toast('Currículo salvo.'); } catch (e) { M.busy = false; toast(msgDe(e)); }
     render(); return true;
   }
   return false;
@@ -6193,7 +6246,7 @@ async function loadOfcProf(more) {
   }
   try {
     { const last = o.posts[o.posts.length - 1]; const r = await Store.userPosts('unirad', false, last && (last.ck ? `${last.t}~${last.ck}` : last.t)); const have = new Set(o.posts.map((p) => p.id)); o.posts = o.posts.concat(r.posts.filter((p) => !have.has(p.id))); o.more = !!r.more; }
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(msgDe(e)); }
   o.busy = false; if (ui.tab === 'perfil' && ui.ofcProf === o) render();
 }
 function screenProfileOfc() {
@@ -6343,7 +6396,7 @@ function screenProfile() {
   const row = (act, label, cls = '') => `<button class="lrow ${cls}" data-action="${act}"><span>${label}</span>${ic('chev', 18)}</button>`;
   return `<main class="prof">
     <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>${api && u.admin ? fndBtn() : ''}${celular() ? `<button type="button" class="pmenu" data-action="cfg-open" aria-label="Configurações e atividade">${ic('menu', 26)}</button>` : ''}
-      <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${celular() ? nAbr(u.posts) : u.posts}</b><span>${rotPub(u.posts, u.posts === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="open-followers"><b>${nAbr(u.followers)}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>` : ''}</div>
+      <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${avCapa()}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${celular() ? nAbr(u.posts) : u.posts}</b><span>${rotPub(u.posts, u.posts === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="open-followers"><b>${nAbr(u.followers)}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>` : ''}</div>
       <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}${seloFantasmaVe(u) ? seloFantasma() : ''}`}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
       ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${celular() && gOn() && !gMeus().length ? '' : gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me', u)}
@@ -6872,7 +6925,7 @@ async function cptEnvia() {
       const cid = x.cid || (x.cid = (await Store.chatWith(id)).id);
       /* id fixo por pessoa: tentar de novo nunca duplica */
       await Store.chatSend(cid, { id: (sh.ids[id] = sh.ids[id] || newId()), kind: 'post', ref: sh.id, text: sh.txt.trim() }, 15000); foi.push(x);
-    } catch (e) { falhou.push(x); erro = e.message; }
+    } catch (e) { falhou.push(x); erro = msgDe(e); }
   }
   sh.busy = false; if (foi.length) chatState().list = null;
   const aberta = ui.modal === 'shareto' && ui.shareTo === sh;
@@ -6958,15 +7011,20 @@ async function reactNow(cid, m, e, opt = {}) {
   try {
     await Store.chatReact(cid, m.id, same ? '' : e);
     const t = chatState().cur; if (t && t.id === cid) t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: t.msgs });
-  } catch (er) { failed = true; m.reactions = before.reactions; m.myReaction = before.myReaction; patchMsgRx(m, ''); toast(er.message); }
+  } catch (er) { failed = true; m.reactions = before.reactions; m.myReaction = before.myReaction; patchMsgRx(m, ''); toast(msgDe(er)); }
+}
+/* abre (ou cria) a conversa com a pessoa */
+async function conversaCom(el, uid, other, antes) {
+  let r; if (!(await faz(el, async () => { r = await Store.chatWith(uid); }, 'Abrindo…'))) return;
+  if (antes) antes(); return openChat(r.id, other);
 }
 async function openChat(id, other) {
-  const c = chatState();
+  const c = chatState(), aqui = () => ui.modal === 'chat' && c.cur && c.cur.id === id && !c.cur.msgs;
   c.cur = { id, other: other || { id: '', name: 'Conversa', avatar: '', verified: false }, msgs: null, canSend: true, why: '', blockedByMe: false, otherRead: 0, editMin: 15 };
   c.draft = ''; c.saved = ''; c.editing = null; c.menu = null; c.reply = null; c.busca = null;
   if (wide() && ui.modal === 'chat') render(); else openOver('chat');
-  try {
-    const r = await Store.chatOpen(id);
+  const carrega = async () => {
+    const r = await Store.chatOpen(id, false, ESPERA_CONVERSA);
     if (!ui.chat.cur || ui.chat.cur.id !== id) return;
     c.cur = { id, other: r.other, asOfc: !!r.asOfc, muted: r.muted, msgs: r.messages, canSend: r.canSend, why: r.why, blockedByMe: r.blockedByMe, otherRead: r.otherRead, editMin: r.editMin, sig: chatSig({ ...r }), v: r.v || '', more: !!r.more, old: [], polls: 0,
       pedido: r.pedido || null, soTexto: !!r.soTexto, mudouEm: Date.now(), fullAt: Date.now(), pollAt: Date.now(), abaixo: 0, lastAt: r.last || 0, markAt: Date.now() };
@@ -6982,7 +7040,11 @@ async function openChat(id, other) {
     /* contador de não lidas: desconta esta conversa sem pedir a lista de novo */
     { const x = (c.list || []).find((y) => y.id === id); if (x) { if (ui.user && x.unread && !x.pedido) { setDms(Math.max(0, ((atuOn() ? ui.user.ofcDms : ui.user.dms) || 0) - x.unread)); updateDmBadge(); } x.unread = 0; } else refreshDmCount(); }
     if (ui.modal === 'chat') { render(); }
-  } catch (e) { toast(e.message); closeModal(); }
+  };
+  try { await carrega(); } catch (e) {
+    if (!aqui()) return; /* já saiu desta conversa */
+    if (e.sessao || !(await pergunta({ erro: e, anda: 'Abrindo…', fn: carrega }))) { if (aqui()) closeModal(); }
+  }
 }
 const setDms = (n) => { if (ui.user) ui.user[atuOn() ? 'ofcDms' : 'dms'] = n; };
 async function refreshDmCount() { try { const r = await Store.chats(); if (ui.user) { setDms(r.unread); updateDmBadge(); } return r; } catch { return null; } }
@@ -6991,13 +7053,14 @@ async function loadInbox() {
   try { const r = await Store.chats(); c.list = r.chats; setDms(r.unread); } catch (e) {
     /* a confirmação de 24 h do modo UniRad venceu: volta à conta pessoal (igual ao resto do app), sem mostrar lista vazia */
     if (atuOn() && /Confirme a sua senha/.test(e.message || '')) { atuSet(false); ui.modal = null; ui.stk = []; render(); toast('A confirmação para atuar como UniRad venceu. Você voltou à sua conta pessoal.'); return; }
-    c.list = c.list || []; toast(e.message);
+    c.list = c.list || []; toast(msgDe(e));
   }
   if ((ui.modal === 'inbox' || (wide() && ui.modal === 'chat')) && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
   updateDmBadge();
 }
 /* cada leitura da conversa ganha um número; só a mais recente atualiza a tela (resposta antiga atrasada é ignorada) */
 let chatSeq = 0, chatOkAt = 0;
+const ESPERA_CONVERSA = 20000; /* abrir a conversa pela primeira vez */
 const CHAT_TIMEOUT = 8000;
 /* junta a lista do servidor com mensagens minhas ainda enviando (sem duplicar as que o servidor já tem) */
 function chatMergePending(t, list) {
@@ -7033,7 +7096,7 @@ async function chatEnvia(t, m, body) {
       const c = chatState();
       if (e.sessao && (!body.text || body.kind || body.fwd || c.cur !== t || c.draft)) { m.pending = false; m.falhou = true; t.msgs.push(m); chqSalva(t.id, m, body); } /* sessão vencida: o que não cabe no campo fica na fila e sai depois de entrar */
       else if (body.text && !body.kind && !body.fwd && c.cur === t && !c.draft) { c.draft = body.text; if (m.reply) c.reply = m.reply; const f = document.getElementById('chfoot'); if (f) f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft; chatGrow(i); } }
-      toast(e.message);
+      toast(msgDe(e));
     }
   }
   if (ui.chat && ui.chat.cur === t) chatPaint();
@@ -7049,7 +7112,7 @@ async function chqReenvia() {
       const m = t && t.msgs && t.msgs.find((x) => x.id === q.id);
       if (m) { await chatEnvia(t, m, q.body); if (m.falhou) break; continue; }
       try { await Store.chatSend(q.cid, { ...q.body, id: q.id }, 15000); chqTira(q.id); }
-      catch (e) { if (chatRede(e) || e.sessao) break; chqTira(q.id); toast(e.message); }
+      catch (e) { if (chatRede(e) || e.sessao) break; chqTira(q.id); toast(msgDe(e)); }
     }
   } finally { chqVai = false; }
 }
@@ -7149,7 +7212,7 @@ async function chatSendImage(file) {
   const replyTo = c.reply ? c.reply.id : '';
   toast('Enviando foto…');
   let key;
-  try { const blob = await processImage(file, 1280, 0.8); key = await Store.upload(blob); } catch (e) { return toast(e.message); }
+  try { const blob = await processImage(file, 1280, 0.8); key = await Store.upload(blob); } catch (e) { return toast(msgDe(e)); }
   const tmp = { id: newId(), mine: true, text: '', image: key, t: Date.now(), edited: false, deleted: false, pending: true, reply: c.reply ? { ...c.reply } : null, reactions: [] };
   c.reply = null; t.unl = null; t.msgs.push(tmp);
   { const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft || ''; chatGrow(i); } } }
@@ -7278,7 +7341,7 @@ function qzFimHtml() {
 async function qzRank(pinta) {
   const q = ui.qz, aba = q.aba || 'br'; q.rank = q.rank || {};
   if (pinta && !(falhas.qzrank && falhas.qzrank.busy)) zera('qzrank');
-  try { q.rank[aba] = await Store.quizRanking(aba); delete falhas.qzrank; } catch (e) { if (pinta && (q.aba || 'br') === aba) { if (q.rank[aba]) toast(e.message); else { falha('qzrank', e, () => qzRank(true), seModal('quiz')); seModal('quiz')(); } } return; }
+  try { q.rank[aba] = await Store.quizRanking(aba); delete falhas.qzrank; } catch (e) { if (pinta && (q.aba || 'br') === aba) { if (q.rank[aba]) toast(msgDe(e)); else { falha('qzrank', e, () => qzRank(true), seModal('quiz')); seModal('quiz')(); } } return; }
   if (pinta && ui.modal === 'quiz') render();
 }
 function qzRankHtml() {
@@ -7318,7 +7381,7 @@ async function quizAcao(a, el) {
       const r = await Store.quizResponder(p.ordem, Number(el.dataset.i)); p.resp = r.resp; q.d.placar = r.placar; q.rank = null;
       if (r.resp && r.resp.certo) { qzSom('certo'); qzVibra(40); } else { qzSom('erro'); qzVibra([60, 40, 60]); }
       if (r.placar && r.placar.seq > seq0) setTimeout(() => qzSom('fanfarra'), 450);
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(msgDe(e)); }
     q.envia = false; render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return qzCrono();
   }
   if (a === 'qz-prox') { if (q.i < 2) q.i++; else { q.tela = 'fim'; qzRank(false); } render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return qzCrono(); }
@@ -7326,14 +7389,14 @@ async function quizAcao(a, el) {
   if (a === 'qz-aba') { q.aba = el.dataset.v === 'reg' ? 'reg' : 'br'; zera('qzrank'); render(); return qzRank(true); }
   if (a === 'qz-esconder') {
     const v = !q.d.placar.esconder;
-    try { await Store.quizEsconder(v); q.d.placar.esconder = v; toast(v ? 'Seu nome fica escondido no ranking.' : 'Seu nome volta a aparecer no ranking.'); } catch (e) { toast(e.message); }
+    try { await Store.quizEsconder(v); q.d.placar.esconder = v; toast(v ? 'Seu nome fica escondido no ranking.' : 'Seu nome volta a aparecer no ranking.'); } catch (e) { toast(msgDe(e)); }
     return render();
   }
   if (a === 'qz-status') return qzcAbrir();
   if (a === 'qz-desafio') { if (q.d.desafio) { ui.qd = { tela: 'escolha', tipo: '1x1', max: 5 }; return openOver('qdesafio'); } return openShareTo({ kind: 'quiz', id: '', name: '', pts: qzPts() }); }
   if (a === 'qz-semdesafio') {
     const v = !q.d.placar.semDesafio;
-    try { await Store.qdSem(v); q.d.placar.semDesafio = v; toast(v ? 'Ninguém consegue te desafiar agora.' : 'Você volta a aceitar desafios.'); } catch (e) { toast(e.message); }
+    try { await Store.qdSem(v); q.d.placar.semDesafio = v; toast(v ? 'Ninguém consegue te desafiar agora.' : 'Você volta a aceitar desafios.'); } catch (e) { toast(msgDe(e)); }
     return render();
   }
 }
@@ -7375,7 +7438,7 @@ async function qdAbrir(code) {
 }
 async function qdCarrega(decide) {
   const Q = qdSt();
-  try { Q.d = await Store.qdVer(Q.code); } catch (e) { Q.tela = 'erro'; Q.err = e.message; if (ui.modal === 'qdesafio') render(); return; }
+  try { Q.d = await Store.qdVer(Q.code); } catch (e) { Q.tela = 'erro'; Q.err = msgDe(e); if (ui.modal === 'qdesafio') render(); return; }
   if (!Q.d.on) { Q.tela = 'erro'; Q.err = 'O desafio ainda não está disponível.'; }
   else if (decide) {
     const d = Q.d;
@@ -7511,7 +7574,7 @@ async function qdAcao(a, el) {
   if (a === 'qd-max') { Q.max = Number(el.dataset.v) || 5; return render(); }
   if (a === 'qd-criar') {
     if (Q.busy) return; Q.busy = true; render();
-    try { await qdCriar(Q.tipo || '1x1', Q.max || 5); } catch (e) { toast(e.message); }
+    try { await qdCriar(Q.tipo || '1x1', Q.max || 5); } catch (e) { toast(msgDe(e)); }
     qdSt().busy = false; return render();
   }
   if (a === 'qd-porlink') { closeModal(); if (ui.qd && ui.qd.d) { ui.qd.tela = 'link'; render(); } return; }
@@ -7524,15 +7587,15 @@ async function qdAcao(a, el) {
   if (a === 'qd-jogar' || a === 'qd-ver-res') { Q.tela = 'carrega'; render(); return qdCarrega(a === 'qd-jogar' ? 'jogar' : true); }
   if (a === 'qd-aceitar') {
     if (Q.busy) return; Q.busy = true; render();
-    try { await Store.qdAceitar(Q.code); } catch (e) { toast(e.message); }
+    try { await Store.qdAceitar(Q.code); } catch (e) { toast(msgDe(e)); }
     Q.busy = false; return qdCarrega(true);
   }
-  if (a === 'qd-sem-off') { try { await Store.qdSem(false); if (ui.qz && ui.qz.d) ui.qz.d.placar.semDesafio = false; } catch (e) { toast(e.message); } return qdCarrega(true); }
+  if (a === 'qd-sem-off') { try { await Store.qdSem(false); if (ui.qz && ui.qz.d) ui.qz.d.placar.semDesafio = false; } catch (e) { toast(msgDe(e)); } return qdCarrega(true); }
   if (a === 'qd-op') {
     const p = Q.d.perguntas[Q.i]; if (!p || p.resp || Q.envia) return;
     Q.envia = true; qzSom('toque'); el.classList.add('aperta');
     try { const r = await Store.qdResponder(Q.code, Q.i + 1, Number(el.dataset.i)); p.resp = r.resp; if (r.resp && r.resp.certo) { qzSom('certo'); qzVibra(40); } else { qzSom('erro'); qzVibra([60, 40, 60]); } }
-    catch (e) { toast(e.message); }
+    catch (e) { toast(msgDe(e)); }
     Q.envia = false; render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return;
   }
   if (a === 'qd-prox') {
@@ -7542,7 +7605,7 @@ async function qdAcao(a, el) {
   if (a === 'qd-resp') { Q.volta = Q.tela; Q.tela = 'resp'; pushH(); return render(); }
   if (a === 'qd-revanche') {
     const ou = (Q.d.placar || []).find((x) => !x.eu);
-    try { await qdCriar('1x1', 2, Q.d.id); if (ou && ou.id) await Store.qdConvidar(ui.qd.code, ou.id).then(() => toast(`Revanche enviada para ${ou.nome}.`)).catch(() => {}); } catch (e) { toast(e.message); }
+    try { await qdCriar('1x1', 2, Q.d.id); if (ou && ou.id) await Store.qdConvidar(ui.qd.code, ou.id).then(() => toast(`Revanche enviada para ${ou.nome}.`)).catch(() => {}); } catch (e) { toast(msgDe(e)); }
     return render();
   }
 }
@@ -7667,13 +7730,13 @@ async function qzcAcao(a, el) {
       const key = await subir(blob, { w: 1080, h: 1920 });
       await Store.createStory({ cid: cidDe('qzc', C.k, C.cv), image: key, text: '', bg: 0 }); tent.delete('qzc');
       C.busy = false; closeModal(); toast('Publicado no seu status.'); loadStories(); return;
-    } catch (e) { C.busy = false; toast(e.message || 'Não foi possível postar. Tente de novo.'); return render(); }
+    } catch (e) { C.busy = false; toast(msgDe(e, 'Não foi possível postar. Tente de novo.')); return render(); }
   }
 }
 
 /* Painel do fundador: "Perguntas do quiz". A imagem sobe pelo mesmo caminho seguro das fotos (re-gravada no aparelho,
    sem dados escondidos do arquivo); fonte, licença livre e crédito são obrigatórios (o servidor confere tudo de novo). */
-async function qzAdmCarrega() { const A = ui.qza || (ui.qza = {}); try { const r = await Store.quizAdmin(); A.itens = r.itens; A.lic = r.licencas; A.temas = r.temas; A.texto = !!r.texto; A.off = false; } catch (e) { A.itens = []; A.off = e.message; } if (ui.modal === 'qzadm') render(); }
+async function qzAdmCarrega() { const A = ui.qza || (ui.qza = {}); try { const r = await Store.quizAdmin(); A.itens = r.itens; A.lic = r.licencas; A.temas = r.temas; A.texto = !!r.texto; A.off = false; } catch (e) { A.itens = []; A.off = msgDe(e); } if (ui.modal === 'qzadm') render(); }
 const QZ_TEMAS = ['Anatomia', 'Posicionamento e incidências', 'Física e técnica', 'Proteção radiológica', 'Direitos e legislação', 'Outro'];
 const QZ_AVISO = 'Só radiografias de domínio público, CC0 ou CC-BY, sem nenhum dado de paciente.';
 const QZ_MODELO = 'TEMA: Proteção radiológica\nPERGUNTA: Qual é o princípio que manda manter a dose tão baixa quanto razoavelmente exequível?\nA: ALARA\nB: Heel\nC: Bucky\nD: Grid\nCERTA: A\nEXPLICA: ALARA significa tão baixo quanto razoavelmente exequível.\n---\n(com radiografia, acrescente: IMAGEM, FONTE, LICENCA e CREDITO)';
@@ -7726,14 +7789,14 @@ function qzAdmLe() {
 async function qzAdmAcao(a, el) {
   const A = ui.qza || (ui.qza = {});
   if (a === 'qz-adm-abrir') { A.itens = null; A.tela = null; openOver('qzadm'); return qzAdmCarrega(); }
-  if (a === 'qz-adm-ativo') { try { await Store.quizAdminAtivo(el.dataset.id, el.dataset.v === '1'); } catch (e) { toast(e.message); } return qzAdmCarrega(); }
+  if (a === 'qz-adm-ativo') { try { await Store.quizAdminAtivo(el.dataset.id, el.dataset.v === '1'); } catch (e) { toast(msgDe(e)); } return qzAdmCarrega(); }
   if (a === 'qz-adm-tipo') { qzAdmLe(); A.f.tipo = el.dataset.v === 'texto' ? 'texto' : 'img'; return render(); }
   if (a === 'qz-imp-abrir') { qzAdmLe(); A.tela = 'imp'; A.imp = { texto: '' }; pushH(); return render(); }
   if (a === 'qz-imp-conferir') {
     const I = A.imp; I.texto = (document.getElementById('qzImpT') || {}).value || '';
     if (!I.texto.trim()) return toast('Cole o texto das perguntas.');
     I.busy = 'conf'; I.res = null; I.fim = null; render();
-    try { I.res = await Store.quizAdminImporta(I.texto, false); } catch (e) { toast(e.message); }
+    try { I.res = await Store.quizAdminImporta(I.texto, false); } catch (e) { toast(msgDe(e)); }
     I.busy = false; return render();
   }
   if (a === 'qz-imp-gravar') {
@@ -7747,7 +7810,7 @@ async function qzAdmAcao(a, el) {
         I.feitas = Math.min(I.res.total, de + 4); render();
       }
       I.fim = tot; toast(`Importadas ${tot.importadas}.`);
-    } catch (e) { toast(e.message); if (tot.itens.length) I.fim = tot; }
+    } catch (e) { toast(msgDe(e)); if (tot.itens.length) I.fim = tot; }
     I.busy = false; render(); return qzAdmCarrega();
   }
   if (a === 'qz-adm-salvar') {
@@ -7763,14 +7826,14 @@ async function qzAdmAcao(a, el) {
       if (tx) await Store.quizAdminNova({ tipo: 'texto', tema: F.tema, enunciado: F.enunciado, ops: F.ops, certa: F.certa, explica: F.explica });
       else { const img = await subir(A.blob); await Store.quizAdminNova({ img, tema: F.tema, ops: F.ops, certa: F.certa, explica: F.explica, fonte: F.fonte, licenca: F.licenca, credito: F.credito }); }
       A.f = null; A.blob = null; A.url = null; toast('Pergunta cadastrada.');
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(msgDe(e)); }
     A.busy = false; return qzAdmCarrega();
   }
 }
 document.addEventListener('change', async (e) => {
   const t = e.target; if (!t || t.id !== 'qzaFile' || !t.files || !t.files[0] || !ui.qza) return;
   qzAdmLe();
-  try { const b = await processImage(t.files[0], 1280, 0.85); ui.qza.blob = b; ui.qza.url = URL.createObjectURL(b); } catch { toast('Não deu para abrir essa imagem.'); }
+  try { const b = await processImage(t.files[0], 1280, 0.85); ui.qza.blob = b; ui.qza.url = URL.createObjectURL(b); } catch (e) { toast(msgDe(e)); }
   render();
 });
 /* figurinhas: a bandeja abre acima do campo (chat ou comentário); a com cadeado leva à tela do plano */
@@ -7814,7 +7877,7 @@ async function chatSendNow() {
   if (!text) return;
   if (c.editing) {
     const mid = c.editing;
-    try { await Store.chatEdit(t.id, mid, text); } catch (e) { toast(e.message); return; }
+    if (!(await faz(document.querySelector('[data-action="chat-send"]'), () => Store.chatEdit(t.id, mid, text), 'Salvando…', 'Mensagem editada.'))) return;
     const m = t.msgs.find((x) => x.id === mid); if (m) { m.text = text; m.edited = true; }
     c.editing = null; c.draft = c.saved || ''; c.saved = '';
     document.getElementById('chfoot').innerHTML = chatComposerHtml();
@@ -7840,25 +7903,24 @@ function followBtn(u) {
 }
 /* "Qual o motivo?": janela de baixo como as outras (alça, deslizar para fechar e um passo no botão voltar).
    Quem fecha é sempre o voltar (popstate): só então a resposta sai, para não cruzar com outro passo do histórico. */
-const askReason = () => janelinha('Qual o motivo?', `<b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>`);
-async function janelinha(nome, html) {
+/* faz(botão, janela, fecha): quando existe, a resposta "sim" não fecha a janela; quem fecha é a ação, quando termina */
+async function janelinha(nome, html, faz) {
   /* vindo de um menu que acabou de fechar, espera o passo dele sair do histórico antes de pôr o seu */
   if (ui.skipPop) await new Promise((r) => { window.addEventListener('popstate', r, { once: true }); setTimeout(r, 500); });
   return new Promise((res) => {
     const d = document.createElement('div'); d.className = 'reasonov';
     d.innerHTML = `<div class="reasonbox" id="motivo" role="dialog" aria-modal="true" aria-label="${nome}"><div class="grab"><i></i></div>${html}</div>`;
     const m = { why: '', saindo: false, fim: () => { ui.motivo = null; d.remove(); res(m.why); } };
-    const fecha = (why = '') => { if (m.saindo) return; m.saindo = true; m.why = why; d.hidden = true; history.back(); };
-    d.addEventListener('click', (e) => { const b = e.target.closest('[data-why]'); if (b) fecha(b.dataset.why); else if (e.target === d) fecha(); });
+    const fecha = (why = '') => { if (m.saindo || ui.motivo !== m) return; m.saindo = true; m.why = why; d.hidden = true; history.back(); };
+    d.addEventListener('click', (e) => { const b = e.target.closest('[data-why]'); if (b && faz && b.dataset.why) faz(b, d, fecha); else if (b) fecha(b.dataset.why); else if (e.target === d) fecha(); });
     ui.motivo = m; document.body.appendChild(d); pushH(); bindSheetDrag('motivo', null, () => fecha());
   });
 }
 /* denunciar post ou comentário: o mesmo "Qual o motivo?" do perfil e da mensagem; sem motivo, não denuncia */
 async function denunciaMotivo(kind, id) {
   const com = kind === 'comment', cp = com ? postOfComment(id) : null;
-  const why = await askReason(); if (!why) return;
-  await (com ? Store.reportComment(id, why) : Store.report(id, why));
-  toast('Denúncia enviada. Obrigado.'); syncPost(com ? (cp ? cp.id : null) : id);
+  if (!(await denuncia((why) => (com ? Store.reportComment(id, why) : Store.report(id, why))))) return;
+  syncPost(com ? (cp ? cp.id : null) : id);
 }
 /* Foto de exame: aviso curto embaixo da prévia sempre que há foto (não olha a imagem) e, na primeira vez da pessoa neste
    aparelho, a janelinha com o mesmo texto */
@@ -8232,7 +8294,7 @@ async function loadLikers(more) {
     const r = await Store.likers(d.id, d.q, more ? d.next : null);
     if (ui.lk !== d || key !== d.id + '|' + d.q) { d.busy = false; return; }
     d.people = more ? (d.people || []).concat(r.people) : r.people; d.more = !!r.more; d.next = r.next; d.total = r.total; d.rx = r.rx; delete falhas.likers;
-  } catch (e) { if (ui.lk !== d) { d.busy = false; return; } d.more = false; if (d.people) toast(e.message); else falha('likers', e, () => loadLikers(), lkPaint); }
+  } catch (e) { if (ui.lk !== d) { d.busy = false; return; } d.more = false; if (d.people) toast(msgDe(e)); else falha('likers', e, () => loadLikers(), lkPaint); }
   d.busy = false; lkPaint();
 }
 function modalUList() {
@@ -8488,7 +8550,7 @@ async function reactPost(p, r, fly) {
   q.chain = q.chain.then(async () => {
     if (q.dead) { failed = true; return back(); } /* um pedido anterior deste post foi recusado: este não vai */
     try { await Store.toggleLike(p.id, r); q.base = after; if (p.liked) maybeAskPush(); }
-    catch (e) { q.dead = true; failed = true; back(); toast(e.message); }
+    catch (e) { q.dead = true; failed = true; back(); toast(msgDe(e)); }
   }).finally(() => { if (--q.n === 0) rxQ.delete(p.id); });
   return q.chain;
 }
@@ -8895,7 +8957,7 @@ async function abreUser(id) {
   /* perfil que não existe ou não pode ser visto: avisa e fecha, como antes; internet ruim: fica a janela, com "Tentar de novo" */
   await busca('perfilde', async () => { try { return { u: await Store.getUser(id) }; } catch (e) { if (falhaDe(e).rede) throw e; return { e }; } }, (d) => {
     if (!ui.viewUser || ui.viewUser.id !== id || ui.modal !== 'user') return;
-    if (!d.u) { if (d.e) toast(d.e.message); closeModal(); return; }
+    if (!d.u) { if (d.e) toast(msgDe(d.e)); closeModal(); return; }
     ui.viewUser = d.u; srhSync(d.u); if (!d.u.restricted) loadUserPosts(id);
   }, () => { if (ui.modal === 'user' && ui.viewUser && ui.viewUser.id === id) render(); });
 }
@@ -8908,7 +8970,7 @@ function loadUserPosts(id) {
 async function abreRing(id, perfil) {
   const st = ui.stories;
   if (id === ui.user.id && st && st.mine && st.mine.stories.length) { ui.svOne = null; ui.sv = { g: 0, i: 0 }; showStory(true); return ui.modal ? openOver('story') : openModal('story'); }
-  let g = null; try { g = await Store.userStories(id); } catch (e) { if (!perfil) { toast(e.message); return; } }
+  let g = null; try { g = await Store.userStories(id); } catch (e) { if (!perfil) { toast(msgDe(e)); return; } }
   if (!g || !g.stories.length) {
     ringX.delete(id); ui.rgSem = ui.rgSem || new Set(); ui.rgSem.add(id); rgDecora(true);
     if (perfil) return abreUser(id);
@@ -9169,7 +9231,7 @@ async function refresh({ quiet = false } = {}) {
     if (aba === 'atrasos' && ui.statsK !== scope) ui.stats = null;
     const tem = !!(aba === 'inicio' ? ui.posts : ui.stats);
     if (aba === 'inicio' || aba === 'atrasos') falha(aba, e, () => refresh({ quiet: true }), seAba(aba), tem && falhaDe(e).rede);
-    if (tem && !falhaDe(e).rede) toast(e.message);
+    if (tem && !falhaDe(e).rede) toast(msgDe(e));
     render(); openPendingUser(); openPendingPost(); openPendingGo();
     return false; /* puxar para atualizar: não mostra "Atualizado" */
   }
@@ -9298,9 +9360,9 @@ function bindSignup() {
   }
 }
 /* fotos: reduz e re-codifica no celular (isso remove dados EXIF) */
-const NOT_PHOTO = 'Esse arquivo não é uma foto. Vídeo ainda não é aceito.';
+const NOT_PHOTO = 'Este formato não abre aqui. Tire um print ou escolha outra foto.', SO_FOTO = 'Aqui só entra foto. Escolha uma foto.';
 async function processImage(file, max, q) {
-  if (file && file.type && !/^image\//.test(file.type)) throw new Error(NOT_PHOTO); /* vídeo, PDF etc.: antes saía um aviso em branco */
+  if (file && file.type && !/^image\//.test(file.type)) throw new Error(SO_FOTO); /* vídeo, PDF etc. */
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
   catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(NOT_PHOTO)); i.src = URL.createObjectURL(file); }); }
@@ -9452,7 +9514,7 @@ function bindModal() {
       const fs = [...(pin.files || [])]; if (!fs.length) return;
       ui.fotos = ui.fotos || [];
       const cabe = FOTOS_MAX - ui.fotos.length; if (fs.length > cabe) toast(`Até ${FOTOS_MAX} fotos por post. Entraram as ${Math.max(0, cabe)} primeiras.`);
-      for (const f of fs.slice(0, Math.max(0, cabe))) { try { ui.fotos.push(await processImage(f, 1600, 0.85)); } catch (e) { toast(e.message); } }
+      for (const f of fs.slice(0, Math.max(0, cabe))) { try { ui.fotos.push(await processImage(f, 1600, 0.85)); } catch (e) { toast(msgDe(e)); } }
       showPhotoPrev();
       pin.value = '';
       if (ui.fotos.length) exameJanela();
@@ -9501,7 +9563,7 @@ function pubFases(f, rot) {
       if (e && e.cancelado) { fotosSobra(ui.sobrou); ui.sobrou = null; this.volta(); return toast('Envio cancelado. Seu texto e suas fotos continuam aqui.'); }
       delete f.dataset.env; if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); }
       const sem = !navigator.onLine || (e && e.offline) || /conex|internet|network|failed to fetch|tempo/i.test(String(e && e.message));
-      const msg = e && e.demorou ? 'Demorou demais.' : sem ? 'Sem internet agora.' : String((e && e.message) || 'Não deu para publicar agora.');
+      const msg = e && e.demorou ? 'Demorou demais.' : sem ? 'Sem internet agora.' : msgDe(e, 'Não deu para publicar agora.');
       if (fe()) fe().textContent = '';
       pe(`<b>Não publicou.</b> ${esc(msg)} Seu texto e suas fotos continuam aqui.`);
       pinta('berr', 'Tentar de novo');
@@ -9516,7 +9578,16 @@ function cursoTrava() {
   box.hidden = !on; if (go) go.disabled = on;
 }
 const err = (m) => { if (m === SESSAO_MSG) return; const e = document.querySelector('#relog #formError') || document.getElementById('formError'); if (e) e.textContent = m; };
-const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) { b.disabled = on; b.style.opacity = on ? '.6' : ''; } };
+/* o que cada formulário diz enquanto envia */
+const ANDA_FORM = { login: 'Entrando…', atupw: 'Entrando…', signup: 'Criando sua conta…', commnew: 'Criando…', evnew: 'Publicando…', news: 'Publicando…', delete: 'Apagando…', forgot: 'Enviando…', delay: 'Enviando…', mopedido: 'Enviando…', fb: 'Enviando…', cvlib: 'Enviando…' };
+const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (on) f.dataset.foi = '1'; andamento(b, on ? ANDA_FORM[f.dataset.form] || 'Salvando…' : ''); };
+/* o envio falhou: o botão vira "Tentar de novo" até a pessoa mexer em algum campo */
+function formTenta(f, rot) {
+  const b = f.isConnected && f.querySelector('button[type=submit]'); if (!b) return;
+  const ini = b._ini0 || (b._ini0 = b.innerHTML); b.innerHTML = rot;
+  const volta = () => { f.removeEventListener('input', volta); f.removeEventListener('change', volta); if (b._rot !== undefined) b._rot = ini; else b.innerHTML = ini; };
+  f.addEventListener('input', volta); f.addEventListener('change', volta);
+}
 
 /* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar, curtir…) ou que mandam algo, o segundo toque só vale depois que
    o primeiro terminou. A chave junta os botões que fazem a mesma coisa na mesma pessoa, no mesmo post ou na mesma comunidade.
@@ -9525,21 +9596,34 @@ const TRAVA_MIN = 400, travas = new Map();
 const TRAVA = {
   follow: 'seg', 'ppl-follow': 'seg', 'sg-follow': 'seg', 'gs-follow': 'seg', 'n-follow': 'seg', 'fol-unfollow': 'seg', 'onb-follow': 'seg', 'ofc-follow': () => 'seg:unirad',
   'save-post': 'sal', 'saved-remove': 'sal', repost: 'rep', 'support-demand': 'apo', watch: 'aco', 'ev-going': 'vou', vote: 'vot', 'like-comment': 'cur', 'crx-pick': 'cur',
-  'comm-join': () => 'com:' + ui.commId, 'comm-leave': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar'
+  'comm-join': () => 'com:' + ui.commId, 'comm-leave': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar',
+  req: 'req', 'n-req': (el) => 'req:' + el.dataset.nid, 'ped-aceitar': () => 'pedido', 'chat-with': () => 'conversa', 'chat-start': () => 'conversa', 'lk-msg': () => 'conversa',
+  'chat-send': () => (chatState().editing ? 'edita' : ''), 'pick-go': () => 'avaliar', 'st-del': () => (ui.sv && ui.sv.del ? 'stdel' : ''),
+  'unblock-user': 'desb', 'blk-unblock': 'desb', 'chat-unblock': () => 'desb', 'crel-send': () => 'crel'
 };
+/* ações com botão de texto: em vez do círculo, o botão diz o que está fazendo, na hora */
+const ANDA = { 'ped-aceitar': 'Aceitando…', 'chat-with': 'Abrindo…', 'pick-go': 'Abrindo…', 'st-del': 'Apagando…', 'unblock-user': 'Desbloqueando…', 'blk-unblock': 'Desbloqueando…', 'chat-unblock': 'Desbloqueando…', 'crel-send': 'Enviando…',
+  approve: 'Aprovando…', decline: 'Recusando…', remove: 'Removendo…' };
+const andaQual = (el) => (/^(n-)?req$/.test(el.dataset.action) ? el.dataset.act || el.dataset.v : el.dataset.action);
+const andaDe = (el) => (Object.hasOwn(ANDA, andaQual(el)) ? ANDA[andaQual(el)] : '');
 const TRAVA_TEXTO = new Set(['send-demand', 'shareto-send']); /* estes mostram "Enviando…" no lugar do círculo */
-const travaDe = (el) => { const t = Object.hasOwn(TRAVA, el.dataset.action) ? TRAVA[el.dataset.action] : ''; return typeof t === 'function' ? t() : t ? `${t}:${el.dataset.id}` : ''; };
+const travaDe = (el) => { const t = Object.hasOwn(TRAVA, el.dataset.action) ? TRAVA[el.dataset.action] : ''; return typeof t === 'function' ? t(el) : t ? `${t}:${el.dataset.id}` : ''; };
 function travaPinta() {
   if (![...travas.values()].some((t) => t.ver)) return;
   document.querySelectorAll('[data-action]').forEach((b) => {
     const t = !TRAVA_TEXTO.has(b.dataset.action) && !b.classList.contains('espera') && travas.get(travaDe(b)); if (!t || !t.ver) return;
+    if (t.qual) { if (andaQual(b) === t.qual && b._rot === undefined) { andamento(b, ANDA[t.qual]); t.bs.push(b); } return; } /* a tela foi redesenhada no meio da ação */
     const c = getComputedStyle(b); b.style.setProperty('--esp', c.color); if (c.position === 'static') b.classList.add('esprel');
     b.classList.add('espera'); b.setAttribute('aria-busy', 'true');
   });
 }
-function travaPoe(k) { const t = { ver: false, t0: Date.now() }; t.tm = setTimeout(() => { t.ver = true; travaPinta(); }, 300); travas.set(k, t); }
+function travaPoe(k, el) {
+  const t = { ver: false, t0: Date.now(), bs: [], qual: andaDe(el) ? andaQual(el) : '' };
+  if (t.qual) { t.ver = true; andamento(el, ANDA[t.qual]); t.bs.push(el); travas.set(k, t); return; }
+  t.tm = setTimeout(() => { t.ver = true; travaPinta(); }, 300); travas.set(k, t);
+}
 function travaTira(k) {
-  const t = travas.get(k); if (!t) return; clearTimeout(t.tm); t.ver = false;
+  const t = travas.get(k); if (!t) return; clearTimeout(t.tm); t.ver = false; t.bs.forEach((b) => andamento(b)); t.bs = [];
   document.querySelectorAll('.espera').forEach((b) => { if (travaDe(b) === k) { b.classList.remove('espera', 'esprel'); b.removeAttribute('aria-busy'); b.style.removeProperty('--esp'); } });
   setTimeout(() => travas.delete(k), Math.max(0, TRAVA_MIN - (Date.now() - t.t0)));
 }
@@ -9553,7 +9637,9 @@ function cidDe(k, sig, ref = null) {
 }
 
 /* ---------- eventos ---------- */
-document.addEventListener('click', async (ev) => {
+/* o que falhar depois de o toque já ter sido entregue a outra tela também avisa, sempre com frase simples */
+document.addEventListener('click', (ev) => { cliques(ev).catch((e) => toast(msgDe(e))); });
+async function cliques(ev) {
   /* foto com anel (status ativo): abre o status; o nome e a foto sem anel seguem abrindo o perfil */
   const rgEl = ui.user && Store.mode === 'api' && ev.target.closest && ev.target.closest('[data-rg]');
   if (rgEl && !ringLong.fired && (!ev.target.closest('#stv') || ev.target.closest('.stcav'))) { ev.preventDefault(); ev.stopPropagation(); return abreRing(rgEl.dataset.rg, true); }
@@ -9563,7 +9649,7 @@ document.addEventListener('click', async (ev) => {
   const tk = ui.user ? travaDe(el) : '';
   if (a === 'tenta') return void tentaDeNovo(el.dataset.k);
   if (a === 'env-cancela') { el.disabled = true; ui.envParou = true; return Store.cancelaEnvio(); }
-  if (tk) { if (travas.has(tk)) { ev.preventDefault(); if (a === 'crx-pick') closeRx(); return; } travaPoe(tk); }
+  if (tk) { if (travas.has(tk)) { ev.preventDefault(); if (a === 'crx-pick') closeRx(); return; } travaPoe(tk, el); }
   if (el.dataset.fig && ui.stX === 'fig') ui.stX = null; /* opção da folha de Figurinhas: fecha a folha e abre a opção */
   try {
     /* modo UniRad: seguir, repostar e as ações pessoais (Atrasos, Direitos, Comunidades, avaliar, Agenda) pedem para sair do modo; ler continua liberado */
@@ -9591,7 +9677,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'u-posts') { const h = document.getElementById('upostsec') || document.getElementById('mypostsec'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'likers') { zera('likers'); ui.lk = { id: el.dataset.id, q: '', people: null, more: false, next: null, total: 0, rx: {} }; if (ui.modal) openOver('likers'); else openModal('likers'); lkWatch(); return loadLikers(); }
-    if (a === 'lk-msg') { const x = ((ui.lk && ui.lk.people) || []).find((y) => y.id === el.dataset.id); if (!x) return; try { const r = await Store.chatWith(x.id); return openChat(r.id, { id: x.id, name: x.name, avatar: x.avatar || '', verified: !!x.verified, verde: x.verde || '' }); } catch (e) { return toast(e.message); } }
+    if (a === 'lk-msg') { const x = ((ui.lk && ui.lk.people) || []).find((y) => y.id === el.dataset.id); if (!x) return; return await conversaCom(el, x.id, { id: x.id, name: x.name, avatar: x.avatar || '', verified: !!x.verified, verde: x.verde || '' }); }
     if (a === 'u-list') {
       const id = el.dataset.id, t = el.dataset.t === 'following' ? 'following' : 'followers';
       ui.ulist = { id, t, name: ui.viewUser && ui.viewUser.id === id ? ui.viewUser.name : '', people: null }; zera('ulist'); openOver('ulist');
@@ -9614,27 +9700,27 @@ document.addEventListener('click', async (ev) => {
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
     if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
     if (a === 'open-people') { zera('people'); ui.ppl = null; openOver('people'); return void busca('people', () => Store.people(0), (d) => { ui.ppl = { list: d.people, more: d.more }; }, seModal('people')); }
-    if (a === 'ppl-more') { const d = ui.ppl; if (!d) return; try { const r = await Store.people(d.list.length); d.list = d.list.concat(r.people); d.more = r.more; } catch (e) { toast(e.message); } return render(); }
+    if (a === 'ppl-more') { const d = ui.ppl; if (!d) return; try { const r = await Store.people(d.list.length); d.list = d.list.concat(r.people); d.more = r.more; } catch (e) { toast(msgDe(e)); } return render(); }
     if (a === 'ppl-follow') {
       const p = ((ui.ppl || {}).list || []).find((x) => x.id === el.dataset.id); if (!p) return;
       const prev = p.state; p.state = prev !== 'none' ? 'none' : 'ok'; render();
-      try { await Store.follow(p.id); if (p.state === 'ok') maybeAskPush(); } catch (e) { p.state = prev; render(); toast(e.message); }
+      try { await Store.follow(p.id); if (p.state === 'ok') maybeAskPush(); } catch (e) { p.state = prev; render(); toast(msgDe(e)); }
       return;
     }
     if (a === 'sg-follow') {
       const id = el.dataset.id, p = (ui.sugg || []).find((x) => x.id === id); if (!p) return;
       ui.sugg = ui.sugg.filter((x) => x.id !== id); render();
-      try { await Store.follow(id); toast(`Você começou a seguir ${p.name.split(' ')[0]}.`); maybeAskPush(); } catch (e) { ui.sugg.unshift(p); render(); toast(e.message); }
+      try { await Store.follow(id); toast(`Você começou a seguir ${p.name.split(' ')[0]}.`); maybeAskPush(); } catch (e) { ui.sugg.unshift(p); render(); toast(msgDe(e)); }
       return;
     }
     /* aprovar ou recusar o pedido direto no aviso; a tela Pedidos (Perfil › Seguidores e seguindo) usa o mesmo pedido ao servidor */
     if (a === 'n-req') {
       const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); if (!n || !n.who || n.req !== 'pending' || n.reqBusy) return;
       const v = el.dataset.v === 'approve' ? 'approve' : 'decline';
-      n.reqBusy = true; el.closest('.nreqb').querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      try { await Store.answerRequest(n.who.id, v); n.req = v === 'approve' ? 'ok' : 'none'; if (ui.user.pending) ui.user.pending--; if (ui.fol) ui.fol = null; }
-      catch (e) { toast(e.message); }
-      n.reqBusy = false; if (ui.modal === 'notifs') render(); return;
+      n.reqBusy = true;
+      try { if (await faz(el, () => Store.answerRequest(n.who.id, v), ANDA[v], v === 'approve' ? 'Pedido aprovado.' : 'Pedido recusado.')) { n.req = v === 'approve' ? 'ok' : 'none'; if (ui.user.pending) ui.user.pending--; if (ui.fol) ui.fol = null; } }
+      finally { n.reqBusy = false; }
+      if (ui.modal === 'notifs') render(); return;
     }
     if (a === 'n-follow') {
       const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); if (!n) return;
@@ -9647,7 +9733,7 @@ document.addEventListener('click', async (ev) => {
         /* "Seguir de volta" nunca deixa de seguir: se já seguia (tela antiga), segue de novo */
         if (!prev && r && r.state === 'none') r = await Store.follow(el.dataset.id);
         set(r && r.state ? (r.state === 'none' ? null : r.state) : prev ? null : 'ok');
-      } catch (e) { set(prev); toast(e.message); }
+      } catch (e) { set(prev); toast(msgDe(e)); }
       return;
     }
     if (a === 'follow') {
@@ -9656,7 +9742,7 @@ document.addEventListener('click', async (ev) => {
       const next = u.state !== 'none' ? 'none' : u.private ? 'pending' : 'ok';
       if (prev.state === 'ok') u.followers -= 1; if (next === 'ok') u.followers += 1;
       u.state = next; render();
-      try { await Store.follow(u.id); maybeAskPush(); } catch (e) { u.state = prev.state; u.followers = prev.followers; render(); toast(e.message); return; }
+      try { await Store.follow(u.id); maybeAskPush(); } catch (e) { u.state = prev.state; u.followers = prev.followers; render(); toast(msgDe(e)); return; }
       srhSync(u);
       if (u.official && ui.user) ui.user.ofc = next === 'ok';
       if (ui.tab === 'inicio' && ui.view === 'seguindo') refresh({ quiet: true });
@@ -9680,11 +9766,16 @@ document.addEventListener('click', async (ev) => {
       const pname = String(rt.pname || '').trim().replace(/\s+/g, ' '), cname = String(rt.cname || '').trim().replace(/\s+/g, ' ');
       if (!rt.placeId && pname.length < 3) return err('Digite o nome do local.');
       if (rt.employer === 'company' && cname.length < 3) return err('Digite o nome da empresa ou escolha "O próprio local".');
-      if (!rt.placeId) rt.placeId = await Store.createPlace(pname, rt.kind);
-      if (rt.employer === 'company') rt.companyId = await Store.createCompany(cname);
-      const [pd, cd] = await Promise.all([Store.place(rt.placeId), rt.employer === 'company' ? Store.company(rt.companyId, rt.placeId) : null]);
+      let pd, cd;
+      if (!(await faz(el, async () => {
+        if (!rt.placeId) rt.placeId = await Store.createPlace(pname, rt.kind);
+        if (rt.employer === 'company') rt.companyId = await Store.createCompany(cname);
+        [pd, cd] = await Promise.all([Store.place(rt.placeId), rt.employer === 'company' ? Store.company(rt.companyId, rt.placeId) : null]);
+        if (cd && rt.vinculo) await Store.rateCompany(rt.companyId, rt.placeId, 'vinculo', rt.vinculo);
+      }, 'Abrindo…'))) return;
+      if (ui.modal !== 'pick' || ui.rt !== rt) return; /* fechou enquanto abria */
       rt.pname = pd.place.name; rt.mineP = pd.mine || {}; rt.mineC = cd ? cd.mine || {} : {};
-      if (cd && rt.vinculo) { await Store.rateCompany(rt.companyId, rt.placeId, 'vinculo', rt.vinculo); rt.mineC.vinculo = rt.vinculo; }
+      if (cd && rt.vinculo) rt.mineC.vinculo = rt.vinculo;
       rt.steps = buildSteps(rt); rt.i = 0; ui.modal = 'rate'; return render();
     }
     if (a === 'open-place') { return openPlace(el.dataset.id, el.dataset.pt); }
@@ -9703,14 +9794,14 @@ document.addEventListener('click', async (ev) => {
     if (a === 'rstep' || a === 'rskip' || a === 'rback') {
       const rt = ui.rt; if (!rt || rt.lock) return;
       const st = rt.steps[rt.i], mine = st.target === 'company' ? rt.mineC : rt.mineP;
-      const go = () => { rt.lock = false; if (rt.i >= rt.steps.length - 1) { finishRate().catch((e) => toast(e.message)); } else { rt.i += 1; render(); } };
+      const go = () => { rt.lock = false; if (rt.i >= rt.steps.length - 1) { finishRate().catch((e) => toast(msgDe(e))); } else { rt.i += 1; render(); } };
       if (a === 'rback') { if (rt.i > 0) { rt.i -= 1; render(); } return; }
       if (a === 'rskip') { return go(); }
       const val = Number(el.dataset.v), same = mine[st.m[0]] === val, prev = mine[st.m[0]];
       if (same) delete mine[st.m[0]]; else mine[st.m[0]] = val;
       render(); rt.lock = true;
       const call = st.target === 'company' ? Store.rateCompany(rt.companyId, rt.placeId, st.m[0], same ? null : val) : st.target === 'council' ? Store.rateCouncil(rt.council, st.m[0], same ? null : val) : Store.ratePlace(rt.placeId, st.m[0], same ? null : val);
-      try { await call; } catch (e) { if (prev === undefined) delete mine[st.m[0]]; else mine[st.m[0]] = prev; rt.lock = false; render(); toast(e.message); return; }
+      try { await call; } catch (e) { if (prev === undefined) delete mine[st.m[0]]; else mine[st.m[0]] = prev; rt.lock = false; render(); toast(msgDe(e)); return; }
       if (same) { rt.lock = false; return; }
       setTimeout(go, 220); return;
     }
@@ -9720,9 +9811,8 @@ document.addEventListener('click', async (ev) => {
     if (a === 'crel-send') {
       const c = ui.crn; if (!c) return;
       if (!c.topic) return err('Escolha o assunto.');
-      el.disabled = true;
-      try { const r = await Store.crelRelatar(c); toast('Relato enviado. Ninguém vê quem relatou.'); ui.crel = { id: c.council, d: r.resumo }; ui.modal = 'crel'; render(); }
-      catch (e) { el.disabled = false; err(e.message); }
+      let r; if (!(await faz(el, async () => { r = await Store.crelRelatar(c); }, 'Enviando…', 'Relato enviado. Ninguém vê quem relatou.')) || ui.crn !== c) return;
+      ui.crel = { id: c.council, d: r.resumo }; if (ui.modal === 'crnew') { ui.modal = 'crel'; render(); }
       return;
     }
     if (a === 'crel-open') return openCrel(el.dataset.id);
@@ -9741,15 +9831,15 @@ document.addEventListener('click', async (ev) => {
       const dn = ui.dnew, t = document.getElementById('dtext'); if (!dn || dn.busy) return; dn.text = t ? t.value : '';
       const pinta = (on) => { dn.busy = on; const b = document.querySelector('[data-action="send-demand"]'); if (b) { b.disabled = on; b.innerHTML = dnBtn(dn); } };
       err(''); pinta(true);
-      try { await Store.createDemand(dn.body, dn.text, cidDe('cobranca', [dn.body, dn.text.trim()])); } catch (e) { pinta(false); if (ui.modal === 'dnew' && ui.dnew === dn) err(e.message); else toast(e.message); return; }
+      try { await Store.createDemand(dn.body, dn.text, cidDe('cobranca', [dn.body, dn.text.trim()])); } catch (e) { pinta(false); if (ui.modal === 'dnew' && ui.dnew === dn) err(msgDe(e)); else toast(msgDe(e)); return; }
       dn.busy = false; tent.delete('cobranca');
       ui.demands = null; if (ui.modal === 'dnew' && ui.dnew === dn) closeModal(); zera('demands'); await buscaCobr(); render(); toast('Cobrança publicada.'); return;
     }
     if (a === 'support-demand') {
       const d = ui.demands.find((x) => x.id === el.dataset.id); if (!d) return;
-      try { const r = await Store.supportDemand(d.id); d.sup = r.sup; d.n = r.n; render(); } catch (e) { toast(e.message); } return;
+      try { const r = await Store.supportDemand(d.id); d.sup = r.sup; d.n = r.n; render(); } catch (e) { toast(msgDe(e)); } return;
     }
-    if (a === 'del-demand') { try { await Store.deleteDemand(el.dataset.id); ui.demands = ui.demands.filter((x) => x.id !== el.dataset.id); render(); toast('Cobrança apagada.'); } catch (e) { toast(e.message); } return; }
+    if (a === 'del-demand') { const id = el.dataset.id; if (await pergunta({ t: 'Apagar esta cobrança?', tx: NAO_VOLTA, certo: 'Cobrança apagada.', fn: () => Store.deleteDemand(id) })) { ui.demands = (ui.demands || []).filter((x) => x.id !== id); render(); } return; }
     if (a === 'new-story') { ui.snVez = false; ui.stFoto = false; ui.sn = { mode: 'foto', bg: recentBgs()[0], anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn(), text: '', blob: null, url: null, facing: 'environment', camErr: false }; return openModal('snew'); }
     if (a === 'st-bg') { ui.sn.bg = Number(el.dataset.v); snRender(); return; }
     if (a === 'sn-pal') { ui.sn.pal = 1; snRender(); return; }
@@ -9761,15 +9851,15 @@ document.addEventListener('click', async (ev) => {
     if (a === 'sn-flip') { ui.sn.facing = ui.sn.facing === 'user' ? 'environment' : 'user'; stopCam(); snRender(); return; }
     if (a === 'sn-gallery') { const i = document.getElementById('snFile'); if (i) i.click(); return; }
     if (a === 'sn-native') { const i = document.getElementById('snCap'); if (i) i.click(); return; }
-    if (a === 'sn-th') { const n = ui.sn, k = Number(el.dataset.v); if (n.sel == null) { n.sel = k; return snRender(); } if (n.sel !== k) { [n.parts[n.sel], n.parts[k]] = [n.parts[k], n.parts[n.sel]]; } n.sel = null; try { await snRebuild(); } catch (e) { toast(e.message); } return; }
-    if (a === 'sn-thx') { const n = ui.sn; n.parts.splice(Number(el.dataset.v), 1); n.sel = null; try { await snRebuild(); } catch (e) { toast(e.message); } return; }
+    if (a === 'sn-th') { const n = ui.sn, k = Number(el.dataset.v); if (n.sel == null) { n.sel = k; return snRender(); } if (n.sel !== k) { [n.parts[n.sel], n.parts[k]] = [n.parts[k], n.parts[n.sel]]; } n.sel = null; try { await snRebuild(); } catch (e) { toast(msgDe(e)); } return; }
+    if (a === 'sn-thx') { const n = ui.sn; n.parts.splice(Number(el.dataset.v), 1); n.sel = null; try { await snRebuild(); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'sn-esc-x') { if (ui.snEsc) history.back(); return; }
     if (a === 'sn-esc') {
       const fs = ui.snEsc; if (!fs) return; ui.snEsc = null; popSilently();
       try {
         if (el.dataset.v === 'uma') await filaComeca(fs);
         else { if (fs.length > COLLAGE_MAX) toast(`A colagem usa as ${COLLAGE_MAX} primeiras fotos.`); await snAddParts(fs.slice(0, COLLAGE_MAX)); }
-      } catch (e) { toast(e.message); snRender(); }
+      } catch (e) { toast(msgDe(e)); snRender(); }
       return;
     }
     if (a === 'sn-fila-prox') { const f = ui.sn && ui.sn.fila; if (f && f.i < f.itens.length - 1 && !ui.stEnviando) filaVai(f.i + 1); return; }
@@ -9780,7 +9870,7 @@ document.addEventListener('click', async (ev) => {
       for (const it of f.itens) {
         if (it.ok) { okN++; continue; } it.err = '';
         try { it.key = it.key || await envPilula(() => Store.upload(it.blob)); const cap = String(it.cap || '').trim(); await Store.createStory({ cid: cidDe('fila' + f.itens.indexOf(it), [cap, it.pedido, ofc, !!n.anon], it.blob), text: cap, caption: cap, stickers: it.pedido, bg: 0, image: it.key, anon: !ofc && !!n.anon, asOfc: ofc, ...(it === f.itens[0] ? vezPedido(n) : {}) }); tent.delete('fila' + f.itens.indexOf(it)); it.ok = true; okN++; }
-        catch (e) { if (e.cancelado) { parou = true; break; } it.err = e.message || 'Não foi possível enviar.'; }
+        catch (e) { if (e.cancelado) { parou = true; break; } it.err = msgDe(e, 'Não foi possível enviar.'); }
       }
       ui.stEnviando = false; loadStories();
       if (okN === f.itens.length) { f.itens.forEach((x) => URL.revokeObjectURL(x.url)); ui.sn = null; ui.stFoto = false; stopCam(); ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-2); render(); toast(okN > 1 ? `${okN} status publicados.` : 'Status publicado.'); return; }
@@ -9810,7 +9900,7 @@ document.addEventListener('click', async (ev) => {
         const image = n.mode === 'foto' ? await subir(n.blob) : null;
         await Store.createStory({ cid: cidDe('status', [text, n.mode, n.bg, !!n.asOfc, !!n.anon, vezPedido(n)], n.mode === 'foto' ? n.blob : null), text, bg: n.mode === 'texto' ? n.bg : 0, image, anon: !n.asOfc && n.anon, asOfc: !!n.asOfc, ...vezPedido(n) }); tent.delete('status');
         if (n.mode === 'texto') pushRecentBg(n.bg);
-      } catch (e) { n.busy = false; el.disabled = false; el.style.opacity = ''; el.textContent = rot; return toast(e.message); }
+      } catch (e) { n.busy = false; el.disabled = false; el.style.opacity = ''; el.textContent = rot; return toast(msgDe(e)); }
       if (n.url) URL.revokeObjectURL(n.url);
       if (ui.snVez) { ui.snVez = false; ui.stk = []; } /* publicou no "Sua vez": fecha tudo */
       ui.sn = null; stopCam(); closeModal(); toast('Status publicado.'); loadStories(); return;
@@ -9842,7 +9932,7 @@ document.addEventListener('click', async (ev) => {
       const antes = { zapped: s.zapped, zrx: s.zrx };
       const mesma = s.zapped && (s.zrx === 'haha' ? 'haha' : 'raio') === r;
       s.zapped = !mesma; s.zrx = !mesma && r === 'haha' ? 'haha' : null; pinta(true);
-      try { const x = await Store.zapStory(s.id, r === 'haha' ? 'haha' : null); s.zapped = x.zapped; s.zrx = x.rx === 'haha' ? 'haha' : null; } catch (e) { Object.assign(s, antes); toast(e.message); }
+      try { const x = await Store.zapStory(s.id, r === 'haha' ? 'haha' : null); s.zapped = x.zapped; s.zrx = x.rx === 'haha' ? 'haha' : null; } catch (e) { Object.assign(s, antes); toast(msgDe(e)); }
       pinta();
       /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
       const g = storyList()[ui.sv.g];
@@ -9879,7 +9969,7 @@ document.addEventListener('click', async (ev) => {
     if ((a.startsWith('sn-vez') || a.startsWith('st-vez') || a.startsWith('vez-')) && (await vezAcao(a, el))) return;
     if (a === 'notif-story') {
       /* aviso de marcação: abre o status (se ainda estiver no ar e eu puder ver) */
-      const id = el.dataset.id; let d = null; try { d = await Store.stories(true); } catch (e) { return toast(e.message); }
+      const id = el.dataset.id; let d = null; try { d = await Store.stories(true); } catch (e) { return toast(msgDe(e)); }
       const g = d && [...(d.mine && d.mine.stories.length ? [d.mine] : []), ...d.groups].find((x) => x.stories.some((y) => y.id === id));
       if (!g) return toast('Este status não está mais disponível.');
       ui.svOne = g; ui.sv = { g: 0, i: g.stories.findIndex((y) => y.id === id) };
@@ -9897,11 +9987,12 @@ document.addEventListener('click', async (ev) => {
     if (a === 'st-del') {
       const sv = ui.sv; if (!sv.del) { sv.del = true; const ov = document.getElementById('stv'); ov.outerHTML = modalStory(); bindStory(); return; }
       const g = storyList()[sv.g], s = g.stories[sv.i];
-      try { await Store.deleteStory(s.id); } catch (e) { return toast(e.message); }
-      g.stories.splice(sv.i, 1);
-      if (!g.stories.length) { closeModal(); loadStories(); return toast('Status apagado.'); }
+      if (!(await faz(el, () => Store.deleteStory(s.id), 'Apagando…', 'Status apagado.'))) return;
+      const k = g.stories.indexOf(s); if (k >= 0) { g.stories.splice(k, 1); if (k < sv.i) sv.i -= 1; }
+      if (ui.sv !== sv) return void loadStories(); /* saiu do status enquanto apagava */
+      if (!g.stories.length) { closeModal(); return void loadStories(); }
       if (sv.i >= g.stories.length) sv.i = g.stories.length - 1;
-      sv.del = false; showStory(); return toast('Status apagado.');
+      sv.del = false; return void showStory();
     }
     if (a === 'open-admin') { ui.adm = { tab: 'vis', f: 'pending', q: '' }; openModal('admin'); admLoad('vis'); admLoad('mod'); return; }
     if (a === 'open-fb') { openOver('fb'); return; }
@@ -9915,18 +10006,18 @@ document.addEventListener('click', async (ev) => {
       const o = ui.onb; if (!o || o.todos) return; o.todos = true; const l = onbRegiao(o);
       l.forEach((p) => o.fol.push(p.id)); render();
       let falhou = 0;
-      for (const p of l) { try { await Store.follow(p.id); } catch (e) { falhou++; o.fol = o.fol.filter((x) => x !== p.id); if (falhou === 1) toast(e.message); } }
+      for (const p of l) { try { await Store.follow(p.id); } catch (e) { falhou++; o.fol = o.fol.filter((x) => x !== p.id); if (falhou === 1) toast(msgDe(e)); } }
       if (ui.modal === 'onb') render(); return;
     }
-    if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); toast(e.message); } return; }
-    if (a === 'onb-join') { const o = ui.onb, id = el.dataset.id; if (o.joined.includes(id)) return; o.joined.push(id); render(); try { await Store.joinCommunity(id); } catch (e) { o.joined = o.joined.filter((x) => x !== id); render(); toast(e.message); } return; }
+    if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); toast(msgDe(e)); } return; }
+    if (a === 'onb-join') { const o = ui.onb, id = el.dataset.id; if (o.joined.includes(id)) return; o.joined.push(id); render(); try { await Store.joinCommunity(id); } catch (e) { o.joined = o.joined.filter((x) => x !== id); render(); toast(msgDe(e)); } return; }
     if (a === 'adm-days') { ui.adm.days = Number(el.dataset.v); ui.adm.ov = null; render(); admLoad('vis'); return; }
     if (a === 'adm-delc') { if (!confirm('Apagar esta comunidade e todos os posts dela?')) return; await Store.adminDelCommunity(el.dataset.id); ui.adm.ct.communities = ui.adm.ct.communities.filter((x) => x.id !== el.dataset.id); render(); return; }
     if (a === 'adm-dele') { if (!confirm('Apagar este evento?')) return; await Store.adminDelEvent(el.dataset.id); ui.adm.ct.events = ui.adm.ct.events.filter((x) => x.id !== el.dataset.id); render(); return; }
     if (a === 'adm-agd-check') {
       const A = ui.adm, csv = (document.getElementById('admcsv') || {}).value || ''; A.agdCsv = csv;
       if (!csv.trim()) { toast('Cole a lista primeiro.'); return; }
-      try { A.agdChk = await Store.adminAgendaCheck(csv); } catch (e) { toast(e.message); return; }
+      try { A.agdChk = await Store.adminAgendaCheck(csv); } catch (e) { toast(msgDe(e)); return; }
       render();
       const ck = A.agdChk; ck.blobs = []; ck.urls = [];
       for (let i = 0; i < ck.itens.length; i++) { if (!ck.itens[i].imagem || A.agdChk !== ck) continue; try { const b = await agdImagem(ck.itens[i]); ck.blobs[i] = b; ck.urls[i] = URL.createObjectURL(b); } catch { /* sem prévia */ } if (ui.modal === 'admin') render(); }
@@ -9946,27 +10037,27 @@ document.addEventListener('click', async (ev) => {
         }
         A.agdChk = null; A.agdCsv = '';
         toast(`${r.itens.length} ${r.itens.length > 1 ? 'posts agendados' : 'post agendado'}.${falhas ? ` ${falhas} sem imagem: toque em "Gerar imagem".` : ''}`);
-      } catch (e) { toast(e.message); }
+      } catch (e) { toast(msgDe(e)); }
       A.agdBusy = null; admLoad('agd'); return;
     }
-    if (a === 'adm-agd-img') { const it = (ui.adm.agd || []).find((x) => x.id === el.dataset.id); if (!it) return; try { await Store.adminAgendaImg(it.id, await agdImagem(it)); toast('Imagem guardada.'); } catch (e) { toast(e.message); } admLoad('agd'); return; }
-    if (a === 'adm-agd-pub') { if (!confirm('Publicar este post agora, como UniRad?')) return; try { const r = await Store.adminAgendaPub(el.dataset.id); toast(r.publicados ? 'Publicado.' : 'Não foi publicado. Tente de novo.'); } catch (e) { toast(e.message); } admLoad('agd'); refresh({ quiet: true }); return; }
-    if (a === 'adm-agd-del') { if (!confirm('Apagar este post programado?')) return; try { await Store.adminAgendaDel(el.dataset.id); } catch (e) { toast(e.message); } admLoad('agd'); return; }
+    if (a === 'adm-agd-img') { const it = (ui.adm.agd || []).find((x) => x.id === el.dataset.id); if (!it) return; try { await Store.adminAgendaImg(it.id, await agdImagem(it)); toast('Imagem guardada.'); } catch (e) { toast(msgDe(e)); } admLoad('agd'); return; }
+    if (a === 'adm-agd-pub') { if (!confirm('Publicar este post agora, como UniRad?')) return; try { const r = await Store.adminAgendaPub(el.dataset.id); toast(r.publicados ? 'Publicado.' : 'Não foi publicado. Tente de novo.'); } catch (e) { toast(msgDe(e)); } admLoad('agd'); refresh({ quiet: true }); return; }
+    if (a === 'adm-agd-del') { if (!confirm('Apagar este post programado?')) return; try { await Store.adminAgendaDel(el.dataset.id); } catch (e) { toast(msgDe(e)); } admLoad('agd'); return; }
     if (a === 'mur-t') { ui.adm.murT = el.dataset.v; ui.adm.murDe = ui.adm.murPara = ''; return render(); }
-    if (a === 'mur-ped') { try { await Store.adminMuralPedido(el.dataset.id, el.dataset.ok === '1'); toast(el.dataset.ok === '1' ? 'Incluído na lista.' : 'Pedido recusado.'); } catch (e) { toast(e.message); } return admLoad('mur'); }
+    if (a === 'mur-ped') { try { await Store.adminMuralPedido(el.dataset.id, el.dataset.ok === '1'); toast(el.dataset.ok === '1' ? 'Incluído na lista.' : 'Pedido recusado.'); } catch (e) { toast(msgDe(e)); } return admLoad('mur'); }
     if (a === 'mur-juntar') {
       const A = ui.adm, de = (document.getElementById('murDe') || {}).value, para = (document.getElementById('murPara') || {}).value;
       A.murDe = de; A.murPara = para;
       if (!de || !para || de === para) { toast('Escolha dois nomes diferentes.'); return; }
       if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para juntar'; return; }
-      try { await Store.adminMuralJuntar({ tipo: A.murT || 'local', de, para }); A.murDe = A.murPara = ''; toast('Nomes juntados.'); } catch (e) { toast(e.message); } return admLoad('mur');
+      try { await Store.adminMuralJuntar({ tipo: A.murT || 'local', de, para }); A.murDe = A.murPara = ''; toast('Nomes juntados.'); } catch (e) { toast(msgDe(e)); } return admLoad('mur');
     }
     if (a === 'adm-tab') { ui.adm.tab = el.dataset.v; render(); admLoad(el.dataset.v); return; }
-    if (a === 'adm-pq') { el.disabled = true; try { await Store.adminPerguntaPostar(); toast('Pergunta publicada no feed.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
-    if (a === 'adm-backup') { el.disabled = true; el.textContent = 'Fazendo backup…'; try { await Store.adminBackupNow(); toast('Backup feito.'); } catch (e) { toast(e.message); } admLoad('avi'); return; }
+    if (a === 'adm-pq') { el.disabled = true; try { await Store.adminPerguntaPostar(); toast('Pergunta publicada no feed.'); } catch (e) { toast(msgDe(e)); } admLoad('avi'); return; }
+    if (a === 'adm-backup') { el.disabled = true; el.textContent = 'Fazendo backup…'; try { await Store.adminBackupNow(); toast('Backup feito.'); } catch (e) { toast(msgDe(e)); } admLoad('avi'); return; }
     if (a === 'adm-q') {
       const A = ui.adm, k = el.dataset.v; A.qo = A.qo || {}; A.qd = A.qd || {}; A.qo[k] = !A.qo[k]; render();
-      if (A.qo[k] && !A.qd[k]) { try { A.qd[k] = await Store.adminPainel(k); } catch (e) { A.qd[k] = { err: e.message }; } if (ui.modal === 'admin' && ui.adm === A) render(); }
+      if (A.qo[k] && !A.qd[k]) { try { A.qd[k] = await Store.adminPainel(k); } catch (e) { A.qd[k] = { err: msgDe(e) }; } if (ui.modal === 'admin' && ui.adm === A) render(); }
       return;
     }
     if (a === 'adm-qper') { ui.adm.qper = el.dataset.v; render(); return; }
@@ -9974,16 +10065,16 @@ document.addEventListener('click', async (ev) => {
     if (a === 'adm-find') { const A = ui.adm; A.tab = 'usr'; A.f = 'all'; A.q = el.dataset.q; A.us = null; A.sel = null; render(); admLoad('usr'); return; }
     if (a === 'adm-f') { ui.adm.f = el.dataset.v; ui.adm.us = null; ui.adm.sel = null; render(); admLoad('usr'); return; }
     if (a === 'adm-sel') { ui.adm.sel = ui.adm.sel === el.dataset.id ? null : el.dataset.id; render(); return; }
-    if (a === 'adm-mr') { try { await Store.adminMsgReportDo(el.dataset.id, el.dataset.act); ui.adm.mrep = ui.adm.mrep.filter((x) => x.id !== el.dataset.id); render(); toast(el.dataset.act === 'suspend' ? 'Autor suspenso.' : 'Denúncia descartada.'); } catch (e) { toast(e.message); } return; }
-    if (a === 'adm-keep') { try { await Store.adminKeep(el.dataset.id); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast('Post mantido.'); } catch (e) { toast(e.message); } return; }
+    if (a === 'adm-mr') { try { await Store.adminMsgReportDo(el.dataset.id, el.dataset.act); ui.adm.mrep = ui.adm.mrep.filter((x) => x.id !== el.dataset.id); render(); toast(el.dataset.act === 'suspend' ? 'Autor suspenso.' : 'Denúncia descartada.'); } catch (e) { toast(msgDe(e)); } return; }
+    if (a === 'adm-keep') { try { await Store.adminKeep(el.dataset.id); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast('Post mantido.'); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'adm-odel') {
       if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para confirmar'; return; }
-      try { await Store.adminDelete(el.dataset.id, false); if (ui.adm.ct) ui.adm.ct.official = (ui.adm.ct.official || []).filter((x) => x.id !== el.dataset.id); render(); toast('Publicação do UniRad apagada.'); dropPost(el.dataset.id); } catch (e) { toast(e.message); }
+      try { await Store.adminDelete(el.dataset.id, false); if (ui.adm.ct) ui.adm.ct.official = (ui.adm.ct.official || []).filter((x) => x.id !== el.dataset.id); render(); toast('Publicação do UniRad apagada.'); dropPost(el.dataset.id); } catch (e) { toast(msgDe(e)); }
       return;
     }
     if (a === 'adm-del') {
       if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para confirmar'; return; }
-      try { await Store.adminDelete(el.dataset.id, !!el.dataset.suspend); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast(el.dataset.suspend ? 'Apagado e autor suspenso.' : 'Post apagado.'); dropPost(el.dataset.id); } catch (e) { toast(e.message); }
+      try { await Store.adminDelete(el.dataset.id, !!el.dataset.suspend); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast(el.dataset.suspend ? 'Apagado e autor suspenso.' : 'Post apagado.'); dropPost(el.dataset.id); } catch (e) { toast(msgDe(e)); }
       return;
     }
     if (a === 'adm-notice') { ui.adm.notice = ui.adm.notice === el.dataset.id || !el.dataset.id ? null : el.dataset.id; render(); const t = document.getElementById('admnt'); if (t) t.focus(); return; }
@@ -9995,20 +10086,20 @@ document.addEventListener('click', async (ev) => {
       if (!F) return;
       if (F.motivo === 'outro' && nota.length < 3) { toast('Em "Outro", escreva o que precisa corrigir.'); return; }
       el.disabled = true;
-      try { await Store.adminCorrPedir(el.dataset.id, F.motivo, nota); ui.adm.corrF = null; ui.adm.fixed = el.dataset.id; ui.adm.corrL = null; toast('Pedido de correção enviado.'); render(); } catch (e) { el.disabled = false; toast(e.message); }
+      try { await Store.adminCorrPedir(el.dataset.id, F.motivo, nota); ui.adm.corrF = null; ui.adm.fixed = el.dataset.id; ui.adm.corrL = null; toast('Pedido de correção enviado.'); render(); } catch (e) { el.disabled = false; toast(msgDe(e)); }
       return;
     }
     if (a === 'adm-corr-acao') {
       const ac = el.dataset.acao, msg = { ok: 'Fechar o pedido e marcar os dados como conferidos?', denovo: 'Mandar o pedido de novo (com novo prazo de 7 dias)?', mais7: 'Dar mais 7 dias para a pessoa corrigir?', suspender: 'Suspender esta conta? Ela não consegue mais entrar.' }[ac];
       if (!msg || !confirm(msg)) return;
       el.disabled = true;
-      try { await Store.adminCorrAcao(el.dataset.id, ac); toast({ ok: 'Pedido fechado.', denovo: 'Pedido enviado de novo.', mais7: 'Mais 7 dias dados.', suspender: 'Conta suspensa.' }[ac]); ui.adm.corrL = await Store.adminCorrecoes(); render(); } catch (e) { el.disabled = false; toast(e.message); }
+      try { await Store.adminCorrAcao(el.dataset.id, ac); toast({ ok: 'Pedido fechado.', denovo: 'Pedido enviado de novo.', mais7: 'Mais 7 dias dados.', suspender: 'Conta suspensa.' }[ac]); ui.adm.corrL = await Store.adminCorrecoes(); render(); } catch (e) { el.disabled = false; toast(msgDe(e)); }
       return;
     }
     if (a === 'adm-notice-send') {
       const t = document.getElementById('admnt'), text = t ? t.value.trim() : '';
       if (text.length < 3) { toast('Escreva a mensagem.'); return; }
-      try { await Store.adminNotice(el.dataset.id, text); ui.adm.notice = null; toast('Aviso enviado.'); render(); } catch (e) { toast(e.message); }
+      try { await Store.adminNotice(el.dataset.id, text); ui.adm.notice = null; toast('Aviso enviado.'); render(); } catch (e) { toast(msgDe(e)); }
       return;
     }
     if (a === 'adm-reset') {
@@ -10018,15 +10109,15 @@ document.addEventListener('click', async (ev) => {
         try { await navigator.clipboard.writeText(r.link); } catch { /* ignorado */ }
         ui.adm.link = { id: el.dataset.id, link: r.link, msg };
         toast('Link gerado e copiado.'); render();
-      } catch (e) { toast(e.message); }
+      } catch (e) { toast(msgDe(e)); }
       return;
     }
-    if (a === 'adm-review') { try { await Store.adminReview(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'Estudante olhado. Saiu da lista.' : 'Voltou para a lista.'); } catch (e) { toast(e.message); } return; }
+    if (a === 'adm-review') { try { await Store.adminReview(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'Estudante olhado. Saiu da lista.' : 'Voltou para a lista.'); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'cortesia-open') { ui.cort = { i: 0 }; return ui.modal ? openOver('cortesia') : openModal('cortesia'); }
     if (a === 'cort-next') { ui.cort.i++; return render(); }
     if (a === 'cort-resgatar') {
       const c = ui.cort; if (c.busy) return; c.busy = true; render();
-      try { await Store.resgatarCortesia(); ui.user = { ...ui.user, ...(await Store.meNow()) }; ui.posts = null; c.i = 3; } catch (e) { toast(e.message); }
+      try { await Store.resgatarCortesia(); ui.user = { ...ui.user, ...(await Store.meNow()) }; ui.posts = null; c.i = 3; } catch (e) { toast(msgDe(e)); }
       c.busy = false; render(); return;
     }
     if (a === 'selo-renovar') return abrePagar('basico'); /* Renovar (Perfil e sino): tela do selo Básico, com o Pix */
@@ -10035,31 +10126,31 @@ document.addEventListener('click', async (ev) => {
       const motivo = a === 'adm-selo-recusar' ? ((document.getElementById('selRecMot') || {}).value || '').trim() : '';
       if (a === 'adm-selo-recusar' && motivo.length < 3) { toast('Escreva o motivo, em poucas palavras.'); return; }
       el.disabled = true;
-      try { await Store.adminSelo('pedido', { id: el.dataset.id, acao: a === 'adm-selo-ativar' ? 'ativar' : 'recusar', motivo }); ui.adm.recusa = null; toast(a === 'adm-selo-ativar' ? 'Pagamento confirmado.' : 'Pagamento recusado.'); } catch (e) { el.disabled = false; toast(e.message); return; }
+      try { await Store.adminSelo('pedido', { id: el.dataset.id, acao: a === 'adm-selo-ativar' ? 'ativar' : 'recusar', motivo }); ui.adm.recusa = null; toast(a === 'adm-selo-ativar' ? 'Pagamento confirmado.' : 'Pagamento recusado.'); } catch (e) { el.disabled = false; toast(msgDe(e)); return; }
       return admLoad('selo');
     }
-    if (a === 'adm-pix') { try { const r = await Store.adminPix(((document.getElementById('pixIn') || {}).value || '').trim()); toast(r.chave ? 'Chave Pix salva.' : 'Chave apagada: a compra mostra "Em breve".'); } catch (e) { toast(e.message); return; } return admLoad('selo'); }
-    if (a === 'adm-selo-renovar') { try { const r = await Store.adminSelo('renovar', { id: el.dataset.id }); toast('Renovado até ' + diaMes(r.ate) + '.'); } catch (e) { toast(e.message); } return admLoad('selo'); }
-    if (a === 'adm-selo-lembrar') { try { await Store.adminSelo('lembrar', { id: el.dataset.id }); toast('Lembrete enviado no sino.'); } catch (e) { toast(e.message); } return; }
+    if (a === 'adm-pix') { try { const r = await Store.adminPix(((document.getElementById('pixIn') || {}).value || '').trim()); toast(r.chave ? 'Chave Pix salva.' : 'Chave apagada: a compra mostra "Em breve".'); } catch (e) { toast(msgDe(e)); return; } return admLoad('selo'); }
+    if (a === 'adm-selo-renovar') { try { const r = await Store.adminSelo('renovar', { id: el.dataset.id }); toast('Renovado até ' + diaMes(r.ate) + '.'); } catch (e) { toast(msgDe(e)); } return admLoad('selo'); }
+    if (a === 'adm-selo-lembrar') { try { await Store.adminSelo('lembrar', { id: el.dataset.id }); toast('Lembrete enviado no sino.'); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'adm-selo-tirar') {
       if (ui.adm.tirar !== el.dataset.id) { ui.adm.tirar = el.dataset.id; return render(); }
       ui.adm.tirar = null;
-      try { await Store.adminSelo('tirar', { id: el.dataset.id }); toast('Selo verde retirado.'); } catch (e) { toast(e.message); }
+      try { await Store.adminSelo('tirar', { id: el.dataset.id }); toast('Selo verde retirado.'); } catch (e) { toast(msgDe(e)); }
       return admLoad('selo');
     }
     if (a === 'adm-cortesia') {
       const x = (ui.adm.us || []).find((y) => y.id === el.dataset.id) || (ui.adm.selos ? ui.adm.selos.marcadas.find((y) => y.id === el.dataset.id) && { cortesia: 1 } : null) || {};
-      try { await Store.adminSelo('cortesia', { id: el.dataset.id, on: !x.cortesia }); toast(x.cortesia ? 'Cortesia desmarcada.' : 'Cortesia marcada. A pessoa vê o botão de resgatar no Perfil.'); } catch (e) { toast(e.message); }
+      try { await Store.adminSelo('cortesia', { id: el.dataset.id, on: !x.cortesia }); toast(x.cortesia ? 'Cortesia desmarcada.' : 'Cortesia marcada. A pessoa vê o botão de resgatar no Perfil.'); } catch (e) { toast(msgDe(e)); }
       return admLoad(ui.adm.tab);
     }
     if (a === 'adm-selo-conv') {
       const S = ui.adm.selos || {}, id = el.dataset.id, x = [...(S.com || []), ...(S.vencidos || []), ...(S.marcadas || [])].find((y) => y.id === id) || (S.pedidos || []).map((y) => ({ id: y.user, name: y.name, avatar: y.avatar, blue: y.blue })).find((y) => y.id === id) || { id, name: 'Conversa' };
-      try { const r = await Store.chatWith(id); return openChat(r.id, { id, name: x.name, avatar: x.avatar || '', verified: !!x.blue }); } catch (e) { toast(e.message); } return;
+      try { const r = await Store.chatWith(id); return openChat(r.id, { id, name: x.name, avatar: x.avatar || '', verified: !!x.blue }); } catch (e) { toast(msgDe(e)); } return;
     }
-    if (a === 'adm-verify') { try { await Store.adminVerify(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'CRTR verificado.' : 'Selo removido.'); } catch (e) { toast(e.message); } return; }
+    if (a === 'adm-verify') { try { await Store.adminVerify(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'CRTR verificado.' : 'Selo removido.'); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'adm-susp') {
       if (el.dataset.on === '1' && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para suspender'; return; }
-      try { await Store.adminSuspend(el.dataset.id, el.dataset.on === '1'); ui.adm.sel = null; admLoad('usr'); toast(el.dataset.on === '1' ? 'Usuário suspenso.' : 'Usuário reativado.'); } catch (e) { toast(e.message); } return;
+      try { await Store.adminSuspend(el.dataset.id, el.dataset.on === '1'); ui.adm.sel = null; admLoad('usr'); toast(el.dataset.on === '1' ? 'Usuário suspenso.' : 'Usuário reativado.'); } catch (e) { toast(msgDe(e)); } return;
     }
     if (a === 'share-out') return openShareOut(el.dataset.id, ui.modal === 'sharepost');
     if (a === 'so-share') {
@@ -10083,7 +10174,7 @@ document.addEventListener('click', async (ev) => {
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
         if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
         s.stBusy = false; return openOver('stedit');
-      } catch (e) { s.stBusy = false; toast(e.message); return render(); }
+      } catch (e) { s.stBusy = false; toast(msgDe(e)); return render(); }
     }
     if (a === 'so-feed') {
       /* publicar no feed: abre "Nova publicação" com o texto e o link da nota; o post mostra o quadro para votar */
@@ -10096,7 +10187,7 @@ document.addEventListener('click', async (ev) => {
       const id = el.dataset.id, t = el.dataset.t, v = +el.dataset.v, e = (ui.cv || {})[id]; if (!e || !e.d || !e.d.pode) return;
       const antes = e.d.mine[t]; if (antes === v) return;
       e.d.mine[t] = v; cvPinta(id);
-      try { await Store.rateCouncil(id, t, v); ui.councils = null; } catch (er) { e.d.mine[t] = antes; cvPinta(id); toast(er.message); return; }
+      try { await Store.rateCouncil(id, t, v); ui.councils = null; } catch (er) { e.d.mine[t] = antes; cvPinta(id); toast(msgDe(er)); return; }
       e.busy = false; return cvLoad(id);
     }
     if (a === 'retro-open') return openRetro();
@@ -10115,12 +10206,12 @@ document.addEventListener('click', async (ev) => {
         const r = await Store.repost(p.id);
         for (const arr of [ui.posts, ui.myPosts, ui.mySaved, ui.userPosts]) for (const x of arr || []) if (x.id === p.id) { x.reposted = r.reposted; x.reposts = r.reposts; }
         if (ui.modal === 'sharepost') closeModal(); toast(r.reposted ? 'Compartilhado com quem segue você.' : 'Compartilhamento desfeito.');
-      } catch (e) { toast(e.message); }
+      } catch (e) { toast(msgDe(e)); }
       return;
     }
     /* ---- Hobbies e gostos ---- */
     if (a === 'adm-onl') { await admOnlTick(true); return; }
-    if (a === 'pres-conv-on') { try { await Store.setPresence(true); ui.user.presence = true; presCache.clear(); closeModal(); toast('Pronto: os colegas veem quando você está online.'); } catch (e) { toast(e.message); } return; }
+    if (a === 'pres-conv-on') { try { await Store.setPresence(true); ui.user.presence = true; presCache.clear(); closeModal(); toast('Pronto: os colegas veem quando você está online.'); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'gostos-ver') {
       const me = el.dataset.id === 'me', u = me ? ui.user : ui.viewUser;
       if (!u) return;
@@ -10167,13 +10258,13 @@ document.addEventListener('click', async (ev) => {
         if (r && r.gostos) ui.user.gostos = r.gostos;
         ui.gsug = undefined; ui.ged = null; if (ui.gview && ui.gview.me) ui.gview.itens = gMeus(); toast('Hobbies e gostos salvos.');
         closeModal();
-      } catch (err) { e.busy = false; el.disabled = false; el.textContent = 'Salvar'; const fe = document.getElementById('formError'); if (fe) fe.textContent = err.message; else toast(err.message); }
+      } catch (err) { e.busy = false; el.disabled = false; el.textContent = 'Salvar'; const fe = document.getElementById('formError'); if (fe) fe.textContent = msgDe(err); else toast(msgDe(err)); }
       return;
     }
     if (a === 'gs-follow') {
       const p = ((ui.gsug && ui.gsug.people) || []).find((x) => x.id === el.dataset.id); if (!p) return;
       const prev = p.st; p.st = !prev; render();
-      try { await Store.follow(p.id); maybeAskPush(); } catch (err) { p.st = prev; render(); toast(err.message); }
+      try { await Store.follow(p.id); maybeAskPush(); } catch (err) { p.st = prev; render(); toast(msgDe(err)); }
       return;
     }
     if (a === 'links-list') { ui.linksView = el.dataset.k === 'me' ? ui.user.links : (ui.viewUser && ui.viewUser.links) || []; return openOver('linksview'); }
@@ -10200,7 +10291,7 @@ document.addEventListener('click', async (ev) => {
         e.links = r.links || next; e.cur = null;
         if (e.k === 'ofc') { ui.ofcEd.links = e.links; if (ui.viewUser && ui.viewUser.official) ui.viewUser.links = e.links; if (ui.ofcProf && ui.ofcProf.u) ui.ofcProf.u.links = e.links; } else ui.user.links = e.links;
         toast(a === 'link-del' ? 'Link removido.' : 'Link salvo.'); closeModal(); return;
-      } catch (er) { toast(er.message); return; }
+      } catch (er) { toast(msgDe(er)); return; }
     }
     if (a === 'ofc-more') { el.disabled = true; el.textContent = 'Carregando…'; return loadOfcProf(true); }
     if (a === 'ofc-edit') { const v = ui.modal === 'user' && ui.viewUser && ui.viewUser.official ? ui.viewUser : (ui.ofcProf && ui.ofcProf.u) || ui.viewUser; ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit'); }
@@ -10216,7 +10307,7 @@ document.addEventListener('click', async (ev) => {
       if (so) { so.copied = true; so.copyFail = false; soNote(SO_TIP); render(); return; }
       toast('Link copiado'); return;
     }
-    if (a === 'union') { try { await Store.toggleUnion(); ui.union = await Store.union(); render(); } catch (e) { toast(e.message); } return; }
+    if (a === 'union') { try { await Store.toggleUnion(); ui.union = await Store.union(); render(); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'open-announce') { ui.postText = ''; ui.postComm = null; ui.postCat = 'aviso'; ui.postOfc = true; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; rascAbre('aviso', '', 'aviso'); return ui.modal ? openOver('post') : openModal('post'); }
     if (a === 'open-news') { ui.newsBlob = null; ui.newsKind = 'news'; ui.newsCap = ''; if (ui.modal) openOver('news'); else openModal('news'); return; }
     if (a === 'news-kind') { const ta = document.querySelector('[data-form="news"] textarea[name="cap"]'); ui.newsCap = ta ? ta.value : ''; ui.newsKind = el.dataset.v === 'novidade' ? 'novidade' : 'news'; render(); return; }
@@ -10231,7 +10322,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'atu-pick') {
       if (el.dataset.v !== 'ofc') { const was = atuOn(); atuSet(false); closeModal(); if (was) toast('Você voltou à sua conta pessoal.'); return; }
       if (atuOn()) return closeModal();
-      try { const st = await Store.ofcStatus(); if (st.unlocked) { atuSet(true); closeModal(); toast('Agora você atua como UniRad.'); return; } } catch (e) { toast(e.message); return; }
+      try { const st = await Store.ofcStatus(); if (st.unlocked) { atuSet(true); closeModal(); toast('Agora você atua como UniRad.'); return; } } catch (e) { toast(msgDe(e)); return; }
       return openOver('atupw');
     }
     if (a === 'pa-yes') { document.querySelector('.pushask')?.remove(); try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } if (await enablePush()) render(); return; }
@@ -10242,13 +10333,13 @@ document.addEventListener('click', async (ev) => {
     if (a === 'agd-edit') { ui.agdEd = el.dataset.id; return openOver('agdedit'); }
     if (a === 'agd-cancel') {
       if (!confirm('Cancelar este post agendado? Ele não vai ser publicado.')) return;
-      try { await Store.cancelAgendado(el.dataset.id); } catch (e) { if (e.status !== 404) return toast(e.message); }
+      try { await Store.cancelAgendado(el.dataset.id); } catch (e) { if (e.status !== 404) return toast(msgDe(e)); }
       if (ui.agd) ui.agd.itens = ui.agd.itens.filter((x) => x.id !== el.dataset.id);
       toast('Post agendado cancelado.'); return render();
     }
     if (a === 'open-saved') { zera('saved'); ui.bookmarks = null; openModal('saved'); return void busca('saved', () => Store.saved(), (d) => { ui.bookmarks = d.posts; }, seModal('saved'), 'x'); }
     if (a === 'saved-open') return openPost(el.dataset.id);
-    if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(e.message); } return; }
+    if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(msgDe(e)); } return; }
     if (a === 'save-post') {
       const id = el.dataset.id, fp = findPost((x) => x.id === id); if (!fp) return;
       /* marca em todas as listas onde o post aparece; o redesenho troca só o botão dele */
@@ -10258,25 +10349,25 @@ document.addEventListener('click', async (ev) => {
         if (!(fp2 && patchCard(fp2))) render();
       };
       const was = !!fp.saved; setSaved(!was);
-      try { const r = await Store.savePost(id); if (!!r.saved !== !was) setSaved(!!r.saved); toast(r.saved ? 'Post salvo.' : 'Removido dos salvos.'); ui.bookmarks = null; } catch (e) { setSaved(was); toast(e.message); }
+      try { const r = await Store.savePost(id); if (!!r.saved !== !was) setSaved(!!r.saved); toast(r.saved ? 'Post salvo.' : 'Removido dos salvos.'); ui.bookmarks = null; } catch (e) { setSaved(was); toast(msgDe(e)); }
       return;
     }
     if (a === 'ofc-sg-hide') { try { localStorage.setItem(OFC_SG_KEY, String(Date.now())); } catch { /* ignorado */ } return render(); }
-    if (a === 'ofc-follow') { if (!ui.user) return; ui.user.ofc = true; render(); try { await Store.follow('unirad'); toast('Pronto! Você segue o UniRad.'); maybeAskPush(); } catch (e) { ui.user.ofc = false; render(); toast(e.message); } return; }
+    if (a === 'ofc-follow') { if (!ui.user) return; ui.user.ofc = true; render(); try { await Store.follow('unirad'); toast('Pronto! Você segue o UniRad.'); maybeAskPush(); } catch (e) { ui.user.ofc = false; render(); toast(msgDe(e)); } return; }
     if (a === 'selo-info') { toast(seloTxt(el.dataset.v)); return; }
     if (a === 'ofc-info') { toast('Conta oficial do UniRad: publicações da equipe fundadora.'); return; }
     if (a === 'open-following') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), (d) => { ui.fol = d; }, () => { if (ui.modal !== 'followers') return; render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); }); }
-    if (a === 'fol-unfollow') { const id = el.dataset.id; if (!ui.fol) return; const prev = ui.fol.following; ui.fol.following = prev.filter((x) => x.id !== id); if (ui.user && ui.user.following) ui.user.following -= 1; render(); try { await Store.follow(id); } catch (e) { ui.fol.following = prev; render(); toast(e.message); } return; }
+    if (a === 'fol-unfollow') { const id = el.dataset.id; if (!ui.fol) return; const prev = ui.fol.following; ui.fol.following = prev.filter((x) => x.id !== id); if (ui.user && ui.user.following) ui.user.following -= 1; render(); try { await Store.follow(id); } catch (e) { ui.fol.following = prev; render(); toast(msgDe(e)); } return; }
     if (a === 'open-blocked') { zera('blocked'); ui.blk = null; openModal('blocked'); return void busca('blocked', () => Store.blocked(), (d) => { ui.blk = d.people; }, seModal('blocked'), 'x'); }
     if (a === 'blk-unblock') {
-      const id = el.dataset.id; el.disabled = true;
-      try { await Store.blockUser(id, false); } catch (e) { el.disabled = false; toast(e.message); return; }
-      ui.blk = (ui.blk || []).filter((x) => x.id !== id); if (ui.modal === 'blocked') render(); toast('Pessoa desbloqueada.'); refresh({ quiet: true }); return;
+      const id = el.dataset.id;
+      if (!(await faz(el, () => Store.blockUser(id, false), 'Desbloqueando…', 'Pessoa desbloqueada.'))) return;
+      ui.blk = (ui.blk || []).filter((x) => x.id !== id); if (ui.modal === 'blocked') render(); refresh({ quiet: true }); return;
     }
     if (a === 'open-followers') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), (d) => { ui.fol = d; }, seModal('followers')); }
     if (a === 'req') {
       const id = el.dataset.id, act = el.dataset.act;
-      try { await Store.answerRequest(id, act); } catch (e) { return toast(e.message); }
+      if (!(await faz(el, () => Store.answerRequest(id, act), ANDA[act], { approve: 'Pedido aprovado.', decline: 'Pedido recusado.', remove: 'Seguidor removido.' }[act]))) return;
       if (ui.fol) {
         const r = ui.fol.requests.find((x) => x.id === id);
         ui.fol.requests = ui.fol.requests.filter((x) => x.id !== id);
@@ -10321,7 +10412,7 @@ document.addEventListener('click', async (ev) => {
         /* não foi: volta como estava. Se a internet já voltou, a leitura de baixo mostra o que o servidor tem */
         const pls = new Set([findPost((x) => x.id === el.dataset.id), fp, sp].filter((p) => p && p.poll).map((p) => p.poll));
         if (antes.length) for (const pl of pls) Object.assign(pl, JSON.parse((antes.find((x) => x[0] === pl) || antes[0])[1]));
-        render(); toast(e.status >= 400 && e.status < 500 ? e.message : 'Não foi possível votar. Tente de novo.');
+        render(); toast(e.status >= 400 && e.status < 500 ? msgDe(e) : 'Não foi possível votar. Tente de novo.');
       }
       return await syncPost(el.dataset.id);
     }
@@ -10329,7 +10420,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
     if (a === 'open-calc') return openModal('calc');
     /* Suporte direto UniRad (só quem tem plano; o servidor confere): abre a conversa com a conta oficial */
-    if (a === 'open-suporte') { try { const r = await Store.suporte(); return openChat(r.id, { id: 'unirad', name: 'UniRad', avatar: '', verified: false, official: true }); } catch (e) { toast(e.message); } return; }
+    if (a === 'open-suporte') { try { const r = await Store.suporte(); return openChat(r.id, { id: 'unirad', name: 'UniRad', avatar: '', verified: false, official: true }); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'open-cons') return openModal('cons');
     if (a === 'nr-retry') { ui.nr = null; nrLoad(); return; }
     if (a === 'dr-go') { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
@@ -10365,7 +10456,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'notif-ofcdm') { if (!atuOn()) { toast('Para responder, troque para UniRad em "Atuar como".'); return; } return openChat(el.dataset.id, { id: 'unirad-x', name: el.dataset.name || 'Conversa', avatar: '', verified: false }); }
     if (a === 'open-inbox') { const c = chatState(); c.view = 'list'; c.q = ''; openModal('inbox'); loadInbox(); return; }
     if (a === 'chat-list') { const c = chatState(); c.view = 'list'; c.q = ''; render(); loadInbox(); return; }
-    if (a === 'chat-new') { const c = chatState(); c.view = 'new'; c.q = ''; c.people = null; render(); try { c.people = (await Store.chatPeople()).people; } catch (e) { c.people = []; toast(e.message); } if (ui.modal === 'inbox' && c.view === 'new') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatPeopleHtml(); } return; }
+    if (a === 'chat-new') { const c = chatState(); c.view = 'new'; c.q = ''; c.people = null; render(); try { c.people = (await Store.chatPeople()).people; } catch (e) { c.people = []; toast(msgDe(e)); } if (ui.modal === 'inbox' && c.view === 'new') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatPeopleHtml(); } return; }
     if (a === 'chat-open' && Date.now() - (ui.lpAt || 0) < 700) return;
     if (a === 'chat-open' && ev.target.closest && ev.target.closest('.chrow .avatar') && el.dataset.uid) {
       const id = el.dataset.uid, u = await Store.getUser(id); if (!u) return;
@@ -10374,8 +10465,8 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     if (a === 'chatrow-profile') { const r = chatState().rowMenu; closeModal(); if (!r) return; const u = await Store.getUser(r.uid).catch(() => null); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user'); if (!u.restricted) Store.userPosts(r.uid).then((q) => { if (ui.viewUser && ui.viewUser.id === r.uid) { ui.userPosts = q.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
-    if (a === 'chatrow-mute') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; try { await Store.chatMute(r.id, !r.muted); } catch (e) { toast(e.message); return; } const x = (c.list || []).find((y) => y.id === r.id); if (x) x.muted = !r.muted; toast(!r.muted ? 'Avisos silenciados.' : 'Avisos reativados.'); return render(); }
-    if (a === 'chatrow-clear') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; if (!confirm(`Excluir a conversa com ${r.name}? Ela some só para você.`)) return; try { await Store.chatClear(r.id); } catch (e) { toast(e.message); return; } c.list = (c.list || []).filter((y) => y.id !== r.id); toast('Conversa excluída.'); loadInbox(); return render(); }
+    if (a === 'chatrow-mute') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; try { await Store.chatMute(r.id, !r.muted); } catch (e) { toast(msgDe(e)); return; } const x = (c.list || []).find((y) => y.id === r.id); if (x) x.muted = !r.muted; toast(!r.muted ? 'Avisos silenciados.' : 'Avisos reativados.'); return render(); }
+    if (a === 'chatrow-clear') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; if (!confirm(`Excluir a conversa com ${r.name}? Ela some só para você.`)) return; try { await Store.chatClear(r.id); } catch (e) { toast(msgDe(e)); return; } c.list = (c.list || []).filter((y) => y.id !== r.id); toast('Conversa excluída.'); loadInbox(); return render(); }
     if (a === 'qd-abrir') return qdAbrir(el.dataset.id);
     if (a.startsWith('qd-')) return qdAcao(a, el);
     if (a.startsWith('qzc-')) return qzcAcao(a, el);
@@ -10385,12 +10476,12 @@ document.addEventListener('click', async (ev) => {
     if (a === 'cmt-fig') { ui.cFigOpen = ui.cFigOpen === el.dataset.id ? null : el.dataset.id; return figCmtPaint(); }
     if (a === 'fig-close') { if (chatState().figOpen) { chatState().figOpen = false; chatFootPaint(); } if (ui.cFigOpen) { ui.cFigOpen = null; figCmtPaint(); } return; }
     if (a === 'fig-pick') { return figPick(el.dataset.k, el.dataset.ctx); }
-    if (a === 'chat-clear') { const c = chatState(), t = c.cur; if (ui.modal === 'cmenu') closeModal(); if (!t || !confirm(`Excluir a conversa com ${t.other.name}? Ela some só para você.`)) return; try { await Store.chatClear(t.id); } catch (e) { toast(e.message); return; } c.list = (c.list || []).filter((y) => y.id !== t.id); toast('Conversa excluída.'); closeModal(); loadInbox(); return render(); }
+    if (a === 'chat-clear') { const c = chatState(), t = c.cur; if (ui.modal === 'cmenu') closeModal(); if (!t || !confirm(`Excluir a conversa com ${t.other.name}? Ela some só para você.`)) return; try { await Store.chatClear(t.id); } catch (e) { toast(msgDe(e)); return; } c.list = (c.list || []).filter((y) => y.id !== t.id); toast('Conversa excluída.'); closeModal(); loadInbox(); return render(); }
     if (a === 'chat-open') { const x = (chatState().list || []).find((y) => y.id === el.dataset.id); return openChat(el.dataset.id, x && x.other); }
-    if (a === 'chat-start') { const p = (chatState().people || []).find((y) => y.id === el.dataset.id); const r = await Store.chatWith(el.dataset.id); chatState().view = 'list'; return openChat(r.id, p); }
-    if (a === 'chat-with') { const u = ui.viewUser; const r = await Store.chatWith(el.dataset.id); return openChat(r.id, u ? { id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, verde: u.verde || '' } : null); }
+    if (a === 'chat-start') { const p = (chatState().people || []).find((y) => y.id === el.dataset.id); return await conversaCom(el, el.dataset.id, p, () => { chatState().view = 'list'; }); }
+    if (a === 'chat-with') { const u = ui.viewUser; return await conversaCom(el, el.dataset.id, u ? { id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, verde: u.verde || '' } : null); }
     if (a === 'chat-back') { const t = chatState().cur; if (t && t.markPend) { t.markPend = false; Store.chatRead(t.id).catch(() => {}); } loadInbox(); return closeModal(); }
-    if (a === 'chat-send') { return chatSendNow(); }
+    if (a === 'chat-send') { return await chatSendNow(); }
     if (a === 'chat-retry') { const t = chatState().cur, m = t && t.msgs && t.msgs.find((x) => x.id === el.dataset.id); if (!m || m.pending) return; const q = chqLer().find((x) => x.id === m.id); return chatEnvia(t, m, q ? q.body : { text: m.text, ...(m.image ? { image: m.image } : {}), ...(m.fig ? { kind: 'fig', ref: m.fig } : {}), replyTo: m.reply ? m.reply.id : '' }); }
     if (a === 'chat-fim') { const t = chatState().cur, box = document.getElementById('chmsgs'); if (t) t.abaixo = 0; if (box) box.scrollTo({ top: box.scrollHeight, behavior: reduceMotion() ? 'auto' : 'smooth' }); return chatFabSync(); }
     if (a === 'chat-aba') { const c = chatState(); c.aba = el.dataset.k === 'pedidos' || (el.dataset.k === 'naolidas' && !wide()) ? el.dataset.k : 'conversas'; const b = document.getElementById('chlist'); if (b) { b.innerHTML = chatRowsHtml(); if (!wide()) b.scrollTop = 0; } return; }
@@ -10400,16 +10491,15 @@ document.addEventListener('click', async (ev) => {
     if (a === 'cm-fwd') { const c = chatState(), mid = c.menu && c.menu.id; if (!mid) return; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); } const mp = chCel() && c.cur && c.cur.msgs.find((x) => x.id === mid); if (mp && mp.post && !mp.post.gone) { chGuarda(); return openShareTo({ kind: 'post', id: mp.post.id }); } return openShareTo({ kind: 'fwd', mid }); }
     if (a === 'ped-aceitar') {
       const c = chatState(), t = c.cur; if (!t) return;
-      try { await Store.chatAceitar(t.id); } catch (e) { return toast(e.message); }
+      if (!(await faz(el, () => Store.chatAceitar(t.id), 'Aceitando…', 'Pedido aceito. Agora vocês conversam normalmente.'))) return;
       t.pedido = null; const x = (c.list || []).find((y) => y.id === t.id); if (x) delete x.pedido;
       const f = document.getElementById('chfoot'); if (f) f.innerHTML = chatComposerHtml();
-      toast('Pedido aceito. Agora vocês conversam normalmente.'); return pollChat(true);
+      return pollChat(true);
     }
     if (a === 'ped-apagar' || a === 'ped-bloquear') {
       const c = chatState(), t = c.cur; if (!t) return; const blq = a === 'ped-bloquear';
-      if (!confirm(blq ? `Bloquear ${t.other.name}? Vocês deixam de trocar mensagens e o pedido some.` : 'Apagar este pedido? Ele some só para você, e a pessoa não é avisada.')) return;
-      try { if (blq) await Store.chatBlock(t.id, true); await Store.chatClear(t.id); } catch (e) { return toast(e.message); }
-      c.list = (c.list || []).filter((y) => y.id !== t.id); toast(blq ? 'Pessoa bloqueada.' : 'Pedido apagado.'); closeModal(); loadInbox(); return render();
+      if (!(await pergunta({ t: blq ? `Bloquear ${t.other.name}?` : 'Apagar este pedido?', tx: blq ? 'Vocês deixam de trocar mensagens e o pedido some.' : 'Ele some só para você, e a pessoa não é avisada.', sim: blq ? 'Bloquear' : 'Apagar', anda: blq ? 'Bloqueando…' : 'Apagando…', certo: blq ? 'Pessoa bloqueada.' : 'Pedido apagado.', fn: async () => { if (blq) await Store.chatBlock(t.id, true); await Store.chatClear(t.id); } }))) return;
+      c.list = (c.list || []).filter((y) => y.id !== t.id); closeModal(); loadInbox(); return render();
     }
     if (a === 'chat-attach' || a === 'chat-cam') { const f = document.getElementById('chfile'); if (!f) return; if (a === 'chat-cam') f.setAttribute('capture', 'environment'); else f.removeAttribute('capture'); f.click(); return; } /* clipe: galeria; câmera: tira a foto na hora */
     if (a.startsWith('cpt-')) return cptClique(a, el);
@@ -10451,7 +10541,7 @@ document.addEventListener('click', async (ev) => {
         t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: t.msgs });
         chatPaint({ keepBottom: false });
         const a1 = box && box.querySelector(sel); if (a0 && a1) box.scrollTop += a1.getBoundingClientRect().top - y0;
-      } catch (e) { t.olderBusy = false; chatPaint({ keepBottom: false }); toast(e.message); }
+      } catch (e) { t.olderBusy = false; chatPaint({ keepBottom: false }); toast(msgDe(e)); }
       return;
     }
     if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) { if (chCel()) { ui.pvChat = { cid: c.cur.id, mid: m.id, post: m.post.id }; chGuarda(); } await cardGo(el); openPost(m.post.id); } return; }
@@ -10512,11 +10602,11 @@ document.addEventListener('click', async (ev) => {
         catch(e) { ui.stEnviando=false;
           /* cancelou: apaga do servidor o que já tinha subido; no editor nada se perde */
           if (e.cancelado) { subiu.forEach(([k,b])=>Store.apagaEnvio(k,b)); if (n.video) { Store.apagaVideo(n.video.key); n.video.key=null; n.video.capa=null; } if (ui.stFoto2) ui.stFoto2.key=null; }
-          if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
+          if(ui.modal==='stedit') render(); return toast(msgDe(e, 'Não foi possível enviar. Tente de novo.')); }
         ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); if(n.video)URL.revokeObjectURL(n.video.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
       const ofcP=atuOn(); try { await Store.createStory({cid:cidDe('status',[p.id,caption,stickers&&{...stickers,w:0,h:0},ui.stBg||0,ofcP,!!(ui.user&&ui.user.anon)]),fromPost:p.id,bg:ui.stBg||0,anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); tent.delete('status'); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
-      catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
+      catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(msgDe(e, 'Não foi possível enviar. Tente de novo.')); }
       return;
     }
     if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
@@ -10529,7 +10619,7 @@ document.addEventListener('click', async (ev) => {
       const fecha = () => { if (ui.modal === 'shareto' && ui.shareTo === sh) closeModal(); };
       const solta = () => { sh.env = false; const l = ui.modal === 'shareto' && ui.shareTo === sh && document.getElementById('sharelist'); if (l) l.innerHTML = shareToList(); };
       if (sh.kind === 'fwd') {
-        try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { fwd: sh.mid, id: mid }, 15000); toast('Mensagem encaminhada.'); } catch (e) { solta(); return toast(e.message); }
+        try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { fwd: sh.mid, id: mid }, 15000); toast('Mensagem encaminhada.'); } catch (e) { solta(); return toast(msgDe(e)); }
         return fecha();
       }
       if (sh.kind === 'quiz' && sh.desafio) {
@@ -10539,10 +10629,10 @@ document.addEventListener('click', async (ev) => {
           /* para quem não segue você, a conversa nova vira pedido (sem link): o convite chega só pelo sino ⚡ */
           try { await Store.chatSend(r.id, { text: qdMsg(sh.url), id: mid }, 15000); toast('Desafio enviado.'); }
           catch (e2) { if (/pedido/i.test(e2.message || '')) toast('Desafio enviado pelo sino ⚡. Essa pessoa não segue você, então o convite não vai pelo chat.'); else throw e2; }
-        } catch (e) { solta(); return toast(e.message); }
+        } catch (e) { solta(); return toast(msgDe(e)); }
         return fecha();
       }
-      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { id: mid, ...(sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }) }, 15000); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { solta(); toast(e.message); return; }
+      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { id: mid, ...(sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }) }, 15000); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { solta(); toast(msgDe(e)); return; }
       if (sh.kind === 'post' && ui.modal === 'shareto' && ui.shareTo === sh) ui.stk = [];
       return fecha();
     }
@@ -10582,50 +10672,43 @@ document.addEventListener('click', async (ev) => {
     if (a === 'cm-delete') {
       const c = chatState(), mid = c.menu.id; closeModal();
       if (!confirm('Apagar esta mensagem para os dois?')) return;
-      try { await Store.chatDelete(c.cur.id, mid); } catch (e) { toast(e.message); return; }
+      try { await Store.chatDelete(c.cur.id, mid); } catch (e) { toast(msgDe(e)); return; }
       const m = c.cur.msgs.find((x) => x.id === mid); if (m) { m.deleted = true; m.text = ''; }
       chatPaint(); return;
     }
     if (a === 'cm-report') {
       const c = chatState(), mid = c.menu.id; closeModal();
-      const why = await askReason(); if (!why) return;
-      try { await Store.chatReport(c.cur.id, mid, why); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
-      return;
+      const cid = c.cur.id; await denuncia((why) => Store.chatReport(cid, mid, why)); return;
     }
     if (a === 'block-user' || a === 'unblock-user') {
       const u = ui.viewUser, on = a === 'block-user'; if (!u || u.id !== el.dataset.id) return;
-      if (on && !confirm(`Bloquear ${u.name}? Vocês deixam de se seguir e de ver as publicações, comentários e mensagens um do outro.`)) return;
-      try { await Store.blockUser(u.id, on); } catch (e) { toast(e.message); return; }
-      toast(on ? 'Pessoa bloqueada.' : 'Pessoa desbloqueada.');
+      const vai = () => Store.blockUser(u.id, on);
+      if (!(await (on ? pergunta({ t: `Bloquear ${u.name}?`, tx: 'Vocês deixam de se seguir e de ver as publicações, comentários e mensagens um do outro.', sim: 'Bloquear', anda: 'Bloqueando…', certo: 'Pessoa bloqueada.', fn: vai }) : faz(el, vai, 'Desbloqueando…', 'Pessoa desbloqueada.')))) return;
       const nu = await Store.getUser(u.id).catch(() => null); if (!nu || !ui.viewUser || ui.viewUser.id !== u.id) return;
       ui.viewUser = nu; ui.userPosts = nu.restricted ? [] : null; if (ui.modal === 'user') render();
       if (!nu.restricted) loadUserPosts(u.id);
       refresh({ quiet: true }); return;
     }
     if (a === 'report-user') {
-      const why = await askReason(); if (!why) return;
-      try { await Store.reportUser(el.dataset.id, why); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
-      return;
+      await denuncia((why) => Store.reportUser(el.dataset.id, why)); return;
     }
     if (a === 'chat-report') {
       const c = chatState(), t = c.cur; closeModal();
       const last = [...t.msgs].reverse().find(x => !x.mine && !x.deleted);
       if (!last) { toast('Não há mensagens dessa pessoa para denunciar.'); return; }
-      const why = await askReason(); if (!why) return;
-      try { await Store.chatReport(t.id, last.id, why); toast('Denúncia enviada. Obrigado por avisar.'); } catch (e) { toast(e.message); }
-      return;
+      await denuncia((why) => Store.chatReport(t.id, last.id, why)); return;
     }
     if (a === 'chat-mute') {
       const c = chatState(), t = c.cur, on = !t.muted; closeModal();
-      try { await Store.chatMute(t.id, on); } catch (e) { toast(e.message); return; }
+      try { await Store.chatMute(t.id, on); } catch (e) { toast(msgDe(e)); return; }
       t.muted = on; toast(on ? 'Avisos silenciados.' : 'Avisos reativados.'); return;
     }
     if (a === 'chat-block' || a === 'chat-unblock') {
       const c = chatState(), t = c.cur, on = a === 'chat-block';
       if (ui.modal === 'cmenu') closeModal();
-      if (on && !confirm(`Bloquear ${t.other.name}? Vocês deixam de trocar mensagens.`)) return;
-      try { await Store.chatBlock(t.id, on); } catch (e) { toast(e.message); return; }
-      toast(on ? 'Pessoa bloqueada.' : 'Pessoa desbloqueada.'); return pollChat();
+      const vai = () => Store.chatBlock(t.id, on);
+      if (!(await (on ? pergunta({ t: `Bloquear ${t.other.name}?`, tx: 'Vocês deixam de trocar mensagens.', sim: 'Bloquear', anda: 'Bloqueando…', certo: 'Pessoa bloqueada.', fn: vai }) : faz(el, vai, 'Desbloqueando…', 'Pessoa desbloqueada.')))) return;
+      return pollChat();
     }
     if (a === 'share-profile') return shareProfile(el.dataset.id, el.dataset.name, !!el.dataset.mine);
     if (a === 'invite-share') {
@@ -10670,51 +10753,51 @@ document.addEventListener('click', async (ev) => {
     if (a === 'open-agenda') { zera('agenda'); ui.agenda = null; ui.agScope = 'regiao'; openModal('agenda'); loadAgenda(); return; }
     if (a === 'ag-more') {
       if (ui.agBusy || !ui.agenda) return; ui.agBusy = true; render();
-      try { const r = await Store.events(ui.agScope || 'regiao', ui.agenda.length); const have = new Set(ui.agenda.map((e) => e.id)); ui.agenda = ui.agenda.concat(r.events.filter((e) => !have.has(e.id))); ui.agMore = !!r.more; } catch (e) { toast(e.message); }
+      try { const r = await Store.events(ui.agScope || 'regiao', ui.agenda.length); const have = new Set(ui.agenda.map((e) => e.id)); ui.agenda = ui.agenda.concat(r.events.filter((e) => !have.has(e.id))); ui.agMore = !!r.more; } catch (e) { toast(msgDe(e)); }
       ui.agBusy = false; if (ui.modal === 'agenda') render(); return;
     }
     if (a === 'comm-more') {
       const d = ui.comms; if (ui.commBusy || !d) return; ui.commBusy = true; render();
-      try { const r = await Store.communities(ui.commQ || '', d.others.length); const have = new Set(d.others.map((c) => c.id)); d.others = d.others.concat(r.others.filter((c) => !have.has(c.id))); d.more = !!r.more; } catch (e) { toast(e.message); }
+      try { const r = await Store.communities(ui.commQ || '', d.others.length); const have = new Set(d.others.map((c) => c.id)); d.others = d.others.concat(r.others.filter((c) => !have.has(c.id))); d.more = !!r.more; } catch (e) { toast(msgDe(e)); }
       ui.commBusy = false; if (ui.modal === 'comms') render(); return;
     }
     if (a === 'adm-more') {
       const A = ui.adm; if (!A || A.usBusy || !A.us || !A.us.length) return; A.usBusy = true; render();
       const last = A.us[A.us.length - 1];
-      try { const r = await Store.adminUsers(A.q, A.f, `${last.t}~${last.id}`); const have = new Set(A.us.map((u) => u.id)); A.us = A.us.concat(r.users.filter((u) => !have.has(u.id))); A.usMore = !!r.more; A.usTotal = r.total; } catch (e) { toast(e.message); }
+      try { const r = await Store.adminUsers(A.q, A.f, `${last.t}~${last.id}`); const have = new Set(A.us.map((u) => u.id)); A.us = A.us.concat(r.users.filter((u) => !have.has(u.id))); A.usMore = !!r.more; A.usTotal = r.total; } catch (e) { toast(msgDe(e)); }
       A.usBusy = false; if (ui.modal === 'admin') render(); return;
     }
     if (a === 'comm-manage') { ui.commManage = el.dataset.id; openOver('commmanage'); return; }
     if (a === 'comm-promote') {
       const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); if (!x || !confirm(`Tornar ${x.name} administrador desta comunidade?`)) return;
-      try { await Store.promoteMember(ui.commId, x.id); } catch (e) { toast(e.message); return; }
+      try { await Store.promoteMember(ui.commId, x.id); } catch (e) { toast(msgDe(e)); return; }
       x.role = 'admin'; toast('Agora é administrador.'); closeModal(); return;
     }
     if (a === 'comm-ban') {
       const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); if (!x || !confirm(`Banir ${x.name}? A pessoa sai e não consegue entrar de novo.`)) return;
-      try { await Store.banMember(ui.commId, x.id, true); } catch (e) { toast(e.message); return; }
+      try { await Store.banMember(ui.commId, x.id, true); } catch (e) { toast(msgDe(e)); return; }
       x.role = 'banned'; toast('Pessoa banida.'); closeModal(); return;
     }
     if (a === 'comm-unban') {
       const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); if (!x) return;
-      try { await Store.banMember(ui.commId, x.id, false); } catch (e) { toast(e.message); return; }
+      try { await Store.banMember(ui.commId, x.id, false); } catch (e) { toast(msgDe(e)); return; }
       ui.commMem = ui.commMem.filter((y) => y.id !== x.id); toast('Pessoa desbanida. Ela pode entrar de novo.'); render(); return;
     }
     if (a === 'ag-scope') { ui.agScope = el.dataset.v; zera('agenda'); ui.agenda = null; render(); loadAgenda(); return; }
     if (a === 'ev-new') return openOver('evnew');
     if (a === 'ev-going') { const r = await Store.goingEvent(el.dataset.id); const e = (ui.agenda || []).find((x) => x.id === el.dataset.id); if (e) { e.iam = r.iam; e.going = r.going; render(); } return; }
-    if (a === 'ev-del') { if (!confirm('Apagar este evento?')) return; await Store.deleteEvent(el.dataset.id); loadAgenda(); return; }
+    if (a === 'ev-del') { const id = el.dataset.id; if (await pergunta({ t: 'Apagar este evento?', tx: NAO_VOLTA, certo: 'Evento apagado.', fn: () => Store.deleteEvent(id) })) loadAgenda(); return; }
     if (a === 'open-comms') { zera('comms'); ui.comms = null; ui.commQ = ''; openModal('comms'); loadComms(); return; }
     if (a === 'comm-open') { zera('comm'); ui.commId = el.dataset.id; ui.commMenu = false; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
     if (a === 'comm-new') { ui.commColor = 0; return openOver('commnew'); }
     if (a === 'comm-color') { ui.commColor = Number(el.dataset.i); el.parentElement.querySelectorAll('.ccol').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return await loadComm(); }
-    if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(e.message); } ui.comms = null; closeModal(); loadComms(); return; }
+    if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(msgDe(e)); } ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
-    if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
+    if (a === 'comm-delete') { const id = ui.commId; if (!(await pergunta({ t: 'Apagar esta comunidade?', tx: `Todos os posts dela também serão apagados. ${NAO_VOLTA}`, certo: 'Comunidade apagada.', fn: () => Store.deleteCommunity(id) }))) return; ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-post') { ui.postText = ''; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; ui.postComm = ui.commId; rascAbre('c' + ui.commId); return openOver('post'); }
     if (a === 'comm-members') { zera('commmem'); ui.commMem = null; openOver('commmem'); const id = ui.commId; return void busca('commmem', () => Store.communityMembers(id), (d) => { ui.commMem = d.members; }, seModal('commmem')); }
-    if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade? Ele pode entrar de novo.')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
+    if (a === 'comm-kick') { const id = ui.commId; if (!(await pergunta({ t: 'Remover este membro?', tx: 'A pessoa sai da comunidade agora, mas pode entrar de novo.', sim: 'Remover', anda: 'Removendo…', certo: 'Membro removido.', fn: () => Store.kickMember(id, el.dataset.id) }))) return; ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
     if (a === 'post-apresento') {
       /* texto de partida, a pessoa edita antes de publicar; nada é publicado sozinho */
       const u = ui.user || {}, oQue = u.student ? 'estudante de radiologia' : /Tecnólogo/.test(u.role || '') ? 'tecnólogo(a) em radiologia' : 'técnico(a) em radiologia';
@@ -10730,13 +10813,13 @@ document.addEventListener('click', async (ev) => {
     if (a === 'estfix-open') {
       if (!isEst()) return;
       ui.estFix = null; openModal('estfix');
-      try { const r = await Store.estudante(); if (ui.modal === 'estfix') { ui.estFix = r; render(); } } catch (e) { toast(e.message); closeModal(); }
+      try { const r = await Store.estudante(); if (ui.modal === 'estfix') { ui.estFix = r; render(); } } catch (e) { toast(msgDe(e)); closeModal(); }
       return;
     }
     if (a === 'crtrfix-open') {
       if (isEst() || ui.user.admin) return;
       ui.crtrFix = null; ui.regionQuery = ''; openModal('crtrfix');
-      try { const r = await Store.crtrFixGet(); if (ui.modal === 'crtrfix') { ui.crtrFix = r; ui.regionPick = Number(r.region) || null; render(); } } catch (e) { toast(e.message); closeModal(); }
+      try { const r = await Store.crtrFixGet(); if (ui.modal === 'crtrfix') { ui.crtrFix = r; ui.regionPick = Number(r.region) || null; render(); } } catch (e) { toast(msgDe(e)); closeModal(); }
       return;
     }
     if (a === 'crtr-open') { if (!isEst()) return; ui.regionPick = Number(ui.user.region) || null; ui.regionQuery = ''; return openModal('crtr'); }
@@ -10745,7 +10828,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'tr-ok') {
       if (el.disabled) return; el.disabled = true;
       const to = ui.trTo;
-      try { await Store.setRegion(to); } catch (e) { el.disabled = false; toast(e.message); return; }
+      try { await Store.setRegion(to); } catch (e) { el.disabled = false; toast(msgDe(e)); return; }
       ui.user.region = to; ui.nrPick = 0; ui.sugg = null; ui.trTo = null; ui.posts = null; ui.homeK = null; ui.stats = null; ui.agenda = null; /* nada guardado da região antiga */
       ui.stk = []; ui.modal = null; ui.pfDraft = null; popSilently();
       toast(`Pronto: sua região agora é a ${to}ª.`);
@@ -10754,7 +10837,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'edit-profile' && atuOn()) { /* no modo UniRad, "Editar perfil" é sempre o da conta oficial (nunca o pessoal) */
       let v = (ui.ofcProf && ui.ofcProf.u) || (ui.viewUser && ui.viewUser.official ? ui.viewUser : null);
-      if (!v) { try { v = await Store.getUser('unirad'); } catch (er) { return toast(er.message); } }
+      if (!v) { try { v = await Store.getUser('unirad'); } catch (er) { return toast(msgDe(er)); } }
       ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit');
     }
     if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
@@ -10764,7 +10847,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
     if (a === 'menu-pin') {
       const m = ui.menu, comoOfc = atuOn(); closeModal();
-      try { const r = await Store.pinPost(m.id); toast(r.pinned ? (comoOfc ? 'Post fixado no perfil do UniRad.' : 'Post fixado no seu perfil.') : 'Post desafixado.'); } catch (e) { toast(e.message); return; }
+      try { const r = await Store.pinPost(m.id); toast(r.pinned ? (comoOfc ? 'Post fixado no perfil do UniRad.' : 'Post fixado no seu perfil.') : 'Post desafixado.'); } catch (e) { toast(msgDe(e)); return; }
       ui.myPosts = null;
       if (comoOfc && ui.ofcProf) { ui.ofcProf.busy = false; loadOfcProf(); }
       if (ui.viewUser && ui.userPosts) { const id = ui.viewUser.id; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; ui.userMore = !!r.more; render(); } }).catch(() => {}); }
@@ -10784,18 +10867,17 @@ document.addEventListener('click', async (ev) => {
     if (a === 'cu-turbo') { const c = ((ui.cuMeus && ui.cuMeus.cursos) || []).find((x) => x.id === el.dataset.id); ui.turbo = { id: el.dataset.id, curso: true, ate: c && c.turboAte > Date.now() ? c.turboAte : null }; return openOver('turbo'); }
     if (a === 'turbo-ok') {
       const t = ui.turbo; if (!t || t.busy) return; t.busy = true; render();
-      if (t.curso) { try { const r = await Store.turbinarCurso(t.id); t.ate = r.ate; const c = ((ui.cuMeus && ui.cuMeus.cursos) || []).find((x) => x.id === t.id); if (c) c.turboAte = r.ate; } catch (e) { t.busy = false; render(); return toast(e.message); } t.busy = false; return render(); }
-      try { const r = await Store.turbinar(t.id); t.ate = r.ate; const p = findPost((x) => x.id === t.id); if (p) { p.turboAte = r.ate; p.turbo = true; } } catch (e) { t.busy = false; render(); return toast(e.message); }
+      if (t.curso) { try { const r = await Store.turbinarCurso(t.id); t.ate = r.ate; const c = ((ui.cuMeus && ui.cuMeus.cursos) || []).find((x) => x.id === t.id); if (c) c.turboAte = r.ate; } catch (e) { t.busy = false; render(); return toast(msgDe(e)); } t.busy = false; return render(); }
+      try { const r = await Store.turbinar(t.id); t.ate = r.ate; const p = findPost((x) => x.id === t.id); if (p) { p.turboAte = r.ate; p.turbo = true; } } catch (e) { t.busy = false; render(); return toast(msgDe(e)); }
       t.busy = false; return render();
     }
     if (a === 'menu-edit') { const m = ui.menu; ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
     if (a === 'menu-report') { const m = ui.menu; closeModal(); return denunciaMotivo(m.kind, m.id); }
     if (a === 'menu-delete') {
       const m = ui.menu; closeModal();
-      if (confirm(m.kind === 'comment' ? 'Apagar seu comentário?' : m.admin ? 'Apagar esta publicação como administrador?' : 'Apagar sua publicação?')) {
-        await (m.kind === 'comment' ? Store.deleteComment(m.id) : Store.deletePost(m.id));
+      if (await apagaPergunta(m.kind === 'comment', () => (m.kind === 'comment' ? Store.deleteComment(m.id) : Store.deletePost(m.id)), m.kind === 'comment' ? 'Comentário apagado.' : 'Post apagado.', m.admin)) {
         if (m.kind === 'comment') { const cp = findPost((x) => x.id === ui.cpost); if (cp) { cp.comments = cp.comments.filter((c) => c.id !== m.id); updateComments(cp); } }
-        else { if (ui.modal === 'pview' && ui.pview && ui.pview.id === m.id) { closeModal(); toast('Publicação apagada.'); } dropPost(m.id); }
+        else { if (ui.modal === 'pview' && ui.pview && ui.pview.id === m.id) closeModal(); dropPost(m.id); }
       }
       return;
     }
@@ -10821,8 +10903,8 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     if (a === 'zoom') { ui.zoomSeq = zoomSeq(el); ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }
-    if (a === 'change-avatar') { document.getElementById('avatarIn').click(); return; }
-    if (a === 'remove-avatar') { await Store.saveProfile({ avatar: '' }); ui.user.avatar = ''; return render(); }
+    if (a === 'change-avatar') { if (ui.avEnv) return; document.getElementById('avatarIn').click(); return; }
+    if (a === 'remove-avatar') { if (ui.avEnv || !(await pergunta({ t: 'Remover sua foto de perfil?', tx: 'No lugar dela aparecem as letras do seu nome.', sim: 'Remover', anda: 'Removendo…', certo: 'Foto removida.', fn: () => Store.saveProfile({ avatar: '' }) }))) return; ui.user.avatar = ''; guardaPerfil(); return render(); }
     if (a === 'ask-delete') return openModal('delete');
     if (a === 'senha-open') return openModal('senha');
     if (a === 'rx-pick' || a === 'like') {
@@ -10857,7 +10939,7 @@ document.addEventListener('click', async (ev) => {
       const to = a === 'crx-pick' && c.liked && !reduceMotion() ? document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`) : null;
       if (to) flyEmoji(el.getBoundingClientRect(), rxEmoji(r), to, pop); else pop();
       closeRx();
-      try { await Store.likeComment(c.id, r); } catch (e) { Object.assign(c, antes); updateComments(); toast(e.message); }
+      try { await Store.likeComment(c.id, r); } catch (e) { Object.assign(c, antes); updateComments(); toast(msgDe(e)); }
       return;
     }
     if (a === 'pick-at') {
@@ -10873,11 +10955,15 @@ document.addEventListener('click', async (ev) => {
       document.getElementById(c.lid).hidden = true; ta.focus(); return;
     }
     if (a === 'report') return denunciaMotivo('post', el.dataset.id);
-    if (a === 'delete-post') { if (confirm('Apagar sua publicação?')) { await Store.deletePost(el.dataset.id); dropPost(el.dataset.id); } return; }
+    if (a === 'delete-post') { const id = el.dataset.id; if (await apagaPergunta(false, () => Store.deletePost(id), 'Post apagado.')) dropPost(id); return; }
     if (a === 'logout') { Store.logout(); resetSession(); await clearLocalData(); return render(); }
-  } catch (e) { toast(e.message); } finally { if (tk) travaTira(tk); }
-});
+  } catch (e) { toast(msgDe(e)); } finally { if (tk) travaTira(tk); }
+}
 
+/* foto de perfil: "Enviando…" no próprio círculo, no Perfil e em Editar perfil */
+const avCapa = () => (ui.avEnv ? '<span class="avst" role="status"><i class="bspin" aria-hidden="true"></i>Enviando…</span>' : '');
+const guardaPerfil = () => { const f = ui.modal === 'editprofile' && document.querySelector('form[data-form="profile"]'); if (f) ui.pfDraft = Object.fromEntries(new FormData(f)); };
+function avEnvia(on) { ui.avEnv = on; if (!ui.user) return; guardaPerfil(); render(); }
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData(comRasc) { /* comRasc: mantém os rascunhos (cada um na gaveta da sua conta) */
   if (!comRasc) rascLimpa(); ui.formIni = null; tent.clear();
@@ -10896,27 +10982,35 @@ document.addEventListener('change', async (ev) => {
   if (el.id === 'chfile' && el.files && el.files[0]) { const f = el.files[0]; el.value = ''; chatSendImage(f); return; }
   if (el.dataset.action === 'view-select' && el.value) { ui.view = Number(el.value); refresh(); }
   if (el.id === 'avatarIn' && el.files && el.files[0]) {
+    const arq = el.files[0]; el.value = ''; if (ui.avEnv) return;
+    let blob = null, key = '';
     try {
-      const blob = await avTrimBlob(await processImage(el.files[0], 512, 0.85));
-      const key = await subir(blob);
-      await Store.saveProfile({ avatar: key }); ui.user.avatar = key; toast('Foto atualizada.'); render();
-    } catch (e) { toast(e.message); }
-    el.value = ''; return;
+      await faz(null, async () => {
+        avEnvia(true);
+        try {
+          if (!blob) { try { blob = await avTrimBlob(await processImage(arq, 512, 0.85)); } catch (e) { e.cancelado = true; throw e; } } /* formato que não abre: repetir não adianta, só o aviso */
+          if (!key) key = await envPilula(() => Store.upload(blob));
+          await Store.saveProfile({ avatar: key }); ui.user.avatar = key;
+        } finally { avEnvia(false); }
+      }, 'Enviando…', 'Foto atualizada.');
+    } catch (e) { toast(msgDe(e)); }
+    return;
   }
   if (el.dataset.action === 'toggle-push') {
     if (el.checked) { if (!(await enablePush())) el.checked = false; } else await disablePush();
   }
   if (el.dataset.action === 'toggle-presence') {
-    try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } presCache.clear(); ui.user.presencaConvite = false; toast(el.checked ? 'Pronto: os colegas veem quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(e.message); }
+    try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } presCache.clear(); ui.user.presencaConvite = false; toast(el.checked ? 'Pronto: os colegas veem quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }
   if (el.dataset.action === 'toggle-jobalert') {
-    try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(e.message); }
+    try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }
   if (el.dataset.action === 'toggle-private') {
-    try { await Store.setPrivate(el.checked); ui.user.private = el.checked; if (!el.checked) ui.user.pending = 0; toast(el.checked ? 'Perfil privado ligado.' : 'Perfil público de novo.'); render(); } catch (e) { el.checked = !el.checked; toast(e.message); }
+    try { await Store.setPrivate(el.checked); ui.user.private = el.checked; if (!el.checked) ui.user.pending = 0; toast(el.checked ? 'Perfil privado ligado.' : 'Perfil público de novo.'); render(); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }
   if (el.dataset.action === 'toggle-anon') {
-    try { await Store.setAnon(el.checked); ui.user.anon = el.checked; } catch (e) { el.checked = !el.checked; toast(e.message); }
+    const on = el.checked; el.checked = !on; if (ui.motivo) return; /* a chave só muda depois de confirmar */
+    if (await pergunta({ t: on ? 'Ligar o modo anônimo?' : 'Desligar o modo anônimo?', tx: on ? 'Seus próximos posts, comentários e status já começam como anônimos, sem o seu nome.' : 'Seus próximos posts, comentários e status já começam com o seu nome.', sim: on ? 'Ligar' : 'Desligar', perigo: false, anda: 'Salvando…', certo: on ? 'Modo anônimo ligado.' : 'Modo anônimo desligado.', fn: () => Store.setAnon(on) })) { ui.user.anon = on; const c = document.querySelector('[data-action="toggle-anon"]'); if (c) c.checked = on; }
   }
 });
 
@@ -10926,7 +11020,7 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const kind = f.dataset.form;
   const d = new FormData(f);
-  err('');
+  err(''); delete f.dataset.foi;
   try {
     if (kind === 'signup1') {
       const name = String(d.get('name') || '').trim();
@@ -10955,7 +11049,7 @@ document.addEventListener('submit', async (ev) => {
       try { await Store.estudanteSalva({ mat, school, course }); }
       finally { busy(f, false); }
       if (ui.user && ui.user.corr) { try { ui.user = { ...ui.user, corr: null, ...(await Store.meNow()) }; } catch { ui.user = { ...ui.user, corr: null }; } }
-      ui.estFix = null; closeModal(); toast('Dados de estudante corrigidos.'); return;
+      ui.estFix = null; closeModal(); feito('Dados de estudante corrigidos.'); return;
     }
     if (kind === 'crtrfix') {
       const role = String(d.get('role') || ''), num = String(d.get('crtr') || '').replace(/\D/g, '');
@@ -11026,7 +11120,7 @@ document.addEventListener('submit', async (ev) => {
       try { ui.user = await Store.resetPassword(ui.resetToken, password); }
       finally { busy(f, false); }
       ui.resetToken = null; ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
-      toast('Senha nova salva. Você já está dentro.');
+      feito('Senha nova salva. Você já está dentro.');
       await refresh(); return voltaAbre();
     }
     if (kind === 'login') {
@@ -11042,7 +11136,7 @@ document.addEventListener('submit', async (ev) => {
       if (name.length < 3) return err('Digite o nome.');
       busy(f, true);
       try { await Store.muralPedido({ kind: ui.moPed || 'hospital', name }); } finally { busy(f, false); }
-      closeModal(); toast('Pedido enviado. Avisamos na lista quando for incluído.'); return;
+      closeModal(); feito('Pedido enviado. Avisamos na lista quando for incluído.'); return;
     }
     if (kind === 'delay') {
       const mo = ui.mo && !ui.mo.off ? ui.mo : null;
@@ -11057,7 +11151,7 @@ document.addEventListener('submit', async (ev) => {
       lsSet(MCONV_OK, Date.now()); /* já relatou: o convite do Início não aparece mais */
       await atrProprio();
       if (ui.modal === 'delay') { ui.modal = 'delayok'; render(); refresh({ quiet: true }); return; }
-      if (ui.modal) { ui.modal = null; popSilently(); } toast('Relato enviado.');
+      if (ui.modal) { ui.modal = null; popSilently(); } feito('Relato enviado.');
       return refresh();
     }
     if (kind === 'fb') {
@@ -11065,7 +11159,7 @@ document.addEventListener('submit', async (ev) => {
       if (text.length < 5) return err('Conte um pouco mais, em pelo menos uma frase.');
       busy(f, true);
       try { await Store.sendFeedback(String(d.get('kind')), text); } finally { busy(f, false); }
-      closeModal(); toast('Enviado. Obrigado por ajudar o UniRad!'); return;
+      closeModal(); feito('Enviado. Obrigado por ajudar o UniRad!'); return;
     }
     if (kind === 'cursonew') return await cursoEnviar(f, d);
     if (kind === 'evnew') {
@@ -11074,7 +11168,7 @@ document.addEventListener('submit', async (ev) => {
       if (!d.get('date')) return err('Informe a data do evento.');
       busy(f, true);
       try { const ev1 = { title, kind: String(d.get('kind')), date: String(d.get('date')), time: String(d.get('time') || ''), place: String(d.get('place') || '').trim(), description: String(d.get('description') || '').trim(), scope: String(d.get('scope')) }; await Store.createEvent({ ...ev1, cid: cidDe('evento', ev1) }); tent.delete('evento'); } finally { busy(f, false); }
-      closeModal(); toast('Evento divulgado.'); loadAgenda(); return;
+      closeModal(); feito('Evento divulgado.'); loadAgenda(); return;
     }
     if (kind === 'commnew') {
       const name = String(d.get('name') || '').trim().replace(/\s+/g, ' ');
@@ -11084,7 +11178,7 @@ document.addEventListener('submit', async (ev) => {
       try { const c1 = { name, description: String(d.get('description') || '').trim(), color: ui.commColor || 0 }; r = await Store.createCommunity({ ...c1, cid: cidDe('comunidade', c1) }); tent.delete('comunidade'); } finally { busy(f, false); }
       zera('comm'); ui.comms = null; ui.commId = r.id; ui.comm = null; ui.commPosts = null;
       ui.modal = 'comm'; ui.stk = (ui.stk || []).slice(0, -1).concat([ui.stk && ui.stk.length ? ui.stk[ui.stk.length - 1] : null]);
-      render(); loadComm(); return;
+      render(); loadComm(); feito('Comunidade criada.'); return;
     }
     if (kind === 'agdedit') {
       const text = String(d.get('text') || '').trim();
@@ -11099,7 +11193,7 @@ document.addEventListener('submit', async (ev) => {
       let r;
       try { r = await Store.editAgendado(it.id, { text, quando }); } finally { busy(f, false); }
       Object.assign(it, r.item); ui.agd.itens.sort((a1, b1) => a1.quando - b1.quando);
-      toast('Post agendado salvo.'); return closeModal();
+      feito('Post agendado salvo.'); return closeModal();
     }
     if (kind === 'post') {
       const text = String(d.get('text') || '').trim();
@@ -11157,7 +11251,7 @@ document.addEventListener('submit', async (ev) => {
       if (c.semConta) { b.nome = String(d.get('nome') || '').trim(); b.contato = String(d.get('contato') || '').trim(); if (b.nome.length < 2 || b.contato.length < 5) { if (fe) fe.textContent = 'Preencha seu nome e um contato.'; return; } }
       if (b.msg.length < 5) { if (fe) fe.textContent = 'Escreva uma mensagem curta.'; return; }
       c.busy = true; render();
-      try { await Store.cvInteresse(c.slug, b, c.semConta); c.ok = true; } catch (e) { c.busy = false; render(); const f2 = document.getElementById('formError'); if (f2) f2.textContent = e.message; return; }
+      try { await Store.cvInteresse(c.slug, b, c.semConta); c.ok = true; } catch (e) { c.busy = false; render(); const f2 = document.getElementById('formError'); if (f2) f2.textContent = msgDe(e); return; }
       c.busy = false; return render();
     }
     if (kind === 'cvlib') {
@@ -11165,7 +11259,7 @@ document.addEventListener('submit', async (ev) => {
       const contato = String(d.get('contato') || '').trim(); const fe = document.getElementById('formError');
       if (contato.length < 5) { if (fe) fe.textContent = 'Escreva o contato que você quer enviar.'; return; }
       busy(f, true);
-      try { await Store.cvPedidoAcao(x.id, { acao: 'liberar', contato }); x.situacao = 1; ui.cvPed.lib = false; toast('Contato enviado.'); } catch (e) { if (fe) fe.textContent = e.message; return; } finally { busy(f, false); }
+      try { await Store.cvPedidoAcao(x.id, { acao: 'liberar', contato }); x.situacao = 1; ui.cvPed.lib = false; toast('Contato enviado.'); } catch (e) { if (fe) fe.textContent = msgDe(e); return; } finally { busy(f, false); }
       return render();
     }
     if (kind === 'ofcp') {
@@ -11181,7 +11275,7 @@ document.addEventListener('submit', async (ev) => {
       const p = { name: dn, bio: String(d.get('bio') || '').trim(), trainings: String(d.get('trainings') || '').trim(), experience: String(d.get('experience') || '').trim(), workplace: String(d.get('workplace') || '').trim(), cover: Number(d.get('cover')) || 0 };
       busy(f, true);
       try { await Store.saveProfile(p); } finally { busy(f, false); }
-      Object.assign(ui.user, p); ui.pfDraft = null; toast('Perfil salvo.'); if (ui.modal === 'editprofile') closeModal();
+      Object.assign(ui.user, p); ui.pfDraft = null; feito('Perfil salvo.'); if (ui.modal === 'editprofile') closeModal();
       Store.getUser(ui.user.id).then((r) => { if (r && ui.user) { ui.user.bioMents = r.bioMents; render(); } }).catch(() => {});
       if (ui.tab !== 'inicio') return refresh({ quiet: true });
       /* no Início: só troca o nome nos meus posts que já estão na tela (o feed fica onde está) */
@@ -11209,7 +11303,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       const cp = f.dataset.type === 'comment' ? postOfComment(f.dataset.id) : null;
       try { await (f.dataset.type === 'comment' ? Store.editComment(f.dataset.id, t) : Store.editPost(f.dataset.id, t)); } finally { busy(f, false); }
-      closeModal(); toast('Editado.'); return syncPost(cp ? cp.id : f.dataset.type === 'comment' ? null : f.dataset.id);
+      closeModal(); feito('Editado.'); return syncPost(cp ? cp.id : f.dataset.type === 'comment' ? null : f.dataset.id);
     }
     if (kind === 'atupw') {
       busy(f, true);
@@ -11230,18 +11324,18 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { await Store.trocarSenha(atual, nova); }
       finally { busy(f, false); }
-      closeModal(); toast('Senha trocada. Os outros aparelhos saíram da conta.');
+      closeModal(); feito('Senha trocada. Os outros aparelhos saíram da conta.');
       return;
     }
     if (kind === 'delete') {
       busy(f, true);
       try { await Store.deleteAccount(String(d.get('password') || '')); }
       finally { busy(f, false); }
-      await clearLocalData(); resetSession(); toast('Conta apagada.');
+      await clearLocalData(); resetSession(); feito('Conta apagada.');
       return render();
     }
-  } catch (e) { if (e.demorou) { const b = f.isConnected && f.querySelector('button[type=submit]'); if (b) { const h = b.innerHTML; b.innerHTML = 'Demorou demais. Tentar de novo'; f.addEventListener('input', () => { b.innerHTML = h; }, { once: true }); } }
-    err(e.message); if (!/^(signup1?|login|reset)$/.test(kind)) toast(e.message);
+  } catch (e) { if (f.dataset.foi && !e.sessao) formTenta(f, e.demorou ? 'Demorou demais. Tentar de novo' : 'Tentar de novo');
+    err(msgDe(e)); if (!/^(signup1?|login|reset)$/.test(kind)) toast(msgDe(e));
     else if (e.status === 403 || e.status === 409) { if (!f.querySelector('.falaig')) f.insertAdjacentHTML('beforeend', falaIg()); f.querySelector('.falaig').scrollIntoView({ block: 'nearest' }); } } /* conta suspensa ou cadastro com dados já usados: o contato aparece embaixo do botão */ /* telas de entrada: só o texto vermelho, o balão cobria o botão */
 });
 
@@ -11498,7 +11592,7 @@ let admT = null;
 document.addEventListener('input', (ev) => {
   if (ev.target.id !== 'admq' || !ui.adm) return;
   ui.adm.q = ev.target.value; clearTimeout(admT);
-  admT = setTimeout(async () => { try { const ar = await Store.adminUsers(ui.adm.q, ui.adm.f); ui.adm.us = ar.users; ui.adm.usMore = !!ar.more; ui.adm.usTotal = ar.total; const l = document.getElementById('admlist'); if (ui.modal === 'admin' && l) { const keep = ev.target.selectionStart; render(); const i = document.getElementById('admq'); if (i) { i.focus(); i.setSelectionRange(keep, keep); } } } catch (e) { toast(e.message); } }, 350);
+  admT = setTimeout(async () => { try { const ar = await Store.adminUsers(ui.adm.q, ui.adm.f); ui.adm.us = ar.users; ui.adm.usMore = !!ar.more; ui.adm.usTotal = ar.total; const l = document.getElementById('admlist'); if (ui.modal === 'admin' && l) { const keep = ev.target.selectionStart; render(); const i = document.getElementById('admq'); if (i) { i.focus(); i.setSelectionRange(keep, keep); } } } catch (e) { toast(msgDe(e)); } }, 350);
 });
 document.addEventListener('input', (ev) => {
   const id = ev.target.id;
@@ -11580,7 +11674,7 @@ document.addEventListener('input', (ev) => {
 
 document.addEventListener('change', async (ev) => {
   const t = ev.target; if (!t || t.id !== 'newsIn' || !t.files[0]) return;
-  try { ui.newsBlob = await processImage(t.files[0], 1600, 0.88); const im = document.getElementById('newsPrev'); if (ui.newsUrl) URL.revokeObjectURL(ui.newsUrl); ui.newsUrl = URL.createObjectURL(ui.newsBlob); im.src = ui.newsUrl; im.hidden = false; } catch (e) { toast(e.message); }
+  try { ui.newsBlob = await processImage(t.files[0], 1600, 0.88); const im = document.getElementById('newsPrev'); if (ui.newsUrl) URL.revokeObjectURL(ui.newsUrl); ui.newsUrl = URL.createObjectURL(ui.newsBlob); im.src = ui.newsUrl; im.hidden = false; } catch (e) { toast(msgDe(e)); }
 });
 
 /* Esc fecha o balão "Veja o post ›" do status */

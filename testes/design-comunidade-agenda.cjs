@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await click('.sheet [data-action="comm-menu"]'); await sleep(500);
     const del = await pg.$('.sheet [data-action="comm-delete"]');
     check('no menu ⋯ aparece "Apagar comunidade"', !!del && /Apagar comunidade/.test(await del.textContent()));
-    if (del) { await click('.sheet [data-action="comm-delete"]'); await sleep(1800); }
+    if (del) { await click('.sheet [data-action="comm-delete"]'); await pg.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); /* v342: a pergunta é uma janela do app */ await sleep(1800); }
     const r = await api(pg, 'GET', `/api/communities/${cm.d.id}`);
     check('apagar pelo menu continua funcionando', r.s === 404, r.s);
   }

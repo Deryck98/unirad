@@ -110,7 +110,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const nextId = await pg.evaluate((id) => { const el = document.querySelector(`main.feed article.post[data-pid="${id}"]`); let n = el.nextElementSibling; while (n && !(n.matches && n.matches('article.post'))) n = n.nextElementSibling; return n ? n.dataset.pid : null; }, aDel);
   const delH = await pg.$eval(`main.feed article.post[data-pid="${aDel}"]`, (el) => el.getBoundingClientRect().height + parseFloat(getComputedStyle(el).marginBottom || 0));
   a = await where(nextId);
-  await menu(aDel, 'menu-delete'); await sleep(2500);
+  await menu(aDel, 'menu-delete'); await pg.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); /* v342: a pergunta é uma janela do app */ await sleep(2500);
   const b = await where(nextId);
   check('apagar: some só o post apagado', b.n === a.n - 1 && !(await has(aDel)), `${a.n} → ${b.n}`);
   check('apagar: o post de baixo sobe só o espaço do apagado (sem pular para outro lugar)', b.top !== null && Math.abs((a.top - b.top) - delH) <= 30, `topo ${a.top} → ${b.top}, altura do apagado ${Math.round(delH)}`);
