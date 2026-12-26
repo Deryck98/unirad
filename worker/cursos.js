@@ -12,9 +12,12 @@
    - "Ver curso": 1 gravação em curso_cliques (chave curso + pessoa); só quando passaram 24 horas desde o último
      clique daquela pessoa naquele curso, mais 1 gravação que soma no curso. Vários toques no mesmo dia: só a primeira.
    - Meus cursos (painel do vendedor): 1 consulta pelo índice idx_cursos_user (só os cursos dele) e 1 leitura em vendedores.
+     Para quem ainda não usou o mês grátis do Destaque, mais 1 consulta (idx_feedback_time) para lembrar do pedido:
+     lê os recados em aberto e os vistos nos últimos 30 dias. Nenhuma gravação a mais.
    - Painel do fundador, aba Cursos (só quando ele abre): fila pelo índice idx_cursos_estado ('analise'); vendedores e
      cliques numa leitura de todos os cursos (até 1000), agrupada aqui; preço do plano: 1 leitura em config.
    - Aprovar, recusar ou pedir correção: 1 leitura, 1 gravação e o aviso no sino de quem vende. */
+import { DEST_PEDIDO } from '../limites.js';
 import { VERDE } from './selo.js';
 import { hasAnuncio, ondeDe } from './anuncio.js';
 import { notify } from './notify.js';
@@ -248,7 +251,12 @@ export async function cursosApi(req, env, user, p, m, url, h) {
     const tb = new Map();
     if (await hasCursoTurbo(env)) { try { for (const x of (await env.DB.prepare('SELECT id, turbo_ate FROM cursos WHERE user_id = ? AND turbo_ate IS NOT NULL').bind(user.id).all()).results) tb.set(x.id, x.turbo_ate); } catch { /* opcional */ } }
     const plus = !!(h.temPlano && h.temPlano(user, 'plus')), pr = await precoDestaque(env);
-    return json({ plus, precoPlus: precoComPlus(pr), turboOk: await hasCursoTurbo(env), cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; if (tb.has(x.id)) o.turboAte = tb.get(x.id); if (od.has(x.id)) o.onde = od.get(x.id); return o; }), anuncio: adOn, vendedor: { ...(v && v.botao_off ? { botaoOff: true } : {}), conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
+    /* o mês grátis já foi pedido? (só a tela Meus cursos pergunta, e só de quem ainda não usou o mês grátis).
+       Pedido em aberto no Painel vale sempre; marcado como visto, vale por 30 dias e depois a pessoa pode pedir de novo.
+       Lê os recados em aberto e os vistos nos últimos 30 dias (índice idx_feedback_time) */
+    const pediu = url.searchParams.get('pedido') === '1' && !(v && v.gratis_usado)
+      && !!(await env.DB.prepare('SELECT 1 AS x FROM feedback WHERE (done = 0 OR (done = 1 AND created_at > ?)) AND user_id = ? AND text = ? LIMIT 1').bind(now - MES, user.id, DEST_PEDIDO).first());
+    return json({ pediu, plusAberto: !!(h.planoAberto && (await h.planoAberto(env, 'plus'))), plus, precoPlus: precoComPlus(pr), turboOk: await hasCursoTurbo(env), cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; if (tb.has(x.id)) o.turboAte = tb.get(x.id); if (od.has(x.id)) o.onde = od.get(x.id); return o; }), anuncio: adOn, vendedor: { ...(v && v.botao_off ? { botaoOff: true } : {}), conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
   }
   /* regiões do CRTR onde ainda não há ninguém (até 19 leituras, pelo índice de região), para avisar quem escolhe onde o anúncio aparece */
   if (p === '/api/cursos/regioes' && m === 'GET') {

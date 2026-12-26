@@ -206,6 +206,7 @@ const CHAVE = '1a2b3c4d-0000-4000-8000-0123456789ab'; /* chave aleatória invent
     /* 4) vendedor: Destaque pelo mesmo Pix */
     const V = await conta(`Vera Vendedora ${nomeT(n)}`);
     await api(F.pg, 'POST', `/api/cursos/vendedor/${V.id}`, { destaque: 'ativar' });
+    sql(`UPDATE vendedores SET destaque_ate = ${Date.now() + 3 * DAY} WHERE user_id = '${V.id}'`); /* v339: "Renovar" só aparece nos últimos 5 dias */
     const Wc = await ctx(V, W, H, tema), pw = Wc.pg;
     await pw.waitForSelector('.pill[data-c="cursos"]', { timeout: 10000 }).catch(() => {});
     await Wc.tap('.pill[data-c="cursos"]'); await pw.waitForSelector('[data-action="cu-meus"]', { timeout: 8000 }).catch(() => {});

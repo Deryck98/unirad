@@ -13,6 +13,10 @@ export const VIDEO_DIA_PLUS = 10; /* plano Plus */
 export const VENDA_TEXTOS = ['Saiba mais', 'Ver oferta', 'Chamar no WhatsApp']; /* o último só leva para o WhatsApp */
 export const VENDA_DIA_MAX = 3; /* status com botão por pessoa a cada 24 horas (apagar não devolve a vez) */
 export const VENDA_REGIOES_MAX = 5; /* regiões por anúncio */
+/* Pedido do mês grátis do Destaque: chega ao Painel como sugestão, com este texto. O servidor procura o mesmo texto para
+   lembrar do pedido ("Pedido enviado"). Não mude: os pedidos já feitos deixariam de ser reconhecidos. */
+export const DEST_PEDIDO = 'Quero o plano Destaque para os meus cursos (pedido feito em Meus cursos).';
+export const DEST_RENOVA_DIAS = 5; /* "Renovar" aparece nos últimos dias do Destaque, junto com o aviso do sino */
 /* encurtadores: escondem o endereço de verdade, por isso não entram no botão */
 const ENCURTA = ['bit.ly', 'bitly.com', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'v.gd', 'buff.ly', 'cutt.ly', 'rb.gy', 'rebrand.ly', 'shorturl.at', 'short.io', 't.ly', 'tiny.cc', 'encurtador.com.br', 'encurta.net', 'bl.ink', 'adf.ly', 'lnkd.in', 'shre.ink', 'x.gd', 'l1nq.com', 'encr.pw', 'abre.ai', 'acesse.one', 'acesse.dev', 'l1nk.dev', 'surl.li', 'dub.sh', 'soo.gd', 's.id', 'qr.ae'];
 export const linkCurto = (u) => { let h = ''; try { h = new URL(u).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, ''); } catch { return false; } return ENCURTA.some((d) => h === d || h.endsWith('.' + d)); };

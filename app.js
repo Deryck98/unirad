@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_REGIOES_MAX, linkCurto, zapNumero } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 
 const $app = document.getElementById('app');
@@ -268,7 +268,7 @@ const bellN = () => (atuOn() ? (ui.user && ui.user.ofcUnread) || 0 : (ui.user &&
 const ATU_FOLLOW = new Set(['ofc-follow', 'fol-unfollow']);
 /* estudante: o que fica só para quem tem CRTR (o botão aparece apagado; o toque explica) */
 const EST_NAO = { 'new-delay': 'Relatar atraso', 'pick-place': 'Avaliar local', 'rate-place': 'Avaliar', 'rate-council': 'Avaliar o conselho', 'new-demand': 'Criar cobrança', 'send-demand': 'Criar cobrança', 'support-demand': 'Apoiar cobrança', 'crel-new': 'Relatar problema com o conselho', 'cu-novo': 'Divulgar curso' };
-const ATU_PESSOAL = new Set(['cu-novo', 'cu-meus', 'cu-pdest', 'cu-editar', 'cu-apagar', 'cv-rate', 'so-feed', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
+const ATU_PESSOAL = new Set(['cu-novo', 'cu-meus', 'cu-dest', 'cu-pdest', 'cu-editar', 'cu-apagar', 'cv-rate', 'so-feed', 'new-delay', 'pick-place', 'rate-place', 'watch', 'rate-council', 'new-demand', 'send-demand', 'support-demand', 'del-demand', 'union', 'comm-new', 'comm-join', 'comm-leave', 'comm-post', 'comm-manage', 'comm-promote', 'comm-ban', 'comm-unban', 'comm-kick', 'comm-delete', 'ev-new', 'ev-going', 'ev-del']);
 const atuBar = (k = '') => (atuOn() ? `<div class="atubar${k ? ' ' + k : ''}" role="status"><span class="avofc">${logo(18, 'atu')}</span><b>Atuando como UniRad</b><button type="button" data-action="atu-off">Sair</button></div>` : '');
 function modalAtu() {
   const u = ui.user, on = atuOn();
@@ -1843,14 +1843,64 @@ const vendaAviso = (texto, oficial, cmt, cat) => (Store.mode !== 'api' || oficia
 /* ---------- painel do vendedor: Meus cursos (estado, motivo, cliques), editar, apagar e o plano Destaque ---------- */
 const CU_EST = { analise: ['Em análise', 'warn'], aprovado: ['Aprovado', 'good'], recusado: ['Recusado', 'bad'], correcao: ['Precisa de correção', 'warn'], pausado: ['Pausado', ''], retirado: ['Tirado da vitrine', 'bad'] };
 const cuEstTag = (e) => { const [t, c] = CU_EST[e] || [e, '']; return `<span class="atag ${c}">${t}</span>`; };
+/* ---------- plano Destaque: o cartão em Meus cursos e a janela "Ver benefícios" ----------
+   O preço é sempre o do Painel. O desconto do selo Plus só é citado com a venda do Plus aberta
+   (interruptor: PLANOS.plus.fechado em worker/selo.js); fechada, nenhuma tela do Destaque fala do Plus. */
+const destDias = (v) => (v.destaque ? Math.max(0, Math.ceil((v.destaque - Date.now()) / 86400000)) : 0);
+const destSit = (M) => { const v = M.vendedor || {}; return v.destaque ? 'ativo' : v.venceu ? 'vencido' : !v.gratis ? 'sem' : M.pediu ? 'pedido' : 'novo'; };
+const destDesc = (M) => !!(M.plus && M.preco != null && M.precoPlus != null);
+const destPreco = (M) => (M.preco == null ? '' : cuPreco(destDesc(M) ? M.precoPlus : M.preco)); /* o valor que a pessoa paga de verdade */
+const destPlus = (M) => (!M.plusAberto || M.preco == null || M.precoPlus == null ? '' : destDesc(M) ? `<small class="dbplus"><s class="pgcheio">${cuPreco(M.preco)}</s> <i class="pgdesc">Desconto do selo Plus</i></small>` : `<small class="dbplus pgconv">Com o selo Plus, o Destaque sai por ${cuPreco(M.precoPlus)}/mês.</small>`);
+/* onde: 'sm' no cartão (abre a janela), 'big' na janela (envia o pedido) */
+function destBotao(M, onde) {
+  const s = destSit(M), v = M.vendedor || {}, fase = onde === 'big' ? ui.destFase : '';
+  if (s === 'pedido') return `<button class="btn ${onde}" disabled>${ic('check', 16)} Pedido enviado</button>`;
+  if (s === 'novo') return fase === 'busy' ? `<button class="btn big" disabled aria-busy="true">${btnFase('busy', { busy: 'Enviando…' })}</button>` : `<button class="btn ${onde}" data-action="${onde === 'big' ? 'cu-pdest' : 'cu-dest'}">${fase === 'err' ? 'Tentar de novo' : 'Quero o mês grátis'}</button>`;
+  if (s === 'ativo' && (destDias(v) > DEST_RENOVA_DIAS || v.gratis || M.preco == null)) return '';
+  return `<button class="btn ${onde}" data-action="pg-destaque"${M.preco == null ? ' disabled' : ''}>${M.preco == null ? 'Em breve' : s === 'sem' ? 'Quero o Destaque' : 'Renovar'}</button>`;
+}
+function destCartao(M) {
+  const v = M.vendedor || {}, s = destSit(M), p = destPreco(M), gr = s === 'novo' || s === 'pedido', dias = destDias(v);
+  const pe = `<div class="dbacts">${destBotao(M, 'sm')}<button class="linkbtn" data-action="cu-dest">Ver benefícios</button></div>`;
+  if (s === 'ativo') return `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="cufalta">${dias <= 1 ? 'Vence hoje' : `Faltam ${dias} dias`}</small><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small>${pe}</div>`;
+  return `<div class="cudest">${s === 'vencido' ? `<p class="cuvenc">Seu Destaque venceu em ${diaMes(v.venceu)}. Seus cursos continuam na vitrine, no cartão compacto.</p>` : ''}<b>Plano Destaque: seu curso na frente</b><small class="muted">Seu curso no começo da vitrine, em cartão maior.</small>
+    ${p || gr ? `<p class="dbpr">${[p && `<b>${p}/mês</b>`, gr && '1º mês grátis'].filter(Boolean).join(' · ')}</p>` : ''}${destPlus(M)}${pe}${s === 'pedido' ? '<small class="muted">O UniRad responde pelo sino.</small>' : ''}</div>`;
+}
+/* desenho neutro do cartão de exemplo (nenhuma foto real) */
+const destDes = (a, b) => `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="160" height="90" fill="${a}"/><circle cx="122" cy="24" r="34" fill="${b}" opacity=".55"/><path d="M0 90 50 36l34 34 22-20 54 40z" fill="${b}"/></svg>`;
+const destPe = (M) => `${destSit(M) === 'novo' && ui.destFase === 'err' ? `<p class="dberr" role="alert">${esc(ui.destErro)}</p>` : ''}${destBotao(M, 'big')}${destSit(M) === 'pedido' ? '<p class="muted small pgnota">O UniRad responde pelo sino.</p>' : ''}`;
+function modalDestaque() {
+  const M = ui.cuMeus; if (!M || M.err) return sheet('Plano Destaque', M ? `<p class="muted">${esc(M.err)}</p>` : loadingBox);
+  const v = M.vendedor || {}, s = destSit(M), p = destPreco(M), gr = s === 'novo' || s === 'pedido', fora = s === 'vencido';
+  const ben = [['Nas primeiras posições', 'Seu curso aparece no começo da vitrine.'], ['Cartão maior', `Com borda amarela e a etiqueta "${PAT}".`], ['Contador de cliques', 'Veja quantas pessoas tocaram em cada curso.'],
+    ...(M.anuncio ? [[`Botão "${VENDA_TEXTOS[0]}" no status`, `No seu status de vídeo ou foto, até ${VENDA_DIA_MAX} por dia.`], ['Você escolhe onde aparece', `Brasil todo, sua região ou até ${VENDA_REGIOES_MAX} regiões.`]] : [])];
+  const passo = (n, t, d) => `<li><i>${n}</i><span><b>${t}</b><small class="muted">${d}</small></span></li>`;
+  const ex = (n) => `<b>Curso de exemplo ${n}</b><small class="muted">Online</small><em>${cuPreco(10000)}</em>`;
+  return sheet('Plano Destaque', `${s === 'ativo' ? `<p class="pgativo">${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</p>` : fora ? `<p class="cuvenc dbctr">Seu Destaque venceu em ${diaMes(v.venceu)}</p>` : ''}
+    <ul class="pgben${fora ? ' dbfora' : ''}"${fora ? ' aria-label="Benefícios parados até você renovar"' : ''}>${ben.map(([t, d]) => `<li>${ic(fora ? 'lock' : 'check', 18)}<span><b>${t}</b><small class="muted">${d}</small></span></li>`).join('')}</ul>
+    <h4 class="dbh">Veja a diferença</h4>
+    <div class="dbex" role="img" aria-label="Exemplo: um curso com Destaque, em cartão maior com borda amarela e a etiqueta ${PAT}, ao lado de um curso comum, em cartão compacto"><div><small class="muted">Com Destaque</small><div class="dbd"><span>${destDes('#1d4e89', '#7fb2e5')}<i class="cutag svtag">${PAT}</i></span><div>${ex('A')}</div></div></div><div><small class="muted">Comum</small><div class="dbn"><span>${destDes('#5b6b7c', '#aab7c4')}</span><div>${ex('B')}</div></div></div></div>
+    ${gr ? `<h4 class="dbh">Como funciona</h4><ol class="dbpas">${passo(1, 'Você pede', 'Toque em "Quero o mês grátis".')}${passo(2, 'O UniRad ativa o mês grátis', 'Você recebe um aviso no sino.')}${passo(3, 'Seu curso sobe', 'Ele vai para o começo da vitrine.')}</ol>` : ''}
+    <div class="dbpreco">${p ? `<p><b>${p}/mês</b>${gr ? ' depois do mês grátis' : ''}</p>` : ''}${destPlus(M)}<small class="muted">O UniRad avisa antes de qualquer cobrança. Se o plano vencer, seu curso não some: volta ao cartão compacto.</small></div><div id="destPe">${destPe(M)}</div>`);
+}
+/* só o rodapé da janela muda: a rolagem fica onde está */
+function destPeAtu() { const e = document.getElementById('destPe'); if (e && ui.modal === 'destben' && ui.cuMeus) { e.innerHTML = destPe(ui.cuMeus); if (ui.destFase === 'err') e.scrollIntoView({ block: 'end' }); } }
+async function destPede() {
+  if (ui.destFase === 'busy') return;
+  const denovo = ui.destFase === 'err'; ui.destFase = 'busy'; destPeAtu();
+  try {
+    /* a internet pode ter caído depois de o pedido chegar: antes de repetir, confere se ele já está lá */
+    if (!(denovo && (await Store.cursosMeus(true)).pediu)) await Store.sendFeedback('sugestao', DEST_PEDIDO);
+    ui.destFase = ''; if (ui.cuMeus) ui.cuMeus.pediu = true;
+  } catch (e) { ui.destFase = 'err'; ui.destErro = e.message || 'Não deu para enviar. Tente de novo.'; }
+  if (ui.modal === 'meuscursos') render(); else destPeAtu();
+}
 function modalMeusCursos() {
   const M = ui.cuMeus;
   if (!M) return sheet('Meus cursos', loadingBox);
   if (M.err) return sheet('Meus cursos', `<p class="muted">${esc(M.err)}</p>`);
   const v = M.vendedor || {};
-  const faltam = v.destaque ? Math.max(0, Math.ceil((v.destaque - Date.now()) / 86400000)) : 0;
-  const dest = v.destaque ? `<div class="cudest on"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="cufalta">${faltam <= 1 ? 'Vence hoje' : `Faltam ${faltam} dias`}</small><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small>${!v.gratis && M.preco != null ? '<button class="btn out sm" data-action="pg-destaque">Renovar</button>' : ''}</div>`
-    : `<div class="cudest">${v.venceu ? `<p class="cuvenc">Seu Destaque venceu em ${diaMes(v.venceu)}. Seus cursos continuam na vitrine, no cartão compacto.</p>` : ''}<b>Plano Destaque</b><small class="muted">Seus cursos nas primeiras posições da vitrine, com cartão maior e borda amarela.${M.preco != null ? (M.plus && M.precoPlus != null ? ` <b>${cuPreco(M.precoPlus)}</b> por mês <s class="pgcheio">${cuPreco(M.preco)}</s> <i class="pgdesc">Desconto do Plus</i>.` : ` ${cuPreco(M.preco)} por mês.${M.precoPlus != null ? ` <span class="pgconv">Com o Plus, o Destaque sai pela metade.</span>` : ''}`) : ''}${v.gratis ? ' Vendedor novo ganha 1 mês grátis.' : ''} ${v.gratis ? ' O UniRad ativa o mês grátis para você.' : ' Pagamento por Pix, conferido pelo UniRad.'}</small>${!v.gratis ? `<button class="btn out sm" data-action="pg-destaque"${M.preco == null ? ' disabled' : ''}>${M.preco == null ? 'Em breve' : 'Quero o Destaque'}</button>` : M.pediu ? '<p class="muted small cupdok">Pedido enviado. O UniRad responde pelo sino.</p>' : '<button class="btn out sm" data-action="cu-pdest">Pedir o Destaque</button>'}</div>`;
+  const dest = destCartao(M);
   const item = (c) => `<div class="cumeu"><div class="row between gap8"><b class="cut">${esc(c.titulo)}</b>${cuEstTag(c.estado)}</div>
     ${c.motivo && c.estado !== 'aprovado' ? `<p class="small cumot">${c.estado === 'recusado' ? 'Motivo' : 'O que corrigir'}: ${esc(c.motivo)}</p>` : ''}
     <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · ${c.cliques != null ? `<b class="cucl">${c.cliques} ${c.cliques === 1 ? 'clique' : 'cliques'}</b> em "Ver curso"` : `<span class="cutrava">${ic('lock', 12)} O contador é do plano Destaque</span>`}</small>
@@ -1863,7 +1913,7 @@ function modalMeusCursos() {
 }
 async function cuMeusCarrega() {
   const M0 = ui.cuMeus;
-  try { const r = await Store.cursosMeus(); ui.cuMeus = { ...r, pediu: M0 && M0.pediu }; } catch (e) { ui.cuMeus = { err: e.message || 'Não deu para carregar agora.' }; }
+  try { const r = await Store.cursosMeus(true); ui.cuMeus = { ...r, pediu: r.pediu || !!(M0 && M0.pediu) }; } catch (e) { ui.cuMeus = { err: e.message || 'Não deu para carregar agora.' }; }
   if (ui.modal === 'meuscursos') render();
 }
 async function cursoAcao2(a, el) {
@@ -1886,7 +1936,8 @@ async function cursoAcao2(a, el) {
   if (a === 'cu-loja-share') { const v = ui.cuLoja && ui.cuLoja.v; if (!v) return true; const url = `${SITE}/loja/${v.slug}`; try { if (navigator.share) await navigator.share({ title: `Cursos de ${v.name} no UniRad`, url }); else { await navigator.clipboard.writeText(url); toast('Link da loja copiado.'); } } catch { /* cancelado */ } return true; }
   if (a === 'adm-cu-lemb') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { destaque: 'lembrar' }); toast('Lembrete enviado no sino.'); } catch (e) { el.disabled = false; toast(e.message); } return true; }
   if (a === 'adm-cu-tirar') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, el.dataset.v || 'retirar', ''); toast(el.dataset.v === 'aprovar' ? 'Curso de volta na vitrine.' : 'Curso tirado da vitrine. Quem vende recebe um aviso.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
-  if (a === 'cu-pdest') { el.disabled = true; try { await Store.sendFeedback('sugestao', 'Quero o plano Destaque para os meus cursos (pedido feito em Meus cursos).'); if (ui.cuMeus) ui.cuMeus.pediu = true; toast('Pedido enviado ao UniRad.'); } catch (e) { el.disabled = false; toast(e.message); } render(); return true; }
+  if (a === 'cu-dest') { if (ui.destFase !== 'busy') ui.destFase = ''; openOver('destben'); return true; }
+  if (a === 'cu-pdest') { destPede(); return true; }
   /* Painel do fundador, aba Cursos */
   if (a === 'adm-cu-ok') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, 'aprovar', ''); toast('Curso aprovado. Já aparece na vitrine.'); } catch (e) { toast(e.message); } return admLoad('cur'), true; }
   if (a === 'adm-cu-mot') { ui.adm.cuMot = ui.adm.cuMot && ui.adm.cuMot.id === el.dataset.id && ui.adm.cuMot.acao === el.dataset.acao ? null : { id: el.dataset.id, acao: el.dataset.acao }; render(); const t = document.getElementById('cuMotTx'); if (t) t.focus(); return true; }
@@ -1902,6 +1953,7 @@ async function cursoAcao2(a, el) {
   return false;
 }
 MODAIS_EXTRA.meuscursos = () => modalMeusCursos(); VOLTA_UM.add('meuscursos');
+MODAIS_EXTRA.destben = () => modalDestaque(); VOLTA_UM.add('destben');
 /* aba Cursos do Painel: fila para aprovar, preço do plano Destaque e vendedores (cursos, cliques, selo, Destaque) */
 function cursosPanel(A) {
   const d = A.cur;
@@ -5147,9 +5199,9 @@ async function abrePagar(plano) {
   if (['pagar', 'pagplus', 'pagpix'].includes(ui.modal)) render();
 }
 const pagAtual = () => (ui.modal === 'pagpix' ? ui.pgX : ui.modal === 'pagplus' ? ui.pgP : ui.pg);
-/* Destaque com desconto do Plus: preço cheio riscado + etiqueta; sem Plus, convite discreto */
-const pagRisco = (P) => { const x = P.plano === 'destaque' && P.d && P.d.destaque; return x && x.descontoPlus ? ` <s class="pgcheio">${reaisDe(x.cheio)}</s> <i class="pgdesc">Desconto do Plus</i>` : ''; };
-const pagConvite = (P) => { const x = P.plano === 'destaque' && P.d && P.d.destaque; return x && x.convitePlus ? `<p class="muted small pgconv">Com o Plus, o Destaque sai pela metade (${reaisDe(x.convitePlus)}).</p>` : ''; };
+/* Destaque com desconto do Plus: preço cheio riscado + etiqueta; sem Plus, convite discreto. Só com a venda do Plus aberta (d.planos.plus vem do servidor) */
+const pagRisco = (P) => { const x = P.plano === 'destaque' && P.d && P.d.destaque; return x && x.descontoPlus && P.d.planos.plus ? ` <s class="pgcheio">${reaisDe(x.cheio)}</s> <i class="pgdesc">Desconto do Plus</i>` : ''; };
+const pagConvite = (P) => { const x = P.plano === 'destaque' && P.d && P.d.destaque; return x && x.convitePlus && P.d.planos.plus ? `<p class="muted small pgconv">Com o Plus, o Destaque sai pela metade (${reaisDe(x.convitePlus)}).</p>` : ''; };
 function pagValor(P) { const d = P.d; return P.plano === 'destaque' ? (d.destaque ? d.destaque.centavos : null) : d.planos[P.plano] ? d.planos[P.plano].centavos : null; }
 function modalPagar(P0) {
   const P = P0 || ui.pg || {}, I = PAG_INFO[P.plano] || PAG_INFO.basico;
@@ -5167,7 +5219,7 @@ function modalPagar(P0) {
   else if (ped) acao = `<div class="pgesp">${ic('clock', 18)}<span><b>Pagamento aguardando conferência</b><small class="muted">${esc(PLANO_NOME[ped.plano] || ped.plano)} · ${reaisDe(ped.centavos)} · código ${esc(ped.id)}. Você recebe um aviso no sino quando for conferido.</small></span></div>`;
   else if (P.plano === 'basico' && d.gratis) acao = `<button class="btn big" data-action="pg-gratis"${P.busy ? ' disabled' : ''}>${P.busy ? 'Ativando…' : 'Começar 1 mês grátis'}</button><p class="muted small pgnota">Os primeiros 30 dias são grátis, sem Pix, uma única vez. Depois, para continuar, é ${reaisDe(v)} por mês.</p>`;
   else if (dest && !d.destaque) acao = '<p class="muted small pgnota">Em breve.</p>';
-  else if (dest && !d.destaque.gratisUsado) acao = '<p class="muted small pgnota">Seu primeiro mês de Destaque é grátis: peça em Meus cursos, no botão "Pedir o Destaque".</p>';
+  else if (dest && !d.destaque.gratisUsado) acao = '<p class="muted small pgnota">Seu primeiro mês de Destaque é grátis: peça em Meus cursos, no botão "Quero o mês grátis".</p>';
   else if (!d.chave || v == null) acao = '<button class="btn big" disabled>Em breve</button>';
   else acao = `<button class="btn big" data-action="pg-pix">${ativo ? 'Renovar por mais 30 dias' : dest ? 'Quero o Destaque' : P.plano === 'plus' ? 'Quero o Plus' : 'Quero o selo Básico'}</button>`;
   const sit = ativo ? `<p class="pgativo">${ic('check', 16)} Ativo até ${diaMes(dest ? d.destaque.ate : d.ate)}</p>` : '';

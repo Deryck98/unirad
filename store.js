@@ -69,7 +69,7 @@ const api = {
   curso(slug) { return call('GET', '/cursos/s/' + encodeURIComponent(slug)); },
   cursoNovo(b) { return call('POST', '/cursos', b); },
   cursoClique(id) { return call('POST', `/cursos/${encodeURIComponent(id)}/clique`); },
-  cursosMeus() { return call('GET', '/cursos/meus'); },
+  cursosMeus(ped) { return call('GET', '/cursos/meus' + (ped ? '?pedido=1' : '')); }, /* ped: diz também se o mês grátis do Destaque já foi pedido */
   cursoLoja(id) { return call('GET', '/cursos/loja/' + encodeURIComponent(id)); },
   cursoPausa(id, pausar) { return call('POST', `/cursos/${encodeURIComponent(id)}/pausa`, { pausar: !!pausar }); },
   cursoEditar(id, b) { return call('PUT', `/cursos/${encodeURIComponent(id)}`, b); },

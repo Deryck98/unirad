@@ -275,7 +275,7 @@ export async function seloApi(req, env, user, p, m, H) {
       if (centavos == null) throw new H.HttpError(409, 'O preço do Destaque ainda não foi definido. Em breve.');
       /* Plus ativo no momento do pedido: metade do preço do Painel. A renovação depois do Plus vencer volta ao preço cheio. */
       if (temPlano(user, 'plus') && (await hasPedCheio(env))) { cheio = centavos; centavos = precoComPlus(centavos); }
-      if (!(await destaqueDe(env, user.id)).gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Pedir o Destaque".');
+      if (!(await destaqueDe(env, user.id)).gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Quero o mês grátis".');
     } else {
       const pl = PLANOS[plano];
       if (!pl || !(await planoAberto(env, plano))) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
