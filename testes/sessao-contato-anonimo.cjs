@@ -1,7 +1,7 @@
 /* Sessão vencida, contato para quem não entra, pista do anônimo, conferência do e-mail e sair sem internet (dez/2026).
    No código antigo falha; no novo passa. Só nomes inventados.
    Uso: node testes/sessao-contato-anonimo.cjs (servidor local, migrações no banco local; CAP=pasta guarda as telas;
-   PARTE=sessao, contato, anonimo, email ou sair roda só uma) */
+   PARTE=renova, sessao, contato, anonimo, email ou sair roda só uma) */
 const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path');
@@ -42,6 +42,17 @@ const TELAS = [[390, 'claro'], [390, 'escuro'], [360, 'claro'], [360, 'escuro']]
   const novoPost = async (q, d) => (await q.q('POST', '/api/posts', { cid: crypto.randomUUID(), cat: 'geral', scope: 'brasil', anon: false, ...d })).d.id;
 
   const P = {
+    async renova() {
+      const D = 86400000, A = await cria('Pessoa Todo Dia'), ate = () => sql(`SELECT expires_at AS t FROM sessions WHERE user_id = '${A.id}'`)[0], poe = (d) => sql(`UPDATE sessions SET expires_at = ${Date.now() + d * D} WHERE user_id = '${A.id}'`), dias = () => Math.round((ate().t - Date.now()) / D);
+      const p = await abre(A); const me = () => p.evaluate(async () => !!(await (await fetch('/api/me')).json()).user), cook = async () => Math.round(((await p.context().cookies()).find((c) => c.name === 'unirad_session').expires * 1000 - Date.now()) / D);
+      poe(25); await me(); check('usou há poucos dias: nenhuma gravação a mais', dias() === 25, dias());
+      poe(2); check('faltavam 2 dias e abriu o app: continua dentro', await me()); check('a sessão ganhou mais 30 dias, no servidor e no aparelho', dias() === 30 && (await cook()) === 30, [dias(), await cook()]);
+      sql(`UPDATE users SET is_admin = 1 WHERE id = '${A.id}'`); poe(2); await me(); check('administrador: renova por 7 dias', dias() === 7 && (await cook()) === 7, [dias(), await cook()]); sql(`UPDATE users SET is_admin = 0 WHERE id = '${A.id}'`);
+      poe(-1); check('30 dias sem abrir: venceu e não volta sozinha', !(await me()) && dias() === -1, dias());
+      poe(2); sql(`UPDATE users SET suspended = 1 WHERE id = '${A.id}'`); check('suspenso: não renova', !(await me()) && dias() === 2); sql(`UPDATE users SET suspended = 0 WHERE id = '${A.id}'`);
+      const c2 = await br.newContext(), r2 = await c2.request.post(B + '/api/login', { data: { email: A.email, password: SENHA } }), v2 = /unirad_session=([^;]+)/.exec(r2.headers()['set-cookie'])[1]; await c2.clearCookies(); await c2.addCookies([{ name: 'unirad_session', value: v2, url: B }]);
+      await c2.request.post(B + '/api/me/senha', { data: { atual: SENHA, nova: 'senhanova123' } }); check('trocou a senha em outro aparelho: este cai', !(await me())); await c2.close(); await p.context().close();
+    },
     async sessao() {
       const A = await cria('Autora Exemplo'), C = await cria('Colega Exemplo'), Z = await cria('Outra Pessoa'), pid = await novoPost(C, { text: 'Post de exemplo para comentar' });
       for (const t of TELAS) {

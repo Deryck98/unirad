@@ -166,7 +166,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     await pg.evaluate(() => document.querySelector('[data-action="go-signup"]')?.click()); await sleep(500);
     await pg.fill('form[data-form="signup1"] input[name="name"], form input[name="name"]', 'Bia Inventada').catch(() => {});
     await pg.fill('input[name="email"]', `bi${stamp}${n.length}@exemplo.com`).catch(() => {}); await pg.fill('input[name="password"]', 'senha12345').catch(() => {}); await pg.fill('input[name="password2"]', 'senha12345').catch(() => {});
-    await pg.evaluate(() => document.querySelector('form [type="submit"]')?.click()); await sleep(700);
+    await pg.evaluate(() => document.querySelector('form [type="submit"]')?.click()); await sleep(700); await pg.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); /* confere o e-mail */ await sleep(400);
     await pg.evaluate(() => document.querySelector('[data-action="su-kind"][data-v="est"]')?.click()); await sleep(500);
     const curso = await pg.evaluate(() => { const s = document.querySelector('select[name="course"]'); return s ? { req: s.required, ops: [...s.options].map((o) => o.textContent), lab: s.closest('label').innerText } : null; });
     check(`${n}: cadastro: curso obrigatório (sem "Prefiro não dizer" nem "opcional")`, !!(curso && curso.req && !curso.ops.includes('Prefiro não dizer') && !/opcional/.test(curso.lab)), JSON.stringify(curso));

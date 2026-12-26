@@ -11242,7 +11242,7 @@ document.addEventListener('submit', async (ev) => {
     }
   } catch (e) { if (e.demorou) { const b = f.isConnected && f.querySelector('button[type=submit]'); if (b) { const h = b.innerHTML; b.innerHTML = 'Demorou demais. Tentar de novo'; f.addEventListener('input', () => { b.innerHTML = h; }, { once: true }); } }
     err(e.message); if (!/^(signup1?|login|reset)$/.test(kind)) toast(e.message);
-    else if (e.status === 403 || e.status === 409) { const x = f.querySelector('#formError'); if (x) x.insertAdjacentHTML('afterend', falaIg()); } } /* conta suspensa ou cadastro com dados já usados: o contato aparece logo abaixo */ /* telas de entrada: só o texto vermelho, o balão cobria o botão */
+    else if (e.status === 403 || e.status === 409) { if (!f.querySelector('.falaig')) f.insertAdjacentHTML('beforeend', falaIg()); f.querySelector('.falaig').scrollIntoView({ block: 'nearest' }); } } /* conta suspensa ou cadastro com dados já usados: o contato aparece embaixo do botão */ /* telas de entrada: só o texto vermelho, o balão cobria o botão */
 });
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!ui.user) render(); });
@@ -11476,13 +11476,14 @@ window.addEventListener('online', () => {
   new Set([...document.querySelectorAll('.naocar [data-k]')].map((b) => b.dataset.k)).forEach((k) => tentaDeNovo(k));
 });
 document.addEventListener('resume', chatOnResume);
-let hiddenAt = 0;
+let hiddenAt = 0, contaEm = Date.now();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   chatOnResume();
   if (!hiddenAt || !ui.user || Store.mode !== 'api') return;
   const away = Date.now() - hiddenAt; hiddenAt = 0;
   if (away < 120000) return;
+  if (Date.now() - contaEm > 864e5) { contaEm = Date.now(); Store.init().catch(() => {}); } /* app aberto há dias sem recarregar: também renova a sessão */
   try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
   pollUnread();
   atrResumo();

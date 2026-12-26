@@ -157,7 +157,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const p2 = await c2.newPage(); await p2.goto(B + '/'); await sleep(1500);
   await p2.evaluate(() => { const b = document.querySelector('[data-action="go-signup"]'); if (b) b.click(); }); await sleep(500);
   await p2.fill('input[name="name"]', `Teste Cadastro ${tag}`).catch(() => {}); await p2.fill('input[name="email"]', `tc${stamp}@ex.com`).catch(() => {}); await p2.fill('input[name="password"]', 'senha12345').catch(() => {}); await p2.fill('input[name="password2"]', 'senha12345').catch(() => {});
-  await p2.evaluate(() => { const f = document.querySelector('form[data-form]'); if (f) f.requestSubmit(); }); await sleep(800);
+  await p2.evaluate(() => { const f = document.querySelector('form[data-form]'); if (f) f.requestSubmit(); }); await sleep(800); await p2.click('#motivo [data-why="ok"]', { timeout: 3000 }).catch(() => {}); /* confere o e-mail */ await sleep(400);
   const s2 = await p2.evaluate(() => ({ seg: [...document.querySelectorAll('.estseg button')].map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : '')), crtr: !!document.querySelector('input[name="crtr"]') }));
   check('passo 2: chave "Tenho CRTR | Sou estudante", começando em "Tenho CRTR"', s2.seg.length === 2 && s2.seg[0] === 'Tenho CRTR*' && /Sou estudante$/.test(s2.seg[1]) && s2.crtr, JSON.stringify(s2));
   await p2.evaluate(() => { const b = [...document.querySelectorAll('.estseg button')][1]; if (b) b.click(); }); await sleep(400);

@@ -4350,5 +4350,4 @@ body:has(#relog) #toast{z-index:320}
 .falaig{margin-top:20px;text-align:center}.falaig p{margin:0}
 body.dark-welcome main.pad .falaig p b{color:#fff}
 body.dark-welcome main.pad .falaig .btn{margin:10px 0 0;min-height:48px;padding:0 12px;text-decoration:none;background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
-.error+.falaig{margin:12px 0}
 .mailg{margin:16px 0 0;text-align:center;font-size:22px;font-weight:800;line-height:1.3;color:var(--text);overflow-wrap:anywhere}
