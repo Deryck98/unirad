@@ -1,0 +1,27 @@
+.dbc .dbpr{margin:4px 0 0;font-size:var(--fs2)}.dbc .dbpr b{font-size:17px}
+.dbacts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cudest .dbacts .btn{margin:0;display:inline-flex;align-items:center;gap:6px;padding:0 16px}
+.dbacts .dblk{width:auto;margin:0;padding:0 8px;font-size:var(--fs2)}
+.cudest.on .dblk{padding-left:0}
+.dbctr{text-align:center}
+.dbh{margin:16px 0 8px;font-size:var(--fs3)}
+.dbex{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;align-items:start}
+.dbex>div>small{display:block;margin:0 0 4px;font-size:12.5px;font-weight:700}
+.dbd,.dbn{background:var(--card);border-radius:14px;overflow:hidden}
+.dbd{border:2px solid var(--gold);box-shadow:0 4px 14px rgba(245,179,1,.18)}
+.dbd>span{display:block;position:relative;aspect-ratio:16/9}.dbd svg,.dbn svg{width:100%;height:100%;display:block}
+.dbd .cutag{left:8px;top:8px;font-size:11px;padding:2px 8px}
+.dbd>div,.dbn>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dbd>div{padding:8px 10px 10px}.dbd b{font-size:14.5px;line-height:1.25}
+.dbn{border:1px solid var(--line);display:flex;gap:8px;padding:8px}
+.dbn>span{flex:none;width:40px;height:40px;border-radius:8px;overflow:hidden}
+.dbn b{font-size:12.5px;line-height:1.25}
+.dbex div>div small{font-size:12px}.dbex em{font-style:normal;font-weight:800;font-size:13px;color:#8a5a00}
+html[data-theme=dark] .dbex em{color:var(--gold)}
+.dbpas{list-style:none;margin:0;padding:0}
+.dbpas li{display:flex;gap:12px;align-items:flex-start;padding:6px 0}
+.dbpas i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#0b1f3a;font-style:normal;font-weight:800;font-size:14px;display:grid;place-items:center}
+.dbpas span{display:flex;flex-direction:column;gap:2px}.dbpas small{font-size:13px}
+.dbpreco{background:var(--soft);border-radius:14px;padding:12px;margin:16px 0 12px;text-align:center}
+.dbpreco p{margin:0 0 4px}.dbpreco p b{font-size:20px}.dbpreco small{font-size:13px;line-height:1.35;display:block}
+.dberr{margin:0 0 8px;text-align:center;font-weight:600;font-size:14px;color:var(--red)}html[data-theme=dark] .dberr{color:#f87171}
