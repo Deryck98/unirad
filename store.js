@@ -6,10 +6,17 @@ export class ApiError extends Error {}
 let atuar = false;
 export const setAtuar = (v) => { atuar = !!v; };
 
-async function call(method, path, body, timeout) {
-  let res, tm = null;
-  const ctl = timeout && typeof AbortController !== 'undefined' ? new AbortController() : null;
-  if (ctl) tm = setTimeout(() => ctl.abort(), timeout);
+/* INTERNET RUIM: quanto tempo o app espera uma resposta. Passou disso, para de esperar e avisa ("Demorou demais"). */
+export const ESPERA_MS = 20000;
+/* envio de foto e vídeo: o prazo cresce com o tamanho (conta uma internet bem fraca, de uns 20 KB por segundo), até 15 minutos */
+export const prazoEnvio = (bytes) => Math.min(15 * 60000, 45000 + Math.round((bytes || 0) / 20));
+const VIDEO_PARADO = 60000; /* o vídeo ficou esse tempo sem andar nada: também para */
+const SEM_REDE = 'Sem conexão. Verifique a internet e tente de novo.', DEMOROU = 'Demorou demais. Tente de novo.';
+const semRede = (demorou) => { const e = new ApiError(demorou ? DEMOROU : SEM_REDE); e.offline = true; if (demorou) e.demorou = true; return e; };
+
+/* um pedido só. A resposta que chega pela metade conta como falha (antes virava "vazio") */
+async function pede(method, path, body, ctl) {
+  let res, txt;
   try {
     res = await fetch('/api' + path, {
       method,
@@ -18,18 +25,48 @@ async function call(method, path, body, timeout) {
       body: body ? JSON.stringify(body) : undefined,
       signal: ctl ? ctl.signal : undefined
     });
-  } catch {
-    clearTimeout(tm);
-    const off = new ApiError('Sem conexão. Verifique a internet e tente de novo.');
-    off.offline = true;
-    throw off;
-  }
+    txt = await res.text();
+  } catch { throw semRede(ctl && ctl.signal.aborted); }
   let data = null;
-  try { data = await res.json(); } catch { /* sem corpo */ }
-  clearTimeout(tm);
+  if (txt) { try { data = JSON.parse(txt); } catch { if (res.ok && /json/.test(res.headers.get('content-type') || '')) throw semRede(); } }
   if (!res.ok) { const e = new ApiError((data && data.error) || 'Algo deu errado. Tente de novo.'); e.status = res.status; throw e; }
   return data;
 }
+const novoCtl = () => (typeof AbortController !== 'undefined' ? new AbortController() : null);
+/* envio que passou do prazo: ele NÃO é cortado, porque pode ter chegado ao servidor. Fica aqui, e "tentar de novo" com o mesmo
+   conteúdo espera (ou aproveita) o mesmo envio, em vez de mandar outro. Assim nada é criado nem desfeito duas vezes. */
+const lentos = new Map();
+async function manda(method, path, body) {
+  const k = `${atuar ? 'u' : ''}${method} ${path} ${body ? JSON.stringify(body) : ''}`;
+  let p = lentos.get(k);
+  if (!p) { p = { ctl: novoCtl(), n: 0 }; p.r = pede(method, path, body, p.ctl); p.r.catch(() => {}); }
+  let tm;
+  const cedo = new Promise((_, no) => { tm = setTimeout(() => no(semRede(true)), ESPERA_MS); });
+  try { const r = await Promise.race([p.r, cedo]); if (lentos.get(k) === p) lentos.delete(k); return r; }
+  catch (e) {
+    if (!e.demorou || (p.ctl && p.ctl.signal.aborted)) { if (lentos.get(k) === p) lentos.delete(k); throw e; }
+    p.n += 1;
+    if (p.n > 1) { lentos.delete(k); if (p.ctl) p.ctl.abort(); } /* 40 segundos parado: a conexão morreu; a próxima tentativa é um envio novo */
+    else {
+      lentos.set(k, p);
+      p.r.then(() => setTimeout(() => { if (lentos.get(k) === p) lentos.delete(k); }, 120000), () => { if (lentos.get(k) === p) lentos.delete(k); });
+    }
+    throw e;
+  } finally { clearTimeout(tm); }
+}
+/* timeout: prazo próprio de quem chama (o chat tem o dele). Sem prazo, vale ESPERA_MS; as ações do Painel e as conversas ficam como eram */
+async function call(method, path, body, timeout) {
+  const livre = /^\/chats/.test(path) || (method !== 'GET' && path.startsWith('/admin'));
+  if (!timeout && method !== 'GET' && !livre) return manda(method, path, body);
+  const ms = timeout || (livre ? 0 : ESPERA_MS), ctl = ms ? novoCtl() : null, tm = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
+  try { return await pede(method, path, body, ctl); } finally { clearTimeout(tm); }
+}
+
+/* ENVIO DE FOTO E VÍDEO: tem prazo pelo tamanho e pode ser cancelado. Cada arquivo leva um código próprio: se a internet cair depois
+   de o servidor guardar, tentar de novo não guarda outra cópia; e cancelar apaga o que tiver chegado. */
+const envios = new Set(), codigos = new WeakMap();
+const codDe = (blob) => { let c = codigos.get(blob); if (!c && globalThis.crypto && crypto.randomUUID) codigos.set(blob, c = crypto.randomUUID()); return c || ''; };
+const cancelado = () => { const e = new ApiError('Envio cancelado.'); e.cancelado = true; return e; };
 
 const api = {
   mode: 'api',
@@ -271,22 +308,42 @@ const api = {
   vote(id, opt) { return call('POST', `/posts/${id}/vote`, { opt }); },
   /* opts.w/opts.h: medidas no nome da foto (feed reserva o espaço); opts.thumb: miniatura da foto com esse nome */
   async upload(blob, opts = {}) {
-    let res;
-    const q = opts.thumb ? '?thumb=' + encodeURIComponent(opts.thumb) : opts.w && opts.h ? `?w=${opts.w}&h=${opts.h}` : '';
-    try { res = await fetch('/api/upload' + q, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob }); }
-    catch { throw new Error('Sem conexão. Verifique a internet e tente de novo.'); }
-    let data = null; try { data = await res.json(); } catch { /* sem corpo */ }
-    if (!res.ok) throw new Error((data && data.error) || 'Não consegui enviar a foto.');
+    const cod = opts.thumb ? '' : codDe(blob), q = new URLSearchParams();
+    if (opts.thumb) q.set('thumb', opts.thumb); else { if (opts.w && opts.h) { q.set('w', opts.w); q.set('h', opts.h); } if (cod) q.set('id', cod); }
+    const ctl = novoCtl(), env = { fim: '', cancela() { env.fim = 'cancelou'; if (ctl) ctl.abort(); if (cod) { codigos.delete(blob); setTimeout(() => api.apagaEnvio(cod), 2500); } } };
+    const tm = setTimeout(() => { env.fim = 'demorou'; if (ctl) ctl.abort(); }, prazoEnvio(blob.size));
+    envios.add(env);
+    let res, data = null;
+    try {
+      res = await fetch('/api/upload' + (q.toString() ? '?' + q : ''), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob, signal: ctl ? ctl.signal : undefined });
+      const txt = await res.text(); try { data = JSON.parse(txt); } catch { /* sem corpo */ }
+    } catch { if (env.fim === 'cancelou') throw cancelado(); throw semRede(env.fim === 'demorou'); }
+    finally { clearTimeout(tm); envios.delete(env); }
+    if (env.fim === 'cancelou') throw cancelado();
+    if (!res.ok) { const e = new ApiError((data && data.error) || 'Não consegui enviar a foto.'); e.status = res.status; throw e; }
+    if (!data || (!opts.thumb && !data.key)) throw semRede();
     return data.key;
   },
+  /* cancelar: para o envio que está em andamento (foto ou vídeo). enviando: tem algum agora? */
+  cancelaEnvio() { for (const e of [...envios]) e.cancela(); },
+  enviando() { return envios.size > 0; },
+  /* apaga o arquivo que foi enviado e não vai ser usado (o servidor confere que é seu e que não está em nada publicado) */
+  apagaEnvio(key, blob) { if (blob) codigos.delete(blob); if (key) call('DELETE', '/upload?id=' + encodeURIComponent(String(key).slice(0, 36))).catch(() => {}); },
+  apagaVideo(key) { if (key) call('DELETE', '/status-video?key=' + encodeURIComponent(key)).catch(() => {}); },
   /* vídeo no status: quantos já foram hoje e o envio com progresso (0 a 1) */
   videoQuota() { return call('GET', '/status-video'); },
   uploadVideo(blob, seg, avisa = () => {}) {
     return new Promise((res, rej) => {
       const x = new XMLHttpRequest(); x.open('POST', '/api/status-video?seg=' + seg); x.setRequestHeader('content-type', String(blob.type || 'video/mp4').split(';')[0]);
-      x.upload.onprogress = (e) => { if (e.lengthComputable) avisa(e.loaded / e.total); };
-      x.onerror = () => rej(new Error('Sem conexão. Verifique a internet e tente de novo.'));
-      x.onload = () => { let d = null; try { d = JSON.parse(x.responseText); } catch { /* sem corpo */ } if (x.status === 201 && d && d.key) res(d.key); else rej(new Error((d && d.error) || 'Não consegui enviar o vídeo.')); };
+      let parado = 0;
+      const env = { cancela() { fim(cancelado()); } };
+      const fim = (e, key) => { clearTimeout(tm); clearTimeout(parado); if (!envios.delete(env)) return; if (e) { x.abort(); rej(e); } else res(key); };
+      const tm = setTimeout(() => fim(semRede(true)), prazoEnvio(blob.size));
+      const anda = () => { clearTimeout(parado); parado = setTimeout(() => fim(semRede(true)), VIDEO_PARADO); };
+      envios.add(env); anda();
+      x.upload.onprogress = (e) => { anda(); if (e.lengthComputable) avisa(e.loaded / e.total); };
+      x.onerror = () => fim(semRede());
+      x.onload = () => { let d = null; try { d = JSON.parse(x.responseText); } catch { /* sem corpo */ } if (x.status === 201 && d && d.key) fim(null, d.key); else fim(new ApiError((d && d.error) || 'Não consegui enviar o vídeo.')); };
       x.send(blob);
     });
   },
@@ -428,9 +485,10 @@ function bootError(kind) {
 export async function connect() {
   /* pede /me e /health ao mesmo tempo (uma ida só ao servidor) */
   bootFail = null;
-  preMe = fetch('/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : r.status >= 500 ? { fail: 'server' } : { user: null })).catch(() => ({ fail: 'offline' }));
+  const prazo = () => { const c = novoCtl(); if (c) setTimeout(() => c.abort(), ESPERA_MS); return c ? c.signal : undefined; }; /* internet parada: não fica na abertura para sempre */
+  preMe = fetch('/api/me', { credentials: 'same-origin', signal: prazo() }).then((r) => (r.ok ? r.json() : r.status >= 500 ? { fail: 'server' } : { user: null })).catch(() => ({ fail: 'offline' }));
   let r;
-  try { r = await fetch('/api/health', { cache: 'no-store' }); } catch { bootFail = 'offline'; return api; }
+  try { r = await fetch('/api/health', { cache: 'no-store', signal: prazo() }); } catch { bootFail = 'offline'; return api; }
   /* só 404 significa "hospedagem sem servidor": aí vale o modo demonstração */
   if (r.status === 404) { preMe = null; return demo; }
   let ok = false;

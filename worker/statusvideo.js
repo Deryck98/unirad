@@ -77,6 +77,16 @@ export async function videoRota(req, env, user, url, { json, HttpError }) {
   const conta = contaVideo(user);
   const lim = limiteVideo(user, conta);
   if (req.method === 'GET') { const n = await usados(env, conta); return json({ usados: n, max: lim, ...(lim != null && n >= lim ? { aviso: aviso(user, lim) } : {}) }); }
+  /* a pessoa cancelou: apaga o vídeo que já tinha chegado e não foi publicado (busca pela chave da tabela) */
+  if (req.method === 'DELETE') {
+    const key = url.searchParams.get('key') || '';
+    if (!VIDEO_KEY.test(key)) throw new HttpError(400, 'Vídeo inválido.');
+    const meu = await env.DB.prepare('SELECT 1 AS x FROM story_videos WHERE key = ? AND user_id = ?').bind(key, user.id).first();
+    if (!meu || (await env.DB.prepare('SELECT 1 AS x FROM stories WHERE video = ? LIMIT 1').bind(key).first())) return json({ ok: true });
+    await env.PHOTOS.delete(r2(key));
+    await env.DB.prepare('DELETE FROM story_videos WHERE key = ?').bind(key).run();
+    return json({ ok: true });
+  }
   if (req.method !== 'POST') throw new HttpError(405, 'Ação inválida.');
   const max = VIDEO_MB_MAX * 1024 * 1024, grande = () => new HttpError(413, `O vídeo passou de ${VIDEO_MB_MAX} MB. Corte um pedaço e tente de novo.`), longo = () => new HttpError(400, `O vídeo pode ter até ${VIDEO_SEG_MAX} segundos.`);
   const seg = Math.round(Number(url.searchParams.get('seg')));

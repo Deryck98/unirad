@@ -255,6 +255,7 @@ const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial d
 const ATU_KEY = 'unirad-atuar';
 const atuOn = () => !!(ui.asOfc && ui.user && ui.user.admin && Store && Store.mode === 'api');
 function atuSet(on) {
+  if (!!ui.asOfc !== !!on) { guardado.clear(); zera(...Object.keys(falhas), ...Object.keys(buscas)); } /* conta pessoal e conta UniRad não se misturam */
   /* trocou de conta (pessoal ↔ UniRad): os raios "já dados" mudam; o feed é lido de novo, sem esqueleto */
   if (!!ui.asOfc !== !!on && ui.user && Store.mode === 'api' && ui.posts) setTimeout(() => refresh({ quiet: true }), 0);
   /* status: na conta pessoal o fundador vota e reage nos status do UniRad; atuando como UniRad ele é o dono. Lê de novo. */
@@ -399,7 +400,7 @@ const seloFantasma = () => { const m = 'sgm' + (++sgId), g = 'sgg' + sgId;
   return `<button type="button" class="sghost" data-action="pg-basico" aria-label="Conheça os Planos UniRad e ganhe o selo verde"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="${g}"><stop offset="0" stop-opacity="0"/><stop offset=".5"/><stop offset="1" stop-opacity="0"/></linearGradient><mask id="${m}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path d="${SELO_ONDA}" class="sgp" stroke="#fff"/><path d="${SELO_CERTO}" class="sgc" stroke="#fff"/></mask></defs><path d="${SELO_ONDA}" class="sgp"/><path d="${SELO_CERTO}" class="sgc"/><g mask="url(#${m})"><rect class="sgluz" x="-10" y="0" width="10" height="24" fill="url(#${g})"/></g></svg></button>`; };
 /* guarda o tamanho das fotos já vistas: ao voltar ao Início a tela não pula */
 const imgDims = new Map();
-document.addEventListener('load', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('pimg') && t.naturalWidth) imgDims.set(t.getAttribute('src'), [t.naturalWidth, t.naturalHeight]); }, true);
+document.addEventListener('load', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('pimg') && t.naturalWidth) imgDims.set(t.dataset.ft0 || t.getAttribute('src'), [t.naturalWidth, t.naturalHeight]); }, true);
 const imgWH = (src) => { const d = imgDims.get(src); return d ? ` width="${d[0]}" height="${d[1]}"` : ''; };
 /* fotos novas trazem as medidas no nome (ex. …_1080x1350.jpg) e têm miniatura (?t=1); as antigas seguem como antes */
 const keyWH = (k) => { const m = /_(\d{2,5})x(\d{2,5})\.[a-z]+$/.exec(k || ''); return m ? [Number(m[1]), Number(m[2])] : null; };
@@ -432,22 +433,47 @@ function postImg(p) {
   const alta = d[0] / d[1] < 0.999; /* mais alta que quadrada: no celular aparece inteira, com o fundo da própria foto desfocado */
   return `<button class="pimgwrap fix${alta ? ' alta' : ''}" style="aspect-ratio:${r.toFixed(3)};--ar:${r.toFixed(3)};--arn:${(d[0] / d[1]).toFixed(4)}${alta ? `;--bgimg:url('${esc(thumbUrl(p.image))}')` : ''}" data-action="zoom" data-pid="${p.id}" data-src="${esc(src)}" aria-label="Ampliar foto"><img class="pimg" src="${thumbUrl(p.image)}" alt="Foto da publicação" loading="lazy" decoding="async"></button>`;
 }
+/* ===== ENVIO DE FOTO E VÍDEO: aviso com "Cancelar" enquanto envia e, se a internet falhar, a janela "Tentar de novo" ou "Cancelar" ===== */
+const semEnvio = () => { const e = new Error('Envio cancelado.'); e.cancelado = true; return e; };
+/* o aviso flutuante aparece só quando o envio passa de 3 segundos */
+async function envPilula(sobe) {
+  let d = null;
+  const t = setTimeout(() => {
+    if (document.querySelector('.sed-envvid')) return; /* o vídeo tem o anel dele, com Cancelar embaixo */
+    d = document.createElement('div'); d.className = 'envpil'; d.setAttribute('role', 'status'); d.innerHTML = '<i class="bspin" aria-hidden="true"></i><span>Enviando foto…</span><button type="button" class="btn out">Cancelar</button>';
+    d.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); ui.envParou = true; Store.cancelaEnvio(); }); document.body.appendChild(d);
+  }, 3000);
+  try { return await sobe(); } finally { clearTimeout(t); if (d) d.remove(); }
+}
+async function comRetorno(sobe, oque = 'A foto') {
+  for (;;) {
+    try { return await sobe(); }
+    catch (e) {
+      if (!e.offline) throw e;
+      const q = await janelinha(`${oque} não foi enviad${oque === 'A foto' ? 'a' : 'o'}`, `<b>${oque} não foi enviad${oque === 'A foto' ? 'a' : 'o'}</b><p class="envtx">${e.demorou ? 'Demorou demais.' : 'Sem internet agora.'} Confira sua internet e tente de novo.</p><button type="button" class="btn big" data-why="de">Tentar de novo</button><button type="button" class="btn out big" data-why="">Cancelar</button>`);
+      if (q !== 'de') throw semEnvio();
+    }
+  }
+}
+const subir = (blob, opts) => comRetorno(() => envPilula(() => Store.upload(blob, opts)));
+/* fotos que subiram para um post que não saiu: cancelou ou fechou sem publicar, saem do servidor (o servidor confere que não estão em uso) */
+function fotosSobra(L) { for (const b of L || []) if (b._key && b._subiu) { Store.apagaEnvio(b._key, b); b._key = null; b._subiu = false; } }
 /* sobe as fotos do post na ordem escolhida (cada uma sobe uma vez só: tentar de novo reaproveita) */
 async function sobeFotos(prog) {
   const L = ui.fotos && ui.fotos.length ? ui.fotos : ui.photoBlob ? [ui.photoBlob] : [];
-  for (let i = 0; i < L.length; i++) { const b = L[i]; if (b._key) continue; if (prog && L.length > 1) prog(i + 1, L.length); b._key = ui.photoKey && b === ui.photoBlob && !(ui.fotos || []).length ? ui.photoKey : await uploadPostPhoto(b); }
+  for (let i = 0; i < L.length; i++) { const b = L[i]; if (b._key) continue; if (prog && L.length > 1) prog(i + 1, L.length); b._key = ui.photoKey && b === ui.photoBlob && !(ui.fotos || []).length ? ui.photoKey : await uploadPostPhoto(b); if (b._key !== ui.photoKey) { b._subiu = true; (ui.sobrou = ui.sobrou || []).push(b); } }
   return L.length ? { image: L[0]._key, fotos: L.slice(1).map((b) => b._key) } : { image: null, fotos: [] };
 }
 /* sobe a foto do post com as medidas no nome e, em seguida, a miniatura do feed (se a miniatura falhar, o post sai igual) */
 const THUMB_W = 1080;
-async function uploadPostPhoto(blob) {
+async function uploadPostPhoto(blob, sobe = (b, o) => Store.upload(b, o)) {
   const w = blob._w, h = blob._h;
-  const key = await Store.upload(blob, w && h ? { w, h } : {});
+  const key = await sobe(blob, w && h ? { w, h } : {});
   if (w && h && (w > THUMB_W || blob.size > 260000)) {
     try {
       const t = await processImage(blob, Math.round(Math.min(w, THUMB_W) * Math.max(w, h) / w), 0.74);
       if (t.size < blob.size) await Store.upload(t, { thumb: key });
-    } catch { /* sem miniatura: o feed usa a foto normal */ }
+    } catch (e) { if (e.cancelado) { Store.apagaEnvio(key, blob); throw e; } /* sem miniatura: o feed usa a foto normal */ }
   }
   return key;
 }
@@ -578,6 +604,7 @@ function srResults() {
   const s = ui.sr; if (!s) return '';
   if (s.q.trim().length < 2) return srVazia();
   if (s.busy && !s.res) return '<p class="muted small center pad8">Buscando…</p>';
+  if (!s.res && falhas.srch) return naoCarregou('srch');
   const r = s.res || { people: [], posts: [] };
   if (!r.people.length && !r.posts.length) return emptyState('search', 'Nada encontrado', 'Tente outra palavra ou outro nome.');
   const ppl = r.people.length ? `<div class="srh">Pessoas</div>${r.people.map((u) => `<button class="srp" data-action="view-user" data-id="${u.id}">${ringSm(u.official ? `<span class="avofc avsm">${logo(28, 'sr')}</span>` : presAvId(avatar(u.name, u.avatar, 'sm'), u.id), u.ring)}<span><b>${esc(u.name)}${selo(u)}</b><small class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}${u.workplace ? ' · ' + esc(u.workplace) : ''}</small>${u.official ? '' : presLn(u.id)}</span></button>`).join('')}` : '';
@@ -596,8 +623,8 @@ function runSearch(delay = 280) {
   const paint = () => { const o = document.getElementById('srres'); if (o && ui.modal === 'search') { o.innerHTML = srResults(); presAgenda(); } };
   if (s.q.trim().length < 2) { s.res = null; return paint(); }
   srT = setTimeout(async () => {
-    s.busy = true; const mine = s.q + '|' + s.type;
-    try { const r = await Store.search(s.q.trim(), s.type); if (s.q + '|' + s.type === mine) s.res = r; } catch { s.res = { people: [], posts: [] }; }
+    s.busy = true; const mine = s.q + '|' + s.type; if (!(falhas.srch && falhas.srch.busy)) zera('srch');
+    try { const r = await Store.search(s.q.trim(), s.type); if (s.q + '|' + s.type === mine) { s.res = r; zera('srch'); } } catch (e) { if (ui.sr === s && s.q + '|' + s.type === mine) falha('srch', e, () => runSearch(0), paint); }
     s.busy = false; paint();
   }, delay);
 }
@@ -767,7 +794,7 @@ function modalStEdit() {
   const leg = (ui.stCap || '').trim();
   const bolha = leg && panel !== 'leg' ? `<button type="button" class="sed-legbol" data-action="stedit-leg" aria-label="Editar legenda">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}<span>${esc(leg)}</span></button>` : '';
   const legw = leg ? `<div class="sed-legw">${bolha}</div>` : '<div class="sed-legw"><button type="button" class="sed-leg sed-legbtn" data-action="stedit-leg">Adicione uma legenda…</button></div>';
-  const enviar = `${ui.stEnviando ? (ui.sn && ui.sn.video ? `<div class="sed-envvid vidveu">${vAnel('sedenv', 'Enviando…', ui.sn.video.key ? '' : '0%')}</div>` : '<span class="sed-envst" role="status">Enviando…</span>') : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${sn ? SED_IC.seguir : SED_IC.enviar}</button>`;
+  const enviar = `${ui.stEnviando ? (ui.sn && ui.sn.video ? `<div class="sed-envvid vidveu">${vAnel('sedenv', 'Enviando…', ui.sn.video.key ? '' : '0%')}<button type="button" class="btn out envcan" data-action="env-cancela">Cancelar</button></div>` : '<span class="sed-envst" role="status">Enviando…</span>') : ''}<button type="button" class="sed-enviar${ui.stEnviando ? ' enviando' : ''}" data-action="stedit-send" aria-label="Compartilhar no seu status" ${ui.stEnviando ? 'disabled aria-busy="true"' : ''}>${sn ? SED_IC.seguir : SED_IC.enviar}</button>`;
   /* foto minha (como no Instagram): a legenda fica por cima da foto, no canto de baixo à esquerda; embaixo, uma linha só */
   const fila = sn && sn.fila, fit = fila && fila.itens[fila.i], falhas = fila ? fila.itens.filter((x) => x.err).length : 0;
   const filaH = fila ? `<span class="sed-fila" role="status">${fila.i + 1} de ${fila.itens.length}${fit.ok ? ' · publicada' : fit.err ? ' · não foi enviada' : ''}</span>` : '';
@@ -1388,7 +1415,7 @@ function cuCard(c) {
 function modalCursos() {
   const s = ui.cu || {}, l = s.list;
   const topo = s.off ? '' : s.pode === false || isEst() ? `<p class="muted small cuest">${ic('cap', 14)} Estudante acompanha os cursos. Divulgar curso é para quem tem CRTR.</p>` : `<div class="shact cushact"><button class="btn out sm" data-action="cu-meus">Meus cursos</button><button class="btn sm" data-action="cu-novo">${ic('plus', 16)} Divulgar meu curso</button></div>`;
-  const lista = s.off ? emptyState('book', 'Cursos em breve', 'A vitrine de cursos do UniRad está chegando.') : !l ? loadingBox : l.length ? `<div class="culist">${l.map(cuCard).join('')}</div>` : emptyState('book', 'Nenhum curso por aqui ainda', s.m === 'todos' ? 'Os cursos aparecem aqui depois de conferidos pelo UniRad.' : 'Nenhum curso nesta modalidade por enquanto.');
+  const lista = s.off ? emptyState('book', 'Cursos em breve', 'A vitrine de cursos do UniRad está chegando.') : !l ? espera('cursos') : l.length ? `<div class="culist">${l.map(cuCard).join('')}</div>` : emptyState('book', 'Nenhum curso por aqui ainda', s.m === 'todos' ? 'Os cursos aparecem aqui depois de conferidos pelo UniRad.' : 'Nenhum curso nesta modalidade por enquanto.');
   return sheet('Cursos', `${topo}<div class="segtabs cufil" role="group" aria-label="Modalidade">${CU_FILTROS.map(([v, t]) => `<button class="${(s.m || 'todos') === v ? 'on' : ''}" data-action="cu-filtro" data-v="${v}" aria-pressed="${(s.m || 'todos') === v}">${t}</button>`).join('')}</div>
     ${lista}${l && s.more ? `<button class="btn out" data-action="cu-mais"${s.busy ? ' disabled' : ''}>${s.busy ? 'Carregando…' : 'Ver mais cursos'}</button>` : ''}
     <p class="muted small cunota">O UniRad só divulga: a compra é feita no site de quem vende.</p>
@@ -1396,12 +1423,13 @@ function modalCursos() {
 }
 async function cuCarrega(mais) {
   const s = ui.cu; if (!s || s.busy) return;
+  if (!mais && !(falhas.cursos && falhas.cursos.busy)) zera('cursos');
   s.busy = true; if (mais) render();
-  try { const r = await Store.cursos(s.m, mais ? s.list.length : 0); if (ui.cu !== s) return; s.list = mais ? s.list.concat(r.cursos) : r.cursos; s.more = !!r.more; s.off = !!r.off; s.pode = r.pode; }
-  catch (e) { toast(e.message); if (!s.list) s.list = []; }
+  try { const r = await Store.cursos(s.m, mais ? s.list.length : 0); if (ui.cu !== s) return; s.list = mais ? s.list.concat(r.cursos) : r.cursos; s.more = !!r.more; s.off = !!r.off; s.pode = r.pode; delete falhas.cursos; }
+  catch (e) { if (ui.cu !== s) return; if (s.list) toast(e.message); else falha('cursos', e, () => cuCarrega(), seModal('cursos')); }
   s.busy = false; if (ui.modal === 'cursos') render();
 }
-function abreVitrine() { ui.cu = { m: 'todos', list: null }; if (ui.modal) openOver('cursos'); else openModal('cursos'); cuCarrega(); }
+function abreVitrine() { zera('cursos'); ui.cu = { m: 'todos', list: null }; if (ui.modal) openOver('cursos'); else openModal('cursos'); cuCarrega(); }
 /* só abre endereço https:// (o servidor já recusa os outros; aqui é a segunda trava) */
 const cuHref = (l) => (/^https:\/\/[^\s]+$/i.test(String(l || '')) ? String(l) : '#');
 function modalCurso() {
@@ -1479,7 +1507,7 @@ async function cursoEnviar(f, d) {
   const fase = (cls, html) => { if (!bt) return; bt.className = bt.className.replace(/ (busy|bok-on|berr)\b/g, '') + cls; bt.innerHTML = html; };
   if (bt) { bt.disabled = true; bt.setAttribute('aria-busy', 'true'); fase(' busy', btnFase('busy', { busy: E ? 'Salvando…' : 'Enviando…' })); }
   const t0 = Date.now(); let r;
-  try { if (ui.cuFoto) b.imagem = await Store.upload(ui.cuFoto); else if (E && E.imagem) b.imagem = E.imagem; r = E ? await Store.cursoEditar(E.id, b) : await Store.cursoNovo(b); }
+  try { if (ui.cuFoto) b.imagem = await subir(ui.cuFoto); else if (E && E.imagem) b.imagem = E.imagem; if (E) r = await Store.cursoEditar(E.id, b); else { r = await Store.cursoNovo({ ...b, cid: cidDe('curso', { ...b, imagem: 0 }, ui.cuFoto) }); tent.delete('curso'); } }
   catch (e) { delete f.dataset.env; { const cx = f.querySelector('[data-action=close-modal]'); if (cx) cx.hidden = false; } if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); fase('', ini); } return err(e.message || 'Não deu para enviar agora. Confira a internet e tente de novo.'); } /* o que foi digitado continua no formulário */
   await new Promise((ok) => setTimeout(ok, Math.max(0, BTN_MIN - (Date.now() - t0))));
   const msg = !E ? 'Curso enviado! Vai para aprovação' : r && r.estado === 'analise' ? 'Salvo! Voltou para aprovação' : 'Salvo';
@@ -2124,7 +2152,7 @@ function corrCard() {
 function modalAdmin() {
   const A = ui.adm || (ui.adm = { tab: 'vis', f: 'pending', q: '' });
   const tabs = `<div class="utabs adm">${ADM_TABS.map(([k, l]) => `<button class="${A.tab === k ? 'on' : ''}" data-action="adm-tab" data-v="${k}">${l}${k === 'mod' && A.ov && A.ov.reports ? `<i class="cnt">${A.ov.reports}</i>` : ''}</button>`).join('')}</div>`;
-  const load = loadingBox;
+  const load = espera('adm');
   const stat = (t, v, s, c) => `<div class="astat"><div class="muted small">${t}</div><div class="av" ${c ? `style="color:${c}"` : ''}>${v}</div>${s ? `<div class="small ok">${s}</div>` : ''}</div>`;
   let body = '';
   if (A.tab === 'vis') {
@@ -2164,17 +2192,17 @@ function modalAdmin() {
     const bk = A.bk, fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     const pq = A.pq, pqCard = `<div class="acard"><b>Pergunta do dia</b><p class="muted small" style="margin:4px 0 10px">Sai sozinha todo dia às 7h (Manaus), como enquete do UniRad. Próxima da fila:</p>${!pq ? loadingBox : `<p class="small" style="margin:0 0 4px"><b>${esc(pq.text)}</b></p><p class="muted small" style="margin:0 0 10px">${pq.options.map(esc).join(' · ')}<br>Pergunta ${pq.index + 1} de ${pq.total}${pq.hoje ? ' · hoje já saiu uma' : ''}</p>`}<button class="btn out" data-action="adm-pq">Postar agora</button></div>`;
     const newsCard = `<div class="acard"><b>Notícia do dia</b><p class="muted small" style="margin:4px 0 10px">Você escreve e publica como UniRad, sempre com a fonte.</p><button class="btn" data-action="open-news">Escrever notícia</button></div>`;
-    const offCard = `<div class="acard"><b>Publicações do UniRad</b><p class="muted small" style="margin:4px 0 10px">Não contam no seu perfil nem geram avisos para você. Os números de cada uma ficam aqui.</p>${!A.ct ? loadingBox : (A.ct.official || []).map((x) => `<div class="arow2"><span><b>${esc(x.text.slice(0, 90))}${x.text.length > 90 ? '…' : ''}</b><small class="muted"> ${ago(x.t)} · ⚡ ${x.likes} · 💬 ${x.comments} · ↻ ${x.reposts}</small></span><button class="btn out sm" data-action="adm-odel" data-id="${x.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma publicação do UniRad ainda.</p>'}</div>`;
+    const offCard = `<div class="acard"><b>Publicações do UniRad</b><p class="muted small" style="margin:4px 0 10px">Não contam no seu perfil nem geram avisos para você. Os números de cada uma ficam aqui.</p>${!A.ct ? espera('adm') : (A.ct.official || []).map((x) => `<div class="arow2"><span><b>${esc(x.text.slice(0, 90))}${x.text.length > 90 ? '…' : ''}</b><small class="muted"> ${ago(x.t)} · ⚡ ${x.likes} · 💬 ${x.comments} · ↻ ${x.reposts}</small></span><button class="btn out sm" data-action="adm-odel" data-id="${x.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma publicação do UniRad ainda.</p>'}</div>`;
     const cr = A.crel, crCard = `<div class="acard"><b>Relatos do conselho</b><p class="muted small" style="margin:4px 0 10px">Tudo, mesmo abaixo de 2 pessoas. Quem relatou nunca aparece, nem aqui.</p>${!cr ? loadingBox : cr.off ? '<p class="muted small">Falta aplicar a migração dos relatos do conselho.</p>' : (cr.grupos.length ? cr.grupos.map((g) => `<div class="arow2"><span><b>${esc(crelNome(g.council))}</b><small> ${esc((CREL.find((k) => k[0] === g.topic) || [0, g.topic])[1])}</small></span><small class="muted">${pessoas(g.p)} · ${g.n} ${g.n === 1 ? 'relato' : 'relatos'}</small></div>`).join('') : '<p class="muted small">Nenhum relato ainda.</p>') + (cr.ultimos.length ? `<p class="muted small" style="margin:10px 0 4px">Últimos relatos</p>${cr.ultimos.slice(0, 20).map((u) => `<div class="arow2"><span><small>${esc(crelNome(u.council))} · ${esc((CREL.find((k) => k[0] === u.topic) || [0, u.topic])[1])}</small></span><small class="muted">${ago(u.created_at)}</small></div>`).join('')}` : '')}</div>`;
     const qzaCard = `<div class="acard"><b>Perguntas do quiz</b><p class="muted small" style="margin:4px 0 10px">“Que exame é esse?”: cadastre as radiografias (fonte livre), as 4 opções e a explicação.</p><button class="btn" data-action="qz-adm-abrir">Abrir perguntas do quiz</button></div>`;
     body = pqCard + newsCard + qzaCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
       <div class="acard"><b>Backup do banco de dados</b><p class="muted small" style="margin:4px 0 10px">Uma cópia automática todo dia (guarda as últimas ${bk ? bk.keep : 14}). Fica no seu Cloudflare, sem senhas de sessão.</p>
-      ${!bk ? loadingBox : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
+      ${!bk ? espera('adm') : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
       ${bk && bk.fotos && !bk.fotos.off ? `<p class="small" style="margin:0 0 10px">Cópia das fotos: ${bk.fotos.nunca ? 'a primeira cópia roda de madrugada, ou toque abaixo.' : `<b>${bk.fotos.copiadas}</b> ${bk.fotos.copiadas === 1 ? 'foto copiada' : 'fotos copiadas'} · última conferência ${fmt(bk.fotos.t)}. Foto apagada fica 30 dias na cópia.`}</p>` : ''}
       <button class="btn out" data-action="adm-backup">Fazer backup agora</button></div>
-      <div class="acard" id="admfb"><b>Problemas e sugestões${A.fb && A.fb.length ? ` (${A.fb.length})` : ''}</b>${!A.fb ? loadingBox : A.fb.map((f) => `<div class="arow2"><span><b>${f.kind === 'bug' ? 'Problema' : f.kind === 'denuncia' ? 'Denúncia' : 'Sugestão'}</b> <small class="muted">de ${esc(f.who)} · ${ago(f.t)}</small><small style="white-space:pre-wrap">${esc(f.text)}</small></span><button class="btn out sm" data-action="adm-fbdone" data-id="${f.id}">Resolvido</button></div>`).join('') || '<p class="muted small">Nada pendente.</p>'}</div>
-      <div class="acard"><b>Comunidades</b>${!A.ct ? loadingBox : A.ct.communities.map((c) => `<div class="arow2"><span><b>${esc(c.name)}</b><small class="muted"> ${c.members} membros · ${c.posts} posts · de ${esc(c.owner)}</small></span><button class="btn out sm" data-action="adm-delc" data-id="${c.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma comunidade criada.</p>'}</div>
-      <div class="acard"><b>Eventos da agenda</b>${!A.ct ? loadingBox : A.ct.events.map((e) => `<div class="arow2"><span><b>${esc(e.title)}</b><small class="muted"> ${esc(e.kind)} · ${esc(e.date)} · de ${esc(e.author)}</small></span><button class="btn out sm" data-action="adm-dele" data-id="${e.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhum evento à vista.</p>'}</div>`;
+      <div class="acard" id="admfb"><b>Problemas e sugestões${A.fb && A.fb.length ? ` (${A.fb.length})` : ''}</b>${!A.fb ? espera('adm') : A.fb.map((f) => `<div class="arow2"><span><b>${f.kind === 'bug' ? 'Problema' : f.kind === 'denuncia' ? 'Denúncia' : 'Sugestão'}</b> <small class="muted">de ${esc(f.who)} · ${ago(f.t)}</small><small style="white-space:pre-wrap">${esc(f.text)}</small></span><button class="btn out sm" data-action="adm-fbdone" data-id="${f.id}">Resolvido</button></div>`).join('') || '<p class="muted small">Nada pendente.</p>'}</div>
+      <div class="acard"><b>Comunidades</b>${!A.ct ? espera('adm') : A.ct.communities.map((c) => `<div class="arow2"><span><b>${esc(c.name)}</b><small class="muted"> ${c.members} membros · ${c.posts} posts · de ${esc(c.owner)}</small></span><button class="btn out sm" data-action="adm-delc" data-id="${c.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma comunidade criada.</p>'}</div>
+      <div class="acard"><b>Eventos da agenda</b>${!A.ct ? espera('adm') : A.ct.events.map((e) => `<div class="arow2"><span><b>${esc(e.title)}</b><small class="muted"> ${esc(e.kind)} · ${esc(e.date)} · de ${esc(e.author)}</small></span><button class="btn out sm" data-action="adm-dele" data-id="${e.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhum evento à vista.</p>'}</div>`;
   }
   if (wide()) return sheet('Painel do fundador', `${tabs}${A.tab === 'avi' ? `<div class="acols">${body}</div>` : body}`).replace('class="sheet"', 'class="sheet adm2"');
   return sheet('Painel do fundador', `${tabs}${body}`);
@@ -2183,7 +2211,7 @@ function modalAdmin() {
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['mur', 'Relatos']); /* aba antes de "Mais" */
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['cur', 'Cursos']); /* aba antes de "Mais" */
 function muralPanel(A) {
-  const M = A.mur; if (!M) return loadingBox;
+  const M = A.mur; if (!M) return espera('adm');
   if (M.err) return `<p class="muted">${esc(M.err)}</p>`;
   const reg = (r) => esc(regionLabel(r).split(' · ')[0]);
   const t = A.murT || 'local', lista = t === 'local' ? M.places : M.companies;
@@ -2207,7 +2235,7 @@ function agendaPanel(A) {
     ? `<div class="acard agderr" role="alert"><b>A lista tem ${ck.erros.length} ${ck.erros.length > 1 ? 'erros' : 'erro'}. Nada foi agendado.</b>${ck.erros.map((e) => `<p class="small">${e.linha ? `Linha ${e.linha}: ` : ''}${esc(e.erro)}</p>`).join('')}</div>`
     : `<div class="acard"><b>${ck.itens.length} ${ck.itens.length > 1 ? 'posts conferidos' : 'post conferido'}</b><p class="muted small" style="margin:4px 0 10px">Veja como cada um vai sair. As imagens são feitas agora e guardadas junto.</p><div class="agdprev">${ck.itens.map((it, i) => `<div class="agdit">${it.imagem ? `<img alt="Prévia da imagem" ${ck.urls && ck.urls[i] ? `src="${ck.urls[i]}"` : 'class="sk"'}>` : '<span class="agdni">Sem imagem</span>'}<span><b>${esc(it.data)} ${esc(it.horario)} · ${esc(AGD_TIPO[it.tipo])}</b><small class="muted">${esc((it.titulo || it.texto).replace(/\|/g, ' ').slice(0, 90))}</small></span></div>`).join('')}</div>
       <button class="btn full" data-action="adm-agd-save"${A.agdBusy ? ' disabled' : ''}>${A.agdBusy ? esc(A.agdBusy) : `Agendar ${ck.itens.length} ${ck.itens.length > 1 ? 'posts' : 'post'}`}</button></div>`;
-  const list = !A.agd ? loadingBox : A.agd.length ? A.agd.map((it) => { const [c, l] = st[it.status] || st.pending; const open = it.status === 'pending' || it.status === 'error';
+  const list = !A.agd ? espera('adm') : A.agd.length ? A.agd.map((it) => { const [c, l] = st[it.status] || st.pending; const open = it.status === 'pending' || it.status === 'error';
     return `<div class="agdit">${it.image ? `<img alt="" src="${imgUrl(it.image)}" loading="lazy">` : `<span class="agdni">${it.imagem ? 'Imagem pendente' : 'Sem imagem'}</span>`}<span><b>${esc(it.data)} ${esc(it.horario)} · ${esc(AGD_TIPO[it.tipo] || it.tipo)}</b><small class="muted">${esc((it.titulo || it.texto).replace(/\|/g, ' ').slice(0, 90))}</small>${it.err ? `<small class="danger">${esc(it.err)}</small>` : ''}<span class="atag ${c}">${l}</span>${open ? `<span class="agdbt">${it.imagem && !it.image ? `<button class="btn out sm" data-action="adm-agd-img" data-id="${it.id}">Gerar imagem</button>` : ''}<button class="btn out sm" data-action="adm-agd-pub" data-id="${it.id}">Publicar agora</button><button class="btn out sm danger" data-action="adm-agd-del" data-id="${it.id}">Apagar</button></span>` : ''}</span></div>`; }).join('') : '<p class="muted small">Nenhum post programado.</p>';
   return `<div class="acard"><b>Posts programados</b><p class="muted small" style="margin:4px 0 8px">Cole a lista (do Excel ou Planilhas) com as colunas <b>data, horario, tipo, titulo, texto, opcoes, fonte</b>. O horário é o de Manaus. O UniRad publica sozinho, como conta oficial, e avisa quem segue.</p>
     <details class="udet"><summary>Como preencher</summary><p class="small">Tipo: dica, curiosidade, direitos, colega, leve, convite, enquete, texto ou novidade (novidade do UniRad: aviso do próprio app, sem fonte). Em branco, usa o modelo do dia: terça dica, quarta curiosidade, quinta direitos, sexta colega, sábado leve, domingo convite (segunda sai só com texto).</p><p class="small">No título, a barra <b>|</b> marca o destaque da imagem: <i>Os raios X nasceram em|1895</i>. No tipo leve, a barra no texto separa as duas falas: <i>Vai doer?|É só ficar parado.</i></p><p class="small">Enquete: de 2 a 4 opções separadas por | (sem imagem).</p><pre class="agdex">${esc(AGD_EX)}</pre></details>
@@ -2220,6 +2248,7 @@ async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); r
 const admFila = (A) => { const n = A.selos && A.selos.pedidos ? A.selos.pedidos.length : null; return n === null ? '' : `<div class="acard admfila${n ? ' tem' : ''}"><b>Pagamentos para conferir</b><p class="muted small">${n ? `${n} aguardando a sua conferência.` : 'Nenhum pagamento aguardando.'}</p><button class="btn ${n ? '' : 'out '}small" data-action="adm-tab" data-v="selo">Abrir a fila</button></div>`; };
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
+  if (!(falhas.adm && falhas.adm.busy)) zera('adm');
   try {
     if (tab === 'vis') { Store.adminSelos().then((r) => { A.selos = r; if (ui.modal === 'admin' && A.tab === 'vis') render(); }).catch(() => {}); let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
@@ -2231,7 +2260,8 @@ async function admLoad(tab) {
     else if (tab === 'loj') await ljAdmCarrega();
     else if (tab === 'selo') A.selos = await Store.adminSelos();
     else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; A.crel = await Store.adminCrel().catch(() => ({ off: true })); }
-  } catch (e) { toast(e.message); }
+    if (falhas.adm) zera('adm');
+  } catch (e) { toast(e.message); falha('adm', e, () => admLoad(tab), seModal('admin')); }
   if (ui.modal === 'admin') render();
 }
 
@@ -2323,7 +2353,7 @@ async function loadPview() {
     v.err = null; v.offline = false;
   } catch (e) {
     if (ui.pview !== v) return;
-    const off = /conex|internet/i.test(e.message || '');
+    const off = !!e.offline;
     if (off && v.post) toast('Sem internet. Mostrando o que já estava carregado.');
     else { v.post = null; v.err = off ? 'Não deu para abrir a publicação. Confira a conexão e tente de novo.' : e.message || 'Esta publicação não está disponível.'; v.offline = off; }
   }
@@ -2461,6 +2491,39 @@ const TERMS = `<ul class="rules">
   <li>Você pode apagar sua conta e seus dados quando quiser, no Perfil. Só o que foi denunciado fica guardado, pelo prazo de até 180 dias explicado acima.</li>
   <li>O UniRad é um espaço de união da categoria e não substitui orientação de advogado ou do CRTR.</li></ul>`;
 
+/* ===== INTERNET RUIM: "Não carregou" + "Tentar de novo", igual em toda lista =====
+   busca(k, pega, põe, pinta, chave): pede os dados e põe na tela. Falhou: guarda a falha em falhas[k], e a tela mostra o bloco no lugar do
+   "carregando" (espera(k)). "Tentar de novo" repete a mesma busca. Com "chave", a última lista boa fica na memória: se a internet cair,
+   ela continua na tela com uma faixa. zera(k): a tela abriu de novo ou mudou de filtro, começa do zero. */
+const falhas = {}, buscas = {}, guardado = new Map();
+const zera = (...ks) => { for (const k of ks) { delete falhas[k]; delete buscas[k]; } };
+const seModal = (m) => () => { if (ui.modal === m) render(); };
+const seAba = (t) => () => { if (ui.tab === t) render(); };
+const falhaDe = (e, velho) => { const rede = !e || e.offline || !e.status || e.status >= 500; return { rede, velho: !!velho, txt: rede ? 'Confira sua internet.' : e.message }; };
+const naoCarregou = (k) => { const f = falhas[k]; return `<div class="naocar" role="alert"><p><b>Não carregou.</b> ${esc(f.txt)}</p><button type="button" class="btn${f.busy ? ' busy' : ''}" data-action="tenta" data-k="${k}"${f.busy ? ' disabled aria-busy="true"' : ''}>${f.busy ? btnFase('busy', { busy: 'Carregando…' }) : 'Tentar de novo'}</button></div>`; };
+const espera = (k) => (falhas[k] ? naoCarregou(k) : loadingBox);
+const semNet = (k) => (falhas[k] && falhas[k].velho ? '<div class="semnet" role="status">Sem internet. Mostrando o que já estava salvo.</div>' : '');
+const indo = (k) => !!(buscas[k] && buscas[k].indo);
+async function busca(k, pega, poe, pinta, chave) {
+  const b = buscas[k] = { de: () => busca(k, pega, poe, pinta, chave), pinta, indo: true }, g = chave && `${atuOn() ? 'u' : ''}${k}|${chave}`;
+  if (falhas[k] && !falhas[k].busy) delete falhas[k];
+  let ok = false;
+  try { const d = await pega(); if (buscas[k] !== b) return false; if (g) guardado.set(g, d); delete falhas[k]; poe(d); ok = true; }
+  catch (e) {
+    if (buscas[k] !== b) return false;
+    const f = falhaDe(e), v = g && f.rede ? guardado.get(g) : null;
+    falhas[k] = { ...f, velho: !!v }; if (v) poe(v);
+  }
+  b.indo = false; pinta(); return ok;
+}
+/* para quem já tem a sua própria busca: só registra a falha e como repetir */
+function falha(k, e, de, pinta, velho) { falhas[k] = falhaDe(e, velho); buscas[k] = { de, pinta }; }
+async function tentaDeNovo(k) {
+  const b = buscas[k], f = falhas[k]; if (!b || !f || f.busy) return;
+  f.busy = true; b.pinta(); await new Promise((ok) => setTimeout(ok, 350)); /* dá para ver o "Carregando…" */
+  await b.de();
+  if (falhas[k] === f && buscas[k] === b) { f.busy = false; b.pinta(); }
+}
 const loadingBox = '<div class="skel" role="status" aria-label="Carregando">' + [0, 1, 2].map(() => '<div class="sk"><i></i><div><b></b><b class="w90"></b><b class="w70"></b></div></div>').join('') + '</div>';
 
 /* ---------- telas ---------- */
@@ -2694,8 +2757,8 @@ function modalStory() {
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
   const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
-  const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? loadingBox : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
-  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${s.mine ? svNumeros(sv.numeros) : ''}${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? loadingBox : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
+  const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? espera('stenq' + s.id) : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
+  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${s.mine ? svNumeros(sv.numeros) : ''}${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? espera('stviews') : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv${s.video ? ' tv' : ''}" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
@@ -2853,12 +2916,14 @@ function stExtrasHtml(s) {
 function stAskPainel(s) {
   if (!s.mine || !stItem(s, 'ask')) return '';
   const l = s.asks;
-  return `<b>Perguntas</b>${!l ? loadingBox : l.length ? l.map((q) => `<div class="stv-row staskrow"><span><small class="muted">${esc(q.name)}${q.resp ? ' · respondida' : ''}</small><b>${esc(q.text)}</b></span><span class="staskb"><button class="btn small" data-action="st-ask-resp" data-id="${esc(q.id)}">Responder</button><button class="btn out small" data-action="st-ask-msg" data-id="${esc(q.id)}">Por mensagem</button><button class="btn out small" data-action="st-ask-ign" data-id="${esc(q.id)}">Ignorar</button><button class="btn out small" data-action="st-ask-del" data-id="${esc(q.id)}">Apagar</button><button class="btn out small${ui.sv && ui.sv.askDen === q.id ? ' danger' : ''}" data-action="st-ask-den" data-id="${esc(q.id)}">${ui.sv && ui.sv.askDen === q.id ? 'Toque de novo' : 'Denunciar'}</button></span></div>`).join('') : '<p class="muted small">Nenhuma pergunta ainda.</p>'}`;
+  return `<b>Perguntas</b>${!l ? espera('stask' + s.id) : l.length ? l.map((q) => `<div class="stv-row staskrow"><span><small class="muted">${esc(q.name)}${q.resp ? ' · respondida' : ''}</small><b>${esc(q.text)}</b></span><span class="staskb"><button class="btn small" data-action="st-ask-resp" data-id="${esc(q.id)}">Responder</button><button class="btn out small" data-action="st-ask-msg" data-id="${esc(q.id)}">Por mensagem</button><button class="btn out small" data-action="st-ask-ign" data-id="${esc(q.id)}">Ignorar</button><button class="btn out small" data-action="st-ask-del" data-id="${esc(q.id)}">Apagar</button><button class="btn out small${ui.sv && ui.sv.askDen === q.id ? ' danger' : ''}" data-action="st-ask-den" data-id="${esc(q.id)}">${ui.sv && ui.sv.askDen === q.id ? 'Toque de novo' : 'Denunciar'}</button></span></div>`).join('') : '<p class="muted small">Nenhuma pergunta ainda.</p>'}`;
 }
+/* refaz a tela do status, se ele ainda é o que está aberto */
+function stPainelPinta(s) { const c = curStory(), o = document.getElementById('stv'); if (c && c.s === s && o) { o.outerHTML = modalStory(); bindStory(); } }
 async function stAskCarrega(s, pinta) {
   if (!s.mine || !stItem(s, 'ask') || s.askLoading) return;
   s.askLoading = true;
-  try { s.asks = (await Store.storyPerguntas(s.id)).perguntas || []; } catch (e) { s.asks = []; if (pinta) toast(e.message); }
+  try { s.asks = (await Store.storyPerguntas(s.id)).perguntas || []; delete falhas['stask' + s.id]; } catch (e) { falha('stask' + s.id, e, () => stAskCarrega(s, true), () => stPainelPinta(s)); }
   s.askLoading = false;
   const c = curStory(); if (pinta !== false && c && c.s === s) { const o = document.getElementById('stv'); if (o) { o.outerHTML = modalStory(); bindStory(); } }
 }
@@ -3064,7 +3129,7 @@ async function drawCamada(W, H) {
   const cv = document.createElement('canvas'); cv.width = Math.round(W * 2); cv.height = Math.round(H * 2);
   const g = cv.getContext('2d'); drawTraca(g, d.strokes, cv.width, cv.height);
   const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
-  return blob ? Store.upload(blob, { w: cv.width, h: cv.height }) : null;
+  return blob ? subir(blob, { w: cv.width, h: cv.height }) : null;
 }
 /* itens novos que vão junto com os adesivos (posição fixa na tela, como o cartão do "Sua vez") */
 const stFaseItens = () => [...(ui.stAsk ? [{ k: 'ask', x: 0, y: 0, s: 1, r: 0, q: ui.stAsk.q }] : []), ...(ui.stLink ? [{ k: 'link', x: 0, y: 0, s: 1, r: 0, u: ui.stLink.u, ...(ui.stLink.t ? { t: ui.stLink.t } : {}) }] : [])];
@@ -3101,7 +3166,7 @@ function stSldPinta(s) { const c = curStory(), e = document.querySelector('#stad
 function stCntPinta(s) { const c = curStory(), e = document.querySelector('#stades .stcnt'); if (!c || c.s !== s || !e) return; const a = stItem(s, 'cnt'); if (a) e.innerHTML = stCntCorpo(a, s); stCntTick(); }
 async function stSldCarrega(s, forca) {
   if (!stItem(s, 'sld') || s.sldLoading || (!forca && s.sld)) return;
-  s.sldLoading = true; try { const r = await Store.storyDeslize(s.id); s.sld = r.off ? { off: r.off } : r; } catch { /* fica como está */ } s.sldLoading = false;
+  s.sldLoading = true; try { const r = await Store.storyDeslize(s.id); s.sld = r.off ? { off: r.off } : r; delete falhas['stsld' + s.id]; } catch (e) { if (!s.sld) falha('stsld' + s.id, e, () => stSldCarrega(s, true), () => stPainelPinta(s)); } s.sldLoading = false;
   stSldPinta(s); if (s.mine && ui.sv && ui.sv.panel) { const c = curStory(), o = document.getElementById('stv'); if (c && c.s === s && o) { o.outerHTML = modalStory(); bindStory(); } }
 }
 async function stCntCarrega(s) {
@@ -3111,7 +3176,7 @@ async function stCntCarrega(s) {
 function stSldPainel(s) {
   const a = s.mine && stItem(s, 'sld'); if (!a) return '';
   const d = s.sld || {};
-  return `<b class="stsldlista">${enqAria('Deslizante', a.q)}</b>${d.off ? `<p class="muted small">${esc(d.off)}</p>` : !d.lista ? loadingBox : `<p class="muted small">${d.total ? `Média ${d.media} · ${d.total} ${d.total === 1 ? 'resposta' : 'respostas'}` : 'Ninguém respondeu ainda.'}</p>${d.lista.map((x) => x.anon ? `<div class="stv-row stsldr"><i class="stvzan">${ic('user', 14)}</i><span>Resposta anônima</span><span class="stvop">${x.v}</span></div>` : `<div class="stv-row stsldr"${tapU(x.id, x.name)}>${avatar(x.name, x.avatar, 'sm')}<span>${nomeSelo(x.name, x)}</span><span class="stvop">${x.v}</span></div>`).join('')}`}`;
+  return `<b class="stsldlista">${enqAria('Deslizante', a.q)}</b>${d.off ? `<p class="muted small">${esc(d.off)}</p>` : !d.lista ? espera('stsld' + s.id) : `<p class="muted small">${d.total ? `Média ${d.media} · ${d.total} ${d.total === 1 ? 'resposta' : 'respostas'}` : 'Ninguém respondeu ainda.'}</p>${d.lista.map((x) => x.anon ? `<div class="stv-row stsldr"><i class="stvzan">${ic('user', 14)}</i><span>Resposta anônima</span><span class="stvop">${x.v}</span></div>` : `<div class="stv-row stsldr"${tapU(x.id, x.name)}>${avatar(x.name, x.avatar, 'sm')}<span>${nomeSelo(x.name, x)}</span><span class="stvop">${x.v}</span></div>`).join('')}`}`;
 }
 /* arrastar o emoji: o dedo fica com o deslizante (o status pausa e não passa); ao soltar, a resposta vai na hora */
 function bindStSld() {
@@ -3302,7 +3367,7 @@ function stComBaloes(s) {
 function stComPainel(s) {
   if (!s.mine) return '';
   const l = s.coms;
-  return `<b class="stcomlista">Comentários</b>${!l ? loadingBox : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
+  return `<b class="stcomlista">Comentários</b>${!l ? espera('stcom' + s.id) : l.length ? [...l].reverse().map((c) => `<div class="stv-row stcrow">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b> ${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('') : '<p class="muted small">Ninguém comentou ainda.</p>'}`;
 }
 function stComPinta(s) {
   const c = curStory(); if (!c || c.s !== s) return;
@@ -3314,9 +3379,9 @@ function stComPinta(s) {
 async function stComCarrega(s) {
   if (s.coms || s.comLoading || s.post) return;
   s.comLoading = true;
-  try { const r = await Store.storyComments(s.id); s.coms = r.comments || []; } catch { s.coms = []; }
-  for (const c of s.coms) if (c.uid && c.ring) ringX.set(c.uid, c.ring);
-  s.comLoading = false; if ((s.coms || []).length || s.mine) stComPinta(s);
+  try { const r = await Store.storyComments(s.id); s.coms = r.comments || []; delete falhas['stcom' + s.id]; } catch (e) { falha('stcom' + s.id, e, () => stComCarrega(s), () => { if (ui.sv && ui.sv.cjan) stCJanPinta(s); else stComPinta(s); }); }
+  for (const c of s.coms || []) if (c.uid && c.ring) ringX.set(c.uid, c.ring);
+  s.comLoading = false; if ((s.coms || []).length || s.mine) stComPinta(s); if (!s.coms && ui.sv && ui.sv.cjan) stCJanPinta(s);
 }
 function stComAbre(on, ask) {
   const sv = ui.sv, o = document.getElementById('stv'); if (!sv || !o) return;
@@ -3360,7 +3425,7 @@ const STCJ_EMO = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '�
 const stPausa = () => !!(ui.sv && (ui.sv.panel || ui.sv.cjan));
 function stCJanLista(s) {
   const l = s.coms;
-  if (!l) return loadingBox;
+  if (!l) return espera('stcom' + s.id);
   if (!l.length) return '<div class="stcjvazio"><b>Ainda não há nenhum comentário</b><small>Inicie a conversa.</small></div>';
   return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
 }
@@ -3477,7 +3542,7 @@ function stVotoCalc(v, nOps, de, para) {
 async function stEnqCarrega(s, forca) {
   if (!stTemEnq(s) || s.votesLoading || (!forca && s.votes && (!s.mine || s.votes.voters))) return;
   s.votesLoading = true; const antes = JSON.stringify(s.votes || null), seq = s.voteSeq || 0;
-  try { const r = await Store.storyVotes(s.id); if (!s.votePend && (s.voteSeq || 0) === seq) { s.votes = r; if (r.my != null) s.myVote = r.my; } } catch { /* sem resultado: a enquete fica como está */ }
+  try { const r = await Store.storyVotes(s.id); if (!s.votePend && (s.voteSeq || 0) === seq) { s.votes = r; if (r.my != null) s.myVote = r.my; } delete falhas['stenq' + s.id]; } catch (e) { if (s.mine && !(s.votes && s.votes.voters)) { falha('stenq' + s.id, e, () => stEnqCarrega(s, true), () => stPainelPinta(s)); if (ui.sv && ui.sv.panel) stPainelPinta(s); } }
   s.votesLoading = false; if (JSON.stringify(s.votes || null) === antes) return; /* nada mudou: não redesenha (um toque em andamento não se perde) */ stEnqPinta(s);
   if (s.mine && ui.sv && ui.sv.panel) { const c = curStory(), o = document.getElementById('stv'); if (c && c.s === s && o) { o.outerHTML = modalStory(); bindStory(); } }
 }
@@ -4223,8 +4288,10 @@ const postOfComment = (cid) => findPost((p) => (p.comments || []).some((c) => c.
 async function checkFresh() {
   if (Store.mode !== 'api' || !ui.posts) return;
   const k = homeKey(), seq = ui.seq;
-  let r; try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat }); } catch { return; }
+  let r; try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat }); }
+  catch (e) { if (e.offline && ui.tab === 'inicio' && homeKey() === k && seq === ui.seq && ui.posts && !falhas.inicio) { falha('inicio', e, () => refresh({ quiet: true }), seAba('inicio'), true); if (!ui.modal) render(); } return; }
   if (ui.tab !== 'inicio' || homeKey() !== k || seq !== ui.seq || !ui.posts) return;
+  if (falhas.inicio) { zera('inicio'); if (!ui.modal) render(); }
   const have = new Map(ui.posts.map((p) => [p.id, p]));
   /* números e reações dos posts que já estão na tela (curtidas feitas em outra aba, por exemplo) */
   r.posts.forEach((np) => {
@@ -4332,7 +4399,7 @@ async function sendComment(p, c) {
   } catch (e) {
     c.pending = false; c.fail = true;
     if (/Confirme a sua senha/.test(e.message || '')) { atuSet(false); render(); } /* a confirmação de 24 h venceu: volta à conta pessoal */
-    if (!/conex|internet/i.test(e.message || '')) toast(e.message);
+    if (!e.offline) toast(e.message);
     else if (ui.cpost !== p.id || ui.modal !== 'comments') toast('Comentário não enviado. Abra os comentários para tentar de novo.');
   }
   updateComments(p);
@@ -4354,7 +4421,7 @@ function feedCards(posts) {
 }
 function screenHome() {
   return `<main class="feed">
-    ${corrCard()}
+    ${semNet('inicio')}${corrCard()}
     ${storyBar()}
     ${quizCard()}
     ${topoCartao()}
@@ -4362,7 +4429,7 @@ function screenHome() {
     ${shortcuts()}
     ${retroConvite()}
     ${composer()}
-    ${!ui.posts ? loadingBox : feedCards(ui.posts) || (ui.view === 'seguindo' ? emptyState('users', 'Você ainda não segue ninguém', 'Toque no nome de um colega e escolha Seguir para ver as publicações dele aqui.', 'open-search', 'Buscar colegas') : catEmpty())}
+    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || (ui.view === 'seguindo' ? emptyState('users', 'Você ainda não segue ninguém', 'Toque no nome de um colega e escolha Seguir para ver as publicações dele aqui.', 'open-search', 'Buscar colegas') : catEmpty())}
     ${moreHtml()}
   </main>`;
 }
@@ -4370,7 +4437,7 @@ function screenHome() {
 const fmtMonth = (m) => { const [y, mo] = String(m || '').split('-'); return MES[Number(mo) - 1] ? `${MES[Number(mo) - 1]}/${y}` : ''; };
 const pageHead = (t, s) => `<div class="phd"><h2>${t}</h2><p>${s}</p></div>`;
 function screenDelays() {
-  if (!ui.stats) return `<main class="pad">${viewSwitch()}${loadingBox}</main>`;
+  if (!ui.stats) return `<main class="pad">${viewSwitch()}${espera('atrasos')}</main>`;
   const { members, national, delays } = ui.stats;
   const MARCOS = [100, 500, 1000, 5000, 10000, 50000];
   const meta = MARCOS.find((m) => national < m) || MARCOS[MARCOS.length - 1];
@@ -4380,9 +4447,9 @@ function screenDelays() {
   const sdot = (k) => (av && av.dot[k] ? '<i class="adot" aria-label="tem novidade"></i>' : '');
   const anov = av && av.n ? `<div class="atrnov" role="status">${ic('bell', 16)} ${av.n} ${av.n === 1 ? 'novidade' : 'novidades'} desde sua última visita</div>` : '';
   const asub = Store.mode === 'api' ? `<div class="utabs"><button class="${ui.asub === 'aval' ? '' : 'on'}" data-action="asub" data-v="mural">Atrasos${sdot('mural')}</button><button class="${ui.asub === 'aval' ? 'on' : ''}" data-action="asub" data-v="aval">Avaliações${sdot('aval')}</button></div>` : '';
-  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}${anov}${isEst() ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Avaliar local ou empresa: ${CRTR_ONLY}</b><p class="small">Você pode ver as avaliações dos colegas e usar na hora de escolher onde trabalhar.</p></div></div>` : '<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>'}${avalSection()}</main>`;
+  if (ui.asub === 'aval' && Store.mode === 'api') return `<main class="pad">${semNet('atrasos')}${pageHead('Atrasos', 'Relatos e avaliações da sua região')}${viewSwitch()}${asub}${anov}${isEst() ? `<div class="estinfo"><span class="schk big">${ic('cap', 16)}</span><div><b>Avaliar local ou empresa: ${CRTR_ONLY}</b><p class="small">Você pode ver as avaliações dos colegas e usar na hora de escolher onde trabalhar.</p></div></div>` : '<button class="btn gold" data-action="pick-place" style="margin-bottom:10px">Avaliar um local</button>'}${avalSection()}</main>`;
   return `<main class="pad">
-    ${pageHead('Atrasos', 'Relatos e avaliações da sua região')}
+    ${semNet('atrasos')}${pageHead('Atrasos', 'Relatos e avaliações da sua região')}
     ${viewSwitch()}
     ${asub}${anov}
     <section class="hero">
@@ -4485,6 +4552,7 @@ function entityCard(kind, e) {
 }
 function entityList() {
   const comp = ui.atab === 'empresas', q = normQ(ui.aq || '');
+  if (!(comp ? ui.companies : ui.places) && falhas.aval) return naoCarregou('aval');
   let list = (comp ? ui.companies : ui.places) || [];
   if (q) list = list.filter((e) => normQ(e.name).includes(q));
   if (ui.asort === 'alertas') list = list.filter((e) => e.crit > 0).sort((a, b) => b.crit - a.crit);
@@ -4518,7 +4586,7 @@ function alertBoxes(topics, metas) {
   return `${crit.length ? `<div class="critbox"><b>${crit.length} ${crit.length === 1 ? 'ponto crítico' : 'pontos críticos'}</b>${crit.map((m) => `<div>${esc(ct(m))}</div>`).join('')}</div>` : ''}${good.length ? `<div class="goodbox"><b>Pontos bons</b>${good.map((m) => `<div>${esc(gt(m))}</div>`).join('')}</div>` : ''}`;
 }
 function modalPlace() {
-  const d = ui.place; if (!d) return psheet('Local', loadingBox);
+  const d = ui.place; if (!d) return psheet('Local', espera('place'));
   const { place, topics } = d, tab = ui.ptab || 'resumo';
   const direct = PAYM.filter((m) => topics[m[0]] && topics[m[0]].visible);
   const body = tab === 'empresas'
@@ -4538,7 +4606,7 @@ function vinculoBar(v) {
   return `<div class="tp"><div class="tph"><span>Como os profissionais são contratados</span></div><div class="vbar">${VINC.map(([k]) => (v[k] ? `<i style="width:${v[k]}%;background:${cols[k]}"></i>` : '')).join('')}</div><div class="vleg muted small">${VINC.filter(([k]) => v[k]).map(([k, , s]) => `<span><i style="background:${cols[k]}"></i>${s} ${v[k]}%</span>`).join('')}</div></div>`;
 }
 function modalCompany() {
-  const d = ui.company; if (!d) return psheet('Empresa', loadingBox);
+  const d = ui.company; if (!d) return psheet('Empresa', espera('company'));
   const { company, topics } = d;
   return psheet(company.name, `<div class="prow2"><span class="sgl big av${hue(company.name)}">${esc(sigla(company.name))}</span>${ring(company.geral, 58)}</div>
     <h3 class="ptitle">${esc(company.name)}</h3><div class="muted small">Empresa terceirizada · atua em ${d.places.length} ${d.places.length === 1 ? 'local' : 'locais'} · ${company.raters} ${company.raters === 1 ? 'avaliação' : 'avaliações'}</div>
@@ -4594,6 +4662,7 @@ function councilCard(c) {
 }
 const unionGoal = (n) => [100, 500, 1000, 5000, 10000].find((g) => n < g) || 10000;
 function conselhoSection() {
+  if (Store.mode === 'api' && !ui.councils && falhas.conselhos) return naoCarregou('conselhos');
   if (Store.mode !== 'api' || !ui.councils) return '';
   return `<h3 class="usec">Conselho: cobrar quem fiscaliza</h3>
     <p class="muted small">A nota é do órgão, nunca de uma pessoa. Cada assunto aparece com 3 respostas ou mais.</p>
@@ -4779,7 +4848,7 @@ async function openCouncilShare(id) {
 }
 function modalCouncil() {
   const c = (ui.councils || []).find((x) => x.id === ui.councilSel);
-  if (!c) return psheet('Conselho', loadingBox);
+  if (!c) return psheet('Conselho', espera('conselhos'));
   return psheet(councilName(c), `<div class="prow2"><span class="sgl big av${c.id === 'conter' ? 0 : 2}">${c.id === 'conter' ? 'CT' : 'CR'}</span>${ring(c.geral, 58)}</div>
     <h3 class="ptitle">${esc(councilName(c))}</h3><div class="muted small">${councilSub(c)} · ${c.raters} ${c.raters === 1 ? 'avaliação' : 'avaliações'}</div>
     <div class="row gap8" style="margin:12px 0"><button class="btn gold" style="flex:1" data-action="rate-council" data-id="${c.id}">Avaliar</button><button class="btn out" style="flex:1" data-action="open-demands">Cobranças</button></div>
@@ -4792,8 +4861,9 @@ function modalDemands() {
   const lbl = (d) => (d.body === 'conter' ? 'Para o CONTER' : 'Para o seu CRTR');
   return sheet('Cobranças ao conselho', `<p class="muted small">Cobre o órgão, nunca uma pessoa. Quanto mais colegas apoiam, mais forte fica o pedido. Ninguém vê quem apoiou.</p>
     <button class="btn gold" data-action="new-demand" style="margin-bottom:10px">Fazer uma cobrança</button>
-    ${!list ? loadingBox : list.map((d) => `<div class="dcard"><div class="muted small">${lbl(d)} · ${ago(d.t)}</div><p>${esc(d.text)}</p><div class="row between"><span><b>${d.n}</b> ${d.n === 1 ? 'colega apoia' : 'colegas apoiam'}</span><span>${d.mine ? `<button class="linkbtn" data-action="del-demand" data-id="${d.id}">Apagar</button>` : ''}<button class="chip2 ${d.sup ? 'on' : ''}" data-action="support-demand" data-id="${d.id}">${d.sup ? 'Você apoia' : 'Eu também'}</button></span></div></div>`).join('') || '<p class="muted small">Nenhuma cobrança ainda. Seja o primeiro.</p>'}`);
+    ${!list ? espera('demands') : list.map((d) => `<div class="dcard"><div class="muted small">${lbl(d)} · ${ago(d.t)}</div><p>${esc(d.text)}</p><div class="row between"><span><b>${d.n}</b> ${d.n === 1 ? 'colega apoia' : 'colegas apoiam'}</span><span>${d.mine ? `<button class="linkbtn" data-action="del-demand" data-id="${d.id}">Apagar</button>` : ''}<button class="chip2 ${d.sup ? 'on' : ''}" data-action="support-demand" data-id="${d.id}">${d.sup ? 'Você apoia' : 'Eu também'}</button></span></div></div>`).join('') || '<p class="muted small">Nenhuma cobrança ainda. Seja o primeiro.</p>'}`);
 }
+const buscaCobr = () => busca('demands', () => Store.demands(), (d) => { ui.demands = d.demands; }, seModal('demands'));
 const dnBtn = (dn) => (dn.busy ? '<i class="envgira" aria-hidden="true"></i>Enviando…' : 'Publicar cobrança');
 function modalDemandNew() {
   const dn = ui.dnew || { body: 'crtr', text: '' };
@@ -4804,7 +4874,9 @@ function modalDemandNew() {
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" data-action="send-demand"${dn.busy ? ' disabled' : ''}>${dnBtn(dn)}</button></div>`);
 }
-async function openPlace(id, pt) { ui.place = null; ui.ptab = pt === 'atrasos' ? 'atrasos' : 'resumo'; openOver('place'); ui.place = await Store.place(id); if (ui.modal === 'place') render(); }
+const buscaLocal = (id, pinta = seModal('place')) => busca('place', () => Store.place(id), (d) => { ui.place = d; }, pinta);
+async function openPlace(id, pt) { zera('place'); ui.place = null; ui.ptab = pt === 'atrasos' ? 'atrasos' : 'resumo'; openOver('place'); await buscaLocal(id); }
+async function openCompany(id, local = '') { zera('company'); ui.company = null; openOver('company'); await busca('company', () => Store.company(id, local), (d) => { ui.company = d; }, seModal('company')); }
 async function refreshLists() {
   try { const sc = scopeOf(ui.view === 'seguindo' ? 'mine' : ui.view); const [a, b] = await Promise.all([Store.places(sc), Store.companies()]); ui.places = a.places; ui.companies = b.companies; } catch { /* ignorado */ }
 }
@@ -4817,7 +4889,7 @@ async function finishRate() {
   const id = ui.rt.placeId, prop = id; if (ui.rt.fromPlace) { (ui.stk || []).pop(); popSilently(); } ui.rt = null;
   await atrProprio(prop);
   await refreshLists();
-  ui.place = await Store.place(id); ui.ptab = 'resumo'; ui.modal = 'place'; render(); toast('Avaliação salva. Obrigado!');
+  ui.place = null; await buscaLocal(id, () => {}); if (buscas.place) buscas.place.pinta = seModal('place'); ui.ptab = 'resumo'; ui.modal = 'place'; render(); toast('Avaliação salva. Obrigado!');
 }
 
 const SM = 1621; /* salário mínimo 2026 (Decreto 12.797/2025) */
@@ -5766,9 +5838,7 @@ function modalOfcEdit() {
 async function loadMyPosts() {
   if (Store.mode !== 'api' || !ui.user) return;
   const id = ui.user.id;
-  try {
-    if (!ui.myPosts) { const r = await Store.userPosts(id); ui.myPosts = r.posts; ui.myMore = !!r.more; if (ui.tab === 'perfil') render(); }
-  } catch { ui.myPosts = []; if (ui.tab === 'perfil') render(); }
+  if (!ui.myPosts && !falhas.meusposts && !indo('meusposts')) await busca('meusposts', () => Store.userPosts(id), (r) => { ui.myPosts = r.posts; ui.myMore = !!r.more; }, seAba('perfil'));
 }
 const photoGrid = (list, empty) => { const ph = (list || []).filter((p) => p.image); return ph.length ? `<div class="pgrid">${ph.map((p) => `<button class="pgi" ${celular() ? `data-action="st-post" data-id="${p.id}" aria-label="Abrir publicação"` : `data-action="zoom" data-src="${esc(imgUrl(p.image))}" aria-label="Ampliar foto"`}><img src="${thumbUrl(p.image)}" alt="" loading="lazy" decoding="async">${variasTag(p)}</button>`).join('')}</div>` : emptyState('camera', 'Nenhuma foto ainda', empty); };
 /* ---------- Hobbies e gostos + "Pessoas em comum" (migração 0040) ----------
@@ -5944,8 +6014,10 @@ const g3Tile = (p, src) => {
     : `<span class="g3tx"><em>${esc(CAT_NAME[p.cat] || 'Geral')}</em><span class="g3t">${tx}</span></span>`;
   return `<button type="button" class="g3i" data-action="g3-abre" data-src="${src}" data-id="${esc(p.id)}" aria-label="Abrir publicação${p.pinned ? ' fixada' : ''}">${inner}${n > 1 ? `<i class="g3m">${ICO_VARIAS}</i>` : ''}${p.pinned ? `<i class="g3p" aria-label="Fixado">${ICO_ALF}</i>` : ''}${p.vistas != null ? `<i class="g3v" aria-label="${p.vistas} pessoas viram">${ic('eye', 13)}<b>${nAbr(p.vistas)}</b></i>` : ''}</button>`;
 };
+const G3_BUSCA = { meu: 'meusposts', ofc: 'ofcprof', user: 'userposts' };
 function grade(src, vazio) {
   const l = src === 'meu' ? ui.myPosts : src === 'ofc' ? ui.ofcProf && ui.ofcProf.posts : ui.userPosts;
+  if (!l && falhas[G3_BUSCA[src]]) return naoCarregou(G3_BUSCA[src]);
   if (!l) return `<div class="g3" role="status" aria-label="Carregando">${'<i class="g3sk"></i>'.repeat(9)}</div>`;
   if (!l.length) return vazio;
   const dono = l.some((p) => p.vistas != null);
@@ -6028,22 +6100,21 @@ function myPostsSection() {
   const ft = ui.profTab === 'fotos';
   /* celular: aba Salvos, só para o dono; usa as mesmas linhas da tela de Salvos */
   if (celular() && ui.profTab === 'salvos') {
-    if (!ui.mySaved && !ui.mySavedLoad) { ui.mySavedLoad = 1; Store.saved().then((r) => { ui.mySaved = r.posts || []; }).catch(() => { ui.mySaved = []; }).finally(() => { ui.mySavedLoad = 0; if (ui.tab === 'perfil') render(); }); }
+    if (!ui.mySaved && !falhas.meusalvos && !indo('meusalvos')) busca('meusalvos', () => Store.saved(), (d) => { ui.mySaved = d.posts || []; }, seAba('perfil'));
     const l = ui.mySaved;
     return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs('salvos', 'prof-tab', true)}
-    <div class="myposts">${!l ? loadingBox : l.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Só você vê o que salvou.</p><div class="savedtab">${savedRows(l)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'Toque no marcador de um post para guardar aqui.')}</div>`;
+    <div class="myposts">${!l ? espera('meusalvos') : l.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Só você vê o que salvou.</p><div class="savedtab">${savedRows(l)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'Toque no marcador de um post para guardar aqui.')}</div>`;
   }
   return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab', celular())}
-    <div class="myposts">${celular() ? grade('meu', `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar</button></div>`) : !list ? loadingBox : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button><button class="linkbtn small gapres" data-action="post-apresento">Sugestão: “Me apresento…”</button></div>`}</div>`;
+    <div class="myposts">${celular() ? grade('meu', `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar</button></div>`) : !list ? espera('meusposts') : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button><button class="linkbtn small gapres" data-action="post-apresento">Sugestão: “Me apresento…”</button></div>`}</div>`;
 }
 /* ---- Mensagens do UniRad (modo UniRad): o que chegou pelo "Fale com o UniRad"; as conversas pessoais ficam escondidas ---- */
 async function loadOfcMsg() {
-  try { ui.ofcMsg = (await Store.adminFeedback()).items || []; } catch (e) { ui.ofcMsg = []; toast(e.message); }
-  if (ui.modal === 'ofcmsg') render();
+  await busca('ofcmsg', () => Store.adminFeedback(), (d) => { ui.ofcMsg = d.items || []; }, seModal('ofcmsg'));
 }
 function modalOfcMsg() {
   const l = ui.ofcMsg;
-  const rows = !l ? loadingBox : l.length ? l.map((f) => `<div class="omrow"><span class="omic ${f.kind !== 'sugestao' ? 'bug' : ''}">${ic(f.kind !== 'sugestao' ? 'alert' : 'msg', 18)}</span><span class="omtx"><b>${f.kind === 'bug' ? 'Problema' : f.kind === 'denuncia' ? 'Denúncia' : 'Sugestão'}</b> <small class="muted">de ${esc(f.who)} · ${ago(f.t)}</small><small>${esc(f.text)}</small></span><button class="btn out sm" data-action="adm-fbdone" data-id="${f.id}">Resolvido</button></div>`).join('') : emptyState('msg', 'Nenhuma mensagem nova', 'O que as pessoas mandarem pelo "Fale com o UniRad" aparece aqui.');
+  const rows = !l ? espera('ofcmsg') : l.length ? l.map((f) => `<div class="omrow"><span class="omic ${f.kind !== 'sugestao' ? 'bug' : ''}">${ic(f.kind !== 'sugestao' ? 'alert' : 'msg', 18)}</span><span class="omtx"><b>${f.kind === 'bug' ? 'Problema' : f.kind === 'denuncia' ? 'Denúncia' : 'Sugestão'}</b> <small class="muted">de ${esc(f.who)} · ${ago(f.t)}</small><small>${esc(f.text)}</small></span><button class="btn out sm" data-action="adm-fbdone" data-id="${f.id}">Resolvido</button></div>`).join('') : emptyState('msg', 'Nenhuma mensagem nova', 'O que as pessoas mandarem pelo "Fale com o UniRad" aparece aqui.');
   return sheet('Mensagens do UniRad', `<p class="muted small omnote"><span class="avofc">${logo(18, 'omn')}</span> Enviadas pelo "Fale com o UniRad". Suas conversas pessoais ficam escondidas enquanto você atua como UniRad.</p><div class="omlist">${rows}</div>`);
 }
 /* atalho do Painel do fundador no canto da capa do Perfil (só o fundador; o de Configurações continua) */
@@ -6052,23 +6123,27 @@ const fndBtn = () => `<button type="button" class="pfnd" data-action="open-admin
 async function loadOfcProf(more) {
   const o = ui.ofcProf || (ui.ofcProf = { u: null, posts: null, more: false, busy: false });
   if (o.busy) return; o.busy = true;
+  if (!more) {
+    await busca('ofcprof', () => Promise.all([Store.getUser('unirad'), Store.userPosts('unirad')]), ([u, r]) => { o.u = u; o.posts = r.posts; o.more = !!r.more; ui.ofcSaved = null; zera('ofcsalvos'); }, () => { if (ui.tab === 'perfil' && ui.ofcProf === o) render(); });
+    o.busy = false; return;
+  }
   try {
-    if (!more) { const [u, r] = await Promise.all([Store.getUser('unirad'), Store.userPosts('unirad')]); o.u = u; o.posts = r.posts; o.more = !!r.more; ui.ofcSaved = null; }
-    else { const last = o.posts[o.posts.length - 1]; const r = await Store.userPosts('unirad', false, last && (last.ck ? `${last.t}~${last.ck}` : last.t)); const have = new Set(o.posts.map((p) => p.id)); o.posts = o.posts.concat(r.posts.filter((p) => !have.has(p.id))); o.more = !!r.more; }
-  } catch (e) { if (!o.posts) o.posts = []; toast(e.message); }
+    { const last = o.posts[o.posts.length - 1]; const r = await Store.userPosts('unirad', false, last && (last.ck ? `${last.t}~${last.ck}` : last.t)); const have = new Set(o.posts.map((p) => p.id)); o.posts = o.posts.concat(r.posts.filter((p) => !have.has(p.id))); o.more = !!r.more; }
+  } catch (e) { toast(e.message); }
   o.busy = false; if (ui.tab === 'perfil' && ui.ofcProf === o) render();
 }
 function screenProfileOfc() {
   const o = ui.ofcProf;
-  if (!o) { loadOfcProf(); return `<main class="prof">${loadingBox}</main>`; }
+  if (!o) { zera('ofcprof'); loadOfcProf(); return `<main class="prof">${loadingBox}</main>`; }
+  if (!o.u && falhas.ofcprof) return `<main class="prof">${naoCarregou('ofcprof')}</main>`;
   const u = o.u || { posts: 0, followers: 0, bio: '', links: [] };
   const pic = `<span class="avofc huge">${logo(96, 'perfofc')}</span>`;
   const n = (ui.user && ui.user.ofcUnread) || 0;
   const stats = `<div class="pstats rede ofcst"><button type="button" data-action="u-posts"><b>${nAbr(u.posts)}</b><span>${rotPub(u.posts, (u.posts | 0) === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="u-list" data-id="unirad" data-t="followers"><b>${nAbr(u.followers)}</b><span>seguidores</span></button></div>`;
   const vazioOfc = emptyState('msg', 'Nenhuma publicação do UniRad ainda', 'Os posts publicados como UniRad aparecem aqui.', 'open-announce', 'Publicar aviso');
   const sv = celular() && ui.ofcTab === 'salvos';
-  if (sv && !ui.ofcSaved && !ui.ofcSavedLoad) { ui.ofcSavedLoad = 1; Store.saved().then((r) => { ui.ofcSaved = r.posts || []; }).catch(() => { ui.ofcSaved = []; }).finally(() => { ui.ofcSavedLoad = 0; if (ui.tab === 'perfil') render(); }); }
-  const list = celular() ? `${ptabs(sv ? 'salvos' : 'posts', 'ofc-tab', true)}${sv ? (!ui.ofcSaved ? loadingBox : ui.ofcSaved.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Salvos da conta UniRad. Só quem administra vê.</p><div class="savedtab">${savedRows(ui.ofcSaved)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'O que você salvar atuando como UniRad aparece aqui.')) : grade('ofc', vazioOfc)}`
+  if (sv && !ui.ofcSaved && !falhas.ofcsalvos && !indo('ofcsalvos')) busca('ofcsalvos', () => Store.saved(), (d) => { ui.ofcSaved = d.posts || []; }, seAba('perfil'));
+  const list = celular() ? `${ptabs(sv ? 'salvos' : 'posts', 'ofc-tab', true)}${sv ? (!ui.ofcSaved ? espera('ofcsalvos') : ui.ofcSaved.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Salvos da conta UniRad. Só quem administra vê.</p><div class="savedtab">${savedRows(ui.ofcSaved)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'O que você salvar atuando como UniRad aparece aqui.')) : grade('ofc', vazioOfc)}`
     : o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : vazioOfc;
   return `<main class="prof ofcprof">
     <section class="phero ig ofcp"><div class="pcover cv0"></div>${ui.user && ui.user.admin ? fndBtn() : ''}
@@ -6692,12 +6767,12 @@ async function cptContatos() {
 async function cptAbre(o) {
   const p = findPost((x) => x.id === o.id); if (p) ui.sharePost = p;
   if (p && !p.pub && !p.mine && !p.official && !isAnon(p.author)) return toast('Este perfil é privado: a publicação não pode ser enviada.');
-  const sh = ui.shareTo = { ...o, people: null, q: '', sel: [], txt: '', ids: {} }; openOver('shareto');
-  try { sh.people = await cptContatos(); } catch (e) { sh.people = []; toast(e.message); }
-  if (ui.modal === 'shareto' && ui.shareTo === sh) { cptPintaGrade(); presAgenda(50); }
+  const sh = ui.shareTo = { ...o, people: null, q: '', sel: [], txt: '', ids: {} }; zera('shareto'); openOver('shareto');
+  await busca('shareto', cptContatos, (l) => { sh.people = l; }, () => { if (ui.modal === 'shareto' && ui.shareTo === sh) { cptPintaGrade(); presAgenda(50); } });
 }
 function cptGrade() {
-  const sh = ui.shareTo; if (!sh.people) return `<div class="shgr" role="status" aria-label="Carregando">${'<div class="shp esq"><i></i><b></b></div>'.repeat(9)}</div>`;
+  const sh = ui.shareTo; if (!sh.people && falhas.shareto) return naoCarregou('shareto');
+  if (!sh.people) return `<div class="shgr" role="status" aria-label="Carregando">${'<div class="shp esq"><i></i><b></b></div>'.repeat(9)}</div>`;
   if (!sh.people.length) return '<p class="shnada">Siga colegas para poder enviar publicações para eles.</p>';
   const q = normQ(sh.q), l = sh.people.filter((x) => !q || normQ(x.name).includes(q));
   if (!l.length) return '<p class="shnada">Ninguém com esse nome entre as suas conversas, quem você segue e quem segue você.</p>';
@@ -7137,13 +7212,14 @@ function qzFimHtml() {
 }
 async function qzRank(pinta) {
   const q = ui.qz, aba = q.aba || 'br'; q.rank = q.rank || {};
-  try { q.rank[aba] = await Store.quizRanking(aba); } catch (e) { if (pinta) toast(e.message); return; }
+  if (pinta && !(falhas.qzrank && falhas.qzrank.busy)) zera('qzrank');
+  try { q.rank[aba] = await Store.quizRanking(aba); delete falhas.qzrank; } catch (e) { if (pinta && (q.aba || 'br') === aba) { if (q.rank[aba]) toast(e.message); else { falha('qzrank', e, () => qzRank(true), seModal('quiz')); seModal('quiz')(); } } return; }
   if (pinta && ui.modal === 'quiz') render();
 }
 function qzRankHtml() {
   const q = ui.qz, aba = q.aba || 'br', R = q.rank && q.rank[aba], pl = q.d.placar;
   const av = (x) => x.anon ? `<span class="qzav anon" aria-hidden="true">?</span>` : avatar(x.nome, x.avatar, 'sm');
-  const lista = !R ? loadingBox : R.lista.length ? R.lista.map((x) => `<div class="qzrk${x.eu ? ' me' : ''}"><i>${x.pos}</i>${av(x)}<span>${esc(x.nome)}${x.eu ? ' <small>você</small>' : ''}</span><b class="p">${x.pts} pts</b></div>`).join('')
+  const lista = !R ? espera('qzrank') : R.lista.length ? R.lista.map((x) => `<div class="qzrk${x.eu ? ' me' : ''}"><i>${x.pos}</i>${av(x)}<span>${esc(x.nome)}${x.eu ? ' <small>você</small>' : ''}</span><b class="p">${x.pts} pts</b></div>`).join('')
     : emptyState('medal', 'Ninguém pontuou ainda', 'Jogue as 3 perguntas de hoje e apareça aqui.');
   const eu = R && R.eu && !R.lista.some((x) => x.eu) ? `<div class="qzrk me"><i>${R.eu.pos}</i><span>Você</span><b class="p">${R.eu.pts} pts</b></div>` : '';
   return `<div class="qzbody"><div class="segtabs qztabs" role="tablist" aria-label="Ranking"><button role="tab" aria-selected="${aba === 'br'}" class="${aba === 'br' ? 'on' : ''}" data-action="qz-aba" data-v="br">Brasil todo</button><button role="tab" aria-selected="${aba === 'reg'}" class="${aba === 'reg' ? 'on' : ''}" data-action="qz-aba" data-v="reg">Minha região</button></div>
@@ -7181,8 +7257,8 @@ async function quizAcao(a, el) {
     q.envia = false; render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return qzCrono();
   }
   if (a === 'qz-prox') { if (q.i < 2) q.i++; else { q.tela = 'fim'; qzRank(false); } render(); const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0; return qzCrono(); }
-  if (a === 'qz-rank') { q.tela = 'rank'; pushH(); render(); return qzRank(true); }
-  if (a === 'qz-aba') { q.aba = el.dataset.v === 'reg' ? 'reg' : 'br'; render(); return qzRank(true); }
+  if (a === 'qz-rank') { zera('qzrank'); q.tela = 'rank'; pushH(); render(); return qzRank(true); }
+  if (a === 'qz-aba') { q.aba = el.dataset.v === 'reg' ? 'reg' : 'br'; zera('qzrank'); render(); return qzRank(true); }
   if (a === 'qz-esconder') {
     const v = !q.d.placar.esconder;
     try { await Store.quizEsconder(v); q.d.placar.esconder = v; toast(v ? 'Seu nome fica escondido no ranking.' : 'Seu nome volta a aparecer no ranking.'); } catch (e) { toast(e.message); }
@@ -7523,7 +7599,7 @@ async function qzcAcao(a, el) {
     if (C.busy || !C.cv) return; C.busy = true; render();
     try {
       const blob = await new Promise((r) => C.cv.toBlob(r, 'image/jpeg', 0.9));
-      const key = await Store.upload(blob, { w: 1080, h: 1920 });
+      const key = await subir(blob, { w: 1080, h: 1920 });
       await Store.createStory({ cid: cidDe('qzc', C.k, C.cv), image: key, text: '', bg: 0 }); tent.delete('qzc');
       C.busy = false; closeModal(); toast('Publicado no seu status.'); loadStories(); return;
     } catch (e) { C.busy = false; toast(e.message || 'Não foi possível postar. Tente de novo.'); return render(); }
@@ -7620,7 +7696,7 @@ async function qzAdmAcao(a, el) {
     A.busy = true; render();
     try {
       if (tx) await Store.quizAdminNova({ tipo: 'texto', tema: F.tema, enunciado: F.enunciado, ops: F.ops, certa: F.certa, explica: F.explica });
-      else { const img = await Store.upload(A.blob); await Store.quizAdminNova({ img, tema: F.tema, ops: F.ops, certa: F.certa, explica: F.explica, fonte: F.fonte, licenca: F.licenca, credito: F.credito }); }
+      else { const img = await subir(A.blob); await Store.quizAdminNova({ img, tema: F.tema, ops: F.ops, certa: F.certa, explica: F.explica, fonte: F.fonte, licenca: F.licenca, credito: F.credito }); }
       A.f = null; A.blob = null; A.url = null; toast('Pergunta cadastrada.');
     } catch (e) { toast(e.message); }
     A.busy = false; return qzAdmCarrega();
@@ -7732,6 +7808,7 @@ async function exameJanela() {
 }
 function modalUser() {
   const u = ui.viewUser;
+  if (u.loading && falhas.perfilde) return sheet('Perfil', naoCarregou('perfilde'));
   if (u.loading) return sheet('Perfil', `<div class="skhero" role="status" aria-label="Carregando perfil"><i></i><b class="w50"></b><b class="w70"></b><b class="w90"></b></div>${loadingBox}`);
   const rep = Store.mode === 'api' && !u.me ? `<div class="urep">${u.ring && u.avatar ? `<button class="lnk" data-action="zoom" data-src="${esc(imgUrl(u.avatar))}">${ic('search', 15)} Ampliar foto</button>` : ''}<button class="lnk danger" data-action="report-user" data-id="${u.id}">${ic('flag', 15)} Denunciar perfil</button><button class="lnk danger" data-action="block-user" data-id="${u.id}">${ic('lock', 15)} Bloquear</button></div>` : '';
   const blk = (t, v) => (v ? `<div class="ublk"><b>${t}</b><p>${esc(v).replace(/\n/g, '<br>')}</p></div>` : '');
@@ -7757,7 +7834,7 @@ function modalUser() {
     const pic = `<span class="avofc huge">${logo(96, 'perfil')}</span>`;
     const oav = u.ring ? `<button class="pav avring ${u.ring === 'seen' ? 'seen' : ''}" data-action="ring-open" data-id="unirad" data-src="${ofcPic()}" aria-label="Ver status do UniRad (toque longo amplia a foto)">${pic}</button>`
       : `<button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>`;
-    const ol = celular() ? grade('user', emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.')) : ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
+    const ol = celular() ? grade('user', emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.')) : ui.userPosts === null ? espera('userposts') : uf ? photoGrid(ui.userPosts, 'Quando o UniRad publicar fotos, aparecem aqui.') : ui.userPosts.length
       ? ui.userPosts.map((p) => `<button class="upost${p.cat === 'aviso' ? ' avbox' : ''}" data-action="st-post" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></button>`).join('')
       : emptyState('msg', 'Nada por aqui ainda', 'Quando o UniRad publicar, aparece aqui.');
     return sheet('UniRad', `<div class="uhero ig ofcp"><div class="pcover cv0"></div><div class="pig">${oav}${ustatsHtml(u)}</div>
@@ -7769,7 +7846,7 @@ function modalUser() {
     <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${ol}</div>`, { official: true });
   }
   const has = u.bio || u.trainings || u.experience;
-  const list = celular() ? grade('user', ui.user && u.id === ui.user.id ? emptyState('msg', 'Você ainda não publicou', 'Conte como foi o plantão, divulgue uma vaga ou faça uma pergunta aos colegas.', 'new-post', 'Fazer a primeira publicação') : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.')) : ui.userPosts === null ? loadingBox : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
+  const list = celular() ? grade('user', ui.user && u.id === ui.user.id ? emptyState('msg', 'Você ainda não publicou', 'Conte como foi o plantão, divulgue uma vaga ou faça uma pergunta aos colegas.', 'new-post', 'Fazer a primeira publicação') : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.')) : ui.userPosts === null ? espera('userposts') : uf ? photoGrid(ui.userPosts, 'Quando essa pessoa publicar fotos, aparecem aqui.') : ui.userPosts.length
     ? ui.userPosts.map((p) => `<div class="upost${p.cat === 'aviso' ? ' avbox' : ''}"><div class="muted small">${p.pinned ? '📌 Fixado · ' : ''}${esc(CAT_NAME[p.cat] || 'Publicação')} · ${agoA(p)}</div><div>${esc(p.text).slice(0, 220)}${p.text.length > 220 ? '…' : ''}</div></div>`).join('')
     : ui.user && u.id === ui.user.id ? emptyState('msg', 'Você ainda não publicou', 'Conte como foi o plantão, divulgue uma vaga ou faça uma pergunta aos colegas.', 'new-post', 'Fazer a primeira publicação')
     : emptyState('msg', 'Nada por aqui ainda', 'Quando essa pessoa publicar abertamente, aparece aqui.');
@@ -7788,8 +7865,7 @@ const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 
 const NIC = { quiz: 'medal', dmfig: 'msg', cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
-  try { const d = await Store.notifs(box, true); if ((ui.nbox === 'unirad' ? 'unirad' : 'eu') !== box) return; ui.notifs = d; } catch (e) { toast(e.message); return; }
-  if (ui.modal === 'notifs') render();
+  if (!(await busca('notifs', () => Store.notifs(box, true), (d) => { ui.notifs = d; }, seModal('notifs'), box))) return;
   if (box === 'unirad' ? ui.user.ofcUnread : ui.user.unread) { if (box === 'unirad') ui.user.ofcUnread = 0; else ui.user.unread = 0; updateBell(); Store.readNotifs(box).catch(() => {}); }
 }
 /* Lote 3: junta os "seguiu você de volta" do mesmo período (Hoje, Esta semana, Anteriores) numa linha só.
@@ -7808,7 +7884,7 @@ function modalNotifs() {
   const d = ui.notifs;
   const banner = pushSupported() && !ui.pushOn && (standalone() || !isIOS()) ? `<button class="btn out" data-action="enable-push" style="margin-bottom:8px">Ativar avisos no celular</button>` : '';
   const ntitle = (inner) => `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Avisos" data-stop="1" id="gsheet"><div class="grab" id="grab"><i></i></div><div class="row between shh"><h3 class="ntitle">Avisos <button class="ghost nsino" data-action="notif-bell" aria-label="Ajustes dos avisos no celular">${ic('bell', 17)}</button></h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
-  if (!d) return ntitle(loadingBox);
+  if (!d) return ntitle(espera('notifs'));
   const POSTREF = ['mention', 'like', 'haha', 'repost', 'official', 'novidade'], CMTREF = ['clike', 'chaha', 'comment', 'reply'], OFCN = ['announce', 'official', 'novidade'];
   const uni = ui.nbox === 'unirad';
   const t2 = (x) => agoA(x).replace(/^há /, '');
@@ -7895,7 +7971,7 @@ function modalNotifs() {
   let old = '';
   if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => { const w = c.authorId ? { id: c.authorId, name: c.author, avatar: c.avatar } : null; const act = `data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"`; return `<div class="nrow ni">${w ? `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}</button>` : `<span class="nav2 nanon">${ic('msg', 20)}</span>`}<div class="nmid"><button class="nbody" ${act}><span class="ntxt2"><b>${esc(c.author)}</b> comentou: “${esc(c.text.slice(0, 100))}” <span class="ntime">${t2(c)}</span></span></button><button class="nresp" ${act}>Responder</button></div>${thumbBox(c.thumb, c.post, false, 'o' + c.id, act)}</div>`; }).join('');
   const empty = box === 'unirad' ? emptyState('bolt', 'Nada na caixa do UniRad', 'Comentários nos posts do UniRad e respostas aos comentários do UniRad aparecem aqui.') : emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.');
-  return ntitle(`${tabs}${banner}${body}${old}${body || old ? '' : empty}`);
+  return ntitle(`${semNet('notifs')}${tabs}${banner}${body}${old}${body || old ? '' : empty}`);
 }
 function updateBell() {
   const n = bellN();
@@ -8035,12 +8111,12 @@ function modalNews() {
 const savedRows = (l) => l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)}${seloPost(p)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>${p.image ? `<span class="svth"><img src="${thumbUrl(p.image)}" alt="" loading="lazy">${variasTag(p)}</span>` : ''}<button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('');
 function modalSaved() {
   const l = ui.bookmarks;
-  if (!l) return sheet('Posts salvos', loadingBox);
-  return sheet('Posts salvos', l.length ? savedRows(l) : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'));
+  if (!l) return sheet('Posts salvos', espera('saved'));
+  return sheet('Posts salvos', semNet('saved') + (l.length ? savedRows(l) : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.')));
 }
 function modalPeople() {
   const d = ui.ppl;
-  if (!d) return sheet('Pessoas no UniRad', loadingBox);
+  if (!d) return sheet('Pessoas no UniRad', espera('people'));
   const btn = (p) => p.state === 'ok' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Seguindo</button>` : p.state === 'pending' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Pedido enviado</button>` : `<button class="btn sm" data-action="ppl-follow" data-id="${p.id}">Seguir</button>`;
   return sheet('Pessoas no UniRad', `<button type="button" class="btn out sm pplinv" data-action="ppl-invite">${ic('share', 16)} Convidar colegas</button><p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${xbadge(p)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
 }
@@ -8050,7 +8126,7 @@ const ustatsHtml = (u) => `<div class="ustats"><button type="button" data-action
 const rxWord = (n, rx) => { const only = !Object.keys(rx || {}).some((k) => k !== 'raio' && rx[k] > 0); return `${n} ${only ? (n === 1 ? 'raio' : 'raios') : (n === 1 ? 'reação' : 'reações')}`; };
 const lkRxs = (rx) => { const ks = Object.keys(rx || {}).filter((k) => rx[k] > 0); return ks.some((k) => k !== 'raio') ? ks.map((k) => `<span class="qrrx">${rxEmoji(k)}</span>`).join('') : ''; };
 function likersRows() {
-  const d = ui.lk; if (!d || !d.people) return loadingBox;
+  const d = ui.lk; if (!d || !d.people) return espera('likers');
   if (!d.people.length) return `<p class="muted small center pad8">${d.q ? 'Ninguém com esse nome.' : 'Ninguém deu raio ainda.'}</p>`;
   const em = (x) => (x.rx && x.rx !== 'raio' ? `<span class="qrrx" aria-label="${(RX.find((r) => r[0] === x.rx) || RX[0])[2]}">${rxEmoji(x.rx)}</span>` : '');
   const sub = (x) => `${esc(x.role || '')}${x.region ? ' · ' + esc(regionLabel(x.region).split(' · ')[0]) : ''}`;
@@ -8086,18 +8162,18 @@ function lkWatch() {
 async function loadLikers(more) {
   const d = ui.lk; if (!d || d.busy || (more && !d.more)) return;
   d.busy = true; const key = d.id + '|' + d.q;
+  if (!more && !(falhas.likers && falhas.likers.busy)) zera('likers');
   try {
     const r = await Store.likers(d.id, d.q, more ? d.next : null);
     if (ui.lk !== d || key !== d.id + '|' + d.q) { d.busy = false; return; }
-    d.people = more ? (d.people || []).concat(r.people) : r.people; d.more = !!r.more; d.next = r.next; d.total = r.total; d.rx = r.rx;
-  } catch (e) { if (!d.people) d.people = []; d.more = false; toast(e.message); }
+    d.people = more ? (d.people || []).concat(r.people) : r.people; d.more = !!r.more; d.next = r.next; d.total = r.total; d.rx = r.rx; delete falhas.likers;
+  } catch (e) { if (ui.lk !== d) { d.busy = false; return; } d.more = false; if (d.people) toast(e.message); else falha('likers', e, () => loadLikers(), lkPaint); }
   d.busy = false; lkPaint();
 }
 function modalUList() {
   const d = ui.ulist || {};
   const title = (d.t === 'followers' ? 'Seguidores' : 'Seguindo') + (d.name ? ' · ' + d.name : '');
-  if (d.err) return sheet(title, `<p class="muted center pad8">${esc(d.err)}</p>`);
-  if (!d.people) return sheet(title, loadingBox);
+  if (!d.people) return sheet(title, espera('ulist'));
   const row = (r) => `<button class="frow ulrow" data-action="view-user" data-id="${r.id}">${ringSm(avatar(r.name, r.avatar, 'sm'), r.ring)}<span class="fname"><b>${nomeSelo(r.name, r)}</b><small class="muted">${r.me ? 'Você' : esc(r.role || '')}</small></span></button>`;
   return sheet(title, `<div class="ulist">${d.people.map(row).join('') || emptyState('users', d.t === 'followers' ? 'Nenhum seguidor ainda' : 'Não segue ninguém ainda', '')}</div>`);
 }
@@ -8105,7 +8181,7 @@ function modalFollowers() {
   const d = ui.fol;
   const nm = (r) => `<button class="fname" data-action="view-user" data-id="${r.id}">${nomeSelo(r.name, r)}</button>`;
   const row = (r, btns) => `<div class="frow">${ringSm(avTap(presAvId(avatar(r.name, r.avatar, 'sm'), r.id), r.id, r.name), r.ring)}${presOn() && r.id !== 'unirad' ? `<span class="pv-wrap">${nm(r)}${presLn(r.id)}</span>` : nm(r)}${btns}</div>`;
-  if (!d) return sheet('Seguidores e pedidos', loadingBox);
+  if (!d) return sheet('Seguidores e pedidos', espera('fol'));
   return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
     ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || '<p class="muted small">Nenhum pedido no momento.</p>'}
     <h4 class="usec">Seguidores (${d.followers.length})</h4>
@@ -8116,8 +8192,8 @@ function modalFollowers() {
 
 function modalBlocked() {
   const d = ui.blk;
-  if (!d) return sheet('Pessoas bloqueadas', loadingBox);
-  return sheet('Pessoas bloqueadas', `<p class="muted small">Quem você bloqueou não vê suas publicações, comentários e mensagens, e você não vê as dessa pessoa. Ela não é avisada.</p>
+  if (!d) return sheet('Pessoas bloqueadas', espera('blocked'));
+  return sheet('Pessoas bloqueadas', `${semNet('blocked')}<p class="muted small">Quem você bloqueou não vê suas publicações, comentários e mensagens, e você não vê as dessa pessoa. Ela não é avisada.</p>
     ${d.map((r) => `<div class="frow">${avTap(avatar(r.name, r.avatar, 'sm'), r.id, r.name)}<button class="fname" data-action="view-user" data-id="${r.id}">${nomeSelo(r.name, r)}</button><button class="btn out sm" data-action="blk-unblock" data-id="${r.id}">Desbloquear</button></div>`).join('') || emptyState('lock', 'Ninguém bloqueado', 'Para bloquear alguém, abra o perfil da pessoa e toque em Bloquear.')}`);
 }
 
@@ -8202,10 +8278,10 @@ const agdCampos = (dia, hora) => { const l = agdLimites(); return `<div class="r
 
 function modalAgd() {
   const L = ui.agd;
-  const lista = !L ? loadingBox : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div>${it.cat === 'aviso' ? '<div class="avbox">' : ''}<p class="agdt">${esc(it.text)}</p>${it.cat === 'aviso' ? '</div>' : ''}<div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
+  const lista = !L ? espera('agd') : L.itens.length ? L.itens.map((it) => `<div class="agdrow"><div class="agdq">${ic('clock', 16)}<b>${fmtManaus(it.quando)}</b>${it.image ? `<span class="muted small">· com foto</span>` : ''}${it.poll ? `<span class="muted small">· enquete</span>` : ''}</div>${it.cat === 'aviso' ? '<div class="avbox">' : ''}<p class="agdt">${esc(it.text)}</p>${it.cat === 'aviso' ? '</div>' : ''}<div class="row gap8"><button class="btn out sm" data-action="agd-edit" data-id="${esc(it.id)}">Editar</button><button class="btn out sm" data-action="agd-cancel" data-id="${esc(it.id)}">Cancelar</button></div></div>`).join('')
     : emptyState('clock', 'Nenhum post agendado', L.pode ? 'No botão + (Nova publicação), ligue "Agendar" e escolha o dia e a hora.' : 'Agendar posts é um benefício dos planos do UniRad.');
   const topo = L && L.itens.length ? `<p class="muted small">Horário de Manaus. ${L.max >= 100 ? `${L.itens.length} agendados` : `${L.itens.length} de ${L.max} agendados`}.${L.pode ? '' : ' Seu plano não está ativo: estes posts saem normalmente, mas não dá para agendar novos.'}</p>` : '';
-  return sheet('Posts agendados', topo + `<div class="agdlist">${lista}</div>`);
+  return sheet('Posts agendados', semNet('agd') + topo + `<div class="agdlist">${lista}</div>`);
 }
 function modalAgdEdit() {
   const it = (ui.agd && ui.agd.itens || []).find((x) => x.id === ui.agdEd);
@@ -8429,11 +8505,11 @@ function modalOnb() {
   } else if (s === 1) {
     const l = o.people;
     const reg = onbRegiao(o);
-    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${reg.length >= 2 && !o.todos ? `<button type="button" class="btn out sm onbtodos" data-action="onb-follow-all">${ic('users', 16)} Seguir todos da minha região (${reg.length})</button>` : ''}${!l ? loadingBox : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name)}<span class="fname"${tapU(p.id, p.name)}>${esc(p.name)}${selo(p)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
+    body = `<h3 class="onbt">Siga alguns colegas</h3><p class="onbp">Seu feed fica mais vivo quando você segue pessoas da sua região.</p>${reg.length >= 2 && !o.todos ? `<button type="button" class="btn out sm onbtodos" data-action="onb-follow-all">${ic('users', 16)} Seguir todos da minha região (${reg.length})</button>` : ''}${!l ? espera('onbp') : l.length ? l.slice(0, 6).map((p) => `<div class="frow">${avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name)}<span class="fname"${tapU(p.id, p.name)}>${esc(p.name)}${selo(p)}<small class="muted"> ${esc(p.role || '')}</small></span><button class="btn ${o.fol.includes(p.id) ? 'out' : ''} sm" data-action="onb-follow" data-id="${p.id}">${o.fol.includes(p.id) ? 'Seguindo' : 'Seguir'}</button></div>`).join('') : '<p class="muted small">Ainda não há outros colegas na sua região. Você está chegando cedo, e isso é bom.</p>'}`;
     btn = 'Continuar';
   } else if (s === 2) {
     const l = o.comms;
-    body = `<h3 class="onbt">Entre em comunidades</h3><p class="onbp">Grupos por assunto, para conversar com quem pensa igual.</p>${!l ? loadingBox : l.length ? l.slice(0, 6).map((c) => `<div class="crow">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}</span></span><button class="btn ${o.joined.includes(c.id) ? 'out' : ''} sm" data-action="onb-join" data-id="${c.id}">${o.joined.includes(c.id) ? 'Dentro' : 'Entrar'}</button></div>`).join('') : '<p class="muted small">Ainda não existem comunidades. Você pode criar a primeira no atalho Comunidades.</p>'}`;
+    body = `<h3 class="onbt">Entre em comunidades</h3><p class="onbp">Grupos por assunto, para conversar com quem pensa igual.</p>${!l ? espera('onbc') : l.length ? l.slice(0, 6).map((c) => `<div class="crow">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}</span></span><button class="btn ${o.joined.includes(c.id) ? 'out' : ''} sm" data-action="onb-join" data-id="${c.id}">${o.joined.includes(c.id) ? 'Dentro' : 'Entrar'}</button></div>`).join('') : '<p class="muted small">Ainda não existem comunidades. Você pode criar a primeira no atalho Comunidades.</p>'}`;
     btn = 'Continuar';
   } else {
     const can = pushSupported() && !ui.pushOn && Notification.permission !== 'denied' && !(isIOS() && !standalone());
@@ -8450,15 +8526,16 @@ async function startOnb(novo) {
   if (Store.mode !== 'api' || !ui.user) return;
   ui.onb = { step: 0, people: null, comms: null, fol: [], joined: [], novo: novo || null };
   if (novo && ui.modal) { ui.modal = 'onb'; render(); } else openModal('onb'); /* depois da troca de CRTR: a folha vira o passo a passo, no mesmo lugar do "voltar" */
-  Store.suggestions().then((r) => { ui.onb.people = r.people || []; if (ui.modal === 'onb') render(); }).catch(() => { ui.onb.people = []; });
-  Store.communities('').then((r) => { ui.onb.comms = [...(r.mine || []), ...(r.others || [])]; if (ui.modal === 'onb') render(); }).catch(() => { ui.onb.comms = []; });
+  zera('onbp', 'onbc');
+  busca('onbp', () => Store.suggestions(), (r) => { ui.onb.people = r.people || []; }, seModal('onb'));
+  busca('onbc', () => Store.communities(''), (r) => { ui.onb.comms = [...(r.mine || []), ...(r.others || [])]; }, seModal('onb'));
 }
 function modalComms() {
   const d = ui.comms;
   const row = (c) => `<button class="crow" data-action="comm-open" data-id="${c.id}">${cbadge(c)}<span class="cinfo"><b>${esc(c.name)}</b><span class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'}${c.role === 'admin' ? ' · você administra' : ''}</span>${c.description ? `<span class="muted small cdesc">${esc(c.description)}</span>` : ''}</span>${ic('chev', 18)}</button>`;
   return sheet('Comunidades', `<div class="shact"><button class="btn sm" data-action="comm-new">${ic('plus', 16)} Criar comunidade</button></div>
     <input class="csearch" id="commQ" type="search" maxlength="40" placeholder="Buscar comunidade" value="${esc(ui.commQ || '')}" autocomplete="off">
-    ${!d ? loadingBox : `${d.mine.length ? `<h4 class="usec">Minhas</h4>${d.mine.map(row).join('')}` : ''}
+    ${semNet('comms')}${!d ? espera('comms') : `${d.mine.length ? `<h4 class="usec">Minhas</h4>${d.mine.map(row).join('')}` : ''}
     <h4 class="usec">${ui.commQ ? 'Resultado' : 'Descobrir'}</h4>${d.others.map(row).join('') || '<p class="muted small">Nenhuma comunidade encontrada. Que tal criar a primeira?</p>'}
     ${d.more ? `<button class="btn out" data-action="comm-more"${ui.commBusy ? ' disabled' : ''}>${ui.commBusy ? 'Carregando…' : 'Ver mais comunidades'}</button>` : ''}`}`);
 }
@@ -8475,17 +8552,17 @@ function modalCommNew() {
 }
 function modalComm() {
   const c = ui.comm;
-  if (!c) return sheet('Comunidade', loadingBox);
+  if (!c) return sheet('Comunidade', espera('comm'));
   const mem = !!c.role;
   const posts = ui.commPosts;
-  return sheet(c.name, `<div class="chead">${cbadge(c, 1)}<div><div class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'} · criada por ${esc(c.owner || 'alguém')}</div>${c.description ? `<p class="cabout">${esc(c.description)}</p>` : ''}</div></div>
+  return sheet(c.name, `${semNet('comm')}<div class="chead">${cbadge(c, 1)}<div><div class="muted small">${c.members} ${c.members === 1 ? 'membro' : 'membros'} · criada por ${esc(c.owner || 'alguém')}</div>${c.description ? `<p class="cabout">${esc(c.description)}</p>` : ''}</div></div>
     <div class="row gap8 commact" style="margin:10px 0">${mem ? `<button class="btn" style="flex:2" data-action="comm-post">${ic('plus', 18)} Publicar</button>${c.role === 'admin' ? `<button class="btn out" data-action="comm-members">Membros</button>` : ''}<button class="btn out" data-action="comm-leave">Sair</button>${c.role === 'admin' ? `<button class="btn out cmore" data-action="comm-menu" aria-label="Mais opções da comunidade" aria-expanded="${!!ui.commMenu}">${ic('dots', 20)}</button>` : ''}` : c.banned ? '' : `<button class="btn" style="flex:1" data-action="comm-join">Entrar na comunidade</button>`}</div>
     ${c.role === 'admin' && ui.commMenu ? `<div class="cmenu2"><button class="shrow danger" data-action="comm-delete"><span class="shic">${ic('trash', 20)}</span><span><b>Apagar comunidade</b><small class="muted">Apaga a comunidade e as publicações dela</small></span></button></div>` : ''}
-    ${c.banned ? '<p class="muted small">Os administradores tiraram você desta comunidade.</p>' : !mem ? '<p class="muted small">Entre para ver e publicar. Qualquer pessoa pode entrar.</p>' : !posts ? loadingBox : posts.length ? posts.map(postCard).join('') : emptyState('users', 'Nada por aqui ainda', 'Seja o primeiro a publicar.')}`);
+    ${c.banned ? '<p class="muted small">Os administradores tiraram você desta comunidade.</p>' : !mem ? '<p class="muted small">Entre para ver e publicar. Qualquer pessoa pode entrar.</p>' : !posts ? espera('comm') : posts.length ? posts.map(postCard).join('') : emptyState('users', 'Nada por aqui ainda', 'Seja o primeiro a publicar.')}`);
 }
 function modalCommMembers() {
   const m = ui.commMem;
-  if (!m) return sheet('Membros', loadingBox);
+  if (!m) return sheet('Membros', espera('commmem'));
   const me = ui.user && ui.user.id, on = m.filter((x) => x.role !== 'banned'), ban = m.filter((x) => x.role === 'banned');
   const row = (x) => `<div class="frow">${avTap(avatar(x.name, x.avatar, 'sm'), x.id, x.name)}<button class="fname" data-action="view-user" data-id="${x.id}">${nomeSelo(x.name, x)}</button>${x.role === 'admin' ? '<span class="tag">admin</span>' : x.role === 'banned' ? `<button class="btn out sm" data-action="comm-unban" data-id="${x.id}">Desbanir</button>` : x.id === me ? '' : `<button class="btn out sm" data-action="comm-manage" data-id="${x.id}">Gerenciar</button>`}</div>`;
   return sheet('Membros', on.map(row).join('') + (ban.length ? `<h4 class="usec">Banidos</h4><p class="muted small">Não conseguem entrar de novo até você desbanir.</p>${ban.map(row).join('')}` : ''));
@@ -8499,14 +8576,15 @@ function modalCommManage() {
     <button class="shrow" data-action="comm-kick" data-id="${x.id}"><span class="shic">${ic('x', 20)}</span><span><b>Remover da comunidade</b><small class="muted">Sai agora, mas pode entrar de novo.</small></span></button>
     <button class="shrow danger" data-action="comm-ban" data-id="${x.id}"><span class="shic">${ic('eyeoff', 20)}</span><span><b>Banir</b><small class="muted">Sai agora e não consegue entrar de novo.</small></span></button></div>`);
 }
-async function loadComms() { ui.commBusy = false; try { ui.comms = await Store.communities(ui.commQ || ''); } catch (e) { toast(e.message); ui.comms = { mine: [], others: [] }; } if (ui.modal === 'comms') { const q = document.getElementById('commQ'); const had = q && document.activeElement === q; render(); if (had) { const n = document.getElementById('commQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } }
-async function loadComm(quiet) {
+async function loadComms() {
+  ui.commBusy = false; const q0 = ui.commQ || '';
+  const pinta = () => { if (ui.modal !== 'comms') return; const q = document.getElementById('commQ'); const had = q && document.activeElement === q; render(); if (had) { const n = document.getElementById('commQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+  const ok = await busca('comms', () => Store.communities(q0), (d) => { ui.comms = d; }, pinta, 'q' + q0);
+  if (!ok && falhas.comms && !falhas.comms.velho && ui.comms) { ui.comms = null; pinta(); } /* a lista na tela era de outra busca */
+}
+function loadComm() {
   const id = ui.commId;
-  try {
-    const r = await Store.community(id); ui.comm = r.community;
-    if (ui.comm.role) { ui.commPosts = (await Store.communityPosts(id)).posts; } else ui.commPosts = [];
-  } catch (e) { toast(e.message); }
-  if (ui.modal === 'comm') render();
+  return busca('comm', async () => { const c = (await Store.community(id)).community; return { c, posts: c.role ? (await Store.communityPosts(id)).posts : [] }; }, (d) => { ui.comm = d.c; ui.commPosts = d.posts; }, seModal('comm'), id);
 }
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -8523,7 +8601,7 @@ function modalAgenda() {
     <div class="row gap8 evact"><button class="btn sm ${e.iam ? 'out' : ''}" data-action="ev-going" data-id="${e.id}" aria-pressed="${!!e.iam}">${e.iam ? '✓ Eu vou' : 'Eu vou'}${e.going ? ` · ${e.going}` : ''}</button>${e.mine ? `<button class="btn out sm" data-action="ev-del" data-id="${e.id}">Apagar</button>` : ''}</div></div></div>`; };
   return sheet('Agenda', `<div class="shact"><button class="btn sm" data-action="ev-new">${ic('plus', 16)} Divulgar evento ou curso</button></div>
     <div class="segtabs" role="group" aria-label="Onde">${[['regiao', 'Minha região'], ['brasil', 'Brasil todo']].map(([v, t]) => `<button class="${sc === v ? 'on' : ''}" data-action="ag-scope" data-v="${v}">${t}</button>`).join('')}</div>
-    ${!l ? loadingBox : l.length ? l.map(card).join('') : emptyState('book', 'Nenhum evento à vista', 'Divulgue um curso, congresso ou palestra para os colegas.')}
+    ${semNet('agenda')}${!l ? espera('agenda') : l.length ? l.map(card).join('') : emptyState('book', 'Nenhum evento à vista', 'Divulgue um curso, congresso ou palestra para os colegas.')}
     ${l && ui.agMore ? `<button class="btn out" data-action="ag-more"${ui.agBusy ? ' disabled' : ''}>${ui.agBusy ? 'Carregando…' : 'Ver mais eventos'}</button>` : ''}`);
 }
 function modalFeedback() {
@@ -8548,7 +8626,7 @@ function modalEventNew() {
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Divulgar</button></div></form>`);
 }
-async function loadAgenda() { ui.agBusy = false; try { const r = await Store.events(ui.agScope || 'regiao'); ui.agenda = r.events; ui.agMore = !!r.more; } catch (e) { toast(e.message); ui.agenda = []; } if (ui.modal === 'agenda') render(); }
+async function loadAgenda() { ui.agBusy = false; const sc = ui.agScope || 'regiao'; await busca('agenda', () => Store.events(sc), (r) => { ui.agenda = r.events; ui.agMore = !!r.more; }, seModal('agenda'), sc); }
 
 function modalInstall() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -8699,7 +8777,9 @@ window.addEventListener('pointerup', armExit, true);
 const morphKey = (n) => (n.nodeType === 1 ? n.getAttribute('data-pid') || n.id || null : null);
 const MORPH_FORM = /^(INPUT|TEXTAREA|SELECT)$/;
 function syncAttrs(a, b) {
-  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(at.name === 'data-rtfail' && a.getAttribute('src') === b.getAttribute('src'))) a.removeAttribute(at.name);
+  /* a mesma foto: a que foi refeita (data-ft0) e as marcas de falha continuam */
+  if (a.nodeName === 'IMG' && ftDe(a) && ftDe(a) === b.getAttribute('src')) for (const k of ['src', 'data-ft0', 'data-rtfail', 'data-ftno', 'data-ftvai']) if (a.hasAttribute(k)) b.setAttribute(k, a.getAttribute(k));
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
   for (const at of b.attributes) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
 }
 function patchNode(a, b) {
@@ -8745,13 +8825,18 @@ async function abreUser(id) {
   if (!id) return;
   /* abre na hora com o esqueleto do perfil; os dados entram quando chegam */
   ui.viewUser = { id, loading: true }; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user');
-  let u = null;
-  try { u = await Store.getUser(id); } catch (e) { toast(e.message); }
-  if (!ui.viewUser || ui.viewUser.id !== id || ui.modal !== 'user') return;
-  if (!u) { closeModal(); return; }
-  ui.viewUser = u; render(); srhSync(u);
-  if (u.restricted) return;
-  Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+  zera('perfilde', 'userposts');
+  /* perfil que não existe ou não pode ser visto: avisa e fecha, como antes; internet ruim: fica a janela, com "Tentar de novo" */
+  await busca('perfilde', async () => { try { return { u: await Store.getUser(id) }; } catch (e) { if (falhaDe(e).rede) throw e; return { e }; } }, (d) => {
+    if (!ui.viewUser || ui.viewUser.id !== id || ui.modal !== 'user') return;
+    if (!d.u) { if (d.e) toast(d.e.message); closeModal(); return; }
+    ui.viewUser = d.u; srhSync(d.u); if (!d.u.restricted) loadUserPosts(id);
+  }, () => { if (ui.modal === 'user' && ui.viewUser && ui.viewUser.id === id) render(); });
+}
+function loadUserPosts(id) {
+  const e = () => ui.viewUser && ui.viewUser.id === id;
+  if (falhas.userposts && !falhas.userposts.busy) { zera('userposts'); if (ui.modal === 'user') render(); }
+  return busca('userposts', () => Store.userPosts(id), (r) => { if (e()) ui.userPosts = r.posts; }, () => { if (ui.modal === 'user' && e()) render(); });
 }
 /* abre o status da pessoa; se ele saiu do ar (ou não posso ver), abre o perfil quando "perfil" for true */
 async function abreRing(id, perfil) {
@@ -8813,9 +8898,99 @@ const LEG_CEL = window.matchMedia('(max-width:1023px)');
 /* FOTO CARREGANDO (corrigido em 22/12/2026): a foto NUNCA fica escondida esperando evento. O cinza com brilho é só o fundo atrás dela
    (some sozinho em 3 s pelo CSS). Antes, a marca "carregada" era uma classe que o redesenho da tela (patchNode/syncAttrs) apagava,
    e a foto já carregada não dispara "load" de novo: ficava cinza para sempre. Agora só a falha é marcada (data-rtfail), e o redesenho a preserva. */
-const fotoFalhou = (t) => { if (t && t.tagName === 'IMG' && t.getAttribute('src')) t.setAttribute('data-rtfail', '1'); };
+/* FOTO PELA METADE: a que deu erro, parou no meio ou chegou cortada é baixada de novo sozinha, 2 vezes (direto do servidor, sem usar cópia
+   guardada). Se não der, o lugar dela mostra "Foto não carregou. Toque para tentar de novo" (data-ftno), do mesmo tamanho. A foto refeita
+   entra no lugar com o endereço original anotado em data-ft0, e o redesenho da tela a mantém. Foto apagada (404) fica só com o ícone. */
+const FT_URL = /^\/(api\/img|s|curso)\//, FT_ESPERA = 30000, ftEst = new Map();
+const ftDe = (im) => im.dataset.ft0 || im.getAttribute('src') || '';
+const ftImgs = (u) => [...document.getElementsByTagName('img')].filter((im) => ftDe(im) === u);
+const FT_TX = 'Foto não carregou. Toque para tentar de novo';
+function ftInteira(b) {
+  const n = b.length; if (n < 24) return false;
+  if (b[0] === 0xFF && b[1] === 0xD8) { for (let i = n - 2; i > n / 2; i--) if (b[i] === 0xFF && b[i + 1] === 0xD9) return true; return false; }
+  if (b[0] === 0x89 && b[1] === 0x50) return String.fromCharCode(...b.subarray(n - 8, n - 4)) === 'IEND';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57) return n >= 8 + (b[4] | b[5] << 8 | b[6] << 16) + b[7] * 16777216;
+  return true;
+}
+/* status, conversa e página pública: o aviso é um botão no lugar da foto; nos cartões, é desenhado pelo CSS (o cartão já é um botão) */
+function ftBotao(im, on, vai) {
+  if (!im.matches('.stimg,.stad-img,.bimg,.pubimg')) return;
+  const dono = im.closest('#stcanvas') || im.parentElement; if (!dono) return;
+  let b = [...dono.querySelectorAll('.ftb')].find((x) => x._im === im);
+  if (!on) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'ftb'; b._im = im; if (dono.id === 'stcanvas') dono.appendChild(b); else im.after(b); }
+  b.innerHTML = `<span>${vai ? 'Carregando…' : FT_TX}</span>`;
+}
+function ftMarca(im, e) {
+  if (e.url && im.getAttribute('src') !== e.url) { im.dataset.ft0 = im.dataset.ft0 || im.getAttribute('src'); im.setAttribute('src', e.url); }
+  if (e.url) { for (const k of ['data-rtfail', 'data-ftno', 'data-ftvai']) im.removeAttribute(k); return ftBotao(im, false); }
+  im.setAttribute('data-rtfail', '1');
+  if (e.no) { im.setAttribute('data-ftno', '1'); im.toggleAttribute('data-ftvai', !!e.mao); ftBotao(im, true, e.mao); }
+}
+async function ftBusca(u) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 45000);
+  try {
+    const r = await fetch(u, { cache: 'reload', signal: c.signal });
+    if (r.status === 404 || r.status === 403 || r.status === 410) return null;
+    if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) throw new Error('foto');
+    const b = await r.arrayBuffer(), n = Number(r.headers.get('content-length') || 0);
+    if (n ? b.byteLength < n : !ftInteira(new Uint8Array(b))) throw new Error('foto');
+    return URL.createObjectURL(new Blob([b], { type: r.headers.get('content-type') }));
+  } finally { clearTimeout(t); }
+}
+async function ftTenta(u, mao) {
+  const e = ftEst.get(u); if (!e || e.vai || e.url) return;
+  e.vai = true; e.mao = !!mao; if (mao) { ftImgs(u).forEach((im) => ftMarca(im, e)); await new Promise((ok) => setTimeout(ok, 350)); }
+  try { const b = await ftBusca(u); if (b) e.url = b; else { e.some = true; e.no = false; } }
+  catch { e.n++; if (e.n >= 2) e.no = true; else setTimeout(() => ftTenta(u), 3000); }
+  e.vai = false; e.mao = false;
+  ftImgs(u).forEach((im) => { ftMarca(im, e); if (e.some) { im.removeAttribute('data-ftno'); im.removeAttribute('data-ftvai'); ftBotao(im, false); } });
+  if (e.url) for (const [k, x] of ftEst) { if (ftEst.size <= 80) break; if (k !== u && !ftImgs(k).length) { if (x.url) URL.revokeObjectURL(x.url); ftEst.delete(k); } }
+}
+const fotoFalhou = (t) => {
+  if (!t || t.tagName !== 'IMG' || !t.getAttribute('src')) return;
+  t.setAttribute('data-rtfail', '1');
+  const u = ftDe(t); if (!FT_URL.test(u)) return;
+  let e = ftEst.get(u); if (e && e.url) { URL.revokeObjectURL(e.url); e = null; }
+  if (!e) { ftEst.set(u, e = { n: 0 }); setTimeout(() => ftTenta(u), 800); }
+  ftMarca(t, e);
+};
+/* chegou, mas cortada (o navegador às vezes não avisa): se a faixa de baixo da foto é toda de uma cor só, confere o arquivo */
+const ftVistas = new Set();
+function ftConfere(im) {
+  const u = im.getAttribute('src') || ''; if (!FT_URL.test(u) || im.naturalHeight < 200 || ftVistas.has(u)) return;
+  ftVistas.add(u); (window.requestIdleCallback || ((f) => setTimeout(f, 200)))(async () => {
+    try {
+      const c = document.createElement('canvas'); c.width = 16; c.height = 2; const g = c.getContext('2d', { willReadFrequently: true }), h = im.naturalHeight, f = Math.max(2, Math.round(h * 0.03));
+      g.drawImage(im, 0, h - f, im.naturalWidth, f, 0, 0, 16, 2); const p = g.getImageData(0, 0, 16, 2).data;
+      for (let k = 0; k < 4; k++) { let a = 255, b = 0; for (let i = k; i < p.length; i += 4) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } if (b - a > 6) return; }
+      const r = await fetch(u, { cache: 'force-cache' }); if (!r.ok || ftInteira(new Uint8Array(await r.arrayBuffer())) || ftEst.has(u)) return;
+      ftEst.set(u, { n: 0 }); ftTenta(u);
+    } catch { /* sem como conferir: fica como está */ }
+  });
+}
 document.addEventListener('error', (e) => fotoFalhou(e.target), true);
-new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) { if (nd.nodeType !== 1) continue; const l = nd.tagName === 'IMG' ? [nd] : nd.getElementsByTagName('img'); for (const im of l) if (im.complete && !im.naturalWidth && im.getAttribute('src') && !im.hasAttribute('data-rtfail')) fotoFalhou(im); } }).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('load', (e) => { const t = e.target; if (!t || t.tagName !== 'IMG') return; if (t.hasAttribute('data-rtfail') && t.naturalWidth) { for (const k of ['data-rtfail', 'data-ftno', 'data-ftvai']) t.removeAttribute(k); ftBotao(t, false); const u = ftDe(t), x = ftEst.get(u); if (x && !x.url && !x.vai) ftEst.delete(u); } ftConfere(t); }, true);
+new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) { if (nd.nodeType !== 1) continue; const l = nd.tagName === 'IMG' ? [nd] : nd.getElementsByTagName('img'); for (const im of l) { const e = ftEst.size && ftEst.get(ftDe(im)); if (e && (e.url || e.no)) ftMarca(im, e); else if (im.complete && !im.naturalWidth && im.getAttribute('src') && !im.hasAttribute('data-rtfail')) fotoFalhou(im); } } }).observe(document.documentElement, { childList: true, subtree: true });
+/* parada no meio do caminho: foto na tela há 30 s sem terminar */
+setInterval(() => {
+  if (document.hidden) return;
+  for (const im of document.images) {
+    if (im.complete || !FT_URL.test(im.getAttribute('src') || '')) { if (im._ft) im._ft = 0; continue; }
+    const r = im.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) { im._ft = 0; continue; }
+    if (!im._ft) im._ft = Date.now(); else if (Date.now() - im._ft > FT_ESPERA) { im._ft = 0; if (!ftEst.has(ftDe(im))) fotoFalhou(im); }
+  }
+}, 5000);
+window.addEventListener('online', () => { for (const [u, e] of ftEst) if (e.no && !e.url) { e.n = 0; ftTenta(u); } });
+/* toque no lugar da foto que não carregou: tenta de novo (e não abre a foto); na foto pequena do perfil o toque segue normal */
+document.addEventListener('click', (ev) => {
+  const t = ev.target; if (!t.closest) return;
+  const b = t.closest('.ftb'), w = b || t.closest('.pimgwrap,.pcs,.pgi,.g3i,.pvimg,.overlay.zoom,img[data-ftno]'); if (!w) return;
+  const im = b ? b._im : w.matches('img') ? w : w.querySelector('img[data-ftno]'); if (!im || !im.hasAttribute('data-ftno')) return;
+  if (im.classList.contains('avatar') || im.closest('.avatar')) { const e = ftEst.get(ftDe(im)); if (e) e.n = 0; return void ftTenta(ftDe(im), true); }
+  if (w.matches('.overlay.zoom') && t.closest('button')) return;
+  ev.preventDefault(); ev.stopImmediatePropagation(); ftTenta(ftDe(im), true);
+}, true);
 function legMede() {
   if (!LEG_CEL.matches) return;
   document.querySelectorAll('.post .body.leg:not([data-lm])').forEach((b) => {
@@ -8838,6 +9013,7 @@ function render() {
     bindSignup();
     return;
   }
+  if (ui.sobrou && ui.modal !== 'post' && !(ui.stk || []).includes('post')) { fotosSobra(ui.sobrou); ui.sobrou = null; } /* fechou sem publicar */
   formSegura();
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
   let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
@@ -8888,39 +9064,47 @@ function render() {
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
 async function refresh({ quiet = false } = {}) {
-  if (ui.modal === 'comm' && ui.commId) loadComm(true);
+  if (ui.modal === 'comm' && ui.commId) loadComm();
   if (!ui.user) return;
-  const seq = ++ui.seq;
-  if (!quiet) { ui.stats = null; if (ui.tab === 'inicio') { ui.posts = null; hideFresh(); } render(); }
+  const seq = ++ui.seq, antes = { posts: ui.posts, more: ui.more, hk: ui.homeK, stats: ui.stats, sk: ui.statsK, places: ui.places, companies: ui.companies };
+  if (!quiet) { zera('inicio', 'atrasos', 'aval'); ui.stats = null; if (ui.tab === 'inicio') { ui.posts = null; hideFresh(); } render(); }
   if (!quiet && ui.tab === 'inicio' && ui.side) loadSide(true);
   const scope = scopeOf(ui.view);
   try {
     if (ui.tab === 'inicio') {
       const posts = await Store.posts({ scope, cat: ui.cat });
       if (seq !== ui.seq) return;
-      ui.posts = ui.cat === 'concursos' ? ccOrdem(posts.posts) : posts.posts; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey();
+      ui.posts = ui.cat === 'concursos' ? ccOrdem(posts.posts) : posts.posts; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey(); zera('inicio');
       if (!quiet || !ui.stories) loadStories();
       if (!ui.sugg) loadSugg();
       if (ui.trend === undefined) loadTrend();
     } else if (ui.tab === 'atrasos') {
-      const [stats, pl, co, nv] = await Promise.all([Store.stats(scope), Store.places(scope).catch(() => ({ places: [] })), Store.companies().catch(() => ({ companies: [] })), Store.mode === 'api' ? Store.atrNovidades().catch(() => null) : null]);
+      const [stats, pl, co, nv] = await Promise.all([Store.stats(scope), Store.places(scope).catch((e) => ({ places: null, e })), Store.companies().catch((e) => ({ companies: null, e })), Store.mode === 'api' ? Store.atrNovidades().catch(() => null) : null]);
       if (seq !== ui.seq) return;
-      ui.stats = stats; ui.muralSim = !!(stats.delays && stats.delays.min); ui.places = pl.places; ui.companies = co.companies;
+      ui.stats = stats; ui.muralSim = !!(stats.delays && stats.delays.min); ui.places = pl.places; ui.companies = co.companies; ui.statsK = scope; zera('atrasos', 'aval');
+      if (pl.e || co.e) falha('aval', pl.e || co.e, () => refresh({ quiet: true }), seAba('atrasos'));
       if (Store.mode === 'api') atrAbrir(nv);
     } else if (ui.tab === 'perfil') {
       if (Store.mode === 'api') { try { const u = await Store.init(); if (seq !== ui.seq) return; if (u && ui.user) Object.assign(ui.user, u); } catch { /* ignorado */ } }
-      ui.myPosts = null; ui.mySaved = null; render(); return;
+      zera('meusposts', 'meusalvos'); ui.myPosts = null; ui.mySaved = null; render(); return;
     } else if (ui.tab === 'direitos') {
       render(); nrLoad();
-      if (Store.mode === 'api') { try { const [u, cn, ce] = await Promise.all([Store.union(), Store.councils().catch(() => ({ councils: [] })), Store.crelEstado().catch(() => ({ on: false }))]); ui.union = u; ui.councils = cn.councils; ui.crelOn = !!ce.on; if (ui.tab === 'direitos') render(); } catch { /* ignorado */ } }
+      if (Store.mode === 'api') { try { const [u, cn, ce] = await Promise.all([Store.union(), Store.councils(), Store.crelEstado().catch(() => ({ on: false }))]); ui.union = u; ui.councils = cn.councils; ui.crelOn = !!ce.on; delete falhas.conselhos; if (ui.tab === 'direitos') render(); } catch (e) { if (!ui.councils) { const pinta = () => { if (ui.tab === 'direitos' || ui.modal === 'council') render(); }; falha('conselhos', e, () => refresh({ quiet: true }), pinta); pinta(); } } }
       return;
     } else { return render(); }
   } catch (e) {
     if (seq !== ui.seq) return;
     if (/Entre para continuar/.test(e.message)) { ui.user = null; ui.screen = 'login'; return render(); }
-    ui.stats = ui.stats || { members: 0, national: 0, delays: { total: 0, avgDays: 0, top: [] } };
-    ui.posts = ui.posts || [];
-    toast(e.offline ? 'Sem internet. Conecte para ver as publicações.' : e.message);
+    /* falhou: nunca mostra "nada por aqui" nem zeros. O que já estava na tela (mesmo lugar e mesmo filtro) volta, com a faixa; senão, "Não carregou" */
+    const aba = ui.tab;
+    if (aba === 'inicio' && !ui.posts && antes.posts && antes.hk === homeKey()) { ui.posts = antes.posts; ui.more = antes.more; ui.homeK = antes.hk; }
+    if (aba === 'atrasos' && !ui.stats && antes.stats && antes.sk === scope) { ui.stats = antes.stats; ui.places = antes.places; ui.companies = antes.companies; }
+    /* trocou de filtro ou de região: a lista na tela é de outro lugar, então não serve */
+    if (aba === 'inicio' && ui.homeK !== homeKey()) ui.posts = null;
+    if (aba === 'atrasos' && ui.statsK !== scope) ui.stats = null;
+    const tem = !!(aba === 'inicio' ? ui.posts : ui.stats);
+    if (aba === 'inicio' || aba === 'atrasos') falha(aba, e, () => refresh({ quiet: true }), seAba(aba), tem && falhaDe(e).rede);
+    if (tem && !falhaDe(e).rede) toast(e.message);
     render(); openPendingUser(); openPendingPost(); openPendingGo();
     return false; /* puxar para atualizar: não mostra "Atualizado" */
   }
@@ -8964,7 +9148,7 @@ async function openGo(go) {
   }
   if (k === 'mural') { ui.asub = 'mural'; if (ui.tab !== 'atrasos') { const b = document.querySelector('[data-action=tab][data-t=atrasos]'); if (b) b.click(); } else render(); return; }
   if (k === 'local' && /^[0-9a-f-]{36}$/.test(id || '')) return openPlace(id, 'atrasos');
-  if (k === 'empresa' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.company = null; openOver('company'); ui.company = await Store.company(id, ''); if (ui.modal === 'company') render(); return; }
+  if (k === 'empresa' && /^[0-9a-f-]{36}$/.test(id || '')) return openCompany(id);
   if (k === 'post' && /^[0-9a-f-]{36}$/.test(id || '')) { if (/^[0-9a-f-]{36}$/.test(cid || '')) ui.pvGoto = { cid }; return openPost(id); }
 }
 function openPendingGo() { const g = ui.pendingGo; if (!g || !ui.user) return; ui.pendingGo = null; openGo(g); }
@@ -8976,7 +9160,7 @@ async function openPendingUser() {
     const u = await Store.getUser(id); if (!u) return;
     ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user');
     if (u.restricted) return;
-    Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+    loadUserPosts(id);
   } catch { toast('Não foi possível abrir esse perfil.'); }
 }
 const profileLink = (id) => `${SITE}/p/${id}`;
@@ -8989,19 +9173,20 @@ async function shareProfile(id, name, mine) {
 async function openShareTo(o) {
   if (o.kind === 'post' && chCel()) return cptAbre(o);
   {
-    ui.shareTo = { ...o, people: null, q: '' }; openOver('shareto');
-    if (o.kind === 'quiz' && o.desafio) { try { ui.shareTo.people = (await Store.qdColegas()).people; } catch { ui.shareTo.people = []; } if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); } return; }
-    try {
-      const r = await Store.chatPeople(); ui.shareTo.people = r.people.filter((p) => p.id !== o.id || o.kind === 'post' || o.kind === 'story');
+    zera('shareto'); const sh = ui.shareTo = { ...o, people: null, q: '' }; openOver('shareto');
+    await busca('shareto', async () => {
+      if (o.kind === 'quiz' && o.desafio) return (await Store.qdColegas()).people;
+      const l = (await Store.chatPeople()).people.filter((p) => p.id !== o.id || o.kind === 'post' || o.kind === 'story');
+      if (o.kind !== 'fwd') return l;
       /* encaminhar: primeiro as conversas recentes (como no celular), depois o resto */
-      if (o.kind === 'fwd') { const rec = (chatState().list || (await Store.chats().then((x) => x.chats).catch(() => []))).filter((x) => x.other && x.other.id && !x.other.official && !x.pedido).map((x) => x.other); const ids = new Set(rec.map((x) => x.id)); ui.shareTo.people = rec.concat(ui.shareTo.people.filter((p) => !ids.has(p.id))); }
-    } catch { ui.shareTo.people = []; }
-    if (ui.modal === 'shareto') { const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); }
+      const rec = (chatState().list || (await Store.chats().then((x) => x.chats).catch(() => []))).filter((x) => x.other && x.other.id && !x.other.official && !x.pedido).map((x) => x.other), ids = new Set(rec.map((x) => x.id));
+      return rec.concat(l.filter((p) => !ids.has(p.id)));
+    }, (l) => { sh.people = l; }, () => { const b = ui.modal === 'shareto' && ui.shareTo === sh && document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); });
   }
 }
 function shareToList() {
   const p = ui.shareTo && ui.shareTo.people;
-  if (!p) return loadingBox;
+  if (!p) return espera('shareto');
   if (ui.shareTo.desafio) {
     /* lista do desafio: busca enquanto digita; primeiro quem eu sigo e com quem conversei, depois o resto */
     const nq = qdDobra((ui.shareTo.q || '').trim());
@@ -9246,9 +9431,10 @@ function pubFases(f, rot) {
     texto() { pinta('busy', btnFase('busy', { busy: rot })); },
     volta() { delete f.dataset.env; if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); } pinta('', ini); },
     falhou(e) {
+      if (e && e.cancelado) { fotosSobra(ui.sobrou); ui.sobrou = null; this.volta(); return toast('Envio cancelado. Seu texto e suas fotos continuam aqui.'); }
       delete f.dataset.env; if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); }
-      const sem = !navigator.onLine || /conex|internet|network|failed to fetch|tempo/i.test(String(e && e.message));
-      const msg = sem ? 'Sem internet agora.' : String((e && e.message) || 'Não deu para publicar agora.');
+      const sem = !navigator.onLine || (e && e.offline) || /conex|internet|network|failed to fetch|tempo/i.test(String(e && e.message));
+      const msg = e && e.demorou ? 'Demorou demais.' : sem ? 'Sem internet agora.' : String((e && e.message) || 'Não deu para publicar agora.');
       if (fe()) fe().textContent = '';
       pe(`<b>Não publicou.</b> ${esc(msg)} Seu texto e suas fotos continuam aqui.`);
       pinta('berr', 'Tentar de novo');
@@ -9308,6 +9494,8 @@ document.addEventListener('click', async (ev) => {
   if (!el) return;
   const a = el.dataset.action;
   const tk = ui.user ? travaDe(el) : '';
+  if (a === 'tenta') return void tentaDeNovo(el.dataset.k);
+  if (a === 'env-cancela') { el.disabled = true; ui.envParou = true; return Store.cancelaEnvio(); }
   if (tk) { if (travas.has(tk)) { ev.preventDefault(); if (a === 'crx-pick') closeRx(); return; } travaPoe(tk); }
   if (el.dataset.fig && ui.stX === 'fig') ui.stX = null; /* opção da folha de Figurinhas: fecha a folha e abre a opção */
   try {
@@ -9324,9 +9512,10 @@ document.addEventListener('click', async (ev) => {
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
       if (!ui.user) { closeRootModal(); return; }
+      if (el.tagName === 'BUTTON' && el.closest('form[data-form="post"]') && formPost() && formPost().dataset.env && Store.enviando && Store.enviando()) return Store.cancelaEnvio(); /* "Cancelar" durante o envio das fotos: para o envio, o texto fica */
       return void saiJanela();
     }
-    if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; ui.modal = 'user'; render(); if (u.restricted) return; Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
+    if (a === 'zoom-profile') { const id = el.dataset.id; ui.zoomUid = null; ui.stk = ui.stk || []; const u = await Store.getUser(id); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; ui.modal = 'user'; render(); if (u.restricted) return; loadUserPosts(id); return; }
     if (a === 'open-guide') { return ui.modal ? openOver('guide') : openModal('guide'); }
     if (a === 'show-terms') { ev.preventDefault(); if (!ui.user) { openRootModal(sheet('Regras do UniRad', TERMS)); return; } return openModal('terms'); }
     if (a === 'ring-open') {
@@ -9334,13 +9523,12 @@ document.addEventListener('click', async (ev) => {
       return abreRing(el.dataset.id);
     }
     if (a === 'u-posts') { const h = document.getElementById('upostsec') || document.getElementById('mypostsec'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    if (a === 'likers') { ui.lk = { id: el.dataset.id, q: '', people: null, more: false, next: null, total: 0, rx: {} }; if (ui.modal) openOver('likers'); else openModal('likers'); lkWatch(); return loadLikers(); }
+    if (a === 'likers') { zera('likers'); ui.lk = { id: el.dataset.id, q: '', people: null, more: false, next: null, total: 0, rx: {} }; if (ui.modal) openOver('likers'); else openModal('likers'); lkWatch(); return loadLikers(); }
     if (a === 'lk-msg') { const x = ((ui.lk && ui.lk.people) || []).find((y) => y.id === el.dataset.id); if (!x) return; try { const r = await Store.chatWith(x.id); return openChat(r.id, { id: x.id, name: x.name, avatar: x.avatar || '', verified: !!x.verified, verde: x.verde || '' }); } catch (e) { return toast(e.message); } }
     if (a === 'u-list') {
       const id = el.dataset.id, t = el.dataset.t === 'following' ? 'following' : 'followers';
-      ui.ulist = { id, t, name: ui.viewUser && ui.viewUser.id === id ? ui.viewUser.name : '', people: null }; openOver('ulist');
-      try { const r = await Store.userList(id, t); if (ui.ulist && ui.ulist.id === id && ui.ulist.t === t) ui.ulist.people = r.people || []; } catch (e) { if (ui.ulist) ui.ulist.err = e.message; }
-      if (ui.modal === 'ulist') render(); return;
+      ui.ulist = { id, t, name: ui.viewUser && ui.viewUser.id === id ? ui.viewUser.name : '', people: null }; zera('ulist'); openOver('ulist');
+      const L = ui.ulist; return void busca('ulist', () => Store.userList(id, t), (d) => { L.people = d.people || []; }, () => { if (ui.modal === 'ulist' && ui.ulist === L) render(); });
     }
     if (a === 'view-user' && (ui.modal === 'search' || ui.modal === 'srhall') && ui.sr && el.classList.contains('srp')) {
       const u = ((ui.sr.res && ui.sr.res.people) || []).find((x) => x.id === el.dataset.id) || srhList().find((x) => x.k !== 't' && x.id === el.dataset.id);
@@ -9358,7 +9546,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
     if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
-    if (a === 'open-people') { ui.ppl = null; openOver('people'); try { const r = await Store.people(0); ui.ppl = { list: r.people, more: r.more }; } catch (e) { toast(e.message); } if (ui.modal === 'people') render(); return; }
+    if (a === 'open-people') { zera('people'); ui.ppl = null; openOver('people'); return void busca('people', () => Store.people(0), (d) => { ui.ppl = { list: d.people, more: d.more }; }, seModal('people')); }
     if (a === 'ppl-more') { const d = ui.ppl; if (!d) return; try { const r = await Store.people(d.list.length); d.list = d.list.concat(r.people); d.more = r.more; } catch (e) { toast(e.message); } return render(); }
     if (a === 'ppl-follow') {
       const p = ((ui.ppl || {}).list || []).find((x) => x.id === el.dataset.id); if (!p) return;
@@ -9433,7 +9621,7 @@ document.addEventListener('click', async (ev) => {
       rt.steps = buildSteps(rt); rt.i = 0; ui.modal = 'rate'; return render();
     }
     if (a === 'open-place') { return openPlace(el.dataset.id, el.dataset.pt); }
-    if (a === 'open-company') { ui.company = null; openOver('company'); ui.company = await Store.company(el.dataset.id, el.dataset.place || ''); if (ui.modal === 'company') render(); return; }
+    if (a === 'open-company') return openCompany(el.dataset.id, el.dataset.place || '');
     if (a === 'ptab') { ui.ptab = el.dataset.v; return render(); }
     if (a === 'watch') {
       const d = el.dataset.kind === 'company' ? ui.company : ui.place;
@@ -9479,7 +9667,7 @@ document.addEventListener('click', async (ev) => {
       ui.rt = { council: c.id, pname: councilName(c), mineP: { ...c.mine }, mineC: {}, steps: COUNCIL_META.map((m) => ({ m, target: 'council' })), i: 0 };
       return openOver('rate');
     }
-    if (a === 'open-demands') { ui.demands = null; openOver('demands'); try { ui.demands = (await Store.demands()).demands; } catch (e) { toast(e.message); } if (ui.modal === 'demands') render(); return; }
+    if (a === 'open-demands') { zera('demands'); ui.demands = null; openOver('demands'); return void buscaCobr(); }
     if (a === 'new-demand') { ui.dnew = { body: 'crtr', text: '' }; return openOver('dnew'); }
     if (a === 'dbody') { const t = document.getElementById('dtext'); if (t) ui.dnew.text = t.value; ui.dnew.body = el.dataset.v; return render(); }
     if (a === 'send-demand') {
@@ -9488,7 +9676,7 @@ document.addEventListener('click', async (ev) => {
       err(''); pinta(true);
       try { await Store.createDemand(dn.body, dn.text, cidDe('cobranca', [dn.body, dn.text.trim()])); } catch (e) { pinta(false); if (ui.modal === 'dnew' && ui.dnew === dn) err(e.message); else toast(e.message); return; }
       dn.busy = false; tent.delete('cobranca');
-      ui.demands = null; if (ui.modal === 'dnew' && ui.dnew === dn) closeModal(); try { ui.demands = (await Store.demands()).demands; } catch { /* ignorado */ } render(); toast('Cobrança publicada.'); return;
+      ui.demands = null; if (ui.modal === 'dnew' && ui.dnew === dn) closeModal(); zera('demands'); await buscaCobr(); render(); toast('Cobrança publicada.'); return;
     }
     if (a === 'support-demand') {
       const d = ui.demands.find((x) => x.id === el.dataset.id); if (!d) return;
@@ -9521,14 +9709,15 @@ document.addEventListener('click', async (ev) => {
     if (a === 'sn-fila-pub') {
       /* publica todas, uma por vez; a que já foi não vai de novo; se uma falhar, só ela é reenviada no próximo toque */
       const n = ui.sn, f = n && n.fila; if (!f || ui.stEnviando) return; filaSalva(); ui.stEnviando = true; render();
-      const ofc = atuOn(); let okN = 0;
+      const ofc = atuOn(); let okN = 0, parou = false; ui.envParou = false;
       for (const it of f.itens) {
         if (it.ok) { okN++; continue; } it.err = '';
-        try { it.key = it.key || await Store.upload(it.blob); const cap = String(it.cap || '').trim(); await Store.createStory({ cid: cidDe('fila' + f.itens.indexOf(it), [cap, it.pedido, ofc, !!n.anon], it.blob), text: cap, caption: cap, stickers: it.pedido, bg: 0, image: it.key, anon: !ofc && !!n.anon, asOfc: ofc, ...(it === f.itens[0] ? vezPedido(n) : {}) }); tent.delete('fila' + f.itens.indexOf(it)); it.ok = true; okN++; }
-        catch (e) { it.err = e.message || 'Não foi possível enviar.'; }
+        try { it.key = it.key || await envPilula(() => Store.upload(it.blob)); const cap = String(it.cap || '').trim(); await Store.createStory({ cid: cidDe('fila' + f.itens.indexOf(it), [cap, it.pedido, ofc, !!n.anon], it.blob), text: cap, caption: cap, stickers: it.pedido, bg: 0, image: it.key, anon: !ofc && !!n.anon, asOfc: ofc, ...(it === f.itens[0] ? vezPedido(n) : {}) }); tent.delete('fila' + f.itens.indexOf(it)); it.ok = true; okN++; }
+        catch (e) { if (e.cancelado) { parou = true; break; } it.err = e.message || 'Não foi possível enviar.'; }
       }
       ui.stEnviando = false; loadStories();
       if (okN === f.itens.length) { f.itens.forEach((x) => URL.revokeObjectURL(x.url)); ui.sn = null; ui.stFoto = false; stopCam(); ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-2); render(); toast(okN > 1 ? `${okN} status publicados.` : 'Status publicado.'); return; }
+      if (parou) { filaAbre(f.itens.findIndex((x) => !x.ok)); return toast(okN ? `Envio cancelado. ${okN} de ${f.itens.length} já ${okN > 1 ? 'foram publicados' : 'foi publicado'}.` : 'Envio cancelado.'); }
       const k = f.itens.findIndex((x) => !x.ok), falhou = f.itens.length - okN, e1 = f.itens[k].err;
       filaAbre(k); toast(`${okN} de ${f.itens.length} publicados. ${falhou > 1 ? `${falhou} não foram` : '1 não foi'}: ${e1}`, false, 5000);
       return;
@@ -9551,7 +9740,7 @@ document.addEventListener('click', async (ev) => {
       if (n.mode === 'foto' && !n.blob) return toast('Tire ou escolha uma foto.');
       n.busy = true; el.disabled = true; el.style.opacity = '.6'; const rot = el.textContent; el.textContent = 'Enviando…';
       try {
-        const image = n.mode === 'foto' ? await Store.upload(n.blob) : null;
+        const image = n.mode === 'foto' ? await subir(n.blob) : null;
         await Store.createStory({ cid: cidDe('status', [text, n.mode, n.bg, !!n.asOfc, !!n.anon, vezPedido(n)], n.mode === 'foto' ? n.blob : null), text, bg: n.mode === 'texto' ? n.bg : 0, image, anon: !n.asOfc && n.anon, asOfc: !!n.asOfc, ...vezPedido(n) }); tent.delete('status');
         if (n.mode === 'texto') pushRecentBg(n.bg);
       } catch (e) { n.busy = false; el.disabled = false; el.style.opacity = ''; el.textContent = rot; return toast(e.message); }
@@ -9631,11 +9820,11 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'st-com-lista') { stCJan(true); return; } /* dono: o balão abre a mesma janela de comentários, com × para apagar */
     if (a === 'st-views') {
-      const sv = ui.sv; sv.panel = !sv.panel; sv.viewers = null; sv.numeros = null; const s = storyList()[sv.g].stories[sv.i];
+      zera('stviews'); const sv = ui.sv; sv.panel = !sv.panel; sv.viewers = null; sv.numeros = null; const s = storyList()[sv.g].stories[sv.i];
       const ov = document.getElementById('stv'); ov.outerHTML = modalStory(); bindStory();
       if (sv.panel && stTemEnq(s)) stEnqCarrega(s, true);
       if (sv.panel && stItem(s, 'ask')) stAskCarrega(s, true);
-      if (sv.panel) { try { const r = await Store.storyViews(s.id); if (ui.sv === sv && sv.panel) { sv.viewers = r.views; sv.numeros = r.numeros || null; const o2 = document.getElementById('stv'); if (o2) { o2.outerHTML = modalStory(); bindStory(); } } } catch (e) { toast(e.message); } }
+      if (sv.panel) busca('stviews', () => Store.storyViews(s.id), (r) => { if (ui.sv === sv) { sv.viewers = r.views; sv.numeros = r.numeros || null; } }, () => { const o2 = ui.sv === sv && sv.panel && document.getElementById('stv'); if (o2) { o2.outerHTML = modalStory(); bindStory(); } });
       return;
     }
     if (a === 'st-del') {
@@ -9822,7 +10011,7 @@ document.addEventListener('click', async (ev) => {
         /* nota do conselho: fundo com o nome do conselho e o adesivo para votar dentro do status */
         const c = s.nota ? (ui.councils || []).find((x) => x.id === s.nota) : null;
         const bl = c ? await councilImage(c, document.documentElement.dataset.theme === 'dark', true) : s.blob;
-        const key = await Store.upload(bl, { w: 1080, h: 1920 });
+        const key = await subir(bl, { w: 1080, h: 1920 });
         stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = c ? { id: c.id } : null;
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
         if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
@@ -9966,10 +10155,10 @@ document.addEventListener('click', async (ev) => {
     if (a === 'news-kind') { const ta = document.querySelector('[data-form="news"] textarea[name="cap"]'); ui.newsCap = ta ? ta.value : ''; ui.newsKind = el.dataset.v === 'novidade' ? 'novidade' : 'news'; render(); return; }
     if (a === 'news-pick') { const fi = document.getElementById('newsIn'); if (fi) fi.click(); return; }
     if (a === 'open-notifs') {
-      ui.notifs = null; ui.nbox = atuOn() ? 'unirad' : 'eu'; openModal('notifs');
+      zera('notifs'); ui.notifs = null; ui.nbox = atuOn() ? 'unirad' : 'eu'; openModal('notifs');
       return loadNotifs();
     }
-    if (a === 'nbox') { ui.nbox = el.dataset.v === 'unirad' ? 'unirad' : 'eu'; ui.notifs = null; render(); return loadNotifs(); }
+    if (a === 'nbox') { ui.nbox = el.dataset.v === 'unirad' ? 'unirad' : 'eu'; zera('notifs'); ui.notifs = null; render(); return loadNotifs(); }
     if (a === 'atu-open') return ui.modal ? openOver('atu') : openModal('atu');
     if (a === 'atu-off') { atuSet(false); render(); toast('Você voltou à sua conta pessoal.'); return; }
     if (a === 'atu-pick') {
@@ -9982,7 +10171,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'pa-no') { document.querySelector('.pushask')?.remove(); try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } return; }
     if (a === 'push-retry') { if (await enablePush()) { closeModal(); render(); } return; }
     if (a === 'enable-push') { if (await enablePush()) render(); return; }
-    if (a === 'open-agd') { ui.agd = null; openModal('agd'); try { ui.agd = await Store.agendados(); } catch (e) { toast(e.message); ui.agd = { itens: [], pode: podeAgendar(), max: 10 }; } if (ui.modal === 'agd') render(); return; }
+    if (a === 'open-agd') { zera('agd'); ui.agd = null; openModal('agd'); return void busca('agd', () => Store.agendados(), (d) => { ui.agd = d; }, seModal('agd'), 'x'); }
     if (a === 'agd-edit') { ui.agdEd = el.dataset.id; return openOver('agdedit'); }
     if (a === 'agd-cancel') {
       if (!confirm('Cancelar este post agendado? Ele não vai ser publicado.')) return;
@@ -9990,7 +10179,7 @@ document.addEventListener('click', async (ev) => {
       if (ui.agd) ui.agd.itens = ui.agd.itens.filter((x) => x.id !== el.dataset.id);
       toast('Post agendado cancelado.'); return render();
     }
-    if (a === 'open-saved') { ui.bookmarks = null; openModal('saved'); try { ui.bookmarks = (await Store.saved()).posts; } catch (e) { toast(e.message); } if (ui.modal === 'saved') render(); return; }
+    if (a === 'open-saved') { zera('saved'); ui.bookmarks = null; openModal('saved'); return void busca('saved', () => Store.saved(), (d) => { ui.bookmarks = d.posts; }, seModal('saved'), 'x'); }
     if (a === 'saved-open') return openPost(el.dataset.id);
     if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(e.message); } return; }
     if (a === 'save-post') {
@@ -10009,15 +10198,15 @@ document.addEventListener('click', async (ev) => {
     if (a === 'ofc-follow') { if (!ui.user) return; ui.user.ofc = true; render(); try { await Store.follow('unirad'); toast('Pronto! Você segue o UniRad.'); maybeAskPush(); } catch (e) { ui.user.ofc = false; render(); toast(e.message); } return; }
     if (a === 'selo-info') { toast(seloTxt(el.dataset.v)); return; }
     if (a === 'ofc-info') { toast('Conta oficial do UniRad: publicações da equipe fundadora.'); return; }
-    if (a === 'open-following') { ui.fol = null; openModal('followers'); try { ui.fol = await Store.requests(); } catch (e) { toast(e.message); } if (ui.modal === 'followers') { render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); } return; }
+    if (a === 'open-following') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), (d) => { ui.fol = d; }, () => { if (ui.modal !== 'followers') return; render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); }); }
     if (a === 'fol-unfollow') { const id = el.dataset.id; if (!ui.fol) return; const prev = ui.fol.following; ui.fol.following = prev.filter((x) => x.id !== id); if (ui.user && ui.user.following) ui.user.following -= 1; render(); try { await Store.follow(id); } catch (e) { ui.fol.following = prev; render(); toast(e.message); } return; }
-    if (a === 'open-blocked') { ui.blk = null; openModal('blocked'); try { ui.blk = (await Store.blocked()).people; } catch (e) { toast(e.message); ui.blk = []; } if (ui.modal === 'blocked') render(); return; }
+    if (a === 'open-blocked') { zera('blocked'); ui.blk = null; openModal('blocked'); return void busca('blocked', () => Store.blocked(), (d) => { ui.blk = d.people; }, seModal('blocked'), 'x'); }
     if (a === 'blk-unblock') {
       const id = el.dataset.id; el.disabled = true;
       try { await Store.blockUser(id, false); } catch (e) { el.disabled = false; toast(e.message); return; }
       ui.blk = (ui.blk || []).filter((x) => x.id !== id); if (ui.modal === 'blocked') render(); toast('Pessoa desbloqueada.'); refresh({ quiet: true }); return;
     }
-    if (a === 'open-followers') { ui.fol = null; openModal('followers'); try { ui.fol = await Store.requests(); } catch (e) { toast(e.message); } if (ui.modal === 'followers') render(); return; }
+    if (a === 'open-followers') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), (d) => { ui.fol = d; }, seModal('followers')); }
     if (a === 'req') {
       const id = el.dataset.id, act = el.dataset.act;
       try { await Store.answerRequest(id, act); } catch (e) { return toast(e.message); }
@@ -10114,7 +10303,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'chat-open' && ev.target.closest && ev.target.closest('.chrow .avatar') && el.dataset.uid) {
       const id = el.dataset.uid, u = await Store.getUser(id); if (!u) return;
       ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user');
-      if (!u.restricted) Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+      if (!u.restricted) loadUserPosts(id);
       return;
     }
     if (a === 'chatrow-profile') { const r = chatState().rowMenu; closeModal(); if (!r) return; const u = await Store.getUser(r.uid).catch(() => null); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user'); if (!u.restricted) Store.userPosts(r.uid).then((q) => { if (ui.viewUser && ui.viewUser.id === r.uid) { ui.userPosts = q.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
@@ -10243,15 +10432,20 @@ document.addEventListener('click', async (ev) => {
       if (p.foto) {
         /* foto minha: o mesmo envio da tela antiga (mesma foto já reduzida, mesmo upload, anônimo e "como UniRad" como antes) */
         const n=ui.sn; if(!n||!(n.blob||n.key)){ ui.stEnviando=false; render(); return toast('Tire ou escolha uma foto.'); }
+        const subiu=[]; ui.envParou=false; const segue=()=>{ if (ui.envParou) throw semEnvio(); };
         try {
           /* vídeo primeiro (é ele que tem limite); se algo falhar depois, o arquivo já enviado é reaproveitado e não conta de novo */
-          if (n.video && !n.video.key) n.video.key = await Store.uploadVideo(n.video.blob, n.video.seg, (p) => vAnelPct('sedenv', p));
-          const image=n.key||(n.video&&n.video.capa)||await Store.upload(n.blob); if (n.video) n.video.capa=image; /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
+          if (n.video && !n.video.key) n.video.key = await comRetorno(() => { vAnelPct('sedenv', 0); return Store.uploadVideo(n.video.blob, n.video.seg, (p) => vAnelPct('sedenv', p)); }, 'O vídeo'); segue();
+          const image=n.key||(n.video&&n.video.capa)||await subir(n.blob); if (!n.key) subiu.push([image,n.blob]); if (n.video) n.video.capa=image; segue(); /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
           const cid=cidDe('status',[caption,stickers&&{...stickers,w:0,h:0},ui.stDraw&&ui.stDraw.strokes.length,!!n.anon,ofc,vezPedido(n),svPedido()],n.blob||n.key);
-          let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
-          { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await Store.upload(f2.blob,{w:f2.w,h:f2.h}); } } /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
+          let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { subiu.push([key]); stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
+          { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await subir(f2.blob,{w:f2.w,h:f2.h}); subiu.push([f2.key,f2.blob]); } }
+          segue(); document.querySelectorAll('.envcan').forEach((b)=>b.remove()); /* daqui em diante já é publicar: não dá mais para cancelar */ /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
           await Store.createStory({cid,text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...svPedido(),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); tent.delete('status'); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
-        catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
+        catch(e) { ui.stEnviando=false;
+          /* cancelou: apaga do servidor o que já tinha subido; no editor nada se perde */
+          if (e.cancelado) { subiu.forEach(([k,b])=>Store.apagaEnvio(k,b)); if (n.video) { Store.apagaVideo(n.video.key); n.video.key=null; n.video.capa=null; } if (ui.stFoto2) ui.stFoto2.key=null; }
+          if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
         ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); if(n.video)URL.revokeObjectURL(n.video.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
       const ofcP=atuOn(); try { await Store.createStory({cid:cidDe('status',[p.id,caption,stickers&&{...stickers,w:0,h:0},ui.stBg||0,ofcP,!!(ui.user&&ui.user.anon)]),fromPost:p.id,bg:ui.stBg||0,anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); tent.delete('status'); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
@@ -10307,7 +10501,7 @@ document.addEventListener('click', async (ev) => {
       const u = await Store.getUser(id); if (!u) return;
       ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; if (ui.modal === 'cmenu') { ui.modal = 'chat'; if (ui.stk) ui.stk.pop(); }
       openOver('user');
-      if (!u.restricted) Store.userPosts(id).then((r) => { if (ui.viewUser && ui.viewUser.id === id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+      if (!u.restricted) loadUserPosts(id);
       return;
     }
     if (a === 'cm-copy') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === c.menu.id); closeModal(); if (m) { try { await navigator.clipboard.writeText(m.text); toast('Mensagem copiada.'); } catch { toast('Não foi possível copiar.'); } } return; }
@@ -10338,7 +10532,7 @@ document.addEventListener('click', async (ev) => {
       toast(on ? 'Pessoa bloqueada.' : 'Pessoa desbloqueada.');
       const nu = await Store.getUser(u.id).catch(() => null); if (!nu || !ui.viewUser || ui.viewUser.id !== u.id) return;
       ui.viewUser = nu; ui.userPosts = nu.restricted ? [] : null; if (ui.modal === 'user') render();
-      if (!nu.restricted) Store.userPosts(u.id).then((r) => { if (ui.viewUser && ui.viewUser.id === u.id) { ui.userPosts = r.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; });
+      if (!nu.restricted) loadUserPosts(u.id);
       refresh({ quiet: true }); return;
     }
     if (a === 'report-user') {
@@ -10386,6 +10580,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'pick-region') { ui.regionPick = Number(el.dataset.id); document.getElementById('picked').innerHTML = pickedHtml(); document.getElementById('reglist').innerHTML = regionListHtml(); return; }
     if (a === 'go-home') { if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
     if (a === 'tab') {
+      for (const k of ['meusposts', 'meusalvos', 'ofcprof', 'ofcsalvos']) if (falhas[k]) zera(k); /* voltou ao Perfil: tenta de novo */
       const t = el.dataset.t;
       if (t === ui.tab) { if (t === 'inicio' && (ui.fresh || []).length) return freshShow(); window.scrollTo(0, 0); return; }
       if (ui.tab === 'inicio') pushH(); else if (t === 'inicio') popSilently();
@@ -10403,9 +10598,9 @@ document.addEventListener('click', async (ev) => {
     if (a === 'mo-clear') { const mo = ui.mo; if (!mo) return; mo[el.dataset.k] = null; if (el.dataset.k === 'pl') mo.q = ''; else mo.cq = ''; return moRefresh(); }
     if (a === 'mo-pedir') { const ts = document.querySelector('[data-form=delay] select[name=type]'); if (ts && ui.mo) ui.mo.type = ts.value; ui.moPed = 'hospital'; return openOver('mopedido'); }
     if (a === 'mo-pedk') { const i = document.querySelector('[data-form=mopedido] input[name=name]'); const v = i ? i.value : ''; ui.moPed = el.dataset.v; render(); const j = document.querySelector('[data-form=mopedido] input[name=name]'); if (j) j.value = v; return; }
-    if (a === 'mural-empresa') { ui.company = null; openOver('company'); ui.company = await Store.company(el.dataset.id, ''); if (ui.modal === 'company') render(); return; }
+    if (a === 'mural-empresa') return openCompany(el.dataset.id);
     if (a === 'mural-share') return openMuralShare(el.dataset.k, el.dataset.id);
-    if (a === 'open-agenda') { ui.agenda = null; ui.agScope = 'regiao'; openModal('agenda'); loadAgenda(); return; }
+    if (a === 'open-agenda') { zera('agenda'); ui.agenda = null; ui.agScope = 'regiao'; openModal('agenda'); loadAgenda(); return; }
     if (a === 'ag-more') {
       if (ui.agBusy || !ui.agenda) return; ui.agBusy = true; render();
       try { const r = await Store.events(ui.agScope || 'regiao', ui.agenda.length); const have = new Set(ui.agenda.map((e) => e.id)); ui.agenda = ui.agenda.concat(r.events.filter((e) => !have.has(e.id))); ui.agMore = !!r.more; } catch (e) { toast(e.message); }
@@ -10438,12 +10633,12 @@ document.addEventListener('click', async (ev) => {
       try { await Store.banMember(ui.commId, x.id, false); } catch (e) { toast(e.message); return; }
       ui.commMem = ui.commMem.filter((y) => y.id !== x.id); toast('Pessoa desbanida. Ela pode entrar de novo.'); render(); return;
     }
-    if (a === 'ag-scope') { ui.agScope = el.dataset.v; ui.agenda = null; render(); loadAgenda(); return; }
+    if (a === 'ag-scope') { ui.agScope = el.dataset.v; zera('agenda'); ui.agenda = null; render(); loadAgenda(); return; }
     if (a === 'ev-new') return openOver('evnew');
     if (a === 'ev-going') { const r = await Store.goingEvent(el.dataset.id); const e = (ui.agenda || []).find((x) => x.id === el.dataset.id); if (e) { e.iam = r.iam; e.going = r.going; render(); } return; }
     if (a === 'ev-del') { if (!confirm('Apagar este evento?')) return; await Store.deleteEvent(el.dataset.id); loadAgenda(); return; }
-    if (a === 'open-comms') { ui.comms = null; ui.commQ = ''; openModal('comms'); loadComms(); return; }
-    if (a === 'comm-open') { ui.commId = el.dataset.id; ui.commMenu = false; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
+    if (a === 'open-comms') { zera('comms'); ui.comms = null; ui.commQ = ''; openModal('comms'); loadComms(); return; }
+    if (a === 'comm-open') { zera('comm'); ui.commId = el.dataset.id; ui.commMenu = false; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
     if (a === 'comm-new') { ui.commColor = 0; return openOver('commnew'); }
     if (a === 'comm-color') { ui.commColor = Number(el.dataset.i); el.parentElement.querySelectorAll('.ccol').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return await loadComm(); }
@@ -10451,7 +10646,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
     if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
     if (a === 'comm-post') { ui.postText = ''; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; ui.postComm = ui.commId; rascAbre('c' + ui.commId); return openOver('post'); }
-    if (a === 'comm-members') { ui.commMem = null; openOver('commmem'); try { ui.commMem = (await Store.communityMembers(ui.commId)).members; } catch (e) { toast(e.message); } if (ui.modal === 'commmem') render(); return; }
+    if (a === 'comm-members') { zera('commmem'); ui.commMem = null; openOver('commmem'); const id = ui.commId; return void busca('commmem', () => Store.communityMembers(id), (d) => { ui.commMem = d.members; }, seModal('commmem')); }
     if (a === 'comm-kick') { if (!confirm('Remover este membro da comunidade? Ele pode entrar de novo.')) return; await Store.kickMember(ui.commId, el.dataset.id); ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
     if (a === 'post-apresento') {
       /* texto de partida, a pessoa edita antes de publicar; nada é publicado sozinho */
@@ -10624,6 +10819,7 @@ async function clearLocalData() {
 }
 function resetSession() {
   atuSet(false); /* sair da conta desliga o modo UniRad */
+  guardado.clear(); zera(...Object.keys(falhas), ...Object.keys(buscas));
   ui.user = null; ui.screen = 'welcome'; ui.regionPick = null; ui.regionQuery = ''; ui.modal = null; ui.tab = 'inicio'; ui.view = 'mine'; ui.stats = null; ui.posts = null; ui.side = null;
 }
 
@@ -10634,7 +10830,7 @@ document.addEventListener('change', async (ev) => {
   if (el.id === 'avatarIn' && el.files && el.files[0]) {
     try {
       const blob = await avTrimBlob(await processImage(el.files[0], 512, 0.85));
-      const key = await Store.upload(blob);
+      const key = await subir(blob);
       await Store.saveProfile({ avatar: key }); ui.user.avatar = key; toast('Foto atualizada.'); render();
     } catch (e) { toast(e.message); }
     el.value = ''; return;
@@ -10802,7 +10998,7 @@ document.addEventListener('submit', async (ev) => {
       if (title.length < 3) return err('Dê um título para o evento.');
       if (!d.get('date')) return err('Informe a data do evento.');
       busy(f, true);
-      try { await Store.createEvent({ title, kind: String(d.get('kind')), date: String(d.get('date')), time: String(d.get('time') || ''), place: String(d.get('place') || '').trim(), description: String(d.get('description') || '').trim(), scope: String(d.get('scope')) }); } finally { busy(f, false); }
+      try { const ev1 = { title, kind: String(d.get('kind')), date: String(d.get('date')), time: String(d.get('time') || ''), place: String(d.get('place') || '').trim(), description: String(d.get('description') || '').trim(), scope: String(d.get('scope')) }; await Store.createEvent({ ...ev1, cid: cidDe('evento', ev1) }); tent.delete('evento'); } finally { busy(f, false); }
       closeModal(); toast('Evento divulgado.'); loadAgenda(); return;
     }
     if (kind === 'commnew') {
@@ -10810,8 +11006,8 @@ document.addEventListener('submit', async (ev) => {
       if (name.length < 3) return err('Dê um nome de pelo menos 3 letras.');
       busy(f, true);
       let r;
-      try { r = await Store.createCommunity({ name, description: String(d.get('description') || '').trim(), color: ui.commColor || 0 }); } finally { busy(f, false); }
-      ui.comms = null; ui.commId = r.id; ui.comm = null; ui.commPosts = null;
+      try { const c1 = { name, description: String(d.get('description') || '').trim(), color: ui.commColor || 0 }; r = await Store.createCommunity({ ...c1, cid: cidDe('comunidade', c1) }); tent.delete('comunidade'); } finally { busy(f, false); }
+      zera('comm'); ui.comms = null; ui.commId = r.id; ui.comm = null; ui.commPosts = null;
       ui.modal = 'comm'; ui.stk = (ui.stk || []).slice(0, -1).concat([ui.stk && ui.stk.length ? ui.stk[ui.stk.length - 1] : null]);
       render(); loadComm(); return;
     }
@@ -10848,8 +11044,8 @@ document.addEventListener('submit', async (ev) => {
         pub.liga();
         try {
           const fx = await sobeFotos(pub.foto);
-          await Store.agendar({ quando, cat, poll, concurso, image: fx.image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
-          rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
+          await Store.agendar({ cid: cidDe('agd', [quando, cat, poll, concurso, text, !!d.get('anon'), fx]), quando, cat, poll, concurso, image: fx.image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+          rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = []; ui.sobrou = null; tent.delete('agd');
         } catch (e) { return pub.falhou(e); }
         pub.volta();
         try { localStorage.setItem('unirad-agd', '1'); } catch { /* sem armazenamento */ }
@@ -10863,7 +11059,7 @@ document.addEventListener('submit', async (ev) => {
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
         if (d.get('official')) ui.ofcProf = null; /* o Perfil do UniRad recarrega com o post novo */
         res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
-        rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = [];
+        rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = []; ui.sobrou = null;
       } catch (e) { return pub.falhou(e); }
       pub.volta();
       if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
@@ -10916,14 +11112,14 @@ document.addEventListener('submit', async (ev) => {
       if (f.dataset.kind === 'novidade') {
         if (cap.length < 10) return err('Escreva o texto da novidade.');
         busy(f, true);
-        try { const image = ui.newsBlob ? await uploadPostPhoto(ui.newsBlob) : null; await Store.addPost({ cat: 'novidade', scope: 'brasil', anon: false, official: true, image, text: cap }); } finally { busy(f, false); }
+        try { const image = ui.newsBlob ? await uploadPostPhoto(ui.newsBlob, subir) : null; await Store.addPost({ cid: cidDe('news', cap, ui.newsBlob), cat: 'novidade', scope: 'brasil', anon: false, official: true, image, text: cap }); tent.delete('news'); } finally { busy(f, false); }
         ui.newsBlob = null; ui.newsCap = ''; closeModal(); toast('Novidade publicada.'); return refresh({ quiet: true });
       }
       if (!ui.newsBlob) return err('Escolha a imagem da notícia.');
       if (cap.length < 10) return err('Escreva a descrição da notícia.');
       if (sr.length < 3) return err('Informe a fonte. Notícia sem fonte não sai.');
       busy(f, true);
-      try { const image = await uploadPostPhoto(ui.newsBlob); await Store.addPost({ cat: 'geral', scope: 'brasil', anon: false, official: true, image, text: `📰 ${cap}\n\nFonte: ${sr}` }); } finally { busy(f, false); }
+      try { const image = await uploadPostPhoto(ui.newsBlob, subir); await Store.addPost({ cid: cidDe('news', [cap, sr], ui.newsBlob), cat: 'geral', scope: 'brasil', anon: false, official: true, image, text: `📰 ${cap}\n\nFonte: ${sr}` }); tent.delete('news'); } finally { busy(f, false); }
       ui.newsBlob = null; closeModal(); toast('Notícia publicada.'); return refresh({ quiet: true });
     }
     if (kind === 'edit') {
@@ -10963,7 +11159,8 @@ document.addEventListener('submit', async (ev) => {
       await clearLocalData(); resetSession(); toast('Conta apagada.');
       return render();
     }
-  } catch (e) { err(e.message); if (!/^(signup1?|login|reset)$/.test(kind)) toast(e.message); } /* telas de entrada: só o texto vermelho, o balão cobria o botão */
+  } catch (e) { if (e.demorou) { const b = f.isConnected && f.querySelector('button[type=submit]'); if (b) { const h = b.innerHTML; b.innerHTML = 'Demorou demais. Tentar de novo'; f.addEventListener('input', () => { b.innerHTML = h; }, { once: true }); } }
+    err(e.message); if (!/^(signup1?|login|reset)$/.test(kind)) toast(e.message); } /* telas de entrada: só o texto vermelho, o balão cobria o botão */
 });
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!ui.user) render(); });
@@ -11191,6 +11388,11 @@ function chatOnResume() {
 window.addEventListener('pageshow', chatOnResume);
 window.addEventListener('focus', chatOnResume);
 window.addEventListener('online', chatOnResume);
+/* a internet voltou: a tela que estava com "Não carregou" ou mostrando o que já tinha se atualiza sozinha */
+window.addEventListener('online', () => {
+  if (!ui.user) return; const f = falhas[ui.tab]; if (f && f.velho) refresh({ quiet: true });
+  new Set([...document.querySelectorAll('.naocar [data-k]')].map((b) => b.dataset.k)).forEach((k) => tentaDeNovo(k));
+});
 document.addEventListener('resume', chatOnResume);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
@@ -11332,13 +11534,15 @@ async function loadSide(force) {
   if (ui.side && !force) return;
   ui.side = ui.side || { notifs: null, events: null };
   const [n, e] = await Promise.allSettled([Store.notifs(atuOn() ? 'unirad' : undefined), Store.events(atuOn() ? 'brasil' : 'regiao')]);
-  ui.side = { notifs: n.status === 'fulfilled' ? n.value.items || [] : [], events: e.status === 'fulfilled' ? e.value.events || [] : [] };
+  const ruim = n.status !== 'fulfilled' ? n.reason : e.status !== 'fulfilled' ? e.reason : null, pinta = () => { const c = document.querySelector('.rcol'); if (c) c.outerHTML = rightCol(); };
+  if (ruim) falha('side', ruim, () => loadSide(true), pinta); else delete falhas.side;
+  ui.side = { notifs: n.status === 'fulfilled' ? n.value.items || [] : null, events: e.status === 'fulfilled' ? e.value.events || [] : null };
   const old = document.querySelector('.rcol'); if (old) old.outerHTML = rightCol();
 }
 function rightCol() {
   if (Store.mode !== 'api' || !ui.user) return '';
   if (!ui.side) setTimeout(() => loadSide(), 0);
-  const sd = ui.side || {}, wait = loadingBox;
+  const sd = ui.side || {}, wait = espera('side');
   const ppl = (atuOn() ? [] : sgList()).slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b>${esc(p.name)}${selo(p)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
   const nts = !sd.notifs ? wait : sd.notifs.length ? sd.notifs.slice(0, 3).map((n) => `<button class="rcn ${n.read ? '' : 'new'}" data-action="open-notifs"><span>${esc(n.text)}</span><small class="muted"> · ${agoA(n)}</small></button>`).join('') : '<p class="muted small">Nenhum aviso ainda.</p>';
   const evs = !sd.events ? wait : sd.events.length ? sd.events.slice(0, 2).map((e) => { const d = evDate(e.date); return `<button class="rce" data-action="open-agenda"><span class="rced"><b>${d.dia}</b>${d.mes}</span><span><b>${esc(e.title)}</b><small class="muted">${d.sem}${e.time ? ', ' + esc(e.time) : ''}${e.place ? ' · ' + esc(e.place) : ''}</small></span></button>`; }).join('') : `<p class="muted small">${atuOn() ? 'Nenhum evento no Brasil todo.' : 'Nenhum evento na sua região.'}</p>`;
