@@ -70,6 +70,10 @@ const verdeDe0 = (u) => (u && u.verified && (u.cortesia === 2 || (u.selo_ate || 
    (verified, student, verde), no mesmo formato que o app já usa. Quem chama não usa em anônimo nem na conta oficial. */
 export const SELO_COL = (a) => `(COALESCE(${a}.verified, 0) || '|' || (${a}.role = '${ROLE_EST}') || '|' || COALESCE(${VERDE(a)}, ''))`;
 export const seloDe = (s) => { const [v, e, g] = String(s || '').split('|'); return { ...(v === '1' ? { verified: true } : {}), ...(e === '1' ? { student: true } : {}), ...(g && v === '1' ? { verde: g } : {}) }; };
+/* autor do post mostrado no cartão do status (consulta com "s" = stories). Post anônimo: só o rótulo genérico, o mesmo do feed
+   (Estudante/Profissional anônimo), e nunca a foto. Buscas pela chave primária de posts e users. */
+export const P_AUTOR = `(SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN CASE WHEN EXISTS (SELECT 1 FROM users pu WHERE pu.id = p.user_id AND pu.role = '${ROLE_EST}') THEN 'Estudante anônimo' ELSE 'Profissional anônimo' END ELSE p.author_name END FROM posts p WHERE p.id = s.post_id)`;
+export const P_AVATAR = '(SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id)';
 /* só acrescenta o campo quando é verde: para quem não tem, a resposta fica igual à de antes */
 export const comVerde = (o, v) => (v ? { ...o, verde: v } : o);
 /* selo verde de quem comentou: lê só quem tem assinatura (poucas linhas), não todo autor de comentário */

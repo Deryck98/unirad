@@ -19,7 +19,7 @@ import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX, VENDA_DIA_MAX } from '../limites.
 import { hasAnuncio, AD_OK, vendaDoStatus, vendaOut, anunciosDaVez, tocouVenda, numerosVenda, denunciaVenda } from './anuncio.js';
 import { hasVideo, videoRota, videoDoStatus, serveVideo, tiraVideo, videosDaConta, limpaVideos } from './statusvideo.js';
 import { lojaApi, hasLoja, lojaAberta } from './loja.js';
-import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto } from './selo.js';
+import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto, P_AUTOR, P_AVATAR } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
 
@@ -1966,7 +1966,7 @@ const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key])
 async function userStories(env, user, uid) {
   const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers,${(await hasVideo(env)) ? ' s.video, s.video_seg,' : ''}${(await hasAnuncio(env)) ? ` ${AD_OK(Date.now())} AS adok,` : ''} u.name, u.avatar, ${SELO_COL('u')} AS sel,
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
-      (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
+      ${P_AUTOR} AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, ${P_AVATAR} AS p_av,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) AS zaps,
       EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?5) AS seen, (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?5) AS zapped
@@ -1994,7 +1994,7 @@ async function listStories(env, user, ctx, brasil = false) {
   const rows = await env.DB.prepare(
     `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,${vid}${adOn ? ` ${AD_OK(now)} AS adok, s.region AS sreg,` : ''}
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
-       (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, (SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id) AS p_av,
+       ${P_AUTOR} AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, ${P_AVATAR} AS p_av,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
        (SELECT name FROM users u WHERE u.id = s.user_id) AS name, (SELECT avatar FROM users u WHERE u.id = s.user_id) AS avatar,
        CASE WHEN s.anon = 0 THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = s.user_id) END AS sel,
@@ -2078,6 +2078,7 @@ function linkSeguro(v) {
   const t = String(v || '').trim(); if (!t || t.length > 300 || !/^https:\/\//i.test(t)) return '';
   try { const u = new URL(t); if (u.protocol !== 'https:' || u.username || u.password || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname)) return ''; return u.href; } catch { return ''; }
 }
+const dDe = (x) => (x.d === 1 || x.d === 0 ? { d: x.d } : {});
 function storyStickers(b, foto, post = false) {
   if (b == null) return null;
   if (typeof b !== 'object' || Array.isArray(b)) throw bad('Adesivos inválidos.');
@@ -2146,7 +2147,7 @@ function storyStickers(b, foto, post = false) {
       if (!/^[\p{L}\d_]{2,30}$/u.test(t)) throw bad('Hashtag inválida.');
       out.push({ ...o, t });
     } else if (foto) out.push(o);
-    else if (post && k === 'img') out.push(x.cw ? { ...o, cw: num(x.cw, 40, 2000), ch: num(x.ch, 40, 4000) } : o); /* post compartilhado: onde e de que tamanho o cartão ficou */
+    else if (post && k === 'img') out.push(x.cw ? { ...o, cw: num(x.cw, 40, 2000), ch: num(x.ch, 40, 4000), ...dDe(x) } : { ...o, ...dDe(x) }); /* post compartilhado: onde, de que tamanho e de que jeito (d: cartão completo ou só a foto) ficou */
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
   if (!out.length && !men.length) return null;

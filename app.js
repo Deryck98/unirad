@@ -701,7 +701,7 @@ function stAdesPedido(foto, post = false) {
   const fr = (k) => { const q = P[k] || { x: 0, y: 0, s: 1, r: 0 }; return { x: q.x / R.width, y: q.y / R.height, s: q.s, r: q.r }; };
   const items = [];
   if (foto) items.push({ k: 'img', ...fr('img') });
-  else if (post) { const im = pal.querySelector('#sedCartao .sed-img'); items.push({ k: 'img', ...fr('img'), ...(im && im.offsetWidth ? { cw: im.offsetWidth, ch: im.offsetHeight } : {}) }); } /* post com foto: o cartão fica onde a pessoa deixou */
+  else if (post) { const im = pal.querySelector('#sedCartao .sed-img'); items.push({ k: 'img', ...fr('img'), ...(im && im.offsetWidth ? { cw: im.offsetWidth, ch: im.offsetHeight } : {}), d: ui.stDesc ? 1 : 0 }); } /* post com foto: o cartão fica onde a pessoa deixou; d: 1 = cartão com cabeçalho e legenda, 0 = só a foto */
   if ((ui.stText || '').trim()) items.push({ k: 'text', ...fr('text'), t: ui.stText, c: ui.stColor || '#ffffff', f: ui.stFont || 'padrao', fs: ui.stSize || 28 });
   if (ui.stPoll) items.push({ k: 'poll', ...fr('poll'), q: ui.stPoll.q, ops: ui.stPoll.ops || [ui.stPoll.a, ui.stPoll.b] });
   if (ui.stRes) items.push({ k: 'res', ...fr('poll'), q: ui.stRes.q, ops: ui.stRes.ops, pct: ui.stRes.pct });
@@ -726,6 +726,17 @@ function stEditado() {
   const mexeu = Object.keys(p0).some((k) => p[k] && ['x', 'y', 's', 'r'].some((c) => Math.abs((p[k][c] || 0) - p0[k][c]) > 0.5));
   return !!((ui.sn && ui.sn.video) || (ui.sn && ui.sn.fila && ui.sn.fila.itens.length > 1) || (ui.stText || '').trim() || (ui.stCap || '').trim() || (ui.stMentions || []).length || ui.stPoll || ui.stVenda || ui.stEmo || ui.stFoto2 || ui.stTag || ui.stSld || ui.stCnt || mexeu);
 }
+/* CARTÃO DO POST NO STATUS: o miolo é UM SÓ, usado no editor (modalStEdit) e no visualizador (modalStory), para os dois nunca
+   divergirem. Vai dentro de .sed-cartao; com a classe .desc é o cartão branco (cabeçalho, foto inteira e legenda cortada com
+   "mais"); sem ela, só a foto com o @autor. cw e ch: tamanho da foto no editor de quem publicou.
+   Post anônimo: o nome já chega como "Profissional anônimo" ou "Estudante anônimo", e avatar() não mostra foto. */
+function cartaoPost({ autor, avatar: av, ofc, texto, img, alt = '', cw, ch }) {
+  const t = String(texto || '').replace(/\s+/g, ' ').trim(), nome = esc(autor);
+  return `<div class="sed-cab">${ofc ? `<span class="avofc">${logo(28, 'cpost')}</span>` : avatar(autor, av || null, 'sm')}<b>${nome}</b>${ofc ? obadgeS() : ''}</div>`
+    + (img ? `<img class="sed-img" src="${img}" alt="${esc(alt)}" draggable="false"${+cw > 0 && +ch > 0 ? ` style="width:${+cw}px;height:${+ch}px"` : ''}>` : `<div class="sed-txt">${esc(t.slice(0, 220))}</div>`)
+    + (img && t ? `<p class="sed-mini"><b>${nome}</b> ${esc(t.slice(0, 90))}${t.length > 90 ? '… <span>mais</span>' : ''}</p>` : '')
+    + `<p class="sed-autor">@${nome}</p>`;
+}
 function modalStEdit() {
   const p = ui.sharePost; if (!p) return '';
   const sn = p.foto ? ui.sn : null; if (p.foto && (!sn || !sn.url)) return '';
@@ -734,11 +745,8 @@ function modalStEdit() {
   const quem = p.author || 'UniRad';
   /* cartão: imagem inteira com o @autor embaixo; tocar mostra o cartão branco com cabeçalho e a mini descrição. Post sem foto: cartão branco com o texto */
   const desc = !img || !!ui.stDesc;
-  const cab = `<div class="sed-cab">${p.official ? `<span class="avofc">${logo(28, 'sed' + p.id)}</span>` : avatar(quem, p.authorAvatar, 'sm')}<b>${esc(quem)}</b></div>`;
-  const texto = String(p.text || '').replace(/\s+/g, ' ').trim();
-  const mini = img && texto ? `<p class="sed-mini"><b>${esc(quem)}</b> ${esc(texto.slice(0, 90))}${texto.length > 90 ? '… <span>mais</span>' : ''}</p>` : '';
   const cartao = sn ? `<div class="sed-cartao sed-minha${sn.ar ? '' : ' sem-ar'}" id="sedCartao" data-g="img" style="transform:${stTf('img')};--ar:${sn.ar || 1}"><img class="sed-img" src="${img}" alt="${sn.video ? 'Capa do seu vídeo' : 'Sua foto'}" draggable="false">${sn.video ? `<i class="sed-vidl" hidden></i><button type="button" class="sed-toca" aria-label="Continuar o vídeo" hidden>${vic('toca', 40)}</button>` : ''}</div>` : `<div class="sed-cartao${desc ? ' desc' : ''}${img ? '' : ' sotexto'}" id="sedCartao" data-g="img" style="transform:${stTf('img')}" data-action="stedit-desc" role="button" tabindex="0" aria-expanded="${desc}" aria-label="${img ? 'Imagem do post. Toque para ver a descrição' : 'Post'}">
-    ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cab}${img ? `<img class="sed-img" src="${img}" alt="Imagem do post" draggable="false">` : `<div class="sed-txt">${esc(texto.slice(0, 220))}</div>`}${mini}<p class="sed-autor">@${esc(quem)}</p></div>`;
+    ${img && !ui.stDesc && !ui.stDicaVista ? '<span class="sed-dica" aria-hidden="true">Toque para ver mais</span>' : ''}${cartaoPost({ autor: quem, avatar: p.authorAvatar, ofc: p.official, texto: p.text, img, alt: 'Imagem do post' })}</div>`;
   const ff = (ST_FONTS.find((f) => f[0] === (ui.stFont || 'padrao')) || ST_FONTS[0])[2];
   /* adesivos. Marcar não vira adesivo: como no Instagram, a pessoa fica marcada só por dentro, sem nome sobre a imagem */
   /* adesivos: arrastar com um dedo, pinça e giro com dois (bindStGestos) */
@@ -2110,7 +2118,7 @@ function modalPview(under) {
 /* status recebido no chat: abre só aquele status, em tela cheia */
 function openStoryCard(st) {
   const mine = st.userId === ui.user.id;
-  ui.svOne = { userId: st.userId, name: st.name, avatar: st.avatar || null, anon: false, mine, chat: true, stories: [{ id: st.id, text: st.text, bg: st.bg, image: st.image || null, t: st.t, seen: true, zapped: !!st.zapped, zrx: st.zrx || null, mine, anon: false, postId: st.postId || null, post: st.post || null, views: 0, zaps: 0 }] };
+  ui.svOne = { userId: st.userId, name: st.name, avatar: st.avatar || null, anon: false, mine, chat: true, stories: [{ id: st.id, text: st.text, bg: st.bg, image: st.image || null, t: st.t, seen: true, zapped: !!st.zapped, zrx: st.zrx || null, mine, anon: false, postId: st.postId || null, post: st.post || null, ...(st.stickers ? { stickers: st.stickers } : {}), views: 0, zaps: 0 }] };
   ui.sv = { g: 0, i: 0 }; showStory(true); openOver('story');
 }
 function cardGo(el) {
@@ -2501,9 +2509,10 @@ function modalStory() {
   const pc = s.post;
   /* publicação no status: como no Instagram, o 1º toque no cartão mostra "Veja o post ›" (e pausa); o 2º, no balão, abre */
   const pollH = pc && pc.poll && pc.poll.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${pc.poll.map((o) => `<i>${esc(o)}</i>`).join('')}</div>` : '';
-  /* post com foto: o mesmo cartão do editor (foto de cantos redondos e @autor embaixo), no lugar, tamanho e giro em que a pessoa deixou (stPostFit) */
+  /* post com foto: o MESMO cartão do editor (cartaoPost), no lugar, tamanho e giro em que a pessoa deixou (stPostFit). Só a foto quando a pessoa
+     publicou assim (d: 0); status antigo, que não guardava isso, abre com o cartão completo */
   const ip = pc && pc.image ? ((sk && sk.items) || []).find((x) => x.k === 'img') || {} : null;
-  const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard${ip ? ' sted' : ''}"${ip ? ` data-w="${+(sk && sk.w) || 390}" data-h="${+(sk && sk.h) || 693}" data-p="${[+ip.x || 0, +ip.y || 0, +ip.s || 1, +ip.r || 0].join(',')}"` : ''}><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${ip ? `<img class="sted-img" src="${thumbUrl(pc.image)}" alt="" decoding="async"${ip.cw ? ` style="width:${+ip.cw}px;height:${+ip.ch}px"` : ''}><p class="sed-autor">@${esc(pc.author)}</p>` : `<div class="stpb"><div class="stca">${pc.ofc ? `<span class="avofc sm">${logo(28, 'stc')}</span>` : avatar(pc.author, pc.avatar || null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div>`}<button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
+  const postBtn = !s.postId ? '' : pc ? `<div class="stcw${sv.cta ? ' cta' : ''}"><div class="stcard${ip ? ' sted' : ''}"${ip ? ` data-w="${+(sk && sk.w) || 390}" data-h="${+(sk && sk.h) || 693}" data-p="${[+ip.x || 0, +ip.y || 0, +ip.s || 1, +ip.r || 0].join(',')}"` : ''}><button type="button" class="sthit" data-action="st-card" aria-expanded="${sv.cta ? 'true' : 'false'}" aria-label="Publicação de ${esc(pc.author)}. Toque para ver o botão de abrir"></button>${ip ? `<div class="sed-cartao${ip.d === 0 ? '' : ' desc'}">${cartaoPost({ autor: pc.author, avatar: pc.avatar, ofc: pc.ofc, texto: pc.text, img: thumbUrl(pc.image), cw: ip.cw, ch: ip.ch })}</div>` : `<div class="stpb"><div class="stca">${pc.ofc ? `<span class="avofc sm">${logo(28, 'stc')}</span>` : avatar(pc.author, pc.avatar || null, 'sm')}<span><b>${esc(pc.author)}</b><small>Publicação no UniRad</small></span></div>${pc.text ? `<p>${esc(pc.text)}</p>` : ''}${pollH}</div>`}<button class="stvp" data-action="st-post" data-id="${s.postId}" tabindex="${sv.cta ? '0' : '-1'}">Veja o post ${ic('chev', 14)}</button></div></div>`
     : `<div class="stcw"><div class="stcard stgone">${ic('eyeoff', 22)}<p>Esta publicação não está mais disponível.</p></div></div>`;
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
   const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
