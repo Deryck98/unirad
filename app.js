@@ -1409,7 +1409,7 @@ function modalCurso() {
   if (!c) return sheet('Curso', `<p class="muted center" style="padding:30px 0" role="status">${v.err ? esc(v.err) : 'Carregando…'}</p>`);
   const est = c.estado && c.estado !== 'aprovado' ? `<p class="cuanal">${c.estado === 'analise' ? 'Em análise: só você vê este curso até o UniRad aprovar.' : c.estado === 'recusado' ? 'Recusado' + (c.motivo ? ': ' + esc(c.motivo) : '.') : 'Precisa de correção' + (c.motivo ? ': ' + esc(c.motivo) : '.')}</p>` : '';
   return sheet('Curso', `<div class="cudet">${est}${c.imagem ? `<img class="cudimg" src="${imgUrl(c.imagem)}" alt="Foto do curso">` : ''}
-    <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? '<span class="cutag in svtag">${PAT}</span>' : ''}</div>
+    <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? `<span class="cutag in svtag">${PAT}</span>` : ''}</div>
     <h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b>
     <p class="cudd">${esc(c.descricao)}</p>
     <button type="button" class="cudv" data-action="cu-loja" data-id="${esc(c.vendedor.id)}" aria-label="Loja de ${esc(c.vendedor.name)}">${avatar(c.vendedor.name, c.vendedor.avatar || null, 'sm')}<span><b>${esc(c.vendedor.name)}${selo(c.vendedor)}</b>${c.conferido ? cuConf(c) : '<small class="muted">Quem vende</small>'}<small class="muted cuvl">Ver a loja ›</small></span></button>
