@@ -25,3 +25,5 @@ html[data-theme=dark] .dbex em{color:var(--gold)}
 .dbpreco{background:var(--soft);border-radius:14px;padding:12px;margin:16px 0 12px;text-align:center}
 .dbpreco p{margin:0 0 4px}.dbpreco p b{font-size:20px}.dbpreco small{font-size:13px;line-height:1.35;display:block}
 .dberr{margin:0 0 8px;text-align:center;font-weight:600;font-size:14px;color:var(--red)}html[data-theme=dark] .dberr{color:#f87171}
+.dbplus{display:block;margin-top:4px;font-size:14px}
+.dbpreco .dbselo{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}.dbpreco .dbselo b{font-size:15px;display:block;margin-bottom:2px}

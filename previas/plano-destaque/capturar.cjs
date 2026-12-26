@@ -27,10 +27,11 @@ const troca = (s, de, para) => { const n = s.split(de).length - 1; if (n !== 1) 
   sql(q.join('; '));
   const faz = async (W, tema, quem, depois) => {
     const H = W === 390 ? 844 : 780, c = await br.newContext({ ...devices['iPhone 13'], viewport: { width: W, height: H }, screen: { width: W, height: H }, serviceWorkers: 'block' });
-    await c.addCookies(P[quem]); let modo = 'ok', solta;
+    await c.addCookies(P[quem === 'plus' ? 'vencido' : quem]); let modo = 'ok', solta;
     await c.addInitScript((t) => { for (const [k, v] of Object.entries({ 'unirad-tema': t, 'unirad-install-x': '1', 'unirad-push-ask': String(Date.now()), unirad_inst_hide: String(Date.now() + 9e9), unirad_chtip: '1', unirad_relatou: '1', unirad_ofc_sg: '1' })) localStorage.setItem(k, v); }, tema);
     if (depois) { await c.route('**/app.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: js })); await c.route('**/styles.css*', (r) => r.fulfill({ contentType: 'text/css', body: css })); }
     await c.route('**/api/feedback', async (r) => { if (modo === 'erro') return r.abort(); if (modo === 'espera') await new Promise((x) => { solta = x; }); return r.fulfill({ status: 201, json: { ok: true } }); });
+    if (quem === 'plus') await c.route('**/api/cursos/meus', async (r) => { const x = await r.fetch(), j = await x.json(); await r.fulfill({ response: x, json: { ...j, plus: true } }); }); /* faz de conta que tem o selo Plus */
     c.setDefaultTimeout(12000); const pg = await c.newPage(); pg.on('pageerror', (e) => console.log('ERRO', W, tema, quem, String(e)));
     await pg.goto(B + '/'); await pg.waitForSelector('.pill[data-c="cursos"]', { timeout: 20000 }); await pg.waitForSelector('.splash', { state: 'detached' }); await sleep(1200);
     const toca = async (s) => { await pg.locator(s).first().scrollIntoViewIfNeeded(); await pg.locator(s).first().tap(); };
@@ -41,7 +42,7 @@ const troca = (s, de, para) => { const n = s.split(de).length - 1; if (n !== 1) 
       await foto({ novo: 'antes-1-sem-pedir', ativo: 'antes-3-ativo', vencido: 'antes-4-vencido' }[quem]);
       if (quem === 'novo') { await toca('[data-action="cu-pdest"]'); await pg.waitForSelector('.cupdok'); await sleep(4500); await foto('antes-2-pedido-enviado'); }
     } else if (quem !== 'novo') {
-      const n = quem === 'ativo' ? 'depois-5-ativo' : 'depois-6-vencido'; await foto(n + '-cartao'); await toca('[data-action="cu-db-abre"]'); await pg.waitForSelector('.dbex'); await sleep(900); await foto(n + '-janela');
+      const n = { ativo: 'depois-5-ativo', vencido: 'depois-6-vencido', plus: 'depois-7-com-selo-plus' }[quem]; await foto(n + '-cartao'); await toca('[data-action="cu-db-abre"]'); await pg.waitForSelector('.dbex'); await sleep(900); await rola(1); await sleep(300); await foto(n + '-janela');
     } else {
       await foto('depois-1-cartao'); await toca('[data-action="cu-db-abre"]'); await pg.waitForSelector('.dbex'); await sleep(900); await foto('depois-2-janela-topo'); await rola(1); await sleep(300); await foto('depois-2-janela-fim');
       const b = '[data-action="cu-db-pede"]'; modo = 'erro'; await pg.locator(b).tap(); await pg.waitForSelector(b + '.berr'); await rola(1); await sleep(300); await foto('depois-3-botao-erro');
@@ -50,7 +51,7 @@ const troca = (s, de, para) => { const n = s.split(de).length - 1; if (n !== 1) 
     }
     await c.close();
   };
-  const SO = process.argv[2]; const fila = []; for (const W of [390, 360]) for (const t of ['claro', 'escuro']) for (const k of ['novo', 'ativo', 'vencido']) for (const d of [false, true]) if (!SO || SO === [W, t, k, d ? 'depois' : 'antes'].join('-')) fila.push([W, t, k, d]);
+  const SO = process.argv[2]; const fila = []; for (const W of [390, 360]) for (const t of ['claro', 'escuro']) for (const k of ['novo', 'ativo', 'vencido', 'plus']) for (const d of [false, true]) if (!d && k === 'plus') continue; else if (!SO || (SO === 'depois' && d) || SO === [W, t, k, d ? 'depois' : 'antes'].join('-')) fila.push([W, t, k, d]);
   await Promise.all([0, 1, 2, 3].map(async () => { let x; while ((x = fila.shift())) await faz(...x).catch((e) => console.log('FALHOU', x.join(' '), e.message.slice(0, 300))); }));
   await br.close(); console.log('fim', fs.readdirSync(AQUI).filter((x) => x.endsWith('.png')).length, 'capturas');
 })();

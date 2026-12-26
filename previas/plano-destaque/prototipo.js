@@ -1,6 +1,8 @@
 /* Prévia do Plano Destaque: desenhada por cima do app real só durante as capturas (ver capturar.cjs). Não vai para o site. */
 const DB_SIT = (v, M) => (v.destaque ? 'ativo' : v.venceu ? 'vencido' : M.pediu ? 'pedido' : v.gratis ? 'novo' : 'sem');
-const dbPreco = (M) => (M.preco != null ? cuPreco(M.preco) : null); /* sempre o valor do Painel */
+const dbDesc = (M) => !!(M.plus && M.preco != null && M.precoPlus != null); /* quem tem o selo Plus paga metade */
+const dbPreco = (M) => (M.preco == null ? null : cuPreco(dbDesc(M) ? M.precoPlus : M.preco)); /* sempre o valor do Painel */
+const dbRisco = (M) => (dbDesc(M) ? `<span class="dbplus"><s class="pgcheio">${cuPreco(M.preco)}</s> <i class="pgdesc">Desconto do selo Plus</i></span>` : '');
 function dbBotao(s, M, cls) {
   if (s === 'ativo') return '';
   if (s === 'pedido') return `<button class="btn ${cls}" disabled>${ic('check', 16)} Pedido enviado</button>`;
@@ -14,7 +16,7 @@ function dbCartao(M, v) {
   if (s === 'ativo') return `<div class="cudest on dbc"><b>${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</b><small class="cufalta">${dias <= 1 ? 'Vence hoje' : `Faltam ${dias} dias`}</small><small class="muted">Seus cursos aparecem primeiro na vitrine, com cartão maior.</small><div class="dbacts">${link}</div></div>`;
   return `<div class="cudest dbc">${s === 'vencido' ? `<p class="cuvenc">Seu Destaque venceu em ${diaMes(v.venceu)}. Seus cursos continuam na vitrine, no cartão compacto.</p>` : ''}
     <b>Plano Destaque: seu curso na frente</b><small class="muted">Seu curso no começo da vitrine, em cartão maior.</small>
-    ${p || gr ? `<p class="dbpr">${p ? `<b>${p}/mês</b>` : ''}${p && gr ? ' · ' : ''}${gr ? '1º mês grátis' : ''}</p>` : ''}
+    ${p || gr ? `<p class="dbpr">${p ? `<b>${p}/mês</b>` : ''}${p && gr ? ' · ' : ''}${gr ? '1º mês grátis' : ''}${dbRisco(M)}</p>` : ''}
     <div class="dbacts">${dbBotao(s, M, 'sm')}${link}</div>${s === 'pedido' ? '<small class="muted">O UniRad responde pelo sino.</small>' : ''}</div>`;
 }
 const dbDes = (a, b) => `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="160" height="90" fill="${a}"/><circle cx="122" cy="24" r="34" fill="${b}" opacity=".55"/><path d="M0 90 50 36l34 34 22-20 54 40z" fill="${b}"/></svg>`;
@@ -23,7 +25,7 @@ MODAIS_EXTRA.destben = () => {
   const li = (t, d) => `<li>${ic('check', 18)}<span><b>${t}</b><small class="muted">${d}</small></span></li>`;
   const passo = (n, t, d) => `<li><i>${n}</i><span><b>${t}</b><small class="muted">${d}</small></span></li>`;
   const topo = s === 'ativo' ? `<p class="pgativo">${ic('check', 16)} Destaque ativo até ${diaMes(v.destaque)}</p>` : s === 'vencido' ? `<p class="cuvenc dbctr">Seu Destaque venceu em ${diaMes(v.venceu)}</p>` : '';
-  const preco = `<div class="dbpreco">${p ? `<p><b>${p}/mês</b>${gr ? ' depois do mês grátis' : ''}</p>` : ''}<small class="muted">O UniRad avisa antes de qualquer cobrança. Se o plano vencer, seu curso não some: ele volta ao cartão compacto.</small></div>`;
+  const preco = `<div class="dbpreco">${p ? `<p><b>${p}/mês</b>${gr ? ' depois do mês grátis' : ''}${dbRisco(M)}</p>` : ''}<small class="muted">O UniRad avisa antes de qualquer cobrança. Se o plano vencer, seu curso não some: ele volta ao cartão compacto.</small>${p && !M.plus && M.precoPlus != null ? `<p class="dbselo"><b>Quem tem o selo Plus paga metade</b><small class="muted">Com o selo Plus no perfil, o Destaque sai por ${cuPreco(M.precoPlus)}/mês. O selo Plus chega em breve.</small></p>` : ''}</div>`;
   return sheet('Plano Destaque', `${topo}<ul class="pgben">${li('Nas primeiras posições', 'Seu curso aparece no começo da vitrine.')}${li('Cartão maior', 'Com borda amarela e a etiqueta "Em destaque".')}${li('Contador de cliques', 'Veja quantas pessoas tocaram em cada curso.')}</ul>
     <h4 class="dbh">Veja a diferença</h4>
     <div class="dbex" role="img" aria-label="Exemplo: um curso com Destaque, em cartão maior com borda amarela, ao lado de um curso comum, em cartão compacto">

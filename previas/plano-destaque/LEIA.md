@@ -15,3 +15,4 @@ Cada captura existe em 390 e 360, claro e escuro. Comece por `resumo-390-claro.p
 | depois-4-pedido-enviado-cartao / janela | depois de pedir, botão desligado |
 | depois-5-ativo-cartao / janela | Destaque ativo, sem botão de pedir |
 | depois-6-vencido-cartao / janela | Destaque vencido, contador trancado, botão "Renovar" |
+| depois-7-com-selo-plus-cartao / janela | quem tem o selo Plus: metade do preço (Destaque vencido, botão "Renovar") |
