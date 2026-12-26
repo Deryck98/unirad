@@ -2230,6 +2230,7 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .sed-cartao.desc{background:#fff;color:#111;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);padding-bottom:10px}
 .sed-cartao.desc .sed-cab{display:flex;align-items:center;gap:8px;width:0;min-width:100%;padding:10px 12px;font-size:13px;box-sizing:border-box}
 .sed-cartao.desc .sed-cab b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sed-cartao.desc .sed-cab .ochk{flex:none;display:inline-flex;margin-left:-4px}
 .sed-cartao.desc .sed-img{border-radius:0;box-shadow:none}
 .sed-cartao.desc .sed-mini{display:block;width:0;min-width:100%;margin:0;padding:8px 12px 0;font-size:13px;line-height:1.35;box-sizing:border-box}
 .sed-cartao.desc .sed-mini span{color:#6b7280}
@@ -3232,11 +3233,13 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
 .stcw .stcard{max-height:100%;display:flex;flex-direction:column}
 .stcw .stcard>img{flex:0 1 auto;min-height:0}
 
-/* post com foto no status: igual ao editor (foto de cantos redondos, @autor embaixo), na posição, tamanho e giro guardados (stPostFit) */
-.stcw .stcard.sted{position:absolute;left:50%;top:50%;width:auto;max-width:none;max-height:none;display:flex;flex-direction:column;align-items:flex-start;overflow:visible;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:0;box-shadow:none;transform-origin:50% 50%;transform:translate(-50%,-50%)}
-.stcard.sted>.sted-img{display:block;flex:none;width:auto;height:auto;max-width:min(calc(100vw - 132px),320px);max-height:calc(100dvh - 330px);object-fit:cover;background:none;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
-.stcard.sted>.sted-img[style]{max-width:none;max-height:none}
-.stcard.sted .sed-autor{color:#fff}
+/* post com foto no status: o miolo é o próprio cartão do editor (.sed-cartao, cartaoPost no app.js); aqui só a moldura que o põe
+   na posição, tamanho e giro guardados (stPostFit). O visual do cartão se muda nas regras .sed-*, uma vez para os dois lados. */
+.stcw .stcard.sted{position:absolute;left:50%;top:50%;width:auto;max-width:none;max-height:none;display:block;overflow:visible;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:0;box-shadow:none;transform-origin:50% 50%;transform:translate(-50%,-50%)}
+.stcard.sted>.sed-cartao{position:relative;left:auto;top:auto;transform:none}
+/* foto com o tamanho guardado: o limite de tela do editor não vale aqui (quem assiste pode ter um celular menor); quem ajusta é o stPostFit */
+.stcard.sted .sed-img[style]{max-width:none;max-height:none}
+.stcard.sted:has(>.desc) .stvp{bottom:-36px}
 /* Cursos: loja do vendedor, controle em Meus cursos e cidade só no presencial */
 #cuCid[hidden]{display:none}
 .cuv[data-action]{cursor:pointer;text-decoration:underline;text-decoration-color:transparent}
@@ -3394,7 +3397,6 @@ html[data-theme=dark] .qzpill{color:#f5c542}
 /* status: a tela inteira do status recebe os gestos (segurar e deslizar) também sobre o cartão do post e os adesivos */
 .stcanvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .stcanvas img{-webkit-user-drag:none}
-.stcard .sted-img{pointer-events:none}
 .qzav.anon{width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--muted);font-weight:800;font-size:15px}
 .qzafoto input[type=file]{display:none}
 .qzaop input:not([type]){min-height:44px;padding:8px 12px;font-size:var(--fs3);border:1px solid var(--line2);border-radius:var(--r);background:var(--card);color:inherit;min-width:0}

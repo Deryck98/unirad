@@ -1,7 +1,7 @@
 /* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
 import { notify } from './notify.js';
 import { presenceFromRow, PRESENCE_COLS, quando } from './presence.js';
-import { VERDE, comVerde, temPlano } from './selo.js';
+import { VERDE, comVerde, temPlano, P_AUTOR, P_AVATAR } from './selo.js';
 import { figErro, figSnippet } from './figs.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
@@ -18,6 +18,8 @@ const ID_RE = /^[0-9a-f-]{36}$/;
 const STORY_TTL = 24 * 60 * 60 * 1000;
 /* conversas novas (a pessoa manda a primeira mensagem): no máximo 10 por hora e 30 por dia. A conta oficial não tem limite. */
 const NOVAS_HORA = 10, NOVAS_DIA = 30;
+/* status com post aberto pelo chat: só como o cartão ficou (lugar, tamanho, giro e jeito), para abrir igual ao da fileira de status */
+const cartaoDe = (v) => { try { const o = JSON.parse(v || 'null'), i = o && (o.items || []).find((x) => x.k === 'img'); return i ? { stickers: { w: o.w, h: o.h, items: [i] } } : {}; } catch { return {}; } };
 /* link em qualquer forma (http, www. ou nome.com): proibido no pedido de mensagem */
 const LINK_RE = /https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(?:com|br|net|org|app|io|me|ly|link|site|xyz|info|online|store|shop|top|gg|co)\b/i;
 /* pedido de mensagem (coluna convs.pedido): 0 = conversa normal; 1 = pedido esperando user_a aceitar; 2 = esperando user_b */
@@ -309,7 +311,7 @@ export async function chatApi(req, env, user, p, m, h) {
       poRefs.length ? env.DB.prepare(`SELECT p.id, p.user_id, p.cat, p.text, p.anon, p.official, p.image, p.fotos, p.poll, p.created_at, p.community_id, u.name, u.is_private, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id ${IN}`).bind(J(poRefs)).all() : none,
       sRefs.length ? env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, u.name, u.avatar, u.is_private,
         (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
-        (SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN 'Profissional anônimo' ELSE p.author_name END FROM posts p WHERE p.id = s.post_id) AS p_author,
+        ${P_AUTOR} AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, ${P_AVATAR} AS p_av, CASE WHEN s.post_id IS NOT NULL THEN s.stickers END AS p_stk,
         EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ? AND v.zap = 1) AS zapped
         FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id ${IN}`).bind(user.id, J(sRefs)).all() : none
     ]);
@@ -340,7 +342,7 @@ export async function chatApi(req, env, user, p, m, h) {
       if (x.anon || x.created_at < Date.now() - STORY_TTL) { scards.set(x.id, { gone: true, why: 'expired' }); continue; }
       if (blk.has(x.user_id)) { scards.set(x.id, { gone: true, why: 'blocked' }); continue; }
       const ok = !(x.is_private && x.user_id !== user.id) || fol.has(x.user_id);
-      scards.set(x.id, !ok ? { gone: true, why: 'sprivate' } : { id: x.id, userId: x.user_id, name: x.name, avatar: x.avatar || '', text: x.post_id && !x.p_author ? '' : String(x.text || '').slice(0, 300), bg: x.bg, image: x.image || '', t: x.created_at, zapped: !!x.zapped, postId: x.post_id || null, post: x.post_id && x.p_author ? { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null } : null });
+      scards.set(x.id, !ok ? { gone: true, why: 'sprivate' } : { id: x.id, userId: x.user_id, name: x.name, avatar: x.avatar || '', text: x.post_id && !x.p_author ? '' : String(x.text || '').slice(0, 300), bg: x.bg, image: x.image || '', t: x.created_at, zapped: !!x.zapped, postId: x.post_id || null, post: x.post_id && x.p_author ? { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) } : null, ...cartaoDe(x.p_stk) });
     }
     return json({
       ...head, more,
