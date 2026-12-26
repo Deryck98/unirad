@@ -1118,12 +1118,6 @@ html[data-theme=dark] .bub.me{background:#2b4f9e}
 .stcw{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:96px 22px 110px;pointer-events:none}
 .stcard{position:relative;width:100%;max-width:320px;max-height:100%;overflow:hidden;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:var(--r-l);box-shadow:0 18px 50px rgba(0,0,0,.35);text-align:left}
 .stcard>img{display:block;width:100%;max-height:240px;object-fit:cover}
-.stpb{padding:18px 18px 40px}
-.stca{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.stca .avatar{width:38px;height:38px;font-size:13px;box-shadow:0 0 0 2px rgba(255,255,255,.55)}
-.stca b{display:block;font-size:var(--fs3);line-height:1.2}
-.stca small{display:block;font-size:var(--fs1);opacity:.75;margin-top:1px}
-.stpb p{margin:0;font-size:var(--fs4);font-weight:600;line-height:1.38;letter-spacing:-.005em;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .stvp{pointer-events:auto;position:absolute;left:50%;bottom:-24px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;height:42px;padding:0 16px;border:0;border-radius:var(--r);background:rgba(48,52,58,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;font-weight:600;font-size:var(--fs3);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.3)}
 .stvp::before{content:"";position:absolute;left:50%;top:-6px;width:14px;height:14px;background:inherit;border-radius:3px;transform:translateX(-50%) rotate(45deg);z-index:-1}
 .stcard{overflow:visible}
@@ -1438,9 +1432,10 @@ html[data-theme=dark] .pron{color:#4ade80!important}html[data-theme=dark] .prdot
 .stvp{z-index:2;opacity:0;visibility:hidden;transform:translateX(-50%) translateY(6px) scale(.92);transition:opacity .16s,transform .16s,visibility 0s .16s}
 .stcw.cta .stvp{opacity:1;visibility:visible;transform:translateX(-50%) translateY(0) scale(1);transition:opacity .16s,transform .16s,visibility 0s}
 .stvp:focus-visible{outline:3px solid #f5b301;outline-offset:2px}
-.stpoll{display:flex;flex-direction:column;gap:6px;margin-top:12px}
-.stpoll small{display:flex;align-items:center;gap:5px;font-size:var(--fs1);opacity:.8;font-weight:600}
-.stpoll i{font-style:normal;display:block;padding:9px 12px;border-radius:var(--r);background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);font-weight:600;font-size:var(--fs3)}
+/* enquete dentro do cartão do post (editor e visualizador) */
+.stpoll{display:flex;flex-direction:column;gap:6px;width:100%;box-sizing:border-box;padding:6px 14px 6px}
+.stpoll small{display:flex;align-items:center;gap:5px;font-size:var(--fs1);color:#6b7280;font-weight:600}
+.stpoll i{font-style:normal;display:block;padding:9px 12px;border-radius:var(--r);background:#eff0f4;color:#111;font-weight:600;font-size:var(--fs3);overflow-wrap:anywhere}
 .stcard.stgone{pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px;text-align:center}
 .stcard.stgone p{margin:0;font-weight:600}
 @media (prefers-reduced-motion: reduce){.stvp,.stcw.cta .stvp,.stcard{transition:none}}
@@ -2236,7 +2231,8 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .sed-cartao.desc .sed-mini span{color:#6b7280}
 .sed-cartao.desc .sed-autor{display:none}
 .sed-cartao.sotexto{width:min(calc(100vw - 132px),300px)}
-.sed-txt{padding:4px 14px 6px;font-size:17px;font-weight:700;line-height:1.4;width:100%;box-sizing:border-box}
+.sed-txt{padding:4px 14px 6px;font-size:17px;font-weight:700;line-height:1.4;width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.sed-txt span{color:#6b7280}
 .sed-dica{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:12px;white-space:nowrap;font-size:14px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none}
 /* topo: voltar à esquerda; ferramentas redondas à direita, dentro da tela */
 .sed-voltar,.sed-ferr button{width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;padding:0}
@@ -3220,20 +3216,11 @@ html:root .post .pmain>.vendaav span{overflow:hidden;text-overflow:ellipsis}
   html:root .utabs .adot{position:absolute;top:10px;right:-9px;width:8px;height:8px;border-radius:50%;background:#e0245e}
 }
 
-/* post compartilhado no status: o corpo do cartão tinha a mesma classe do balão de comentário (.stcb) e herdava
-   linha horizontal, texto quebrando letra por letra e o sumiço do balão. Agora .stpb, com autor numa linha só,
-   legenda de até 3 linhas e foto inteira em cima, tudo cabendo na tela. */
 .stcard>img{object-fit:contain;max-height:min(240px,34vh);background:rgba(0,0,0,.28)}
-.stpb{display:block;opacity:1;animation:none;background:none;border-radius:0}
-.stpb .stca{min-width:0}
-.stpb .stca>span{display:flex;flex-direction:column;flex:1;min-width:0}
-.stpb .stca b,.stpb .stca small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stpb .stca .avatar,.stpb .stca .avofc{flex:none}
-.stpb p{font-size:var(--fs3);line-height:1.35;-webkit-line-clamp:3}
 .stcw .stcard{max-height:100%;display:flex;flex-direction:column}
 .stcw .stcard>img{flex:0 1 auto;min-height:0}
 
-/* post com foto no status: o miolo é o próprio cartão do editor (.sed-cartao, cartaoPost no app.js); aqui só a moldura que o põe
+/* post no status, com ou sem foto: o miolo é o próprio cartão do editor (.sed-cartao, cartaoPost no app.js); aqui só a moldura que o põe
    na posição, tamanho e giro guardados (stPostFit). O visual do cartão se muda nas regras .sed-*, uma vez para os dois lados. */
 .stcw .stcard.sted{position:absolute;left:50%;top:50%;width:auto;max-width:none;max-height:none;display:block;overflow:visible;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:0;box-shadow:none;transform-origin:50% 50%;transform:translate(-50%,-50%)}
 .stcard.sted>.sed-cartao{position:relative;left:auto;top:auto;transform:none}
