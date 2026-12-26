@@ -74,6 +74,8 @@ export const seloDe = (s) => { const [v, e, g] = String(s || '').split('|'); ret
    (Estudante/Profissional anônimo), e nunca a foto. Buscas pela chave primária de posts e users. */
 export const P_AUTOR = `(SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN CASE WHEN EXISTS (SELECT 1 FROM users pu WHERE pu.id = p.user_id AND pu.role = '${ROLE_EST}') THEN 'Estudante anônimo' ELSE 'Profissional anônimo' END ELSE p.author_name END FROM posts p WHERE p.id = s.post_id)`;
 export const P_AVATAR = '(SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id)';
+/* opções da enquete do post, para o cartão do status (até 4, só o texto; sem votos) */
+export const enqDe = (v) => { try { const o = v ? JSON.parse(v) : null; return Array.isArray(o) ? o.slice(0, 4).map((y) => String(y).slice(0, 40)) : null; } catch { return null; } };
 /* só acrescenta o campo quando é verde: para quem não tem, a resposta fica igual à de antes */
 export const comVerde = (o, v) => (v ? { ...o, verde: v } : o);
 /* selo verde de quem comentou: lê só quem tem assinatura (poucas linhas), não todo autor de comentário */
