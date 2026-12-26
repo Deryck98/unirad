@@ -2,6 +2,15 @@
 import { CONFIG, LocalStore as L } from './data.js';
 
 export class ApiError extends Error {}
+/* SESSÃO VENCIDA: o servidor responde 401 com esta frase. O app abre o login por cima da tela e a pessoa volta para onde estava */
+export const SESSAO_MSG = 'Entre para continuar.';
+let aoVencer = null;
+export const seVencer = (f) => { aoVencer = f; };
+function recusa(data, status, padrao) {
+  const e = new ApiError((data && data.error) || padrao); e.status = status;
+  if (status === 401 && e.message === SESSAO_MSG) { e.sessao = true; if (aoVencer) aoVencer(); }
+  return e;
+}
 /* atuar como UniRad: cada pedido leva o cabeçalho; o servidor confere fundador + senha das últimas 24 h */
 let atuar = false;
 export const setAtuar = (v) => { atuar = !!v; };
@@ -29,7 +38,7 @@ async function pede(method, path, body, ctl) {
   } catch { throw semRede(ctl && ctl.signal.aborted); }
   let data = null;
   if (txt) { try { data = JSON.parse(txt); } catch { if (res.ok && /json/.test(res.headers.get('content-type') || '')) throw semRede(); } }
-  if (!res.ok) { const e = new ApiError((data && data.error) || 'Algo deu errado. Tente de novo.'); e.status = res.status; throw e; }
+  if (!res.ok) throw recusa(data, res.status, 'Algo deu errado. Tente de novo.');
   return data;
 }
 const novoCtl = () => (typeof AbortController !== 'undefined' ? new AbortController() : null);
@@ -68,6 +77,32 @@ const envios = new Set(), codigos = new WeakMap();
 const codDe = (blob) => { let c = codigos.get(blob); if (!c && globalThis.crypto && crypto.randomUUID) codigos.set(blob, c = crypto.randomUUID()); return c || ''; };
 const cancelado = () => { const e = new ApiError('Envio cancelado.'); e.cancelado = true; return e; };
 
+/* SAIR SEM INTERNET: o aparelho sai na hora. Fica guardado só o recado "falta encerrar" (nenhuma senha nem código), e a sessão é
+   encerrada no servidor quando a internet voltar. Enquanto o recado existir, o app não usa a sessão antiga; entrar de novo apaga o recado. */
+const SAIR = 'unirad_sair';
+let sairMem = false, saindo = null, sairCtl = null, sairT = 0;
+const sairFalta = () => { try { return sairMem || localStorage.getItem(SAIR) === '1'; } catch { return sairMem; } };
+const sairMarca = (on) => { sairMem = on; try { if (on) localStorage.setItem(SAIR, '1'); else localStorage.removeItem(SAIR); } catch { /* sem armazenamento: vale só com o app aberto */ } };
+function encerra() {
+  if (!sairFalta()) return Promise.resolve(true);
+  if (saindo) return saindo;
+  clearTimeout(sairT); sairCtl = novoCtl(); const c = sairCtl, tm = setTimeout(() => c && c.abort(), ESPERA_MS);
+  saindo = fetch('/api/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, signal: c ? c.signal : undefined })
+    .then((r) => { if (!r.ok) throw new Error(); sairMarca(false); return true; })
+    .catch(() => { sairT = setTimeout(encerra, 30000); return false; })
+    .finally(() => { clearTimeout(tm); saindo = null; });
+  return saindo;
+}
+/* antes de entrar ou de abrir o app: dá um tempo curto para encerrar a anterior; se não der, desiste desse pedido (uma resposta atrasada não pode derrubar a sessão nova) */
+async function encerraAntes() {
+  if (!sairFalta()) return;
+  let tm; await Promise.race([encerra(), new Promise((r) => { tm = setTimeout(r, 6000); })]); clearTimeout(tm);
+  if (saindo && sairCtl) { sairCtl.abort(); await saindo; }
+  clearTimeout(sairT);
+}
+async function entra(path, d) { await encerraAntes(); const r = await call('POST', path, d); sairMarca(false); return r.user; }
+if (typeof window !== 'undefined') window.addEventListener('online', () => { encerra(); });
+
 const api = {
   mode: 'api',
   async init() {
@@ -77,13 +112,13 @@ const api = {
     if (r.fail) throw bootError(r.fail);
     return r.user;
   },
-  async signup(d) { return (await call('POST', '/signup', d)).user; }, /* d inclui website (isca) e fill (ms de preenchimento) */
-  async login(email, password) { return (await call('POST', '/login', { email, password })).user; },
+  async signup(d) { return entra('/signup', d); }, /* d inclui website (isca) e fill (ms de preenchimento) */
+  async login(email, password) { return entra('/login', { email, password }); },
   async requestPassword(email) { await call('POST', '/password/request', { email }); },
-  async resetPassword(token, password) { return (await call('POST', '/password/reset', { token, password })).user; },
+  async resetPassword(token, password) { return entra('/password/reset', { token, password }); },
   adminNotice(id, text) { return call('POST', `/admin/users/${id}/notice`, { text }); },
   adminResetLink(id) { return call('POST', `/admin/users/${id}/reset-link`); },
-  async logout() { await call('POST', '/logout'); },
+  logout() { sairMarca(true); encerra(); }, /* não espera a internet: ver SAIR SEM INTERNET */
   async deleteAccount(password) { await call('DELETE', '/me', { password }); },
   trocarSenha(atual, nova) { return call('POST', '/me/senha', { atual, nova }); },
   async setAnon(anon) { await call('PATCH', '/me', { anon }); },
@@ -320,7 +355,7 @@ const api = {
     } catch { if (env.fim === 'cancelou') throw cancelado(); throw semRede(env.fim === 'demorou'); }
     finally { clearTimeout(tm); envios.delete(env); }
     if (env.fim === 'cancelou') throw cancelado();
-    if (!res.ok) { const e = new ApiError((data && data.error) || 'Não consegui enviar a foto.'); e.status = res.status; throw e; }
+    if (!res.ok) throw recusa(data, res.status, 'Não consegui enviar a foto.');
     if (!data || (!opts.thumb && !data.key)) throw semRede();
     return data.key;
   },
@@ -343,7 +378,7 @@ const api = {
       envios.add(env); anda();
       x.upload.onprogress = (e) => { anda(); if (e.lengthComputable) avisa(e.loaded / e.total); };
       x.onerror = () => fim(semRede());
-      x.onload = () => { let d = null; try { d = JSON.parse(x.responseText); } catch { /* sem corpo */ } if (x.status === 201 && d && d.key) fim(null, d.key); else fim(new ApiError((d && d.error) || 'Não consegui enviar o vídeo.')); };
+      x.onload = () => { let d = null; try { d = JSON.parse(x.responseText); } catch { /* sem corpo */ } if (x.status === 201 && d && d.key) fim(null, d.key); else fim(recusa(d, x.status, 'Não consegui enviar o vídeo.')); };
       x.send(blob);
     });
   },
@@ -486,7 +521,8 @@ export async function connect() {
   /* pede /me e /health ao mesmo tempo (uma ida só ao servidor) */
   bootFail = null;
   const prazo = () => { const c = novoCtl(); if (c) setTimeout(() => c.abort(), ESPERA_MS); return c ? c.signal : undefined; }; /* internet parada: não fica na abertura para sempre */
-  preMe = fetch('/api/me', { credentials: 'same-origin', signal: prazo() }).then((r) => (r.ok ? r.json() : r.status >= 500 ? { fail: 'server' } : { user: null })).catch(() => ({ fail: 'offline' }));
+  const saiu = sairFalta(); if (saiu) await encerraAntes(); /* saiu sem internet: a sessão antiga não volta */
+  preMe = saiu ? Promise.resolve({ user: null }) : fetch('/api/me', { credentials: 'same-origin', signal: prazo() }).then((r) => (r.ok ? r.json() : r.status >= 500 ? { fail: 'server' } : { user: null })).catch(() => ({ fail: 'offline' }));
   let r;
   try { r = await fetch('/api/health', { cache: 'no-store', signal: prazo() }); } catch { bootFail = 'offline'; return api; }
   /* só 404 significa "hospedagem sem servidor": aí vale o modo demonstração */

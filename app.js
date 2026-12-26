@@ -1,5 +1,5 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
-import { connect, setAtuar } from './store.js';
+import { connect, setAtuar, seVencer, SESSAO_MSG } from './store.js';
 import { emblem, startSmil } from './emblem.js';
 import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
@@ -1792,6 +1792,61 @@ function rascSegueFotos() { rascGuarda(); ui.rascFotos = (ui.fotos || []).length
 /* sair da conta: some todo rascunho deste aparelho */
 function rascLimpa() { try { Object.keys(localStorage).filter((k) => k.startsWith(POST_RASC)).forEach((k) => localStorage.removeItem(k)); } catch { /* sem armazenamento */ } ui.rascFotos = null; ui.rascK = null; ui.formV = null; ui.postText = ''; ui.pmen = []; }
 
+/* ---------- sessão vencida no meio de uma ação ----------
+   O login abre POR CIMA da tela: o que está atrás fica parado e inteiro (janela, texto, fotos). Entrou com a mesma conta: o login sai
+   e a pessoa continua de onde parou. Entrou com outra conta: o app recomeça e nada da primeira aparece; o rascunho fica na gaveta dela.
+   Se o app fechar nesse meio tempo, o comentário ou a mensagem fica na gaveta da conta (como o post) e volta ao entrar. */
+const voltaK = () => rascChave('volta');
+function voltaGuarda() {
+  const ci = document.getElementById('cin'), ch = document.getElementById('chin'), t = ui.chat && ui.chat.cur; let v = null;
+  if (ch && ch.value.trim() && t && t.id && !ui.chat.editing) v = { t: 'm', id: t.id, tx: ch.value };
+  else if (ci && ci.value.trim() && ui.cpost) v = { t: 'c', id: ui.cpost, tx: ci.value, anon: !!ui.cAnon };
+  try { if (v) localStorage.setItem(voltaK(), JSON.stringify({ ...v, em: Date.now() })); else localStorage.removeItem(voltaK()); } catch { /* sem armazenamento */ }
+}
+async function voltaAbre() {
+  let v = null; try { v = JSON.parse(localStorage.getItem(voltaK()) || 'null'); if (v) localStorage.removeItem(voltaK()); } catch { /* ilegível */ }
+  if (!v || !v.id || !v.tx || Date.now() - v.em > 864e5 || ui.modal) return;
+  if (v.t === 'm') { await openChat(v.id); const c = chatState(), i = document.getElementById('chin'); if (c.cur && c.cur.id === v.id && i && !i.value) { c.draft = i.value = v.tx; chatGrow(i); } return; }
+  await openPost(v.id); const i = document.getElementById('cin'); if (ui.cpost !== v.id || !i || i.value) return;
+  i.value = v.tx; cConta(); if (v.anon !== ui.cAnon) { const b = document.querySelector('.canon[data-action]'); if (b) b.click(); }
+}
+/* espera um instante: a ação recusada primeiro devolve o texto ao campo */
+seVencer(() => setTimeout(sessaoCaiu, 0));
+function sessaoCaiu() {
+  if (!ui.user || ui.relog) return;
+  rascGuarda(); voltaGuarda();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const d = document.createElement('div'); d.id = 'relog'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Entrar de novo');
+  ui.relog = { uid: ui.user.id, d, n: 1 }; ui.screen = 'login'; ui.forgotSent = false;
+  $app.inert = document.getElementById('modalRoot').inert = true; document.body.classList.add('dark-welcome');
+  document.body.appendChild(d); relogPinta(); pushH();
+}
+function relogPinta() { const R = ui.relog; R.d.innerHTML = ui.screen === 'forgot' ? screenForgot() : screenLogin(); R.d.scrollTop = 0; }
+/* telas de entrada: por cima do app (sessão vencida) ou a tela normal */
+const pintaEntrada = () => (ui.relog ? relogPinta() : render());
+/* voltar: de "Recuperar acesso" para o login; do login, desiste e sai da conta neste aparelho (o rascunho fica guardado para quando ela entrar) */
+function relogVolta() {
+  const R = ui.relog; R.n -= 1;
+  if (ui.screen === 'forgot') { ui.screen = 'login'; ui.forgotSent = false; return relogPinta(); }
+  recomeca();
+}
+async function recomeca() { ui.user = null; try { sessionStorage.removeItem(ATU_KEY); } catch { /* ignorado */ } await clearLocalData(true); location.reload(); }
+async function relogEntrou(u) {
+  const R = ui.relog;
+  if (u.id !== R.uid) return recomeca();
+  Object.assign(ui.user, u); ui.relog = null; R.d.remove();
+  $app.inert = document.getElementById('modalRoot').inert = false; document.body.classList.remove('dark-welcome');
+  ui.skipPop = 1; history.go(-R.n);
+  try { localStorage.removeItem(voltaK()); } catch { /* ignorado */ }
+  toast('Pronto! Continue de onde parou.');
+  /* o que não carregou enquanto a sessão estava vencida carrega agora, sem perder o que está digitado */
+  const tx = ['cin', 'chin'].map((id) => { const e = document.getElementById(id); return [id, e && e.value]; });
+  new Set([...document.querySelectorAll('.naocar [data-k]')].map((b) => b.dataset.k)).forEach((k) => tentaDeNovo(k));
+  if (!ui.modal || falhas[ui.tab]) await refresh({ quiet: true });
+  for (const [id, v] of tx) { const e = document.getElementById(id); if (v && e && !e.value) e.value = v; }
+  chqReenvia();
+}
+
 /* SAIR SEM SALVAR: janelas com formulário que perguntam "Descartar o que você escreveu?" quando algo mudou.
    O valor é a lista de campos que não contam sozinhos (tipo, onde aparece). */
 const FORM_SAI = { delay: ['type'], editprofile: [], ofcedit: [], evnew: ['kind', 'scope'], commnew: [], dnew: [], fb: ['kind'], edit: [], agdedit: [] };
@@ -2569,10 +2624,13 @@ function screenWelcome() {
 
 const pw = (name, label, ph, ac, val = '') => `<label>${label} <i class="req">*</i><span class="pwbox"><input name="${name}" type="password" autocomplete="${ac}" required minlength="6" placeholder="${ph}" value="${esc(val)}"><button type="button" class="eye" data-action="toggle-pw" aria-label="Mostrar senha">${ic('eye', 22)}</button></span></label>`;
 
+/* contato para quem está do lado de fora (recuperar acesso, cadastro com dados já usados, conta suspensa) */
+const falaIg = () => `<div class="falaig"><p class="muted small">Não consegue entrar? Chame a UniRad no Instagram: <b>@unirad.oficial</b></p><a class="btn out" href="https://instagram.com/unirad.oficial" target="_blank" rel="noopener noreferrer">${ic('camera', 20)} Falar com a UniRad no Instagram</a></div>`;
 function screenLogin() {
   return `<main class="pad fit">
     <button class="ghost back" data-action="go-welcome">← Voltar</button>
     <div class="authlogo"><div class="wlogo">${emblem({ size: 76, text: false })}</div><div class="brand">UniRad</div></div>
+    ${ui.relog ? '<p class="sesfim" role="alert">Sua sessão acabou. Entre de novo para continuar.</p>' : ''}
     <h2>Entrar na sua conta</h2>
     <p class="muted">Use o e-mail e a senha do seu cadastro.</p>
     <form data-form="login" novalidate>
@@ -2592,14 +2650,15 @@ function screenForgot() {
     <div class="authlogo"><div class="wlogo">${emblem({ size: 76, text: false })}</div><div class="brand">UniRad</div></div>
     <h2>Recuperar acesso</h2>
     ${sent ? `<div class="infocard"><span class="shic gold">${ic('check', 22)}</span><div><b>Pedido enviado</b><p class="small">Se esse e-mail tiver cadastro, você vai receber um link para criar a senha nova. Pode levar alguns minutos. Olhe também o <b>spam</b>.</p></div></div>
-    <p class="muted small">Não chegou? Espere uns 5 minutos e tente de novo, ou fale com a equipe do UniRad.</p>
-    <button class="btn out" data-action="go-welcome">Voltar para o início</button>`
+    <p class="muted small">Não chegou? Espere uns 5 minutos e tente de novo.</p>
+    <button class="btn out" data-action="go-welcome">${ui.relog ? 'Voltar' : 'Voltar para o início'}</button>`
     : `<p class="muted">Digite o e-mail do seu cadastro. Vamos mandar um link para você criar uma senha nova.</p>
     <form data-form="forgot" novalidate>
       <label>E-mail<input name="email" type="email" autocomplete="email" required placeholder="voce@email.com" value="${esc(ui.forgotEmail || '')}"></label>
       <div class="error" id="formError" role="alert"></div>
       <button class="btn big" type="submit">Enviar link</button>
     </form>`}
+    ${falaIg()}
   </main>`;
 }
 
@@ -4398,6 +4457,11 @@ async function sendComment(p, c) {
     maybeAskPush();
   } catch (e) {
     c.pending = false; c.fail = true;
+    if (e.sessao) { /* sessão vencida: o texto volta para o campo, com a resposta em andamento */
+      const i = document.getElementById('cin');
+      if (i && !i.value && ui.cpost === p.id && !figKey(c.text)) { p.comments = p.comments.filter((x) => x !== c); if (c.re) replyMode(c.re.id, c.re.name); i.value = c.text; cConta(); }
+      return updateComments(p);
+    }
     if (/Confirme a sua senha/.test(e.message || '')) { atuSet(false); render(); } /* a confirmação de 24 h venceu: volta à conta pessoal */
     if (!e.offline) toast(e.message);
     else if (ui.cpost !== p.id || ui.modal !== 'comments') toast('Comentário não enviado. Abra os comentários para tentar de novo.');
@@ -6474,7 +6538,7 @@ function chatMsgsBase() {
     if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
     const rq = m.reply ? `<div class="rq">${m.reply.gone ? '<i>Mensagem original indisponível</i>' : `<b>${m.reply.mine ? 'Você' : esc(fname(t.other.name))}</b><span>${esc(m.reply.text)}</span>`}</div>` : '';
     const im = m.image ? `<img class="bimg" src="${imgUrl(m.image)}" alt="Foto enviada" loading="lazy">` : '';
-    const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'sprivate' ? 'Siga o perfil para ver este status.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : w === 'blocked' ? 'Este conteúdo não está disponível.' : 'Esta publicação foi apagada pelo autor.');
+    const goneTxt = (w) => (w === 'private' ? 'Siga o perfil para ver esta publicação.' : w === 'sprivate' ? 'Siga o perfil para ver este status.' : w === 'expired' ? 'Este status não está mais no ar.' : w === 'unavailable' ? 'Este perfil não está mais disponível.' : w === 'blocked' ? 'Este conteúdo não está disponível.' : 'Esta publicação não está disponível.');
     const goneCard = (w) => `<div class="pcard gone">${ic(w === 'private' || w === 'sprivate' ? 'lock' : 'eyeoff', 18)}<i>${goneTxt(w)}</i></div>`;
     const pgo = (t) => `<i class="pgo" aria-hidden="true">${t}${ic('chev', 14)}</i>`;
     const pc = m.post ? (m.post.gone ? goneCard(m.post.why) : `<button class="pcard postc" data-action="chat-post" data-id="${m.id}" aria-label="Abrir publicação de ${esc(m.post.author)}">${m.post.image ? `<span class="pcthumb"><img src="${thumbUrl(m.post.image)}" alt="" loading="lazy">${variasTag(m.post, true)}</span>` : ''}<span><small>${esc(m.post.poll ? 'Enquete' : CAT_NAME[m.post.cat] || 'Publicação')} · ${esc(m.post.author)}${m.post.official ? obadgeS() : ''}</small><b class="ptx">${esc(m.post.text.slice(0, 120) || (m.post.poll ? 'Enquete' : ''))}</b></span>${pgo('Ver publicação')}</button>`) : '';
@@ -6967,7 +7031,8 @@ async function chatEnvia(t, m, body) {
     else {
       chqTira(m.id); t.msgs = (t.msgs || []).filter((x) => x.id !== m.id);
       const c = chatState();
-      if (body.text && !body.kind && !body.fwd && c.cur === t && !c.draft) { c.draft = body.text; if (m.reply) c.reply = m.reply; const f = document.getElementById('chfoot'); if (f) f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft; chatGrow(i); } }
+      if (e.sessao && (!body.text || body.kind || body.fwd || c.cur !== t || c.draft)) { m.pending = false; m.falhou = true; t.msgs.push(m); chqSalva(t.id, m, body); } /* sessão vencida: o que não cabe no campo fica na fila e sai depois de entrar */
+      else if (body.text && !body.kind && !body.fwd && c.cur === t && !c.draft) { c.draft = body.text; if (m.reply) c.reply = m.reply; const f = document.getElementById('chfoot'); if (f) f.innerHTML = chatComposerHtml(); const i = document.getElementById('chin'); if (i) { i.value = c.draft; chatGrow(i); } }
       toast(e.message);
     }
   }
@@ -6984,7 +7049,7 @@ async function chqReenvia() {
       const m = t && t.msgs && t.msgs.find((x) => x.id === q.id);
       if (m) { await chatEnvia(t, m, q.body); if (m.falhou) break; continue; }
       try { await Store.chatSend(q.cid, { ...q.body, id: q.id }, 15000); chqTira(q.id); }
-      catch (e) { if (chatRede(e)) break; chqTira(q.id); toast(e.message); }
+      catch (e) { if (chatRede(e) || e.sessao) break; chqTira(q.id); toast(e.message); }
     }
   } finally { chqVai = false; }
 }
@@ -7736,7 +7801,7 @@ function comentaAgora(f, t, doCampo) {
   const parent = ui.replyTo ? ui.replyTo.id : null;
   /* aparece na hora (clarinho) e fica normal quando o servidor confirma; o id do aparelho evita duplicar */
   const ofc = atuOn(), an = !ofc && ui.cAnon;
-  const c = { local: true, id: newId(), authorId: ofc ? 'unirad' : an ? null : ui.user.id, author: ofc ? 'UniRad' : an ? (ui.user.student ? 'Estudante anônimo' : 'Profissional anônimo') : ui.user.name, official: ofc, text: t, t: Date.now(), mine: true, parent, avatar: an || ofc ? null : ui.user.avatar || null, likes: 0, liked: false, anon: an, pending: true };
+  const c = { local: true, id: newId(), authorId: ofc ? 'unirad' : an ? null : ui.user.id, author: ofc ? 'UniRad' : an ? (ui.user.student ? 'Estudante anônimo' : 'Profissional anônimo') : ui.user.name, official: ofc, text: t, t: Date.now(), mine: true, parent, avatar: an || ofc ? null : ui.user.avatar || null, likes: 0, liked: false, anon: an, pending: true, re: ui.replyTo };
   p.comments = [...p.comments, c];
   if (doCampo) { inp.value = ''; cConta(); } if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
   updateComments();
@@ -8689,8 +8754,9 @@ function openRootModal(html) { document.getElementById('modalRoot').innerHTML = 
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
 window.addEventListener('popstate', () => {
   if (ui.skipPop) { ui.skipPop = 0; return; }
+  if (ui.relog) return relogVolta(); /* login por cima da tela (sessão vencida) */
   if (ui.sair) { ui.sair.fim(); return; } /* "Descartar o que você escreveu?": o voltar continua editando */
-  if (ui.motivo) { ui.motivo.fim(); return; } /* janela "Qual o motivo?": o voltar fecha só ela */
+  if (ui.motivo) { if (!ui.user) ui.pre = Math.max(0, (ui.pre || 0) - 1); ui.motivo.fim(); return; } /* janela "Qual o motivo?": o voltar fecha só ela */
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
   /* editor de status sem painel e com edição: o voltar do aparelho pergunta antes de sair (repõe o passo do editor e o da caixa) */
   if (ui.modal === 'stedit' && ui.stX) { ui.stLinkEd = null; pushH(); return svUmPasso(); } /* folha de Figurinhas, link, caixinha ou desenho: o voltar fecha só ela */
@@ -8716,7 +8782,7 @@ window.addEventListener('popstate', () => {
   clearTimeout(ui.rearm); ui.rearm = setTimeout(armExit, 2600);
 });
 /* trava de saída: uma entrada extra no histórico, criada num toque (o Chrome ignora entradas criadas sem toque) */
-function armExit() { if (ui.user && !ui.guard && !ui.modal && !ui.rootModal && ui.tab === 'inicio') { ui.guard = 1; pushH(); } }
+function armExit() { if (ui.user && !ui.relog && !ui.guard && !ui.modal && !ui.rootModal && ui.tab === 'inicio') { ui.guard = 1; pushH(); } }
 window.addEventListener('pointerup', armExit, true);
 /* arrastar a mensagem para o lado = responder aquela mensagem (como no WhatsApp/Instagram) */
 (function chatSwipeReply() {
@@ -9006,7 +9072,7 @@ function render() {
   if (ui.svOne && ui.modal !== 'story' && !(ui.stk || []).includes('story')) ui.svOne = null;
   if (!ui.user) ui.guard = 0;
   else if (ui.pre > 0 && !ui.modal) { const n = ui.pre; ui.pre = 0; ui.skipPop = 1; history.go(-n); } /* limpa as telas de entrada/cadastro do histórico */
-  document.body.classList.toggle('dark-welcome', !ui.user);
+  document.body.classList.toggle('dark-welcome', !ui.user || !!ui.relog);
   document.body.classList.toggle('noscroll', ui.modal === 'pview' || ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
     $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubDq ? screenPubDesafio() : ui.pubCurso ? screenPubCurso() : ui.pubCv ? screenPubCv() : ui.pubView ? screenPubPost() : screenWelcome();
@@ -9094,7 +9160,6 @@ async function refresh({ quiet = false } = {}) {
     } else { return render(); }
   } catch (e) {
     if (seq !== ui.seq) return;
-    if (/Entre para continuar/.test(e.message)) { ui.user = null; ui.screen = 'login'; return render(); }
     /* falhou: nunca mostra "nada por aqui" nem zeros. O que já estava na tela (mesmo lugar e mesmo filtro) volta, com a faixa; senão, "Não carregou" */
     const aba = ui.tab;
     if (aba === 'inicio' && !ui.posts && antes.posts && antes.hk === homeKey()) { ui.posts = antes.posts; ui.more = antes.more; ui.homeK = antes.hk; }
@@ -9216,6 +9281,7 @@ async function shareProfileExternal(id, name, mine) {
 }
 
 function toast(msg, soft, ms, ok) {
+  if (msg === SESSAO_MSG) return; /* sessão vencida: a tela de login já explica */
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   if (ok) t.innerHTML = ICK + esc(msg); else t.textContent = msg; t.className = soft ? 'soft' : ''; void t.offsetWidth; t.className = soft ? 'show soft' : 'show';
@@ -9431,6 +9497,7 @@ function pubFases(f, rot) {
     texto() { pinta('busy', btnFase('busy', { busy: rot })); },
     volta() { delete f.dataset.env; if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); } pinta('', ini); },
     falhou(e) {
+      if (e && e.sessao) return this.volta();
       if (e && e.cancelado) { fotosSobra(ui.sobrou); ui.sobrou = null; this.volta(); return toast('Envio cancelado. Seu texto e suas fotos continuam aqui.'); }
       delete f.dataset.env; if (bt) { bt.disabled = false; bt.removeAttribute('aria-busy'); }
       const sem = !navigator.onLine || (e && e.offline) || /conex|internet|network|failed to fetch|tempo/i.test(String(e && e.message));
@@ -9448,7 +9515,7 @@ function cursoTrava() {
   if (!c || !box) return; const on = c.value === 'cursos' && cursoBloq();
   box.hidden = !on; if (go) go.disabled = on;
 }
-const err = (m) => { const e = document.getElementById('formError'); if (e) e.textContent = m; };
+const err = (m) => { if (m === SESSAO_MSG) return; const e = document.querySelector('#relog #formError') || document.getElementById('formError'); if (e) e.textContent = m; };
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) { b.disabled = on; b.style.opacity = on ? '.6' : ''; } };
 
 /* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar, curtir…) ou que mandam algo, o segundo toque só vale depois que
@@ -10575,7 +10642,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'load-more') { ui.moreFail = false; paintMore(); return loadMore(); }
     if (a === 'c-retry') { const p = findPost((x) => x.id === ui.cpost); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) sendComment(p, c); return; }
     if (a === 'go-login') { ui.screen = 'login'; pushH(); return render(); }
-    if (a === 'go-forgot') { const em = document.querySelector('form[data-form=login] input[name=email]'); ui.forgotEmail = em ? em.value.trim() : ''; ui.forgotSent = false; ui.screen = 'forgot'; pushH(); return render(); }
+    if (a === 'go-forgot') { const em = document.querySelector('form[data-form=login] input[name=email]'); ui.forgotEmail = em ? em.value.trim() : ''; ui.forgotSent = false; ui.screen = 'forgot'; if (ui.relog) ui.relog.n += 1; pushH(); return pintaEntrada(); }
     if (a === 'go-welcome') { history.back(); return; }
     if (a === 'pick-region') { ui.regionPick = Number(el.dataset.id); document.getElementById('picked').innerHTML = pickedHtml(); document.getElementById('reglist').innerHTML = regionListHtml(); return; }
     if (a === 'go-home') { if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
@@ -10807,14 +10874,15 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'report') return denunciaMotivo('post', el.dataset.id);
     if (a === 'delete-post') { if (confirm('Apagar sua publicação?')) { await Store.deletePost(el.dataset.id); dropPost(el.dataset.id); } return; }
-    if (a === 'logout') { await Store.logout(); await clearLocalData(); resetSession(); return render(); }
+    if (a === 'logout') { Store.logout(); resetSession(); await clearLocalData(); return render(); }
   } catch (e) { toast(e.message); } finally { if (tk) travaTira(tk); }
 });
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
-async function clearLocalData() {
-  rascLimpa(); ui.formIni = null; tent.clear();
-  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v144').map((k) => caches.delete(k))); const c = await caches.open('unirad-v144'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
+async function clearLocalData(comRasc) { /* comRasc: mantém os rascunhos (cada um na gaveta da sua conta) */
+  if (!comRasc) rascLimpa(); ui.formIni = null; tent.clear();
+  try { if (window.caches) { /* os arquivos do app (sem nada da pessoa) ficam: sem eles o app não abriria sem internet depois de sair */
+    for (const k of await caches.keys()) { if (!/^unirad-v\d+$/.test(k)) { await caches.delete(k); continue; } const c = await caches.open(k); for (const r of await c.keys()) if (/^\/(api|p|s|cv)\//.test(new URL(r.url).pathname)) await c.delete(r); } } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); } catch { /* ignorado */ }
 }
 function resetSession() {
@@ -10869,6 +10937,12 @@ document.addEventListener('submit', async (ev) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
       if (password.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
       if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');
+      if (Store.mode === 'api' && ui.emailOk !== email) {
+        if (ui.motivo) return; if (document.activeElement) document.activeElement.blur();
+        const certo = await janelinha('Confira seu e-mail', `<b>Confira seu e-mail</b><p class="mailg">${esc(email)}</p><p class="envtx">Confira seu e-mail. Se errar uma letra, você não consegue recuperar a senha.</p><button type="button" class="btn big" data-why="ok">Está certo</button><button type="button" class="btn big out" data-why="">Corrigir</button>`);
+        if (!certo) { const i = f.isConnected && f.elements.email; if (i) i.focus(); return; }
+        ui.emailOk = email;
+      }
       ui.sd = { name, email, password, website: String(d.get('website') || '') }; ui.signupStep = 2; pushH(); window.scrollTo(0, 0);
       return render();
     }
@@ -10942,7 +11016,7 @@ document.addEventListener('submit', async (ev) => {
       try { await Store.requestPassword(email); }
       finally { busy(f, false); }
       ui.forgotSent = true; ui.forgotEmail = email;
-      return render();
+      return pintaEntrada();
     }
     if (kind === 'reset') {
       const password = String(d.get('password') || '');
@@ -10953,14 +11027,15 @@ document.addEventListener('submit', async (ev) => {
       finally { busy(f, false); }
       ui.resetToken = null; ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
       toast('Senha nova salva. Você já está dentro.');
-      return refresh();
+      await refresh(); return voltaAbre();
     }
     if (kind === 'login') {
       busy(f, true);
-      try { ui.user = await Store.login(String(d.get('email') || '').trim(), String(d.get('password') || '')); }
+      let u; try { u = await Store.login(String(d.get('email') || '').trim(), String(d.get('password') || '')); }
       finally { busy(f, false); }
-      ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
-      return refresh();
+      if (ui.relog) return relogEntrou(u);
+      ui.user = u; ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
+      await refresh(); return voltaAbre();
     }
     if (kind === 'mopedido') {
       const name = String(d.get('name') || '').trim().replace(/\s+/g, ' ');
@@ -11037,6 +11112,12 @@ document.addEventListener('submit', async (ev) => {
       if (concurso && concurso.erro) return err(concurso.erro);
       if (Store.mode === 'api' && !d.get('official') && !f.dataset.vendaOk && temLinkVenda(text, cat === 'vagas' || cat === 'concursos')) { ui.postForm = f; return openOver('vendapub'); }
       if (f.dataset.env) return; /* toque duplo: um envio só */
+      /* anônimo com perfil privado: avisa antes (na comunidade não: lá os membros veem) */
+      if (Store.mode === 'api' && ui.user.private && d.get('anon') && !d.get('official') && !ui.postComm && !f.dataset.privOk) {
+        if (ui.motivo) return; if (document.activeElement) document.activeElement.blur();
+        if (!(await janelinha('Post anônimo', `<b>Post anônimo</b><p class="envtx">Seu perfil é privado: este post anônimo só aparecerá para quem segue você.</p><button type="button" class="btn big" data-why="ok">Publicar</button><button type="button" class="btn big out" data-why="">Voltar</button>`))) return;
+        const g = formPost(); if (!g) return; g.dataset.privOk = '1'; if (g !== f) return g.requestSubmit(); /* a tela foi redesenhada: publica pelo formulário que está nela */
+      }
       const pub = pubFases(f, d.get('agendar') ? 'Agendando…' : 'Publicando…');
       if (d.get('agendar')) {
         const quando = deManaus(d.get('agdDia'), d.get('agdHora')), e1 = agdConfere(quando);
@@ -11160,7 +11241,8 @@ document.addEventListener('submit', async (ev) => {
       return render();
     }
   } catch (e) { if (e.demorou) { const b = f.isConnected && f.querySelector('button[type=submit]'); if (b) { const h = b.innerHTML; b.innerHTML = 'Demorou demais. Tentar de novo'; f.addEventListener('input', () => { b.innerHTML = h; }, { once: true }); } }
-    err(e.message); if (!/^(signup1?|login|reset)$/.test(kind)) toast(e.message); } /* telas de entrada: só o texto vermelho, o balão cobria o botão */
+    err(e.message); if (!/^(signup1?|login|reset)$/.test(kind)) toast(e.message);
+    else if (e.status === 403 || e.status === 409) { const x = f.querySelector('#formError'); if (x) x.insertAdjacentHTML('afterend', falaIg()); } } /* conta suspensa ou cadastro com dados já usados: o contato aparece logo abaixo */ /* telas de entrada: só o texto vermelho, o balão cobria o botão */
 });
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!ui.user) render(); });
@@ -11278,7 +11360,7 @@ let SPLASH = null;
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
-  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; ui.pubDq = null; abaLembra(); await refresh(); initPush(); presConvite(); atrResumo(true); return; }
+  if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; ui.pubDq = null; abaLembra(); const link = ui.pendingPost || ui.pendingUser || ui.pendingGo; await refresh(); if (!link) voltaAbre(); initPush(); presConvite(); atrResumo(true); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
   if (ui.pubDq && Store.mode === 'api') { const v = ui.pubDq; render(); try { v.d = (await Store.qdPub(v.code)).desafio; } catch { v.err = true; } if (ui.pubDq === v && !ui.user) render(); return; }
