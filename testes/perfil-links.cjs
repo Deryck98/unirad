@@ -154,7 +154,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const scr = await pb.evaluate(() => ({ t: (document.querySelector('.lkhead h3') || {}).textContent, ok: (() => { const b = document.querySelector('.lkhead .lkok'); if (!b) return false; const r = b.getBoundingClientRect(); return r.right > innerWidth - 70 && r.top < 80; })(), url: !!document.getElementById('lkurl'), title: !!document.getElementById('lktitle') }));
   check('tela "Adicionar link": URL, Título e ✓ no canto superior direito', scr.t === 'Adicionar link' && scr.ok && scr.url && scr.title, JSON.stringify(scr));
   await pb.fill('#lkurl', 'javascript:alert(1)'); await pb.locator('.lkok').click(); await sleep(500);
-  check('tela: endereço inválido mostra erro e não salva', /inválido/.test(await pb.textContent('#formError')));
+  check('tela: endereço inválido mostra erro e não salva', /inválido/.test(await pb.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '))));
   await pb.fill('#lkurl', 'meusite.com.br/bruno'); await pb.fill('#lktitle', 'Meu site'); await pb.locator('.lkok').click(); await sleep(1200);
   const s1 = (await api(pb, 'GET', '/api/me')).d.user.links;
   check('✓ salva o link (normalizado)', s1.length === 1 && s1[0].url === 'https://meusite.com.br/bruno' && s1[0].title === 'Meu site', JSON.stringify(s1));

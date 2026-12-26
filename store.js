@@ -314,7 +314,11 @@ const api = {
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
   notifs(box, full) { const q = [box === 'unirad' ? 'box=unirad' : '', full ? 'full=1' : ''].filter(Boolean).join('&'); return call('GET', '/notifications' + (q ? '?' + q : '')); },
   unread(dl) { return call('GET', '/notifications?count=1' + (dl ? '&dl=' + encodeURIComponent(dl) : '')); },
-  readNotifs(box) { return call('POST', '/notifications/read' + (box === 'unirad' ? '?box=unirad' : '')); },
+  /* saindo: o app está indo para o fundo ou fechando (o pedido termina mesmo assim) */
+  readNotifs(box, ate, saindo) {
+    const q = [box === 'unirad' ? 'box=unirad' : '', ate ? 'ate=' + ate : ''].filter(Boolean).join('&'), p = '/notifications/read' + (q ? '?' + q : '');
+    return saindo ? fetch('/api' + p, { method: 'POST', credentials: 'same-origin', keepalive: true }) : call('POST', p);
+  },
   ofcStatus() { return call('GET', '/ofc/unlock'); },
   ofcUnlock(password) { return call('POST', '/ofc/unlock', { password }); },
   pushKey() { return call('GET', '/push/key'); },

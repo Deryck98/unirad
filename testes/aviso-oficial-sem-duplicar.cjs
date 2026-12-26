@@ -126,8 +126,8 @@ if (!process.env.PARTE) {
     const v1 = await vot(); await pg.route('**/vote', (r) => r.abort()); await pg.click(op(1)); await sleep(700); check('trocar o voto sem internet: continua no voto anterior', v1 !== v0 && (await vot()) === v1, JSON.stringify([v1, await vot()])); await pg.unroute('**/vote');
     /* cobrança */
     const cobs = () => sql(`SELECT COUNT(*) AS v FROM demands WHERE user_id = '${D.id}'`)[0].v, SD = '[data-action="send-demand"]';
-    await inicio(pg); await act(pg, 'open-demands'); await sleep(500); await act(pg, 'new-demand'); await pg.fill('#dtext', 'curta'); await pg.click(SD); await pg.waitForFunction(() => /letras/.test(document.getElementById('formError').textContent), null, { timeout: 8000 }).catch(() => {});
-    check('cobrança com erro: mensagem clara e o botão volta', /10 letras/.test(await pg.locator('#formError').innerText()) && (await pg.locator(SD).innerText()) === 'Publicar cobrança' && await pg.locator(SD).isEnabled());
+    await inicio(pg); await act(pg, 'open-demands'); await sleep(500); await act(pg, 'new-demand'); await pg.fill('#dtext', 'curta'); await pg.click(SD); await pg.waitForFunction(() => /letras/.test([...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' ')), null, { timeout: 8000 }).catch(() => {});
+    check('cobrança com erro: mensagem clara e o botão volta', /10 letras/.test(await pg.locator('.cpmsg').innerText()) && (await pg.locator(SD).innerText()) === 'Publicar cobrança' && await pg.locator(SD).isEnabled());
     await pg.fill('#dtext', 'Fiscalizar a carga horária ' + tag); n = {}; lento = 3000; cai = '/demands'; await dois(pg, SD);
     const bt = await pg.evaluate((s) => { const b = document.querySelector(s); return [b.disabled, b.textContent]; }, SD); await foto(pg, 'cobranca-enviando-390-claro');
     check('cobrança: o botão trava e mostra "Enviando…"', bt[0] && bt[1] === 'Enviando…', JSON.stringify(bt)); await pg.waitForFunction(() => /Sem conexão/.test((document.getElementById('formError') || {}).textContent), null, { timeout: 15000 }).catch(() => {});

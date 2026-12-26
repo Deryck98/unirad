@@ -159,7 +159,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
   const m2 = new Date(Date.now() + 60000 - 4 * H).toISOString();
   await P.pg.fill('[name=agdDia]', m2.slice(0, 10)); await P.pg.fill('[name=agdHora]', m2.slice(11, 16)); await P.pg.fill('textarea[name=text]', `Cedo ${tag}`);
   await P.pg.evaluate(() => document.getElementById('postGo').click()); await sleep(700);
-  check('pela tela: menos de 5 minutos mostra o erro', /5 minutos/.test(await P.pg.evaluate(() => document.getElementById('formError').innerText)));
+  check('pela tela: menos de 5 minutos mostra o erro', /5 minutos/.test(await P.pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '))));
   await P.pg.evaluate(() => document.querySelector('[data-action="close-modal"]').click()); await sleep(400);
   /* Perfil > Posts agendados */
   await perfil(P.pg);

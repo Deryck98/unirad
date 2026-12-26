@@ -127,7 +127,7 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     await S.tap('.sheet [data-action="dyear"][data-d="-1"]').catch(() => {}); await S.tap('.sheet .mcell:not([disabled])');
     await pg.fill('.sheet #drows input', '20');
     await S.tap('.sheet form[data-form="delay"] button[type="submit"]');
-    const e1 = await pg.evaluate(() => (document.getElementById('formError') || {}).textContent || '');
+    const e1 = await pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '));
     check(`${n}: sem escolher o local, pede para escolher na lista`, /Escolha o local na lista/.test(e1), e1);
     await pg.fill('.sheet #moQ', sfx); await sleep(250);
     await S.tap(`.sheet #moPl [data-action="mo-pick"][data-id="${P}"]`);

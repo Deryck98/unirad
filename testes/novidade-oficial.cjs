@@ -51,7 +51,7 @@ const VIDEO = { name: 'plantao.mp4', mimeType: 'video/mp4', buffer: Buffer.from(
     /* notícia sem fonte continua barrada */
     await F.pg.evaluate(() => { document.querySelector('form[data-form=news] textarea[name=cap]').value = 'Texto de notícia com mais de dez letras.'; });
     await F.pg.locator('form[data-form=news] button[type=submit]').tap(); await sleep(600);
-    const e1 = await F.pg.evaluate(() => document.getElementById('formError').textContent);
+    const e1 = await F.pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '));
     check('Notícia sem imagem/fonte continua barrada como hoje', /imagem da notícia|fonte/i.test(e1), e1);
     /* troca para Novidade (o texto digitado fica) */
     await F.pg.locator('[data-action="news-kind"][data-v="novidade"]').tap(); await sleep(600);

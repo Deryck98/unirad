@@ -113,7 +113,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     const wi = await S.pg.evaluate(() => { const s = document.querySelector('.sheet'); return s ? Math.round(s.scrollWidth - s.clientWidth) : -1; });
     check(`${n}: folha cabe na largura (sem rolar para o lado)`, wi === 0, String(wi));
     await S.pg.fill('.sheet input[name="mat"]', 'teste99'); await S.tap('.sheet form[data-form="estfix"] button[type="submit"]');
-    const e1 = await S.pg.evaluate(() => (document.getElementById('formError') || {}).textContent || '');
+    const e1 = await S.pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '));
     check(`${n}: folha recusa matrícula de teste na hora`, /teste/i.test(e1), e1);
     if (CAP && n === '390 claro') await S.pg.screenshot({ path: path.join(PREV, 'corrigir-erro-390-claro.png') });
     const nm = `RX${tag.toUpperCase()}${ti}2`;
@@ -172,7 +172,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
     check(`${n}: cadastro: curso obrigatório (sem "Prefiro não dizer" nem "opcional")`, !!(curso && curso.req && !curso.ops.includes('Prefiro não dizer') && !/opcional/.test(curso.lab)), JSON.stringify(curso));
     await pg.fill('input[name="mat"]', '0000000').catch(() => {}); await pg.fill('input[name="school"]', 'Escola Inventada').catch(() => {});
     await pg.evaluate(() => document.querySelector('form [type="submit"]')?.click()); await sleep(500);
-    const er = await pg.evaluate(() => (document.getElementById('formError') || {}).textContent || '');
+    const er = await pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '));
     check(`${n}: cadastro: matrícula de zeros recusada na tela`, /inventada|teste/i.test(er), er);
     if (CAP && n === '390 claro') await pg.screenshot({ path: path.join(PREV, 'cadastro-390-claro.png') });
     await c.close();

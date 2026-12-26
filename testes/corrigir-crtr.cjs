@@ -85,7 +85,7 @@ const api = (pg, m, u, b) => pg.evaluate(async ({ m, u, b }) => { const r = awai
     await pg.selectOption('.sheet select[name="role"]', 'Tecnólogo em Radiologia'); await sleep(200);
     check(`${n}: letra N aparece sozinha para tecnólogo`, (await pg.evaluate(() => document.getElementById('crtrLetter').textContent)) === 'N');
     await pg.fill('.sheet #crtrIn', '12'); await S.tap('.sheet form[data-form="crtrfix"] button[type="submit"]');
-    const e1 = await pg.evaluate(() => (document.getElementById('formError') || {}).textContent || '');
+    const e1 = await pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '));
     check(`${n}: número curto recusado na hora`, /número do CRTR/.test(e1), e1);
     if (CAP && (n === '390 claro' || n === '360 escuro')) { await pg.fill('.sheet #crtrIn', '54321'); await sleep(150); await pg.screenshot({ path: path.join(PREV, `folha-${n.replace(' ', '-')}.png`) }); }
     const nn = num(); await pg.fill('.sheet #crtrIn', nn); await S.tap('.sheet form[data-form="crtrfix"] button[type="submit"]'); await sleep(1200);

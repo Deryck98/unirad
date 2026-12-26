@@ -129,7 +129,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   await F.pg.click('[data-action="atu-pick"][data-v="ofc"]'); await sleep(700);
   check('sem a confirmação das 24 h: pede a senha', !!(await F.pg.$('form[data-form="atupw"]')));
   await F.pg.fill('form[data-form="atupw"] input[name=password]', 'errada000'); await F.pg.click('form[data-form="atupw"] button[type=submit]'); await sleep(700);
-  check('senha errada: mostra o erro e não liga o modo', /Senha incorreta/.test(await F.pg.textContent('#formError')) && !(await F.pg.$('.atubar')));
+  check('senha errada: mostra o erro e não liga o modo', /Senha incorreta/.test(await F.pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '))) && !(await F.pg.$('.atubar')));
   await F.pg.fill('form[data-form="atupw"] input[name=password]', 'senha12345'); await F.pg.click('form[data-form="atupw"] button[type=submit]'); await sleep(900);
   check('senha certa: faixa verde "Atuando como UniRad"', !!(await F.pg.$('.atubar')) && /Atuando como UniRad/.test(await F.pg.textContent('.atubar')));
   await dlg(F.pg, 'modo ligado');
