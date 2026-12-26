@@ -5,7 +5,7 @@
    2) Só a conta oficial publica "Novidade" (usuário comum recebe erro).
    3) Posts programados aceitam o tipo "novidade", sem fonte.
    4) A tela não mostra mais a imagem quebrada "Prévia da notícia" antes de escolher a foto.
-   5) Vídeo ou arquivo que não é foto: aviso claro "Esse arquivo não é uma foto. Vídeo ainda não é aceito." (antes: aviso em branco).
+   5) Vídeo ou arquivo que não é foto: aviso claro "Aqui só entra foto. Escolha uma foto." (antes: aviso em branco).
    Antes: falha. Depois: passa.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/novidade-oficial.cjs */
 const { chromium, devices } = require('playwright');
@@ -16,7 +16,7 @@ let ok = 0, fail = 0; const check = (n, c, i = '') => { c ? ok++ : fail++; conso
 const ROOT = path.join(__dirname, '..');
 const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command "${q}"`, { cwd: ROOT, stdio: 'pipe' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const MSG = 'Esse arquivo não é uma foto. Vídeo ainda não é aceito.';
+const MSG = 'Aqui só entra foto. Escolha uma foto.';
 const VIDEO = { name: 'plantao.mp4', mimeType: 'video/mp4', buffer: Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex') };
 (async () => {
   const br = await chromium.launch(); const stamp = Date.now(); const tag = String(stamp).slice(-6).split('').map((d) => 'abcdefghij'[d]).join('');
@@ -99,7 +99,7 @@ const VIDEO = { name: 'plantao.mp4', mimeType: 'video/mp4', buffer: Buffer.from(
   try {
     await U.pg.goto(B + '/'); await sleep(3500); const T = await toasts(U.pg);
     await btn(U.pg, 'new-post'); await sleep(1200); await U.pg.setInputFiles('#photoIn', VIDEO); await sleep(1500);
-    check('post: vídeo mostra "Esse arquivo não é uma foto. Vídeo ainda não é aceito."', T.includes(MSG), JSON.stringify(T));
+    check('post: vídeo mostra "Aqui só entra foto. Escolha uma foto."', T.includes(MSG), JSON.stringify(T));
     await fecha(U.pg); T.length = 0;
     await btn(U.pg, 'new-story'); await sleep(1500); await U.pg.setInputFiles('#snFile', VIDEO); await sleep(1500);
     check('status: vídeo mostra a mesma frase', T.includes(MSG), JSON.stringify(T));
