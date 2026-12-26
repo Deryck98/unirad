@@ -124,7 +124,7 @@ const LEG = 'Dica de posicionamento: confira a centralização, o tamanho do cam
       const vis = () => pg.$eval('#stv .stvp', (b) => getComputedStyle(b).visibility === 'visible'); const pausa = () => pg.$eval('#stv', (e) => e.classList.contains('paused'));
       await pg.evaluate(() => document.getElementById('stv').classList.remove('paused'));
       const q = await pg.locator('#stv .stcard').boundingBox(), cx = q.x + q.width / 2, cy = q.y + q.height / 2;
-      await pg.touchscreen.tap(cx, q.y + 40); await pg.waitForTimeout(300); check('1º toque: mostra "Veja o post" e pausa', (await vis()) && (await pausa()));
+      await pg.touchscreen.tap(cx, q.y + 40); await pg.waitForTimeout(300); check('1º toque: mostra "Veja o post" e pausa', (await vis()) && (await pausa())); if (CAP) await pg.screenshot({ path: path.join(CAP, `veja-o-post-360-escuro${SUF}.png`) });
       await pg.touchscreen.tap(cx, cy); await pg.waitForTimeout(300);
       await pg.mouse.move(cx, cy); await pg.mouse.down(); await pg.waitForTimeout(450); check('segurar: pausa e esconde tudo', await pg.$eval('#stv', (e) => e.classList.contains('segura') && e.classList.contains('paused'))); await pg.mouse.up(); await pg.waitForTimeout(200);
       check('soltar: não abre nada', !(await vis()) && !(await pg.$('.pvov')));
