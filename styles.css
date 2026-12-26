@@ -2215,6 +2215,11 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .sed{position:fixed;inset:0;z-index:90;overflow:hidden;background:#0b0f17;color:#fff;display:block;padding:0;--sed-baixo:calc(112px + env(safe-area-inset-bottom))}
 .sed-fundo{position:absolute;inset:0;overflow:hidden}
 .sed-fundo img{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(28px) brightness(.55);transform:scale(1.1)}
+/* post no status: o fundo é o mesmo do status publicado (cor .sbN ou a foto desfocada, como em .stcanvas .stblur), sempre opaco:
+   a regra geral das janelas no tema escuro deixava o feed aparecer atrás. Embaixo, uma sombra leve para a legenda ser lida em qualquer cor. */
+html[data-theme=dark] .sed:not(.foto){background:#0b0f17}
+.sed:not(.foto) .sed-fundo::after{content:"";position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(transparent,rgba(0,0,0,.4));pointer-events:none}
+@media (max-width:1023px){.sed:not(.foto) .sed-fundo img{inset:auto;left:-10%;top:-10%;width:120%;height:120%;transform:none;filter:blur(26px) brightness(.85)}}
 /* palco: entre o topo e a parte de baixo; o cartão fica no centro, sem passar por baixo das ferramentas */
 .sed-palco{position:absolute;left:0;right:0;top:0;bottom:var(--sed-baixo);touch-action:none}
 .sed-cartao{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);transform-origin:50% 50%;touch-action:none;display:flex;flex-direction:column;align-items:flex-start;cursor:pointer;-webkit-user-select:none;user-select:none;outline:none}

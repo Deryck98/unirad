@@ -777,7 +777,7 @@ function modalStEdit() {
     : `<div class="sed-baixo">${legw}
     <div class="sed-base"><span class="sed-pilula">${ui.user ? avatar(ui.user.name, ui.user.avatar, 'sm') : ''}Seu status</span>${enviar}</div></div>`;
   return `<div class="overlay sed${panel ? ' com-painel' : ''}${panel === 'leg' ? ' legenda' : ''}${sn ? ' foto' + (sn.parts && sn.parts.length > 1 ? ' tira' : '') + (exame ? ' comexame' + (fila ? ' comfila' : '') : '') : ''}" id="sed" role="dialog" aria-label="Compartilhar no status">
-    <div class="sed-fundo">${img ? `<img src="${img}" alt="">` : ''}</div>
+    <div class="sed-fundo${sn ? '' : ` sb${ui.stBg || 0}`}">${img ? `<img src="${img}" alt="">` : ''}</div>
     <div class="sed-palco" id="sedPalco">${cartao}${ades}${sn && sn.vez ? `<div class="sed-ades sed-avez" data-g="vez" role="group" aria-label="Sua vez: ${esc(sn.vez.q)}" style="transform:${stTf('vez')}">${vezPilula({ q: sn.vez.q, prev: true })}</div>` : ''}${sn ? sedExtras() : ''}<div class="sed-guias" aria-hidden="true"><i class="sed-gv"></i><i class="sed-gh"></i><i class="sed-gl"></i><i class="sed-gr"></i><i class="sed-gt"></i><i class="sed-gb"></i><i class="sed-ga"></i></div></div>
     <div class="sed-lixo" aria-hidden="true"><span>Arraste para excluir</span><b>${SED_IC.lixo}</b></div>
     <button type="button" class="sed-voltar" data-action="stedit-back" aria-label="Voltar">${SED_IC.voltar}</button>${ui.stVezBase && sn && !panel ? `<button type="button" class="sed-troca" data-action="sed-troca">${ic('foto', 14)}<span>Trocar foto</span></button><input type="file" id="sedTrocaIn" accept="image/*" hidden>` : ''}${panel ? '' : filaH}${ferr}${base}${sn ? '<input type="file" id="snFile" accept="image/*" multiple hidden><input type="file" id="sxFotoIn" accept="image/*" hidden>' : ''}${stPanelHtml(panel)}${vezAsk()}${stFaseDlg()}${ui.stSair ? `<div class="sed-aviso" data-action="stedit-sair-nao"><div class="sed-avbox" role="alertdialog" aria-modal="true" aria-labelledby="sedAvT" data-action="stedit-nada"><b id="sedAvT">Descartar edição?</b><p>Se voltar agora, você perderá sua edição.</p><button type="button" class="sed-avdesc" data-action="stedit-sair-sim">Descartar</button><button type="button" data-action="stedit-sair-nao">Continuar editando</button></div></div>` : ''}</div>`;
@@ -9967,7 +9967,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
-      stZera(); ui.stFoto=false; return openModal('stedit');
+      stZera(); ui.stFoto=false; ui.stBg=Math.floor(Math.random()*6); /* a cor sorteada já aparece no editor e é a mesma que vai para o status */ return openModal('stedit');
       return;
     }
     if (a === 'stedit-desc') {
@@ -10018,7 +10018,7 @@ document.addEventListener('click', async (ev) => {
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
         ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); if(n.video)URL.revokeObjectURL(n.video.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
-      const ofcP=atuOn(); try { await Store.createStory({fromPost:p.id,bg:Math.floor(Math.random()*6),anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
+      const ofcP=atuOn(); try { await Store.createStory({fromPost:p.id,bg:ui.stBg||0,anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
       return;
     }
