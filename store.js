@@ -176,7 +176,7 @@ const api = {
   adminReview(id, on) { return call('POST', `/admin/users/${id}/review`, { on }); }, /* PRÉVIA estudante */
   adminSuspend(id, on) { return call('POST', `/admin/users/${id}/suspend`, { on }); },
   stories(brasil) { return call('GET', '/stories' + (brasil ? '?v=brasil' : '')); },
-  createStory(b) { return call('POST', '/stories', b); },
+  createStory(b) { return call('POST', '/stories', b, 30000); },
   quiz() { return call('GET', '/quiz'); },
   quizResponder(ordem, escolha) { return call('POST', '/quiz/responder', { ordem, escolha }); },
   quizRanking(r) { return call('GET', '/quiz/ranking' + (r === 'reg' ? '?r=reg' : '')); },
@@ -254,7 +254,7 @@ const api = {
   council(id) { return call('GET', `/councils/${id}`); },
   rateCouncil(id, topic, value) { return call('PUT', `/councils/${id}/rate`, { topic, value }); },
   demands() { return call('GET', '/demands'); },
-  createDemand(body, text) { return call('POST', '/demands', { body, text }); },
+  createDemand(body, text, cid) { return call('POST', '/demands', { body, text, cid }, 20000); },
   supportDemand(id) { return call('POST', `/demands/${id}/support`); },
   deleteDemand(id) { return call('DELETE', `/demands/${id}`); },
   union() { return call('GET', '/union'); },

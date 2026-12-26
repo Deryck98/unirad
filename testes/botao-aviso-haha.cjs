@@ -120,7 +120,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     check('agendados: post Aviso também no cartão', /it\.cat === 'aviso' \? '<div class="avbox">'/.test(app));
     const ger = await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: false, text: 'Post geral de teste do cartão ' + stamp });
-    const avi = await api(A.pg, 'POST', '/api/posts', { cat: 'aviso', scope: 'regiao', anon: false, text: 'Aviso de teste: a reunião da equipe mudou para quinta às 14h. ' + stamp });
+    const avi = await api(A.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: false, text: 'Aviso de teste: a reunião da equipe mudou para quinta às 14h. ' + stamp }); sql(`UPDATE posts SET cat = 'aviso' WHERE id = '${avi.d.id}'`); /* Aviso de pessoa: só existe de antes (hoje é só da conta oficial) */
     check('posts Aviso e Geral publicados', !!(ger.d && ger.d.id && avi.d && avi.d.id), ger.tx.slice(0, 80) + ' ' + avi.tx.slice(0, 80));
     const mede = () => (id) => { const a = document.querySelector(`main article.post[data-pid="${id}"], .pvpost article.post[data-pid="${id}"]`); if (!a) return null; const bx = a.querySelector('.avbox'); const cs = bx && getComputedStyle(bx); const body = a.querySelector('.body');
       return { box: !!bx, dentro: !!(bx && body && bx.contains(body)), cab: !!(bx && bx.querySelector('.phead, .chip, .actions')), bw: cs ? cs.borderTopWidth : '', r: cs ? cs.borderTopLeftRadius : '', pl: cs ? parseFloat(cs.paddingLeft) : 0, bg: cs ? cs.backgroundColor : '', fundo: getComputedStyle(document.body).backgroundColor, card: getComputedStyle(a).backgroundColor }; };

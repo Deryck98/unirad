@@ -1749,10 +1749,11 @@ for (const t of ['input', 'change']) document.addEventListener(t, (e) => { const
 /* ao abrir o formulário: devolve o rascunho da gaveta. base = texto pronto que o app pôs (nota do conselho, "Me apresento") */
 function rascAbre(sub = '', base = '', cat = '') {
   try { localStorage.removeItem(POST_RASC); } catch { /* sem armazenamento */ } /* rascunho antigo, sem dono: não dá para saber de quem é */
-  ui.rascK = rascChave(sub); ui.rascBase = base; ui.formV = null; ui.rascVolta = false; ui.pmen = [];
+  ui.rascK = rascChave(sub); ui.rascBase = base; ui.formV = null; ui.rascVolta = false; ui.pmen = []; ui.postAviso = sub === 'aviso';
   let r = null; try { r = JSON.parse(localStorage.getItem(ui.rascK) || 'null'); } catch { /* ilegível */ }
   if (r && r.v && (r.base || '') === base) {
     if (cat && cat !== 'geral') r.v.cat = cat; /* tocou em "Criar enquete": o texto volta e o tipo é o que a pessoa pediu */
+    if (r.v.cat === 'aviso' && !podeAviso()) r.v.cat = 'geral'; /* rascunho de antes, quando qualquer pessoa podia publicar Aviso */
     ui.postText = r.v.text || ''; ui.postCat = r.v.cat || 'geral'; ui.pmen = r.men || []; ui.formV = r.v; ui.rascVolta = true;
   }
   const g = ui.rascFotos; ui.rascFotos = null;
@@ -1790,7 +1791,7 @@ function formSegura() {
   const r = ui.modal === 'post' ? (ui.postForm ? null : formPost()) : formSai();
   if (r) ui.formV = camposDe(r);
 }
-const formEnviando = () => { const b = $app.querySelector('.overlay form button[type=submit]'); return !!(b && b.disabled && b.closest('form').dataset.form !== 'post') || !!(formPost() && formPost().dataset.env); };
+const formEnviando = () => { if (ui.modal === 'dnew' && ui.dnew && ui.dnew.busy) return true; const b = $app.querySelector('.overlay form button[type=submit]'); return !!(b && b.disabled && b.closest('form').dataset.form !== 'post') || !!(formPost() && formPost().dataset.env); };
 function saiMotivo() {
   if (ui.modal === 'post') {
     rascGuarda(); const n = (ui.fotos || []).length; if (!n || formEnviando()) return null;
@@ -4741,6 +4742,7 @@ function modalDemands() {
     <button class="btn gold" data-action="new-demand" style="margin-bottom:10px">Fazer uma cobrança</button>
     ${!list ? loadingBox : list.map((d) => `<div class="dcard"><div class="muted small">${lbl(d)} · ${ago(d.t)}</div><p>${esc(d.text)}</p><div class="row between"><span><b>${d.n}</b> ${d.n === 1 ? 'colega apoia' : 'colegas apoiam'}</span><span>${d.mine ? `<button class="linkbtn" data-action="del-demand" data-id="${d.id}">Apagar</button>` : ''}<button class="chip2 ${d.sup ? 'on' : ''}" data-action="support-demand" data-id="${d.id}">${d.sup ? 'Você apoia' : 'Eu também'}</button></span></div></div>`).join('') || '<p class="muted small">Nenhuma cobrança ainda. Seja o primeiro.</p>'}`);
 }
+const dnBtn = (dn) => (dn.busy ? '<i class="envgira" aria-hidden="true"></i>Enviando…' : 'Publicar cobrança');
 function modalDemandNew() {
   const dn = ui.dnew || { body: 'crtr', text: '' };
   return sheet('Fazer uma cobrança', `<div class="muted small">Cobrar quem?</div>
@@ -4748,7 +4750,7 @@ function modalDemandNew() {
     <label>O que você quer cobrar?<textarea id="dtext" rows="4" maxlength="200" placeholder="Ex.: Fiscalizar empresas que obrigam o profissional a virar sócio">${esc(dn.text)}</textarea></label>
     <p class="muted small">Cobre o órgão. Não cite pessoas pelo nome nem coloque links. É anônimo.</p>
     <div class="error" id="formError" role="alert"></div>
-    <div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" data-action="send-demand">Publicar cobrança</button></div>`);
+    <div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" data-action="send-demand"${dn.busy ? ' disabled' : ''}>${dnBtn(dn)}</button></div>`);
 }
 async function openPlace(id, pt) { ui.place = null; ui.ptab = pt === 'atrasos' ? 'atrasos' : 'resumo'; openOver('place'); ui.place = await Store.place(id); if (ui.modal === 'place') render(); }
 async function refreshLists() {
@@ -7470,7 +7472,7 @@ async function qzcAcao(a, el) {
     try {
       const blob = await new Promise((r) => C.cv.toBlob(r, 'image/jpeg', 0.9));
       const key = await Store.upload(blob, { w: 1080, h: 1920 });
-      await Store.createStory({ image: key, text: '', bg: 0 });
+      await Store.createStory({ cid: cidDe('qzc', C.k, C.cv), image: key, text: '', bg: 0 }); tent.delete('qzc');
       C.busy = false; closeModal(); toast('Publicado no seu status.'); loadStories(); return;
     } catch (e) { C.busy = false; toast(e.message || 'Não foi possível postar. Tente de novo.'); return render(); }
   }
@@ -8159,14 +8161,17 @@ function modalAgdEdit() {
   const p = manausPartes(it.quando);
   return sheet('Editar post agendado', `<form data-form="agdedit" data-id="${esc(it.id)}" novalidate><label>Texto<textarea name="text" rows="6" maxlength="800" required>${esc(it.text)}</textarea></label>${agdCampos(p.dia, p.hora)}<p class="muted small">Horário de Manaus. De 5 minutos a 30 dias a partir de agora. Só o texto e o horário podem ser editados.</p><div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Voltar</button><button class="btn" type="submit">Salvar</button></div></form>`);
 }
+/* tipo Aviso: só a conta oficial (atuando como UniRad, ou pelo botão "Publicar aviso do UniRad" do fundador). O servidor confere de novo */
+const podeAviso = () => !!(ui.user && ui.user.admin && !ui.postComm && (atuOn() || ui.postAviso));
 function modalPost() {
   const est = !!(ui.user && ui.user.student);
   if (est && (ui.postCat === 'vagas' || ui.postCat === 'concursos')) ui.postCat = 'geral';
+  const av = podeAviso(); if (!av && ui.postCat === 'aviso') ui.postCat = 'geral';
   const c = ui.postCat;
   const inC = !!ui.postComm;
   return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>${ui.rascVolta ? `<p class="rascl" role="status">${ic('edit', 14)}<span>Rascunho recuperado</span><button type="button" data-action="rasc-descartar">Descartar rascunho</button></p>` : ''}
-    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['concursos', '🏛️ Concurso'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ['aviso', 'Aviso']].filter(([v]) => v !== 'concursos' || Store.mode === 'api').map(([v, l]) => est && (v === 'vagas' || v === 'concursos') ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga, concurso e salário: ${CRTR_ONLY}.</p>` : ''}
-    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>${Store.mode === 'api' ? `<option value="concursos" ${c === 'concursos' ? 'selected' : ''}>Concurso</option>` : ''}`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option><option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}</select>
+    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['concursos', '🏛️ Concurso'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ...(av ? [['aviso', 'Aviso']] : [])].filter(([v]) => v !== 'concursos' || Store.mode === 'api').map(([v, l]) => est && (v === 'vagas' || v === 'concursos') ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga, concurso e salário: ${CRTR_ONLY}.</p>` : ''}
+    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>${Store.mode === 'api' ? `<option value="concursos" ${c === 'concursos' ? 'selected' : ''}>Concurso</option>` : ''}`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option>${av ? `<option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}` : ''}</select>
     <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém">${esc(ui.postText || '')}</textarea></label>
     <div id="pmlist" class="mlist pml" hidden></div>
     <div class="ccsug" id="ccSug" role="status" hidden><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Parece um concurso. Publicar em Concursos?</b><span class="muted small">Assim ele não se mistura com as vagas.</span><span class="ccsugbt"><button type="button" class="btn sm" data-action="cc-sug-sim">Sim, Concursos</button><button type="button" class="btn out sm" data-action="cc-sug-nao">Manter em Vagas</button></span></span></div>
@@ -8309,7 +8314,7 @@ function modalGuide() {
   const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
   return sheet('Como usar o UniRad', `<p class="onbp gl">O UniRad é a rede da nossa categoria. Veja o que cada parte faz:</p>
     ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
-    ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, vaga, curso, enquete ou aviso. Você pode publicar como anônimo.')}
+    ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, vaga, curso ou enquete. Para avisar os colegas, use o tipo Geral. Você pode publicar como anônimo.')}
     ${it('alert', 'Atrasos', 'Relate atraso de pagamento ou condições ruins de trabalho. Quanto mais relatos, mais força a categoria tem.')}
     ${it('shield', 'Direitos', 'A calculadora do piso, as cobranças ao conselho e as avaliações dos conselhos regionais.')}
     ${it('users', 'Comunidades e Pessoas', 'Entre em grupos por assunto e siga colegas da sua região.')}
@@ -8818,6 +8823,7 @@ function render() {
   ui.prevModal = ui.modal;
   if (ui.modal !== 'snew') stopCam();
   bindModal();
+  travaPinta();
   gBioMede();
   verPinta();
   presAgenda();
@@ -9151,7 +9157,10 @@ function bindModal() {
     showPhotoPrev();
   }
   const oc = document.getElementById('ofcChk');
-  if (oc) { const sync = () => { const ab = document.getElementById('anonBox'), a2 = document.getElementById('anonChk'); if (ab) ab.hidden = oc.checked; if (oc.checked && a2) a2.checked = false; }; oc.addEventListener('change', sync); if (oc.checked) sync(); }
+  if (oc) { const sync = () => { const ab = document.getElementById('anonBox'), a2 = document.getElementById('anonChk'); if (ab) ab.hidden = oc.checked; if (oc.checked && a2) a2.checked = false; }; oc.addEventListener('change', sync); if (oc.checked) sync();
+    /* desligou "Publicar como UniRad": sem conta oficial não há Aviso */
+    const ca = document.querySelector('[data-for="catSel"][data-v="aviso"]');
+    if (ca) { const sa = () => { ca.hidden = !oc.checked; if (!oc.checked && document.getElementById('catSel').value === 'aviso') document.querySelector('[data-for="catSel"][data-v="geral"]').click(); }; oc.addEventListener('change', sa); sa(); } }
   const gc = document.getElementById('agdChk');
   if (gc) { const sync = () => { document.getElementById('agdExtra').hidden = !gc.checked; const go = document.getElementById('postGo'); if (go) go.textContent = gc.checked ? 'Agendar' : 'Publicar'; }; gc.addEventListener('change', sync); sync(); }
   if (oc && gc) { const sy = () => { const bx = document.getElementById('agdBox'); if (bx) bx.hidden = oc.checked; if (oc.checked && gc.checked) { gc.checked = false; gc.dispatchEvent(new Event('change')); } }; oc.addEventListener('change', sy); sy(); }
@@ -9204,6 +9213,40 @@ function cursoTrava() {
 const err = (m) => { const e = document.getElementById('formError'); if (e) e.textContent = m; };
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) { b.disabled = on; b.style.opacity = on ? '.6' : ''; } };
 
+/* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar, curtir…) ou que mandam algo, o segundo toque só vale depois que
+   o primeiro terminou. A chave junta os botões que fazem a mesma coisa na mesma pessoa, no mesmo post ou na mesma comunidade.
+   Passou de 0,3 s, o botão mostra o círculo girando. */
+const TRAVA_MIN = 400, travas = new Map();
+const TRAVA = {
+  follow: 'seg', 'ppl-follow': 'seg', 'sg-follow': 'seg', 'gs-follow': 'seg', 'n-follow': 'seg', 'fol-unfollow': 'seg', 'onb-follow': 'seg', 'ofc-follow': () => 'seg:unirad',
+  'save-post': 'sal', 'saved-remove': 'sal', repost: 'rep', 'support-demand': 'apo', watch: 'aco', 'ev-going': 'vou', vote: 'vot', 'like-comment': 'cur', 'crx-pick': 'cur',
+  'comm-join': () => 'com:' + ui.commId, 'comm-leave': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar'
+};
+const TRAVA_TEXTO = new Set(['send-demand', 'shareto-send']); /* estes mostram "Enviando…" no lugar do círculo */
+const travaDe = (el) => { const t = Object.hasOwn(TRAVA, el.dataset.action) ? TRAVA[el.dataset.action] : ''; return typeof t === 'function' ? t() : t ? `${t}:${el.dataset.id}` : ''; };
+function travaPinta() {
+  if (![...travas.values()].some((t) => t.ver)) return;
+  document.querySelectorAll('[data-action]').forEach((b) => {
+    const t = !TRAVA_TEXTO.has(b.dataset.action) && !b.classList.contains('espera') && travas.get(travaDe(b)); if (!t || !t.ver) return;
+    const c = getComputedStyle(b); b.style.setProperty('--esp', c.color); if (c.position === 'static') b.classList.add('esprel');
+    b.classList.add('espera'); b.setAttribute('aria-busy', 'true');
+  });
+}
+function travaPoe(k) { const t = { ver: false, t0: Date.now() }; t.tm = setTimeout(() => { t.ver = true; travaPinta(); }, 300); travas.set(k, t); }
+function travaTira(k) {
+  const t = travas.get(k); if (!t) return; clearTimeout(t.tm); t.ver = false;
+  document.querySelectorAll('.espera').forEach((b) => { if (travaDe(b) === k) { b.classList.remove('espera', 'esprel'); b.removeAttribute('aria-busy'); b.style.removeProperty('--esp'); } });
+  setTimeout(() => travas.delete(k), Math.max(0, TRAVA_MIN - (Date.now() - t.t0)));
+}
+/* NÃO DUPLICAR: o id nasce no aparelho e vai junto. Se a internet cair depois de o servidor gravar, tentar de novo com o mesmo
+   conteúdo usa o mesmo id, e o servidor não grava outra vez. Mudou algo (ou passou 1 hora), é um envio novo. */
+const tent = new Map();
+function cidDe(k, sig, ref = null) {
+  const x = JSON.stringify(sig); let t = tent.get(k);
+  if (!t || t.x !== x || t.ref !== ref || Date.now() - t.t > 36e5) tent.set(k, t = { x, ref, cid: newId(), t: Date.now() });
+  return t.cid;
+}
+
 /* ---------- eventos ---------- */
 document.addEventListener('click', async (ev) => {
   /* foto com anel (status ativo): abre o status; o nome e a foto sem anel seguem abrindo o perfil */
@@ -9212,6 +9255,8 @@ document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
+  const tk = ui.user ? travaDe(el) : '';
+  if (tk) { if (travas.has(tk)) { ev.preventDefault(); if (a === 'crx-pick') closeRx(); return; } travaPoe(tk); }
   if (el.dataset.fig && ui.stX === 'fig') ui.stX = null; /* opção da folha de Figurinhas: fecha a folha e abre a opção */
   try {
     /* modo UniRad: seguir, repostar e as ações pessoais (Atrasos, Direitos, Comunidades, avaliar, Agenda) pedem para sair do modo; ler continua liberado */
@@ -9386,9 +9431,12 @@ document.addEventListener('click', async (ev) => {
     if (a === 'new-demand') { ui.dnew = { body: 'crtr', text: '' }; return openOver('dnew'); }
     if (a === 'dbody') { const t = document.getElementById('dtext'); if (t) ui.dnew.text = t.value; ui.dnew.body = el.dataset.v; return render(); }
     if (a === 'send-demand') {
-      const t = document.getElementById('dtext'); ui.dnew.text = t ? t.value : '';
-      try { await Store.createDemand(ui.dnew.body, ui.dnew.text); } catch (e) { return err(e.message); }
-      ui.demands = null; closeModal(); try { ui.demands = (await Store.demands()).demands; } catch { /* ignorado */ } render(); toast('Cobrança publicada.'); return;
+      const dn = ui.dnew, t = document.getElementById('dtext'); if (!dn || dn.busy) return; dn.text = t ? t.value : '';
+      const pinta = (on) => { dn.busy = on; const b = document.querySelector('[data-action="send-demand"]'); if (b) { b.disabled = on; b.innerHTML = dnBtn(dn); } };
+      err(''); pinta(true);
+      try { await Store.createDemand(dn.body, dn.text, cidDe('cobranca', [dn.body, dn.text.trim()])); } catch (e) { pinta(false); if (ui.modal === 'dnew' && ui.dnew === dn) err(e.message); else toast(e.message); return; }
+      dn.busy = false; tent.delete('cobranca');
+      ui.demands = null; if (ui.modal === 'dnew' && ui.dnew === dn) closeModal(); try { ui.demands = (await Store.demands()).demands; } catch { /* ignorado */ } render(); toast('Cobrança publicada.'); return;
     }
     if (a === 'support-demand') {
       const d = ui.demands.find((x) => x.id === el.dataset.id); if (!d) return;
@@ -9424,7 +9472,7 @@ document.addEventListener('click', async (ev) => {
       const ofc = atuOn(); let okN = 0;
       for (const it of f.itens) {
         if (it.ok) { okN++; continue; } it.err = '';
-        try { it.key = it.key || await Store.upload(it.blob); const cap = String(it.cap || '').trim(); await Store.createStory({ text: cap, caption: cap, stickers: it.pedido, bg: 0, image: it.key, anon: !ofc && !!n.anon, asOfc: ofc, ...(it === f.itens[0] ? vezPedido(n) : {}) }); it.ok = true; okN++; }
+        try { it.key = it.key || await Store.upload(it.blob); const cap = String(it.cap || '').trim(); await Store.createStory({ cid: cidDe('fila' + f.itens.indexOf(it), [cap, it.pedido, ofc, !!n.anon], it.blob), text: cap, caption: cap, stickers: it.pedido, bg: 0, image: it.key, anon: !ofc && !!n.anon, asOfc: ofc, ...(it === f.itens[0] ? vezPedido(n) : {}) }); tent.delete('fila' + f.itens.indexOf(it)); it.ok = true; okN++; }
         catch (e) { it.err = e.message || 'Não foi possível enviar.'; }
       }
       ui.stEnviando = false; loadStories();
@@ -9449,12 +9497,12 @@ document.addEventListener('click', async (ev) => {
       const text = String(n.text || '').trim();
       if (n.mode === 'texto' && text.length < 2) return toast('Escreva algo no status.');
       if (n.mode === 'foto' && !n.blob) return toast('Tire ou escolha uma foto.');
-      n.busy = true; el.disabled = true; el.style.opacity = '.6';
+      n.busy = true; el.disabled = true; el.style.opacity = '.6'; const rot = el.textContent; el.textContent = 'Enviando…';
       try {
         const image = n.mode === 'foto' ? await Store.upload(n.blob) : null;
-        await Store.createStory({ text, bg: n.mode === 'texto' ? n.bg : 0, image, anon: !n.asOfc && n.anon, asOfc: !!n.asOfc, ...vezPedido(n) });
+        await Store.createStory({ cid: cidDe('status', [text, n.mode, n.bg, !!n.asOfc, !!n.anon, vezPedido(n)], n.mode === 'foto' ? n.blob : null), text, bg: n.mode === 'texto' ? n.bg : 0, image, anon: !n.asOfc && n.anon, asOfc: !!n.asOfc, ...vezPedido(n) }); tent.delete('status');
         if (n.mode === 'texto') pushRecentBg(n.bg);
-      } catch (e) { n.busy = false; el.disabled = false; el.style.opacity = ''; return toast(e.message); }
+      } catch (e) { n.busy = false; el.disabled = false; el.style.opacity = ''; el.textContent = rot; return toast(e.message); }
       if (n.url) URL.revokeObjectURL(n.url);
       if (ui.snVez) { ui.snVez = false; ui.stk = []; } /* publicou no "Sua vez": fecha tudo */
       ui.sn = null; stopCam(); closeModal(); toast('Status publicado.'); loadStories(); return;
@@ -9758,7 +9806,7 @@ document.addEventListener('click', async (ev) => {
       try {
         const r = await Store.repost(p.id);
         for (const arr of [ui.posts, ui.myPosts, ui.mySaved, ui.userPosts]) for (const x of arr || []) if (x.id === p.id) { x.reposted = r.reposted; x.reposts = r.reposts; }
-        closeModal(); toast(r.reposted ? 'Compartilhado com quem segue você.' : 'Compartilhamento desfeito.');
+        if (ui.modal === 'sharepost') closeModal(); toast(r.reposted ? 'Compartilhado com quem segue você.' : 'Compartilhamento desfeito.');
       } catch (e) { toast(e.message); }
       return;
     }
@@ -9861,7 +9909,7 @@ document.addEventListener('click', async (ev) => {
       toast('Link copiado'); return;
     }
     if (a === 'union') { try { await Store.toggleUnion(); ui.union = await Store.union(); render(); } catch (e) { toast(e.message); } return; }
-    if (a === 'open-announce') { ui.postComm = null; ui.postCat = 'aviso'; ui.postOfc = true; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; return ui.modal ? openOver('post') : openModal('post'); }
+    if (a === 'open-announce') { ui.postText = ''; ui.postComm = null; ui.postCat = 'aviso'; ui.postOfc = true; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; rascAbre('aviso', '', 'aviso'); return ui.modal ? openOver('post') : openModal('post'); }
     if (a === 'open-news') { ui.newsBlob = null; ui.newsKind = 'news'; ui.newsCap = ''; if (ui.modal) openOver('news'); else openModal('news'); return; }
     if (a === 'news-kind') { const ta = document.querySelector('[data-form="news"] textarea[name="cap"]'); ui.newsCap = ta ? ta.value : ''; ui.newsKind = el.dataset.v === 'novidade' ? 'novidade' : 'news'; render(); return; }
     if (a === 'news-pick') { const fi = document.getElementById('newsIn'); if (fi) fi.click(); return; }
@@ -9954,14 +10002,20 @@ document.addEventListener('click', async (ev) => {
     if (a === 'dyear') { ui.dy = Math.min(new Date().getFullYear(), ui.dy + Number(el.dataset.d)); if (ui.dy < 2000) ui.dy = 2000; updateDelayCal(); return; }
     if (a === 'vote') {
       const i = Number(el.dataset.i); const fp = findPost((x) => x.id === el.dataset.id); const sp = ui.srPost && ui.srPost.id === el.dataset.id ? ui.srPost : null;
+      const antes = [];
       for (const p of new Set([fp, sp])) if (p && p.poll && p.poll.options) {
-        const pl = p.poll;
+        const pl = p.poll; antes.push([pl, JSON.stringify(pl)]);
         if (pl.voted !== null && pl.voted !== undefined) { pl.options[pl.voted].n--; pl.total--; }
         if (pl.voted === i) pl.voted = null; else { pl.options[i].n++; pl.total++; pl.voted = i; }
       }
       render();
-      try { await Store.vote(el.dataset.id, i); } catch (e) { toast(e.message); }
-      return syncPost(el.dataset.id);
+      try { await Store.vote(el.dataset.id, i); } catch (e) {
+        /* não foi: volta como estava. Se a internet já voltou, a leitura de baixo mostra o que o servidor tem */
+        const pls = new Set([findPost((x) => x.id === el.dataset.id), fp, sp].filter((p) => p && p.poll).map((p) => p.poll));
+        if (antes.length) for (const pl of pls) Object.assign(pl, JSON.parse((antes.find((x) => x[0] === pl) || antes[0])[1]));
+        render(); toast(e.status >= 400 && e.status < 500 ? e.message : 'Não foi possível votar. Tente de novo.');
+      }
+      return await syncPost(el.dataset.id);
     }
     if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
@@ -10141,36 +10195,43 @@ document.addEventListener('click', async (ev) => {
           /* vídeo primeiro (é ele que tem limite); se algo falhar depois, o arquivo já enviado é reaproveitado e não conta de novo */
           if (n.video && !n.video.key) n.video.key = await Store.uploadVideo(n.video.blob, n.video.seg, (p) => vAnelPct('sedenv', p));
           const image=n.key||(n.video&&n.video.capa)||await Store.upload(n.blob); if (n.video) n.video.capa=image; /* resultado compartilhado: a mesma foto do status, sem enviar de novo */ const ofc=atuOn();
+          const cid=cidDe('status',[caption,stickers&&{...stickers,w:0,h:0},ui.stDraw&&ui.stDraw.strokes.length,!!n.anon,ofc,vezPedido(n),svPedido()],n.blob||n.key);
           let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
           { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await Store.upload(f2.blob,{w:f2.w,h:f2.h}); } } /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
-          await Store.createStory({text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...svPedido(),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
+          await Store.createStory({cid,text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...svPedido(),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); tent.delete('status'); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); return toast(e.message||'Não foi possível enviar. Tente de novo.'); }
         ui.stEnviando=false; if(n.url&&!n.key)URL.revokeObjectURL(n.url); if(n.video)URL.revokeObjectURL(n.video.url); ui.sn=null; ui.stFoto=false; ui.stRes=null; ui.stNota=null; ui.stVezBase=null; stopCam(); ui.modal=null; ui.stk=[]; ui.skipPop=1; history.go(-2); render(); toast('Status publicado.'); loadStories(); return;
       }
-      const ofcP=atuOn(); try { await Store.createStory({fromPost:p.id,bg:ui.stBg||0,anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
+      const ofcP=atuOn(); try { await Store.createStory({cid:cidDe('status',[p.id,caption,stickers&&{...stickers,w:0,h:0},ui.stBg||0,ofcP,!!(ui.user&&ui.user.anon)]),fromPost:p.id,bg:ui.stBg||0,anon:!ofcP&&!!(ui.user&&ui.user.anon),asOfc:ofcP,caption,stickers}); tent.delete('status'); ui.stEnviando=false; closeModal(); toast(ofcP?'Compartilhado no status do UniRad.':'Compartilhado no seu status.', false, 2500, true); loadStories(); }
       catch(e) { ui.stEnviando=false; if(ui.modal==='stedit') render(); toast(e.message||'Não foi possível enviar. Tente de novo.'); }
       return;
     }
     if (a === 'post-to-chat') { const p = ui.sharePost; if (p) openShareTo({ kind: 'post', id: p.id, name: '' }); return; }
     if (a === 'shareto-send') {
-      const sh = ui.shareTo; if (!sh) return;
+      const sh = ui.shareTo, pid = el.dataset.id; if (!sh || sh.env) return;
+      /* o id da mensagem é fixo por pessoa enquanto a janela está aberta: tentar de novo nunca manda repetido */
+      const mid = ((sh.ids = sh.ids || {})[pid] = sh.ids[pid] || newId());
+      sh.env = true; document.querySelectorAll('#sharelist [data-action="shareto-send"]').forEach((b) => { b.disabled = true; });
+      const mt = el.querySelector('.chmeta'); if (mt) mt.innerHTML = '<span class="muted small"><i class="envgira" aria-hidden="true"></i>Enviando…</span>';
+      const fecha = () => { if (ui.modal === 'shareto' && ui.shareTo === sh) closeModal(); };
+      const solta = () => { sh.env = false; const l = ui.modal === 'shareto' && ui.shareTo === sh && document.getElementById('sharelist'); if (l) l.innerHTML = shareToList(); };
       if (sh.kind === 'fwd') {
-        try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { fwd: sh.mid, id: newId() }, 15000); toast('Mensagem encaminhada.'); } catch (e) { return toast(e.message); }
-        return closeModal();
+        try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { fwd: sh.mid, id: mid }, 15000); toast('Mensagem encaminhada.'); } catch (e) { solta(); return toast(e.message); }
+        return fecha();
       }
       if (sh.kind === 'quiz' && sh.desafio) {
         try {
-          const cv = await Store.qdConvidar(sh.desafio, el.dataset.id); if (cv && cv.repetido) return toast('Você já enviou esse desafio.');
+          const cv = await Store.qdConvidar(sh.desafio, el.dataset.id); if (cv && cv.repetido) { solta(); return toast('Você já enviou esse desafio.'); };
           const r = await Store.chatWith(el.dataset.id);
           /* para quem não segue você, a conversa nova vira pedido (sem link): o convite chega só pelo sino ⚡ */
-          try { await Store.chatSend(r.id, { text: qdMsg(sh.url), id: newId() }, 15000); toast('Desafio enviado.'); }
+          try { await Store.chatSend(r.id, { text: qdMsg(sh.url), id: mid }, 15000); toast('Desafio enviado.'); }
           catch (e2) { if (/pedido/i.test(e2.message || '')) toast('Desafio enviado pelo sino ⚡. Essa pessoa não segue você, então o convite não vai pelo chat.'); else throw e2; }
-        } catch (e) { return toast(e.message); }
-        return closeModal();
+        } catch (e) { solta(); return toast(e.message); }
+        return fecha();
       }
-      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { toast(e.message); return; }
-      if (sh.kind === 'post') ui.stk = [];
-      return closeModal();
+      try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { id: mid, ...(sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }) }, 15000); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { solta(); toast(e.message); return; }
+      if (sh.kind === 'post' && ui.modal === 'shareto' && ui.shareTo === sh) ui.stk = [];
+      return fecha();
     }
     if (a === 'shareto-other') { const sh = ui.shareTo; closeModal(); if (sh) await shareProfileExternal(sh.id, sh.name, sh.mine); return; }
     if (a === 'chat-tip-x') { chatTipDone(); return chatPaint(); }
@@ -10333,7 +10394,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'comm-open') { ui.commId = el.dataset.id; ui.commMenu = false; ui.comm = null; ui.commPosts = null; openOver('comm'); loadComm(); return; }
     if (a === 'comm-new') { ui.commColor = 0; return openOver('commnew'); }
     if (a === 'comm-color') { ui.commColor = Number(el.dataset.i); el.parentElement.querySelectorAll('.ccol').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return loadComm(); }
+    if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return await loadComm(); }
     if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(e.message); } ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
     if (a === 'comm-delete') { if (!confirm('Apagar a comunidade e todos os posts dela? Isso não pode ser desfeito.')) return; await Store.deleteCommunity(ui.commId); ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); toast('Comunidade apagada.'); return; }
@@ -10500,12 +10561,12 @@ document.addEventListener('click', async (ev) => {
     if (a === 'report') return denunciaMotivo('post', el.dataset.id);
     if (a === 'delete-post') { if (confirm('Apagar sua publicação?')) { await Store.deletePost(el.dataset.id); dropPost(el.dataset.id); } return; }
     if (a === 'logout') { await Store.logout(); await clearLocalData(); resetSession(); return render(); }
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message); } finally { if (tk) travaTira(tk); }
 });
 
 /* ao sair: apaga cópias guardadas no aparelho (cache do navegador e listas ligadas à conta) */
 async function clearLocalData() {
-  rascLimpa(); ui.formIni = null;
+  rascLimpa(); ui.formIni = null; tent.clear();
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'unirad-v144').map((k) => caches.delete(k))); const c = await caches.open('unirad-v144'); const rs = await c.keys(); await Promise.all(rs.filter((r) => new URL(r.url).pathname.startsWith('/api/')).map((r) => c.delete(r))); } } catch { /* ignorado */ }
   try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); } catch { /* ignorado */ }
 }
