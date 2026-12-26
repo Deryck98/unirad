@@ -4259,6 +4259,12 @@ html[data-theme=dark] .admpac{color:#f5c542}
 .ljaviso{display:flex;gap:8px;margin:14px 0 4px;padding:10px 12px;border:1px solid var(--gold);border-radius:12px;font-size:13px;line-height:1.4}
 .ljaviso svg{flex:none;margin-top:2px}
 .ljaviso .linkbtn{display:inline;padding:0;width:auto;font-size:13px}
+.ljchave.pgchave{border:2px solid var(--gold);border-radius:14px;padding:12px;text-align:center}
+.ljchave small{display:block;font-weight:800;letter-spacing:.04em}
+.ljchave code{display:block;margin:8px 0 10px;font-size:clamp(11px,3.3vw,15px);font-weight:700;white-space:nowrap}
+.ljchave .btn{width:100%;min-height:48px}
+.ljcod{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:8px 12px;border:1px solid var(--line2);border-radius:12px}
+.ljcod small{display:block;font-size:12px}.ljcod b{font-size:15px;letter-spacing:.06em}
 .ljform label{display:block;margin-top:10px}
 .ljform input:not([type=checkbox]),.ljform textarea,.ljform select{width:100%}
 .ljform .ljliga{display:flex;align-items:center;gap:8px;min-height:44px}

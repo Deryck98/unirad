@@ -5143,9 +5143,9 @@ function modalLjPix() {
   if (!x) return sheet('Desbloquear', loadingBox);
   return sheet('Desbloquear', `<p class="muted small" style="margin:0 0 10px">${esc(x.nome)}</p>
     <div class="pgval"><small class="muted">Valor</small><b>${L.valor ? reaisDe(L.valor) : '…'}</b></div>${L.guardado ? '<p class="muted small">Preço do dia em que você clicou em Comprar.</p>' : ''}
-    <div class="pgchave"><small class="muted">Chave Pix do UniRad (chave aleatória)</small><code>${esc(d.chave)}</code><button class="btn out sm" data-action="lj-copiar">${ic('copy', 16)} Copiar chave</button></div>
-    <div class="pgcod"><small class="muted">Código do pedido: escreva na descrição do Pix</small><b>${esc(d.codigo)}</b><button class="btn out sm" data-action="lj-copcod">${ic('copy', 16)} Copiar código</button></div>
-    <ol class="pgpassos"><li>Copie a chave e abra o app do seu banco.</li><li>Faça um Pix de <b>${reaisDe(x.centavos)}</b> e cole o código <b>${esc(d.codigo)}</b> na descrição.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
+    <div class="pgchave ljchave"><small>PAGUE PARA ESTA CHAVE PIX</small><code>${esc(d.chave)}</code><button class="btn" data-action="lj-copiar">${ic('copy', 16)} Copiar chave Pix</button></div>
+    <ol class="pgpassos"><li>Toque em <b>Copiar chave Pix</b> e abra o app do seu banco.</li><li>Faça um Pix de <b>${L.valor ? reaisDe(L.valor) : '…'}</b> para essa chave. Na descrição do Pix, escreva o código abaixo.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol>
+    <div class="ljcod"><span><small class="muted">Código do pedido (não é a chave)</small><b>${esc(d.codigo)}</b></span><button class="btn out sm" data-action="lj-copcod">${ic('copy', 14)} Copiar</button></div>
     <label>Nome que aparece no seu Pix <span class="muted small">(opcional)</span><input id="ljPag" maxlength="60" autocomplete="name" placeholder="Ajuda a achar o pagamento no extrato"></label>
     <div class="error" id="ljErr" role="alert"></div>
     <button class="btn big ljbt" data-action="lj-enviar"${L.busy ? ' disabled' : ''}>${L.busy ? 'Enviando…' : 'Já paguei'}</button>
