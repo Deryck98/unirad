@@ -366,6 +366,8 @@ export async function seloApi(req, env, user, p, m, H) {
     if (!u) throw new H.HttpError(404, 'Conta não encontrada.');
     const plano = PLANOS[b.plano] ? b.plano : PLANOS[u.selo_plano] ? u.selo_plano : 'basico';
     if (u.cortesia === 2 && plano === 'basico') throw new H.HttpError(409, 'Quem tem Cortesia já tem o Básico para sempre. Não precisa renovar.');
+    /* ate: o vencimento que o Painel mostrava. Se já mudou, este mês já foi dado (tentar de novo não dá dois meses) */
+    if (b.ate && u.selo_ate > now && u.selo_ate !== b.ate) return H.json({ ok: true, ate: u.selo_ate, dup: true });
     const pe = await pedidoNovo(env, uid, plano, user.id, { situacao: 'ativado' });
     const ate = await ativar(env, H, uid, plano, { pedido: pe.st });
     await notify(env, { to: uid, type: 'selook', snippet: `Seu selo verde está ativo até ${dataBR(ate)}.` }).catch(() => {});

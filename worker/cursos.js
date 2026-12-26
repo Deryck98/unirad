@@ -336,6 +336,8 @@ export async function cursosApi(req, env, user, p, m, url, h) {
       }
       let gratis = false;
       if (b.destaque === 'ativar') {
+        /* ate: o vencimento que o Painel mostrava. Se já mudou, este mês já foi dado (tentar de novo não dá dois meses) */
+        if (b.ate !== undefined && v.destaque_ate > now && v.destaque_ate !== b.ate) return json({ ok: true, conferido: !!v.conferido_at, destaque: v.destaque_ate, gratis: false, dup: true });
         /* 1 mês a partir de hoje (ou do fim do Destaque que ainda está valendo); o primeiro é o mês grátis do vendedor novo */
         gratis = !v.gratis_usado; v.destaque_ate = Math.max(now, v.destaque_ate || 0) + MES; v.gratis_usado = 1;
         await notify(env, { to: uid, type: 'notice', snippet: `Seus cursos estão em Destaque${gratis ? ' (1 mês grátis)' : ''}: aparecem primeiro na aba Cursos.` }).catch(() => {});

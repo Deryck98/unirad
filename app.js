@@ -2017,22 +2017,22 @@ async function cursoAcao2(a, el) {
   }
   if (a === 'cu-loja') { if (el.dataset.id) abreLoja(el.dataset.id); return true; }
   if (a === 'cu-loja-share') { const v = ui.cuLoja && ui.cuLoja.v; if (!v) return true; const url = `${SITE}/loja/${v.slug}`; try { if (navigator.share) await navigator.share({ title: `Cursos de ${v.name} no UniRad`, url }); else { await navigator.clipboard.writeText(url); toast('Link da loja copiado.'); } } catch { /* cancelado */ } return true; }
-  if (a === 'adm-cu-lemb') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { destaque: 'lembrar' }); toast('Lembrete enviado no sino.'); } catch (e) { el.disabled = false; toast(msgDe(e)); } return true; }
-  if (a === 'adm-cu-tirar') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, el.dataset.v || 'retirar', ''); toast(el.dataset.v === 'aprovar' ? 'Curso de volta na vitrine.' : 'Curso tirado da vitrine. Quem vende recebe um aviso.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-lemb') { const id = el.dataset.id; await admVai(el, () => Store.adminVendedor(id, { destaque: 'lembrar' }), 'Lembrete enviado no sino.'); return true; }
+  if (a === 'adm-cu-tirar') { const id = el.dataset.id, volta = el.dataset.v === 'aprovar'; await admVai(el, () => Store.adminCursoDecisao(id, volta ? 'aprovar' : 'retirar', ''), volta ? 'Curso de volta na vitrine.' : 'Curso tirado da vitrine. Quem vende recebe um aviso.', { aba: 'cur', ...(volta ? {} : { t: 'Tirar este curso da vitrine?', tx: 'Ele some da aba Cursos e quem vende recebe um aviso. Dá para voltar depois.', sim: 'Tirar', anda: 'Tirando…' }) }); return true; }
   if (a === 'cu-dest') { if (ui.destFase !== 'busy') ui.destFase = ''; openOver('destben'); return true; }
   if (a === 'cu-pdest') { destPede(); return true; }
   /* Painel do fundador, aba Cursos */
-  if (a === 'adm-cu-ok') { el.disabled = true; try { await Store.adminCursoDecisao(el.dataset.id, 'aprovar', ''); toast('Curso aprovado. Já aparece na vitrine.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
+  if (a === 'adm-cu-ok') { const id = el.dataset.id; await admVai(el, () => Store.adminCursoDecisao(id, 'aprovar', ''), 'Curso aprovado. Já aparece na vitrine.', { aba: 'cur' }); return true; }
   if (a === 'adm-cu-mot') { ui.adm.cuMot = ui.adm.cuMot && ui.adm.cuMot.id === el.dataset.id && ui.adm.cuMot.acao === el.dataset.acao ? null : { id: el.dataset.id, acao: el.dataset.acao }; render(); const t = document.getElementById('cuMotTx'); if (t) t.focus(); return true; }
   if (a === 'adm-cu-env') {
     const mo = ui.adm.cuMot, tx = (document.getElementById('cuMotTx') || {}).value || ''; if (!mo) return true;
     if (tx.trim().length < 3) { toast(mo.acao === 'recusar' ? 'Escreva o motivo da recusa.' : 'Escreva o que precisa corrigir.'); return true; }
-    el.disabled = true; try { await Store.adminCursoDecisao(mo.id, mo.acao, tx.trim()); ui.adm.cuMot = null; toast(mo.acao === 'recusar' ? 'Curso recusado. Quem vende recebe o motivo.' : 'Pedido de correção enviado.'); } catch (e) { el.disabled = false; toast(msgDe(e)); return true; } return admLoad('cur'), true;
+    const rec = mo.acao === 'recusar'; await admVai(el, () => Store.adminCursoDecisao(mo.id, mo.acao, tx.trim()), rec ? 'Curso recusado. Quem vende recebe o motivo.' : 'Pedido de correção enviado.', { aba: 'cur', depois: () => { ui.adm.cuMot = null; }, ...(rec ? { t: 'Recusar este curso?', tx: 'Ele não entra na vitrine. Quem vende recebe o motivo no sino.', sim: 'Recusar', anda: 'Recusando…' } : {}) }); return true;
   }
-  if (a === 'adm-cu-selo') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { conferido: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Selo Vendedor conferido dado.' : 'Selo tirado.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
-  if (a === 'adm-cu-botao') { el.disabled = true; try { await Store.adminVendedor(el.dataset.id, { botao: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Botão de venda ligado.' : 'Botão de venda desligado: o botão e a etiqueta saem dos status dessa pessoa.'); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
-  if (a === 'adm-cu-dest') { el.disabled = true; try { const r = await Store.adminVendedor(el.dataset.id, { destaque: el.dataset.v }); toast(el.dataset.v === 'tirar' ? 'Destaque tirado.' : `Destaque ativo até ${diaMes(r.destaque)}${r.gratis ? ' (mês grátis)' : ''}.`); } catch (e) { toast(msgDe(e)); } return admLoad('cur'), true; }
-  if (a === 'adm-cu-preco') { const v = precoVal((document.getElementById('cuPrecoIn') || {}).value); try { const r = await Store.adminCursosPreco(v); toast(r.preco == null ? 'Preço do plano: a definir.' : `Preço do plano: ${cuPreco(r.preco)} por mês.`); } catch (e) { toast(msgDe(e)); return true; } return admLoad('cur'), true; }
+  if (a === 'adm-cu-selo') { const id = el.dataset.id, on = el.dataset.on === '1'; await admVai(el, () => Store.adminVendedor(id, { conferido: on }), on ? 'Selo Vendedor conferido dado.' : 'Selo tirado.', { aba: 'cur', ...(on ? {} : { t: 'Tirar o selo Vendedor conferido?', tx: 'Ele some dos cursos dessa pessoa na hora.', sim: 'Tirar selo', anda: 'Tirando…' }) }); return true; }
+  if (a === 'adm-cu-botao') { const id = el.dataset.id, on = el.dataset.on === '1'; await admVai(el, () => Store.adminVendedor(id, { botao: on }), on ? 'Botão de venda ligado.' : 'Botão de venda desligado: o botão e a etiqueta saem dos status dessa pessoa.', { aba: 'cur' }); return true; }
+  if (a === 'adm-cu-dest') { const id = el.dataset.id, v = el.dataset.v, x = (((ui.adm || {}).cur || {}).vendedores || []).find((y) => y.id === id) || {}, ate = x.ate || null; await admVai(el, () => Store.adminVendedor(id, { destaque: v, ate }), (r) => (v === 'tirar' ? 'Destaque tirado.' : `Destaque ativo até ${diaMes(r.destaque)}${r.gratis ? ' (mês grátis)' : ''}.`), { aba: 'cur', ...(v === 'tirar' ? { t: 'Tirar o Destaque?', tx: 'Os cursos dessa pessoa deixam de aparecer primeiro, na hora. Os dias que faltam são perdidos.', sim: 'Tirar', anda: 'Tirando…' } : {}) }); return true; }
+  if (a === 'adm-cu-preco') { const v = precoVal((document.getElementById('cuPrecoIn') || {}).value); await admVai(el, () => Store.adminCursosPreco(v), (r) => (r.preco == null ? 'Preço do plano: a definir.' : `Preço do plano: ${cuPreco(r.preco)} por mês.`), { depois: () => admLoad('cur') }); return true; }
   return false;
 }
 MODAIS_EXTRA.meuscursos = () => modalMeusCursos(); VOLTA_UM.add('meuscursos');
@@ -2046,7 +2046,7 @@ function cursosPanel(A) {
   const fila = d.fila.length ? d.fila.map((c) => `<div class="acard cufila">${c.imagem ? `<img class="aimg" src="${imgUrl(c.imagem)}" alt="" loading="lazy">` : ''}<b>${esc(c.titulo)}</b>
     <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · por ${esc(c.vendedor.name)}${selo(c.vendedor)}</small>
     <p class="small" style="margin:6px 0">${esc(c.descricao)}</p><a class="small culk" href="${esc(cuHref(c.link))}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.link)}</a>
-    ${mot && mot.id === c.id ? `<div class="lnkbox"><p class="muted small">${mot.acao === 'recusar' ? 'Motivo da recusa (quem vende recebe no sino):' : 'O que precisa corrigir (quem vende recebe no sino):'}</p><textarea id="cuMotTx" rows="2" maxlength="200" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="${mot.acao}">Cancelar</button><button class="btn small" data-action="adm-cu-env">${mot.acao === 'recusar' ? 'Recusar' : 'Pedir correção'}</button></div></div>`
+    ${mot && mot.id === c.id ? `<div class="lnkbox"><p class="muted small">${mot.acao === 'recusar' ? 'Motivo da recusa (quem vende recebe no sino):' : 'O que precisa corrigir (quem vende recebe no sino):'}</p><textarea id="cuMotTx" rows="2" maxlength="200" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="${mot.acao}">Cancelar</button><button class="btn small" data-action="adm-cu-env" data-id="${c.id}" data-acao="${mot.acao}">${mot.acao === 'recusar' ? 'Recusar' : 'Pedir correção'}</button></div></div>`
       : `<div class="arow gap8"><button class="btn small" data-action="adm-cu-ok" data-id="${c.id}">Aprovar</button><button class="btn out small" data-action="adm-cu-mot" data-id="${c.id}" data-acao="corrigir">Pedir correção</button><button class="btn out small danger" data-action="adm-cu-mot" data-id="${c.id}" data-acao="recusar">Recusar</button></div>`}</div>`).join('') : '<p class="muted small">Nenhum curso esperando aprovação.</p>';
   const preco = `<div class="acard"><b>Plano Destaque</b><p class="muted small" style="margin:4px 0 8px">Preço por mês que os vendedores veem em Meus cursos. Nada é cobrado agora: você ativa o Destaque à mão (o primeiro mês de cada vendedor é grátis).</p><div class="row gap8"><input id="cuPrecoIn" aria-label="Preço do plano em reais" data-preco inputmode="numeric" autocomplete="off" maxlength="15" value="${esc(precoCampo(precoTxt(d.preco)))}" style="flex:1;font-size:16px"><button class="btn small" data-action="adm-cu-preco">Salvar</button></div><p class="muted small" style="margin:6px 0 0">Agora: ${d.preco != null ? cuPreco(d.preco) + ' por mês' : 'a definir'}.</p></div>`;
   const vend = d.vendedores.length ? d.vendedores.map((v) => `<div class="acard cuvend"><div class="row between gap8"><b>${esc(v.name)}${selo(v)}</b><small class="muted">${v.cursos.length} ${v.cursos.length === 1 ? 'curso' : 'cursos'} · <b>${v.cliques}</b> ${v.cliques === 1 ? 'clique' : 'cliques'}</small></div>
@@ -2145,53 +2145,67 @@ async function btnRoda(el, fn, txt) {
 /* ===== RETORNO DOS BOTÕES: um jeito só para o que grava, envia, apaga ou muda algo =====
    andamento(b, 'Salvando…')  o botão mostra o que está fazendo e trava (o círculo gira se passar de 0,4 s); andamento(b) devolve o texto
    faz(el, fn, anda, certo)   ação sem pergunta: deu certo, aviso curto com ✓; deu erro, janela "Não deu certo" com "Tentar de novo"
-   pergunta({ t, tx, sim, anda, certo, fn, perigo })  janela que pergunta antes e faz a ação ali mesmo, com o mesmo andamento e o mesmo erro
-   Nos formulários, busy(f, true) usa o mesmo andamento e o erro deixa "Tentar de novo" no botão. Tudo devolve true quando a ação foi feita. */
+   pergunta({ t, tx, sim, anda, certo, fn, perigo, campo })  janela que pergunta antes e faz a ação ali mesmo, com o mesmo andamento e o mesmo erro
+   Nos formulários, busy(f, true) usa o mesmo andamento e o erro deixa "Tentar de novo" no botão. campo: { rot, dica, min, falta } pede um texto na própria janela (vai para fn).
+   Tudo devolve true quando a ação foi feita. */
 const ALGO = 'Algo deu errado. Tente de novo.';
 /* mensagem para a pessoa: a do servidor ou a escrita no app. Falha interna (TypeError e parecidas) nunca aparece: vai para o registro do navegador */
 const msgDe = (e, padrao = ALGO) => { if (e instanceof ApiError || (e && e.constructor === Error)) return e.message || padrao; if (e) console.error(e); return ALGO; };
 const feito = (m) => toast(m, false, 0, true);
+const certoDe = (c, r) => (typeof c === 'function' ? c(r) : c); /* o aviso de certo pode usar a resposta (ex.: a data nova) */
 function andamento(b, txt) {
   if (!b) return;
   if (txt) { if (b._rot === undefined) b._rot = b.innerHTML; b.disabled = true; b.setAttribute('aria-busy', 'true'); b.classList.add('anda'); b.innerHTML = btnFase('busy', { busy: txt }); }
   else if (b._rot !== undefined) { b.innerHTML = b._rot; delete b._rot; b.disabled = false; b.removeAttribute('aria-busy'); b.classList.remove('anda'); }
 }
 async function faz(el, fn, anda, certo) {
-  try { await fn(); }
+  let r;
+  try { r = await fn(); }
   catch (e) {
     if (e && (e.sessao || e.cancelado)) throw e;
     if (el) travaTira(travaDe(el));
     return pergunta({ erro: e, fn, anda, certo });
   }
-  if (certo) feito(certo);
+  if (certo) feito(certoDe(certo, r));
   return true;
 }
+let perguntando = false;
 async function pergunta(o) {
-  let ok = false, indo = null, erro = o.erro, vez = '';
+  if (perguntando) { if (o.erro) toast(msgDe(o.erro)); return false; } /* toque duplo: uma janela só */
+  perguntando = true;
+  let ok = false, indo = null, erro = o.erro, vez = '', res;
   const btns = (sim, cls) => `<button type="button" class="btn big${cls}" data-why="ok">${sim}</button><button type="button" class="btn out big" data-why="">Cancelar</button>`;
+  const campo = o.campo ? `<label class="pgcampo">${o.campo.rot}<input id="pgCampo" maxlength="140" autocomplete="off" placeholder="${o.campo.dica || ''}"></label><div class="error" id="pgErr" role="alert"></div>` : '';
   const corpo = () => (erro ? `<b>Não deu certo</b><p class="envtx" role="alert">${esc(msgDe(erro))}</p>${btns('Tentar de novo', '')}`
-    : o.corpo || `<b>${esc(o.t)}</b><p class="envtx">${esc(o.tx)}</p>${btns(o.sim || 'Apagar', o.perigo === false ? '' : ' danger')}`);
-  await janelinha(erro ? 'Não deu certo' : o.t, corpo(), (b, d, fecha) => {
-    if (indo) return;
-    if (!erro) vez = b.dataset.why;
-    d.querySelectorAll('button').forEach((x) => { x.disabled = true; }); andamento(b, o.anda || 'Apagando…');
-    indo = (async () => {
-      try { await o.fn(vez); ok = true; fecha('ok'); return; } catch (e) {
-        if (e && e.cancelado) { erro = null; toast(e.message); fecha(''); return; }
-        if (!e || !e.sessao) erro = e || new Error(ALGO);
+    : o.corpo || `<b>${esc(o.t)}</b><p class="envtx">${esc(o.tx)}</p>${campo}${btns(o.sim || 'Apagar', o.perigo === false ? '' : ' danger')}`);
+  try {
+    await janelinha(erro ? 'Não deu certo' : esc(o.t), corpo(), (b, d, fecha) => {
+      if (indo) return;
+      if (!erro) {
+        vez = b.dataset.why;
+        if (o.campo) { vez = d.querySelector('#pgCampo').value.trim(); if (vez.length < o.campo.min) { d.querySelector('#pgErr').textContent = o.campo.falta; return; } }
       }
-      indo = null; if (!d.isConnected) return; /* fechou antes do resultado: o erro abre de novo, logo abaixo */
-      const g = d.querySelector('.grab'); while (g.nextSibling) g.nextSibling.remove();
-      g.insertAdjacentHTML('afterend', corpo()); g.parentElement.setAttribute('aria-label', erro ? 'Não deu certo' : o.t);
-    })();
-  });
-  if (indo) { await indo; if (!ok && erro) return pergunta({ ...o, erro, fn: () => o.fn(vez) }); }
-  if (ok && o.certo) feito(o.certo);
+      d.querySelectorAll('button,input').forEach((x) => { x.disabled = true; }); andamento(b, o.anda || 'Apagando…');
+      indo = (async () => {
+        try { res = await o.fn(vez); ok = true; fecha('ok'); return; } catch (e) {
+          if (e && e.cancelado) { erro = null; toast(e.message); fecha(''); return; }
+          if (!e || !e.sessao) erro = e || new Error(ALGO);
+        }
+        indo = null; if (!d.isConnected) return; /* fechou antes do resultado: o erro abre de novo, logo abaixo */
+        const g = d.querySelector('.grab'); while (g.nextSibling) g.nextSibling.remove();
+        g.insertAdjacentHTML('afterend', corpo()); g.parentElement.setAttribute('aria-label', erro ? 'Não deu certo' : o.t);
+      })();
+    });
+    if (indo) await indo;
+  } finally { perguntando = false; }
+  if (indo && !ok && erro) return pergunta({ ...o, erro, fn: () => o.fn(vez) });
+  if (ok && o.certo) feito(certoDe(o.certo, res));
   return ok;
 }
 /* denunciar: "Qual o motivo?" e, ao tocar no motivo, "Enviando…" ali mesmo */
 const denuncia = (fn) => pergunta({ t: 'Qual o motivo?', anda: 'Enviando…', certo: 'Denúncia enviada. Obrigado.', fn,
   corpo: `<b>Qual o motivo?</b>${['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'].map((x) => `<button type="button" class="lrow" data-why="${x}">${x}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>` });
+const excluiConversa = (id, nome) => pergunta({ t: `Excluir a conversa com ${nome}?`, tx: 'Ela some só para você.', sim: 'Excluir', anda: 'Excluindo…', certo: 'Conversa excluída.', fn: () => Store.chatClear(id) });
 const NAO_VOLTA = 'Isso não pode ser desfeito.';
 const apagaPergunta = (com, fn, certo, adm) => pergunta({ t: com ? 'Apagar este comentário?' : 'Apagar este post?', tx: `${adm ? 'Você está apagando como administrador. ' : ''}${NAO_VOLTA}`, fn, certo });
 /* Painel: linha fixa embaixo do botão ("Atualizado às 17:01" ou "Não deu para atualizar.") */
@@ -2341,7 +2355,7 @@ function agendaPanel(A) {
   const prev = !ck ? '' : ck.erros.length
     ? `<div class="acard agderr" role="alert"><b>A lista tem ${ck.erros.length} ${ck.erros.length > 1 ? 'erros' : 'erro'}. Nada foi agendado.</b>${ck.erros.map((e) => `<p class="small">${e.linha ? `Linha ${e.linha}: ` : ''}${esc(e.erro)}</p>`).join('')}</div>`
     : `<div class="acard"><b>${ck.itens.length} ${ck.itens.length > 1 ? 'posts conferidos' : 'post conferido'}</b><p class="muted small" style="margin:4px 0 10px">Veja como cada um vai sair. As imagens são feitas agora e guardadas junto.</p><div class="agdprev">${ck.itens.map((it, i) => `<div class="agdit">${it.imagem ? `<img alt="Prévia da imagem" ${ck.urls && ck.urls[i] ? `src="${ck.urls[i]}"` : 'class="sk"'}>` : '<span class="agdni">Sem imagem</span>'}<span><b>${esc(it.data)} ${esc(it.horario)} · ${esc(AGD_TIPO[it.tipo])}</b><small class="muted">${esc((it.titulo || it.texto).replace(/\|/g, ' ').slice(0, 90))}</small></span></div>`).join('')}</div>
-      <button class="btn full" data-action="adm-agd-save"${A.agdBusy ? ' disabled' : ''}>${A.agdBusy ? esc(A.agdBusy) : `Agendar ${ck.itens.length} ${ck.itens.length > 1 ? 'posts' : 'post'}`}</button></div>`;
+      <button class="btn full${A.agdBusy ? ' anda' : ''}" data-action="adm-agd-save"${A.agdBusy ? ' disabled aria-busy="true"' : ''}>${A.agdBusy ? btnFase('busy', { busy: A.agdBusy }) : `Agendar ${ck.itens.length} ${ck.itens.length > 1 ? 'posts' : 'post'}`}</button></div>`;
   const list = !A.agd ? espera('adm') : A.agd.length ? A.agd.map((it) => { const [c, l] = st[it.status] || st.pending; const open = it.status === 'pending' || it.status === 'error';
     return `<div class="agdit">${it.image ? `<img alt="" src="${imgUrl(it.image)}" loading="lazy">` : `<span class="agdni">${it.imagem ? 'Imagem pendente' : 'Sem imagem'}</span>`}<span><b>${esc(it.data)} ${esc(it.horario)} · ${esc(AGD_TIPO[it.tipo] || it.tipo)}</b><small class="muted">${esc((it.titulo || it.texto).replace(/\|/g, ' ').slice(0, 90))}</small>${it.err ? `<small class="danger">${esc(it.err)}</small>` : ''}<span class="atag ${c}">${l}</span>${open ? `<span class="agdbt">${it.imagem && !it.image ? `<button class="btn out sm" data-action="adm-agd-img" data-id="${it.id}">Gerar imagem</button>` : ''}<button class="btn out sm" data-action="adm-agd-pub" data-id="${it.id}">Publicar agora</button><button class="btn out sm danger" data-action="adm-agd-del" data-id="${it.id}">Apagar</button></span>` : ''}</span></div>`; }).join('') : '<p class="muted small">Nenhum post programado.</p>';
   return `<div class="acard"><b>Posts programados</b><p class="muted small" style="margin:4px 0 8px">Cole a lista (do Excel ou Planilhas) com as colunas <b>data, horario, tipo, titulo, texto, opcoes, fonte</b>. O horário é o de Manaus. O UniRad publica sozinho, como conta oficial, e avisa quem segue.</p>
@@ -2353,6 +2367,33 @@ function agendaPanel(A) {
 async function agdImagem(it) { const { cartaz } = await import('./cartaz.js'); return cartaz(it); }
 /* fila "Pagamentos para conferir" sempre à vista do fundador, no topo da Visão (o detalhe fica na aba Selos) */
 const admFila = (A) => { const n = A.selos && A.selos.pedidos ? A.selos.pedidos.length : null; return n === null ? '' : `<div class="acard admfila${n ? ' tem' : ''}"><b>Pagamentos para conferir</b><p class="muted small">${n ? `${n} aguardando a sua conferência.` : 'Nenhum pagamento aguardando.'}</p><button class="btn ${n ? '' : 'out '}small" data-action="adm-tab" data-v="selo">Abrir a fila</button></div>`; };
+/* toda ação do Painel que grava passa por aqui: com o.t, pergunta antes; sem, o próprio botão mostra o andamento. Deu certo (ou o servidor
+   disse que já estava resolvido), a lista daquela aba é lida de novo e a linha mostra o resultado */
+async function admVai(el, fn, certo, o = {}) {
+  let st = 0;
+  const f = async (v) => { st = 0; try { return await fn(v); } catch (e) { st = (e && e.status) || 0; throw e; } };
+  const ok = o.t ? await pergunta({ ...o, fn: f, certo }) : await faz(el, f, o.anda || andaDe(el), certo);
+  if (ok && o.depois) o.depois();
+  if ((ok || (st >= 400 && st < 500)) && o.aba && ui.adm) await admLoad(o.aba);
+  return ok;
+}
+const SUSP_TX = 'A pessoa sai de todos os aparelhos e não consegue mais entrar. Dá para reativar depois, na aba Usuários.';
+function admSaiRep(id) { const A = ui.adm; A.rep = (A.rep || []).filter((x) => x.id !== id); if (A.ov) A.ov.reports = A.rep.length; render(); }
+const jaSaiu = (p) => p.catch((e) => { if (!e || e.status !== 404) throw e; }); /* apagar o que já foi apagado (a resposta se perdeu) é certo */
+/* AVISO PARA MUITA GENTE: antes de enviar, mostra quantas pessoas vão receber. Se a conta não vier em 5 segundos, pergunta sem o número */
+async function alcanceTx(k) {
+  let n = null; try { n = (await Store.adminAlcance(k)).n; } catch { /* sem o número */ }
+  const q = n === null ? '' : `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`;
+  return `${k === 'novidade' ? (q ? `Vai para todo mundo: ${q} ${n === 1 ? 'recebe' : 'recebem'} este aviso.` : 'Todo mundo recebe este aviso.') : (q ? `${q} que ${n === 1 ? 'segue' : 'seguem'} o UniRad ${n === 1 ? 'recebe' : 'recebem'} este aviso.` : 'Quem segue o UniRad recebe este aviso.')} Depois de enviado, ele não volta.`;
+}
+async function alcancePergunta(k, bt) {
+  if (ui.motivo || ui.alcT) return false;
+  ui.alcT = true; if (document.activeElement) document.activeElement.blur();
+  const ini = bt && bt.innerHTML; if (bt) { bt.disabled = true; bt.innerHTML = btnFase('busy', { busy: 'Conferindo…' }); }
+  let tx; try { tx = await alcanceTx(k); } finally { ui.alcT = false; if (bt) { bt.disabled = false; bt.innerHTML = ini; } }
+  const t = k === 'novidade' ? 'Enviar esta novidade?' : 'Enviar este aviso?';
+  return !!(await janelinha(t, `<b>${t}</b><p class="envtx">${tx}</p><button type="button" class="btn big" data-why="ok">Enviar</button><button type="button" class="btn out big" data-why="">Cancelar</button>`));
+}
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
   if (!(falhas.adm && falhas.adm.busy)) zera('adm');
@@ -5623,34 +5664,29 @@ async function ljAdmCarrega() {
 }
 async function ljAdmAcao(a, el) {
   if (!a.startsWith('lj-adm-')) return false;
-  try {
-    if (a === 'lj-adm-iniciar') await Store.adminLojaIniciar();
-    else if (a === 'lj-adm-ok') { if (!confirm('O Pix caiu na conta? Confirmar libera o produto na hora.')) return true; await Store.adminLojaPedido(el.dataset.id, 'ativar'); toast('Liberado.'); }
-    else if (a === 'lj-adm-nao') { const m = prompt('Motivo (a pessoa recebe no aviso):'); if (!m) return true; await Store.adminLojaPedido(el.dataset.id, 'recusar', m); toast('Recusado.'); }
-    else if (a === 'lj-adm-lanc') {
-      const f = el.closest('.ljform'), v = (k) => f.querySelector(`[data-k="${k}"]`).value;
-      await Store.adminLojaLanc({ inicio: v('inicio'), fim: v('fim'), selo: v('selo') });
-      toast('Salvo.');
-    }
-    else if (a === 'lj-adm-salvar') {
-      const f = el.closest('.ljform'), v = (k) => f.querySelector(`[data-k="${k}"]`);
-      const x = ui.adm.loja.produtos.find((y) => y.id === el.dataset.id);
-      const centavos = ljCent(v('preco').value), lancamento = ljCent(v('lanc').value);
-      if (Number.isNaN(centavos) || Number.isNaN(lancamento)) { toast('Confira o preço: só números e vírgula.'); return true; }
-      await Store.adminLojaProduto({ id: x.id, nome: v('nome').value, descricao: v('descricao').value, categoria: v('categoria').value, centavos, lancamento, upgradeDe: x.upgradeDe, ativo: v('ativo').checked });
-      toast('Salvo.');
-    }
-    await ljAdmCarrega();
-  } catch (e) { toast(msgDe(e)); }
+  const id = el.dataset.id, recarrega = { aba: 'loj' };
+  if (a === 'lj-adm-iniciar') await admVai(el, () => Store.adminLojaIniciar(), 'Criadas.', recarrega);
+  else if (a === 'lj-adm-ok') await admVai(el, () => Store.adminLojaPedido(id, 'ativar'), 'Liberado.', { ...recarrega, t: 'O Pix caiu na conta?', tx: 'Confirmar libera o produto na hora.', sim: 'Confirmar', anda: 'Liberando…', perigo: false });
+  else if (a === 'lj-adm-nao') await admVai(el, (m) => Store.adminLojaPedido(id, 'recusar', m), 'Recusado.', { ...recarrega, t: 'Recusar este pagamento?', tx: 'O produto não é liberado. A pessoa recebe o motivo no sino.', sim: 'Recusar', anda: 'Recusando…', campo: { rot: 'Motivo', dica: 'Ex.: Pix não encontrado', min: 3, falta: 'Escreva o motivo, em poucas palavras.' } });
+  else if (a === 'lj-adm-lanc') {
+    const f = el.closest('.ljform'), v = (k) => f.querySelector(`[data-k="${k}"]`).value, d = { inicio: v('inicio'), fim: v('fim'), selo: v('selo') };
+    await admVai(el, () => Store.adminLojaLanc(d), 'Salvo.', { depois: ljAdmCarrega });
+  } else if (a === 'lj-adm-salvar') {
+    const f = el.closest('.ljform'), v = (k) => f.querySelector(`[data-k="${k}"]`);
+    const x = ui.adm.loja.produtos.find((y) => y.id === id);
+    const centavos = ljCent(v('preco').value), lancamento = ljCent(v('lanc').value);
+    if (Number.isNaN(centavos) || Number.isNaN(lancamento)) { toast('Confira o preço: só números e vírgula.'); return true; }
+    const d = { id: x.id, nome: v('nome').value, descricao: v('descricao').value, categoria: v('categoria').value, centavos, lancamento, upgradeDe: x.upgradeDe, ativo: v('ativo').checked };
+    await admVai(el, () => Store.adminLojaProduto(d), 'Salvo.', { depois: ljAdmCarrega });
+  }
   return true;
 }
 document.addEventListener('change', async (ev) => {
   const i = ev.target, tipo = i && i.dataset && i.dataset.ljArq; if (!tipo || !i.files || !i.files[0]) return;
   const id = i.closest('.ljform').dataset.id, rot = i.parentElement.querySelector('span');
-  rot.textContent = 'Enviando…';
-  try { await Store.adminLojaArquivo(id, tipo, i.files[0]); rot.textContent = '✓ enviado'; const x = ui.adm.loja.produtos.find((y) => y.id === id); if (x) x[tipo] = true; toast('Arquivo enviado.'); }
-  catch (e) { rot.textContent = 'não enviou'; toast(msgDe(e)); }
-  i.value = '';
+  const arq = i.files[0]; i.value = ''; i.disabled = true; rot.textContent = 'Enviando…';
+  const ok = await faz(null, () => Store.adminLojaArquivo(id, tipo, arq), 'Enviando…', 'Arquivo enviado.').catch((e) => { toast(msgDe(e)); return false; });
+  i.disabled = false; rot.textContent = ok ? '✓ enviado' : 'não enviou'; if (ok) { const x = ui.adm.loja.produtos.find((y) => y.id === id); if (x) x[tipo] = true; }
 });
 
 /* ---------- Plano Plus: currículo digital (unirad.app.br/cv/NOME) e contador de visitas ----------
@@ -5835,7 +5871,7 @@ function seloPanel(A) {
   const ped = S.pedidos.length ? S.pedidos.map((x) => `<div class="selrow pgrow">${who(x, `<b class="pgpl">${esc(PLANO_NOME[x.plano] || x.plano)} · ${reaisDe(x.centavos || 0)}</b>${x.descontoPlus ? ` <i class="pgdesc">Desconto do Plus (cheio ${reaisDe(x.cheio)})</i>` : ''}<br>Pagador: ${esc(x.pagador || 'não informado')}<br>${quando(x.t)} · código ${esc(x.id)}`)}${A.recusa === x.id
     ? `<div class="pgrec"><input id="selRecMot" maxlength="140" placeholder="Motivo (ex.: Pix não encontrado)"><div class="arow gap8">${b('adm-selo-recusa', '', 'Cancelar')}${b('adm-selo-recusar', x.id, 'Recusar pagamento', 'out danger')}</div></div>`
     : `<div class="arow gap8">${b('adm-selo-ativar', x.id, 'Ativar', '')}${b('adm-selo-recusa', x.id, 'Recusar')}${b('adm-selo-conv', x.user, 'Conversar')}</div>`}</div>`).join('') : '<p class="muted small">Nenhum pagamento para conferir.</p>';
-  const tirar = (x) => (A.tirar === x.id ? b('adm-selo-tirar', x.id, 'Toque de novo para tirar', 'out danger') : b('adm-selo-tirar', x.id, 'Tirar selo', 'out danger'));
+  const tirar = (x) => b('adm-selo-tirar', x.id, 'Tirar selo', 'out danger');
   const com = S.com.length ? S.com.map((x) => `<div class="selrow">${who(x, (x.blue ? 'Verificado · ' : 'Sem o azul · ') + (x.ate ? `${PLANO_NOME[x.plano] || x.plano} · vence ${diaMes(x.ate)}${x.cortesia ? ' · depois volta à Cortesia' : ''}${x.gratis ? ' · já usou o mês grátis' : ''}` : 'Cortesia · sem data'))}<div class="arow gap8">${x.ate ? b('adm-selo-renovar', x.id, 'Renovar', '') + b('adm-selo-lembrar', x.id, 'Lembrar') : ''}${conv(x)}${tirar(x)}</div></div>`).join('') : '<p class="muted small">Ninguém com selo verde ainda.</p>';
   const venc = S.vencidos.length ? `<div class="acard"><b>Venceram (últimos 60 dias)</b>${S.vencidos.map((x) => `<div class="selrow">${who(x, `${PLANO_NOME[x.plano] || x.plano} · venceu ${diaMes(x.ate)}`)}<div class="arow gap8">${b('adm-selo-renovar', x.id, 'Renovar', '')}${b('adm-selo-lembrar', x.id, 'Lembrar')}${conv(x)}</div></div>`).join('')}</div>` : '';
   const marc = S.marcadas.length ? S.marcadas.map((x) => `<div class="selrow">${who(x, 'Marcada · aguardando o resgate')}<div class="arow gap8">${conv(x)}${b('adm-cortesia', x.id, 'Desmarcar')}</div></div>`).join('') : '';
@@ -7761,7 +7797,7 @@ function modalQzAdm() {
       ${tx ? '' : `<label class="small"><b>Fonte (endereço da imagem)</b><input id="qzaFonte" maxlength="300" placeholder="https://" value="${esc(F.fonte)}" inputmode="url" autocomplete="off"></label>
       <label class="small"><b>Licença</b><select id="qzaLic"><option value="">Escolha</option>${lic.map((l) => `<option${F.licenca === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="small"><b>Crédito (autor)</b><input id="qzaCred" maxlength="120" value="${esc(F.credito)}" autocomplete="off"></label>`}
-      <button type="button" class="btn full" data-action="qz-adm-salvar"${A.busy ? ' disabled' : ''}>${A.busy ? 'Salvando…' : 'Cadastrar pergunta'}</button>
+      <button type="button" class="btn full${A.busy ? ' anda' : ''}" data-action="qz-adm-salvar"${A.busy ? ' disabled aria-busy="true"' : ''}>${A.busy ? btnFase('busy', { busy: 'Salvando…' }) : 'Cadastrar pergunta'}</button>
     </div>
     <h4 class="usec">Cadastradas</h4>${lista}`);
 }
@@ -7789,29 +7825,29 @@ function qzAdmLe() {
 async function qzAdmAcao(a, el) {
   const A = ui.qza || (ui.qza = {});
   if (a === 'qz-adm-abrir') { A.itens = null; A.tela = null; openOver('qzadm'); return qzAdmCarrega(); }
-  if (a === 'qz-adm-ativo') { try { await Store.quizAdminAtivo(el.dataset.id, el.dataset.v === '1'); } catch (e) { toast(msgDe(e)); } return qzAdmCarrega(); }
+  if (a === 'qz-adm-ativo') { const id = el.dataset.id, on = el.dataset.v === '1'; await admVai(el, () => Store.quizAdminAtivo(id, on), on ? 'Pergunta ligada.' : 'Pergunta desligada.'); return await qzAdmCarrega(); }
   if (a === 'qz-adm-tipo') { qzAdmLe(); A.f.tipo = el.dataset.v === 'texto' ? 'texto' : 'img'; return render(); }
   if (a === 'qz-imp-abrir') { qzAdmLe(); A.tela = 'imp'; A.imp = { texto: '' }; pushH(); return render(); }
   if (a === 'qz-imp-conferir') {
     const I = A.imp; I.texto = (document.getElementById('qzImpT') || {}).value || '';
     if (!I.texto.trim()) return toast('Cole o texto das perguntas.');
     I.busy = 'conf'; I.res = null; I.fim = null; render();
-    try { I.res = await Store.quizAdminImporta(I.texto, false); } catch (e) { toast(msgDe(e)); }
-    I.busy = false; return render();
+    try { await faz(null, async () => { I.res = await Store.quizAdminImporta(I.texto, false); }, 'Conferindo…'); } finally { I.busy = false; }
+    return render();
   }
   if (a === 'qz-imp-gravar') {
     const I = A.imp; if (!I.res) return;
     I.busy = 'grav'; I.feitas = 0; render();
-    const tot = { importadas: 0, repetidas: 0, comErro: 0, itens: [] };
-    try {
-      for (let de = 1; de <= I.res.total; de += 5) {
+    const tot = { importadas: 0, repetidas: 0, comErro: 0, itens: [] }; let de = 1; /* "Tentar de novo" continua de onde parou */
+    const vai = async () => {
+      for (; de <= I.res.total; de += 5) {
         const r = await Store.quizAdminImporta(I.texto, true, de, de + 4);
         tot.importadas += r.importadas; tot.repetidas += r.repetidas; tot.comErro += r.comErro; tot.itens.push(...r.itens);
         I.feitas = Math.min(I.res.total, de + 4); render();
       }
-      I.fim = tot; toast(`Importadas ${tot.importadas}.`);
-    } catch (e) { toast(msgDe(e)); if (tot.itens.length) I.fim = tot; }
-    I.busy = false; render(); return qzAdmCarrega();
+    };
+    try { await faz(null, vai, 'Importando…', () => `Importadas ${tot.importadas}.`); } finally { if (tot.itens.length) I.fim = tot; I.busy = false; }
+    render(); return qzAdmCarrega();
   }
   if (a === 'qz-adm-salvar') {
     qzAdmLe(); const F = A.f, tx = F.tipo === 'texto';
@@ -7822,12 +7858,13 @@ async function qzAdmAcao(a, el) {
     if (F.certa < 0) return toast('Marque qual opção é a certa.');
     if (!tx && (!F.fonte.trim() || !F.licenca || !F.credito.trim())) return toast('Fonte, licença e crédito são obrigatórios.');
     A.busy = true; render();
-    try {
+    const nova = async () => {
       if (tx) await Store.quizAdminNova({ tipo: 'texto', tema: F.tema, enunciado: F.enunciado, ops: F.ops, certa: F.certa, explica: F.explica });
       else { const img = await subir(A.blob); await Store.quizAdminNova({ img, tema: F.tema, ops: F.ops, certa: F.certa, explica: F.explica, fonte: F.fonte, licenca: F.licenca, credito: F.credito }); }
-      A.f = null; A.blob = null; A.url = null; toast('Pergunta cadastrada.');
-    } catch (e) { toast(msgDe(e)); }
-    A.busy = false; return qzAdmCarrega();
+      A.f = null; A.blob = null; A.url = null;
+    };
+    try { await faz(null, nova, 'Salvando…', 'Pergunta cadastrada.'); } finally { A.busy = false; }
+    return qzAdmCarrega();
   }
 }
 document.addEventListener('change', async (e) => {
@@ -9579,7 +9616,7 @@ function cursoTrava() {
 }
 const err = (m) => { if (m === SESSAO_MSG) return; const e = document.querySelector('#relog #formError') || document.getElementById('formError'); if (e) e.textContent = m; };
 /* o que cada formulário diz enquanto envia */
-const ANDA_FORM = { login: 'Entrando…', atupw: 'Entrando…', signup: 'Criando sua conta…', commnew: 'Criando…', evnew: 'Publicando…', news: 'Publicando…', delete: 'Apagando…', forgot: 'Enviando…', delay: 'Enviando…', mopedido: 'Enviando…', fb: 'Enviando…', cvlib: 'Enviando…' };
+const ANDA_FORM = { login: 'Entrando…', atupw: 'Entrando…', signup: 'Criando sua conta…', commnew: 'Criando…', evnew: 'Publicando…', news: 'Enviando…', delete: 'Apagando…', forgot: 'Enviando…', delay: 'Enviando…', mopedido: 'Enviando…', fb: 'Enviando…', cvlib: 'Enviando…' };
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (on) f.dataset.foi = '1'; andamento(b, on ? ANDA_FORM[f.dataset.form] || 'Salvando…' : ''); };
 /* o envio falhou: o botão vira "Tentar de novo" até a pessoa mexer em algum campo */
 function formTenta(f, rot) {
@@ -9594,9 +9631,9 @@ function formTenta(f, rot) {
    Passou de 0,3 s, o botão mostra o círculo girando. */
 const TRAVA_MIN = 400, travas = new Map();
 const TRAVA = {
-  follow: 'seg', 'ppl-follow': 'seg', 'sg-follow': 'seg', 'gs-follow': 'seg', 'n-follow': 'seg', 'fol-unfollow': 'seg', 'onb-follow': 'seg', 'ofc-follow': () => 'seg:unirad',
+  follow: 'seg', 'ppl-follow': 'seg', 'sg-follow': 'seg', 'gs-follow': 'seg', 'n-follow': (el) => { const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); return n && n.following ? '' : 'seg:' + el.dataset.id; }, 'fol-unfollow': 'seg', 'onb-follow': 'seg', 'ofc-follow': () => 'seg:unirad',
   'save-post': 'sal', 'saved-remove': 'sal', repost: 'rep', 'support-demand': 'apo', watch: 'aco', 'ev-going': 'vou', vote: 'vot', 'like-comment': 'cur', 'crx-pick': 'cur',
-  'comm-join': () => 'com:' + ui.commId, 'comm-leave': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar',
+  'comm-join': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar',
   req: 'req', 'n-req': (el) => 'req:' + el.dataset.nid, 'ped-aceitar': () => 'pedido', 'chat-with': () => 'conversa', 'chat-start': () => 'conversa', 'lk-msg': () => 'conversa',
   'chat-send': () => (chatState().editing ? 'edita' : ''), 'pick-go': () => 'avaliar', 'st-del': () => (ui.sv && ui.sv.del ? 'stdel' : ''),
   'unblock-user': 'desb', 'blk-unblock': 'desb', 'chat-unblock': () => 'desb', 'crel-send': () => 'crel'
@@ -9604,22 +9641,34 @@ const TRAVA = {
 /* ações com botão de texto: em vez do círculo, o botão diz o que está fazendo, na hora */
 const ANDA = { 'ped-aceitar': 'Aceitando…', 'chat-with': 'Abrindo…', 'pick-go': 'Abrindo…', 'st-del': 'Apagando…', 'unblock-user': 'Desbloqueando…', 'blk-unblock': 'Desbloqueando…', 'chat-unblock': 'Desbloqueando…', 'crel-send': 'Enviando…',
   approve: 'Aprovando…', decline: 'Recusando…', remove: 'Removendo…' };
-const andaQual = (el) => (/^(n-)?req$/.test(el.dataset.action) ? el.dataset.act || el.dataset.v : el.dataset.action);
-const andaDe = (el) => (Object.hasOwn(ANDA, andaQual(el)) ? ANDA[andaQual(el)] : '');
+/* PAINEL: o texto do botão enquanto a ação roda. Vazio: a ação pergunta antes, e o andamento aparece na janela. Uma ação por vez na mesma
+   pessoa, no mesmo curso ou no mesmo pedido */
+const ANDA_ADM = {
+  'adm-verify': (d) => (d.on === '1' ? 'Verificando…' : ''), 'adm-susp': (d) => (d.on === '1' ? '' : 'Reativando…'), 'adm-review': () => 'Salvando…', 'adm-notice-send': () => 'Enviando…',
+  'adm-reset': () => 'Gerando…', 'adm-corr-env': () => 'Enviando…', 'adm-keep': () => 'Salvando…', 'adm-mr': (d) => (d.act === 'suspend' ? '' : 'Salvando…'), 'adm-fbdone': () => 'Salvando…',
+  'adm-pq': () => 'Publicando…', 'adm-backup': () => 'Fazendo backup…', 'adm-agd-check': () => 'Conferindo…', 'adm-agd-img': () => 'Gerando…', 'mur-ped': (d) => (d.ok === '1' ? 'Incluindo…' : ''),
+  'adm-cu-ok': () => 'Aprovando…', 'adm-cu-env': (d) => (d.acao === 'recusar' ? '' : 'Enviando…'), 'adm-cu-tirar': (d) => (d.v === 'aprovar' ? 'Voltando…' : ''), 'adm-cu-lemb': () => 'Enviando…',
+  'adm-cu-selo': (d) => (d.on === '1' ? 'Salvando…' : ''), 'adm-cu-botao': () => 'Salvando…', 'adm-cu-dest': (d) => (d.v === 'tirar' ? '' : 'Ativando…'), 'adm-cu-preco': () => 'Salvando…',
+  'adm-selo-ativar': () => 'Ativando…', 'adm-selo-renovar': () => 'Renovando…', 'adm-selo-lembrar': () => 'Enviando…', 'adm-selo-conv': () => 'Abrindo…', 'adm-cortesia': () => 'Salvando…', 'adm-pix': () => 'Salvando…',
+  'lj-adm-iniciar': () => 'Criando…', 'lj-adm-lanc': () => 'Salvando…', 'lj-adm-salvar': () => 'Salvando…', 'qz-adm-ativo': () => 'Salvando…'
+};
+const ehAdm = (el) => Object.hasOwn(ANDA_ADM, el.dataset.action);
+const andaQual = (el) => (/^(n-)?req$/.test(el.dataset.action) ? el.dataset.act || el.dataset.v : ehAdm(el) ? JSON.stringify({ ...el.dataset }) : el.dataset.action);
+const andaDe = (el) => (ehAdm(el) ? ANDA_ADM[el.dataset.action](el.dataset) : Object.hasOwn(ANDA, andaQual(el)) ? ANDA[andaQual(el)] : '');
 const TRAVA_TEXTO = new Set(['send-demand', 'shareto-send']); /* estes mostram "Enviando…" no lugar do círculo */
-const travaDe = (el) => { const t = Object.hasOwn(TRAVA, el.dataset.action) ? TRAVA[el.dataset.action] : ''; return typeof t === 'function' ? t(el) : t ? `${t}:${el.dataset.id}` : ''; };
+const travaDe = (el) => { if (ehAdm(el)) return andaDe(el) ? 'adm:' + (el.dataset.id || el.dataset.action) : ''; const t = Object.hasOwn(TRAVA, el.dataset.action) ? TRAVA[el.dataset.action] : ''; return typeof t === 'function' ? t(el) : t ? `${t}:${el.dataset.id}` : ''; };
 function travaPinta() {
   if (![...travas.values()].some((t) => t.ver)) return;
   document.querySelectorAll('[data-action]').forEach((b) => {
     const t = !TRAVA_TEXTO.has(b.dataset.action) && !b.classList.contains('espera') && travas.get(travaDe(b)); if (!t || !t.ver) return;
-    if (t.qual) { if (andaQual(b) === t.qual && b._rot === undefined) { andamento(b, ANDA[t.qual]); t.bs.push(b); } return; } /* a tela foi redesenhada no meio da ação */
+    if (t.qual) { if (andaQual(b) === t.qual && b._rot === undefined) { andamento(b, t.txt); t.bs.push(b); } return; } /* a tela foi redesenhada no meio da ação */
     const c = getComputedStyle(b); b.style.setProperty('--esp', c.color); if (c.position === 'static') b.classList.add('esprel');
     b.classList.add('espera'); b.setAttribute('aria-busy', 'true');
   });
 }
 function travaPoe(k, el) {
-  const t = { ver: false, t0: Date.now(), bs: [], qual: andaDe(el) ? andaQual(el) : '' };
-  if (t.qual) { t.ver = true; andamento(el, ANDA[t.qual]); t.bs.push(el); travas.set(k, t); return; }
+  const t = { ver: false, t0: Date.now(), bs: [], qual: andaDe(el) ? andaQual(el) : '', txt: andaDe(el) };
+  if (t.qual) { t.ver = true; andamento(el, t.txt); t.bs.push(el); travas.set(k, t); return; }
   t.tm = setTimeout(() => { t.ver = true; travaPinta(); }, 300); travas.set(k, t);
 }
 function travaTira(k) {
@@ -9726,14 +9775,20 @@ async function cliques(ev) {
       const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); if (!n) return;
       const prev = n.following || null, set = (v) => { for (const x of ui.notifs.items) if (x.who && x.who.id === el.dataset.id) x.following = v; render(); };
       /* "Seguindo" (ou "Solicitado"): pergunta antes de deixar de seguir */
-      if (prev && !confirm(prev === 'pending' ? `Cancelar o pedido para seguir ${n.who.name}?` : `Deixar de seguir ${n.who.name}?`)) return;
-      set(prev ? null : 'ok');
+      if (prev) {
+        const uid = el.dataset.id, ped = prev === 'pending';
+        /* o servidor alterna seguir e não seguir: se a resposta se perdeu e "Tentar de novo" seguiu outra vez, desfaz de novo */
+        const sai = async () => { const r = await Store.follow(uid); if (r && r.state && r.state !== 'none') await Store.follow(uid); };
+        if (await pergunta({ t: ped ? `Desistir de seguir ${n.who.name}?` : `Deixar de seguir ${n.who.name}?`, tx: ped ? 'O pedido que você enviou será apagado.' : 'As publicações dessa pessoa saem da sua aba Seguindo.', sim: ped ? 'Apagar pedido' : 'Deixar de seguir', anda: ped ? 'Apagando…' : 'Salvando…', certo: ped ? 'Pedido apagado.' : 'Você deixou de seguir.', fn: sai })) set(null);
+        return;
+      }
+      set('ok');
       try {
         let r = await Store.follow(el.dataset.id);
         /* "Seguir de volta" nunca deixa de seguir: se já seguia (tela antiga), segue de novo */
-        if (!prev && r && r.state === 'none') r = await Store.follow(el.dataset.id);
-        set(r && r.state ? (r.state === 'none' ? null : r.state) : prev ? null : 'ok');
-      } catch (e) { set(prev); toast(msgDe(e)); }
+        if (r && r.state === 'none') r = await Store.follow(el.dataset.id);
+        set(r && r.state ? (r.state === 'none' ? null : r.state) : 'ok');
+      } catch (e) { set(null); toast(msgDe(e)); }
       return;
     }
     if (a === 'follow') {
@@ -9997,7 +10052,7 @@ async function cliques(ev) {
     if (a === 'open-admin') { ui.adm = { tab: 'vis', f: 'pending', q: '' }; openModal('admin'); admLoad('vis'); admLoad('mod'); return; }
     if (a === 'open-fb') { openOver('fb'); return; }
     if (a === 'ofc-fb') { ui.adm = { tab: 'avi', f: 'pending', q: '' }; openModal('admin'); await admLoad('avi'); const fb = document.getElementById('admfb'); if (fb) fb.scrollIntoView({ block: 'start' }); return; }
-    if (a === 'adm-fbdone') { await Store.adminFeedbackDone(el.dataset.id); if (ui.adm && ui.adm.fb) ui.adm.fb = ui.adm.fb.filter((x) => x.id !== el.dataset.id); if (ui.ofcMsg) ui.ofcMsg = ui.ofcMsg.filter((x) => x.id !== el.dataset.id); render(); return; }
+    if (a === 'adm-fbdone') { const id = el.dataset.id; await admVai(el, () => jaSaiu(Store.adminFeedbackDone(id)), 'Resolvido.', { depois: () => { if (ui.adm && ui.adm.fb) ui.adm.fb = ui.adm.fb.filter((x) => x.id !== id); if (ui.ofcMsg) ui.ofcMsg = ui.ofcMsg.filter((x) => x.id !== id); render(); } }); return; }
     if (a === 'onb-skip') { ui.onb = null; return closeModal(); }
     if (a === 'onb-next') { const o = ui.onb; if (o.step < onbLast()) { o.step++; return render(); } if (!ui.pushOn && !o.pushTried && pushSupported() && Notification.permission !== 'denied' && !(isIOS() && !standalone())) { o.pushTried = 1; try { localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } await enablePush(); } ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
     if (a === 'onb-finish') { ui.onb = null; closeModal(); ui.sugg = null; loadSugg(); return refresh(); }
@@ -10012,12 +10067,12 @@ async function cliques(ev) {
     if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); toast(msgDe(e)); } return; }
     if (a === 'onb-join') { const o = ui.onb, id = el.dataset.id; if (o.joined.includes(id)) return; o.joined.push(id); render(); try { await Store.joinCommunity(id); } catch (e) { o.joined = o.joined.filter((x) => x !== id); render(); toast(msgDe(e)); } return; }
     if (a === 'adm-days') { ui.adm.days = Number(el.dataset.v); ui.adm.ov = null; render(); admLoad('vis'); return; }
-    if (a === 'adm-delc') { if (!confirm('Apagar esta comunidade e todos os posts dela?')) return; await Store.adminDelCommunity(el.dataset.id); ui.adm.ct.communities = ui.adm.ct.communities.filter((x) => x.id !== el.dataset.id); render(); return; }
-    if (a === 'adm-dele') { if (!confirm('Apagar este evento?')) return; await Store.adminDelEvent(el.dataset.id); ui.adm.ct.events = ui.adm.ct.events.filter((x) => x.id !== el.dataset.id); render(); return; }
+    if (a === 'adm-delc') { const id = el.dataset.id; await admVai(el, () => jaSaiu(Store.adminDelCommunity(id)), 'Comunidade apagada.', { t: 'Apagar esta comunidade?', tx: `Todos os posts dela também serão apagados. ${NAO_VOLTA}`, depois: () => { if (ui.adm.ct) ui.adm.ct.communities = ui.adm.ct.communities.filter((x) => x.id !== id); render(); } }); return; }
+    if (a === 'adm-dele') { const id = el.dataset.id; await admVai(el, () => jaSaiu(Store.adminDelEvent(id)), 'Evento apagado.', { t: 'Apagar este evento?', tx: `Ele sai da agenda de todos. ${NAO_VOLTA}`, depois: () => { if (ui.adm.ct) ui.adm.ct.events = ui.adm.ct.events.filter((x) => x.id !== id); render(); } }); return; }
     if (a === 'adm-agd-check') {
       const A = ui.adm, csv = (document.getElementById('admcsv') || {}).value || ''; A.agdCsv = csv;
       if (!csv.trim()) { toast('Cole a lista primeiro.'); return; }
-      try { A.agdChk = await Store.adminAgendaCheck(csv); } catch (e) { toast(msgDe(e)); return; }
+      if (!(await admVai(el, async () => { A.agdChk = await Store.adminAgendaCheck(csv); }))) return;
       render();
       const ck = A.agdChk; ck.blobs = []; ck.urls = [];
       for (let i = 0; i < ck.itens.length; i++) { if (!ck.itens[i].imagem || A.agdChk !== ck) continue; try { const b = await agdImagem(ck.itens[i]); ck.blobs[i] = b; ck.urls[i] = URL.createObjectURL(b); } catch { /* sem prévia */ } if (ui.modal === 'admin') render(); }
@@ -10025,9 +10080,8 @@ async function cliques(ev) {
     }
     if (a === 'adm-agd-save') {
       const A = ui.adm, ck = A.agdChk; if (!ck || ck.erros.length || A.agdBusy) return;
-      A.agdBusy = 'Agendando…'; render();
-      try {
-        const r = await Store.adminAgendaSave(A.agdCsv);
+      const salva = async () => {
+        const r = await Store.adminAgendaSave(A.agdCsv, cidDe('agdlista', A.agdCsv)); tent.delete('agdlista');
         let n = 0, falhas = 0; const comImg = r.itens.filter((x) => x.imagem);
         for (const it of r.itens) {
           if (!it.imagem) continue;
@@ -10036,25 +10090,32 @@ async function cliques(ev) {
           try { await Store.adminAgendaImg(it.id, (ck.blobs && ck.blobs[i]) || (await agdImagem(it))); } catch { falhas++; }
         }
         A.agdChk = null; A.agdCsv = '';
-        toast(`${r.itens.length} ${r.itens.length > 1 ? 'posts agendados' : 'post agendado'}.${falhas ? ` ${falhas} sem imagem: toque em "Gerar imagem".` : ''}`);
-      } catch (e) { toast(msgDe(e)); }
-      A.agdBusy = null; admLoad('agd'); return;
+        return `${r.itens.length} ${r.itens.length > 1 ? 'posts agendados' : 'post agendado'}.${falhas ? ` ${falhas} sem imagem: toque em "Gerar imagem".` : ''}`;
+      };
+      A.agdBusy = 'Agendando…'; render();
+      try { await admVai(null, salva, (m) => m, { anda: 'Agendando…' }); } finally { A.agdBusy = null; }
+      admLoad('agd'); return;
     }
-    if (a === 'adm-agd-img') { const it = (ui.adm.agd || []).find((x) => x.id === el.dataset.id); if (!it) return; try { await Store.adminAgendaImg(it.id, await agdImagem(it)); toast('Imagem guardada.'); } catch (e) { toast(msgDe(e)); } admLoad('agd'); return; }
-    if (a === 'adm-agd-pub') { if (!confirm('Publicar este post agora, como UniRad?')) return; try { const r = await Store.adminAgendaPub(el.dataset.id); toast(r.publicados ? 'Publicado.' : 'Não foi publicado. Tente de novo.'); } catch (e) { toast(msgDe(e)); } admLoad('agd'); refresh({ quiet: true }); return; }
-    if (a === 'adm-agd-del') { if (!confirm('Apagar este post programado?')) return; try { await Store.adminAgendaDel(el.dataset.id); } catch (e) { toast(msgDe(e)); } admLoad('agd'); return; }
+    if (a === 'adm-agd-img') { const it = (ui.adm.agd || []).find((x) => x.id === el.dataset.id); if (it) await admVai(el, async () => { await Store.adminAgendaImg(it.id, await agdImagem(it)); }, 'Imagem guardada.', { aba: 'agd' }); return; }
+    if (a === 'adm-agd-pub') {
+      const id = el.dataset.id, it = (ui.adm.agd || []).find((x) => x.id === id) || {}; if (ui.alcT) return; ui.alcT = true;
+      const rot = el.innerHTML; el.disabled = true; el.innerHTML = btnFase('busy', { busy: 'Conferindo…' }); let tx; try { tx = await alcanceTx(it.tipo === 'novidade' ? 'novidade' : 'aviso'); } finally { ui.alcT = false; el.disabled = false; el.innerHTML = rot; }
+      if (await admVai(el, async () => { const r = await Store.adminAgendaPub(id); if (!r.publicados) throw new Error('Não foi publicado. Tente de novo.'); }, 'Publicado.', { t: 'Publicar este post agora, como UniRad?', tx, sim: 'Publicar', anda: 'Publicando…', perigo: false, aba: 'agd' })) refresh({ quiet: true });
+      return;
+    }
+    if (a === 'adm-agd-del') { const id = el.dataset.id; await admVai(el, () => jaSaiu(Store.adminAgendaDel(id)), 'Post programado apagado.', { t: 'Apagar este post programado?', tx: `Ele não vai ser publicado. ${NAO_VOLTA}`, aba: 'agd' }); return; }
     if (a === 'mur-t') { ui.adm.murT = el.dataset.v; ui.adm.murDe = ui.adm.murPara = ''; return render(); }
-    if (a === 'mur-ped') { try { await Store.adminMuralPedido(el.dataset.id, el.dataset.ok === '1'); toast(el.dataset.ok === '1' ? 'Incluído na lista.' : 'Pedido recusado.'); } catch (e) { toast(msgDe(e)); } return admLoad('mur'); }
+    if (a === 'mur-ped') { const id = el.dataset.id, sim = el.dataset.ok === '1'; await admVai(el, () => Store.adminMuralPedido(id, sim), sim ? 'Incluído na lista.' : 'Pedido recusado.', { aba: 'mur', ...(sim ? {} : { t: 'Recusar este pedido?', tx: 'O nome não entra na lista de locais e empresas.', sim: 'Recusar', anda: 'Recusando…' }) }); return; }
     if (a === 'mur-juntar') {
       const A = ui.adm, de = (document.getElementById('murDe') || {}).value, para = (document.getElementById('murPara') || {}).value;
       A.murDe = de; A.murPara = para;
       if (!de || !para || de === para) { toast('Escolha dois nomes diferentes.'); return; }
-      if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para juntar'; return; }
-      try { await Store.adminMuralJuntar({ tipo: A.murT || 'local', de, para }); A.murDe = A.murPara = ''; toast('Nomes juntados.'); } catch (e) { toast(msgDe(e)); } return admLoad('mur');
+      const tipo = A.murT || 'local', nome = (id) => (document.querySelector(`#murDe option[value="${id}"]`) || {}).textContent || '';
+      await admVai(el, async () => { await Store.adminMuralJuntar({ tipo, de, para }); A.murDe = A.murPara = ''; }, 'Nomes juntados.', { t: 'Juntar estes nomes?', tx: `“${nome(de)}” some, e os relatos e avaliações passam para “${nome(para)}”. ${NAO_VOLTA}`, sim: 'Juntar', anda: 'Juntando…', aba: 'mur' }); return;
     }
     if (a === 'adm-tab') { ui.adm.tab = el.dataset.v; render(); admLoad(el.dataset.v); return; }
-    if (a === 'adm-pq') { el.disabled = true; try { await Store.adminPerguntaPostar(); toast('Pergunta publicada no feed.'); } catch (e) { toast(msgDe(e)); } admLoad('avi'); return; }
-    if (a === 'adm-backup') { el.disabled = true; el.textContent = 'Fazendo backup…'; try { await Store.adminBackupNow(); toast('Backup feito.'); } catch (e) { toast(msgDe(e)); } admLoad('avi'); return; }
+    if (a === 'adm-pq') { await admVai(el, async () => { await Store.adminPerguntaPostar(cidDe('pq', 'pq')); tent.delete('pq'); }, 'Pergunta publicada no feed.', { aba: 'avi' }); return; }
+    if (a === 'adm-backup') { await admVai(el, () => Store.adminBackupNow(), 'Backup feito.', { aba: 'avi' }); return; }
     if (a === 'adm-q') {
       const A = ui.adm, k = el.dataset.v; A.qo = A.qo || {}; A.qd = A.qd || {}; A.qo[k] = !A.qo[k]; render();
       if (A.qo[k] && !A.qd[k]) { try { A.qd[k] = await Store.adminPainel(k); } catch (e) { A.qd[k] = { err: msgDe(e) }; } if (ui.modal === 'admin' && ui.adm === A) render(); }
@@ -10065,16 +10126,19 @@ async function cliques(ev) {
     if (a === 'adm-find') { const A = ui.adm; A.tab = 'usr'; A.f = 'all'; A.q = el.dataset.q; A.us = null; A.sel = null; render(); admLoad('usr'); return; }
     if (a === 'adm-f') { ui.adm.f = el.dataset.v; ui.adm.us = null; ui.adm.sel = null; render(); admLoad('usr'); return; }
     if (a === 'adm-sel') { ui.adm.sel = ui.adm.sel === el.dataset.id ? null : el.dataset.id; render(); return; }
-    if (a === 'adm-mr') { try { await Store.adminMsgReportDo(el.dataset.id, el.dataset.act); ui.adm.mrep = ui.adm.mrep.filter((x) => x.id !== el.dataset.id); render(); toast(el.dataset.act === 'suspend' ? 'Autor suspenso.' : 'Denúncia descartada.'); } catch (e) { toast(msgDe(e)); } return; }
-    if (a === 'adm-keep') { try { await Store.adminKeep(el.dataset.id); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast('Post mantido.'); } catch (e) { toast(msgDe(e)); } return; }
+    if (a === 'adm-mr') {
+      const id = el.dataset.id, act = el.dataset.act, susp = act === 'suspend';
+      await admVai(el, () => Store.adminMsgReportDo(id, act), susp ? 'Autor suspenso.' : 'Denúncia descartada.', { ...(susp ? { t: 'Suspender quem escreveu?', tx: SUSP_TX, sim: 'Suspender', anda: 'Suspendendo…' } : {}), depois: () => { ui.adm.mrep = (ui.adm.mrep || []).filter((x) => x.id !== id); render(); } }); return;
+    }
+    if (a === 'adm-keep') { const id = el.dataset.id; await admVai(el, () => Store.adminKeep(id), 'Post mantido.', { depois: () => admSaiRep(id) }); return; }
     if (a === 'adm-odel') {
-      if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para confirmar'; return; }
-      try { await Store.adminDelete(el.dataset.id, false); if (ui.adm.ct) ui.adm.ct.official = (ui.adm.ct.official || []).filter((x) => x.id !== el.dataset.id); render(); toast('Publicação do UniRad apagada.'); dropPost(el.dataset.id); } catch (e) { toast(msgDe(e)); }
+      const id = el.dataset.id;
+      await admVai(el, () => jaSaiu(Store.adminDelete(id, false)), 'Publicação do UniRad apagada.', { t: 'Apagar esta publicação do UniRad?', tx: `Ela sai do Início de todos, com os comentários. ${NAO_VOLTA}`, depois: () => { if (ui.adm.ct) ui.adm.ct.official = (ui.adm.ct.official || []).filter((x) => x.id !== id); render(); dropPost(id); } });
       return;
     }
     if (a === 'adm-del') {
-      if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para confirmar'; return; }
-      try { await Store.adminDelete(el.dataset.id, !!el.dataset.suspend); ui.adm.rep = ui.adm.rep.filter((x) => x.id !== el.dataset.id); if (ui.adm.ov) ui.adm.ov.reports = ui.adm.rep.length; render(); toast(el.dataset.suspend ? 'Apagado e autor suspenso.' : 'Post apagado.'); dropPost(el.dataset.id); } catch (e) { toast(msgDe(e)); }
+      const id = el.dataset.id, susp = !!el.dataset.suspend;
+      await admVai(el, () => jaSaiu(Store.adminDelete(id, susp)), susp ? 'Apagado e autor suspenso.' : 'Post apagado.', { ...(susp ? { t: 'Apagar e suspender?', tx: `O post é apagado e isso não pode ser desfeito. ${SUSP_TX}`, sim: 'Apagar e suspender' } : { t: 'Apagar este post?', tx: `Ele sai do app para todos. ${NAO_VOLTA}` }), depois: () => { admSaiRep(id); dropPost(id); } });
       return;
     }
     if (a === 'adm-notice') { ui.adm.notice = ui.adm.notice === el.dataset.id || !el.dataset.id ? null : el.dataset.id; render(); const t = document.getElementById('admnt'); if (t) t.focus(); return; }
@@ -10085,34 +10149,39 @@ async function cliques(ev) {
       const F = ui.adm.corrF, n = document.getElementById('corrNota'), nota = n ? n.value.trim() : '';
       if (!F) return;
       if (F.motivo === 'outro' && nota.length < 3) { toast('Em "Outro", escreva o que precisa corrigir.'); return; }
-      el.disabled = true;
-      try { await Store.adminCorrPedir(el.dataset.id, F.motivo, nota); ui.adm.corrF = null; ui.adm.fixed = el.dataset.id; ui.adm.corrL = null; toast('Pedido de correção enviado.'); render(); } catch (e) { el.disabled = false; toast(msgDe(e)); }
+      const id = el.dataset.id, mot = F.motivo; F.nota = nota;
+      await admVai(el, () => Store.adminCorrPedir(id, mot, nota), 'Pedido de correção enviado.', { depois: () => { ui.adm.corrF = null; ui.adm.fixed = id; ui.adm.corrL = null; render(); } });
       return;
     }
     if (a === 'adm-corr-acao') {
-      const ac = el.dataset.acao, msg = { ok: 'Fechar o pedido e marcar os dados como conferidos?', denovo: 'Mandar o pedido de novo (com novo prazo de 7 dias)?', mais7: 'Dar mais 7 dias para a pessoa corrigir?', suspender: 'Suspender esta conta? Ela não consegue mais entrar.' }[ac];
-      if (!msg || !confirm(msg)) return;
-      el.disabled = true;
-      try { await Store.adminCorrAcao(el.dataset.id, ac); toast({ ok: 'Pedido fechado.', denovo: 'Pedido enviado de novo.', mais7: 'Mais 7 dias dados.', suspender: 'Conta suspensa.' }[ac]); ui.adm.corrL = await Store.adminCorrecoes(); render(); } catch (e) { el.disabled = false; toast(msgDe(e)); }
+      const id = el.dataset.id, ac = el.dataset.acao, q = {
+        ok: { t: 'Fechar o pedido?', tx: 'Os dados ficam marcados como conferidos.', sim: 'Fechar pedido', anda: 'Salvando…', perigo: false },
+        denovo: { t: 'Pedir de novo?', tx: 'A pessoa recebe o pedido outra vez, com novo prazo de 7 dias.', sim: 'Pedir de novo', anda: 'Enviando…', perigo: false },
+        mais7: { t: 'Dar mais 7 dias?', tx: 'A pessoa ganha mais 7 dias para corrigir e recebe um aviso.', sim: 'Dar mais 7 dias', anda: 'Salvando…', perigo: false },
+        suspender: { t: 'Suspender esta conta?', tx: SUSP_TX, sim: 'Suspender', anda: 'Suspendendo…' }
+      }[ac];
+      if (!q) return;
+      await admVai(el, () => Store.adminCorrAcao(id, ac), { ok: 'Pedido fechado.', denovo: 'Pedido enviado de novo.', mais7: 'Mais 7 dias dados.', suspender: 'Conta suspensa.' }[ac], { ...q, aba: 'usr' });
       return;
     }
     if (a === 'adm-notice-send') {
       const t = document.getElementById('admnt'), text = t ? t.value.trim() : '';
       if (text.length < 3) { toast('Escreva a mensagem.'); return; }
-      try { await Store.adminNotice(el.dataset.id, text); ui.adm.notice = null; toast('Aviso enviado.'); render(); } catch (e) { toast(msgDe(e)); }
+      const id = el.dataset.id;
+      await admVai(el, async () => { await Store.adminNotice(id, text, cidDe('aviso1', [id, text])); tent.delete('aviso1'); }, 'Aviso enviado.', { depois: () => { ui.adm.notice = null; render(); } });
       return;
     }
     if (a === 'adm-reset') {
-      try {
-        const r = await Store.adminResetLink(el.dataset.id);
+      const id = el.dataset.id;
+      await admVai(el, async () => {
+        const r = await Store.adminResetLink(id);
         const msg = `Seu link para criar uma senha nova no UniRad (vale ${Math.round(r.minutes / 60)} horas): ${r.link}`;
-        try { await navigator.clipboard.writeText(r.link); } catch { /* ignorado */ }
-        ui.adm.link = { id: el.dataset.id, link: r.link, msg };
-        toast('Link gerado e copiado.'); render();
-      } catch (e) { toast(msgDe(e)); }
+        ui.adm.link = { id, link: r.link, msg };
+        try { await navigator.clipboard.writeText(r.link); return true; } catch { return false; }
+      }, (cop) => (cop ? 'Link gerado e copiado.' : 'Link gerado.'), { depois: () => render() });
       return;
     }
-    if (a === 'adm-review') { try { await Store.adminReview(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'Estudante olhado. Saiu da lista.' : 'Voltou para a lista.'); } catch (e) { toast(msgDe(e)); } return; }
+    if (a === 'adm-review') { const id = el.dataset.id, on = el.dataset.on === '1'; await admVai(el, () => Store.adminReview(id, on), on ? 'Estudante olhado. Saiu da lista.' : 'Voltou para a lista.', { aba: 'usr' }); return; }
     if (a === 'cortesia-open') { ui.cort = { i: 0 }; return ui.modal ? openOver('cortesia') : openModal('cortesia'); }
     if (a === 'cort-next') { ui.cort.i++; return render(); }
     if (a === 'cort-resgatar') {
@@ -10125,32 +10194,31 @@ async function cliques(ev) {
     if (a === 'adm-selo-ativar' || a === 'adm-selo-recusar') {
       const motivo = a === 'adm-selo-recusar' ? ((document.getElementById('selRecMot') || {}).value || '').trim() : '';
       if (a === 'adm-selo-recusar' && motivo.length < 3) { toast('Escreva o motivo, em poucas palavras.'); return; }
-      el.disabled = true;
-      try { await Store.adminSelo('pedido', { id: el.dataset.id, acao: a === 'adm-selo-ativar' ? 'ativar' : 'recusar', motivo }); ui.adm.recusa = null; toast(a === 'adm-selo-ativar' ? 'Pagamento confirmado.' : 'Pagamento recusado.'); } catch (e) { el.disabled = false; toast(msgDe(e)); return; }
-      return admLoad('selo');
+      const id = el.dataset.id, rec = a === 'adm-selo-recusar';
+      await admVai(el, () => Store.adminSelo('pedido', { id, acao: rec ? 'recusar' : 'ativar', motivo }), rec ? 'Pagamento recusado.' : 'Pagamento confirmado.', { aba: 'selo', depois: () => { ui.adm.recusa = null; }, ...(rec ? { t: 'Recusar este pagamento?', tx: 'O plano não é ativado. A pessoa recebe o motivo no sino.', sim: 'Recusar', anda: 'Recusando…' } : {}) });
+      return;
     }
-    if (a === 'adm-pix') { try { const r = await Store.adminPix(((document.getElementById('pixIn') || {}).value || '').trim()); toast(r.chave ? 'Chave Pix salva.' : 'Chave apagada: a compra mostra "Em breve".'); } catch (e) { toast(msgDe(e)); return; } return admLoad('selo'); }
-    if (a === 'adm-selo-renovar') { try { const r = await Store.adminSelo('renovar', { id: el.dataset.id }); toast('Renovado até ' + diaMes(r.ate) + '.'); } catch (e) { toast(msgDe(e)); } return admLoad('selo'); }
-    if (a === 'adm-selo-lembrar') { try { await Store.adminSelo('lembrar', { id: el.dataset.id }); toast('Lembrete enviado no sino.'); } catch (e) { toast(msgDe(e)); } return; }
+    if (a === 'adm-pix') { const c = ((document.getElementById('pixIn') || {}).value || '').trim(); await admVai(el, () => Store.adminPix(c), (r) => (r.chave ? 'Chave Pix salva.' : 'Chave apagada: a compra mostra "Em breve".'), { depois: () => admLoad('selo') }); return; }
+    if (a === 'adm-selo-renovar') { const id = el.dataset.id, S = ui.adm.selos || {}, x = [...(S.com || []), ...(S.vencidos || [])].find((y) => y.id === id) || {}, ate = x.ate || undefined; await admVai(el, () => Store.adminSelo('renovar', { id, ate }), (r) => 'Renovado até ' + diaMes(r.ate) + '.', { aba: 'selo' }); return; }
+    if (a === 'adm-selo-lembrar') { const id = el.dataset.id; await admVai(el, () => Store.adminSelo('lembrar', { id }), 'Lembrete enviado no sino.'); return; }
     if (a === 'adm-selo-tirar') {
-      if (ui.adm.tirar !== el.dataset.id) { ui.adm.tirar = el.dataset.id; return render(); }
-      ui.adm.tirar = null;
-      try { await Store.adminSelo('tirar', { id: el.dataset.id }); toast('Selo verde retirado.'); } catch (e) { toast(msgDe(e)); }
-      return admLoad('selo');
+      const id = el.dataset.id;
+      await admVai(el, () => Store.adminSelo('tirar', { id }), 'Selo verde retirado.', { t: 'Tirar o selo verde?', tx: 'A pessoa perde na hora o selo e tudo o que o plano dela libera.', sim: 'Tirar selo', anda: 'Tirando…', aba: 'selo' });
+      return;
     }
     if (a === 'adm-cortesia') {
       const x = (ui.adm.us || []).find((y) => y.id === el.dataset.id) || (ui.adm.selos ? ui.adm.selos.marcadas.find((y) => y.id === el.dataset.id) && { cortesia: 1 } : null) || {};
-      try { await Store.adminSelo('cortesia', { id: el.dataset.id, on: !x.cortesia }); toast(x.cortesia ? 'Cortesia desmarcada.' : 'Cortesia marcada. A pessoa vê o botão de resgatar no Perfil.'); } catch (e) { toast(msgDe(e)); }
-      return admLoad(ui.adm.tab);
+      const id = el.dataset.id, on = !x.cortesia;
+      await admVai(el, () => Store.adminSelo('cortesia', { id, on }), on ? 'Cortesia marcada. A pessoa vê o botão de resgatar no Perfil.' : 'Cortesia desmarcada.', { aba: ui.adm.tab }); return;
     }
     if (a === 'adm-selo-conv') {
       const S = ui.adm.selos || {}, id = el.dataset.id, x = [...(S.com || []), ...(S.vencidos || []), ...(S.marcadas || [])].find((y) => y.id === id) || (S.pedidos || []).map((y) => ({ id: y.user, name: y.name, avatar: y.avatar, blue: y.blue })).find((y) => y.id === id) || { id, name: 'Conversa' };
-      try { const r = await Store.chatWith(id); return openChat(r.id, { id, name: x.name, avatar: x.avatar || '', verified: !!x.blue }); } catch (e) { toast(msgDe(e)); } return;
+      let r; if (await admVai(el, async () => { r = await Store.chatWith(id); })) return openChat(r.id, { id, name: x.name, avatar: x.avatar || '', verified: !!x.blue }); return;
     }
-    if (a === 'adm-verify') { try { await Store.adminVerify(el.dataset.id, el.dataset.on === '1'); admLoad('usr'); toast(el.dataset.on === '1' ? 'CRTR verificado.' : 'Selo removido.'); } catch (e) { toast(msgDe(e)); } return; }
+    if (a === 'adm-verify') { const id = el.dataset.id, on = el.dataset.on === '1'; await admVai(el, () => Store.adminVerify(id, on), on ? 'CRTR verificado.' : 'Selo removido.', { aba: 'usr', ...(on ? {} : { t: 'Tirar o selo azul?', tx: 'O selo de verificado some do nome da pessoa, e a conta volta para “A conferir”.', sim: 'Tirar selo', anda: 'Tirando…' }) }); return; }
     if (a === 'adm-susp') {
-      if (el.dataset.on === '1' && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Toque de novo para suspender'; return; }
-      try { await Store.adminSuspend(el.dataset.id, el.dataset.on === '1'); ui.adm.sel = null; admLoad('usr'); toast(el.dataset.on === '1' ? 'Usuário suspenso.' : 'Usuário reativado.'); } catch (e) { toast(msgDe(e)); } return;
+      const id = el.dataset.id, on = el.dataset.on === '1';
+      await admVai(el, () => Store.adminSuspend(id, on), on ? 'Usuário suspenso.' : 'Usuário reativado.', { aba: 'usr', depois: () => { ui.adm.sel = null; }, ...(on ? { t: 'Suspender esta conta?', tx: SUSP_TX, sim: 'Suspender', anda: 'Suspendendo…' } : {}) }); return;
     }
     if (a === 'share-out') return openShareOut(el.dataset.id, ui.modal === 'sharepost');
     if (a === 'so-share') {
@@ -10332,10 +10400,10 @@ async function cliques(ev) {
     if (a === 'open-agd') { zera('agd'); ui.agd = null; openModal('agd'); return void busca('agd', () => Store.agendados(), (d) => { ui.agd = d; }, seModal('agd'), 'x'); }
     if (a === 'agd-edit') { ui.agdEd = el.dataset.id; return openOver('agdedit'); }
     if (a === 'agd-cancel') {
-      if (!confirm('Cancelar este post agendado? Ele não vai ser publicado.')) return;
-      try { await Store.cancelAgendado(el.dataset.id); } catch (e) { if (e.status !== 404) return toast(msgDe(e)); }
-      if (ui.agd) ui.agd.itens = ui.agd.itens.filter((x) => x.id !== el.dataset.id);
-      toast('Post agendado cancelado.'); return render();
+      const id = el.dataset.id;
+      if (!(await pergunta({ t: 'Apagar este post agendado?', tx: `Ele não vai ser publicado. ${NAO_VOLTA}`, certo: 'Post agendado cancelado.', fn: () => jaSaiu(Store.cancelAgendado(id)) }))) return;
+      if (ui.agd) ui.agd.itens = ui.agd.itens.filter((x) => x.id !== id);
+      return render();
     }
     if (a === 'open-saved') { zera('saved'); ui.bookmarks = null; openModal('saved'); return void busca('saved', () => Store.saved(), (d) => { ui.bookmarks = d.posts; }, seModal('saved'), 'x'); }
     if (a === 'saved-open') return openPost(el.dataset.id);
@@ -10466,7 +10534,7 @@ async function cliques(ev) {
     }
     if (a === 'chatrow-profile') { const r = chatState().rowMenu; closeModal(); if (!r) return; const u = await Store.getUser(r.uid).catch(() => null); if (!u) return; ui.viewUser = u; ui.userPosts = null; ui.userMore = undefined; ui.uTab = 'posts'; openOver('user'); if (!u.restricted) Store.userPosts(r.uid).then((q) => { if (ui.viewUser && ui.viewUser.id === r.uid) { ui.userPosts = q.posts; if (ui.modal === 'user') render(); } }).catch(() => { ui.userPosts = []; }); return; }
     if (a === 'chatrow-mute') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; try { await Store.chatMute(r.id, !r.muted); } catch (e) { toast(msgDe(e)); return; } const x = (c.list || []).find((y) => y.id === r.id); if (x) x.muted = !r.muted; toast(!r.muted ? 'Avisos silenciados.' : 'Avisos reativados.'); return render(); }
-    if (a === 'chatrow-clear') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r) return; if (!confirm(`Excluir a conversa com ${r.name}? Ela some só para você.`)) return; try { await Store.chatClear(r.id); } catch (e) { toast(msgDe(e)); return; } c.list = (c.list || []).filter((y) => y.id !== r.id); toast('Conversa excluída.'); loadInbox(); return render(); }
+    if (a === 'chatrow-clear') { const c = chatState(), r = c.rowMenu; closeModal(); if (!r || !(await excluiConversa(r.id, r.name))) return; c.list = (c.list || []).filter((y) => y.id !== r.id); loadInbox(); return render(); }
     if (a === 'qd-abrir') return qdAbrir(el.dataset.id);
     if (a.startsWith('qd-')) return qdAcao(a, el);
     if (a.startsWith('qzc-')) return qzcAcao(a, el);
@@ -10476,7 +10544,7 @@ async function cliques(ev) {
     if (a === 'cmt-fig') { ui.cFigOpen = ui.cFigOpen === el.dataset.id ? null : el.dataset.id; return figCmtPaint(); }
     if (a === 'fig-close') { if (chatState().figOpen) { chatState().figOpen = false; chatFootPaint(); } if (ui.cFigOpen) { ui.cFigOpen = null; figCmtPaint(); } return; }
     if (a === 'fig-pick') { return figPick(el.dataset.k, el.dataset.ctx); }
-    if (a === 'chat-clear') { const c = chatState(), t = c.cur; if (ui.modal === 'cmenu') closeModal(); if (!t || !confirm(`Excluir a conversa com ${t.other.name}? Ela some só para você.`)) return; try { await Store.chatClear(t.id); } catch (e) { toast(msgDe(e)); return; } c.list = (c.list || []).filter((y) => y.id !== t.id); toast('Conversa excluída.'); closeModal(); loadInbox(); return render(); }
+    if (a === 'chat-clear') { const c = chatState(), t = c.cur; if (ui.modal === 'cmenu') closeModal(); if (!t || !(await excluiConversa(t.id, t.other.name))) return; c.list = (c.list || []).filter((y) => y.id !== t.id); closeModal(); loadInbox(); return render(); }
     if (a === 'chat-open') { const x = (chatState().list || []).find((y) => y.id === el.dataset.id); return openChat(el.dataset.id, x && x.other); }
     if (a === 'chat-start') { const p = (chatState().people || []).find((y) => y.id === el.dataset.id); return await conversaCom(el, el.dataset.id, p, () => { chatState().view = 'list'; }); }
     if (a === 'chat-with') { const u = ui.viewUser; return await conversaCom(el, el.dataset.id, u ? { id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, verde: u.verde || '' } : null); }
@@ -10671,9 +10739,9 @@ async function cliques(ev) {
     if (a === 'chat-edit-cancel') { const c = chatState(); c.editing = null; c.draft = c.saved || ''; c.saved = ''; const f = document.getElementById('chfoot'); if (f) { f.innerHTML = chatComposerHtml(); const inp = document.getElementById('chin'); if (inp) { inp.value = c.draft; chatGrow(inp); } } return; }
     if (a === 'cm-delete') {
       const c = chatState(), mid = c.menu.id; closeModal();
-      if (!confirm('Apagar esta mensagem para os dois?')) return;
-      try { await Store.chatDelete(c.cur.id, mid); } catch (e) { toast(msgDe(e)); return; }
-      const m = c.cur.msgs.find((x) => x.id === mid); if (m) { m.deleted = true; m.text = ''; }
+      const cid = c.cur.id;
+      if (!(await pergunta({ t: 'Apagar esta mensagem?', tx: `Ela some para os dois. ${NAO_VOLTA}`, certo: 'Mensagem apagada.', fn: () => jaSaiu(Store.chatDelete(cid, mid)) }))) return;
+      const m = c.cur && c.cur.id === cid && c.cur.msgs.find((x) => x.id === mid); if (m) { m.deleted = true; m.text = ''; }
       chatPaint(); return;
     }
     if (a === 'cm-report') {
@@ -10769,14 +10837,14 @@ async function cliques(ev) {
     }
     if (a === 'comm-manage') { ui.commManage = el.dataset.id; openOver('commmanage'); return; }
     if (a === 'comm-promote') {
-      const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); if (!x || !confirm(`Tornar ${x.name} administrador desta comunidade?`)) return;
-      try { await Store.promoteMember(ui.commId, x.id); } catch (e) { toast(msgDe(e)); return; }
-      x.role = 'admin'; toast('Agora é administrador.'); closeModal(); return;
+      const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); const cid = ui.commId;
+      if (!x || !(await pergunta({ t: `Tornar ${x.name} administrador?`, tx: 'Quem administra pode remover e banir pessoas e até apagar a comunidade.', sim: 'Tornar administrador', anda: 'Salvando…', perigo: false, certo: 'Agora é administrador.', fn: () => Store.promoteMember(cid, x.id) }))) return;
+      x.role = 'admin'; closeModal(); return;
     }
     if (a === 'comm-ban') {
-      const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); if (!x || !confirm(`Banir ${x.name}? A pessoa sai e não consegue entrar de novo.`)) return;
-      try { await Store.banMember(ui.commId, x.id, true); } catch (e) { toast(msgDe(e)); return; }
-      x.role = 'banned'; toast('Pessoa banida.'); closeModal(); return;
+      const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); const cid = ui.commId;
+      if (!x || !(await pergunta({ t: `Banir ${x.name}?`, tx: 'A pessoa sai e não consegue entrar de novo.', sim: 'Banir', anda: 'Banindo…', certo: 'Pessoa banida.', fn: () => Store.banMember(cid, x.id, true) }))) return;
+      x.role = 'banned'; closeModal(); return;
     }
     if (a === 'comm-unban') {
       const x = (ui.commMem || []).find((y) => y.id === el.dataset.id); if (!x) return;
@@ -10792,7 +10860,7 @@ async function cliques(ev) {
     if (a === 'comm-new') { ui.commColor = 0; return openOver('commnew'); }
     if (a === 'comm-color') { ui.commColor = Number(el.dataset.i); el.parentElement.querySelectorAll('.ccol').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'comm-join') { await Store.joinCommunity(ui.commId); toast('Você entrou na comunidade.'); return await loadComm(); }
-    if (a === 'comm-leave') { if (!confirm('Sair desta comunidade?')) return; try { await Store.leaveCommunity(ui.commId); } catch (e) { return toast(msgDe(e)); } ui.comms = null; closeModal(); loadComms(); return; }
+    if (a === 'comm-leave') { const cid = ui.commId; if (!(await pergunta({ t: 'Sair desta comunidade?', tx: 'Você deixa de ver os posts dela. Dá para entrar de novo depois.', sim: 'Sair', anda: 'Saindo…', certo: 'Você saiu da comunidade.', fn: () => Store.leaveCommunity(cid) }))) return; ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
     if (a === 'comm-delete') { const id = ui.commId; if (!(await pergunta({ t: 'Apagar esta comunidade?', tx: `Todos os posts dela também serão apagados. ${NAO_VOLTA}`, certo: 'Comunidade apagada.', fn: () => Store.deleteCommunity(id) }))) return; ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-post') { ui.postText = ''; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; ui.postComm = ui.commId; rascAbre('c' + ui.commId); return openOver('post'); }
@@ -11212,7 +11280,10 @@ document.addEventListener('submit', async (ev) => {
         if (!(await janelinha('Post anônimo', `<b>Post anônimo</b><p class="envtx">Seu perfil é privado: este post anônimo só aparecerá para quem segue você.</p><button type="button" class="btn big" data-why="ok">Publicar</button><button type="button" class="btn big out" data-why="">Voltar</button>`))) return;
         const g = formPost(); if (!g) return; g.dataset.privOk = '1'; if (g !== f) return g.requestSubmit(); /* a tela foi redesenhada: publica pelo formulário que está nela */
       }
-      const pub = pubFases(f, d.get('agendar') ? 'Agendando…' : 'Publicando…');
+      /* aviso oficial: mostra quantas pessoas recebem e pergunta uma vez ("Tentar de novo" com o mesmo texto não pergunta outra vez) */
+      const avisoGeral = cat === 'aviso' && !!d.get('official') && !d.get('agendar') && !ui.postComm;
+      if (avisoGeral && f.dataset.alcOk !== text) { if (!(await alcancePergunta('aviso', f.querySelector('#postGo')))) return; const g = formPost(); if (!g) return; g.dataset.alcOk = text; if (g !== f) return g.requestSubmit(); }
+      const pub = pubFases(f, d.get('agendar') ? 'Agendando…' : avisoGeral ? 'Enviando…' : 'Publicando…');
       if (d.get('agendar')) {
         const quando = deManaus(d.get('agdDia'), d.get('agdHora')), e1 = agdConfere(quando);
         if (e1) { pub.volta(); return err(e1); }
@@ -11266,7 +11337,7 @@ document.addEventListener('submit', async (ev) => {
       const bio = String(d.get('bio') || '');
       busy(f, true);
       try { const r = await Store.saveOfcProfile({ bio, links: ui.ofcEd.links }); if (ui.viewUser && ui.viewUser.official) { ui.viewUser.bio = r.bio; ui.viewUser.links = r.links; try { ui.viewUser.bioMents = (await Store.getUser('unirad')).bioMents; } catch {} } if (ui.ofcProf && ui.ofcProf.u) { ui.ofcProf.u.bio = r.bio; ui.ofcProf.u.links = r.links; try { ui.ofcProf.u.bioMents = (await Store.getUser('unirad')).bioMents; } catch {} } } finally { busy(f, false); }
-      toast('Perfil do UniRad salvo.'); return closeModal();
+      feito('Perfil do UniRad salvo.'); return closeModal();
     }
     if (kind === 'linkf') { const b = document.querySelector('[data-action="link-save"]'); if (b) b.click(); return; }
     if (kind === 'profile') {
@@ -11286,16 +11357,17 @@ document.addEventListener('submit', async (ev) => {
       const cap = String(d.get('cap') || '').trim(), sr = String(d.get('src') || '').trim();
       if (f.dataset.kind === 'novidade') {
         if (cap.length < 10) return err('Escreva o texto da novidade.');
+        if (f.dataset.alcOk !== cap) { ui.newsCap = cap; if (!(await alcancePergunta('novidade', f.querySelector('[type=submit]')))) return; const g = document.querySelector('.overlay form[data-form="news"]'); if (!g) return; g.dataset.alcOk = cap; if (g !== f) return g.requestSubmit(); }
         busy(f, true);
         try { const image = ui.newsBlob ? await uploadPostPhoto(ui.newsBlob, subir) : null; await Store.addPost({ cid: cidDe('news', cap, ui.newsBlob), cat: 'novidade', scope: 'brasil', anon: false, official: true, image, text: cap }); tent.delete('news'); } finally { busy(f, false); }
-        ui.newsBlob = null; ui.newsCap = ''; closeModal(); toast('Novidade publicada.'); return refresh({ quiet: true });
+        ui.newsBlob = null; ui.newsCap = ''; closeModal(); feito('Novidade publicada.'); return refresh({ quiet: true });
       }
       if (!ui.newsBlob) return err('Escolha a imagem da notícia.');
       if (cap.length < 10) return err('Escreva a descrição da notícia.');
       if (sr.length < 3) return err('Informe a fonte. Notícia sem fonte não sai.');
       busy(f, true);
       try { const image = await uploadPostPhoto(ui.newsBlob, subir); await Store.addPost({ cid: cidDe('news', [cap, sr], ui.newsBlob), cat: 'geral', scope: 'brasil', anon: false, official: true, image, text: `📰 ${cap}\n\nFonte: ${sr}` }); tent.delete('news'); } finally { busy(f, false); }
-      ui.newsBlob = null; closeModal(); toast('Notícia publicada.'); return refresh({ quiet: true });
+      ui.newsBlob = null; closeModal(); feito('Notícia publicada.'); return refresh({ quiet: true });
     }
     if (kind === 'edit') {
       const t = String(d.get('text') || '').trim();

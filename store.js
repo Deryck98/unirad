@@ -67,7 +67,8 @@ async function manda(method, path, body) {
 async function call(method, path, body, timeout) {
   const livre = /^\/chats/.test(path) || (method !== 'GET' && path.startsWith('/admin'));
   if (!timeout && method !== 'GET' && !livre) return manda(method, path, body);
-  const ms = timeout || (livre ? 0 : ESPERA_MS), ctl = ms ? novoCtl() : null, tm = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
+  /* o Painel tem um prazo mais folgado (o backup não tem): sem ele, o botão ficaria preso em "Enviando…" quando a conexão morre */
+  const ms = timeout || (!livre ? ESPERA_MS : path.startsWith('/admin') && path !== '/admin/backup' ? 60000 : 0), ctl = ms ? novoCtl() : null, tm = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
   try { return await pede(method, path, body, ctl); } finally { clearTimeout(tm); }
 }
 
@@ -116,7 +117,8 @@ const api = {
   async login(email, password) { return entra('/login', { email, password }); },
   async requestPassword(email) { await call('POST', '/password/request', { email }); },
   async resetPassword(token, password) { return entra('/password/reset', { token, password }); },
-  adminNotice(id, text) { return call('POST', `/admin/users/${id}/notice`, { text }); },
+  adminNotice(id, text, cid) { return call('POST', `/admin/users/${id}/notice`, { text, cid }); },
+  adminAlcance(k) { return call('GET', '/admin/alcance?k=' + k, undefined, 5000); },
   adminResetLink(id) { return call('POST', `/admin/users/${id}/reset-link`); },
   logout() { sairMarca(true); encerra(); }, /* não espera a internet: ver SAIR SEM INTERNET */
   async deleteAccount(password) { await call('DELETE', '/me', { password }); },
@@ -158,7 +160,7 @@ const api = {
   adminPergunta() { return call('GET', '/admin/pergunta-do-dia'); },
   adminAgenda() { return call('GET', '/admin/agenda'); },
   adminAgendaCheck(csv) { return call('POST', '/admin/agenda/conferir', { csv }); },
-  adminAgendaSave(csv) { return call('POST', '/admin/agenda', { csv }); },
+  adminAgendaSave(csv, cid) { return call('POST', '/admin/agenda', { csv, cid }); },
   adminAgendaDel(id) { return call('DELETE', `/admin/agenda/${id}`); },
   adminAgendaPub(id) { return call('POST', `/admin/agenda/${id}/publicar`); },
   async adminAgendaImg(id, blob) {
@@ -167,7 +169,7 @@ const api = {
     if (!r.ok) throw new ApiError((d && d.error) || 'Não deu para enviar a imagem.');
     return d;
   },
-  adminPerguntaPostar() { return call('POST', '/admin/pergunta-do-dia'); },
+  adminPerguntaPostar(cid) { return call('POST', '/admin/pergunta-do-dia', { cid }); },
   /* selo verde e Cortesia (sem cobrança nesta etapa) */
   adminSelos() { return call('GET', '/admin/selos'); },
   adminSelo(acao, d) { return call('POST', '/admin/selos/' + acao, d); },

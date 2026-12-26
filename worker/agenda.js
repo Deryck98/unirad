@@ -83,9 +83,10 @@ export async function lerItem(env, id) {
 export async function salvarItem(env, it) {
   await env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(KEY + it.id, JSON.stringify(it)).run();
 }
-export async function guardarLista(env, itens, by) {
+/* cid: id da tentativa. A mesma lista enviada de novo (a resposta se perdeu) usa os mesmos ids e não é agendada duas vezes */
+export async function guardarLista(env, itens, by, cid = null) {
   const out = [];
-  const st = itens.map((x) => { const it = { id: crypto.randomUUID(), when: x.when, data: x.data, horario: x.horario, tipo: x.tipo, titulo: x.titulo, texto: x.texto, opcoes: x.opcoes, fonte: x.fonte, imagem: x.imagem, image: null, status: 'pending', by, created: Date.now() }; out.push(it); return env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?)').bind(KEY + it.id, JSON.stringify(it)); });
+  const st = itens.map((x, i) => { const it = { id: cid ? cid.slice(0, 24) + (i + 1).toString(16).padStart(12, '0') : crypto.randomUUID(), when: x.when, data: x.data, horario: x.horario, tipo: x.tipo, titulo: x.titulo, texto: x.texto, opcoes: x.opcoes, fonte: x.fonte, imagem: x.imagem, image: null, status: 'pending', by, created: Date.now() }; out.push(it); return env.DB.prepare('INSERT OR IGNORE INTO config (k, v) VALUES (?, ?)').bind(KEY + it.id, JSON.stringify(it)); });
   if (st.length) await env.DB.batch(st);
   return out;
 }

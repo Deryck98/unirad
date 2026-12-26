@@ -174,7 +174,7 @@ const cron = async () => { await fetch(B + '/__scheduled?cron=*/10+*+*+*+*').cat
   const vEd = rows(`SELECT quando, dados FROM agendados WHERE user_id = '${Pl.id}' AND dados LIKE '%Editado pela tela ${tag}%'`)[0];
   check('editar pela tela muda o texto e mantém o horário', vEd && Math.abs(vEd.quando - alvo) < 60000);
   check('depois de salvar, volta para a lista', await P.pg.evaluate(() => !!document.querySelector('.agdlist')));
-  await P.pg.evaluate((t) => [...document.querySelectorAll('.agdrow')].find((r) => r.innerText.includes(t)).querySelector('[data-action="agd-cancel"]').click(), `Editado pela tela ${tag}`); await sleep(1200);
+  await P.pg.evaluate((t) => [...document.querySelectorAll('.agdrow')].find((r) => r.innerText.includes(t)).querySelector('[data-action="agd-cancel"]').click(), `Editado pela tela ${tag}`); /* a pergunta agora é a janela do app */ await P.pg.waitForSelector('#motivo [data-why="ok"]'); await sleep(300); await P.pg.click('#motivo [data-why="ok"]'); await sleep(1200);
   check('cancelar pela tela', !rows(`SELECT id FROM agendados WHERE dados LIKE '%Editado pela tela ${tag}%'`).length && await P.pg.evaluate((t) => ![...document.querySelectorAll('.agdrow')].some((r) => r.innerText.includes(t)), `Editado pela tela ${tag}`));
   await P.c.close();
   /* quem não pode não vê nada novo */
