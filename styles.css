@@ -961,13 +961,7 @@ html[data-theme=dark] .atrk div{background:var(--gold)}
 .empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:26px 18px}
 .empty .emic{width:56px;height:56px;border-radius:50%;background:var(--bg2,#f0f3f8);color:var(--gold);display:flex;align-items:center;justify-content:center}
 .empty b{font-size:var(--fs3)}.empty p{margin:0;color:var(--muted);font-size:var(--fs2)}
-/* ---- calculadora e convite ---- */
-.calccard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line2);border-left:4px solid var(--gold);border-radius:var(--r);padding:12px 14px;margin:0 0 12px;color:var(--text)}
-.calccard span:nth-child(2){flex:1}.calccard b{display:block;font-size:var(--fs3)}.calccard small{display:block;color:var(--muted);font-size:var(--fs1)}
-.chora{display:flex;justify-content:space-between;align-items:baseline;background:var(--bg2,#f0f3f8);border-radius:var(--r);padding:12px 14px;margin:12px 0 8px}.chora b{font-size:var(--fs4)}
-.cres{border-radius:var(--r);padding:11px 14px;margin:8px 0;display:flex;flex-direction:column;gap:2px;font-size:var(--fs2)}
-.cres b{font-size:var(--fs3)}.cres.bad{background:#fdecea;color:#8a1c14}.cres.good{background:#e6f6ec;color:#146c2e}
-html[data-theme=dark] .cres.bad{background:#3a1b19;color:#ffb4ac}html[data-theme=dark] .cres.good{background:#14301f;color:#9fe0b4}
+/* ---- convite ---- */
 .invcard{display:flex;gap:14px;align-items:center;margin:8px 0 14px}.invcard img{border-radius:var(--r);flex:none}.invcard b{display:block;font-size:var(--fs3)}.invcard p{margin:3px 0 0;font-size:var(--fs2);color:var(--muted)}
 #gsheet .btn+.btn,#gsheet .btn.wa{margin-top:8px}
 /* ---- revisão de design ---- */
@@ -981,10 +975,8 @@ html[data-theme=dark] .phero{background:var(--card)}
 .srfull{font-size:var(--fs3);line-height:1.5;margin:10px 0 4px}
 @media(max-width:340px){.top .ghost{padding:6px}.top .row.gap8{gap:2px}}
 .top .row.gap8{gap:4px}
-html[data-theme=dark] .pchip,html[data-theme=dark] .empty .emic,html[data-theme=dark] .chora{background:#1b2538;color:#e8edf6}
+html[data-theme=dark] .pchip,html[data-theme=dark] .empty .emic{background:#1b2538;color:#e8edf6}
 html[data-theme=dark] .empty .emic{color:var(--gold)}
-.cres.plain{background:var(--bg2,#f0f3f8);color:var(--text)}html[data-theme=dark] .cres.plain{background:#1b2538;color:#e8edf6}
-.money{font-weight:700;letter-spacing:.2px}
 #gsheet .utabs{margin:6px 0 10px}
 /* ---- capas do perfil ---- */
 .cv0{background:linear-gradient(135deg,#0b1f3a 0%,#1d4f8f 70%,#f5b301 190%)!important}
@@ -999,16 +991,16 @@ html[data-theme=dark] .empty .emic{color:var(--gold)}
 /* ---- cadastro: progresso ---- */
 .prog{display:flex;gap:6px;margin:6px 0 14px}.prog i{flex:1;height:5px;border-radius:999px;background:var(--line2)}.prog i.on{background:var(--gold)}
 /* ---- microanimações ---- */
-.btn,.pill,.act,.nav button,.chip2,.srp,.calccard{transition:transform .12s ease,background-color .2s ease,color .2s ease,border-color .2s ease}
-.btn:active,.pill:active,.chip2:active,.calccard:active{transform:scale(.97)}
+.btn,.pill,.act,.nav button,.chip2,.srp{transition:transform .12s ease,background-color .2s ease,color .2s ease,border-color .2s ease}
+.btn:active,.pill:active,.chip2:active{transform:scale(.97)}
 .act:active{transform:scale(.88)}
 .nav button.on svg{animation:pop .3s ease}
 .sheet .utabs button{transition:color .2s ease,border-color .2s ease}
-.cres,.chora,.empty{animation:fadeUp .22s ease both}
+.empty{animation:fadeUp .22s ease both}
 @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .chip2.on,.pill.on{animation:pop .22s ease}
 .toast{animation:fadeUp .2s ease both}
-@media (prefers-reduced-motion:reduce){.btn,.pill,.act,.nav button,.chip2,.cres,.chora,.empty,.toast{transition:none;animation:none}.nav button.on svg,.chip2.on,.pill.on{animation:none}}
+@media (prefers-reduced-motion:reduce){.btn,.pill,.act,.nav button,.chip2,.empty,.toast{transition:none;animation:none}.nav button.on svg,.chip2.on,.pill.on{animation:none}}
 /* recuperação de senha */
 .linkbtn{display:block;width:100%;margin:14px 0 0;min-height:44px;background:none;border:0;color:var(--link);font-weight:700;font-size:var(--fs3);text-decoration:underline;text-underline-offset:3px}
 .infocard{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:var(--r);padding:16px;margin:12px 0}
@@ -4286,7 +4278,7 @@ html[data-theme=dark] .admpac{color:#f5c542}
 .ljaviso .linkbtn{display:inline;padding:0;width:auto;font-size:13px}
 .ljchave.pgchave{border:2px solid var(--gold);border-radius:14px;padding:12px;text-align:center}
 .ljchave small{display:block;font-weight:800;letter-spacing:.04em}
-.ljchave code{display:block;margin:8px 0 10px;font-size:clamp(11px,3.3vw,15px);font-weight:700;white-space:nowrap}
+.ljchave code{display:block;margin:8px 0 10px;font-size:clamp(12px,3.3vw,15px);font-weight:700;white-space:nowrap}
 .ljchave .btn{width:100%;min-height:48px}
 .ljcod{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:8px 12px;border:1px solid var(--line2);border-radius:12px}
 .ljcod small{display:block;font-size:12px}.ljcod b{font-size:15px;letter-spacing:.06em}
@@ -4372,3 +4364,90 @@ body.dark-welcome main.pad .cpmsg{color:#ff9b9b}
 html:root .cperr:not([type=checkbox]):not(.search):not(.mgrid),html:root .cperr.search input{border:1px solid var(--red)!important;box-shadow:0 0 0 1px var(--red)!important}
 html:root .cperr.mgrid,html:root input[type=checkbox].cperr{outline:2px solid var(--red);outline-offset:3px;border-radius:6px}
 .ctt label[hidden]{display:none}.ctt .chips{margin:6px 0 0}.ctt label{margin:8px 0 0}
+/* ===== LEITURA E TOQUE (celular) =====
+   1) TOQUE: o desenho fica igual; só cresce a área invisível em volta (o ::after), até 44 px de lado, sem passar por cima do vizinho. */
+@media (max-width:1023px){
+  html:root :is(.btn.sm,.btn.small,.btn.slim,.btn.ghost,.ghost.back,.chip2,.gchip,.nfol,.nresp,.nbody,.svx,.rix,.clike,.atusel,.pcst,.mshare,.cname,.lnk,.ccol[data-action],.segtabs button,.sn-modes button,.sn-who button,.snc,.edatal button,.qzsom,.prw,.cvchk,.pv-wrap .fname,a[data-action=invite],.cvsw,.stfoot .stzap){position:relative}
+  /* nome, foto ou selo tocável dentro de um botão continua por cima da área invisível */
+  html:root :is(.nbody,.cname,.prw,.fname,.lnk,.ccol) [data-action]{position:relative;z-index:1}
+  html:root .phero.ig>.pfnd,html:root .nav .navplus{position:relative;inset:auto}
+  html:root :is(.btn.sm,.btn.small,.btn.slim,.btn.ghost,.ghost.back,.chip2,.gchip,.nfol,.nresp,.nbody,.svx,.rix,.clike,.atusel,.pcst,.mshare,.cname,.lnk,.ccol[data-action],.segtabs button,.sn-modes button,.sn-who button,.snc,.edatal button,.qzsom,.prw,.cvchk,.pv-wrap .fname,a[data-action=invite],.cvsw,.stfoot .stzap,.pfnd,.sn-gl,.sn-anon[data-action],.sn-vezbtn,.navplus,.avedit,.qzrecolhe)::after{content:"";position:absolute;inset:auto;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%);border-radius:0;background:none;box-shadow:none}
+  /* aba do Painel: 44 px de largura, sem encolher (o traço amarelo já usa o ::after) */
+  html:root .utabs.adm button{flex:none;min-width:44px}
+  /* locais do mural: o de cima cresce para cima, o de baixo para baixo */
+  html:root .mrow .mlocal{position:relative}
+  html:root .mrow .mlocal::after{content:"";position:absolute;inset:-16px 0 -6px}html:root .mrow .mlocal.emp::after{inset:0 0 -26px}html:root .mrow .mlocal.emp{margin-top:7px}html:root .lrow.static.mrow{padding-top:16px}
+  /* nome cortado com "…": a folga fica dentro do próprio texto, sem mudar o lugar de nada */
+  html:root .cuv[data-action]{padding-block:14px;margin-block:-14px}
+  html:root .cfield input{min-height:44px}
+  html:root .frow>.fname{min-height:44px}html:root .frow .pv-wrap:not(:has(.pv-ln:empty)) .fname{padding:14px 0 10px;margin:-14px 0 -10px}
+  html:root .drlk{min-height:44px}html:root .drsrc{row-gap:0}
+  html:root .phero.ig>.pmenu{height:44px;top:-4px;padding-top:4px}
+  html:root .sn-dots{gap:10px}
+  html:root .edatal{padding:4px 0;margin:-4px 0 -2px}
+  html:root .cacts button::after{inset:-9px -8px}html:root .cmt.rep{padding-top:4px}html:root .cmt.rep .avbtn::after{inset:-9px}html:root .ulrow .fname{overflow:visible}html:root .stfoot:has(.stcom) .stzap{min-width:42px}html:root .ulrow .fname b:has(.ochk){padding-block:14px;margin-block:-14px}
+  html:root .cname.cname.cname::after{width:max(100%,44px);top:calc(50% + 5px)}html:root .cbody>:not(.cmeta,.cacts) [data-action]{position:relative;z-index:1}html:root .atusel.atusel.atusel::after{top:calc(50% + 12px)}
+  html:root .acard #pixIn{min-height:44px}
+  html:root .sthead .avatar[data-action]{box-sizing:content-box;border:6px solid transparent;margin:-6px;background-clip:padding-box}
+  html:root .welcome p:has(>a){display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:20px;margin:0}html:root .welcome p>.sep{display:none}html:root .welcome p>a{display:inline-flex;align-items:center;min-height:44px}
+  /* fileira que rola de lado: a folga em cima e embaixo deixa a área crescer sem ser cortada */
+  html:root .chips{overflow:visible}
+  html:root .ochk[data-action]{position:relative;z-index:1}html:root .ochk[data-action]::after{content:"";position:absolute;inset:auto;left:-4px;top:50%;width:44px;height:44px;transform:translateY(-50%)}
+  html:root .stplus.out::after{content:"";position:absolute;inset:-6px -14px -20px -12px;border-radius:0}
+  /* número de reações: 44 px só dele, sem encostar no raio nem em comentar */
+  html:root .post .actions .act .qrn{min-width:44px;margin-right:-30px;text-align:left}
+  html:root .post .actions .act .qrn::after{inset:-12px 0}
+  html:root .post .actions .act:has(.qrn){padding-right:0;position:relative;z-index:1}html:root .post .actions .act:has(.qrn)+.act{padding-left:37px}
+
+  /* 2) LEITURA: nenhuma letra menor que 12 px */
+  html:root .cvleg,
+  html:root .cvp,
+  html:root .cvote.st .cvp,
+  html:root .cvf,
+  html:root .cvote.st .cvs,
+  html:root .cvote.st .cvleg,
+  html:root .cvote.st .cvr>span,
+  html:root .cvote.st .cvb,
+  html:root .cvote.st .cvf,
+  html:root .ntb,
+  html:root .nthumb,
+  html:root .chplano,
+  html:root .cuconf,
+  html:root .stcb .avatar,
+  html:root .stvez small,
+  html:root .sed-vez,
+  html:root .vezth i,
+  html:root .vezbdg,
+  html:root .stresp small,
+  html:root .stask small,
+  html:root .stvzth > *,
+  html:root .post .pmeta .pcat,
+  html:root .nav .nbt,
+  html:root .tnovo,
+  html:root .dbd .cutag,
+  html:root .chatfs .bub small.bh,
+  html:root .chatfs .chesp,
+  html:root .shmin,
+  html:root .shcab .avatar,
+  html:root .fcapa,
+  html:root .svop q,
+  html:root .g3tx em,
+  html:root .pills.atal.seis .atl,
+  html:root .ljcapa small,
+  html:root :is(.pgi,.g3i):has(img[data-ftno])::after{font-size:12px!important}
+  html:root .pills.atal.seis{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.6fr) repeat(2,minmax(0,1fr))} /* "Comunidades" inteiro em 360 px */
+  html:root .cvote.st{padding:10px 8px}html:root .cvote.st .cvr{gap:4px}html:root .cvote.st .cvbs{gap:1px}html:root .cvote.st .cvp{letter-spacing:-.4px} /* figurinha de nota: a letra de 12 px cabe na mesma linha */
+  html:root .nthumb:not(.nimg,.nfig,.nqz) span{-webkit-line-clamp:3;hyphens:auto}
+
+  /* 3) CONTRASTE: mesmo desenho, tom mais forte (4,5 em texto pequeno; 3 em ícone) */
+  html[data-theme=light]:root .linkbtn,html:root:not([data-theme=dark]) .linkbtn{--link:#1a5fcf}
+  html:root .welcome p a{color:#8fb8ff}
+  html:root .req{color:#c4281e}html[data-theme=dark]:root .req,html:root body.dark-welcome main.pad .req{color:#ff8a80}
+  html:root:not([data-theme=dark]) .actions .act.liked svg{stroke:#a87400}
+  html:root .chfil i{opacity:1}
+  html[data-theme=dark]:root .ptabs button:not(.on){color:var(--muted)}
+  html[data-theme=dark]:root .yearbar button{color:var(--text)}
+  html[data-theme=dark]:root .urep .lnk.danger{color:var(--red)}
+  html[data-theme=dark]:root .astat .ok{color:#6fcf97}
+  html:root .qzop.qzc0{--oc:#c2410c}html:root .qzop.qzc3{--oc:#267a37}html:root .sheet.qzfull[class*=qzt-] .qzop.qzc2:not(.ok,.no){color:#1f1400}html:root .sheet.qzfull[class*=qzt-] .qzop i{background:rgba(0,0,0,.18)}
+}
