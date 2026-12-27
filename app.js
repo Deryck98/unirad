@@ -237,16 +237,20 @@ const tapU = (uid, n) => (uid && !(n && isAnon(n)) && Store.mode === 'api' ? ` d
 const avTap = (html, uid, n) => { const t = tapU(uid, n); return t ? html.replace(/^<(img|div|span) /, `<$1${t} `) : html; };
 const avBtn = (n, key, uid, cls = '') => (uid && !isAnon(n) && Store.mode === 'api' ? `<button class="avbtn" data-action="avatar-tap" data-id="${uid}" data-src="${key ? esc(imgUrl(key)) : ''}" aria-label="Abrir perfil de ${esc(n)}">${avatar(n, key, cls)}</button>` : avatar(n, key, cls));
 
+/* Barra atrás do texto, com a largura da porcentagem: só para quem votou, ou para quem só pode ver (estudante em salário e escala).
+   Quem ainda não votou tem a barra vazia no lugar: ao votar ela só muda de largura, e é isso que anima. Ao rolar, ela já nasce pronta. */
+const pollBar = (pct) => `<i class="pbar" style="width:${pct}%"></i>`;
 function pollHtml(p) {
   const pl = p.poll;
   if (!pl) return '';
-  if (pl.crtr) return `<div class="poll">${pl.options.map((o) => `<div class="opt res off"><span>${esc(o.t)}</span><b>${pl.total ? Math.round((o.n / pl.total) * 100) : 0}%</b></div>`).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'} · ${ic('cap', 13)} votar em enquete de salário e escala: ${CRTR_ONLY}</div></div>`;
+  vtVivo(p);
+  if (pl.crtr) return `<div class="poll">${pl.options.map((o) => { const pct = pl.total ? Math.round((o.n / pl.total) * 100) : 0; return `<div class="opt res off">${pollBar(pct)}<span>${esc(o.t)}</span><b>${pct}%</b></div>`; }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'} · ${ic('cap', 13)} votar em enquete de salário e escala: ${CRTR_ONLY}</div></div>`;
   const voted = pl.voted !== null && pl.voted !== undefined;
   return `<div class="poll">${pl.options.map((o, i) => {
     const pct = pl.total ? Math.round((o.n / pl.total) * 100) : 0;
     return voted
-      ? `<button class="opt res ${pl.voted === i ? 'mine' : ''}" data-action="vote" data-id="${p.id}" data-i="${i}" aria-pressed="${pl.voted === i}" aria-label="${esc(o.t)}, ${pct}%${pl.voted === i ? ', seu voto. Toque para tirar o voto' : '. Toque para mudar seu voto para esta opção'}"><span>${esc(o.t)}</span><b>${pct}%</b></button>`
-      : `<button class="opt" data-action="vote" data-id="${p.id}" data-i="${i}">${esc(o.t)}</button>`;
+      ? `<button class="opt res ${pl.voted === i ? 'mine' : ''}" data-action="vote" data-id="${p.id}" data-i="${i}" aria-pressed="${pl.voted === i}" aria-label="${esc(o.t)}, ${pct}%${pl.voted === i ? ', seu voto. Toque para tirar o voto' : '. Toque para mudar seu voto para esta opção'}">${pollBar(pct)}<span>${esc(o.t)}</span><b>${pct}%</b></button>`
+      : `<button class="opt" data-action="vote" data-id="${p.id}" data-i="${i}">${pollBar(0)}<span>${esc(o.t)}</span><b></b></button>`;
   }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'}${voted ? ' · toque na sua escolha para tirar o voto' : ' · escolha uma opção'}</div></div>`;
 }
 
@@ -3819,12 +3823,14 @@ function stAdesHtml(sk, image, s = null) {
   const temImg = image && !it.some((a) => a.k === 'img');
   return `<div class="stades${image ? ' foto' : ''}" id="stades" data-w="${+sk.w || 390}" data-h="${+sk.h || 693}" data-it="${esc(JSON.stringify(it.map((a) => [a.x, a.y, a.s, a.r, a.k])))}">${temImg ? (s && s.video ? stVidHtml(s) : `<img class="stad stad-img" src="${imgUrl(image)}" alt="" decoding="async">`) : ''}${h}</div>`;
 }
-/* PR 7b: enquete no status aberto. Quem vê toca numa opção: o voto vai na hora (pode trocar) e aparecem as porcentagens.
+/* PR 7b: enquete no status aberto. Quem vê toca numa opção: o voto vai na hora (pode trocar, ou tirar tocando de novo) e aparecem as porcentagens.
    O dono vê as porcentagens e, deslizando para cima, quem votou em quê. Ninguém mais vê nomes nem contagem. */
 /* porcentagens aparecem só para o dono e para quem já votou (o resto chega antes, só para a conta ser imediata) */
 const stEnqVer = (s) => !!(s.votes && s.votes.pct && (s.mine || s.votes.my != null));
 const ST_OK = '<svg class="stvk" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function stEnqHtml(a, i, s, sk = s.stickers || {}) {
+  const q = rxQ.size && !s.mine && rxQ.get(rxK('stvoto', s.id)); /* lido de novo com um voto a caminho */
+  if (q && vtDe(s.votes ? s.votes.my : null) !== q.want) s.votes = stVotoCalc(s.votes, (a.ops || []).length, s.votes ? s.votes.my : null, vtOp(q.want));
   const v = s.votes, ver = stEnqVer(s), pode = !s.mine;
   const ops = (a.ops || []).map((o, j) => {
     const p = ver ? v.pct[j] || 0 : 0, eu = !!v && v.my === j;
@@ -3856,7 +3862,7 @@ function stVotoCalc(v, nOps, de, para) {
   const tot = (v && v.total) || 0; let n = Array(nOps).fill(0);
   if (v && v.pct && tot) { n = v.pct.map((p) => Math.round((p * tot) / 100)); let d = tot - n.reduce((x, y) => x + y, 0); for (let j = 0; d && j < nOps * 2; j++) { const k = j % nOps; if (d > 0) { n[k]++; d--; } else if (n[k] > 0) { n[k]--; d++; } } }
   if (de != null && de >= 0 && de < nOps && n[de] > 0) n[de]--;
-  n[para]++; const t = n.reduce((x, y) => x + y, 0);
+  if (para != null) n[para]++; const t = n.reduce((x, y) => x + y, 0); if (!t) return { my: para, pct: n, total: 0 };
   const pct = n.map((x) => Math.floor((x * 100) / t)); let falta = 100 - pct.reduce((x, y) => x + y, 0);
   n.map((x, j) => [(x * 100) % t, j]).sort((a, b) => b[0] - a[0]).forEach(([, j]) => { if (falta > 0) { pct[j]++; falta--; } });
   return { my: para, pct, total: t };
@@ -3864,8 +3870,8 @@ function stVotoCalc(v, nOps, de, para) {
 /* porcentagens (e, para o dono, os votantes): só quando já votei ou quando o status é meu */
 async function stEnqCarrega(s, forca) {
   if (!stTemEnq(s) || s.votesLoading || (!forca && s.votes && (!s.mine || s.votes.voters))) return;
-  s.votesLoading = true; const antes = JSON.stringify(s.votes || null), seq = s.voteSeq || 0;
-  try { const r = await Store.storyVotes(s.id); if (!s.votePend && (s.voteSeq || 0) === seq) { s.votes = r; if (r.my != null) s.myVote = r.my; } delete falhas['stenq' + s.id]; } catch (e) { if (s.mine && !(s.votes && s.votes.voters)) { falha('stenq' + s.id, e, () => stEnqCarrega(s, true), () => stPainelPinta(s)); if (ui.sv && ui.sv.panel) stPainelPinta(s); } }
+  s.votesLoading = true; const antes = JSON.stringify(s.votes || null), vk = rxK('stvoto', s.id), v0 = s.votes;
+  try { const r = await Store.storyVotes(s.id); if (!rxQ.has(vk) && s.votes === v0) { /* votou enquanto lia: fica o voto */ s.votes = r; if (r.my != null) s.myVote = r.my; } delete falhas['stenq' + s.id]; } catch (e) { if (s.mine && !(s.votes && s.votes.voters)) { falha('stenq' + s.id, e, () => stEnqCarrega(s, true), () => stPainelPinta(s)); if (ui.sv && ui.sv.panel) stPainelPinta(s); } }
   s.votesLoading = false; if (JSON.stringify(s.votes || null) === antes) return; /* nada mudou: não redesenha (um toque em andamento não se perde) */ stEnqPinta(s);
   if (s.mine && ui.sv && ui.sv.panel) { const c = curStory(), o = document.getElementById('stv'); if (c && c.s === s && o) { o.outerHTML = modalStory(); bindStory(); } }
 }
@@ -8742,6 +8748,51 @@ function rxPoe(o, want) {
 /* a lista foi lida de novo com um raio ainda a caminho: vale o que a pessoa tocou */
 function rxVivo(tipo, o) { const q = rxQ.size && rxQ.get(rxK(tipo, o.id)); if (q) (tipo === 'st' ? stPoe : rxPoe)(o, q.want); }
 
+/* VOTO NA HORA (enquete do post e do status): igual ao raio. A escolha, as porcentagens e o total mudam no toque; o envio vai por trás, um por
+   vez, sempre com o que a pessoa quer no fim. Na volta valem os números do servidor. Falhou: volta ao que era e avisa só "Não deu certo". */
+const vtDe = (v) => (v === null || v === undefined ? null : 'o' + v), vtOp = (w) => (w === null ? null : Number(w.slice(1)));
+function vtPoe(pl, w) {
+  const v = vtOp(w), era = pl.voted ?? null; if (era === v) return;
+  if (era !== null && pl.options[era]) { pl.options[era].n = Math.max(0, pl.options[era].n - 1); pl.total = Math.max(0, pl.total - 1); }
+  if (v !== null && pl.options[v]) { pl.options[v].n++; pl.total++; }
+  pl.voted = v;
+}
+/* a lista foi lida de novo com um voto ainda a caminho: vale o que a pessoa tocou */
+function vtVivo(p) { const q = rxQ.size && !p.poll.crtr && rxQ.get(rxK('voto', p.id)); if (q) vtPoe(p.poll, q.want); }
+const vtPosts = (id) => [...new Set([...postsDe(id), ui.srPost])].filter((p) => p && p.id === id && p.poll && p.poll.options);
+/* muda só o que é diferente, dentro dos mesmos botões: nada pisca, e o resto da tela não é redesenhado */
+function vtPinta(id) {
+  const p = vtPosts(id)[0]; if (!p) return;
+  const w = document.createElement('div'); w.innerHTML = pollHtml(p); const novo = w.firstElementChild;
+  new Set([...document.querySelectorAll(`.poll [data-action="vote"][data-id="${CSS.escape(id)}"]`)].map((b) => b.closest('.poll'))).forEach((e) => {
+    if (e.children.length !== novo.children.length) return e.replaceWith(novo.cloneNode(true));
+    [...novo.children].forEach((n, i) => {
+      const o = e.children[i]; if (o.outerHTML === n.outerHTML) return;
+      o.className = n.className; for (const k of ['aria-pressed', 'aria-label']) if (n.hasAttribute(k)) o.setAttribute(k, n.getAttribute(k)); else o.removeAttribute(k);
+      const x = o.querySelector('.pbar'), y = n.querySelector('.pbar'); /* a barra é a mesma e só muda de largura; a frase de baixo não tem barra */
+      if (x && y) { x.style.width = y.style.width; o.querySelector('b').textContent = n.querySelector('b').textContent; } else if (o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML;
+    });
+  });
+}
+/* a fila já em andamento passa a querer o novo voto antes de a tela ser pintada */
+const vtQuer = (k, w) => { const q = rxQ.get(k); if (q) q.want = w; };
+function votaPost(id, i) {
+  const ps = vtPosts(id); if (!ps.length) return undefined;
+  const sv = vtDe(ps[0].poll.voted), want = sv === 'o' + i ? null : 'o' + i, todos = (f) => { vtPosts(id).forEach((p) => f(p.poll)); vtPinta(id); };
+  let srv = null; vtQuer(rxK('voto', id), want); todos((pl) => vtPoe(pl, want));
+  return rxManda(rxK('voto', id), sv, want, async (w, on) => {
+    try { srv = (await Store.vote(id, vtOp(w), on)).poll || null; } catch (e) { if (e.status === 403 || e.status === 404) syncPost(id); throw e; } /* a publicação pode ter saído do ar */
+  }, (w) => todos((pl) => vtPoe(pl, w)), () => { if (srv) todos((pl) => { if (srv.n.length !== pl.options.length) return; pl.options.forEach((o, k) => { o.n = srv.n[k]; }); pl.total = srv.total; pl.voted = srv.voted; }); });
+}
+function votaStatus(s, i) {
+  const n = ((s.stickers.items || []).find((x) => x.k === 'poll').ops || []).length, sv = vtDe(s.votes ? s.votes.my : null), want = sv === 'o' + i ? null : 'o' + i;
+  let conf = s.votes || null; /* o último resultado confirmado pelo servidor */
+  /* a lista de status pode ter sido lida de novo no meio: vale também para o que está aberto agora */
+  const poe = (v) => { const c = curStory(), l = new Set([s, c && c.s.id === s.id ? c.s : s]); l.forEach((x) => { x.votes = v; x.myVote = v ? v.my : null; stEnqPinta(x); }); };
+  vtQuer(rxK('stvoto', s.id), want); poe(stVotoCalc(s.votes, n, vtOp(sv), vtOp(want)));
+  return rxManda(rxK('stvoto', s.id), sv, want, async (w, on) => { conf = await Store.voteStory(s.id, vtOp(w), on); }, () => poe(conf), () => poe(conf));
+}
+
 async function reactPost(p, r, fly) {
   const sv = rxDe(p), want = sv === r ? null : r, poe = (x) => { rxPoe(p, x); postsDe(p.id).forEach((o) => rxPoe(o, x)); };
   poe(want);
@@ -9924,13 +9975,13 @@ function formTenta(f, rot) {
   f.addEventListener('input', volta); f.addEventListener('change', volta);
 }
 
-/* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar…; o raio não: ver RAIO NA HORA) ou que mandam algo, o segundo toque só vale depois que
+/* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar…; o raio e o voto não: ver RAIO NA HORA e VOTO NA HORA) ou que mandam algo, o segundo toque só vale depois que
    o primeiro terminou. A chave junta os botões que fazem a mesma coisa na mesma pessoa, no mesmo post ou na mesma comunidade.
    Passou de 0,3 s, o botão mostra o círculo girando. */
 const TRAVA_MIN = 400, travas = new Map();
 const TRAVA = {
   follow: 'seg', 'ppl-follow': 'seg', 'sg-follow': 'seg', 'gs-follow': 'seg', 'n-follow': (el) => { const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); return n && n.following ? '' : 'seg:' + el.dataset.id; }, 'fol-unfollow': 'seg', 'onb-follow': 'seg', 'ofc-follow': () => 'seg:unirad',
-  'save-post': 'sal', 'saved-remove': 'sal', repost: 'rep', 'support-demand': 'apo', watch: 'aco', 'ev-going': 'vou', vote: 'vot',
+  'save-post': 'sal', 'saved-remove': 'sal', repost: 'rep', 'support-demand': 'apo', watch: 'aco', 'ev-going': 'vou',
   'comm-join': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar',
   req: 'req', 'n-req': (el) => 'req:' + el.dataset.nid, 'ped-aceitar': () => 'pedido', 'chat-with': () => 'conversa', 'chat-start': () => 'conversa', 'lk-msg': () => 'conversa',
   'chat-send': () => (chatState().editing ? 'edita' : ''), 'pick-go': () => 'avaliar', 'st-del': () => (ui.sv && ui.sv.del ? 'stdel' : ''),
@@ -10300,21 +10351,7 @@ async function cliques(ev) {
       ui.sn = { url, key: s.image, ar, anon: !!s.anon }; ui.sharePost = { id: null, foto: true };
       return openOver('stedit');
     }
-    if (a === 'st-vote') {
-      const c = curStory(); if (!c || c.s.mine) return; const s = c.s, o = +el.dataset.o, antes = s.votes, mv = s.myVote;
-      if (antes && antes.my === o) return; /* já é o meu voto */
-      const nOps = el.closest('.stenq').querySelectorAll('.stvo').length;
-      /* na hora, sem esperar o servidor */
-      const seq = (s.voteSeq || 0) + 1; s.voteSeq = seq; s.votePend = (s.votePend || 0) + 1;
-      s.votes = stVotoCalc(antes, nOps, antes ? antes.my : null, o); s.myVote = o; stEnqPinta(s);
-      try {
-        const r = await Store.voteStory(s.id, o);
-        if (s.voteSeq === seq) { s.votes = r; s.myVote = r.my; stEnqPinta(s); } /* um voto mais novo já está a caminho: fica o dele */
-      } catch (e) {
-        if (s.voteSeq === seq) { s.votes = antes; s.myVote = mv; stEnqPinta(s); toast('Voto não enviado. Tente de novo.'); }
-      } finally { s.votePend--; }
-      return;
-    }
+    if (a === 'st-vote') { const c = curStory(); return c && !c.s.mine ? votaStatus(c.s, Number(el.dataset.o)) : undefined; }
     if ((a.startsWith('st-com') || a.startsWith('st-cjan')) && (await stComAcao(a, el))) return;
     if (a.startsWith('sv-')) return svAcao(a, el);
     if ((a.startsWith('sx-') || a.startsWith('st-ask') || a.startsWith('st-den') || a === 'st-link' || a === 'st-cnt-av' || a === 'st-sld-lista') && (await stFaseAcao(a, el))) return;
@@ -10771,23 +10808,7 @@ async function cliques(ev) {
       return;
     }
     if (a === 'dyear') { ui.dy = Math.min(new Date().getFullYear(), ui.dy + Number(el.dataset.d)); if (ui.dy < 2000) ui.dy = 2000; updateDelayCal(); return; }
-    if (a === 'vote') {
-      const i = Number(el.dataset.i); const fp = findPost((x) => x.id === el.dataset.id); const sp = ui.srPost && ui.srPost.id === el.dataset.id ? ui.srPost : null;
-      const antes = [];
-      for (const p of new Set([fp, sp])) if (p && p.poll && p.poll.options) {
-        const pl = p.poll; antes.push([pl, JSON.stringify(pl)]);
-        if (pl.voted !== null && pl.voted !== undefined) { pl.options[pl.voted].n--; pl.total--; }
-        if (pl.voted === i) pl.voted = null; else { pl.options[i].n++; pl.total++; pl.voted = i; }
-      }
-      render();
-      try { await Store.vote(el.dataset.id, i); } catch (e) {
-        /* não foi: volta como estava. Se a internet já voltou, a leitura de baixo mostra o que o servidor tem */
-        const pls = new Set([findPost((x) => x.id === el.dataset.id), fp, sp].filter((p) => p && p.poll).map((p) => p.poll));
-        if (antes.length) for (const pl of pls) Object.assign(pl, JSON.parse((antes.find((x) => x[0] === pl) || antes[0])[1]));
-        render(); toast(e.status >= 400 && e.status < 500 ? msgDe(e) : 'Não foi possível votar. Tente de novo.');
-      }
-      return await syncPost(el.dataset.id);
-    }
+    if (a === 'vote') return votaPost(el.dataset.id, Number(el.dataset.i));
     if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
     /* Suporte direto UniRad (só quem tem plano; o servidor confere): abre a conversa com a conta oficial */

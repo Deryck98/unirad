@@ -121,8 +121,8 @@ if (!process.env.PARTE) {
     /* enquete */
     const op = (i) => `article.post[data-pid="${enq}"] [data-action="vote"][data-i="${i}"]`, vot = () => pg.evaluate((s) => [...document.querySelectorAll(s)].map((b) => b.getAttribute('aria-pressed') + b.textContent).join('|'), `article.post[data-pid="${enq}"] [data-action="vote"]`);
     await inicio(pg); const v0 = await vot(); await pg.route('**/vote', (r) => r.abort()); await pg.click(op(0)); await sleep(500);
-    check('voto sem internet: volta ao que era e avisa', v0 !== '' && (await vot()) === v0 && (await toast(pg)) === 'Não foi possível votar. Tente de novo.', JSON.stringify([v0, await vot(), await toast(pg)]));
-    await pg.unroute('**/vote'); await sleep(500); n = {}; await dois(pg, op(0)); await sleep(2200); check('votar: dois toques valem um só', uma('/vote') && sql(`SELECT COUNT(*) AS v FROM poll_votes WHERE user_id = '${D.id}'`)[0].v === 1, JSON.stringify(n));
+    check('voto sem internet: volta ao que era e avisa', v0 !== '' && (await vot()) === v0 && (await toast(pg)) === 'Não deu certo', JSON.stringify([v0, await vot(), await toast(pg)]));
+    await pg.unroute('**/vote'); await sleep(500); n = {}; await dois(pg, op(0)); await sleep(2200); check('votar: vale o último toque (dois toques = pôs e tirou)', (await vot()) === v0 && sql(`SELECT COUNT(*) AS v FROM poll_votes WHERE user_id = '${D.id}'`)[0].v === 0, JSON.stringify(n)); await pg.click(op(0)); await sleep(1200);
     const v1 = await vot(); await pg.route('**/vote', (r) => r.abort()); await pg.click(op(1)); await sleep(700); check('trocar o voto sem internet: continua no voto anterior', v1 !== v0 && (await vot()) === v1, JSON.stringify([v1, await vot()])); await pg.unroute('**/vote');
     /* cobrança */
     const cobs = () => sql(`SELECT COUNT(*) AS v FROM demands WHERE user_id = '${D.id}'`)[0].v, SD = '[data-action="send-demand"]';

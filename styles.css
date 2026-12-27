@@ -175,7 +175,12 @@ body.dark-welcome{background:var(--navy)}
 .composer .fake{flex:1;text-align:left;min-height:44px;padding:0 16px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:var(--fs3)}
 .poll{margin:6px 0 8px;display:flex;flex-direction:column;gap:8px}
 .poll .opt{position:relative;display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:0 14px;border:1px solid var(--line2);border-radius:var(--r);background:var(--card);text-align:left;font-size:var(--fs3);overflow:hidden}
-.poll .opt.res{background:linear-gradient(90deg,#dbe8ff var(--w),#fff var(--w))}
+/* barra da porcentagem, atrás do texto (cor só no celular; o computador continua sem barra) */
+.poll .opt.res{background:none}
+.poll .opt>span,.poll .opt>b{position:relative}
+.pbar{position:absolute;left:0;top:0;bottom:0;transition:width .3s cubic-bezier(.2,.7,.3,1)}
+@media(max-width:1023px){.pbar{background:#e3ecfb}.poll .mine .pbar{background:#a9caff}html[data-theme=dark] .pbar{background:#25344f}html[data-theme=dark] .poll .mine .pbar{background:#2b5aa3}}
+@media(prefers-reduced-motion:reduce){.pbar{transition:none}}
 .poll .opt.res.mine{border-color:var(--blue);font-weight:700}
 .mchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .mchip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line2);background:var(--card);font-weight:600;font-size:var(--fs2)}
@@ -705,7 +710,6 @@ html[data-theme=dark] .phero{background:linear-gradient(180deg,#14213a,#0c111c)}
 html[data-theme=dark] .pstats b,html[data-theme=dark] .pname,html[data-theme=dark] .pbio{color:var(--text)}
 html[data-theme=dark] .avedit{border-color:var(--card)}
 html[data-theme=dark] .pav{box-shadow:0 0 0 3px var(--card),0 0 0 4px var(--line2)}
-html[data-theme=dark] .poll .opt.res{background:linear-gradient(90deg,#24406e var(--w),var(--card) var(--w))}
 html[data-theme=dark] .actions{border-top-color:var(--line)}
 html[data-theme=dark] .unioncard p,html[data-theme=dark] .unioncard .small,html[data-theme=dark] .annc div,html[data-theme=dark] .annc p{color:#f3d98a}
 html[data-theme=dark] .annc span,html[data-theme=dark] .annc small{color:#f5c84a}
