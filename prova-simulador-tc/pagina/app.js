@@ -17,14 +17,14 @@ const EIXO = { axial: 2, coronal: 1, sagital: 0 };
 const NOMES = { axial: 'Axial', coronal: 'Coronal', sagital: 'Sagital', tresd: '3D' };
 const PLANOS = ['axial', 'coronal', 'sagital'];
 
-const est = { jan: 'cerebro', ww: 80, wl: 40, mm: 3, mmManual: false, modo: 'cortes', grande: 'axial', P: [262, 285, 108], serie: 'cerebro' };
-let info, motor, volume, dados, tam;
+const est = { jan: 'cerebro', ww: 80, wl: 40, mm: 3, mmManual: false, modo: 'cortes', grande: 'axial', P: [262, 285, 138], serie: 'cerebro' };
+let info, motor, volume, dados, tam, grade, plano;
 const tela = {}, op3d = { pronto: false, mult: 4 };
 
 /* ---------- montagem das quatro telas ---------- */
 for (const n of [...PLANOS, 'tresd']) {
   const v = $('#v-' + n);
-  v.innerHTML = '<div class="cs"></div><div class="sobre"><span class="nome">' + NOMES[n] + '</span>' + (n === 'tresd' ? '' :
+  v.innerHTML = '<div class="cs"></div><div class="moldura" hidden></div><div class="sobre"><span class="nome">' + NOMES[n] + '</span>' + (n === 'tresd' ? '' :
     '<div class="lin h"></div><div class="lin w"></div><span class="hu"></span><span class="num"></span><span class="ww"></span><span class="o-e"></span><span class="o-d"></span><span class="o-c"></span><span class="o-b"></span>') + '</div>';
   if (n === 'tresd') v.insertAdjacentHTML('beforeend', '<div class="pede">Reconstrução<br>do osso</div>');
   tela[n] = { cx: v, el: $('.cs', v) };
@@ -58,7 +58,7 @@ function bomba() {
   if (parou) return;
   for (const w of trabalhadores) {
     if (!w.livre) continue;
-    const ocup = new Set([...emCurso.values()].map(j => j.b)), cent = est.P[2] / info.porBloco - .5;
+    const ocup = new Set([...emCurso.values()].map(j => j.b)), cent = corteDoExame() / info.porBloco - .5;
     let b = -1, m = 1e9;
     for (let i = 0; i < temBloco.length; i++) {
       if (temBloco[i] === est.serie || ocup.has(i)) continue;
@@ -93,8 +93,8 @@ function chegou(w, m) {
   if (j.serie === est.serie) {
     const ini = j.b * info.porBloco; dados.set(m.saida, ini * tam); temBloco[j.b] = j.serie;
     for (let i = 0; i < m.saida.length / tam; i++) volume.vtkOpenGLTexture?.setUpdatedFrame(ini + i);
-    if (Math.floor(est.P[2] / info.porBloco) === j.b) { marcas.marcas.primeira ??= performance.now() - t0; pede('axial'); }
-    if (Math.abs(ini + info.porBloco / 2 - est.P[2]) < info.porBloco * 1.5) pede('axial');
+    if (Math.floor(corteDoExame() / info.porBloco) === j.b) { marcas.marcas.primeira ??= performance.now() - t0; pede('axial'); }
+    if (Math.abs(ini + info.porBloco / 2 - corteDoExame()) < info.porBloco * 1.5) pede('axial');
     pedeLento();
   }
   progresso(); bomba();
@@ -109,7 +109,7 @@ function progresso() {
   if (pc === 1) {
     marcas.marcas['fim_' + est.serie] ??= performance.now() - t0;
     clearTimeout(lento); lento = 0; PLANOS.forEach(pede);
-    if (primeiraVez) { primeiraVez = false; dica('Arraste na imagem para passar os cortes. Dois dedos dão zoom.', 5000); }
+    if (primeiraVez && nosCortes()) { primeiraVez = false; dica('Arraste na imagem para passar os cortes. Dois dedos dão zoom.', 5000); }
     if (est.grande === 'tresd') monta3d();
   }
 }
@@ -127,16 +127,27 @@ function pede(n) {
     marcas.quadros = (marcas.quadros || 0) + 1;
   });
 }
-const mundo = (P) => P.map((p, i) => info.origem[i] + p * info.passo[i]);
-const indice = (w) => w.map((x, i) => (x - info.origem[i]) / info.passo[i]);
+/* "grade" é onde os cortes andam: o exame inteiro ou a caixa marcada no topograma (com a inclinação dela).
+   D = direção de cada eixo dos cortes no paciente; o = lugar do primeiro ponto. As imagens saem sempre do exame original. */
+const pt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], menos = (a, b) => a.map((x, i) => x - b[i]);
+const doExame = (P) => P.map((p, i) => info.origem[i] + p * info.passo[i]);
+const noExame = (w) => w.map((x, i) => Math.round((x - info.origem[i]) / info.passo[i]));
+const mundo = (P) => grade.o.map((x, i) => x + P.reduce((a, p, e) => a + p * grade.passo[e] * grade.D[e][i], 0));
+const indice = (w) => { const d = menos(w, grade.o); return grade.D.map((v, e) => pt(d, v) / grade.passo[e]); };
+const corteDoExame = () => prende(noExame(mundo(est.P))[2], 0, info.dim[2] - 1);
+const gradeInteira = () => ({ dim: info.dim, passo: info.passo, o: info.origem, D: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
+function gradeMarcada(m) {
+  const a = m.A * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), D = [[1, 0, 0], [0, c, -s], [0, s, c]], passo = info.passo;
+  const n = Math.round(m.F / passo[0]), dim = [n, n, Math.floor(m.L / passo[2] + 1e-6)], cen = [m.x, m.y, m.z];
+  return { dim, passo, D, marca: m, o: cen.map((x, i) => x - D.reduce((q, v, e) => q + v[i] * (dim[e] - 1) / 2 * passo[e], 0)) };
+}
+/* na marcação, o corte grosso inteiro tem de caber dentro da caixa */
+function limite(e) { const u = grade.dim[e] - 1, f = grade.marca && est.mm > 1 ? Math.min(Math.ceil(est.mm / 2 / grade.passo[e] - .5), u >> 1) : 0; return [f, u - f]; }
 
 /* põe o plano da tela exatamente no ponto P, sem mexer no zoom nem na posição */
 function fatia(n) {
-  const t = tela[n], cam = t.vp.getCamera(), e = EIXO[n], d = mundo(est.P)[e] - cam.focalPoint[e];
-  if (Math.abs(d) > 1e-6) {
-    const f = [...cam.focalPoint], p = [...cam.position]; f[e] += d; p[e] += d;
-    t.vp.setCamera({ focalPoint: f, position: p });
-  }
+  const t = tela[n], cam = t.vp.getCamera(), v = grade.D[EIXO[n]], d = pt(menos(mundo(est.P), cam.focalPoint), v);
+  if (Math.abs(d) > 1e-6) t.vp.setCamera({ focalPoint: cam.focalPoint.map((x, i) => x + v[i] * d), position: cam.position.map((x, i) => x + v[i] * d) });
   pede(n);
 }
 function linhas() {
@@ -146,24 +157,29 @@ function linhas() {
     const c = t.vp.worldToCanvas(w);
     $('.h', t.cx).style.transform = 'translateY(' + c[1].toFixed(1) + 'px)';
     $('.w', t.cx).style.transform = 'translateX(' + c[0].toFixed(1) + 'px)';
+    const mol = $('.moldura', t.cx); mol.hidden = !grade.marca;
+    if (grade.marca) { // tudo fora da caixa marcada fica preto: não foi varrido
+      const a = t.vp.worldToCanvas(mundo([-.5, -.5, -.5])), b = t.vp.worldToCanvas(mundo(grade.dim.map(x => x - .5)));
+      mol.style.cssText = `left:${Math.min(a[0], b[0])}px;top:${Math.min(a[1], b[1])}px;width:${Math.abs(a[0] - b[0])}px;height:${Math.abs(a[1] - b[1])}px`;
+    }
   }
 }
 function atualizaHU() {
   if (!info) return;
-  const [i, j, k] = est.P, c = temBloco[Math.floor(k / info.porBloco)], hu = dados[k * tam + j * info.dim[0] + i];
+  const [i, j, k] = noExame(mundo(est.P)), c = [i, j, k].every((x, e) => x >= 0 && x < info.dim[e]) && temBloco[Math.floor(k / info.porBloco)], hu = dados[k * tam + j * info.dim[0] + i];
   for (const n of PLANOS) $('.hu', tela[n].cx).textContent = c ? hu + ' HU' : '';
 }
 function textos() {
   for (const n of PLANOS) {
-    const e = EIXO[n];
-    $('.num', tela[n].cx).textContent = 'Corte ' + (est.P[e] + 1) + '/' + info.dim[e];
+    const e = EIXO[n], [a, b] = limite(e);
+    $('.num', tela[n].cx).textContent = 'Corte ' + (est.P[e] - a + 1) + '/' + (b - a + 1);
     $('.ww', tela[n].cx).textContent = 'WW ' + Math.round(est.ww) + '  WL ' + Math.round(est.wl);
   }
-  if (est.grande !== 'tresd') { const f = $('#faixa'), e = EIXO[est.grande]; f.max = info.dim[e] - 1; f.value = est.P[e]; }
+  if (est.grande !== 'tresd') { const f = $('#faixa'), [a, b] = limite(EIXO[est.grande]); f.min = a; f.max = b; f.value = est.P[EIXO[est.grande]]; }
   atualizaHU();
 }
 function vaiPara(P) {
-  const novo = P.map((p, i) => prende(Math.round(p), 0, info.dim[i] - 1)), ant = est.P;
+  const novo = P.map((p, i) => prende(Math.round(p), ...limite(i))), ant = est.P;
   est.P = novo;
   for (const n of PLANOS) if (novo[EIXO[n]] !== ant[EIXO[n]]) fatia(n);
   linhas(); textos();
@@ -185,6 +201,7 @@ function aplicaEspessura() {
     tela[n].vp.setSlabThickness(fina ? 0.1 : est.mm / 2);
     tela[n].vp.setProperties({ sampleDistanceMultiplier: fina ? 1 : 1.6 }); pede(n);
   }
+  if (grade) vaiPara(est.P);
   $('#espessura').textContent = String(est.mm).replace('.', ',') + ' mm';
 }
 function escolheJanela(j) {
@@ -226,20 +243,21 @@ for (const [id, q] of [['#menos', -1], ['#mais', 1]]) {
   b.onclick = (e) => { if (e.detail === 0 && volume) passa(q); }; // teclado
 }
 addEventListener('keydown', (e) => {
-  if (!volume || $('#info').open || est.grande === 'tresd' || e.target.id === 'faixa') return;
+  if (!volume || !nosCortes() || $('dialog[open]') || est.grande === 'tresd' || e.target.id === 'faixa') return;
   if (e.key === 'ArrowUp' || e.key === 'PageUp') passa(1); else if (e.key === 'ArrowDown' || e.key === 'PageDown') passa(-1);
 });
 
 /* ---------- enquadramento e troca de tela ---------- */
+const CAMERA = { axial: [[0, 0, -1], [0, -1, 0]], coronal: [[0, -1, 0], [0, 0, 1]], sagital: [[1, 0, 0], [0, 0, 1]] }; // de onde se olha e o que fica em cima
 function enquadra(so) {
   for (const n of so || PLANOS) {
     const t = tela[n]; t.vp.resetCamera({ resetOrientation: true });
-    // enche a tela com a cabeça, e não com o ar em volta
-    const cam = t.vp.getCamera(), r = t.el.clientWidth / t.el.clientHeight;
-    const [larg, alt, cent] = n === 'axial' ? [186, 206, [256, 288, 0]] : n === 'coronal' ? [205, 186, [256, 0, 99]] : [214, 186, [0, 296, 99]];
-    const f = [...cam.focalPoint], p = [...cam.position], m = mundo(cent);
-    for (let i = 0; i < 3; i++) if (i !== EIXO[n]) { p[i] += m[i] - f[i]; f[i] = m[i]; }
-    t.vp.setCamera({ focalPoint: f, position: p, parallelScale: Math.max(alt, larg / r) / 2 * 1.03 });
+    // enche a tela com a cabeça (ou com a caixa marcada), e não com o ar em volta
+    const cam = t.vp.getCamera(), r = t.el.clientWidth / t.el.clientHeight, m = grade.marca, h = [0, 1, 2].map(e => grade.dim[e] * grade.passo[e]);
+    const [larg, alt] = m ? (n === 'axial' ? [h[0], h[1]] : [h[0], Math.max(h[2], h[0] * .75)]) : n === 'axial' ? [186, 206] : n === 'coronal' ? [205, 186] : [214, 186];
+    const c = m ? mundo(grade.dim.map(x => (x - 1) / 2)) : doExame([256, n === 'axial' ? 288 : 296, 129]);
+    const [olho, cima] = CAMERA[n].map(v => [0, 1, 2].map(i => v.reduce((a, q, e) => a + q * grade.D[e][i], 0))), dist = Math.hypot(...menos(cam.position, cam.focalPoint));
+    t.vp.setCamera({ viewPlaneNormal: olho, viewUp: cima, focalPoint: c, position: c.map((x, i) => x + olho[i] * dist), parallelScale: Math.max(alt, larg / r) / 2 * 1.03 });
     fatia(n);
   }
   linhas();
@@ -256,7 +274,7 @@ function letras() {
 function aumenta(n) {
   if (n === est.grande || !volume) return;
   est.grande = n; marcaGrande(); ajusta(); textos();
-  if (n === 'tresd') monta3d();
+  if (n === 'tresd') { if (op3d.pronto && op3d.novo) abre3d(); else monta3d(); }
 }
 function ajusta() {
   tamanho3d(); motor.resize(true, true); enquadra(); if (op3d.pronto) pede('tresd');
@@ -288,7 +306,7 @@ function gestos(n) {
     const dx = b[0] - a[0], dy = b[1] - a[1];
     if (n === 'tresd') return gira(dx, dy);
     if (est.modo === 'cortes') {
-      acum += -dy / prende(cx.clientHeight * .9 / info.dim[EIXO[n]], 1.2, 4);
+      acum += -dy / prende(cx.clientHeight * .9 / grade.dim[EIXO[n]], 1.2, 4);
       const q = Math.trunc(acum); if (q) { acum -= q; passa(q); }
     } else if (est.modo === 'janela') {
       const k = Math.max(est.ww, 40) / 260;
@@ -314,14 +332,14 @@ function gestos(n) {
 }
 function marca(n, c) {
   const i = indice(tela[n].vp.canvasToWorld(c)); i[EIXO[n]] = est.P[EIXO[n]];
-  if (i.some((x, k) => x < -.5 || x > info.dim[k] - .5)) return;
+  if (i.some((x, k) => x < -.5 || x > grade.dim[k] - .5)) return;
   vaiPara(i);
 }
 /* o ponto da imagem que estava em "de" passa a ficar em "para" */
 function zoom(n, f, de, para) {
   const vp = tela[n].vp, antes = vp.canvasToWorld(de), cam = vp.getCamera();
   vp.setCamera({ parallelScale: prende(cam.parallelScale * f, 8, 220) });
-  const dep = vp.canvasToWorld(para), c2 = vp.getCamera(), s = (v) => v.map((x, i) => i === EIXO[n] ? x : x + antes[i] - dep[i]);
+  const dep = vp.canvasToWorld(para), c2 = vp.getCamera(), v = grade.D[EIXO[n]], q = menos(antes, dep), f0 = pt(q, v), s = (p) => p.map((x, i) => x + q[i] - v[i] * f0);
   vp.setCamera({ focalPoint: s(c2.focalPoint), position: s(c2.position) });
   pede(n); linhas();
 }
@@ -366,12 +384,23 @@ async function monta3d() {
     op.removeAllPoints(); [[-1024, 0], [170, 0], [330, .75], [900, .95], [3000, 1]].forEach(q => op.addPoint(...q));
     cor.removeAllPoints(); [[170, .62, .47, .36], [450, .87, .78, .64], [1100, .97, .94, .87], [2500, 1, 1, 1]].forEach(q => cor.addRGBPoint(...q));
     pr.setAmbient(.18); pr.setDiffuse(.85); pr.setSpecular(.18); pr.setSpecularPower(12);
-    op3d.pronto = true; tela.tresd.el.addEventListener('CORNERSTONE_IMAGE_RENDERED', () => { marcas.marcas.tresd = true; }, { once: true }); p.remove(); lado('frente');
+    vp.updateClippingPlanesForActors = async () => {}; // aqui os planos de recorte são os da caixa marcada
+    corta3d(); op3d.pronto = true; tela.tresd.el.addEventListener('CORNERSTONE_IMAGE_RENDERED', () => { marcas.marcas.tresd = true; }, { once: true }); p.remove(); abre3d();
     dica('Arraste para girar. Dois dedos dão zoom.');
   } catch (e) { console.error(e); p.textContent = 'O 3D não abriu neste aparelho. O resto continua funcionando.'; }
   op3d.indo = false;
 }
+/* no 3D também só existe o que foi varrido */
+function corta3d() {
+  const mp = tela.tresd.vp.getActors()[0].actor.getMapper(); mp.removeAllClippingPlanes();
+  if (grade.marca) for (let e = 0; e < 3; e++) for (const s of [1, -1]) {
+    const P = grade.dim.map(x => (x - 1) / 2); P[e] = s > 0 ? -.5 : grade.dim[e] - .5;
+    mp.addClippingPlane(C.Plano.newInstance({ normal: grade.D[e].map(x => x * s), origin: mundo(P) }));
+  }
+}
 const LADOS = { frente: [[0, -1, 0], [0, 0, 1]], tras: [[0, 1, 0], [0, 0, 1]], direita: [[-1, 0, 0], [0, 0, 1]], cima: [[0, 0, 1], [0, -1, 0]], base: [[0, 0, -1], [0, -1, 0]] };
+/* depois de uma marcação, o 3D abre meio de cima e de lado: é de onde se vê o que ficou de fora */
+function abre3d() { lado('frente'); op3d.novo = false; if (grade.marca) { op3d.volta = .6; op3d.sobe = -.5; olha(); } }
 function lado(l) {
   const [d, up] = LADOS[l], r = tela.tresd.el.clientWidth / tela.tresd.el.clientHeight;
   // cada vista começa "em pé" sobre o seu próprio eixo; é em volta dele que o crânio gira
@@ -380,7 +409,7 @@ function lado(l) {
 }
 /* câmera sempre em volta do centro do crânio e calculada do zero: não acumula erro nem tomba */
 function olha() {
-  const c = mundo([256, 280, 99]), e = cruzV(op3d.eixo, op3d.frente);
+  const c = doExame([256, 280, 129]), e = cruzV(op3d.eixo, op3d.frente);
   const gir = (v) => roda(roda(v, e, op3d.sobe), op3d.eixo, op3d.volta), n = gir(op3d.frente);
   tela.tresd.vp.setCamera({ viewUp: gir(op3d.eixo), viewPlaneNormal: n, position: c.map((x, i) => x + n[i] * 600), focalPoint: c }); pede('tresd');
 }
@@ -397,16 +426,36 @@ function gira(dx, dy) {
 }
 function zoom3d(f) { if (!op3d.pronto) return; rapido3d(); const vp = tela.tresd.vp; vp.setCamera({ parallelScale: prende(vp.getCamera().parallelScale * f, 25, 260) }); pede('tresd'); }
 
-/* ---------- janela "Sobre o exame": fecha no botão, tocando fora ou deslizando ---------- */
-{
-  const d = $('#info'), px = $('.puxador'); let y0 = null;
-  $('#abre-info').onclick = () => { d.style.transform = ''; d.showModal(); d.scrollTop = 0; };
-  $('#fecha-info').onclick = () => d.close();
+/* ---------- janelas que sobem de baixo: fecham no botão, tocando fora ou deslizando ---------- */
+for (const [id, abre] of [['#info', '#abre-info'], ['#regra', '#abre-regra']]) {
+  const d = $(id), px = $('.puxador', d); let y0 = null;
+  $(abre).onclick = () => { d.style.transform = ''; d.showModal(); d.scrollTop = 0; };
+  $('.fecha', d).onclick = () => d.close();
   d.onclick = (e) => { if (e.target === d && e.clientY < d.getBoundingClientRect().top) d.close(); };
   const move = (e) => { if (y0 !== null) d.style.transform = 'translateY(' + Math.max(0, e.clientY - y0) + 'px)'; };
   const solta = (e) => { if (y0 === null) return; if (e.clientY - y0 > 80) d.close(); d.style.transform = ''; y0 = null; };
   px.onpointerdown = (e) => { y0 = e.clientY; px.setPointerCapture(e.pointerId); }; px.onpointermove = move; px.onpointerup = solta; px.onpointercancel = solta;
 }
+
+/* ---------- da marcação para os cortes, e de volta (botão da página ou do aparelho) ---------- */
+const nosCortes = () => document.body.classList.contains('sem-plano');
+function mostraPlano(sim) { document.body.classList.toggle('sem-plano', !sim); if (sim) plano.mostra(); }
+let pronta = false, naFila; // pedido feito antes de o exame abrir: atende assim que der
+function abreCortes(m) {
+  if (!pronta) { naFila = m; return dica('Abrindo o exame. As imagens aparecem em instantes.', 6000); }
+  grade = m ? gradeMarcada(m) : gradeInteira(); est.grande = 'axial'; marcaGrande();
+  est.P = m ? grade.dim.map(x => x >> 1) : [262, 285, 138];
+  $('#voltar span').textContent = m ? 'Marcar de novo' : 'Topograma';
+  const v = (x) => (x / 10).toFixed(1).replace('.', ',');
+  $('#marcado p').textContent = m ? v(m.L) + ' cm · FOV ' + v(m.F) + ' cm · ' + Math.round(m.A) + '°' : 'Exame inteiro';
+  op3d.novo = true; if (op3d.pronto) corta3d();
+  if (!nosCortes()) try { history.pushState({ tc: 'cortes' }, ''); } catch {}
+  mostraPlano(false); est.mmManual = false; escolheJanela('cerebro'); ajusta(); textos(); bomba();
+}
+$('#voltar').onclick = () => {
+  if (history.state?.tc === 'cortes') { history.back(); setTimeout(() => nosCortes() && mostraPlano(true), 300); } else mostraPlano(true);
+};
+addEventListener('popstate', () => { $$('dialog[open]').forEach(d => d.close()); if (nosCortes()) mostraPlano(true); });
 
 /* ---------- partida ---------- */
 const meta = (l, c) => ({ BitsAllocated: 16, BitsStored: 16, SamplesPerPixel: 1, HighBit: 15, PhotometricInterpretation: 'MONOCHROME2', PixelRepresentation: 1, Modality: 'CT', ImageOrientationPatient: [1, 0, 0, 0, 1, 0], PixelSpacing: [info.passo[1], info.passo[0]], FrameOfReferenceUID: 'tc-unirad', Columns: c, Rows: l, voiLut: [{ windowCenter: 40, windowWidth: 80 }], VOILUTFunction: 'LINEAR' });
@@ -414,7 +463,9 @@ const meta = (l, c) => ({ BitsAllocated: 16, BitsStored: 16, SamplesPerPixel: 1,
   if (!C || !document.createElement('canvas').getContext('webgl2')) return falhou('Este navegador não mostra imagens 3D. Atualize o navegador ou tente em outro.');
   try {
     info = await (await fetch('exame/exame.json')).json();
-    tam = info.dim[0] * info.dim[1];
+    tam = info.dim[0] * info.dim[1]; grade = gradeInteira();
+    for (const v of ['lateral', 'frontal']) $('#topo-' + v).src = 'exame/topo-' + v + '.png';
+    plano = window.Marcacao(info, { aoConfirmar: abreCortes, aoVerTudo: () => abreCortes(null), dica });
     for (let i = 0; i < info.series.cerebro.bytes.length; i++) temBloco.push(null);
     dados = new Int16Array(tam * info.dim[2]).fill(-1024);
     await C.init({ isMobile: true, rendering: { preferSizeOverAccuracy: true, webGlContextCount: 1, lossyDownsampling: { final: false, interactive: false, interleavedLoading: false } } });
@@ -426,7 +477,8 @@ const meta = (l, c) => ({ BitsAllocated: 16, BitsStored: 16, SamplesPerPixel: 1,
     for (const n of PLANOS) { const vp = motor.getViewport('vp-' + n); await vp.setVolumes([{ volumeId: 'tc' }]); tela[n].vp = vp; }
     enquadra(); letras(); aplicaEspessura(); aplicaJanela();
     Object.keys(tela).forEach(gestos);
-    Object.assign(marcas, { motor, tela, dados, info, temBloco, vaiPara, escolheJanela, aumenta, baixado: () => baixado });
+    Object.assign(marcas, { motor, tela, dados, info, temBloco, vaiPara, escolheJanela, aumenta, plano, abreCortes, mundo, indice, grade: () => grade, limite, baixado: () => baixado });
+    pronta = true; if (naFila !== undefined) abreCortes(naFila);
     document.addEventListener('webglcontextlost', () => falhou('O celular liberou a memória das imagens. Toque para abrir de novo.'), true);
   } catch (e) { console.error(e); falhou('Não consegui abrir o exame. Confira a internet e tente de novo.'); }
 })();

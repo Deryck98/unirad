@@ -8,7 +8,7 @@ const ok = (c, t) => { console.log((c ? 'OK    ' : 'FALHA ') + t); if (!c) ruim+
   const p = await (await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, viewport: { width: w, height: h }, colorScheme: TEMA, deviceScaleFactor: 1 })).newPage(); const erros = [];
   p.on('pageerror', e => erros.push(e.message));
   await p.goto(URL_); await p.waitForFunction(() => __tc.marcas.fim_cerebro && __tc.aumenta, null, { timeout: 60000 });
-  await p.evaluate(() => __tc.aumenta('tresd')); await p.waitForFunction(() => __tc.marcas.tresd, null, { timeout: 60000 });
+  await p.tap('#ver-tudo'); await p.waitForFunction(() => document.body.classList.contains('sem-plano')); await p.waitForTimeout(300); await p.evaluate(() => __tc.aumenta('tresd')); await p.waitForFunction(() => __tc.marcas.tresd, null, { timeout: 60000 });
   const s = await p.context().newCDPSession(p), ev = (type, pts) => s.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   const bx = await p.locator('#v-tresd').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2;
   // aqui se mede a câmera; sem redesenhar a cada toque o teste fica rápido (a imagem é conferida no fim)

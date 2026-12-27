@@ -8,7 +8,7 @@ async function abre(b, w, h, tema, espera = true) {
   const c = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, viewport: { width: w, height: h }, colorScheme: tema });
   const p = await c.newPage(); p.erros = [];
   p.on('pageerror', e => p.erros.push(e.message)); p.on('console', m => m.type() === 'error' && p.erros.push(m.text()));
-  await p.goto(URL_); if (espera) { await p.waitForFunction(() => __tc.marcas.fim_cerebro && __tc.escolheJanela, null, { timeout: 90000 }); await p.waitForTimeout(500); }
+  await p.goto(URL_); await p.waitForFunction(() => window.__tc && __tc.plano); await p.tap('#ver-tudo'); await p.waitForFunction(() => document.body.classList.contains('sem-plano')); if (espera) { await p.waitForFunction(() => __tc.marcas.fim_cerebro && __tc.escolheJanela, null, { timeout: 90000 }); await p.waitForTimeout(500); }
   return p;
 }
 const P = p => p.evaluate(() => ({ ...__tc.est, P: [...__tc.est.P] }));
@@ -74,7 +74,7 @@ async function funcoes(b) {
   for (const [n, e] of [['coronal', 1], ['sagital', 0]]) { await p.tap('#v-' + n); await p.waitForTimeout(400); const q = await P(p); await t.arrasta([cx, cy], [cx, cy - 60]); const r = await P(p); ok(r.grande === n && r.P[e] > q.P[e] && r.P[2] === q.P[2], `${n} grande e navegando: ${q.P[e]} -> ${r.P[e]}`); }
   await p.tap('#v-tresd'); await p.waitForFunction(() => __tc.marcas.tresd, null, { timeout: 40000 }); await p.waitForTimeout(800);
   const n3 = () => p.evaluate(() => __tc.tela.tresd.vp.getCamera().viewPlaneNormal.map(x => +x.toFixed(2)).join()); a = await n3(); await t.arrasta([cx, cy], [cx + 60, cy], 3); ok(a !== await n3(), '3D gira com um dedo');
-  await p.tap('#abre-info'); await p.waitForTimeout(200); const px = await p.locator('.puxador').boundingBox(); await t.arrasta([195, px.y + 12], [195, px.y + 160]); ok(!(await p.evaluate(() => document.querySelector('#info').open)), 'janela "Sobre" fecha deslizando');
+  await p.tap('#abre-info'); await p.waitForTimeout(200); const px = await p.locator('#info .puxador').boundingBox(); await t.arrasta([195, px.y + 12], [195, px.y + 160]); ok(!(await p.evaluate(() => document.querySelector('#info').open)), 'janela "Sobre" fecha deslizando');
   ok(!p.erros.length, 'sem erros no console ' + p.erros.slice(0, 2).join(' | ').slice(0, 300));
 }
 async function telas(b, w, h, tema) {

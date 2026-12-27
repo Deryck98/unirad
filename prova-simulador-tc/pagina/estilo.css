@@ -45,17 +45,17 @@ h1{margin:0;font-size:15px;font-weight:500;white-space:nowrap}
 #cruz[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .modos button:disabled{opacity:.4}
 footer{flex:none;text-align:center;font-size:12px;color:var(--muted);padding:0 4px 5px}
-#carga{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 98px);background:#0b1f3aee;color:#fff;border-radius:8px;overflow:hidden;font-size:12px;padding:5px 10px;white-space:nowrap;pointer-events:none;z-index:3;transition:opacity .3s}
+#carga{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 143px);background:#0b1f3aee;color:#fff;border-radius:8px;overflow:hidden;font-size:12px;padding:5px 10px;white-space:nowrap;pointer-events:none;z-index:1;transition:opacity .3s}
 #carga i{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--gold)}
 #carga.fim{opacity:0}
-#dica{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 128px);background:#0b1f3aee;color:#fff;border-radius:8px;padding:7px 12px;font-size:13px;width:max-content;max-width:92vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s;z-index:3}
+#dica{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 173px);background:#0b1f3aee;color:#fff;border-radius:8px;padding:7px 12px;font-size:13px;width:max-content;max-width:92vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s;z-index:3}
 #dica.on{opacity:1}
 #erro{position:fixed;inset:0;z-index:9;background:#0b1f3af2;color:#fff;display:grid;place-content:center;justify-items:center;padding:24px;text-align:center;font-size:16px}
 #erro button{background:var(--gold);color:var(--navy);font-weight:700;border-radius:8px;min-height:44px;padding:0 20px}
 dialog{border:0;color:var(--text);background:var(--card);width:100%;max-width:640px;max-height:86dvh;margin:auto auto 0;border-radius:20px 20px 0 0;padding:0 18px calc(20px + env(safe-area-inset-bottom));font-size:15px;overflow-y:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
 dialog::backdrop{background:#0009}
 .puxador{height:26px;display:grid;place-items:center;touch-action:none}.puxador::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--line)}
-#fecha-info{float:right;min-height:44px;font-weight:600}
+.fecha{float:right;min-height:44px;font-weight:600}
 dialog h2{font-size:20px;margin:8px 0}dialog h3{font-size:15px;margin:16px 0 4px}dialog p,dialog ul{margin:0 0 8px}dialog ul{padding-left:20px}
 dialog a{color:inherit;overflow-wrap:anywhere}.cit{font-size:13px;color:var(--muted)}
 @media(min-width:900px) and (min-height:560px){
@@ -65,3 +65,32 @@ dialog a{color:inherit;overflow-wrap:anywhere}.cit{font-size:13px;color:var(--mu
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .tela3d{position:absolute;inset:0;width:100%;height:100%}
 .cs.fora{position:fixed;inset:auto;left:-3000px;top:0;visibility:hidden}
+
+/* ---------- topograma e marcação ---------- */
+#plano{position:fixed;inset:calc(env(safe-area-inset-top) + 44px) 0 0;z-index:2;background:var(--bg);display:flex;flex-direction:column;gap:5px;padding:6px 8px calc(8px + env(safe-area-inset-bottom));touch-action:none}
+.sem-plano #plano{display:none}
+#plano.pronto .so-antes,#plano:not(.pronto) .so-depois{display:none}
+#passos{flex:none;display:flex;gap:4px;font-size:12px;color:var(--muted)}#passos span{flex:1;border-top:3px solid var(--line);padding-top:2px}#passos .on{border-color:var(--gold);color:var(--text);font-weight:700}
+.linha{flex:none;display:flex;gap:6px}.linha button,#fino button{flex:1;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px;padding:0 4px}
+.linha button.on,#fino button.on,.linha .ouro{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+.acoes button{min-height:48px}.acoes .ouro{flex:1.25;font-weight:700}#emitir{touch-action:none;-webkit-touch-callout:none}#emitir.on{box-shadow:inset 0 0 0 3px var(--navy)}
+#palco{position:relative;flex:1;min-height:0;margin:0 -8px;background:#000;overflow:hidden;touch-action:none;-webkit-touch-callout:none}
+#palco img{position:absolute;pointer-events:none;max-width:none}
+#pede-topo{position:absolute;inset:0;margin:0;display:grid;place-content:center;text-align:center;color:#dfe7f3;font-size:15px}
+#raio{position:absolute;left:0;top:0;width:100%;height:3px;background:var(--gold);box-shadow:0 0 14px 3px #f5b30199}
+#caixa{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+#area{fill:var(--gold);fill-opacity:.1}
+#caixa [id^=l-]{fill:none;stroke:var(--gold);stroke-width:1.6}#caixa #l-fim{stroke-width:3}#caixa #l-inicio{stroke:#4fd1ff;stroke-width:3}#caixa [id^=l-].sel{stroke-width:4.5}
+#caixa circle{fill:#fffe;stroke:var(--navy);stroke-width:2}#caixa .sel circle{fill:var(--gold)}#caixa g path{fill:none;stroke:var(--navy);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#caixa text{font-size:14px;font-weight:700;fill:var(--gold);stroke:#000;stroke-width:4;paint-order:stroke}#t-inicio{fill:#4fd1ff!important}
+#medidas{flex:none;display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;padding:0 2px}#medidas b{color:var(--text);font-size:15px}
+#fino{flex:none;display:flex;gap:4px}#fino button{padding:0;font-size:13px}#a-menos,#a-mais{font-size:20px!important;touch-action:none}#fino button:disabled{opacity:.4}
+#fonte{flex:none;display:flex;gap:6px;align-items:center;font-size:12px;line-height:1.35;color:var(--muted)}#fonte p{margin:0;flex:1}#fonte b{color:var(--text)}
+#abre-regra{flex:none;min-height:44px;padding:0 8px;font-weight:700;color:var(--text);text-decoration:underline;white-space:nowrap}
+#mesa{flex:none;text-align:center;font-size:13px;color:var(--muted)}#mesa svg{display:block;height:62px;margin:0 auto;overflow:hidden}#mesa p{margin:2px 0}
+#marcado{flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 8px 0 2px;border-bottom:1px solid var(--line);background:var(--card)}
+#marcado button{min-height:44px;display:flex;align-items:center;gap:2px;font-weight:700;white-space:nowrap}#marcado svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#marcado p{margin:0;font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.moldura{position:absolute;left:0;top:0;outline:1px solid #3a4d6d;box-shadow:0 0 0 3000px #000;pointer-events:none}
+@media(min-width:900px) and (min-height:560px){#plano{padding-inline:max(8px,calc(50vw - 380px))}}
+body:not(.sem-plano) #dica{top:calc(env(safe-area-inset-top) + 50px)} /* na marcação, o aviso não cobre o topograma */
