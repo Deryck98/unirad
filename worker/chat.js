@@ -3,6 +3,7 @@ import { notify } from './notify.js';
 import { presenceFromRow, PRESENCE_COLS, quando } from './presence.js';
 import { VERDE, comVerde, temPlano, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
 import { figErro, figSnippet } from './figs.js';
+import { escolher } from './listas.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
 const MAX_TEXT = 1000;
@@ -157,36 +158,13 @@ export async function chatApi(req, env, user, p, m, h) {
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
 
-  /* quem posso chamar: todo mundo (menos bloqueios), em ordem alfabética. Com ?sug=1: Sugeridos da folha Marcar.
-     Com ?q=: busca por nome em todas as contas. */
+  /* escolher pessoas (mensagem nova, enviar perfil, encaminhar, marcar): regras e páginas em listas.js. Com ?sug=1: Sugeridos da folha Marcar.
+     ?rel=1: só com quem converso, quem sigo e quem me segue (compartilhar publicação no celular). ?todos=1: inclui conta privada que me segue ou com quem já converso
+     (para mandar mensagem); sem ele vale a regra das menções: conta privada só se eu sigo. */
   if (p === '/api/chats/people' && m === 'GET') {
-    /* busca por parte do nome (folha Marcar do status), sem diferenciar maiúscula, minúscula ou acento, em todas as contas.
-       O SQLite não ignora acento, então o filtro é feito aqui; o banco lê a tabela de pessoas uma vez (igual a um LIKE '%x%').
-       Devolve no máximo 20. O app só chama com 2 letras ou mais, 350 ms depois de a pessoa parar de digitar.
-       Privacidade (igual às sugestões de @menção): nunca quem está bloqueado, nos dois sentidos; conta privada só se eu a sigo. */
-    const sp = new URL(req.url).searchParams;
+    const url = new URL(req.url), sp = url.searchParams;
     if (sp.get('sug') === '1') return json({ people: await sugeridos(env, user.id) });
-    const q = String(new URL(req.url).searchParams.get('q') || '').trim().slice(0, 40);
-    if (q) {
-      if (q.length < 2) return json({ people: [] });
-      const dobra = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
-      const nq = dobra(q);
-      const r = await env.DB.prepare(
-        `SELECT u.id, u.name, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde FROM users u WHERE u.suspended = 0 AND u.id != ?1
-           AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
-           AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows fv WHERE fv.follower_id = ?1 AND fv.followee_id = u.id AND fv.status = 'ok'))
-         ORDER BY u.name`
-      ).bind(user.id).all();
-      const achou = r.results.filter((u) => dobra(u.name).includes(nq));
-      achou.sort((a, b) => (dobra(a.name).startsWith(nq) ? 0 : 1) - (dobra(b.name).startsWith(nq) ? 0 : 1));
-      return json({ people: achou.slice(0, 20).map((u) => comVerde({ id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, ...(u.est ? { student: true } : {}) }, u.verde)) });
-    }
-    const r = await env.DB.prepare(
-      `SELECT u.id, u.name, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde FROM users u WHERE u.suspended = 0 AND u.id != ?1
-         AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
-       ORDER BY u.name LIMIT 200`
-    ).bind(user.id).all();
-    return json({ people: r.results.map((u) => comVerde({ id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, ...(u.est ? { student: true } : {}) }, u.verde)) });
+    return json(await escolher(env, user.id, url, { rel: sp.get('rel') === '1', soSigo: sp.get('todos') !== '1' }));
   }
 
   /* abrir (ou criar) conversa com alguém */
