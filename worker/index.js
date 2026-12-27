@@ -2616,16 +2616,17 @@ async function storyAction(env, user0, id, action, m, req) {
     if (storyOwner(user, st.user_id)) throw new HttpError(403, 'Quem publicou vê os resultados, mas não vota.');
     const poll = pollDe(st.stickers); if (!poll) throw new HttpError(404, 'Este status não tem enquete.');
     if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
-    let opt = -1; try { const b = await req.json(); opt = Number(b && b.opt); } catch { /* sem corpo */ }
+    let opt = -1, tira = false; try { const b = await req.json(); opt = Number(b && b.opt); tira = !!b && b.on === false; } catch { /* sem corpo */ }
     if (!Number.isInteger(opt) || opt < 0 || opt >= poll.ops.length) throw bad('Opção inválida.');
     /* no máximo 20 votos (ou trocas) por minuto por pessoa, somando todos os status */
     const k = 'svote:' + user.id, agora = Date.now();
     /* contado na memória do servidor (sem leitura no banco: contar no banco leria a tabela inteira a cada voto) */
     if ((svTrocas.get(k) || []).filter((t) => agora - t < 60000).length >= 20) throw new HttpError(429, 'Muitos votos em pouco tempo. Tente de novo daqui a pouco.');
     svTrocas.set(k, [...(svTrocas.get(k) || []).filter((t) => agora - t < 60000), agora]); if (svTrocas.size > 5000) svTrocas.clear();
-    await env.DB.prepare('INSERT INTO story_votes (story_id, user_id, opt, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (story_id, user_id) DO UPDATE SET opt = excluded.opt, created_at = excluded.created_at').bind(id, user.id, opt, agora).run();
+    if (tira) await env.DB.prepare('DELETE FROM story_votes WHERE story_id = ? AND user_id = ? AND opt = ?').bind(id, user.id, opt).run();
+    else await env.DB.prepare('INSERT INTO story_votes (story_id, user_id, opt, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (story_id, user_id) DO UPDATE SET opt = excluded.opt, created_at = excluded.created_at').bind(id, user.id, opt, agora).run();
     const v = await votosStory(env, id, poll.ops.length);
-    return json({ my: opt, pct: v.pct, total: v.tot });
+    return json({ my: tira ? null : opt, pct: v.pct, total: v.tot });
   }
   if (storyOwner(user, st.user_id)) {
     /* o dono vendo o próprio status: marca como visto só para o anel ficar cinza (não entra em "quem viu" nem nas contagens) */
@@ -3070,11 +3071,19 @@ async function votePoll(req, env, user, id) {
   const opt = Number(b.opt);
   if (!Number.isInteger(opt) || opt < 0 || opt >= JSON.parse(row.poll).length) throw bad('Opção inválida.');
   const cur = await env.DB.prepare('SELECT opt FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, eu(user)).first();
-  if (!(cur && cur.opt === opt)) await seePost(env, user, id); /* desfazer o próprio voto sempre pode */
-  if (cur && cur.opt === opt) await env.DB.prepare('DELETE FROM poll_votes WHERE post_id = ? AND user_id = ?').bind(id, eu(user)).run();
-  else if (cur) await env.DB.prepare('UPDATE poll_votes SET opt = ? WHERE post_id = ? AND user_id = ?').bind(opt, id, eu(user)).run();
-  else await env.DB.prepare('INSERT INTO poll_votes (post_id, user_id, opt) VALUES (?, ?, ?)').bind(id, eu(user), opt).run();
-  return json({ ok: true });
+  /* on: true põe (ou troca) e false tira; repetir o mesmo pedido não muda nada. Sem "on" (app antigo): tocar na própria escolha tira */
+  const tira = typeof b.on === 'boolean' ? !b.on : !!(cur && cur.opt === opt);
+  if (tira) { /* desfazer o próprio voto sempre pode */
+    if (cur && cur.opt === opt) await env.DB.prepare('DELETE FROM poll_votes WHERE post_id = ? AND user_id = ? AND opt = ?').bind(id, eu(user), opt).run();
+  } else if (!(cur && cur.opt === opt)) {
+    await seePost(env, user, id);
+    await env.DB.prepare('INSERT INTO poll_votes (post_id, user_id, opt) VALUES (?, ?, ?) ON CONFLICT (post_id, user_id) DO UPDATE SET opt = excluded.opt').bind(id, eu(user), opt).run();
+  }
+  /* devolve os números de agora, para o app acertar a tela sem ler o post inteiro de novo. Só contagens: nunca quem votou.
+     Leituras: os votos deste post, pela chave (post_id, user_id) */
+  const rs = (await env.DB.prepare('SELECT opt, COUNT(*) AS n, MAX(user_id = ?) AS eu FROM poll_votes WHERE post_id = ? GROUP BY opt').bind(eu(user), id).all()).results;
+  const n = JSON.parse(row.poll).map((_, i) => (rs.find((x) => x.opt === i) || { n: 0 }).n), meu = rs.find((x) => x.eu);
+  return json({ ok: true, poll: { n, total: n.reduce((x, y) => x + y, 0), voted: meu ? meu.opt : null } });
 }
 
 async function addComment(req, env, user, id) {

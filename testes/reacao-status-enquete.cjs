@@ -111,7 +111,7 @@ const NOMES = ['Lara Fontes', 'Caio Mendes', 'Rita Alves', 'Teo Brandão', 'Nara
     modo = 'falha'; await pg.evaluate(() => document.getElementById('stv').classList.add('paused')); await A.tap('#stv .stenq .stvo[data-o="0"]'); await sleep(100);
     const otim = await est();
     await sleep(1300); e = await est(); if (e.length < 2) console.log('DEBUG', await pg.evaluate(() => ({ stv: !!document.getElementById('stv'), cls: (document.getElementById('stv') || {}).className, html: (document.querySelector('#stv .sthead, #stv .stname') || {}).textContent }))); const aviso = await pg.evaluate(() => (document.getElementById('toast') || {}).textContent || '');
-    check(`${n}: se o servidor falhar, volta ao voto anterior e mostra aviso curto`, e.length === 2 && otim[0].eu && e[1].eu && !e[0].eu && /Voto não enviado/.test(aviso), JSON.stringify({ otim: otim.map((x) => x.eu), e: e.map((x) => x.eu), aviso }));
+    check(`${n}: se o servidor falhar, volta ao voto anterior e mostra aviso curto`, e.length === 2 && otim[0].eu && e[1].eu && !e[0].eu && /^Não deu certo$/.test(aviso), JSON.stringify({ otim: otim.map((x) => x.eu), e: e.map((x) => x.eu), aviso }));
     if (CAP && n === '360 escuro') await pg.screenshot({ path: path.join(PREV, 'enquete-trocou-360-escuro.png') });
     await pg.unroute('**/api/stories/*/vote');
 
