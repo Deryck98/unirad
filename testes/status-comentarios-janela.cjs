@@ -1,6 +1,6 @@
 /* Comentários do status em janela que sobe de baixo (PR 1). Toque de verdade, 390 e 360 px, claro e escuro.
    Quem comenta: o balão abre a janela com alça; sem comentários, "Ainda não há nenhum comentário" / "Inicie a conversa.";
-   fileira de emojis (❤️ 🙌 🔥 👏 😢 😍 😮 😂) que envia na hora; campo "Adicione um comentário" com enviar; o comentário
+   fileira de emojis (a mesma dos comentários: ⚡ ☢️ 🩻 ❤️ 😂 🙌 🔥 🦴) que envia na hora; campo "Adicione um comentário" com enviar; o comentário
    aparece na hora e o campo limpa; status pausado com a janela aberta; fecha tocando fora, no voltar do aparelho e
    deslizando para baixo (e o status volta a andar). Dono: o balão mostra a quantidade e abre a mesma janela, com × para
    apagar cada um. Texto sempre escapado. Uso: node testes/status-comentarios-janela.cjs (CAPTURA=1 salva as prévias) */
@@ -59,7 +59,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-coment
     const vz = await pg.evaluate(() => { const v = document.querySelector('#stcjan .stcjvazio'); return v ? v.innerText.replace(/\s+/g, ' ').trim() : ''; });
     check(`${n}: sem comentários, "Ainda não há nenhum comentário" e "Inicie a conversa."`, vz === 'Ainda não há nenhum comentário Inicie a conversa.', vz);
     const emo = await pg.$$eval('#stcjan .stcjemo button', (b) => b.map((x) => x.textContent));
-    check(`${n}: fileira de emojis rápidos na ordem`, emo.join(' ') === '❤️ 🙌 🔥 👏 😢 😍 😮 😂', emo.join(' '));
+    check(`${n}: fileira de emojis rápidos na ordem`, emo.join(' ') === '⚡ ☢️ 🩻 ❤️ 😂 🙌 🔥 🦴', emo.join(' '));
     const f = await pg.$eval('#stcjin', (i) => { const r = i.getBoundingClientRect(), b = document.querySelector('.stcjenv').getBoundingClientRect(); return { ph: i.placeholder, max: i.maxLength, l: r.left, r: b.right, bt: b.bottom, sw: document.documentElement.scrollWidth }; });
     check(`${n}: campo "Adicione um comentário" (até 120) e o enviar cabem na tela`, f.ph === 'Adicione um comentário' && f.max === 120 && f.l >= 0 && f.r <= W && f.bt <= H && f.sw <= W, JSON.stringify(f));
     if (n === '390 claro') await T.foto('vazio-390-claro');

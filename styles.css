@@ -2199,7 +2199,8 @@ html[data-theme=dark] .avbox{background:#1b2742;border-color:#2e4068}
 .clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:rxpop .28s cubic-bezier(.3,.7,.4,1);transform-origin:50% 50%}
 @media (prefers-reduced-motion:reduce){.clike.rxpop>svg:first-child,.clike.rxpop>.rxem{animation:none!important}}
 
-.qemojis{display:flex;gap:4px;overflow-x:auto;padding:6px 10px 2px}.qemojis button{font-size:26px;background:none;border:0;min-width:44px;min-height:44px}.stqemojis{display:flex;justify-content:center;gap:6px;padding:8px}.stqemojis button{font-size:38px;background:none;border:0;min-width:52px;min-height:52px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}.qrn{padding:10px 6px;margin:-10px -2px}.rxs{padding:10px 4px;margin:-10px 0}
+/* emojis dos comentários: todos na largura, sem rolar */
+.qemojis{display:flex;padding:0;margin:0 -8px 4px}.qemojis button{position:relative;flex:1 1 0;min-width:0;min-height:44px;padding:0;font-size:26px;line-height:1;background:none;border:0;display:flex;align-items:center;justify-content:center}.stqemojis{display:flex;justify-content:center;gap:6px;padding:8px}.stqemojis button{font-size:38px;background:none;border:0;min-width:52px;min-height:52px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}.qrn{padding:10px 6px;margin:-10px -2px}.rxs{padding:10px 4px;margin:-10px 0}
 
 /* ---------- Editor de status (compartilhar um post no status) ----------
    Um bloco só (substitui as regras empilhadas dos PRs #103 a #108). Escuro nos dois temas, como no Instagram;
@@ -2732,8 +2733,7 @@ html[data-theme=dark] .cupr,html[data-theme=dark] .cudpr{color:var(--gold)}
 .stcjrow > span{flex:1;min-width:0;display:flex;flex-direction:column;word-break:break-word;font-size:var(--fs3)}
 .stcjrow > span b{font-size:var(--fs2)}
 .stcjrow .stcx{background:var(--line2);color:inherit;margin-top:2px}.stcjrow .stcx.on{background:#e5484d;color:#fff}
-.stcjemo{display:flex;justify-content:space-between;padding:8px 12px 4px;border-top:1px solid var(--line)}
-.stcjemo button{font-size:26px;line-height:1;background:none;border:0;padding:4px 2px;cursor:pointer}
+.stcjemo.qemojis{margin:0;padding:2px 6px 0;border-top:1px solid var(--line)}
 .stcjf{display:flex;align-items:center;gap:10px;padding:6px 12px 0}
 .stcjf .avatar{flex:none}
 .stcjf input{flex:1;min-width:0;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 16px;font-size:16px}
@@ -4309,6 +4309,8 @@ html[data-theme=dark] .sairbox .sairdesc{color:#ff7a80}
 .espera{color:transparent!important;cursor:progress}
 .espera>*{opacity:0!important}
 .espera::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid var(--esp,currentColor);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+/* a área de toque aumentada (LEITURA E TOQUE) também usa o ::after: sem isto, a rodinha virava um quadrado grande fora do lugar */
+@media (max-width:1023px){html:root .espera.espera.espera.espera:not(.stad-vid)::after{inset:auto;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;transform:none}}
 .envgira{display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 /* "Ver mais" no fim das listas em páginas */
 .vermais{display:grid;gap:8px;padding:10px 0 4px;text-align:center}
@@ -4457,4 +4459,51 @@ html:root .cperr.mgrid,html:root input[type=checkbox].cperr{outline:2px solid va
   html[data-theme=dark]:root .urep .lnk.danger{color:var(--red)}
   html[data-theme=dark]:root .astat .ok{color:#6fcf97}
   html:root .qzop.qzc0{--oc:#c2410c}html:root .qzop.qzc3{--oc:#267a37}html:root .sheet.qzfull[class*=qzt-] .qzop.qzc2:not(.ok,.no){color:#1f1400}html:root .sheet.qzfull[class*=qzt-] .qzop i{background:rgba(0,0,0,.18)}
+}
+
+/* ===== ZOOM COM DOIS DEDOS (celular): a pinça amplia só a imagem; a página não amplia ===== */
+.zmpin{position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden}
+.zmpin img{position:absolute;max-width:none;max-height:none;transform-origin:0 0;will-change:transform}
+@media (max-width:1023px){
+  html:not(.ampliada){touch-action:pan-x pan-y}
+  html:root:not(.ampliada) :is(.overlay,.pimgwrap,.shp,.chrow){touch-action:pan-x pan-y}
+  html:root .overlay.zoom{touch-action:none;overflow:hidden}
+  html:root .overlay.zoom>img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+  html:root .overlay.zoom>button{z-index:2}
+  /* campo de comentar: largo, com contorno fino; figurinha e enviar ficam dentro dele */
+  html:root .cform{padding-left:12px;padding-right:12px}
+  html:root .qemojis:not(.stcjemo){margin-left:-6px;margin-right:-6px}
+  html:root .cinput{position:relative;gap:8px;align-items:flex-end}
+  html:root .cinput>.avatar,html:root .cinput>.avofc.avsm{width:36px;height:36px;margin-bottom:5px}
+  html:root .cfield{min-height:46px;padding:0 90px 0 16px;border:1px solid var(--line);border-radius:23px;background:var(--bg)}
+  html:root .cfield:focus-within{border-color:var(--link);box-shadow:0 0 0 1px var(--link)}
+  html:root .cfield textarea{flex:1;min-width:0;width:auto;height:44px;min-height:0;margin:0;padding:11px 0;border:0;border-radius:0;outline:0;box-shadow:none;background:none;color:var(--text);font-size:var(--fs3);line-height:22px;resize:none;overflow-y:auto;scrollbar-width:none}
+  html:root .cfield textarea::-webkit-scrollbar{display:none}
+  html:root .cfield textarea::placeholder{white-space:nowrap}
+  html:root .cinput>.cfigb{position:absolute;right:46px;bottom:1px;width:44px;height:44px}
+  html:root .cinput>.csend{position:absolute;right:3px;bottom:1px;width:44px;height:44px}
+  html:root .cfield:not(.tem)~.csend{color:var(--muted)}
+  html:root .cfield.longo{flex-wrap:wrap;gap:0;padding-right:14px;padding-bottom:1px;border-radius:22px}
+  html:root .cfield.longo textarea{flex:1 0 100%;padding-bottom:4px}
+  html:root .cfield.longo .canon{margin:7px 0 8px -4px}
+  /* teclado aberto nos comentários: sobra mais lugar para a lista */
+  html:root.ctec .csheet>.grab{padding:5px 0 4px}
+  html:root.ctec .csheet>.ctitle{font-size:var(--fs3);line-height:20px;padding-bottom:6px}
+  html:root.ctec .clist{padding-top:4px;padding-bottom:4px;gap:8px}
+  html:root.ctec .cmais:not([hidden]){float:left;margin:0 16px 0 0;padding:0;min-height:22px;line-height:22px}
+  html:root.ctec .cacts{margin-top:0}
+  html:root.ctec .cacts button{min-height:22px;padding:0}
+  html:root.ctec .ccol .cmore{min-height:26px;height:26px}
+  html:root.ctec .ccol .clike{min-height:36px;padding-top:0;padding-bottom:0}
+  html:root.ctec .cclamp{-webkit-line-clamp:2}
+  html:root.ctec .cform{padding-top:2px;padding-bottom:4px}
+  html:root.ctec .cinput>.avatar,html:root.ctec .cinput>.avofc.avsm{width:34px;height:34px;margin-bottom:5px}
+  html:root.ctec .cfield{min-height:44px}
+  html:root.ctec .cfield textarea{height:42px;padding:10px 0}
+  html:root.ctec .cfield.longo textarea{padding-bottom:2px}
+  html:root.ctec .cinput>:is(.cfigb,.csend){bottom:0}
+  html:root.ctec .qemojis{margin-bottom:2px}
+  html:root.ctec .qemojis button{min-height:34px;height:34px}
+  html:root.ctec .qemojis button::after{content:"";position:absolute;inset:-5px 0}
+  html:root.ctec .stcjan .grab{padding:6px 0 2px}
 }

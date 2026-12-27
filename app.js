@@ -175,7 +175,7 @@ async function presBusca() {
 const presAgenda = (ms = 250) => { clearTimeout(presT); presT = setTimeout(presBusca, ms); };
 document.addEventListener('scroll', () => { if (presOn()) presAgenda(400); }, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && presOn()) presAgenda(300); });
-const avatar = (n, key, cls = '') => (isAnon(n) ? `<div class="avatar ${cls}">${ic('user', 18)}</div>` : key ? `<img class="avatar ${cls}" src="${avTrim.get(key) || imgUrl(key)}" data-k="${esc(key)}" alt="" loading="lazy" decoding="async">` : `<div class="avatar ini av${hue(n)} ${cls}">${esc(initials(n))}</div>`);
+const avatar = (n, key, cls = '') => (isAnon(n) ? `<div class="avatar ${cls}">${ic('user', 18)}</div>` : key ? `<img class="avatar ${cls}" src="${avTrim.get(key) || avUrl(key)}" data-k="${esc(key)}" alt="" loading="lazy" decoding="async">` : `<div class="avatar ini av${hue(n)} ${cls}">${esc(initials(n))}</div>`);
 /* ---- foto de perfil com faixas lisas nos lados (ex.: foto em pé "encaixada" num quadrado branco por outro app) ----
    No círculo, as faixas somem no fundo e sobra uma tira estreita. Aqui, ao carregar a foto (uma vez por foto), o app
    olha as bordas: se os dois lados (ou em cima e embaixo) têm faixas lisas iguais, mostra só a foto do meio, cortada
@@ -226,7 +226,8 @@ async function avTrimBlob(blob) {
   try {
     const bmp = await createImageBitmap(blob), b = barsOf(bmp, bmp.width, bmp.height); if (!b) return blob;
     const c = document.createElement('canvas'); c.width = b.w; c.height = b.h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, b.w, b.h); x.drawImage(bmp, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-    return (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))) || blob;
+    const novo = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); if (!novo) return blob;
+    novo._w = c.width; novo._h = c.height; return novo;
   } catch { return blob; }
 }
 
@@ -407,6 +408,17 @@ const imgWH = (src) => { const d = imgDims.get(src); return d ? ` width="${d[0]}
 /* fotos novas trazem as medidas no nome (ex. …_1080x1350.jpg) e têm miniatura (?t=1); as antigas seguem como antes */
 const keyWH = (k) => { const m = /_(\d{2,5})x(\d{2,5})\.[a-z]+$/.exec(k || ''); return m ? [Number(m[1]), Number(m[2])] : null; };
 const thumbUrl = (k) => (keyWH(k) ? imgUrl(k) + '?t=1' : imgUrl(k));
+/* foto de perfil: a nova é guardada com 1080 de largura (para ampliar) e uma cópia de até 512 para os círculos; as de antes não mudam */
+const AV_W = 1080, AV_MIN = 512;
+const avUrl = (k) => { const d = keyWH(k); return d && Math.max(...d) > AV_MIN ? imgUrl(k) + '?t=1' : imgUrl(k); };
+async function uploadAvatar(blob) {
+  const w = blob._w, h = blob._h, key = await Store.upload(blob, w && h ? { w, h } : {});
+  if (w && h && Math.max(w, h) > AV_MIN) {
+    try { await Store.upload(await processImage(blob, AV_MIN, 0.85), { thumb: key }); }
+    catch (e) { if (e.cancelado) { Store.apagaEnvio(key, blob); throw e; } /* sem a cópia pequena: o círculo usa a foto normal */ }
+  }
+  return key;
+}
 /* ---- post com várias fotos (carrossel). O limite (FOTOS_MAX) fica em limites.js ---- */
 const ICO_VARIAS = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="7.5" y="3" width="13.5" height="13.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7.5V18a2 2 0 0 0 2 2h10.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const fotosDe = (p) => (p && p.image ? [p.image, ...((p.fotos || []).filter(Boolean))] : []);
@@ -1845,6 +1857,7 @@ async function relogEntrou(u) {
   new Set([...document.querySelectorAll('.naocar [data-k]')].map((b) => b.dataset.k)).forEach((k) => tentaDeNovo(k));
   if (!ui.modal || falhas[ui.tab]) await refresh({ quiet: true });
   for (const [id, v] of tx) { const e = document.getElementById(id); if (v && e && !e.value) e.value = v; }
+  cConta();
   chqReenvia();
 }
 
@@ -2450,13 +2463,28 @@ function commentsList(p, full) {
   const mais = temMaisCom(p) ? botaoMais('com:' + p.id, { busy: !!p.cload, erro: p.cerro }, 'Ver mais comentários') : '';
   return tops.map((c) => one(c, false)).join('') + mais || emptyState('msg', 'Sem comentários ainda', 'Seja o primeiro a comentar.');
 }
+/* a fileira de emojis é uma só (comentários e janela de comentários do status): 8 na largura da tela, sem rolar de lado */
+const C_EMO = ['⚡', '☢️', '🩻', '❤️', '😂', '🙌', '🔥', '🦴'];
 const commentForm = (p) => `${ui.cFigOpen === p.id ? figTray('cmt') : ''}<form class="cform" data-form="comment" data-id="${p.id}" novalidate>
-      <div class="replybar" id="replybar" hidden></div><div class="qemojis" role="group" aria-label="Emojis rápidos">${['⚡','☢️','🩻','🦴','❤️','🙌','🔥','👏','😢','😍','😮','😂'].map((e)=>`<button type="button" data-action="quick-emoji" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div>
+      <div class="replybar" id="replybar" hidden></div><div class="qemojis" role="group" aria-label="Emojis rápidos">${C_EMO.map((e)=>`<button type="button" data-action="quick-emoji" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div>
       <div class="cinput">${atuOn() ? `<span class="avofc avsm">${logo(28, 'cf')}</span>` : avatar(ui.user.name, ui.user.avatar, 'sm')}
-        <div class="cfield"><input name="t" id="cin" maxlength="${COMENTARIO_MAX}" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send">${atuOn() ? '<span class="canon cofc" role="status">Como UniRad</span>' : `<button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button>`}</div>${Store.mode === 'api' ? `<button type="button" class="cfigb" data-action="cmt-fig" data-id="${p.id}" aria-label="Figurinhas" aria-expanded="${ui.cFigOpen === p.id}">${ic('smile', 22)}</button>` : ''}
+        <div class="cfield">${wide() ? '<input' : '<textarea rows="1"'} name="t" id="cin" maxlength="${COMENTARIO_MAX}" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send">${wide() ? '' : '</textarea>'}${atuOn() ? '<span class="canon cofc" role="status">Como UniRad</span>' : `<button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button>`}</div>${Store.mode === 'api' ? `<button type="button" class="cfigb" data-action="cmt-fig" data-id="${p.id}" aria-label="Figurinhas" aria-expanded="${ui.cFigOpen === p.id}">${ic('smile', 22)}</button>` : ''}
         <button class="csend" type="submit" aria-label="Enviar comentário">${ic('send', 22)}</button></div><div class="ccnt" id="ccnt" aria-live="polite" hidden></div></form>`;
+/* celular: o campo cresce com o texto. Numa linha, "anônimo", figurinha e enviar ficam ao lado; passou de uma linha, o texto usa a
+   largura toda e os botões descem para a linha de baixo. Depois de 4 linhas (3 com o teclado aberto) o texto rola por dentro */
+function cCresce() {
+  const i = document.getElementById('cin'), f = i && i.closest('.cfield'); if (!f || i.tagName !== 'TEXTAREA') return;
+  f.classList.toggle('tem', !!i.value.trim()); f.classList.remove('longo'); i.style.height = '';
+  const cs = getComputedStyle(i), ln = parseFloat(cs.lineHeight), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  if (!i.value || i.scrollHeight < pad + ln * 1.5) return;
+  f.classList.add('longo'); const max = pad + ln * (document.documentElement.classList.contains('ctec') ? 3 : 4);
+  i.style.height = Math.min(max, i.scrollHeight) + 'px'; if (i.selectionStart === i.value.length) i.scrollTop = i.scrollHeight;
+}
+/* o "Enter" do teclado envia, como antes (o comentário não tem quebra de linha) */
+document.addEventListener('beforeinput', (e) => { if (e.target.id !== 'cin' || e.target.tagName !== 'TEXTAREA' || !/^insert(LineBreak|Paragraph)$/.test(e.inputType)) return; e.preventDefault(); e.target.form.requestSubmit(); });
 /* contador do comentário: aparece só perto do limite (últimos 100 caracteres) */
 function cConta() {
+  cCresce();
   const i = document.getElementById('cin'), o = document.getElementById('ccnt'); if (!i || !o) return;
   const n = i.value.length; o.hidden = n < COMENTARIO_MAX - 100; o.textContent = `${n}/${COMENTARIO_MAX}`; o.classList.toggle('lim', n >= COMENTARIO_MAX);
 }
@@ -2548,7 +2576,7 @@ function replyMode(id, name) {
   ui.replyTo = { id, name };
   const rb = document.getElementById('replybar'), ci = document.getElementById('cin'); if (!rb || !ci) return;
   rb.innerHTML = `<span>Respondendo a <b>${esc(name)}</b></span><button type="button" data-action="cancel-reply" aria-label="Cancelar resposta">${ic('x', 16)}</button>`; rb.hidden = false;
-  ci.value = isAnon(name) ? '' : `@${name} `; ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length);
+  ci.value = isAnon(name) ? '' : `@${name} `; cConta(); ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length);
 }
 /* X do "Respondendo a": sai do modo resposta, apaga o @nome que o app escreveu e a caixa volta ao normal ("Comentar…") */
 function cancelReply() {
@@ -2558,6 +2586,7 @@ function cancelReply() {
   if (!ci) return;
   const at = r && r.name ? `@${r.name}` : '';
   if (at && ci.value.startsWith(at)) ci.value = ci.value.slice(at.length).replace(/^\s+/, '');
+  cConta();
   if (document.activeElement === ci) ci.setSelectionRange(ci.value.length, ci.value.length);
 }
 /* no celular, tocar no X não tira o foco da caixa: o teclado não fecha e a tela não pula no meio do toque */
@@ -3634,7 +3663,6 @@ async function stComAcao(a, el) {
    nome e texto (o dono vê todos e apaga com ×; os outros veem o mais recente e os próprios, como antes), fileira de emojis
    que enviam na hora e o campo "Adicione um comentário". O status fica pausado; fecha deslizando para baixo, tocando fora
    ou no voltar do aparelho. Texto sempre escapado. */
-const STCJ_EMO = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
 const stPausa = () => !!(ui.sv && (ui.sv.panel || ui.sv.cjan));
 function stCJanLista(s) {
   const l = s.coms;
@@ -3643,7 +3671,7 @@ function stCJanLista(s) {
   return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
 }
 function stCJanHtml(s) {
-  return `<div class="stcfora" data-action="st-cjan-x" aria-hidden="true"></div><div class="stcjan" id="stcjan" role="dialog" aria-modal="true" aria-label="Comentários"><div class="grab"><i></i></div><div class="stcjl" id="stcjl">${stCJanLista(s)}</div>${s.mine ? '' : `<div class="stcjemo" role="group" aria-label="Emojis rápidos">${STCJ_EMO.map((e) => `<button type="button" data-action="st-cjan-emo" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div><div class="stcjf">${avatar(ui.user.name, ui.user.avatar, 'sm')}<input id="stcjin" type="text" maxlength="${STCOM_MAX}" placeholder="Adicione um comentário" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button type="button" class="stcjenv" data-action="st-cjan-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`}</div>`;
+  return `<div class="stcfora" data-action="st-cjan-x" aria-hidden="true"></div><div class="stcjan" id="stcjan" role="dialog" aria-modal="true" aria-label="Comentários"><div class="grab"><i></i></div><div class="stcjl" id="stcjl">${stCJanLista(s)}</div>${s.mine ? '' : `<div class="stcjemo qemojis" role="group" aria-label="Emojis rápidos">${C_EMO.map((e) => `<button type="button" data-action="st-cjan-emo" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div><div class="stcjf">${avatar(ui.user.name, ui.user.avatar, 'sm')}<input id="stcjin" type="text" maxlength="${STCOM_MAX}" placeholder="Adicione um comentário" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button type="button" class="stcjenv" data-action="st-cjan-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`}</div>`;
 }
 function stCJanPinta(s) {
   const l = document.getElementById('stcjl'); if (!l) return;
@@ -8867,7 +8895,7 @@ function nav() {
   const thName = ({ claro: 'claro', escuro: 'escuro', auto: 'automático' })[getTheme()] || 'automático';
   const me = `<button class="dk navme" data-action="quick-theme" aria-label="Aparência: ${thName}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(36, 'nvm')}</span>` : avatar(u.name || '', u.avatar)}<span><b>${atuOn() ? 'UniRad' : esc(u.name || '')}</b><small>Tema: ${thName}</small></span></button>`;
   const atu = api && u.admin ? `<button class="dk navatu" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name || '')}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(24, 'nva')}</span>` : avatar(u.name || '', u.avatar, 'sm')}<span><small>Atuando como</small><b>${atuOn() ? 'UniRad' : esc((u.name || '').split(' ')[0])}</b></span>${ic('chevd', 18)}</button>` : '';
-  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && atrN() ? '' : 'hidden'}>${api && atrN() ? (atrN() > 9 ? '9+' : atrN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || imgUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
+  return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && atrN() ? '' : 'hidden'}>${api && atrN() ? (atrN() > 9 ? '9+' : atrN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || avUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
 }
 function header() {
   const api = Store.mode === 'api';
@@ -9431,7 +9459,7 @@ async function processImage(file, max, q) {
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
   catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(NOT_PHOTO)); i.src = URL.createObjectURL(file); }); }
   const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight;
-  let scale = Math.min(1, max / Math.max(w0, h0));
+  let scale = Math.min(1, (typeof max === 'function' ? max(w0, h0) : max) / Math.max(w0, h0));
   for (let round = 0; round < 3; round++) {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w0 * scale)); c.height = Math.max(1, Math.round(h0 * scale));
@@ -9548,7 +9576,15 @@ function bindSheetDrag(sid, scrollId, fecha = () => saiJanela()) {
   };
   s.addEventListener('touchend', end); s.addEventListener('touchcancel', end);
 }
+/* teclado aberto com um campo de comentário na tela: cabeçalho, emojis e campo ficam mais baixos e sobra lugar para a lista */
+function cTec() {
+  const v = window.visualViewport, h = document.documentElement;
+  const on = !wide() && !!document.querySelector('.cform, .stcjan') && (window.innerHeight < window.screen.height * 0.7 || (!!v && v.height * v.scale < window.innerHeight - 60));
+  if (h.classList.contains('ctec') !== on) { h.classList.toggle('ctec', on); cMede(); }
+  cCresce();
+}
 function fitSheet() {
+  cTec();
   const ov = document.getElementById('cov'), s = document.getElementById('csheet'), v = window.visualViewport;
   if (!ov || !v) return;
   if (v.height < window.innerHeight - 60) {
@@ -9570,7 +9606,7 @@ function bindModal() {
   if (ui.modal === 'cursonew') { bindCursoNovo(); bindVenda(); }
   if (ui.modal === 'post' && ui.postForm) ui.formV = null;
   if (ui.modal === 'post' && ui.postForm) setTimeout(() => { const f = ui.postForm, nf = document.querySelector('form[data-form="post"]'); ui.postForm = null; if (!f || !nf || ui.modal !== 'post') return; if (nf !== f) nf.replaceWith(f); if (ui.vendaPub) { ui.vendaPub = false; f.requestSubmit(); } }, 0);
-  if (ui.modal === 'zoom') bindSwipeDown($app.querySelector('.overlay.zoom'), closeModal);
+  if (ui.modal === 'zoom') { const z = $app.querySelector('.overlay.zoom'); if (!wide()) zoomTela(z); bindSwipeDown(z, closeModal); }
   bindSheetDrag('msheet'); bindSheetDrag('csheet', 'clist'); bindSheetDrag('gsheet'); bindSheetDrag('shsheet', 'shgrade'); fitSheet();
   const pin = document.getElementById('photoIn');
   if (pin) {
@@ -11172,8 +11208,8 @@ document.addEventListener('change', async (ev) => {
       await faz(null, async () => {
         avEnvia(true);
         try {
-          if (!blob) { try { blob = await avTrimBlob(await processImage(arq, 512, 0.85)); } catch (e) { e.cancelado = true; throw e; } } /* formato que não abre: repetir não adianta, só o aviso */
-          if (!key) key = await envPilula(() => Store.upload(blob));
+          if (!blob) { try { blob = await avTrimBlob(await processImage(arq, (w, h) => Math.min(1920, AV_W * Math.max(w, h) / w), 0.85)); } catch (e) { e.cancelado = true; throw e; } } /* formato que não abre: repetir não adianta, só o aviso */
+          if (!key) key = await envPilula(() => uploadAvatar(blob));
           await Store.saveProfile({ avatar: key }); ui.user.avatar = key;
         } finally { avEnvia(false); }
       }, 'Enviando…', 'Foto atualizada.');
@@ -11665,7 +11701,7 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('focusout', (ev) => { const lid = atField(ev.target); if (!lid) return; setTimeout(() => { if (document.activeElement !== ev.target) { const ml = document.getElementById(lid); if (ml) ml.hidden = true; } }, 200); });
 document.addEventListener('input', (ev) => {
-  if (ev.target.id === 'cin') cConta();
+  if (ev.target.id === 'cin') { const i = ev.target; if (/[\r\n]/.test(i.value)) { const s = i.selectionStart; i.value = i.value.replace(/\r?\n|\r/g, ' '); i.setSelectionRange(s, s); } cConta(); }
   if (ev.target.dataset && ev.target.dataset.count) { const o = document.getElementById(ev.target.dataset.count); if (o) o.textContent = [...ev.target.value].length; }
   if (ev.target.id === 'qrq' && ui.lk) { const d = ui.lk; d.q = ev.target.value.trim(); clearTimeout(lkT); lkT = setTimeout(() => { if (ui.lk !== d) return; d.people = null; d.more = false; d.erro = ''; d.next = null; d.busy = false; lkPaint(); loadLikers(); }, 300); return; }
   if (ev.target.id === 'srq' && ui.sr) { ui.sr.q = ev.target.value; ui.sr.res = null; runSearch(); return; }
@@ -11781,7 +11817,7 @@ window.addEventListener('scroll', () => {
   let y0 = null, pull = 0, busy = false;
   const reset = () => { ind.style.transition = 'transform .2s, opacity .2s'; ind.style.transform = 'translate(-50%,-50px)'; ind.style.opacity = 0; ind.classList.remove('spin'); ind.style.setProperty('--d', 0); y0 = null; pull = 0; };
   document.addEventListener('touchstart', (e) => {
-    if (busy || e.touches.length !== 1 || window.scrollY > 0 || !ui.user || ui.modal || !['inicio', 'atrasos', 'direitos', 'perfil'].includes(ui.tab)) { y0 = null; return; }
+    if (busy || e.touches.length !== 1 || window.scrollY > 0 || !ui.user || ui.modal || !['inicio', 'atrasos', 'direitos', 'perfil'].includes(ui.tab)) { if (pull && !busy) reset(); y0 = null; return; }
     y0 = e.touches[0].clientY; ind.style.transition = 'none';
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
@@ -11988,6 +12024,129 @@ function zoomSeq(el) {
   const scope = el.closest('.overlay') || el.closest('.col') || document;
   const l = [...new Set([...scope.querySelectorAll('.pimgwrap[data-src],.pgi[data-src]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.dataset.src))];
   return l.length > 1 ? l : null;
+}
+/* ---------- ZOOM COM DOIS DEDOS (só no celular) ----------
+   Um zoom só para o app inteiro. Amplia a imagem, nunca a página (touch-action no CSS e gesturestart no iPhone).
+   - No lugar (feed, carrossel, publicação, grade, conversa, curso, quiz): uma cópia da imagem cresce por cima e volta ao soltar.
+   - Status: cresce a própria foto ou o próprio vídeo (o vídeo não para; a foto pausa a contagem) e volta ao soltar.
+   - Tela cheia (.overlay.zoom): o zoom fica; um dedo arrasta; dois toques ampliam e voltam; deslizar para baixo fecha, sem zoom.
+   Usa sempre a foto que a pessoa já podia abrir. Foto nova na tela: basta estar em ZM_ALVO. */
+const ZM_MAX = 4, ZM_ALVO = '.pimgwrap:not(.pcar),.pcs,.pvimg,.pgi,.g3i,.qzimg,.qdresp,.shcard:not(.txt),.bimg,.cudimg,.pubimg';
+const zmMeio = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+const zmDist = (t) => Math.max(1, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
+const zmTempo = () => (reduceMotion() ? 0 : 220);
+let zm = null; /* a pinça que está acontecendo */
+/* o segundo dedo cancela o que o primeiro tinha começado: segurar, arrastar, responder, fechar a janela */
+function zmCancela(e) {
+  const t = e.touches[0], el = t.target;
+  el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch', clientX: t.clientX, clientY: t.clientY }));
+  el.dispatchEvent(new Event('touchcancel', { bubbles: true }));
+}
+function zmLugar(e) {
+  const b = [...e.touches].map((t) => t.target.closest && t.target.closest(ZM_ALVO)).find(Boolean); if (!b) return null;
+  const im = b.matches('img') ? b : b.querySelector('img.pimg') || b.querySelector('img');
+  if (!im || !im.naturalWidth || im.hasAttribute('data-ftno')) return null;
+  zmCancela(e);
+  const r = im.getBoundingClientRect(), cs = getComputedStyle(im), l = document.createElement('div'), c = new Image(), m = zmMeio(e.touches), d = zmDist(e.touches), cheia = im.src.replace(/\?t=1$/, '');
+  l.className = 'zmpin'; l.setAttribute('aria-hidden', 'true'); c.src = im.src; c.alt = '';
+  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', objectFit: cs.objectFit, objectPosition: cs.objectPosition });
+  l.append(c); document.body.append(l); im.style.visibility = 'hidden';
+  let pediu = cheia === im.src;
+  return {
+    anda(t) {
+      const s = Math.min(ZM_MAX, Math.max(1, zmDist(t) / d)), n = zmMeio(t);
+      c.style.transform = `translate(${n[0] - r.left - (m[0] - r.left) * s}px,${n[1] - r.top - (m[1] - r.top) * s}px) scale(${s})`;
+      l.style.background = `rgba(0,0,0,${Math.min(0.65, (s - 1) * 0.6)})`;
+      if (!pediu && s > 1.15) { pediu = true; const g = new Image(); g.onload = () => { c.src = cheia; }; g.src = cheia; } /* a miniatura do feed dá lugar à foto inteira */
+    },
+    fim() {
+      const ms = zmTempo(); c.style.transition = `transform ${ms}ms ease-out`; l.style.transition = `background ${ms}ms`; c.style.transform = 'none'; l.style.background = 'rgba(0,0,0,0)';
+      setTimeout(() => { im.style.visibility = ''; l.remove(); }, ms + 10);
+    },
+  };
+}
+function zmStatus(e) {
+  const ov = document.getElementById('stv'), cv = ov && ov.querySelector('#stcanvas'); if (!cv || ![...e.touches].every((t) => cv.contains(t.target))) return null;
+  const el = cv.querySelector('.stad-img,.stimg,.sed-cartao img.sed-img,.stcard>img'); if (!el) return null;
+  const video = el.matches('.stad-vid'); ov._seg = true; zmCancela(e); ov._seg = false; ov._gesto = Date.now();
+  ov.classList.toggle('paused', !video || stPausa());
+  const antes = el.getAttribute('style'), pais = [];
+  if (!video) { const w = el.offsetWidth, h = el.offsetHeight; el.style.width = w + 'px'; el.style.height = h + 'px'; } /* a medida fica presa: só a escala muda */
+  for (let p = el.parentElement; p && p !== cv; p = p.parentElement) { pais.push(p); p.style.overflow = 'visible'; }
+  /* onde fica a origem da escala na tela (a foto pode ter giro e tamanho próprios dentro do status) */
+  const a = el.getBoundingClientRect(); el.style.scale = '2'; const b = el.getBoundingClientRect(); el.style.scale = '';
+  const ox = 2 * a.left - b.left, oy = 2 * a.top - b.top, m = zmMeio(e.touches), d = zmDist(e.touches);
+  /* quanto 1 px do elemento anda na tela, para cada lado (o cartão do post pode estar girado e em outro tamanho) */
+  const mede = (v) => { el.style.translate = v; const q = el.getBoundingClientRect(); el.style.translate = ''; return [(q.left - a.left) / 100, (q.top - a.top) / 100]; };
+  const [ux, uy] = mede('100px 0px'), [vx, vy] = mede('0px 100px'), det = ux * vy - uy * vx || 1;
+  return {
+    anda(t) { const s = Math.min(ZM_MAX, Math.max(1, zmDist(t) / d)), n = zmMeio(t); const dx = n[0] - ox - s * (m[0] - ox), dy = n[1] - oy - s * (m[1] - oy); el.style.scale = s; el.style.translate = `${(dx * vy - dy * vx) / det}px ${(dy * ux - dx * uy) / det}px`; },
+    fim() {
+      const ms = zmTempo(); ov._gesto = Date.now(); el.style.transition = `scale ${ms}ms ease-out,translate ${ms}ms ease-out`; el.style.scale = '1'; el.style.translate = '0px 0px';
+      setTimeout(() => {
+        if (antes === null) el.removeAttribute('style'); else el.setAttribute('style', antes);
+        pais.forEach((p) => { p.style.overflow = ''; });
+        if (!zm && ui.sv && !ui.sv.cta && !stPausa() && !ov.classList.contains('digitando')) ov.classList.remove('paused');
+      }, ms + 10);
+    },
+  };
+}
+const zmOuve = new WeakSet();
+/* os toques da pinça são ouvidos só na imagem tocada: a rolagem do app não espera por nada */
+function zmArma(el) {
+  if (!el || zmOuve.has(el)) return; zmOuve.add(el);
+  el.addEventListener('touchmove', (e) => { if (!zm) return; if (e.cancelable) e.preventDefault(); e.stopPropagation(); if (e.touches.length > 1) zm.anda(e.touches); }, { passive: false });
+  const fim = (e) => { if (!zm || !e.touches) return; e.stopPropagation(); if (e.touches.length < 2 && !zm.saiu) { zm.saiu = true; zm.fim(); } if (!e.touches.length) zm = null; };
+  el.addEventListener('touchend', fim); el.addEventListener('touchcancel', fim);
+}
+document.addEventListener('touchstart', (e) => {
+  if (wide() || !e.target.closest || e.target.closest('.overlay.zoom')) return;
+  if (zm) { if (e.touches.length > 1) { e.stopPropagation(); return; } if (!zm.saiu) zm.fim(); zm = null; }
+  if (e.touches.length === 1) { if (e.target.closest(ZM_ALVO + ',#stcanvas')) zmArma(e.target); return; }
+  if (e.touches.length !== 2) return;
+  const z = zmStatus(e) || (document.getElementById('stv') ? null : zmLugar(e)); if (!z) return;
+  zm = z; for (const t of e.touches) zmArma(t.target); e.stopPropagation();
+}, { capture: true, passive: true });
+for (const n of ['pointerdown', 'pointermove', 'pointerup']) document.addEventListener(n, (e) => { if (zm && e.pointerType !== 'mouse') e.stopPropagation(); }, true);
+/* iPhone: a pinça não amplia a página. Se ela já estiver ampliada (campo com letra pequena), a pinça volta a valer para dar para sair */
+document.addEventListener('gesturestart', (e) => { if (!wide() && !(window.visualViewport && window.visualViewport.scale > 1.02)) e.preventDefault(); }, { passive: false });
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => document.documentElement.classList.toggle('ampliada', window.visualViewport.scale > 1.02));
+/* tela cheia: o zoom fica */
+function zoomTela(ov) {
+  const im = ov && ov.querySelector('img'); if (!im) return; if (ov._zt) return ov._zt(); /* a tela foi redesenhada com a foto ampliada: continua como estava */
+  let s = 1, x = 0, y = 0, g = null, multi = false, t1 = 0, ate = 0;
+  const poe = (anima) => {
+    const W = ov.clientWidth, H = ov.clientHeight, L = im.offsetLeft, T = im.offsetTop, w = im.offsetWidth, h = im.offsetHeight;
+    const lim = (v, p, tam, tela) => (tam * s <= tela ? (tela - tam * s) / 2 - p : Math.min(-p, Math.max(tela - tam * s - p, v)));
+    if (s > 1) { x = lim(x, L, w, W); y = lim(y, T, h, H); } else { s = 1; x = y = 0; }
+    im.style.transformOrigin = '0 0'; im.style.transition = anima && !reduceMotion() ? 'transform .2s ease-out' : 'none';
+    im.style.transform = s > 1 ? `translate(${x}px,${y}px) scale(${s})` : ''; ov.classList.toggle('zmais', s > 1);
+  };
+  ov._zt = () => poe();
+  const foco = (n, px, py) => { const k = n / s; x = px - im.offsetLeft - (px - im.offsetLeft - x) * k; y = py - im.offsetTop - (py - im.offsetTop - y) * k; s = n; };
+  const para = (e) => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); };
+  ov.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) { if (!multi) { ov.style.transition = ov.style.transform = ov.style.opacity = ''; } multi = true; const m = zmMeio(e.touches); g = { d: zmDist(e.touches), s, x, y, m }; return; }
+    multi = false; g = s > 1 ? { x, y, m: [e.touches[0].clientX, e.touches[0].clientY] } : null; if (g) e.stopPropagation();
+  }, { capture: true, passive: true });
+  ov.addEventListener('touchmove', (e) => {
+    if (!multi && !g) return; para(e); if (!g) return;
+    if (e.touches.length > 1 && g.d) { const m = zmMeio(e.touches), L = im.offsetLeft, T = im.offsetTop; s = Math.min(ZM_MAX, Math.max(1, g.s * zmDist(e.touches) / g.d)); x = m[0] - L - (g.m[0] - L - g.x) * s / g.s; y = m[1] - T - (g.m[1] - T - g.y) * s / g.s; return poe(); }
+    if (g.d) return; x = g.x + e.touches[0].clientX - g.m[0]; y = g.y + e.touches[0].clientY - g.m[1]; poe();
+  }, { capture: true, passive: false });
+  const fim = (e) => {
+    if (!multi && !g) return; e.stopPropagation(); if (multi) ate = Date.now() + 350;
+    if (e.touches.length === 1 && s > 1) { const t = e.touches[0]; g = { x, y, m: [t.clientX, t.clientY] }; return; } /* sobrou um dedo: ele passa a arrastar */
+    g = null; if (!e.touches.length) { multi = false; if (s < 1.05) s = 1; poe(true); }
+  };
+  ov.addEventListener('touchend', fim, true); ov.addEventListener('touchcancel', fim, true);
+  /* um toque fecha, como antes (espera um instante, porque dois toques ampliam); com zoom, um toque não faz nada */
+  ov.addEventListener('click', (e) => {
+    if (e.target.closest('button') || im.hasAttribute('data-ftno')) return;
+    e.stopPropagation(); e.preventDefault(); if (Date.now() < ate) return;
+    if (t1) { clearTimeout(t1); t1 = 0; if (s > 1) s = 1; else foco(2.5, e.clientX, e.clientY); return poe(true); }
+    t1 = setTimeout(() => { t1 = 0; if (s === 1 && ov.isConnected) closeModal(); }, 280);
+  });
 }
 function zoom2Html() {
   const l = ui.zoomSeq && ui.zoomSeq.includes(ui.zoomSrc) ? ui.zoomSeq : null, i = l ? l.indexOf(ui.zoomSrc) : 0;
