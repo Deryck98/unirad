@@ -1,0 +1,7 @@
+# Endereço de TESTE, separado do app: sem banco, sem R2, sem domínio próprio, sem agendamento.
+# Só com ordem do dono: npx wrangler deploy --config prova-simulador-tc/wrangler.toml
+name = "unirad-simulador-teste"
+compatibility_date = "2026-11-01"
+workers_dev = true
+[assets]
+directory = "./publicar"
