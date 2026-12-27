@@ -373,20 +373,27 @@ async function monta3d() {
 }
 const LADOS = { frente: [[0, -1, 0], [0, 0, 1]], tras: [[0, 1, 0], [0, 0, 1]], direita: [[-1, 0, 0], [0, 0, 1]], cima: [[0, 0, 1], [0, -1, 0]], base: [[0, 0, -1], [0, -1, 0]] };
 function lado(l) {
-  const [d, up] = LADOS[l], c = mundo([256, 280, 99]), vp = tela.tresd.vp, r = tela.tresd.el.clientWidth / tela.tresd.el.clientHeight;
-  vp.setCamera({ focalPoint: c, position: c.map((x, i) => x + d[i] * 600), viewPlaneNormal: d, viewUp: up, parallelScale: Math.max(200, 200 / r) / 2 * 1.08 }); pede('tresd');
+  const [d, up] = LADOS[l], r = tela.tresd.el.clientWidth / tela.tresd.el.clientHeight;
+  // cada vista começa "em pé" sobre o seu próprio eixo; é em volta dele que o crânio gira
+  op3d.eixo = up; op3d.frente = d; op3d.volta = 0; op3d.sobe = 0;
+  tela.tresd.vp.setCamera({ parallelScale: Math.max(200, 200 / r) / 2 * 1.08 }); olha();
+}
+/* câmera sempre em volta do centro do crânio e calculada do zero: não acumula erro nem tomba */
+function olha() {
+  const c = mundo([256, 280, 99]), e = cruzV(op3d.eixo, op3d.frente);
+  const gir = (v) => roda(roda(v, e, op3d.sobe), op3d.eixo, op3d.volta), n = gir(op3d.frente);
+  tela.tresd.vp.setCamera({ viewUp: gir(op3d.eixo), viewPlaneNormal: n, position: c.map((x, i) => x + n[i] * 600), focalPoint: c }); pede('tresd');
 }
 $$('[data-lado]').forEach(b => b.onclick = () => op3d.pronto && lado(b.dataset.lado));
 const cruzV = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const roda = (v, e, a) => { const c = Math.cos(a), s = Math.sin(a), x = cruzV(e, v), d = (e[0] * v[0] + e[1] * v[1] + e[2] * v[2]) * (1 - c); return v.map((q, i) => q * c + x[i] * s + e[i] * d); };
 function rapido3d() { if (!op3d.rapido) { op3d.rapido = true; op3d.ult = 0; tela.tresd.vp.setProperties({ sampleDistanceMultiplier: op3d.mult }); } }
 function fino3d() { if (op3d.rapido) { op3d.rapido = false; tela.tresd.vp.setProperties({ sampleDistanceMultiplier: 1.4 }); pede('tresd'); } }
+/* o osso debaixo do dedo anda junto com o dedo, em qualquer zoom */
 function gira(dx, dy) {
   if (!op3d.pronto) return; rapido3d();
-  const vp = tela.tresd.vp, c = vp.getCamera(), f = c.focalPoint; let n = c.position.map((x, i) => x - f[i]), u = c.viewUp;
-  const dir = cruzV(u, n), m = Math.hypot(...dir), e = dir.map(x => x / m);
-  n = roda(n, u, -dx * .01); n = roda(n, e, -dy * .01); u = roda(u, e, -dy * .01);
-  const q = Math.hypot(...n); vp.setCamera({ position: n.map((x, i) => x + f[i]), viewPlaneNormal: n.map(x => x / q), viewUp: u }); pede('tresd');
+  const k = 2 * tela.tresd.vp.getCamera().parallelScale / tela.tresd.cx.clientHeight / 88; // 88 mm: raio médio do crânio
+  op3d.volta -= dx * k; op3d.sobe = prende(op3d.sobe - dy * k, -1.35, 1.35); olha();
 }
 function zoom3d(f) { if (!op3d.pronto) return; rapido3d(); const vp = tela.tresd.vp; vp.setCamera({ parallelScale: prende(vp.getCamera().parallelScale * f, 25, 260) }); pede('tresd'); }
 
