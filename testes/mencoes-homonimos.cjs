@@ -29,6 +29,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   const hex = (n) => [...Array(n)].map(() => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
   const rows = [...Array(60)].map((_, i) => `('${hex(8)}-${hex(4)}-${hex(4)}-${hex(4)}-${hex(12)}', '${tag} Outro${'abcdefghij'[Math.floor(i / 10)]}${'abcdefghij'[i % 10]}', 'mhf${i}x${stamp}@ex.com', '${90000 + i}F${stamp % 1000}', 'Técnico em Radiologia', 1, 0, 'x', 'x', ${stamp})`);
   sql(`INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) VALUES ${rows.join(', ')}`);
+  try { sql(`INSERT OR IGNORE INTO busca_pessoas (palavra, user_id, tipo) SELECT j.value, u.id, 'n' FROM users u, json_each('["' || replace(lower(u.name), ' ', '","') || '"]') j WHERE u.email LIKE 'mhf%x${stamp}@ex.com'`); } catch { /* banco ainda sem a busca sem acento */ }
   const A = await mk(`Autor ${tag}`);
   const Alvo = await mk(`${tag} Souza`);
   const Curto = await mk(`${tag}`); /* alguém chamado só pelo primeiro nome */

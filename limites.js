@@ -22,3 +22,9 @@ const ENCURTA = ['bit.ly', 'bitly.com', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly'
 export const linkCurto = (u) => { let h = ''; try { h = new URL(u).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, ''); } catch { return false; } return ENCURTA.some((d) => h === d || h.endsWith('.' + d)); };
 /* WhatsApp digitado (DDD e número, com ou sem +55) -> só os números com o 55; vazio se não parece um telefone */
 export const zapNumero = (v) => { let n = String(v || '').replace(/\D/g, '').replace(/^0+/, ''); if (n.length >= 12 && n.startsWith('55')) n = n.slice(2); return /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(n) ? '55' + n : ''; };
+/* REGISTRO DE FALHAS: a mensagem de um erro pode trazer texto de alguém. Só passam as frases conhecidas do navegador, com nomes de peças
+   do código; o resto vira "Erro sem detalhe". O app limpa antes de mandar e o servidor limpa de novo antes de guardar. */
+const PECA = '[A-Za-z_$][\\w$]{0,30}(?:\\.[\\w$]{1,30}){0,4}';
+const ERROS = [`Cannot (?:read|set) propert(?:y|ies) of (?:undefined|null) \\((?:reading|setting) '${PECA}'\\)`, `${PECA} is not (?:a function|defined|iterable|a constructor)`, `(?:undefined|null) is not an object \\(evaluating '${PECA}'\\)`,
+  `Can't find variable: ${PECA}`, 'Maximum call stack size exceeded', 'Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource\\.?', 'Invalid regular expression', 'Out of memory', 'The quota has been exceeded\\.?', 'Importing a module script failed\\.?'].map((r) => new RegExp(`^(?:Uncaught )?(?:[A-Z][A-Za-z]{2,24}Error: )?(${r})$`));
+export const erroLimpo = (m) => { const t = String(m || '').slice(0, 200).trim(); for (const r of ERROS) { const x = r.exec(t); if (x) return x[1].slice(0, 120); } return 'Erro sem detalhe'; };

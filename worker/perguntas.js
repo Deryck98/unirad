@@ -1,3 +1,4 @@
+import { buscaDoPost } from './busca.js';
 /* Pergunta do dia: enquete oficial do UniRad, publicada todo dia de manhã (horário de Manaus).
    Só perguntas com faixas de resposta: rápido de votar e ninguém se expõe. */
 export const PERGUNTAS = [
@@ -48,6 +49,7 @@ export async function postarPerguntaDoDia(env, { force = false, id: cid = null }
   const id = cid || crypto.randomUUID();
   await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL, NULL, ?, ?, NULL, NULL, 1)')
     .bind(id, adm.id, 'enquete', 'brasil', adm.region, 'UniRad', `Pergunta do dia: ${text}`, Date.now(), JSON.stringify(options)).run();
+  await buscaDoPost(env, id, `Pergunta do dia: ${text}`);
   await setCfg(env, 'pq_idx', (index + 1) % PERGUNTAS.length);
   await setCfg(env, 'pq_day', hoje);
   return { id, text };

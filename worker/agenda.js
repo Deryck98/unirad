@@ -1,3 +1,4 @@
+import { buscaDoPost } from './busca.js';
 /* Posts oficiais programados ("agenda" do painel do fundador).
    O fundador cola uma lista (CSV: data, horario, tipo, titulo, texto, opcoes, fonte). Cada linha vira um item guardado
    na tabela config (chave "agd:<id>"), sem tabela nova. A cada 10 minutos o servidor publica, como UniRad, os itens
@@ -107,6 +108,7 @@ export async function publicarAgenda(env, { id = null, agora = Date.now(), aoPub
       const img = it.image && (await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ?').bind(it.image).first()) ? it.image : null;
       await env.DB.prepare('INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official) VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL, NULL, ?, ?, ?, NULL, 1)')
         .bind(pid, adm.id, poll ? 'enquete' : it.tipo === 'novidade' ? 'novidade' : 'geral', 'brasil', adm.region, 'UniRad', text, Date.now(), poll, img).run();
+      await buscaDoPost(env, pid, text);
       await salvarItem(env, { ...it, status: 'done', postId: pid, posted: Date.now(), err: null });
       n++;
       /* o post com imagem também vira status oficial (o cartão do post, como "Compartilhar no status"); some em 24 h */

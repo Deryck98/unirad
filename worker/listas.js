@@ -1,4 +1,5 @@
 import { VERDE, comVerde } from './selo.js';
+import { hasBusca, achaPessoa } from './busca.js';
 
 /* LISTAS EM PÁGINAS: cada pedido traz até PAGINA pessoas (ou posts) e `next`, o ponto de onde a próxima página continua
    (null = acabou). O app devolve esse ponto em ?antes=. Assim ninguém fica de fora em silêncio e o banco não relê o que já passou. */
@@ -20,7 +21,7 @@ export function fatia(rows, chave, n = PAGINA) {
      c) com quem eu converso (idx_convs_a e idx_convs_b)   s) quem eu sigo (chave de follows)
      m) quem me segue (idx_follows_followee)                o) os outros, os mais novos primeiro (ordem da própria tabela: lê só a página)
    `next` diz a fase e a linha de onde continuar. Com ?q= (2 letras ou mais): procura pelo nome em todas as contas, sem diferenciar
-   maiúscula nem acento; o banco lê a tabela de pessoas uma vez por busca e a página sai daqui, a partir da última pessoa que já veio.
+   maiúscula nem acento; o banco lê só quem combina (worker/busca.js) e a página sai daqui, a partir da última pessoa que já veio.
    Nunca: eu, conta suspensa, bloqueio nos dois sentidos. Conta privada só aparece para quem a segue ou já tem ligação com ela
    (conversa, ou ela me segue); com soSigo, só para quem a segue. rel: nunca desconhecidos (sem a fase o). */
 const SEGUE = (a, b) => `EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${a} AND f.followee_id = ${b} AND f.status = 'ok')`;
@@ -35,11 +36,15 @@ export async function escolher(env, eu, url, { rel = false, soSigo = false, extr
   const antes = String(url.searchParams.get('antes') || '').slice(0, 40), nq = dobra(String(url.searchParams.get('q') || '').trim().slice(0, 40));
   if (nq) {
     if (nq.length < 2) return { people: [], next: null };
+    let nArg = 1; /* ?1 é quem busca; as palavras vêm depois */
     const de = rel ? `u.id IN (SELECT followee_id FROM follows WHERE follower_id = ?1 AND status = 'ok' UNION SELECT follower_id FROM follows WHERE followee_id = ?1 AND status = 'ok'
       UNION SELECT CASE WHEN user_a = ?1 THEN user_b ELSE user_a END FROM convs WHERE (user_a = ?1 OR user_b = ?1) AND pedido = 0) AND ` : '';
-    const r = await env.DB.prepare(`SELECT ${cols}, (${SEGUE('?1', 'u.id')} OR ${CONVERSA}) AS perto FROM users u WHERE ${de}${base} AND ${priv} ORDER BY u.name, u.id`).bind(eu).all();
-    const pe = (u) => (dobra(u.name).startsWith(nq) ? 0 : 1);
-    const l = r.results.filter((u) => dobra(u.name).includes(nq)).sort((a, b) => pe(a) - pe(b));
+    const pega = async (onde, args) => (await env.DB.prepare(`SELECT ${cols}, (${SEGUE('?1', 'u.id')} OR ${CONVERSA}) AS perto FROM users u WHERE ${de}${onde}${base} AND ${priv} ORDER BY u.name, u.id`).bind(eu, ...args).all()).results;
+    const pe = (u) => (dobra(u.name).startsWith(nq) ? 0 : 1), ac = (await hasBusca(env)) && achaPessoa(nq, 'u.id', { soNome: true });
+    /* pelo começo das palavras lê só quem combina; ninguém assim: procura no meio do nome, lendo todas as contas como antes */
+    let l = ac ? await pega(ac.sql.replace(/\?/g, () => `?${++nArg}`) + ' AND ', ac.args) : [];
+    if (!l.length && (!ac || nq.length >= 3)) l = (await pega('', [])).filter((u) => dobra(u.name).includes(nq));
+    l.sort((a, b) => pe(a) - pe(b));
     const i = antes ? l.findIndex((u) => u.id === antes) + 1 : 0, f = fatia(l.slice(i), (u) => u.id, BUSCA);
     return { people: f.l.map((u) => pessoa(u, u.perto)), next: f.next };
   }

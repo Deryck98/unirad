@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
-import { connect, setAtuar, seVencer, SESSAO_MSG, ApiError } from './store.js';
+import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ApiError } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 
 const $app = document.getElementById('app');
@@ -47,6 +47,7 @@ const quandoPost = (p) => {
 const logoMemo = new Map();
 const logo = (s = 36, k = '') => { const key = s + '|' + k; let v = logoMemo.get(key); if (!v) { if (logoMemo.size > 500) logoMemo.clear(); v = emblem({ size: s, text: false }); logoMemo.set(key, v); } return v; };
 const ICONS = {
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
   grade: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14.5a5 5 0 0 0 8 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
@@ -2136,7 +2137,7 @@ function admQHtml(k, d, A) {
     <div class="aqsub">Relatos de atraso por dia (14 dias): <b>${soma(d.delays)}</b></div>${aqBars(d.delays, 'Relatos por dia')}
     <div class="aqsub">Cadastros por semana (8 semanas)</div>${aqBars(d.sem, 'Cadastros por semana')}`;
 }
-const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['selo', 'Selos'], ['loj', 'Loja'], ['agd', 'Agenda'], ['avi', 'Mais']];
+const ADM_TABS = [['vis', 'Visão'], ['mod', 'Moderação'], ['usr', 'Usuários'], ['selo', 'Selos'], ['loj', 'Loja'], ['agd', 'Agenda'], ['fal', 'Falhas'], ['avi', 'Mais']];
 /* Painel › Visão: "Online agora", "Ativos hoje" (dia de Manaus) e "Últimas 24 horas". Só números, sem nomes.
    Atualiza sozinho a cada 1 minuto, só com o Painel aberto na Visão e o app à vista; o servidor guarda a conta 1 minuto. */
 /* hora de Manaus (17:01), para "Atualizado às" */
@@ -2166,8 +2167,36 @@ async function btnRoda(el, fn, txt) {
    Nos formulários, busy(f, true) usa o mesmo andamento e o erro deixa "Tentar de novo" no botão. campo: { rot, dica, min, falta } pede um texto na própria janela (vai para fn).
    Tudo devolve true quando a ação foi feita. */
 const ALGO = 'Algo deu errado. Tente de novo.';
+/* REGISTRO DE FALHAS (Painel › Falhas): só o tipo, a tela, a parte do app, a versão e o aparelho. Nunca texto digitado, nome ou e-mail
+   (erroLimpo só deixa passar frases conhecidas do navegador). Junta por 4 s e manda uma vez; no máximo 5 por hora neste aparelho, sem
+   repetir a mesma. Se não der para mandar, desiste calado: nunca avisa, nunca trava, nunca tenta de novo. */
+const FL = { fila: [], tm: 0, h: 0, n: 0, ja: new Set() };
+const falhaTela = () => String((ui.modal || (ui.user ? ui.tab : ui.screen) || 'entrada')).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 20) || 'outra';
+function registra(x) {
+  try {
+    if (!Store || Store.mode !== 'api') return;
+    const h = Math.floor(Date.now() / 36e5); if (FL.h !== h) { FL.h = h; FL.n = 0; FL.ja.clear(); }
+    const it = { ...x, tela: falhaTela(), v: ui.ver || '' }, k = JSON.stringify(it); if (FL.n >= 5 || FL.ja.has(k)) return;
+    FL.n += 1; FL.ja.add(k); FL.fila.push(it); if (!FL.tm) FL.tm = setTimeout(falhaManda, 4000);
+  } catch { /* o registro nunca atrapalha */ }
+}
+function falhaManda() {
+  FL.tm = 0; if (navigator.onLine === false) return window.addEventListener('online', () => { if (!FL.tm) FL.tm = setTimeout(falhaManda, 4000); }, { once: true });
+  const itens = FL.fila.splice(0, 5); if (!itens.length) return;
+  try { fetch('/api/falha', { method: 'POST', credentials: 'omit', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ itens, app: standalone() }) }).catch(() => {}); } catch { /* ignorado */ }
+}
+/* erro do próprio app (tela que quebrou): a frase limpa e o ponto do código (arquivo e linha) */
+function quebrou(e) {
+  if (!e || e instanceof ApiError || e.name === 'AbortError') return;
+  const o = /\/([a-z]{1,12}\.js)(?:\?[^:]*)?:(\d{1,6})/.exec(String(e.stack || ''));
+  registra({ tipo: 'quebrou', msg: erroLimpo(e.message), onde: o ? `${o[1]}:${o[2]}` : '' });
+}
+window.addEventListener('error', (ev) => { if (ev.error) quebrou(ev.error); });
+window.addEventListener('unhandledrejection', (ev) => quebrou(ev.reason instanceof Error ? ev.reason : null));
+/* pedido ao servidor que falhou: sem resposta (0), demorou (1) ou erro do servidor (500 ou mais). Celular sem internet não conta */
+seFalhar((metodo, alvo, e) => { if (navigator.onLine !== false) registra({ tipo: metodo === 'GET' ? 'lista' : 'envio', alvo, st: e.demorou ? 1 : e.offline ? 0 : e.status }); });
 /* mensagem para a pessoa: a do servidor ou a escrita no app. Falha interna (TypeError e parecidas) nunca aparece: vai para o registro do navegador */
-const msgDe = (e, padrao = ALGO) => { if (e instanceof ApiError || (e && e.constructor === Error)) return e.message || padrao; if (e) console.error(e); return ALGO; };
+const msgDe = (e, padrao = ALGO) => { if (e instanceof ApiError || (e && e.constructor === Error)) return e.message || padrao; if (e) { console.error(e); quebrou(e); } return ALGO; };
 const feito = (m) => toast(m, false, 0, true);
 const certoDe = (c, r) => (typeof c === 'function' ? c(r) : c); /* o aviso de certo pode usar a resposta (ex.: a data nova) */
 function andamento(b, txt) {
@@ -2287,6 +2316,22 @@ function corrCard() {
   const sub = c.limitada ? 'Sua conta está limitada: você entra e lê, mas não publica, não comenta e não relata atraso. Corrija para liberar na hora.' : `Você tem ${dias} ${dias === 1 ? 'dia' : 'dias'} para corrigir. Depois, a conta fica limitada (sem publicar nem comentar) até você corrigir.`;
   return `<section class="corrcard${c.limitada ? ' lim' : ''}" role="alert" aria-label="Correção pedida pelo UniRad"><span class="corric" aria-hidden="true">${ic('alert', 22)}</span><div class="corrtx"><b>Confira seus dados: ${esc(c.motivoTxt)}</b>${c.nota ? `<p>${esc(c.nota)}</p>` : ''}<small>${sub}</small></div><button type="button" class="btn corrbtn" data-action="${c.tipo === 'est' ? 'estfix-open' : 'crtrfix-open'}">Corrigir agora</button></section>`;
 }
+/* Painel › Falhas: o que quebrou no app, da mais recente para a mais antiga. Sem nomes: só tela, motivo, versão e tipo de aparelho */
+const FAL_TIPO = { quebrou: 'Tela que quebrou', lista: 'Não carregou', envio: 'Falha ao enviar' };
+const FAL_TELA = { inicio: 'Início', atrasos: 'Atrasos', direitos: 'Direitos', perfil: 'Perfil', comunidades: 'Comunidades', comments: 'Comentários', story: 'Status', snew: 'Criar status', chat: 'Conversa', inbox: 'Conversas', notifs: 'Avisos', post: 'Novo post', admin: 'Painel', quiz: 'Quiz', cfg: 'Configurações', user: 'Perfil de colega', search: 'Busca', editprofile: 'Editar perfil', signup: 'Cadastro', login: 'Entrar', entrada: 'Entrada', confirma: 'Confirmar e-mail' };
+const FAL_ALVO = { posts: 'publicações', stories: 'status', chats: 'conversas', upload: 'envio de foto', video: 'envio de vídeo', notifications: 'avisos', users: 'perfil', search: 'busca', admin: 'Painel', comments: 'comentários', communities: 'comunidades', delays: 'atrasos', quiz: 'quiz', events: 'agenda', people: 'pessoas', saved: 'salvos', stats: 'números', profile: 'perfil' };
+/* a aba escolhida fica à vista na fileira que rola de lado */
+const abaAVista = () => { const b = document.querySelector('.utabs.adm [data-v="fal"]'), u = b && b.parentElement; if (u) u.scrollLeft = b.offsetLeft - (u.clientWidth - b.offsetWidth) / 2; };
+function falhasPanel(A) {
+  queueMicrotask(abaAVista); /* depois de desenhar */
+  const f = A.fal; if (!f) return espera('adm');
+  if (f.off) return '<p class="muted small">O registro de falhas começa quando a mudança do banco for aplicada.</p>';
+  const dt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Manaus' });
+  const msg = (x) => { const m = /^([a-z/-]+): (.*)$/.exec(x.msg), k = m && m[1].split('/'); return m && x.tipo !== 'quebrou' ? `${k.map((p) => FAL_ALVO[p] || p).join(' › ')}: ${m[2]}` : x.msg; };
+  return `<p class="muted small">Sem nomes nem textos de ninguém. Repetições do mesmo dia viram um número. Some sozinho depois de 30 dias.</p>
+    ${f.itens.map((x) => `<div class="acard falha"><div class="arow"><b>${FAL_TIPO[x.tipo] || 'Falha'}</b><span class="faln" aria-label="${x.n} ${x.n === 1 ? 'vez' : 'vezes'}">${nMil(x.n)}×</span></div>
+      <p>${esc(FAL_TELA[x.tela] || x.tela)} · ${esc(msg(x))}</p><small class="muted">${dt(x.ultima)} · versão ${esc(x.versao)} · ${esc(x.aparelho)}</small></div>`).join('') || seAcabou('fal', '<p class="aqok">Nenhuma falha registrada.</p>')}${verMais('fal')}`;
+}
 function modalAdmin() {
   const A = ui.adm || (ui.adm = { tab: 'vis', f: 'pending', q: '' });
   const tabs = `<div class="utabs adm">${ADM_TABS.map(([k, l]) => `<button class="${A.tab === k ? 'on' : ''}" data-action="adm-tab" data-v="${k}">${l}${k === 'mod' && A.ov && A.ov.reports ? `<i class="cnt">${A.ov.reports}</i>` : ''}</button>`).join('')}</div>`;
@@ -2318,6 +2363,8 @@ function modalAdmin() {
       <p class="muted small">Estudante não recebe o selo azul. Se o nome, a escola ou o número parecerem falsos, suspenda. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>` : `${u.exEst ? `<div class="estbox"><div><span class="muted small">Veio de estudante · número da matrícula (sigilo: só você vê)</span><b>${esc(u.exEst.mat)}</b></div><div><span class="muted small">Escola ou faculdade</span><b>${esc(u.exEst.school || '')}</b></div><div><span class="muted small">Curso</span><b>${esc(u.exEst.course || 'Não informado')}</b></div></div>${u.exEst.dup ? `<ul class="estsig"><li class="bad">${ic('alert', 14)} Matrícula repetida: o mesmo número está em mais ${u.exEst.dup} ${u.exEst.dup > 1 ? 'contas' : 'conta'}</li></ul>` : ''}` : ''}<p class="muted small">Confira o CRTR no site do conselho da região. ${u.seen ? 'Visto ' + ago(u.seen) + '.' : ''}</p>`}<div class="arow gap8">${u.admin ? (u.fundador ? '<span class="atag good">Fundador UniRad</span>' : '<span class="muted small">Administrador</span>') : `${u.est ? `<button class="btn small" data-action="adm-review" data-id="${u.id}" data-on="${u.est.ok ? 0 : 1}">${u.est.ok ? 'Voltar para a lista' : 'Ok, pode ficar'}</button>` : `<button class="btn small" data-action="adm-verify" data-id="${u.id}" data-on="${u.verified ? 0 : 1}">${u.verified ? 'Tirar selo' : 'Marcar verificado'}</button>`}<button class="btn out small danger" data-action="adm-susp" data-id="${u.id}" data-on="${u.suspended ? 0 : 1}">${u.suspended ? 'Reativar' : 'Suspender'}</button>${A.selosOn && u.verified ? (u.cortesia === 2 ? '<span class="atag good">Cortesia resgatada</span>' : `<button class="btn out small full" data-action="adm-cortesia" data-id="${u.id}">${u.cortesia ? 'Desmarcar Cortesia' : 'Marcar Cortesia UniRad'}</button>`) : ''}`}</div>${u.admin ? '' : A.notice === u.id ? `<div class="lnkbox"><p class="muted small">Chega no sino e no celular da pessoa como "Aviso do UniRad". Não abre conversa.</p><textarea id="admnt" rows="3" maxlength="300" placeholder="Escreva o aviso…" style="width:100%;font-size:16px"></textarea><div class="arow gap8" style="margin-top:6px"><button class="btn out small" data-action="adm-notice">Cancelar</button><button class="btn small" data-action="adm-notice-send" data-id="${u.id}">Enviar aviso</button></div></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-notice" data-id="${u.id}">${ic('bell', 18)} Enviar aviso do UniRad</button>`}${!u.admin ? (A.fixed === u.id ? '<p class="muted small estfixok">Pedido de correção enviado.</p>' : A.corrF && A.corrF.id === u.id ? corrForm(A.corrF, u) : `<button class="btn out small full" style="margin-top:8px" data-action="adm-fix" data-id="${u.id}" data-k="${u.est ? 'est' : 'crtr'}">${ic('edit', 18)} Pedir correção</button>`) : ''}${u.suspended ? '' : A.link && A.link.id === u.id ? `<div class="lnkbox"><p class="muted small">Link válido por 2 horas, uso único.</p><a class="btn wa small full" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(A.link.msg)}">${ic('share', 18)} Enviar no WhatsApp</a></div>` : `<button class="btn out small full" style="margin-top:8px" data-action="adm-reset" data-id="${u.id}">${ic('share', 18)} Gerar link de senha</button>`}</div>` : ''}`).join('') || '<p class="muted small pad8">Ninguém encontrado.</p>'}</div>${us.length && A.usTotal ? `<p class="muted small center">Mostrando ${us.length} de ${A.usTotal}</p>` : ''}${A.usMore ? `<button class="btn out" data-action="adm-more"${A.usBusy ? ' disabled' : ''}>${A.usBusy ? 'Carregando…' : 'Ver mais cadastros'}</button>` : ''}`}`;
   } else if (A.tab === 'agd') {
     body = agendaPanel(A);
+  } else if (A.tab === 'fal') {
+    body = falhasPanel(A);
   } else if (A.tab === 'mur') {
     body = muralPanel(A);
   } else if (A.tab === 'cur') {
@@ -2422,6 +2469,7 @@ async function admLoad(tab) {
     else if (tab === 'cur') { try { A.cur = await Store.adminCursos(); } catch (e) { A.cur = { err: msgDe(e) }; } }
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: msgDe(e) }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
+    else if (tab === 'fal') { const f = A.fal = await Store.adminFalhas(); pagina('fal', f.next, (n) => Store.adminFalhas(n), poeEm(f, 'itens'), pintaModal('admin')); }
     else if (tab === 'loj') await ljAdmCarrega();
     else if (tab === 'selo') A.selos = await Store.adminSelos();
     else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; A.crel = await Store.adminCrel().catch(() => ({ off: true })); }
@@ -2762,7 +2810,7 @@ function pessoasBusca(k, o, pega, pinta) {
   o.bt = setTimeout(() => { if (pags[kq] === p) { p.busy = false; carregaMais(kq); } }, 350);
 }
 const pessoasMais = (k, o) => (buscaLonga(o) ? k + '-q' : k);
-const pessoasFiltra = (o) => { const q = normQ(o.q || ''); return (o.people || []).filter((x) => x.id !== o.fora && (!q || normQ(x.name).includes(q))); };
+const pessoasFiltra = (o) => { const q = normQ(o.q || ''); return (o.people || []).filter((x) => x.id !== o.fora && (!q || q.split(/\s+/).every((w) => normQ(x.name).includes(w)))); };
 const loadingBox = '<div class="skel" role="status" aria-label="Carregando">' + [0, 1, 2].map(() => '<div class="sk"><i></i><div><b></b><b class="w90"></b><b class="w70"></b></div></div>').join('') + '</div>';
 
 /* ---------- telas ---------- */
@@ -2851,6 +2899,33 @@ function screenForgot() {
   </main>`;
 }
 
+/* aviso discreto no topo do Início para quem ainda não confirmou o e-mail. Não bloqueia nada; o X esconde por 7 dias neste aparelho */
+const CEM_X = 'unirad_cem_x:';
+function emailCartao() {
+  const u = ui.user; if (Store.mode !== 'api' || !u || u.emailOk !== false || atuOn() || Date.now() - lsN(CEM_X + u.id) < 7 * 86400000) return '';
+  return `<section class="mconv${wide() ? '' : ' tcard'} cemail" aria-label="Confirme seu e-mail"><span class="mconvic">${ic('mail', wide() ? 20 : 18)}</span><span class="${wide() ? 'mconvt' : 'tct'}"><b>Confirme seu e-mail</b></span><button class="btn sm" data-action="cem-reenviar">Reenviar</button><button class="sgx" data-action="cem-x" aria-label="Fechar aviso">${ic('x', 14)}</button></section>`;
+}
+const cemEnvia = (el) => faz(el, () => Store.emailReenviar(), 'Enviando…', (r) => (r.ja ? 'Seu e-mail já está confirmado.' : `Link enviado para ${r.email}. Olhe também o spam.`));
+/* tela do link que chega por e-mail (/?confirma=código): funciona em qualquer aparelho, com ou sem a conta aberta */
+const CEM_TX = {
+  indo: ['Confirmando…', 'Só um instante.'], ok: ['E-mail confirmado', 'Pronto! Agora você consegue recuperar sua conta por este e-mail.'], ja: ['E-mail já confirmado', 'Está tudo certo com o seu e-mail. Não precisa fazer mais nada.'],
+  vencido: ['Este link venceu', 'O link vale por 24 horas. Peça outro: ele chega no mesmo e-mail.'], usado: ['Este link já foi usado', 'Cada link vale uma vez, e um link novo cancela o anterior. Se precisar, peça outro.'],
+  invalido: ['Este link não serve mais', 'Entre no app e toque em Reenviar no aviso "Confirme seu e-mail".'], enviado: ['Link enviado', 'Mandamos um link novo para o seu e-mail. Pode levar alguns minutos. Olhe também o spam.'], rede: ['Não carregou', 'Confira sua internet.']
+};
+function screenConfirma() {
+  const c = ui.confirma, [t, tx] = CEM_TX[c.st], bom = ['ok', 'ja', 'enviado'].includes(c.st), pede = c.st === 'vencido' || c.st === 'usado' || (c.st === 'invalido' && c.logado);
+  return `<main class="pad fit cemlink">
+    <div class="authlogo"><div class="wlogo">${emblem({ size: 76, text: false })}</div><div class="brand">UniRad</div></div>
+    <div class="infocard" role="${bom || c.st === 'indo' ? 'status' : 'alert'}"><span class="shic gold">${c.st === 'indo' ? '<i class="bspin" aria-hidden="true"></i>' : ic(bom ? 'check' : 'alert', 22)}</span><div><b>${t}</b><p class="small">${c.st === 'rede' && c.tx ? esc(c.tx) : tx}</p></div></div>
+    ${pede ? '<button class="btn big" data-action="cem-outro">Pedir outro link</button>' : ''}${c.st === 'rede' ? '<button class="btn big" data-action="cem-tenta">Tentar de novo</button>' : ''}
+    ${c.st === 'indo' ? '' : `<button class="btn big${pede || c.st === 'rede' ? ' out' : ''}" data-action="cem-abrir">Abrir o UniRad</button>`}
+  </main>`;
+}
+async function confirmaAbre() {
+  const c = ui.confirma; c.st = 'indo'; render();
+  try { c.st = (await Store.emailConfirmar(c.token)).st; if (!CEM_TX[c.st]) c.st = 'invalido'; } catch (e) { c.st = 'rede'; c.tx = e && e.offline ? '' : msgDe(e); }
+  render();
+}
 function screenReset() {
   return `<main class="pad fit">
     <div class="authlogo"><div class="wlogo">${emblem({ size: 76, text: false })}</div><div class="brand">UniRad</div></div>
@@ -4446,7 +4521,7 @@ function installBar() {
   return `<section class="instbar" aria-label="Instalar o app"><span class="instic">${ic('download', 22)}</span><span class="instt"><b>Instale o UniRad no celular</b><small>Abre como app, direto da tela inicial, e recebe avisos.</small></span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
 }
 /* Lote 2: no topo do Início, um cartão fino só, um de cada vez: o convite do atraso (quando vale) ou o de instalar */
-function topoCartao() { if (wide()) return installBar() + muralConvite(); /* computador: como antes */ return muralConvite() || installBar();
+function topoCartao() { const em = emailCartao(); if (wide()) return em + installBar() + muralConvite(); /* computador: como antes */ return em || muralConvite() || installBar();
 }
 function suggestBar() {
   if (Store.mode !== 'api' || ui.cat !== 'tudo' || atuOn()) return '';
@@ -9310,7 +9385,7 @@ function render() {
   document.body.classList.toggle('dark-welcome', !ui.user || !!ui.relog);
   document.body.classList.toggle('noscroll', ui.modal === 'pview' || ui.modal === 'story' || ui.modal === 'snew' || ui.modal === 'notifs' || ui.modal === 'place' || ui.modal === 'council' || ui.modal === 'company' || ui.modal === 'comments' || ui.modal === 'menu' || ui.modal === 'user' || ui.modal === 'zoom' || ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'cmenu');
   if (!ui.user) {
-    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubDq ? screenPubDesafio() : ui.pubCurso ? screenPubCurso() : ui.pubCv ? screenPubCv() : ui.pubView ? screenPubPost() : screenWelcome();
+    $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.screen === 'confirma' ? screenConfirma() : ui.pubDq ? screenPubDesafio() : ui.pubCurso ? screenPubCurso() : ui.pubCv ? screenPubCv() : ui.pubView ? screenPubPost() : screenWelcome();
     bindSignup();
     /* "Tenho interesse" no currículo aberto por link, sem conta: a janela abre por cima da página */
     if (ui.modal === 'cvint') { $app.insertAdjacentHTML('beforeend', modalCvInt()); if (ui.prevModal !== 'cvint') $app.querySelector('.overlay').classList.add('enter'); bindSheetDrag('gsheet'); }
@@ -9862,7 +9937,7 @@ const TRAVA = {
   'unblock-user': 'desb', 'blk-unblock': 'desb', 'chat-unblock': () => 'desb', 'crel-send': () => 'crel'
 };
 /* ações com botão de texto: em vez do círculo, o botão diz o que está fazendo, na hora */
-const ANDA = { 'ped-aceitar': 'Aceitando…', 'chat-with': 'Abrindo…', 'pick-go': 'Abrindo…', 'st-del': 'Apagando…', 'unblock-user': 'Desbloqueando…', 'blk-unblock': 'Desbloqueando…', 'chat-unblock': 'Desbloqueando…', 'crel-send': 'Enviando…',
+const ANDA = { 'cem-reenviar': 'Enviando…', 'cem-outro': 'Enviando…', 'ped-aceitar': 'Aceitando…', 'chat-with': 'Abrindo…', 'pick-go': 'Abrindo…', 'st-del': 'Apagando…', 'unblock-user': 'Desbloqueando…', 'blk-unblock': 'Desbloqueando…', 'chat-unblock': 'Desbloqueando…', 'crel-send': 'Enviando…',
   approve: 'Aprovando…', decline: 'Recusando…', remove: 'Removendo…' };
 /* PAINEL: o texto do botão enquanto a ação roda. Vazio: a ação pergunta antes, e o andamento aparece na janela. Uma ação por vez na mesma
    pessoa, no mesmo curso ou no mesmo pedido */
@@ -10674,6 +10749,11 @@ async function cliques(ev) {
       inp.type = show ? 'text' : 'password'; el.innerHTML = ic(show ? 'eyeoff' : 'eye', 22); el.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha'); return;
     }
     if (a === 'boot-retry') { location.reload(); return; }
+    if (a === 'cem-x') { if (ui.user) lsSet(CEM_X + ui.user.id, Date.now()); return render(); }
+    if (a === 'cem-reenviar') { await cemEnvia(el); return; }
+    if (a === 'cem-outro') { const c = ui.confirma; let r; if (await faz(el, async () => { r = await Store.emailReenviar(c.st === 'invalido' ? '' : c.token); }, 'Enviando…')) { c.st = r.ja ? 'ja' : 'enviado'; render(); } return; }
+    if (a === 'cem-tenta') return confirmaAbre();
+    if (a === 'cem-abrir') { location.replace('/'); return; }
     if (a === 'su-kind') { ui.sdEst = el.dataset.v === 'est'; return render(); }
     if (a === 'go-signup') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
     if (a === 'signup-back') { history.back(); return; }
@@ -11709,8 +11789,10 @@ let SPLASH = null;
   try { const pp = new URLSearchParams(location.search).get('post'); if (pp) { if (/^[0-9a-f-]{36}$/.test(pp)) ui.pendingPost = pp; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const g = new URLSearchParams(location.search).get('go'); if (g) { ui.pendingGo = g; history.replaceState(null, '', location.pathname); } } catch { /* ignorado */ }
   try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
+  let cf = ''; try { cf = new URLSearchParams(location.search).get('confirma') || ''; if (cf) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
   try { ui.user = await Store.init(); } catch (e) { ui.user = null; if (e && e.kind) ui.bootFail = e.kind; }
   if (ui.bootFail) return render();
+  if (cf && Store.mode === 'api') { ui.confirma = { st: 'indo', token: cf, logado: !!ui.user }; ui.user = null; ui.screen = 'confirma'; return confirmaAbre(); }
   if (rt && /^[0-9a-f]{64}$/.test(rt) && Store.mode === 'api') { ui.user = null; ui.resetToken = rt; ui.screen = 'reset'; return render(); }
   if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; ui.pubDq = null; abaLembra(); const link = ui.pendingPost || ui.pendingUser || ui.pendingGo; await refresh(); if (!link) voltaAbre(); initPush(); presConvite(); atrResumo(true); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */

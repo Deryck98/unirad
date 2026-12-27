@@ -4508,3 +4508,10 @@ html:root .cperr.mgrid,html:root input[type=checkbox].cperr{outline:2px solid va
   html:root.ctec .qemojis button::after{content:"";position:absolute;inset:-5px 0}
   html:root.ctec .stcjan .grab{padding:6px 0 2px}
 }
+
+/* Lote 11: aviso "Confirme seu e-mail" (mesmo cartão fino do topo do Início) e lista de falhas do Painel */
+.cemail .mconvic{color:var(--link)}
+.falha .arow{gap:10px}.falha p{margin:6px 0 4px;overflow-wrap:anywhere}.falha small{display:block;line-height:1.4}
+.faln{flex:none;font-weight:700;color:var(--muted)}
+html:root .cemlink .btn.out{background:rgba(255,255,255,.14);border:1px solid transparent;color:#fff} /* tela do link: fundo azul-escuro nos dois temas, como na abertura */
+html[data-theme=dark]:root .cemlink .infocard b{color:#eef3ff}html[data-theme=dark]:root .cemlink .infocard p{color:#c3cde0}
