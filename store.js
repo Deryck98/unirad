@@ -295,7 +295,7 @@ const api = {
   storyComments(id) { return call('GET', `/stories/${id}/comments`); },
   storyComment(id, text) { return call('POST', `/stories/${id}/comments`, { text }); },
   storyCommentDel(id, cid) { return call('DELETE', `/stories/${id}/comments/${cid}`); },
-  voteStory(id, opt) { return call('POST', `/stories/${id}/vote`, { opt }); },
+  voteStory(id, opt, on) { return call('POST', `/stories/${id}/vote`, { opt, on }); }, /* on: true põe (ou troca), false tira; repetir o mesmo pedido não muda nada */
   deleteStory(id) { return call('DELETE', `/stories/${id}`); },
   repost(id) { return call('POST', `/posts/${id}/repost`); },
   setPrivate(v) { return call('PATCH', '/me', { private: v }); },
@@ -349,7 +349,7 @@ const api = {
   stats(scope) { return call('GET', '/stats?scope=' + encodeURIComponent(scope)); },
   atrNovidades() { return call('GET', '/atrasos/novidades'); },
   posts({ scope, cat, before }) { return call('GET', `/posts?scope=${encodeURIComponent(scope)}&cat=${cat || 'tudo'}${before ? '&before=' + encodeURIComponent(before) : ''}`); },
-  vote(id, opt) { return call('POST', `/posts/${id}/vote`, { opt }); },
+  vote(id, opt, on) { return call('POST', `/posts/${id}/vote`, { opt, on }); }, /* on: como no voteStory */
   /* opts.w/opts.h: medidas no nome da foto (feed reserva o espaço); opts.thumb: miniatura da foto com esse nome */
   async upload(blob, opts = {}) {
     const cod = opts.thumb ? '' : codDe(blob), q = new URLSearchParams();
