@@ -39,7 +39,7 @@ if (CAP) fs.mkdirSync(CAP, { recursive: true });
     /* o estado do botão; "carregando" = rodinha, botão travado ou algo girando em cima dele (rxglow é só o brilho de 0,3 s ao acender) */
     const ve = (s) => p.evaluate((s) => { const b = document.querySelector(s); if (!b) return null; const a = getComputedStyle(b, '::after'), n = b.querySelector('span, .qrn'); return { on: b.classList.contains('liked') || b.classList.contains('on'), n: n ? parseInt(n.textContent, 10) || 0 : 0, carrega: b.classList.contains('espera') || b.disabled || b.getAttribute('aria-busy') === 'true' || !['none', 'rxglow'].includes(a.animationName) }; }, s);
     const toca = (s) => p.evaluate((s) => document.querySelector(s).click(), s);
-    const aviso = () => p.evaluate(() => { const t = document.getElementById('toast'); return { tx: t && t.classList.contains('show') ? t.textContent : '', jan: document.querySelectorAll('.overlay').length, tenta: /Tentar de novo/.test(document.body.innerText) }; });
+    const aviso = () => p.evaluate(() => { const t = document.getElementById('toast'); let vis = false; if (t && t.classList.contains('show')) { const r = t.getBoundingClientRect(); t.style.pointerEvents = 'auto'; vis = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === t; t.style.pointerEvents = ''; } /* por cima de tudo, não atrás da janela */ return { tx: vis ? t.textContent : '', jan: document.querySelectorAll('.overlay').length, tenta: /Tentar de novo/.test(document.body.innerText) }; });
     const lugar = async (nome, s, conta, cap) => {
       try {
         await p.waitForSelector(s); const v0 = await ve(s), jan = (await aviso()).jan;
@@ -61,7 +61,7 @@ if (CAP) fs.mkdirSync(CAP, { recursive: true });
     };
     const nl = (id) => `SELECT COUNT(*) AS n FROM likes WHERE post_id='${id}' AND user_id='${V.id}'`, nc = (id) => `SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id='${id}' AND user_id='${V.id}'`;
     if (quer('feed')) {
-    await vai('', 'nav.nav'); await toca('[data-action="view"][data-v="brasil"]'); await p.waitForSelector(`article.post[data-pid="${P}"]`); await sleep(400);
+    await vai('', 'nav.nav'); await toca('[data-action="view"][data-v="brasil"]'); await p.waitForSelector(`article.post[data-pid="${P}"]`); await sleep(400); await p.evaluate((id) => scrollTo(0, document.querySelector(`article.post[data-pid="${id}"]`).getBoundingClientRect().top + scrollY - 260), P); await sleep(300);
     await lugar('feed', `article.post[data-pid="${P}"] .act[data-action="like"]`, nl(P), 'feed');
     /* o feed é lido de novo com o raio a caminho: continua aceso e contado uma vez */
     sql(`DELETE FROM likes WHERE post_id='${P}'`); await vai('', 'nav.nav'); await toca('[data-action="view"][data-v="brasil"]'); await p.waitForSelector(`article.post[data-pid="${P}"]`); await sleep(400);

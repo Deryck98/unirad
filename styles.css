@@ -4347,6 +4347,7 @@ html[data-theme=dark] .ftb{background:#1b2538;color:#c9d3e4}
 #relog{position:fixed;inset:0;z-index:310;overflow-y:auto;overscroll-behavior:contain;background:var(--navy)}
 .sesfim{margin:0 0 14px;padding:12px 14px;border-radius:var(--r);background:#fff3d6;color:#5a3a00;font-weight:600;line-height:1.35;text-align:center}
 html[data-theme=dark] .sesfim{background:#2e2509;color:#f3d98a}
+body:has(#stv) #toast{z-index:95} /* o aviso aparece por cima do status (antes ficava atrás) */
 body:has(#relog) #toast{z-index:320}
 .falaig{margin-top:20px;text-align:center}.falaig p{margin:0}
 body.dark-welcome main.pad .falaig p b{color:#fff}
