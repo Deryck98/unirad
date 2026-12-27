@@ -4365,3 +4365,10 @@ html:root #gsheet .edav .btn+.btn{margin:0}
 /* ===== PAINEL E JANELAS DO APP: campo de motivo na janela de confirmação ===== */
 .reasonbox .pgcampo{display:block;margin:0 0 4px;text-align:left;font-weight:600}
 .reasonbox .pgcampo input{margin-top:6px;font-size:16px}
+/* ===== ERRO AO LADO DO CAMPO ===== */
+.cpmsg{color:var(--red);font-size:var(--fs2);font-weight:600;line-height:1.35;margin:6px 0 0;text-align:left}
+.check+.cpmsg{margin:-6px 0 12px}
+body.dark-welcome main.pad .cpmsg{color:#ff9b9b}
+html:root .cperr:not([type=checkbox]):not(.search):not(.mgrid),html:root .cperr.search input{border:1px solid var(--red)!important;box-shadow:0 0 0 1px var(--red)!important}
+html:root .cperr.mgrid,html:root input[type=checkbox].cperr{outline:2px solid var(--red);outline-offset:3px;border-radius:6px}
+.ctt label[hidden]{display:none}.ctt .chips{margin:6px 0 0}.ctt label{margin:8px 0 0}

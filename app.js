@@ -105,7 +105,10 @@ const ICONS = {
   play: '<polygon points="8 5 19 12 8 19 8 5" fill="currentColor"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'
 };
-const emptyState = (icon, title, text, act = '', label = '') => `<div class="empty"><span class="emic">${ic(icon, 28)}</span><b>${title}</b><p>${text}</p>${act ? `<button class="btn out sm" data-action="${act}">${label}</button>` : ''}</div>`;
+/* forte: botão principal (amarelo); v: valor extra do botão */
+const emptyState = (icon, title, text, act = '', label = '', forte = false, v = '') => `<div class="empty"><span class="emic">${ic(icon, 28)}</span><b>${title}</b><p>${text}</p>${act ? `<button class="btn${forte ? '' : ' out'} sm" data-action="${act}"${v ? ` data-v="${v}"` : ''}>${label}</button>` : ''}</div>`;
+/* listas de pessoas vazias: sempre o mesmo botão, que abre a busca já em Pessoas */
+const semGente = (title, text) => emptyState('users', title, text, 'busca-pessoas', 'Buscar colegas', true);
 const ic = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 const CATS = { geral: 'Geral', vagas: 'Vagas', concursos: 'Concurso', cursos: 'Cursos', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade' };
 
@@ -599,6 +602,10 @@ function modalSrhAll() {
     : `<div class="srhh"><span class="srh">Pesquisas recentes</span>${l.length ? '<button class="lnk" data-action="srh-ask">Limpar tudo</button>' : ''}</div>`;
   return `<div class="chatfs srhfs" role="dialog" aria-label="Histórico de busca"><header class="chh"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Histórico de busca</b><span style="width:44px"></span></header>
     <div class="chbody" id="srhall">${head}${l.length ? srhRows(l) : '<p class="muted small center pad8">Nenhuma pesquisa recente.</p>'}</div></div>`;
+}
+function abreBusca(tipo) {
+  ui.sr = { q: '', type: tipo, res: null, busy: false }; ui.srhAsk = false; if (!ui.trend && Store.mode === 'api' && ui.user) Store.trending().then((r) => { ui.trend = r.tags || []; const o = document.getElementById('srres'); if (o && ui.modal === 'search' && ui.sr && ui.sr.q.trim().length < 2) o.innerHTML = srResults(); }).catch(() => {}); if (tipo !== 'pessoas' || !ui.modal) return openModal('search');
+  ui.sr.volta = true; return openOver('search'); /* aberta de uma janela (Seguidores): o voltar volta para ela */
 }
 function srResults() {
   const s = ui.sr; if (!s) return '';
@@ -1495,12 +1502,10 @@ function bindCursoNovo() {
 }
 async function cursoEnviar(f, d) {
   const b = { titulo: String(d.get('titulo') || '').trim(), descricao: String(d.get('descricao') || '').trim(), modalidade: ui.cuMod || 'online', cidade: String(d.get('cidade') || '').trim(), preco: precoVal(d.get('preco')), link: String(d.get('link') || '').trim() };
-  if (b.titulo.length < 5) return err('Dê um título de pelo menos 5 letras.');
-  if (b.descricao.length < 10) return err('Escreva uma descrição curta (pelo menos 10 letras).');
-  if (b.modalidade === 'presencial' && b.cidade.length < 2) return err('Curso presencial: informe a cidade.');
+  const okLink = (v) => cuLinkOk(cuLinkNorm(v('link')));
+  if (falta(f, [rMin('titulo', 5, 'Dê um título de pelo menos 5 letras.'), rMin('descricao', 10, 'Escreva uma descrição curta, com pelo menos 10 letras.'), ['cidade', (v) => ((ui.cuMod || 'online') === 'presencial' && v('cidade').length < 2 ? 'Curso presencial: escreva a cidade.' : '')], ['link', (v) => (okLink(v) ? '' : 'Esse link não parece certo. Cole o endereço da página de compra, por exemplo: site.com/curso ou wa.me/5592999999999')]])) return;
   if (ui.cuO && !ui.cuO.auto && document.querySelector('#svCampo #svOnde')) { if (ui.cuO.m === 'reg' && !ui.cuO.r.length) return err('Escolha pelo menos uma região para o Destaque.'); b.onde = svEnvia(ui.cuO); }
   b.link = cuLinkNorm(b.link); { const lk = f.querySelector('input[data-link]'); if (lk && b.link) lk.value = b.link; }
-  if (!cuLinkOk(b.link)) return err('Esse link não parece certo. Cole o endereço da página de compra, por exemplo: site.com/curso ou wa.me/5592999999999');
   if (f.dataset.env) return; /* toque duplo: só um envio (não cria curso repetido) */
   f.dataset.env = '1'; err('');
   const E = ui.cuEdit, bt = f.querySelector('button[type=submit]'), ini = bt ? bt.innerHTML : '';
@@ -1595,13 +1600,10 @@ function ccContadores() {
 function ccContadoresMov() { document.querySelectorAll('#ccMovF input').forEach((i) => { const o = i.parentNode.nextElementSibling; i.addEventListener('input', () => { o.textContent = `${i.value.length}/${i.maxLength}`; }); }); }
 function ccDoForm(d) {
   const g = (n) => String(d.get('cc_' + n) || '').trim();
-  if (g('nome').length < 3) return { erro: 'Escreva o nome do concurso.' };
-  if (g('orgao').length < 2) return { erro: 'Escreva o órgão do concurso.' };
-  const v = g('vagas'); if (v && !/^\d{1,5}$/.test(v)) return { erro: 'Em vagas, escreva só o número.' };
-  const ate = ccData(g('ate')); if (!ate) return { erro: 'Escreva até quando vão as inscrições (dd/mm/aaaa).' };
-  const ed = ccHttps(g('edital')); if (!ed) return { erro: 'O link do edital precisa começar com https://' };
-  return { nome: g('nome'), orgao: g('orgao'), vagas: v ? +v : null, ate, edital: ed };
+  return { nome: g('nome'), orgao: g('orgao'), vagas: g('vagas') ? +g('vagas') : null, ate: ccData(g('ate')), edital: ccHttps(g('edital')) };
 }
+const CC_REGRAS = [['cc_nome', (v) => (v('cc_nome').length < 3 ? 'Escreva o nome do concurso.' : '')], ['cc_orgao', (v) => (v('cc_orgao').length < 2 ? 'Escreva o órgão do concurso.' : '')], ['cc_vagas', (v) => (!v('cc_vagas') || /^\d{1,5}$/.test(v('cc_vagas')) ? '' : 'Em vagas, escreva só o número.')],
+  ['cc_ate', (v) => (ccData(v('cc_ate')) ? '' : 'Escreva até quando vão as inscrições. Exemplo: 15/01/2027')], ['cc_edital', (v) => (ccHttps(v('cc_edital')) ? '' : 'O link do edital precisa começar com https://')]];
 function ccAbas() {
   const t = (c, l) => `<button type="button" role="tab" class="cctab${ui.cat === c ? ' on' : ''}" aria-selected="${ui.cat === c}" data-action="cat" data-c="${c}">${l}</button>`;
   return `<div class="cctabs" role="tablist" aria-label="Vagas e concursos">${t('vagas', '💼 Vagas')}${t('concursos', '🏛️ Concursos')}</div>`;
@@ -1648,10 +1650,9 @@ function modalCcMover() {
 }
 MODAIS_EXTRA.ccmover = () => modalCcMover();
 function ccMoverOk() {
-  const v = (n) => String((document.querySelector(`#ccMovF input[name="cc_${n}"]`) || {}).value || '').trim();
-  if (v('nome').length < 3) return err('Escreva o nome do concurso.');
-  const ate = ccData(v('ate')); if (!ate) return err('Escreva até quando vão as inscrições (dd/mm/aaaa).');
-  const ed = v('edital'); if (ed && !ccHttps(ed)) return err('O link do edital precisa começar com https://');
+  const m = document.getElementById('ccMovF'), v = (n) => String((m.querySelector(`input[name="cc_${n}"]`) || {}).value || '').trim(), ed = v('edital');
+  if (falta(m, [...CC_REGRAS.filter((r) => /nome|ate/.test(r[0])), ['cc_edital', (x) => (!x('cc_edital') || ccHttps(x('cc_edital')) ? '' : 'O link do edital precisa começar com https://')]], '#ccMovF')) return;
+  const ate = ccData(v('ate'));
   const id = ui.ccMov.id;
   ccMove(id, { nome: v('nome'), orgao: v('orgao'), vagas: null, ate, edital: ed ? ccHttps(ed) : '' }).then(() => { ui.ccMov = null; closeModal(); }).catch((e) => err(msgDe(e)));
 }
@@ -2679,6 +2680,11 @@ let installEvt = null;
 const standalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
 const installBtn = (cls = 'btn out') => (standalone() ? '' : `<button class="${cls}" data-action="install">${ic('download', 18)} Instalar app</button>`);
 
+/* aba Seguindo sem posts: não segue ninguém, ou segue quem ainda não publicou (o servidor diz qual) */
+function segVazio() {
+  if (!ui.segue) return semGente('Você ainda não segue ninguém', 'Encontre colegas e toque em Seguir. O que eles publicarem aparece aqui.');
+  return emptyState('msg', ui.cat === 'tudo' ? 'Quem você segue ainda não publicou' : 'Quem você segue ainda não publicou sobre isso', 'Veja o que há no Brasil todo.', 'view', 'Ver o Brasil todo', true, 'brasil');
+}
 function catEmpty() {
   if (ui.cat === 'enquete') return emptyState('poll', 'Nenhuma enquete ainda', 'Crie uma enquete e ouça a opinião dos colegas.', 'new-poll', 'Criar enquete');
   if (ui.cat === 'vagas') return isEst() ? emptyState('briefcase', 'Nenhuma vaga por aqui', 'Quando um colega divulgar uma vaga, ela aparece aqui.') : emptyState('briefcase', 'Nenhuma vaga por aqui', 'Sabe de uma vaga? Divulgue para os colegas.', 'new-post', 'Divulgar vaga');
@@ -4587,7 +4593,7 @@ function screenHome() {
     ${shortcuts()}
     ${retroConvite()}
     ${composer()}
-    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || (ui.view === 'seguindo' ? emptyState('users', 'Você ainda não segue ninguém', 'Toque no nome de um colega e escolha Seguir para ver as publicações dele aqui.', 'open-search', 'Buscar colegas') : catEmpty())}
+    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || (ui.view === 'seguindo' ? segVazio() : catEmpty())}
     ${moreHtml()}
   </main>`;
 }
@@ -5740,7 +5746,7 @@ function modalCvInt() {
   const c = ui.cvInt || {};
   if (c.ok) return sheet('Mensagem enviada', `<div class="dlyok"><span class="dlyokic">${ic('check', 28)}</span><b>Pronto! ${esc(c.nome || 'A pessoa')} recebe um aviso</b><p class="muted small">Ela decide se responde e se libera o contato dela. Os dados dela não aparecem até ela aprovar.</p><button class="btn big" data-action="close-modal">Fechar</button></div>`);
   return sheet('Tenho interesse', `<form data-form="cvint" novalidate><p class="muted small" style="margin:0 0 10px">Mande uma mensagem curta para ${esc(c.nome || 'esta pessoa')}. O contato dela só aparece se ela aprovar.</p>
-    ${c.semConta ? '<label>Seu nome <i class="req">*</i><input name="nome" maxlength="60" autocomplete="name" placeholder="Ex.: Recrutadora Exemplo" required></label><label>Seu contato <i class="req">*</i><input name="contato" maxlength="80" placeholder="E-mail ou telefone" required></label>' : ''}
+    ${c.semConta ? '<label>Seu nome <i class="req">*</i><input name="nome" maxlength="60" autocomplete="name" placeholder="Ex.: Recrutadora Exemplo" required></label>' + contatoCampo('Seu contato') : ''}
     <label>Mensagem <i class="req">*</i><textarea name="msg" rows="3" maxlength="300" placeholder="Ex.: Temos uma vaga de técnico em tomografia. Podemos conversar?" required></textarea></label>
     ${c.semConta ? '<p class="muted small">Sem conta no UniRad: no máximo 3 mensagens por hora.</p>' : ''}
     <div class="error" id="formError" role="alert"></div>
@@ -5755,7 +5761,7 @@ function modalCvPed() {
   const SIT = ['', 'Você liberou o seu contato.', 'Você respondeu pelo chat.', 'Você recusou este pedido.'];
   const topo = `<div class="cvped"><b>${esc(x.nome)}</b><small class="muted">${x.comConta ? 'Tem conta no UniRad' : 'Sem conta no UniRad'} · pelo seu currículo</small><p>"${esc(x.msg)}"</p>${x.contato ? `<small>Contato deixado: <b>${esc(x.contato)}</b></small>` : ''}</div>`;
   if (x.situacao) return sheet('Pedido de contato', `${topo}<p class="muted small">${SIT[x.situacao] || ''}</p>${x.comConta ? `<button class="btn big out" data-action="cv-ped" data-v="chat">Abrir conversa</button>` : ''}`);
-  if (d.lib) return sheet('Liberar meu contato', `<form data-form="cvlib" novalidate>${topo}<label>O contato que você quer enviar <i class="req">*</i><input name="contato" maxlength="80" placeholder="Ex.: seu WhatsApp ou e-mail" required></label>
+  if (d.lib) return sheet('Liberar meu contato', `<form data-form="cvlib" novalidate>${topo}${contatoCampo('O contato que você quer enviar')}
     <p class="muted small">Só ${esc(x.nome)} recebe, no sino. Nada mais do seu perfil é enviado.</p><div class="error" id="formError" role="alert"></div>
     <button class="btn big" type="submit">Enviar meu contato</button></form>`);
   return sheet('Pedido de contato', `${topo}
@@ -8027,10 +8033,25 @@ function modalUser() {
 
 const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { quiz: 'medal', dmfig: 'msg', cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
+/* NOVOS EM DESTAQUE: abrir Avisos zera o número do raio, mas os avisos só são marcados como lidos quando a pessoa SAI da tela (fecha, vai
+   para outra tela, troca de caixa ou põe o app no fundo). avPend guarda o que está em destaque: caixa, quantos e a hora da leitura. */
+let avPend = null, avIndo = null;
+const avFora = (box, n) => Math.max(0, (n || 0) - (avPend && avPend.box === box ? avPend.n : 0)); /* o que já está na tela não conta no raio */
+function avSai(fundo) {
+  const p = avPend; if (!p) return;
+  if (!fundo && ui.user && ui.notifs === p.d && (ui.modal === 'notifs' || (ui.stk || []).includes('notifs'))) return;
+  avPend = null; if (!ui.user) return;
+  avIndo = Promise.resolve(Store.readNotifs(p.box, p.ate, fundo)).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) avSai(true); });
+window.addEventListener('pagehide', () => avSai(true));
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
+  avSai(); if (avIndo) await avIndo; /* a leitura anterior termina antes de ler de novo */
   if (!(await busca('notifs', () => Store.notifs(box, true), (d) => { ui.notifs = d; }, seModal('notifs'), box))) return;
-  if (box === 'unirad' ? ui.user.ofcUnread : ui.user.unread) { if (box === 'unirad') ui.user.ofcUnread = 0; else ui.user.unread = 0; updateBell(); Store.readNotifs(box).catch(() => {}); }
+  const d = ui.notifs; if (!d || !ui.user || (box === 'unirad') !== (ui.nbox === 'unirad')) return;
+  if (d.unread) avPend = { box, n: d.unread, ate: d.agora, d };
+  if (box === 'unirad') ui.user.ofcUnread = 0; else ui.user.unread = 0; updateBell(); avSai();
 }
 /* Lote 3: junta os "seguiu você de volta" do mesmo período (Hoje, Esta semana, Anteriores) numa linha só.
    Só junta quem tem nome (anônimo nunca aparece aqui) e só quando são 2 ou mais. Não muda nada no servidor. */
@@ -8253,7 +8274,7 @@ async function pollUnread() {
     /* mensagens: o servidor só recalcula quando a hora da conversa mais recente mudou (a cada 5 min, recalcula de qualquer jeito) */
     const dl = ui.dmsDl && Date.now() - (ui.dmsAt || 0) < 300000 ? ui.dmsDl : 0;
     const r = await Store.unread(dl); if (r.dl !== undefined) ui.dmsDl = r.dl; if (r.dms !== undefined) ui.dmsAt = Date.now();
-    if (ui.user) { ui.user.unread = r.unread; if (r.ofcUnread !== undefined) ui.user.ofcUnread = r.ofcUnread; if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); } } catch { /* ignorado */ }
+    if (ui.user) { ui.user.unread = avFora('eu', r.unread); if (r.ofcUnread !== undefined) ui.user.ofcUnread = avFora('unirad', r.ofcUnread); if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); } } catch { /* ignorado */ }
 }
 setInterval(pollUnread, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); } });
@@ -8339,7 +8360,7 @@ function modalUList() {
   const title = (d.t === 'followers' ? 'Seguidores' : 'Seguindo') + (d.name ? ' · ' + d.name : '');
   if (!d.people) return sheet(title, espera('ulist'));
   const row = (r) => `<button class="frow ulrow" data-action="view-user" data-id="${r.id}">${ringSm(avatar(r.name, r.avatar, 'sm'), r.ring)}<span class="fname"><b>${nomeSelo(r.name, r)}</b><small class="muted">${r.me ? 'Você' : esc(r.role || '')}</small></span></button>`;
-  return sheet(title, `<div class="ulist">${d.people.map(row).join('') || emptyState('users', d.t === 'followers' ? 'Nenhum seguidor ainda' : 'Não segue ninguém ainda', '')}</div>`);
+  return sheet(title, `<div class="ulist">${d.people.map(row).join('') || (d.t === 'followers' ? semGente('Nenhum seguidor ainda', 'Encontre colegas da radiologia para seguir e conversar.') : semGente('Não segue ninguém ainda', 'Encontre colegas da radiologia para seguir.'))}</div>`);
 }
 function modalFollowers() {
   const d = ui.fol;
@@ -8347,11 +8368,11 @@ function modalFollowers() {
   const row = (r, btns) => `<div class="frow">${ringSm(avTap(presAvId(avatar(r.name, r.avatar, 'sm'), r.id), r.id, r.name), r.ring)}${presOn() && r.id !== 'unirad' ? `<span class="pv-wrap">${nm(r)}${presLn(r.id)}</span>` : nm(r)}${btns}</div>`;
   if (!d) return sheet('Seguidores e pedidos', espera('fol'));
   return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
-    ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || '<p class="muted small">Nenhum pedido no momento.</p>'}
+    ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || semGente('Nenhum pedido no momento', 'Quando alguém pedir para seguir você, aparece aqui.')}
     <h4 class="usec">Seguidores (${d.followers.length})</h4>
-    ${d.followers.map((r) => row(r, `<button class="btn out sm" data-action="req" data-act="remove" data-id="${r.id}">Remover</button>`)).join('') || emptyState('users', 'Ninguém segue você ainda', 'Publique e comente para os colegas encontrarem você.')}
+    ${d.followers.map((r) => row(r, `<button class="btn out sm" data-action="req" data-act="remove" data-id="${r.id}">Remover</button>`)).join('') || semGente('Ninguém segue você ainda', 'Siga colegas e comente: assim eles encontram você.')}
     <h4 class="usec" id="folFollowing">Seguindo (${(d.following || []).length})</h4>
-    ${(d.following || []).map((r) => row(r, `<button class="btn out sm" data-action="fol-unfollow" data-id="${r.id}">Deixar de seguir</button>`)).join('') || '<p class="muted small">Você ainda não segue ninguém. Toque em "Pessoas no UniRad" para encontrar colegas.</p>'}`);
+    ${(d.following || []).map((r) => row(r, `<button class="btn out sm" data-action="fol-unfollow" data-id="${r.id}">Deixar de seguir</button>`)).join('') || semGente('Você ainda não segue ninguém', 'Encontre colegas e toque em Seguir.')}`);
 }
 
 function modalBlocked() {
@@ -8847,7 +8868,7 @@ const popSilently = () => { ui.skipPop = 1; history.back(); };
 function openModal(m) { if (ui.modal === 'cfg' && m !== 'cfg' && !ui.overAbre) (ui.stk = ui.stk || []).push('cfg'); ui.modal = m; pushH(); render(); }
 function openOver(m) { (ui.stk = ui.stk || []).push(ui.modal); ui.overAbre = 1; try { openModal(m); } finally { ui.overAbre = 0; } }
 function backModal() { const de = ui.modal, r = backModal0(); if (de === 'story' && r === 'story' && ui.svVolta && ui.svVolta.length) { const v = ui.svVolta.pop(); ui.sv = v.sv; ui.svOne = v.svOne; ui.ringG = v.ringG; } else if (!r) ui.svVolta = []; return r; }
-function backModal0() { if (ui.modal === 'snew' && ui.vid) { vVolta(); return 'snew'; } if (ui.modal === 'chat' && ui.chat && ui.chat.busca) { ui.chat.busca = null; return 'chat'; } if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qdesafio' && ui.qd && ui.qd.tela === 'resp') { ui.qd.tela = ui.qd.volta || 'res'; return 'qdesafio'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; if (ui.modal !== 'cfg' && (ui.stk || []).slice(-1)[0] === 'cfg') return ui.stk.pop(); return null; }
+function backModal0() { if (ui.modal === 'snew' && ui.vid) { vVolta(); return 'snew'; } if (ui.modal === 'chat' && ui.chat && ui.chat.busca) { ui.chat.busca = null; return 'chat'; } if (ui.modal === 'quiz' && ui.qz && ui.qz.tela === 'rank') { ui.qz.tela = 'fim'; return 'quiz'; } if (ui.modal === 'qdesafio' && ui.qd && ui.qd.tela === 'resp') { ui.qd.tela = ui.qd.volta || 'res'; return 'qdesafio'; } if (ui.modal === 'qzadm' && ui.qza && ui.qza.tela === 'imp') { ui.qza.tela = null; return 'qzadm'; } if (ui.modal === 'snew' && ui.snVez && !ui.snEsc) { ui.snVez = false; return (ui.stk || []).pop() || null; } if (ui.modal === 'search' && ui.sr && ui.sr.volta) return (ui.stk || []).pop() || null; if (VOLTA_UM.has(ui.modal)) return (ui.stk || []).pop() || null; if (ui.modal === 'snew' && ui.snEsc) { ui.snEsc = null; return 'snew'; } if (ui.modal === 'stedit' && ui.stSair) { ui.stSair = false; return 'stedit'; } if (ui.modal === 'stedit' && ui.stPanel) { stSave(); ui.stPanel = ''; return 'stedit'; } if (ui.modal === 'stedit' && ui.stRes) { ui.stRes = null; ui.sn = null; ui.sharePost = null; return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stVezBase) { vezSai(); return (ui.stk || []).pop() || null; } if (ui.modal === 'stedit' && ui.stFoto) { snLimpa(); return 'snew'; } if (ui.modal === 'atupw' || (ui.modal === 'atu' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if (ui.modal === 'regpick' || ui.modal === 'regconf' || ui.modal === 'linksview' || ui.modal === 'linksedit' || ui.modal === 'linkform' || ui.modal === 'ofcedit' || ui.modal === 'gostos' || ui.modal === 'atalho' || ui.modal === 'gostosedit' || ui.modal === 'selodet') return (ui.stk || []).pop() || null; if (ui.modal === 'quiz' || ui.modal === 'qzadm' || ui.modal === 'agdedit' || ui.modal === 'evnew' || ui.modal === 'fb' || ui.modal === 'guide' || ui.modal === 'news' || ui.modal === 'renovar' || ui.modal === 'cortesia') return (ui.stk || []).pop() || null; if (ui.modal === 'comm' || ui.modal === 'commnew' || ui.modal === 'commmem' || ui.modal === 'commmanage' || ((ui.modal === 'post') && (ui.postComm || ui.postOfc))) return (ui.stk || []).pop() || null; if (ui.modal === 'pview' || (ui.modal === 'story' && ui.svOne) || ui.modal === 'shareto' || ui.modal === 'shareout' || ui.modal === 'chat' || ui.modal === 'cmenu' || ui.modal === 'rowmenu' || ui.modal === 'zoom' || ui.modal === 'srpost' || ui.modal === 'user' || ui.modal === 'ulist' || ui.modal === 'likers' || ui.modal === 'srhall' || ui.modal === 'place' || ui.modal === 'company' || ui.modal === 'pick' || ui.modal === 'rate' || ui.modal === 'link' || ui.modal === 'council' || ui.modal === 'demands' || ui.modal === 'dnew' || (ui.modal === 'comments' && (ui.stk || []).length)) return (ui.stk || []).pop() || null; if ((ui.modal === 'menu' || ui.modal === 'edit') && ui.menu && ui.menu.kind === 'comment' && ui.cpost) return 'comments'; if ((ui.modal === 'menu' || ui.modal === 'edit') && (ui.stk || []).length) return (ui.stk || []).pop() || null; if (ui.modal !== 'cfg' && (ui.stk || []).slice(-1)[0] === 'cfg') return ui.stk.pop(); return null; }
 function closeModal() { if (ui.modal) { ui.modal = backModal(); if (!ui.modal) ui.stk = []; popSilently(); } render(); }
 function openRootModal(html) { document.getElementById('modalRoot').innerHTML = html; ui.rootModal = true; pushH(); }
 function closeRootModal() { document.getElementById('modalRoot').innerHTML = ''; if (ui.rootModal) { ui.rootModal = false; popSilently(); } }
@@ -9176,6 +9197,9 @@ function render() {
   if (!ui.user) {
     $app.innerHTML = ui.bootFail ? screenBootFail() : ui.screen === 'signup' ? screenSignup() : ui.screen === 'login' ? screenLogin() : ui.screen === 'forgot' ? screenForgot() : ui.screen === 'reset' ? screenReset() : ui.pubDq ? screenPubDesafio() : ui.pubCurso ? screenPubCurso() : ui.pubCv ? screenPubCv() : ui.pubView ? screenPubPost() : screenWelcome();
     bindSignup();
+    /* "Tenho interesse" no currículo aberto por link, sem conta: a janela abre por cima da página */
+    if (ui.modal === 'cvint') { $app.insertAdjacentHTML('beforeend', modalCvInt()); if (ui.prevModal !== 'cvint') $app.querySelector('.overlay').classList.add('enter'); bindSheetDrag('gsheet'); }
+    ui.prevModal = ui.modal; cpConfere();
     return;
   }
   if (ui.sobrou && ui.modal !== 'post' && !(ui.stk || []).includes('post')) { fotosSobra(ui.sobrou); ui.sobrou = null; } /* fechou sem publicar */
@@ -9217,6 +9241,8 @@ function render() {
   if (ui.modal !== 'snew') stopCam();
   bindModal();
   travaPinta();
+  avSai();
+  cpConfere();
   gBioMede();
   verPinta();
   presAgenda();
@@ -9239,7 +9265,7 @@ async function refresh({ quiet = false } = {}) {
     if (ui.tab === 'inicio') {
       const posts = await Store.posts({ scope, cat: ui.cat });
       if (seq !== ui.seq) return;
-      ui.posts = ui.cat === 'concursos' ? ccOrdem(posts.posts) : posts.posts; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey(); zera('inicio');
+      ui.posts = ui.cat === 'concursos' ? ccOrdem(posts.posts) : posts.posts; ui.segue = !!posts.segue; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey(); zera('inicio');
       if (!quiet || !ui.stories) loadStories();
       if (!ui.sugg) loadSugg();
       if (ui.trend === undefined) loadTrend();
@@ -9615,8 +9641,93 @@ function cursoTrava() {
   box.hidden = !on; if (go) go.disabled = on;
 }
 const err = (m) => { if (m === SESSAO_MSG) return; const e = document.querySelector('#relog #formError') || document.getElementById('formError'); if (e) e.textContent = m; };
+/* ERRO AO LADO DO CAMPO. falta(f, [[campo, (v) => texto do erro ou ''], ...]) confere tudo de uma vez: marca cada campo errado (borda
+   vermelha e a frase logo embaixo), rola até o primeiro e devolve true se faltou algo. campo: o name do campo ou um seletor; v('nome') lê
+   o valor. A frase some sozinha quando a regra passa a valer. Erro geral (internet, servidor) continua no fim, junto do botão. */
+let cp = null;
+const cpEl = (f, c) => f.querySelector(/^\w+$/.test(c) ? `[name="${c}"]` : c);
+const cpVal = (f) => (n) => { const e = cpEl(f, n); return !e ? '' : e.type === 'checkbox' ? e.checked : e.type === 'password' ? e.value : e.value.trim(); };
+const cpCaixa = (e) => e.closest('.crtrbox,.search') || e;
+function cpLimpa() {
+  if (cp) for (const m of cp.on.values()) { m.p.remove(); m.e.removeAttribute('aria-invalid'); m.e.removeAttribute('aria-describedby'); cpCaixa(m.e).classList.remove('cperr'); }
+  cp = null;
+}
+function cpMarca(c, tx) {
+  const e = cpEl(cp.f, c); if (!e) return null;
+  const cx = cpCaixa(e), lb = e.closest('label'), p = document.createElement('p');
+  p.className = 'cpmsg'; p.id = 'cpmsg-' + (e.name || e.id || c.replace(/\W/g, '')); p.textContent = tx;
+  if (lb && !lb.classList.contains('check')) lb.appendChild(p); else (lb || cx).insertAdjacentElement('afterend', p);
+  cx.classList.add('cperr'); e.setAttribute('aria-invalid', 'true'); e.setAttribute('aria-describedby', p.id);
+  cp.on.set(c, { p, e }); return e;
+}
+const cpErro = (c) => { const v = cpVal(cp.f); for (const [k, r] of cp.regras) if (k === c) { const m = r(v); if (m) return m; } return ''; };
+/* refaz a conta só dos campos marcados: corrigiu, some; mudou o motivo, troca a frase; a tela foi redesenhada, marca de novo */
+function cpConfere() {
+  if (!cp) return;
+  if (!cp.f.isConnected) { const f = ui.modal === cp.modal && document.querySelector(cp.sel); if (!f) { cp = null; return; } cp.f = f; }
+  for (const [c, m] of [...cp.on]) {
+    const tx = cpErro(c), vivo = m.p.isConnected && m.e.isConnected;
+    if (tx && vivo) { if (m.p.textContent !== tx) m.p.textContent = tx; continue; }
+    m.p.remove(); m.e.removeAttribute('aria-invalid'); m.e.removeAttribute('aria-describedby'); cpCaixa(m.e).classList.remove('cperr'); cp.on.delete(c);
+    if (tx) cpMarca(c, tx);
+  }
+  if (!cp.on.size) cp = null;
+}
+for (const t of ['input', 'change', 'click']) document.addEventListener(t, () => { if (cp) setTimeout(cpConfere, 0); });
+/* deixa o campo e a frase à vista: abaixo do título da janela e acima do teclado e dos botões fixos */
+function cpRola(e, p) {
+  const alvo = e.closest('label') || cpCaixa(e); let sc = alvo.parentElement;
+  while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+  const pag = !sc || sc === document.body, vv = window.visualViewport, r = pag ? null : sc.getBoundingClientRect(), fixo = !pag && sc.querySelector('.stickybtns');
+  const topo = Math.max(vv ? vv.offsetTop : 0, r ? r.top : 0) + 64, fundo = Math.min(vv ? vv.offsetTop + vv.height : innerHeight, r ? r.bottom : innerHeight) - (fixo ? fixo.offsetHeight + 8 : 8);
+  const a = alvo.getBoundingClientRect(), b = p.getBoundingClientRect();
+  if (a.top >= topo && b.bottom <= fundo) return;
+  (pag ? window : sc).scrollBy({ top: a.top - topo - Math.max(0, (fundo - topo - (b.bottom - a.top)) / 3), behavior: 'instant' });
+}
+function falta(f, regras, sel) {
+  cpLimpa(); cp = { f, regras, on: new Map(), modal: ui.modal, sel: sel || `form[data-form="${f.dataset.form}"]` };
+  let geral = ''; for (const c of new Set(regras.map((r) => r[0]))) { const tx = cpErro(c); if (tx && !cpMarca(c, tx)) geral = geral || tx; }
+  if (!cp.on.size) { cp = null; if (geral) err(geral); return !!geral; }
+  /* o primeiro na ordem da tela */
+  const m = [...cp.on.values()].sort((x, y) => (x.p.compareDocumentPosition(y.p) & 4 ? -1 : 1))[0], e = m.e;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) e.focus({ preventScroll: true });
+  cpRola(e, m.p);
+  /* o teclado leva um instante para subir: confere de novo quando a parte visível da tela muda */
+  const vv = window.visualViewport, de = () => { if (m.p.isConnected) cpRola(e, m.p); };
+  if (vv) { vv.addEventListener('resize', de); setTimeout(() => vv.removeEventListener('resize', de), 1500); }
+  return true;
+}
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const rMin = (c, n, tx) => [c, (v) => (v(c).length < n ? tx : '')];
+const rEmail = (c) => [c, (v) => (EMAIL_OK.test(v(c)) ? '' : 'Digite um e-mail válido. Exemplo: nome@email.com')];
+const rCrtr = [['role', (v) => (v('role') ? '' : 'Escolha sua função.')], ['crtr', (v) => (/^\d{3,6}$/.test(v('crtr').replace(/\D/g, '')) ? '' : 'Digite o número do CRTR, só os números.')], ['#regionSearch', () => (ui.regionPick ? '' : 'Escolha a região do seu CRTR na lista.')]];
+const rTermos = ['terms', (v) => (v('terms') ? '' : `Marque a caixinha: é preciso ter ${IDADE_MIN} anos ou mais.`)];
+const rSenha = [rMin('password', 8, 'A senha precisa ter pelo menos 8 caracteres.'), ['password2', (v) => (!v('password2') ? 'Digite a senha de novo.' : v('password2') !== v('password') ? 'As senhas não são iguais. Digite de novo.' : '')]];
+const rEst = [['mat', (v) => { const m = matNorm(v('mat')); return ui.estFix && matNorm(ui.estFix.mat) === m ? '' : matErro(m); }], rMin('school', 3, 'Digite o nome da escola ou faculdade.')];
+const rCurso = ['course', (v) => (EST_CURSOS.includes(v('course')) ? '' : 'Escolha o seu curso.')];
+const rAgd = [['agdDia', (v) => (!v('agdDia') ? 'Escolha o dia.' : v('agdHora') ? agdConfere(deManaus(v('agdDia'), v('agdHora'))) : '')], ['agdHora', (v) => (v('agdHora') ? '' : 'Escolha a hora.')]];
+/* o servidor recusou a senha digitada: o erro também é do campo */
+const SENHA_CAMPO = { senha: 'atual', delete: 'password', atupw: 'password' };
+function senhaErrada(f, kind, e) {
+  const c = SENHA_CAMPO[kind]; if (!c || e.sessao || !/senha (atual )?(está errada|incorreta)/i.test(e.message || '')) return false;
+  const era = cpVal(f)(c); return falta(f, [[c, (v) => (v(c) === era ? msgDe(e) : '')]]);
+}
+/* CONTATO (WhatsApp ou e-mail): a pessoa escolhe, e cada um abre o teclado certo no celular. Vai para o servidor num texto só, na mesma
+   coluna de sempre; os contatos antigos continuam aparecendo como foram escritos. */
+const contatoCampo = (t) => `<div class="field ctt"><span id="cttT">${t} <i class="req">*</i></span><div class="chips" role="group" aria-labelledby="cttT"><button type="button" class="chip2 on" data-action="ctt" data-v="zap" aria-pressed="true">WhatsApp</button><button type="button" class="chip2" data-action="ctt" data-v="mail" aria-pressed="false">E-mail</button></div>
+    <input type="hidden" name="ctt" value="zap"><label id="cttZap">Número com DDD<input name="zap" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="20" placeholder="Ex.: 92999990000"></label>
+    <label id="cttMail" hidden>Endereço de e-mail<input name="mail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="voce@email.com"></label></div>`;
+const rContato = [['zap', (v) => (v('ctt') !== 'zap' || zapNumero(v('zap')) ? '' : 'Digite o WhatsApp com DDD, só os números. Exemplo: 92999990000')], ['mail', (v) => (v('ctt') !== 'mail' || EMAIL_OK.test(v('mail')) ? '' : 'Digite um e-mail válido. Exemplo: nome@email.com')]];
+const contatoDe = (f) => { const v = cpVal(f); if (v('ctt') === 'mail') return v('mail'); const n = zapNumero(v('zap')).slice(2); return `(${n.slice(0, 2)}) ${n.slice(2, -4)}-${n.slice(-4)}`; };
+function contatoTroca(el) {
+  const f = el.closest('form'), k = el.dataset.v; f.elements.ctt.value = k;
+  for (const b of f.querySelectorAll('[data-action="ctt"]')) { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  document.getElementById('cttZap').hidden = k !== 'zap'; document.getElementById('cttMail').hidden = k !== 'mail'; f.elements[k].focus();
+}
+/* WhatsApp: só entram números; colou com +55, o 55 sai */
+document.addEventListener('input', (ev) => { const i = ev.target; if (i.name !== 'zap' || !i.closest('.ctt')) return; let n = i.value.replace(/\D/g, ''); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); n = n.slice(0, 11); if (n !== i.value) i.value = n; });
 /* o que cada formulário diz enquanto envia */
-const ANDA_FORM = { login: 'Entrando…', atupw: 'Entrando…', signup: 'Criando sua conta…', commnew: 'Criando…', evnew: 'Publicando…', news: 'Enviando…', delete: 'Apagando…', forgot: 'Enviando…', delay: 'Enviando…', mopedido: 'Enviando…', fb: 'Enviando…', cvlib: 'Enviando…' };
+const ANDA_FORM = { login: 'Entrando…', atupw: 'Entrando…', signup: 'Criando sua conta…', commnew: 'Criando…', evnew: 'Publicando…', news: 'Enviando…', delete: 'Apagando…', forgot: 'Enviando…', delay: 'Enviando…', mopedido: 'Enviando…', fb: 'Enviando…', cvint: 'Enviando…', cvlib: 'Enviando…' };
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (on) f.dataset.foi = '1'; andamento(b, on ? ANDA_FORM[f.dataset.form] || 'Salvando…' : ''); };
 /* o envio falhou: o botão vira "Tentar de novo" até a pessoa mexer em algum campo */
 function formTenta(f, rot) {
@@ -9713,6 +9824,7 @@ async function cliques(ev) {
     if ((a.startsWith('cu-') || a.startsWith('adm-cu-')) && ((await cursoAcao(a, el)) || (await cursoAcao2(a, el)))) return; /* aba Cursos e Meus cursos; painel: aba Cursos */
     if (a === 'close-modal') {
       if (ev.target.closest('[data-stop]') && !ev.target.closest('button[data-action="close-modal"]')) return;
+      if (!ui.user && !ui.rootModal && ui.modal === 'cvint') return closeModal();
       if (!ui.user) { closeRootModal(); return; }
       if (el.tagName === 'BUTTON' && el.closest('form[data-form="post"]') && formPost() && formPost().dataset.env && Store.enviando && Store.enviando()) return Store.cancelaEnvio(); /* "Cancelar" durante o envio das fotos: para o envio, o texto fica */
       return void saiJanela();
@@ -9819,8 +9931,8 @@ async function cliques(ev) {
       const rt = ui.rt, i1 = document.getElementById('pickName'), i2 = document.getElementById('pickCo');
       if (i1) rt.pname = i1.value; if (i2) rt.cname = i2.value;
       const pname = String(rt.pname || '').trim().replace(/\s+/g, ' '), cname = String(rt.cname || '').trim().replace(/\s+/g, ' ');
-      if (!rt.placeId && pname.length < 3) return err('Digite o nome do local.');
-      if (rt.employer === 'company' && cname.length < 3) return err('Digite o nome da empresa ou escolha "O próprio local".');
+      const lido = (id) => String((document.getElementById(id) || {}).value || '').trim();
+      if (falta(document.getElementById('gsheet'), [['#pickName', () => (!rt.placeId && lido('pickName').length < 3 ? 'Digite o nome do local.' : '')], ['#pickCo', () => (ui.rt.employer === 'company' && lido('pickCo').length < 3 ? 'Digite o nome da empresa ou escolha "O próprio local".' : '')]], '#gsheet')) return;
       let pd, cd;
       if (!(await faz(el, async () => {
         if (!rt.placeId) rt.placeId = await Store.createPlace(pname, rt.kind);
@@ -9885,7 +9997,8 @@ async function cliques(ev) {
     if (a === 'send-demand') {
       const dn = ui.dnew, t = document.getElementById('dtext'); if (!dn || dn.busy) return; dn.text = t ? t.value : '';
       const pinta = (on) => { dn.busy = on; const b = document.querySelector('[data-action="send-demand"]'); if (b) { b.disabled = on; b.innerHTML = dnBtn(dn); } };
-      err(''); pinta(true);
+      err(''); { const g = document.getElementById('gsheet'); if (g && falta(g, [['#dtext', () => { const i = document.getElementById('dtext'), x = i ? i.value.trim().replace(/\s+/g, ' ') : ''; return x.length < 10 ? 'Escreva a cobrança com pelo menos 10 letras.' : /https?:\/\//i.test(x) ? 'Não coloque links na cobrança.' : ''; }]], '#gsheet')) return; }
+      pinta(true);
       try { await Store.createDemand(dn.body, dn.text, cidDe('cobranca', [dn.body, dn.text.trim()])); } catch (e) { pinta(false); if (ui.modal === 'dnew' && ui.dnew === dn) err(msgDe(e)); else toast(msgDe(e)); return; }
       dn.busy = false; tent.delete('cobranca');
       ui.demands = null; if (ui.modal === 'dnew' && ui.dnew === dn) closeModal(); zera('demands'); await buscaCobr(); render(); toast('Cobrança publicada.'); return;
@@ -10500,7 +10613,9 @@ async function cliques(ev) {
     }
     if (a === 'calc-dur') { ui.calc.dur = Number(el.dataset.v); document.querySelectorAll('#calcDur .chip2').forEach((b) => b.classList.toggle('on', b.dataset.v === el.dataset.v)); const out = document.getElementById('calcOut'); if (out) out.innerHTML = calcOutHtml(); return; }
     if (a === 'open-tag') { ui.sr = { q: '#' + el.dataset.tag, type: 'tudo', res: null, busy: false }; ui.modal = null; openModal('search'); return runSearch(0); }
-    if (a === 'open-search') { ui.sr = { q: '', type: 'tudo', res: null, busy: false }; ui.srhAsk = false; if (!ui.trend && Store.mode === 'api' && ui.user) Store.trending().then((r) => { ui.trend = r.tags || []; const o = document.getElementById('srres'); if (o && ui.modal === 'search' && ui.sr && ui.sr.q.trim().length < 2) o.innerHTML = srResults(); }).catch(() => {}); return openModal('search'); }
+    if (a === 'open-search') return abreBusca('tudo');
+    if (a === 'ctt') return contatoTroca(el);
+    if (a === 'busca-pessoas') return abreBusca('pessoas');
     if (a === 'sr-tag') { if (!ui.sr) return; ui.sr.q = '#' + el.dataset.tag; const i = document.getElementById('srq'); if (i) i.value = ui.sr.q; srhAdd({ k: 't', q: ui.sr.q }); return runSearch(0); }
     if (a === 'sr-atalho') {
       /* sai da busca e faz o mesmo que o atalho do Início; o voltar volta para onde estava antes da busca */
@@ -11088,17 +11203,13 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const kind = f.dataset.form;
   const d = new FormData(f);
-  err(''); delete f.dataset.foi;
+  err(''); cpLimpa(); delete f.dataset.foi;
   try {
     if (kind === 'signup1') {
       const name = String(d.get('name') || '').trim();
       const email = String(d.get('email') || '').trim();
       const password = String(d.get('password') || '');
-      if (name.length < 5) return err('Digite seu nome completo.');
-      if (/\d/.test(name)) return err('Digite seu nome completo, sem números (não pedimos CPF).');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
-      if (password.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
-      if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');
+      if (falta(f, [['name', (v) => (v('name').length < 5 ? 'Digite seu nome completo.' : /\d/.test(v('name')) ? 'Digite seu nome completo, sem números (não pedimos CPF).' : '')], rEmail('email'), ...rSenha])) return;
       if (Store.mode === 'api' && ui.emailOk !== email) {
         if (ui.motivo) return; if (document.activeElement) document.activeElement.blur();
         const certo = await janelinha('Confira seu e-mail', `<b>Confira seu e-mail</b><p class="mailg">${esc(email)}</p><p class="envtx">Confira seu e-mail. Se errar uma letra, você não consegue recuperar a senha.</p><button type="button" class="btn big" data-why="ok">Está certo</button><button type="button" class="btn big out" data-why="">Corrigir</button>`);
@@ -11110,9 +11221,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'estfix') {
       const mat = matNorm(d.get('mat')), school = String(d.get('school') || '').trim(), course = String(d.get('course') || '');
-      const me = ui.estFix && matNorm(ui.estFix.mat) === mat ? '' : matErro(mat); if (me) return err(me); /* travas só quando a matrícula muda */
-      if (school.length < 3) return err('Digite o nome da escola ou faculdade.');
-      if (!EST_CURSOS.includes(course)) return err('Escolha o seu curso.');
+      if (falta(f, [...rEst, rCurso])) return; /* travas só quando a matrícula muda */
       busy(f, true);
       try { await Store.estudanteSalva({ mat, school, course }); }
       finally { busy(f, false); }
@@ -11121,9 +11230,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'crtrfix') {
       const role = String(d.get('role') || ''), num = String(d.get('crtr') || '').replace(/\D/g, '');
-      if (!role) return err('Escolha sua função.');
-      if (!/^\d{3,6}$/.test(num)) return err('Digite o número do CRTR (só os números).');
-      if (!ui.regionPick) return err('Escolha a região do seu CRTR.');
+      if (falta(f, rCrtr)) return;
       busy(f, true);
       try { await Store.crtrFix({ crtr: num + (role.startsWith('Tecnólogo') ? 'N' : 'T'), region: ui.regionPick }); }
       finally { busy(f, false); }
@@ -11132,9 +11239,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'becomecrtr') {
       const role = String(d.get('role') || ''), num = String(d.get('crtr') || '').replace(/\D/g, '');
-      if (!role) return err('Escolha sua função.');
-      if (!/^\d{3,6}$/.test(num)) return err('Digite o número do CRTR (só os números).');
-      if (!ui.regionPick) return err('Escolha a região do seu CRTR.');
+      if (falta(f, rCrtr)) return;
       busy(f, true);
       try { await Store.becomeCrtr({ crtr: num + (role.startsWith('Tecnólogo') ? 'N' : 'T'), region: ui.regionPick }); }
       finally { busy(f, false); }
@@ -11145,12 +11250,7 @@ document.addEventListener('submit', async (ev) => {
     if (kind === 'signup' && d.get('kind') === 'estudante') {
       const { name, email, password } = ui.sd;
       const mat = matNorm(d.get('mat'));
-      const me = matErro(mat); if (me) return err(me);
-      if (String(d.get('school') || '').trim().length < 3) return err('Digite o nome da escola ou faculdade.');
-      if (!EST_CURSOS.includes(String(d.get('course') || ''))) return err('Escolha o seu curso.');
-      if (!ui.regionPick) return err('Escolha a região onde você estuda.');
-      if (!d.get('decl')) return err('Confirme que as informações são verdadeiras.');
-      if (!d.get('terms')) return err(`Marque a caixinha: é preciso ter ${IDADE_MIN} anos ou mais.`);
+      if (falta(f, [...rEst, ['#regionSearch', () => (ui.regionPick ? '' : 'Escolha na lista a região onde você estuda.')], rCurso, ['decl', (v) => (v('decl') ? '' : 'Marque a caixinha: confirme que as informações são verdadeiras.')], rTermos])) return;
       busy(f, true);
       try { ui.user = await Store.signup({ kind: 'estudante', name, email, password, course: String(d.get('course') || ''), school: String(d.get('school')).trim(), mat, decl: true, idade: true, region: ui.regionPick, anon: false, website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
@@ -11161,10 +11261,7 @@ document.addEventListener('submit', async (ev) => {
       const { name, email, password } = ui.sd;
       const digits = String(d.get('crtr') || '').replace(/\D/g, '');
       const crtr = digits.padStart(5, '0') + (String(d.get('role')).startsWith('Tecnólogo') ? 'N' : 'T');
-      if (digits.length < 3 || digits.length > 6) return err('Digite o número do CRTR (só os números).');
-      if (!d.get('role')) return err('Escolha sua função.');
-      if (!ui.regionPick) return err('Escolha a região do seu CRTR.');
-      if (!d.get('terms')) return err(`Marque a caixinha: é preciso ter ${IDADE_MIN} anos ou mais.`);
+      if (falta(f, [...rCrtr, rTermos])) return;
       busy(f, true);
       try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), idade: true, region: ui.regionPick, anon: !!d.get('anon'), website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
@@ -11173,7 +11270,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'forgot') {
       const email = String(d.get('email') || '').trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
+      if (falta(f, [rEmail('email')])) return;
       busy(f, true);
       try { await Store.requestPassword(email); }
       finally { busy(f, false); }
@@ -11182,8 +11279,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'reset') {
       const password = String(d.get('password') || '');
-      if (password.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
-      if (password !== String(d.get('password2') || '')) return err('As senhas não são iguais. Digite de novo.');
+      if (falta(f, rSenha)) return;
       busy(f, true);
       try { ui.user = await Store.resetPassword(ui.resetToken, password); }
       finally { busy(f, false); }
@@ -11192,6 +11288,7 @@ document.addEventListener('submit', async (ev) => {
       await refresh(); return voltaAbre();
     }
     if (kind === 'login') {
+      if (falta(f, [rEmail('email'), rMin('password', 1, 'Digite a sua senha.')])) return;
       busy(f, true);
       let u; try { u = await Store.login(String(d.get('email') || '').trim(), String(d.get('password') || '')); }
       finally { busy(f, false); }
@@ -11201,7 +11298,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'mopedido') {
       const name = String(d.get('name') || '').trim().replace(/\s+/g, ' ');
-      if (name.length < 3) return err('Digite o nome.');
+      if (falta(f, [rMin('name', 3, 'Digite o nome, com pelo menos 3 letras.')])) return;
       busy(f, true);
       try { await Store.muralPedido({ kind: ui.moPed || 'hospital', name }); } finally { busy(f, false); }
       closeModal(); feito('Pedido enviado. Avisamos na lista quando for incluído.'); return;
@@ -11209,10 +11306,9 @@ document.addEventListener('submit', async (ev) => {
     if (kind === 'delay') {
       const mo = ui.mo && !ui.mo.off ? ui.mo : null;
       const hospital = mo ? '' : String(d.get('hospital') || '').trim();
-      if (mo && !mo.pl) return err('Escolha o local na lista.');
-      if (!mo && !hospital) return err('Informe o hospital ou a clínica.');
+      const doMes = () => (Object.keys(ui.dsel).length ? '' : 'Marque pelo menos um mês em atraso.');
+      if (falta(f, [mo ? ['#moQ', () => (mo.pl ? '' : 'Escolha o local na lista.')] : rMin('hospital', 1, 'Escreva o nome do hospital ou da clínica.'), ['#mgrid', doMes]])) return;
       const items = Object.entries(ui.dsel).map(([month, days]) => ({ month, days: Math.max(0, Math.min(31, Number(days) || 0)) }));
-      if (!items.length) return err('Marque pelo menos um mês em atraso.');
       busy(f, true);
       try { await Store.addDelay(mo ? { placeId: mo.pl.id, companyId: mo.co ? mo.co.id : '', type: String(d.get('type')), items } : { hospital, type: String(d.get('type')), items }); }
       finally { busy(f, false); }
@@ -11224,7 +11320,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'fb') {
       const text = String(d.get('text') || '').trim();
-      if (text.length < 5) return err('Conte um pouco mais, em pelo menos uma frase.');
+      if (falta(f, [rMin('text', 5, 'Conte um pouco mais, em pelo menos uma frase.')])) return;
       busy(f, true);
       try { await Store.sendFeedback(String(d.get('kind')), text); } finally { busy(f, false); }
       closeModal(); feito('Enviado. Obrigado por ajudar o UniRad!'); return;
@@ -11232,15 +11328,14 @@ document.addEventListener('submit', async (ev) => {
     if (kind === 'cursonew') return await cursoEnviar(f, d);
     if (kind === 'evnew') {
       const title = String(d.get('title') || '').trim();
-      if (title.length < 3) return err('Dê um título para o evento.');
-      if (!d.get('date')) return err('Informe a data do evento.');
+      if (falta(f, [rMin('title', 3, 'Dê um título para o evento.'), rMin('date', 1, 'Escolha a data do evento.')])) return;
       busy(f, true);
       try { const ev1 = { title, kind: String(d.get('kind')), date: String(d.get('date')), time: String(d.get('time') || ''), place: String(d.get('place') || '').trim(), description: String(d.get('description') || '').trim(), scope: String(d.get('scope')) }; await Store.createEvent({ ...ev1, cid: cidDe('evento', ev1) }); tent.delete('evento'); } finally { busy(f, false); }
       closeModal(); feito('Evento divulgado.'); loadAgenda(); return;
     }
     if (kind === 'commnew') {
       const name = String(d.get('name') || '').trim().replace(/\s+/g, ' ');
-      if (name.length < 3) return err('Dê um nome de pelo menos 3 letras.');
+      if (falta(f, [rMin('name', 3, 'Dê um nome de pelo menos 3 letras.')])) return;
       busy(f, true);
       let r;
       try { const c1 = { name, description: String(d.get('description') || '').trim(), color: ui.commColor || 0 }; r = await Store.createCommunity({ ...c1, cid: cidDe('comunidade', c1) }); tent.delete('comunidade'); } finally { busy(f, false); }
@@ -11250,13 +11345,13 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'agdedit') {
       const text = String(d.get('text') || '').trim();
-      if (text.length < 3) return err('Escreva algo na publicação.');
       const it = (ui.agd && ui.agd.itens || []).find((x) => x.id === f.dataset.id);
       if (!it) return closeModal();
+      if (falta(f, [rMin('text', 3, 'Escreva algo na publicação.')])) return;
       let quando = deManaus(d.get('agdDia'), d.get('agdHora'));
       const p0 = manausPartes(it.quando);
       if (String(d.get('agdDia')) === p0.dia && String(d.get('agdHora')) === p0.hora) quando = it.quando; /* horário igual: fica como estava */
-      else { const e1 = agdConfere(quando); if (e1) return err(e1); }
+      else if (falta(f, rAgd)) return;
       busy(f, true);
       let r;
       try { r = await Store.editAgendado(it.id, { text, quando }); } finally { busy(f, false); }
@@ -11265,13 +11360,12 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'post') {
       const text = String(d.get('text') || '').trim();
-      if (text.length < 3) return err('Escreva algo na publicação.');
-      const cat = String(d.get('cat'));
+      const cat = String(d.get('cat')), ehCc = cat === 'concursos' && !ui.postComm;
       if (cat === 'cursos' && cursoBloq()) return err('Para divulgar curso, cadastre na aba Cursos.');
       const poll = cat === 'enquete' ? [1, 2, 3, 4].map((n) => String(d.get('poll' + n) || '').trim()).filter(Boolean) : null;
-      if (cat === 'enquete' && poll.length < 2) return err('A enquete precisa de pelo menos 2 opções.');
-      const concurso = cat === 'concursos' && !ui.postComm ? ccDoForm(d) : null;
-      if (concurso && concurso.erro) return err(concurso.erro);
+      const opc = (c) => [c, (v) => ([1, 2, 3, 4].filter((n) => v('poll' + n)).length < 2 && !v(c) ? 'Escreva esta opção: a enquete precisa de pelo menos 2.' : '')];
+      if (falta(f, [rMin('text', 3, cat === 'enquete' ? 'Escreva a pergunta da enquete.' : 'Escreva algo na publicação.'), ...(poll ? [opc('poll1'), opc('poll2')] : []), ...(ehCc ? CC_REGRAS : []), ...(d.get('agendar') ? rAgd : [])])) return;
+      const concurso = ehCc ? ccDoForm(d) : null;
       if (Store.mode === 'api' && !d.get('official') && !f.dataset.vendaOk && temLinkVenda(text, cat === 'vagas' || cat === 'concursos')) { ui.postForm = f; return openOver('vendapub'); }
       if (f.dataset.env) return; /* toque duplo: um envio só */
       /* anônimo com perfil privado: avisa antes (na comunidade não: lá os membros veem) */
@@ -11285,8 +11379,8 @@ document.addEventListener('submit', async (ev) => {
       if (avisoGeral && f.dataset.alcOk !== text) { if (!(await alcancePergunta('aviso', f.querySelector('#postGo')))) return; const g = formPost(); if (!g) return; g.dataset.alcOk = text; if (g !== f) return g.requestSubmit(); }
       const pub = pubFases(f, d.get('agendar') ? 'Agendando…' : avisoGeral ? 'Enviando…' : 'Publicando…');
       if (d.get('agendar')) {
-        const quando = deManaus(d.get('agdDia'), d.get('agdHora')), e1 = agdConfere(quando);
-        if (e1) { pub.volta(); return err(e1); }
+        const quando = deManaus(d.get('agdDia'), d.get('agdHora'));
+        if (falta(f, rAgd)) return pub.volta(); /* o horário pode ter vencido enquanto a pessoa respondia uma pergunta */
         pub.liga();
         try {
           const fx = await sobeFotos(pub.foto);
@@ -11318,19 +11412,18 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'cvint') {
       const c = ui.cvInt; if (!c || c.busy) return;
-      const fe = document.getElementById('formError'), b = { msg: String(d.get('msg') || '').trim() };
-      if (c.semConta) { b.nome = String(d.get('nome') || '').trim(); b.contato = String(d.get('contato') || '').trim(); if (b.nome.length < 2 || b.contato.length < 5) { if (fe) fe.textContent = 'Preencha seu nome e um contato.'; return; } }
-      if (b.msg.length < 5) { if (fe) fe.textContent = 'Escreva uma mensagem curta.'; return; }
-      c.busy = true; render();
-      try { await Store.cvInteresse(c.slug, b, c.semConta); c.ok = true; } catch (e) { c.busy = false; render(); const f2 = document.getElementById('formError'); if (f2) f2.textContent = msgDe(e); return; }
-      c.busy = false; return render();
+      if (falta(f, [...(c.semConta ? [rMin('nome', 2, 'Escreva o seu nome.'), ...rContato] : []), rMin('msg', 5, 'Escreva uma mensagem curta.')])) return;
+      const b = { msg: String(d.get('msg') || '').trim(), ...(c.semConta ? { nome: String(d.get('nome') || '').trim(), contato: contatoDe(f) } : {}) };
+      c.busy = true; busy(f, true); /* sem redesenhar: nada do que foi escrito se perde se der erro */
+      try { await Store.cvInteresse(c.slug, b, c.semConta); c.ok = true; } finally { c.busy = false; busy(f, false); }
+      return render();
     }
     if (kind === 'cvlib') {
       const x = ui.cvPed && ui.cvPed.p; if (!x) return;
-      const contato = String(d.get('contato') || '').trim(); const fe = document.getElementById('formError');
-      if (contato.length < 5) { if (fe) fe.textContent = 'Escreva o contato que você quer enviar.'; return; }
+      if (falta(f, rContato)) return;
       busy(f, true);
-      try { await Store.cvPedidoAcao(x.id, { acao: 'liberar', contato }); x.situacao = 1; ui.cvPed.lib = false; toast('Contato enviado.'); } catch (e) { if (fe) fe.textContent = msgDe(e); return; } finally { busy(f, false); }
+      try { await Store.cvPedidoAcao(x.id, { acao: 'liberar', contato: contatoDe(f) }); } finally { busy(f, false); }
+      x.situacao = 1; ui.cvPed.lib = false; feito('Contato enviado.');
       return render();
     }
     if (kind === 'ofcp') {
@@ -11342,7 +11435,7 @@ document.addEventListener('submit', async (ev) => {
     if (kind === 'linkf') { const b = document.querySelector('[data-action="link-save"]'); if (b) b.click(); return; }
     if (kind === 'profile') {
       const dn = String(d.get('dname') || '').trim().replace(/\s+/g, ' ');
-      if (dn.length < 2) return err('Digite o nome que vai aparecer (mínimo 2 letras).');
+      if (falta(f, [rMin('dname', 2, 'Digite o nome que vai aparecer, com pelo menos 2 letras.')])) return;
       const p = { name: dn, bio: String(d.get('bio') || '').trim(), trainings: String(d.get('trainings') || '').trim(), experience: String(d.get('experience') || '').trim(), workplace: String(d.get('workplace') || '').trim(), cover: Number(d.get('cover')) || 0 };
       busy(f, true);
       try { await Store.saveProfile(p); } finally { busy(f, false); }
@@ -11356,28 +11449,27 @@ document.addEventListener('submit', async (ev) => {
     if (kind === 'news') {
       const cap = String(d.get('cap') || '').trim(), sr = String(d.get('src') || '').trim();
       if (f.dataset.kind === 'novidade') {
-        if (cap.length < 10) return err('Escreva o texto da novidade.');
+        if (falta(f, [rMin('cap', 10, 'Escreva o texto da novidade.')])) return;
         if (f.dataset.alcOk !== cap) { ui.newsCap = cap; if (!(await alcancePergunta('novidade', f.querySelector('[type=submit]')))) return; const g = document.querySelector('.overlay form[data-form="news"]'); if (!g) return; g.dataset.alcOk = cap; if (g !== f) return g.requestSubmit(); }
         busy(f, true);
         try { const image = ui.newsBlob ? await uploadPostPhoto(ui.newsBlob, subir) : null; await Store.addPost({ cid: cidDe('news', cap, ui.newsBlob), cat: 'novidade', scope: 'brasil', anon: false, official: true, image, text: cap }); tent.delete('news'); } finally { busy(f, false); }
         ui.newsBlob = null; ui.newsCap = ''; closeModal(); feito('Novidade publicada.'); return refresh({ quiet: true });
       }
-      if (!ui.newsBlob) return err('Escolha a imagem da notícia.');
-      if (cap.length < 10) return err('Escreva a descrição da notícia.');
-      if (sr.length < 3) return err('Informe a fonte. Notícia sem fonte não sai.');
+      if (falta(f, [['[data-action="news-pick"]', () => (ui.newsBlob ? '' : 'Escolha a imagem da notícia.')], rMin('cap', 10, 'Escreva a descrição da notícia.'), rMin('src', 3, 'Escreva a fonte. Notícia sem fonte não sai.')])) return;
       busy(f, true);
       try { const image = await uploadPostPhoto(ui.newsBlob, subir); await Store.addPost({ cid: cidDe('news', [cap, sr], ui.newsBlob), cat: 'geral', scope: 'brasil', anon: false, official: true, image, text: `📰 ${cap}\n\nFonte: ${sr}` }); tent.delete('news'); } finally { busy(f, false); }
       ui.newsBlob = null; closeModal(); feito('Notícia publicada.'); return refresh({ quiet: true });
     }
     if (kind === 'edit') {
       const t = String(d.get('text') || '').trim();
-      if (t.length < 3) return err('Escreva algo na publicação.');
+      if (falta(f, [rMin('text', 3, f.dataset.type === 'comment' ? 'Escreva algo no comentário.' : 'Escreva algo na publicação.')])) return;
       busy(f, true);
       const cp = f.dataset.type === 'comment' ? postOfComment(f.dataset.id) : null;
       try { await (f.dataset.type === 'comment' ? Store.editComment(f.dataset.id, t) : Store.editPost(f.dataset.id, t)); } finally { busy(f, false); }
       closeModal(); feito('Editado.'); return syncPost(cp ? cp.id : f.dataset.type === 'comment' ? null : f.dataset.id);
     }
     if (kind === 'atupw') {
+      if (falta(f, [rMin('password', 1, 'Digite a sua senha.')])) return;
       busy(f, true);
       try { await Store.ofcUnlock(String(d.get('password') || '')); } finally { busy(f, false); }
       atuSet(true); closeModal(); closeModal(); toast('Agora você atua como UniRad.'); return;
@@ -11389,10 +11481,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'senha') {
       const atual = String(d.get('atual') || ''), nova = String(d.get('nova') || ''), nova2 = String(d.get('nova2') || '');
-      if (!atual) return err('Digite a sua senha atual.');
-      if (nova.length < 8 || nova.length > 100) return err('A senha nova precisa ter de 8 a 100 caracteres.');
-      if (nova !== nova2) return err('A senha nova e a repetição não são iguais.');
-      if (nova === atual) return err('A senha nova precisa ser diferente da atual.');
+      if (falta(f, [rMin('atual', 1, 'Digite a sua senha atual.'), ['nova', (v) => (v('nova').length < 8 || v('nova').length > 100 ? 'A senha nova precisa ter de 8 a 100 caracteres.' : v('nova') === v('atual') ? 'A senha nova precisa ser diferente da atual.' : '')], ['nova2', (v) => (!v('nova2') ? 'Digite a senha nova outra vez.' : v('nova2') !== v('nova') ? 'A senha nova e a repetição não são iguais.' : '')]])) return;
       busy(f, true);
       try { await Store.trocarSenha(atual, nova); }
       finally { busy(f, false); }
@@ -11400,13 +11489,15 @@ document.addEventListener('submit', async (ev) => {
       return;
     }
     if (kind === 'delete') {
+      if (falta(f, [rMin('password', 1, 'Digite a sua senha.')])) return;
       busy(f, true);
       try { await Store.deleteAccount(String(d.get('password') || '')); }
       finally { busy(f, false); }
       await clearLocalData(); resetSession(); feito('Conta apagada.');
       return render();
     }
-  } catch (e) { if (f.dataset.foi && !e.sessao) formTenta(f, e.demorou ? 'Demorou demais. Tentar de novo' : 'Tentar de novo');
+  } catch (e) { if (senhaErrada(f, kind, e)) return;
+    if (f.dataset.foi && !e.sessao) formTenta(f, e.demorou ? 'Demorou demais. Tentar de novo' : 'Tentar de novo');
     err(msgDe(e)); if (!/^(signup1?|login|reset)$/.test(kind)) toast(msgDe(e));
     else if (e.status === 403 || e.status === 409) { if (!f.querySelector('.falaig')) f.insertAdjacentHTML('beforeend', falaIg()); f.querySelector('.falaig').scrollIntoView({ block: 'nearest' }); } } /* conta suspensa ou cadastro com dados já usados: o contato aparece embaixo do botão */ /* telas de entrada: só o texto vermelho, o balão cobria o botão */
 });

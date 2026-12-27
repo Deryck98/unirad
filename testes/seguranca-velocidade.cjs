@@ -91,13 +91,13 @@ process.on('exit', restaura); process.on('SIGINT', () => { restaura(); process.e
         const cx = await pg.evaluate(() => { const i = document.querySelector('form [name=terms]'); const l = i && i.closest('label'); return l ? { t: l.textContent.replace(/\s+/g, ' ').replace('*', '').trim(), links: [...l.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.target]), req: i.required } : null; });
         check(`${tag}: caixinha "Tenho 16 anos ou mais e li a Política de Privacidade e os Termos", links para as páginas atuais`, !!cx && cx.t === 'Tenho 16 anos ou mais e li a Política de Privacidade e os Termos' && JSON.stringify(cx.links) === JSON.stringify([['Política de Privacidade', 'privacidade.html', '_blank'], ['Termos', 'termos.html', '_blank']]), JSON.stringify(cx));
         await pg.locator('form button[type=submit]').click(); await sleep(1500);
-        const e1 = await pg.evaluate(() => { const e = document.getElementById('formError'); return e ? e.textContent : ''; });
+        const e1 = await pg.evaluate(() => { return [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '); });
         const dentro = await pg.evaluate(() => !!document.querySelector('#crtrIn') && !document.querySelector('nav.nav'));
         check(`${tag}: sem marcar não cadastra e mostra aviso simples`, dentro && /16 anos ou mais/.test(e1), e1);
         if (CAP && W === 390) { await pg.locator('form [name=terms]').scrollIntoViewIfNeeded(); await sleep(300); await pg.screenshot({ path: path.join(DIR, `1-cadastro-sem-marcar-${tema}.png`) }); }
         await pg.check('form [name=terms]'); await pg.locator('form button[type=submit]').click();
         const entrou = await pg.waitForFunction(() => !!document.querySelector('nav.nav'), null, { timeout: 15000 }).then(() => true, () => false);
-        check(`${tag}: marcando, cadastra`, entrou, entrou ? '' : await pg.evaluate(() => ((document.getElementById('formError') || {}).textContent || '') + ' | ' + document.body.innerText.slice(0, 120)));
+        check(`${tag}: marcando, cadastra`, entrou, entrou ? '' : await pg.evaluate(() => ([...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' ')) + ' | ' + document.body.innerText.slice(0, 120)));
       } catch (e) { check(`${tag}: cadastro`, false, e.message.split('\n')[0]); }
       check(`${tag}: cadastro sem erro na página`, !err.length, err.join(' | ')); await c.close();
     }
@@ -114,7 +114,7 @@ process.on('exit', restaura); process.on('SIGINT', () => { restaura(); process.e
         await row.scrollIntoViewIfNeeded(); await row.tap(); await sleep(900);
         const campos = await pg.evaluate(() => [...document.querySelectorAll('form[data-form="senha"] input')].map((i) => [i.name, i.type]));
         check(`${tag}: janela com senha atual, nova e confirmação`, JSON.stringify(campos) === JSON.stringify([['atual', 'password'], ['nova', 'password'], ['nova2', 'password']]), JSON.stringify(campos));
-        const envia = async (a, b, c2) => { await pg.fill('[name=atual]', a); await pg.fill('[name=nova]', b); await pg.fill('[name=nova2]', c2); await pg.locator('form[data-form="senha"] button[type=submit]').tap(); await sleep(1300); return pg.evaluate(() => (document.getElementById('formError') || {}).textContent || ''); };
+        const envia = async (a, b, c2) => { await pg.fill('[name=atual]', a); await pg.fill('[name=nova]', b); await pg.fill('[name=nova2]', c2); await pg.locator('form[data-form="senha"] button[type=submit]').tap(); await sleep(1300); return pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' ')); };
         let e = await envia('senha12345', 'novasenha99', 'outrasenha99');
         check(`${tag}: confirmação diferente: aviso simples`, /não são iguais/.test(e), e);
         limpa(); e = await envia('errada123', 'novasenha99', 'novasenha99');

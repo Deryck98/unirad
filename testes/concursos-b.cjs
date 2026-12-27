@@ -111,7 +111,7 @@ const CC = { nome: 'Concurso Saúde de Vila Serena 2027', orgao: 'Secretaria de 
         check(`${tag}: contador do quadro acompanha`, cnt === '25/80', cnt);
         await foto('3-quadro');
         await tap('#ccMovF [data-action="cc-mover-ok"]'); await sleep(500);
-        const e1 = await pg.evaluate(() => (document.getElementById('formError') || {}).textContent || '');
+        const e1 = await pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '));
         check(`${tag}: sem prazo avisa e não move`, /inscrições/.test(e1), e1);
         await pg.fill('#ccMovF [name="cc_ate"]', '28/02/2099');
         await tap('#ccMovF [data-action="cc-mover-ok"]'); await sleep(1500);

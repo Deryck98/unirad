@@ -118,7 +118,7 @@ const CC = { nome: 'Concurso Saúde de Vila Serena 2027', orgao: 'Secretaria de 
         await pg.fill('#gsheet input[name="cc_edital"]', 'http://exemplo.gov.br/edital.pdf');
         await pg.fill('#gsheet textarea[name="text"]', `Cadastro reserva para técnico em radiologia ${W}${tema}.`);
         await tap('#postGo'); await sleep(700);
-        const e1 = await pg.evaluate(() => document.getElementById('formError').textContent);
+        const e1 = await pg.evaluate(() => [...document.querySelectorAll('.cpmsg,#formError')].map((x) => x.textContent).join(' '));
         check(`${tag}: link sem https avisa na tela`, /https:\/\//.test(e1), e1);
         await pg.fill('#gsheet input[name="cc_edital"]', 'https://exemplo.gov.br/edital.pdf');
         await pg.evaluate(() => { const a = document.getElementById('anonChk'); if (a && a.checked) a.click(); });
