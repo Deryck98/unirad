@@ -1915,14 +1915,16 @@ async function listLikers(env, user, id, url) {
     })
   });
 }
+const rxLiga = (b) => (b && typeof b.on === 'boolean' ? b.on : null);
 async function toggleLike(env, user, id, req) {
   await limit(env, 'lk', user.id);
   /* atuando como UniRad, o raio é da conta oficial (separado do raio pessoal do fundador) */
   const uid = (await actingOfc(req, env, user)) ? OFC : user.id;
-  let rx = 'raio';
-  try { const b = await req.json(); if (b && REACTIONS.includes(b.reaction)) rx = b.reaction; } catch { /* sem corpo = raio */ }
+  let rx = 'raio', on = null; /* on: true põe, false tira (repetir não muda nada); sem "on", app antigo: a mesma reação de novo tira */
+  try { const b = await req.json(); if (b && REACTIONS.includes(b.reaction)) rx = b.reaction; on = rxLiga(b); } catch { /* sem corpo = raio */ }
   const cur = await env.DB.prepare('SELECT reaction FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).first();
-  if (cur && cur.reaction === rx) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).run(); return json({ ok: true }); }
+  if (on === false ? !cur : on && cur && cur.reaction === rx) return json({ ok: true });
+  if (on === false || (cur && cur.reaction === rx)) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).run(); return json({ ok: true }); }
   await seePost(env, user, id); /* tirar o próprio raio sempre pode; dar ou trocar, só quem vê o post */
   if (cur) await env.DB.prepare('UPDATE likes SET reaction = ? WHERE post_id = ? AND user_id = ?').bind(rx, id, uid).run();
   else await env.DB.prepare('INSERT INTO likes (post_id, user_id, reaction) VALUES (?, ?, ?)').bind(id, uid, rx).run();
@@ -2646,10 +2648,11 @@ async function storyAction(env, user0, id, action, m, req) {
   }
   if (action === 'zap' && m === 'POST') {
     /* zap: 0 = nada, 1 = raio, 2 = 😂. Uma reação por pessoa: tocar na mesma tira, tocar na outra troca */
-    let want = 1;
-    try { const b = req ? await req.json() : null; if (b && b.reaction === 'haha') want = 2; } catch { /* sem corpo = raio */ }
+    let want = 1, on = null; /* on: como no raio do post */
+    try { const b = req ? await req.json() : null; if (b && b.reaction === 'haha') want = 2; on = rxLiga(b); } catch { /* sem corpo = raio */ }
     const cur = await env.DB.prepare('SELECT zap FROM story_views WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
-    const was = cur ? Math.max(0, cur.zap | 0) : 0, now = was === want ? 0 : want;
+    const was = cur ? Math.max(0, cur.zap | 0) : 0, now = on === false ? 0 : on ? want : was === want ? 0 : want;
+    if (cur && now === was) return json({ zapped: now > 0, rx: now === 2 ? 'haha' : now === 1 ? 'raio' : null });
     if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(now, id, user.id).run();
     else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), now).run();
     /* raio avisa como antes (só quando não havia reação); 😂 avisa ao chegar ou ao trocar para ele */
@@ -4264,10 +4267,11 @@ async function handle(req, env, ctx) {
         await limit(env, 'lk', user.id);
         const cuid = (await actingOfc(req, env, user)) ? OFC : user.id; /* atuando como UniRad, o raio é da conta oficial */
         /* raio ou 😂 (corpo { reaction: 'haha' }); uma reação por pessoa: a mesma de novo tira, a outra troca */
-        let crx = 'raio';
-        try { const b = await req.json(); if (b && b.reaction === 'haha') crx = 'haha'; } catch { /* sem corpo = raio */ }
+        let crx = 'raio', con = null; /* con: como o "on" do raio do post */
+        try { const b = await req.json(); if (b && b.reaction === 'haha') crx = 'haha'; con = rxLiga(b); } catch { /* sem corpo = raio */ }
         const cur = await env.DB.prepare('SELECT reaction FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).first();
-        if (cur && cur.reaction === crx) await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).run();
+        if (con === false ? !cur : con && cur && cur.reaction === crx) return json({ ok: true });
+        if (con === false || (cur && cur.reaction === crx)) await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).run();
         else {
           await seePost(env, user, ex.post_id); /* tirar o raio sempre pode; dar ou trocar, só quem vê o post */
           if (!ex.anon && (await blockedPair(env, user.id, ex.user_id))) throw new HttpError(404, 'Comentário não encontrado.');

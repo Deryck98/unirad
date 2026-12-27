@@ -108,7 +108,7 @@ if (!process.env.PARTE) {
     await testa('salvar', nada, art + '[data-action="save-post"]', '/save', `SELECT COUNT(*) AS v FROM saves WHERE user_id = '${D.id}'`);
     await testa('republicar', () => act(pg, 'share-post', { id: c }), '#gsheet [data-action="repost"]', '/repost', `SELECT COUNT(*) AS v FROM reposts WHERE user_id = '${D.id}'`);
     await testa('seguir', () => act(pg, 'view-user', { id: C.id }), '[data-action="follow"]', '/follow', `SELECT COUNT(*) AS v FROM follows WHERE follower_id = '${D.id}' AND followee_id = '${C.id}'`);
-    await testa('curtir comentário', () => pg.click(art + '[data-action="open-comments"]').catch(() => act(pg, 'open-comments', { id: c })), `.clike[data-id="${cm}"]`, '/like', `SELECT COUNT(*) AS v FROM comment_likes WHERE user_id = '${D.id}'`);
+    /* o raio não entra aqui: acende na hora, sem "carregando", e tocar de novo apaga (ver raio-na-hora.cjs) */
     await testa('apoiar cobrança', () => act(pg, 'open-demands'), `[data-action="support-demand"][data-id="${cob}"]`, '/support', `SELECT COUNT(*) AS v FROM demand_support WHERE user_id = '${D.id}'`);
     if (evr.s !== 201) console.log('evento', JSON.stringify(evr));
     await testa('Eu vou', async () => { await act(pg, 'open-agenda'); }, '[data-action="ev-going"]', '/going', `SELECT COUNT(*) AS v FROM event_going WHERE user_id = '${D.id}'`);

@@ -276,7 +276,7 @@ const api = {
   quizAdminImporta(texto, gravar, de, ate) { return call('POST', '/admin/quiz/importar', gravar ? { texto, gravar: true, de, ate } : { texto }); },
   viewStory(id) { return call('POST', `/stories/${id}/view`); },
   async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },
-  zapStory(id, reaction) { return call('POST', `/stories/${id}/zap`, reaction ? { reaction } : undefined); },
+  zapStory(id, reaction, on) { return call('POST', `/stories/${id}/zap`, { reaction, on }); },
   storyToque(id) { return call('POST', `/stories/${id}/toque`); },
   regioesVazias() { return call('GET', '/cursos/regioes'); },
   storyViews(id) { return call('GET', `/stories/${id}/views`); },
@@ -413,9 +413,9 @@ const api = {
   banMember(id, uid, on) { return call(on ? 'POST' : 'DELETE', `/communities/${id}/members/${uid}/ban`); },
   promoteMember(id, uid) { return call('POST', `/communities/${id}/members/${uid}/admin`); },
   communityPosts(id) { return call('GET', `/posts?scope=brasil&cat=tudo&community=${id}`); },
-  toggleLike(id, reaction) { return call('POST', `/posts/${id}/like`, reaction ? { reaction } : undefined); },
+  toggleLike(id, reaction, on) { return call('POST', `/posts/${id}/like`, { reaction, on }); }, /* on: true põe, false tira; repetir o mesmo pedido não muda nada */
   addComment(id, text, anon, parent, cid) { return call('POST', `/posts/${id}/comments`, { text, anon, parent: parent || undefined, cid }); },
-  likeComment(id, reaction) { return call('POST', `/comments/${id}/like`, reaction === 'haha' ? { reaction } : undefined); },
+  likeComment(id, reaction, on) { return call('POST', `/comments/${id}/like`, { reaction, on }); },
   report(id, reason) { return call('POST', `/posts/${id}/report`, { reason }); },
   reportComment(id, reason) { return call('POST', `/comments/${id}/report`, { reason }); },
   /* post completo (mesmo formato do feed), para a tela de post aberto */
