@@ -11600,6 +11600,7 @@ window.addEventListener('appinstalled', () => { installEvt = null; render(); });
    Como o app descobre a versão nova: o celular confere o sw.js ao abrir o app, ao voltar depois de 2 minutos fora,
    ao puxar para atualizar e no botão "Procurar atualização". Se o sw.js mudou, a versão nova é baixada em segundo plano
    e fica esperando: aparece a faixa "Nova versão do UniRad pronta". "Atualizar" manda a versão nova assumir e recarrega.
+   Os arquivos do app não são baixados de novo enquanto a versão for a mesma (ver ABERTURA LEVE no sw.js).
    Ignorando a faixa, a versão nova assume na próxima abertura. "UniRad atualizado" aparece 3 s só quando a versão mudou. */
 const VER_KEY = 'unirad-versao';
 const verNum = (n) => (String(n || '').match(/unirad-v(\d+)/) || [])[1] || '';
@@ -11626,13 +11627,15 @@ function verPinta() {
   }
   b.hidden = false; document.body.classList.add('veron');
 }
+/* recados ao sw.js: 'abriu' (a tela apareceu; sem isso, a próxima abertura busca tudo na rede) e 'confere' (a versão nova não conseguiu entrar) */
+function swDiz(tipo) { try { const w = navigator.serviceWorker && navigator.serviceWorker.controller; if (w) w.postMessage({ tipo }); } catch { /* ignorado */ } }
 function verAvisa() { VER.nova = true; verPinta(); }
 function verOlha(reg) {
   if (!reg) return;
   if (reg.waiting && navigator.serviceWorker.controller) verAvisa();
   reg.addEventListener('updatefound', () => {
     const w = reg.installing; if (!w) return;
-    w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) verAvisa(); });
+    w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) verAvisa(); if (w.state === 'redundant' && !reg.waiting) swDiz('confere'); });
   });
 }
 async function verAtualizar() {
@@ -11647,7 +11650,7 @@ async function verProcura() {
   const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
   if (!reg) return toast('Você já está na versão mais recente');
   if (reg.waiting) { VER.fechou = false; return verAvisa(); }
-  try { await reg.update(); } catch { toast('Sem internet. Tente de novo quando conectar.'); return false; }
+  try { await reg.update(); } catch { swDiz('confere'); toast('Sem internet. Tente de novo quando conectar.'); return false; }
   const w = reg.installing;
   if (w) await new Promise((ok) => { const t = setTimeout(ok, 20000); w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(t); ok(); } }); });
   if (reg.waiting) { VER.fechou = false; verAvisa(); } else toast('Você já está na versão mais recente');
@@ -11655,7 +11658,7 @@ async function verProcura() {
 /* depois da abertura: "UniRad atualizado" por 3 s, só se a versão mudou desde a última vez */
 async function verConfere() {
   const v = await verAtual(); if (!v) { if (!verConfere.de) { verConfere.de = 1; setTimeout(verConfere, 4000); } return; } /* 1ª visita: o sw.js ainda está se instalando */
-  ui.ver = v; if (ui.tab === 'perfil' && !ui.modal) { const e = document.getElementById('vernum'); if (e) e.textContent = `Versão ${v}`; }
+  ui.ver = v; { const e = document.getElementById('vernum'); if (e) e.textContent = `Versão ${v}`; } /* também com Configurações já aberta */
   let antes = null; try { antes = localStorage.getItem(VER_KEY); localStorage.setItem(VER_KEY, v); } catch { /* ignorado */ }
   if (antes && antes !== v) toast('UniRad atualizado', false, 3000);
 }
@@ -11693,7 +11696,7 @@ function abaGuarda() { try { if (ui.user && ABAS_FEED.includes(ui.view)) localSt
 function abaLembra() { try { const o = JSON.parse(localStorage.getItem(ABA_KEY) || 'null'); if (o && ui.user && o.u === ui.user.id && ABAS_FEED.includes(o.v)) ui.view = o.v; } catch { /* sem armazenamento */ } }
 let SPLASH = null;
 (async function start() {
-  SPLASH = showSplash();
+  SPLASH = showSplash(); swDiz('abriu');
   Store = await connect();
   try { ui.asOfc = sessionStorage.getItem(ATU_KEY) === '1'; } catch { /* ignorado */ }
   let rt = null;

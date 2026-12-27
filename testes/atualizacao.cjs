@@ -118,7 +118,7 @@ const LONGO = ('Plantão de hoje: aparelho de raio X voltou a funcionar depois d
     await pg.waitForFunction(() => { const t = document.getElementById('toast'); return t && t.classList.contains('show') && t.textContent === 'Atualizado'; }, null, { timeout: 8000 }).then(() => true, () => false).then((v) => check(`puxar para atualizar (${tema}): carregando e "Atualizado" no fim`, gira && v, String(gira)));
 
     /* Configurações: versão e "Procurar atualização" */
-    await pg.click('.nav [data-action="tab"][data-t="perfil"]'); await sleep(1500);
+    await pg.click('.nav [data-action="tab"][data-t="perfil"]'); await sleep(1500); await pg.click('[data-action="cfg-open"]'); await sleep(500); /* no celular, Configurações é uma tela própria */
     await pg.waitForFunction(() => /Versão \d+/.test((document.getElementById('vernum') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     const vr = await pg.evaluate(() => { const e = document.getElementById('vernum'); const b = document.querySelector('[data-action="ver-procura"]'); return { t: e ? e.textContent : '', b: b ? b.textContent : '' }; });
     check(`Configurações (${tema}): "Versão ${swv}" e "Procurar atualização"`, vr.t === `Versão ${swv}` && vr.b === 'Procurar atualização', JSON.stringify(vr));
@@ -133,6 +133,7 @@ const LONGO = ('Plantão de hoje: aparelho de raio X voltou a funcionar depois d
     const fx = await pg.waitForFunction(() => { const b = document.getElementById('verbar'); return b && !b.hidden && b.offsetHeight > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
     const fb = await pg.evaluate(() => { const b = document.getElementById('verbar'), n = document.querySelector('.nav'); if (!b) return null; const r = b.getBoundingClientRect(), rn = n.getBoundingClientRect(); return { t: b.textContent, up: !!b.querySelector('[data-action="ver-atualizar"]'), acima: r.bottom <= rn.top + 1, h: r.height }; });
     check(`faixa (${tema}): "Nova versão do UniRad pronta" com "Atualizar", acima da barra de baixo`, fx && !!fb && /Nova versão do UniRad pronta/.test(fb.t) && fb.up && fb.acima, JSON.stringify(fb));
+    await pg.goBack(); await sleep(700); /* fecha Configurações */
     /* não bloqueia: a barra de baixo continua funcionando */
     await pg.click('.nav [data-action="tab"][data-t="inicio"]'); await sleep(800);
     check(`faixa (${tema}): não bloqueia a barra de baixo`, await pg.evaluate(() => !document.querySelector('main.prof') && !!document.getElementById('verbar') && !document.getElementById('verbar').hidden));
