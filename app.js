@@ -250,7 +250,9 @@ function pollHtml(p) {
 }
 
 /* o feed fica guardado ao trocar de aba: fora do Início, procura primeiro nas listas da tela atual */
-const findPost = (fn) => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.userPosts, ui.ofcProf && ui.ofcProf.posts]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); for (const l of ls) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
+const postLs = () => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.userPosts, ui.ofcProf && ui.ofcProf.posts]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); return ls; };
+const findPost = (fn) => { for (const l of postLs()) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
+const postsDe = (id) => [...new Set(postLs().flatMap((l) => (l || []).filter((p) => p.id === id)))]; /* o mesmo post pode estar em mais de uma lista */
 const obadge = () => `<button type="button" class="ochk" data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 /* selo oficial sem botão (para dentro de cartões que já são botões) */
 const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
@@ -493,6 +495,7 @@ async function uploadPostPhoto(blob, sobe = (b, o) => Store.upload(b, o)) {
 }
 const cardHtmlLast = new Map(); /* último desenho de cada cartão (para trocar só ele) */
 function postCard(p) {
+  rxVivo('post', p);
   const html = `<article class="post${ccEnc(p) ? ' ccenc' : ''}${p.image ? ' pmid' : ''}" data-pid="${esc(p.id)}">
     <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
@@ -2434,6 +2437,10 @@ function modalLink() {
     <div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><a class="btn gold" style="flex:1;text-align:center;text-decoration:none" target="_blank" rel="noopener noreferrer nofollow" href="${esc(u)}" data-action="link-opened">Abrir link</a></div>
     <button type="button" class="linkbtn" style="width:100%;margin-top:6px" data-action="copy-link" data-url="${esc(u)}">Copiar link</button>`);
 }
+/* o raio do comentário: rótulo e desenho (usados ao montar a lista e ao trocar só o botão) */
+const clHaha = (c) => c.liked && c.myRx === 'haha';
+const clRot = (c) => (clHaha(c) ? 'Sua reação: Haha' : 'Curtir comentário');
+const clDentro = (c) => `${clHaha(c) ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (clHaha(c) ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span>`;
 /* full: post aberto (texto inteiro). Na janela de comentários, comentário longo mostra até 4 linhas e "ver mais". */
 function commentsList(p, full) {
   const api = Store.mode === 'api';
@@ -2445,7 +2452,7 @@ function commentsList(p, full) {
   if (pin) tops = tops.filter((c) => c.id === pin.top).concat(tops.filter((c) => c.id !== pin.top)); /* notificação: o comentário fica no topo */
   const reps = (id) => p.comments.filter((c) => c.parent === id);
   const one = (c, isRep) => {
-    const rs = isRep ? [] : reps(c.id);
+    const rs = isRep ? [] : reps(c.id); rxVivo('com', c);
     if (c.pending || c.fail) return `<div class="cmt ${isRep ? 'rep' : ''} ${c.pending ? 'pend' : 'cfailed'}">
       ${c.official ? `<span class="avofc cav${isRep ? ' sm' : ''}">${logo(isRep ? 28 : 36, 'c' + c.id)}</span>` : avatar(c.author, c.avatar, isRep ? 'sm' : '')}
       <div class="cbody"><div class="cmeta"><b>${esc(c.author)}</b> <span class="muted">· ${c.pending ? 'enviando…' : 'agora'}</span></div>
@@ -2457,7 +2464,7 @@ function commentsList(p, full) {
       <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${selo(c)}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
         ${ctx(c)}${vendaAviso(c.text, c.official, true)}
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
-      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${c.liked && c.myRx === 'haha' ? 'Sua reação: Haha' : 'Curtir comentário'}">${c.liked && c.myRx === 'haha' ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (c.liked && c.myRx === 'haha' ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span></button>` : ''}</div>
+      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${clRot(c)}">${clDentro(c)}</button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
   };
   const mais = temMaisCom(p) ? botaoMais('com:' + p.id, { busy: !!p.cload, erro: p.cerro }, 'Ver mais comentários') : '';
@@ -6501,7 +6508,7 @@ function screenProfile() {
 const REACTS = ['❤️', '😂', '🩻', '⚡', '🦴', '☢️', '👏'];
 const HAHA_N = ['haha', 'chaha', 'hahastory'];
 /* status: raio e 😂 lado a lado (uma reação por pessoa: tocar na outra troca, tocar na mesma tira) */
-const stRx = (s) => `<button class="stzap ${s.zapped && s.zrx !== 'haha' ? 'on' : ''}" data-action="st-zap" data-r="raio" aria-label="Reagir com raio">${ic('bolt', 22)}</button>`; /* o 😂 fica na grade de emojis de "Enviar mensagem" */
+const stRx = (s) => (rxVivo('st', s), `<button class="stzap ${s.zapped && s.zrx !== 'haha' ? 'on' : ''}" data-action="st-zap" data-r="raio" aria-label="Reagir com raio">${ic('bolt', 22)}</button>`); /* o 😂 fica na grade de emojis de "Enviar mensagem" */
 const RXH = 'unirad_rxhist';
 const rxHist = () => { try { const l = JSON.parse(localStorage.getItem(RXH) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 function rxUsed(e) { try { localStorage.setItem(RXH, JSON.stringify([e, ...rxHist().filter((x) => x !== e)].slice(0, 12))); } catch { /* ignorado */ } }
@@ -7083,23 +7090,21 @@ function chatPaint({ keepBottom = true } = {}) {
 }
 const chatSig = (r) => `${r.otherRead}|${r.canSend}|${r.messages.map((m) => `${m.id}${m.edited ? 'e' : ''}${m.deleted ? 'd' : ''}${(m.reactions || []).map((x) => x.e + x.n).join('')}${m.myReaction || ''}`).join(',')}`;
 /* reage na hora na tela; se o servidor recusar, volta como estava */
-async function reactNow(cid, m, e, opt = {}) {
-  const same = m.myReaction === e;
-  const before = { reactions: m.reactions, myReaction: m.myReaction };
-  const rs = (m.reactions || []).map((r) => ({ ...r }));
-  const mine = rs.find((r) => r.e === m.myReaction); if (mine) mine.n -= 1;
-  if (!same) { const r = rs.find((x) => x.e === e); if (r) r.n += 1; else rs.push({ e, n: 1 }); }
-  m.reactions = rs.filter((r) => r.n > 0); m.myReaction = same ? '' : e;
-  let failed = false;
-  const anim = !same && !reduceMotion();
+function msgPoe(m, x) {
+  const rs = (m.reactions || []).map((r) => ({ ...r })), mine = rs.find((r) => r.e === m.myReaction); if (mine) mine.n -= 1;
+  if (x) { const r = rs.find((y) => y.e === x); if (r) r.n += 1; else rs.push({ e: x, n: 1 }); }
+  m.reactions = rs.filter((r) => r.n > 0); m.myReaction = x || '';
+}
+function reactNow(cid, m, e, opt = {}) {
+  const sv = m.myReaction || null, want = sv === e ? null : e; msgPoe(m, want);
+  const anim = want && !reduceMotion(), vale = () => (m.myReaction === e ? e : '');
   const to = anim && opt.from ? rxTargetRect(m) : null;
-  if (to) flyEmoji(opt.from, emo(e), { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, failed ? '' : (m.myReaction === e ? e : '')));
-  else if (anim && opt.burst) setTimeout(() => patchMsgRx(m, failed ? '' : e), 160);
+  if (to) flyEmoji(opt.from, emo(e), { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, vale()));
+  else if (anim && opt.burst) setTimeout(() => patchMsgRx(m, vale()), 160);
   else patchMsgRx(m, anim ? e : '');
-  try {
-    await Store.chatReact(cid, m.id, same ? '' : e);
+  return rxManda(rxK('msg', m.id), sv, want, (x, on) => Store.chatReact(cid, m.id, on ? x : ''), (x) => { msgPoe(m, x); patchMsgRx(m, ''); }, () => {
     const t = chatState().cur; if (t && t.id === cid) t.sig = chatSig({ otherRead: t.otherRead, canSend: t.canSend, messages: t.msgs });
-  } catch (er) { failed = true; m.reactions = before.reactions; m.myReaction = before.myReaction; patchMsgRx(m, ''); toast(msgDe(er)); }
+  });
 }
 /* abre (ou cria) a conversa com a pessoa */
 async function conversaCom(el, uid, other, antes) {
@@ -8626,31 +8631,79 @@ function bigBolt(wrap) {
   let fin = false; const end = () => { if (fin) return; fin = true; b.remove(); };
   b.addEventListener('animationend', end); setTimeout(end, 900);
 }
-/* reage a um post: atualiza na hora, anima só ao curtir, desfaz sem animação se o servidor falhar */
-/* raios: cada post tem a sua fila. O botão muda na hora; os pedidos do mesmo post vão em ordem e os de posts
-   diferentes não esperam uns pelos outros. Se o servidor recusar, o post volta ao último estado confirmado. */
+/* RAIO NA HORA (post, comentário, resposta, status e mensagem): acende e muda o número no toque, sem círculo e sem travar o botão; o envio
+   vai por trás. Cada item tem a sua fila: um pedido por vez, sempre com o que a pessoa quer no fim ("com" ou "sem" raio), então toques
+   rápidos não contam duas vezes. Falhou: volta ao último estado confirmado pelo servidor e avisa "Não deu certo". */
 const rxQ = new Map();
+const rxConta = () => (atuOn() ? 'u' : 'p'); /* a conta UniRad e a pessoal têm raios separados */
+const rxK = (tipo, id) => `${rxConta()}:${tipo}:${id}`;
+function rxManda(k, sv, want, envia, volta, certo) {
+  let q = rxQ.get(k); if (q) { q.want = want; return q.fim; }
+  q = { sv, want }; rxQ.set(k, q);
+  const minha = () => ui.user && k[0] === rxConta();
+  q.fim = (async () => {
+    while (q.sv !== q.want && minha()) {
+      const w = q.want;
+      try { await envia(w || q.sv, !!w); q.sv = w; }
+      catch (e) {
+        rxQ.delete(k); if (minha()) volta(q.sv);
+        if (!e.sessao) toast(/Confirme a sua senha/.test(e.message || '') ? e.message : 'Não deu certo'); /* sessão vencida: o login abre por cima */
+        return;
+      }
+    }
+    rxQ.delete(k); if (certo && minha()) certo(q.sv);
+  })();
+  return q.fim;
+}
+/* a reação de quem usa ('raio', 'haha'… ou null) e a troca dela, acertando os números a partir do que o item tem */
+const rxDe = (o) => (o.liked ? o.myRx || 'raio' : null);
+function rxPoe(o, want) {
+  const era = rxDe(o); if (era === want) return;
+  o.rx = o.rx || {};
+  if (era) { o.rx[era] = Math.max(0, (o.rx[era] || 1) - 1); if (era === 'haha') o.hahas = Math.max(0, (o.hahas || 1) - 1); }
+  if (want) { o.rx[want] = (o.rx[want] || 0) + 1; if (want === 'haha') o.hahas = (o.hahas || 0) + 1; }
+  o.likes = Math.max(0, (o.likes || 0) + (want ? 1 : 0) - (era ? 1 : 0)); o.liked = !!want; o.myRx = want;
+}
+/* a lista foi lida de novo com um raio ainda a caminho: vale o que a pessoa tocou */
+function rxVivo(tipo, o) { const q = rxQ.size && rxQ.get(rxK(tipo, o.id)); if (q) (tipo === 'st' ? stPoe : rxPoe)(o, q.want); }
+
 async function reactPost(p, r, fly) {
-  let q = rxQ.get(p.id);
-  if (!q) { q = { chain: Promise.resolve(), n: 0, base: null, dead: false }; rxQ.set(p.id, q); }
-  if (!q.n) { q.base = { liked: p.liked, likes: p.likes, myRx: p.myRx, rx: { ...(p.rx || {}) } }; q.dead = false; }
-  q.n++;
-  p.rx = p.rx || {};
-  if (p.liked && p.myRx) p.rx[p.myRx] = Math.max(0, (p.rx[p.myRx] || 1) - 1);
-  if (p.liked && p.myRx === r) { p.liked = false; p.myRx = null; p.likes = Math.max(0, p.likes - 1); }
-  else { if (!p.liked) p.likes += 1; p.liked = true; p.myRx = r; p.rx[r] = (p.rx[r] || 0) + 1; }
-  let failed = false;
-  const to = fly && p.liked && !reduceMotion() ? ((rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0]) : null;
-  if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, p.liked && !failed));
-  else patchLike(p, p.liked);
-  const after = { liked: p.liked, likes: p.likes, myRx: p.myRx, rx: { ...p.rx } };
-  const back = () => { Object.assign(p, q.base, { rx: { ...q.base.rx } }); patchLike(p, false); };
-  q.chain = q.chain.then(async () => {
-    if (q.dead) { failed = true; return back(); } /* um pedido anterior deste post foi recusado: este não vai */
-    try { await Store.toggleLike(p.id, r); q.base = after; if (p.liked) maybeAskPush(); }
-    catch (e) { q.dead = true; failed = true; back(); toast(msgDe(e)); }
-  }).finally(() => { if (--q.n === 0) rxQ.delete(p.id); });
-  return q.chain;
+  const sv = rxDe(p), want = sv === r ? null : r, poe = (x) => { rxPoe(p, x); postsDe(p.id).forEach((o) => rxPoe(o, x)); };
+  poe(want);
+  const to = fly && want && !reduceMotion() ? ((rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0]) : null;
+  if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, rxDe(p) === want));
+  else patchLike(p, !!want);
+  return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x) maybeAskPush(); });
+}
+/* troca só o botão do raio do comentário: a lista não é redesenhada */
+function patchClike(c, anim) {
+  document.querySelectorAll(`.clike[data-id="${CSS.escape(c.id)}"]`).forEach((b) => {
+    b.classList.toggle('liked', !!c.liked); b.classList.toggle('chah', !!clHaha(c)); b.setAttribute('aria-label', clRot(c)); b.innerHTML = clDentro(c);
+    b.classList.remove('rxpop'); if (anim && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); }
+  });
+}
+function reactComment(pid, c, r, from) {
+  const sv = rxDe(c), want = sv === r ? null : r, poe = (x) => { rxPoe(c, x); postsDe(pid).forEach((p) => (p.comments || []).forEach((o) => { if (o.id === c.id) rxPoe(o, x); })); };
+  poe(want);
+  const to = from && want && !reduceMotion() ? document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`) : null;
+  if (to) flyEmoji(from, rxEmoji(r), to, () => patchClike(c, rxDe(c) === want)); else patchClike(c, !!want);
+  return rxManda(rxK('com', c.id), sv, want, (x, on) => Store.likeComment(c.id, x, on), (x) => { poe(x); patchClike(c, false); });
+}
+/* status: o mesmo caminho; a tela pode já estar em outro status quando a resposta chega */
+const stDe = (s) => (s.zapped ? (s.zrx === 'haha' ? 'haha' : 'raio') : null);
+const stPoe = (s, x) => { s.zapped = !!x; s.zrx = x === 'haha' ? 'haha' : null; };
+function reactStory(s, g, r) {
+  const sv = stDe(s), want = sv === r ? null : r;
+  const poe = (x) => { stPoe(s, x); storyList().forEach((o) => o.stories.forEach((t) => { if (t.id === s.id) stPoe(t, x); })); };
+  const pinta = (anim) => {
+    const c = curStory(); if (!c || c.s.id !== s.id) return;
+    document.querySelectorAll('#stv [data-action="st-zap"]').forEach((b) => { const on = stDe(s) === b.dataset.r; b.classList.toggle('on', on); b.classList.remove('rxpop'); if (anim && on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } });
+  };
+  poe(want); pinta(true);
+  return rxManda(rxK('st', s.id), sv, want, (x, on) => Store.zapStory(s.id, x, on), (x) => { poe(x); pinta(); }, (x) => {
+    /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
+    if (x && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: x === 'haha' ? '😂' : '⚡' })).catch(() => { s.zapMsg = false; }); }
+  });
 }
 let dblT = 0, dblId = null;
 function openRx(btn) {
@@ -8973,6 +9026,28 @@ window.addEventListener('pointerup', armExit, true);
   document.addEventListener('pointerup', end, true);
   document.addEventListener('pointercancel', reset, true);
   document.addEventListener('click', (e) => { if (Date.now() - (ui.swAt || 0) < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
+/* dois toques numa mensagem: raio ⚡ */
+function chatRaio(id, el) {
+  const t = chatState().cur, m = t && t.msgs.find((x) => x.id === id);
+  if (m && t.canSend && m.myReaction !== '⚡') { rxUsed('⚡'); bubBurst(el); reactNow(t.id, m, '⚡', { burst: true }); }
+}
+/* celular: cartão dentro da mensagem (publicação, perfil, status, link). Um toque abre, 0,3 s depois; dois toques dão o raio */
+(function chatCartaoDois() {
+  let id = null, tm = 0, passa = false;
+  document.addEventListener('click', (e) => {
+    const k = !passa && e.detail && !e.defaultPrevented && ui.modal === 'chat' && chCel() && e.target.closest && e.target.closest('.chmsgs [data-action="chat-bub"] :is(.shcard,.pcard,.lkprev,.strth)[data-action]'); if (!k) return;
+    if (Date.now() - (ui.lpAt || 0) < 700) return; /* segurar abriu o menu */
+    e.preventDefault(); e.stopPropagation();
+    const b = k.closest('[data-action="chat-bub"]'), dois = tm && id === b.dataset.id; clearTimeout(tm); tm = 0;
+    if (dois) { chatTipDone(); chatRaio(id, b); return; }
+    id = b.dataset.id; const a = k.dataset.action, mid = id;
+    tm = setTimeout(() => {
+      tm = 0; if (ui.modal !== 'chat') return;
+      const v = k.isConnected ? k : document.querySelector(`.chmsgs [data-action="chat-bub"][data-id="${CSS.escape(mid)}"] [data-action="${a}"]`); if (!v) return;
+      passa = true; try { v.click(); } finally { passa = false; }
+    }, 300);
+  }, true);
 })();
 /* segurar uma mensagem (ou botão direito): abre o menu de reações, sem selecionar o texto */
 (function chatBubHold() {
@@ -9774,13 +9849,13 @@ function formTenta(f, rot) {
   f.addEventListener('input', volta); f.addEventListener('change', volta);
 }
 
-/* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar, curtir…) ou que mandam algo, o segundo toque só vale depois que
+/* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar…; o raio não: ver RAIO NA HORA) ou que mandam algo, o segundo toque só vale depois que
    o primeiro terminou. A chave junta os botões que fazem a mesma coisa na mesma pessoa, no mesmo post ou na mesma comunidade.
    Passou de 0,3 s, o botão mostra o círculo girando. */
 const TRAVA_MIN = 400, travas = new Map();
 const TRAVA = {
   follow: 'seg', 'ppl-follow': 'seg', 'sg-follow': 'seg', 'gs-follow': 'seg', 'n-follow': (el) => { const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); return n && n.following ? '' : 'seg:' + el.dataset.id; }, 'fol-unfollow': 'seg', 'onb-follow': 'seg', 'ofc-follow': () => 'seg:unirad',
-  'save-post': 'sal', 'saved-remove': 'sal', repost: 'rep', 'support-demand': 'apo', watch: 'aco', 'ev-going': 'vou', vote: 'vot', 'like-comment': 'cur', 'crx-pick': 'cur',
+  'save-post': 'sal', 'saved-remove': 'sal', repost: 'rep', 'support-demand': 'apo', watch: 'aco', 'ev-going': 'vou', vote: 'vot',
   'comm-join': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar',
   req: 'req', 'n-req': (el) => 'req:' + el.dataset.nid, 'ped-aceitar': () => 'pedido', 'chat-with': () => 'conversa', 'chat-start': () => 'conversa', 'lk-msg': () => 'conversa',
   'chat-send': () => (chatState().editing ? 'edita' : ''), 'pick-go': () => 'avaliar', 'st-del': () => (ui.sv && ui.sv.del ? 'stdel' : ''),
@@ -9852,7 +9927,7 @@ async function cliques(ev) {
   if (a === 'tenta') return void tentaDeNovo(el.dataset.k);
   if (a === 'ver-mais') { const k = el.dataset.k; return void (k === 'likers' ? loadLikers(true) : k.startsWith('com:') ? maisComentarios(findPost((x) => x.id === k.slice(4))) : carregaMais(k)); }
   if (a === 'env-cancela') { el.disabled = true; ui.envParou = true; return Store.cancelaEnvio(); }
-  if (tk) { if (travas.has(tk)) { ev.preventDefault(); if (a === 'crx-pick') closeRx(); return; } travaPoe(tk, el); }
+  if (tk) { if (travas.has(tk)) { ev.preventDefault(); return; } travaPoe(tk, el); }
   if (el.dataset.fig && ui.stX === 'fig') ui.stX = null; /* opção da folha de Figurinhas: fecha a folha e abre a opção */
   try {
     /* modo UniRad: seguir, repostar e as ações pessoais (Atrasos, Direitos, Comunidades, avaliar, Agenda) pedem para sair do modo; ler continua liberado */
@@ -10138,17 +10213,8 @@ async function cliques(ev) {
     if (a === 'st-post') { if (ui.sv) { ui.sv.cta = false; clearTimeout(ui.sv.ctaT); } return openPost(el.dataset.id); }
     if (a === 'pv-retry') { if (ui.pview) { ui.pview.err = null; render(); loadPview(); } return; }
     if (a === 'st-zap') {
-      const s = storyList()[ui.sv.g].stories[ui.sv.i], r = el.dataset.r || 'raio', foot = el.parentElement;
-      const pinta = (anim) => { if (!foot) return; foot.querySelectorAll('[data-action="st-zap"]').forEach((b) => { const on = s.zapped && (s.zrx === 'haha' ? 'haha' : 'raio') === b.dataset.r; b.classList.toggle('on', on); if (!anim) return; b.classList.remove('rxpop'); if (on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } }); };
-      const antes = { zapped: s.zapped, zrx: s.zrx };
-      const mesma = s.zapped && (s.zrx === 'haha' ? 'haha' : 'raio') === r;
-      s.zapped = !mesma; s.zrx = !mesma && r === 'haha' ? 'haha' : null; pinta(true);
-      try { const x = await Store.zapStory(s.id, r === 'haha' ? 'haha' : null); s.zapped = x.zapped; s.zrx = x.rx === 'haha' ? 'haha' : null; } catch (e) { Object.assign(s, antes); toast(msgDe(e)); }
-      pinta();
-      /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
-      const g = storyList()[ui.sv.g];
-      if (s.zapped && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: s.zrx === 'haha' ? '😂' : '⚡' })).catch(() => { s.zapMsg = false; }); }
-      return;
+      const c = curStory(); if (!c) return;
+      return reactStory(c.s, c.g, el.dataset.r || 'raio');
     }
     if (a === 'st-res-share') {
       /* PR 8: abre o editor com a MESMA foto do status e a enquete como adesivo com o resultado (só porcentagens) */
@@ -10863,9 +10929,7 @@ async function cliques(ev) {
       const id = el.dataset.id, now = Date.now(), c = chatState();
       if (ui.dtId === id && now - ui.dtAt < 320) {
         clearTimeout(ui.dtT); ui.dtId = null; chatTipDone();
-        const m = c.cur && c.cur.msgs.find((x) => x.id === id);
-        if (m && c.cur.canSend && m.myReaction !== '⚡') { rxUsed('⚡'); bubBurst(el); reactNow(c.cur.id, m, '⚡', { burst: true }); }
-        return;
+        return chatRaio(id, el);
       }
       ui.dtId = id; ui.dtAt = now; clearTimeout(ui.dtT);
       ui.dtT = setTimeout(() => { ui.dtId = null; chatTipDone(); c.menu = { kind: 'msg', id }; openOver('cmenu'); }, 300);
@@ -11150,17 +11214,8 @@ async function cliques(ev) {
       const p = findPost((x) => x.id === ui.cpost); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (!c) return;
       /* tocar: raio (ou tira a reação que já tem); segurar: raio ou 😂. Uma reação por pessoa */
       const r = a === 'crx-pick' ? el.dataset.r : (c.liked ? c.myRx || 'raio' : 'raio');
-      const antes = { liked: c.liked, likes: c.likes, myRx: c.myRx, hahas: c.hahas };
-      const era = c.liked ? c.myRx || 'raio' : null;
-      if (era === 'haha') c.hahas = Math.max(0, (c.hahas || 1) - 1);
-      if (era === r) { c.liked = false; c.myRx = null; c.likes = Math.max(0, (c.likes || 0) - 1); }
-      else { if (!era) c.likes = (c.likes || 0) + 1; c.liked = true; c.myRx = r; if (r === 'haha') c.hahas = (c.hahas || 0) + 1; }
-      const pop = () => { updateComments(); if (!c.liked || reduceMotion()) return; const b = document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`); if (b) { void b.offsetWidth; b.classList.add('rxpop'); } };
-      const to = a === 'crx-pick' && c.liked && !reduceMotion() ? document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`) : null;
-      if (to) flyEmoji(el.getBoundingClientRect(), rxEmoji(r), to, pop); else pop();
-      closeRx();
-      try { await Store.likeComment(c.id, r); } catch (e) { Object.assign(c, antes); updateComments(); toast(msgDe(e)); }
-      return;
+      const from = a === 'crx-pick' ? el.getBoundingClientRect() : null; closeRx();
+      return reactComment(p.id, c, r, from);
     }
     if (a === 'pick-at') {
       const c = ui.atcand, p = c && c.list[+el.dataset.i]; if (!p) return;

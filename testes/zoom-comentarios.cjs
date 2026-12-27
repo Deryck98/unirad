@@ -1,4 +1,4 @@
-/* Zoom com dois dedos + comentários com teclado + rodinha do raio (dez/2026). No código antigo falha. Só nomes inventados e fotos desenhadas.
+/* Zoom com dois dedos + comentários com teclado + rodinha dos botões (dez/2026). No código antigo falha. Só nomes inventados e fotos desenhadas.
    Uso: node testes/zoom-comentarios.cjs (servidor local; CAP=pasta guarda as telas; PARTE=feed|tela|status|chat|outros|coment|perfil roda só uma;
    LARG=360|390 e TEMA=claro|escuro limitam a tela) */
 const { chromium, devices } = require('playwright');
@@ -139,13 +139,9 @@ if (CAP) fs.mkdirSync(CAP, { recursive: true });
       const nc = await p.locator('#clist .cmt').count(); await p.type('#cin', 'Enviado pelo Enter'); await p.keyboard.press('Enter'); await sleep(900); check(`${tag}: o "Enter" do teclado envia e o campo limpa`, (await p.locator('#clist .cmt').count()) === nc + 1 && (await p.inputValue('#cin')) === '', nc); sql(`DELETE FROM comments WHERE text = 'Enviado pelo Enter'`);
       await p.evaluate(() => document.querySelector('#clist [data-action="reply"]').click()); await sleep(400); await conf('resposta a comentário');
       await teclado(H); await sleep(500); check(`${tag}: sem teclado, o espaço normal volta`, !(await p.evaluate(() => document.documentElement.classList.contains('ctec'))));
-      /* a rodinha de "carregando" do raio: 16 px, redonda, em cima do botão (antes virava um quadrado de 44 px que girava fora do lugar) */
-      let solte; const trava = new Promise((r) => { solte = r; }); await p.route(/\/like/, async (r) => { await trava; await r.continue(); });
-      const like = `.clike[data-id="${cids[0]}"]`; await p.evaluate((s) => document.querySelector(s).click(), like); await sleep(60); await p.evaluate((s) => document.querySelector(s).click(), like); await sleep(900); await foto('raio-carregando');
-      const g = await p.evaluate((s) => { const b = document.querySelector(s), c = getComputedStyle(b, '::after'); return { esp: b.classList.contains('espera'), w: c.width, h: c.height, r: c.borderTopLeftRadius, l: c.left, ml: c.marginLeft, bw: b.offsetWidth, an: c.animationName }; }, like);
-      check(`${tag}: raio no comentário carregando mostra a rodinha pequena e redonda no lugar`, g.esp && g.w === '16px' && g.h === '16px' && g.r === '50%' && g.ml === '-8px' && Math.abs(parseFloat(g.l) - g.bw / 2) < 1, g); solte(); await sleep(500); await p.unroute(/\/like/);
+      /* a rodinha de "carregando" dos botões: 16 px, redonda (antes virava um quadrado de 44 px). O raio não mostra rodinha: ver raio-na-hora */
       const ruins = await p.evaluate(() => { const r = []; for (const c of ['btn sm', 'btn small', 'btn slim', 'btn ghost', 'chip2', 'gchip', 'nfol', 'nresp', 'svx', 'clike', 'atusel', 'mshare', 'cname', 'lnk', 'act']) { const b = document.createElement('button'); b.className = c + ' espera esprel'; b.textContent = 'Seguir'; document.body.append(b); const s = getComputedStyle(b, '::after'); if (s.width !== '16px' || s.height !== '16px' || s.borderTopLeftRadius !== '50%') r.push([c, s.width, s.borderTopLeftRadius]); b.remove(); } return r; });
-      check(`${tag}: a rodinha é igual nos outros botões`, !ruins.length, ruins);
+      check(`${tag}: a rodinha dos botões é pequena e redonda`, !ruins.length, ruins);
       await vaiPara('?post=' + P1, '.pvpage .cform'); await conf('publicação aberta'); await foto('comentarios-publicacao-aberta');
       const s0 = await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(visualViewport.scale)))); check(`${tag}: a página continua no tamanho normal`, Math.abs(s0 - 1) < 0.01);
     });

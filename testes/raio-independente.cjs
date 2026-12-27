@@ -77,7 +77,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   check('bloqueio: o raio volta ao estado anterior', (await liked(pBlk)) === false);
   check('a recusa de um não desfaz o raio de outro post', (await liked(p[5])) === true && (await srv(p[5])) === true);
   const tmsg = await pg.$eval('#toast', (t) => t.textContent).catch(() => '');
-  check('aparece o aviso do servidor', tmsg.length > 3, tmsg);
+  check('aparece o aviso "Não deu certo"', tmsg === 'Não deu certo', tmsg);
   /* limite: 300 raios na última hora (histórico simulado só no banco local) */
   const now2 = Date.now(); for (let i = 0; i < 300; i += 100) sql(`INSERT INTO pw_log (k, t) VALUES ${Array.from({ length: 100 }, (_, j) => `('lk:${A.u.id}', ${now2 - 1000 - i - j})`).join(',')}`);
   await tap(p[6]); await sleep(120);
@@ -85,7 +85,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   await sleep(2500);
   check('limite: o botão mudou na hora e depois voltou', limNow === true && (await liked(p[6])) === false);
   const lmsg = await pg.$eval('#toast', (t) => t.textContent).catch(() => '');
-  check('limite: aparece o aviso "Muitos raios em pouco tempo"', /Muitos raios/.test(lmsg), lmsg);
+  check('limite: aparece o aviso "Não deu certo"', lmsg === 'Não deu certo', lmsg);
   check('limite: nada gravado no servidor', (await srv(p[6])) === false);
   sql(`DELETE FROM pw_log WHERE k = 'lk:${A.u.id}'`);
 
