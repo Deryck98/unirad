@@ -236,17 +236,20 @@ const tapU = (uid, n) => (uid && !(n && isAnon(n)) && Store.mode === 'api' ? ` d
 const avTap = (html, uid, n) => { const t = tapU(uid, n); return t ? html.replace(/^<(img|div|span) /, `<$1${t} `) : html; };
 const avBtn = (n, key, uid, cls = '') => (uid && !isAnon(n) && Store.mode === 'api' ? `<button class="avbtn" data-action="avatar-tap" data-id="${uid}" data-src="${key ? esc(imgUrl(key)) : ''}" aria-label="Abrir perfil de ${esc(n)}">${avatar(n, key, cls)}</button>` : avatar(n, key, cls));
 
+/* Barra atrás do texto, com a largura da porcentagem: só para quem votou, ou para quem só pode ver (estudante em salário e escala).
+   Quem ainda não votou tem a barra vazia no lugar: ao votar ela só muda de largura, e é isso que anima. Ao rolar, ela já nasce pronta. */
+const pollBar = (pct) => `<i class="pbar" style="width:${pct}%"></i>`;
 function pollHtml(p) {
   const pl = p.poll;
   if (!pl) return '';
   vtVivo(p);
-  if (pl.crtr) return `<div class="poll">${pl.options.map((o) => `<div class="opt res off"><span>${esc(o.t)}</span><b>${pl.total ? Math.round((o.n / pl.total) * 100) : 0}%</b></div>`).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'} · ${ic('cap', 13)} votar em enquete de salário e escala: ${CRTR_ONLY}</div></div>`;
+  if (pl.crtr) return `<div class="poll">${pl.options.map((o) => { const pct = pl.total ? Math.round((o.n / pl.total) * 100) : 0; return `<div class="opt res off">${pollBar(pct)}<span>${esc(o.t)}</span><b>${pct}%</b></div>`; }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'} · ${ic('cap', 13)} votar em enquete de salário e escala: ${CRTR_ONLY}</div></div>`;
   const voted = pl.voted !== null && pl.voted !== undefined;
   return `<div class="poll">${pl.options.map((o, i) => {
     const pct = pl.total ? Math.round((o.n / pl.total) * 100) : 0;
     return voted
-      ? `<button class="opt res ${pl.voted === i ? 'mine' : ''}" data-action="vote" data-id="${p.id}" data-i="${i}" aria-pressed="${pl.voted === i}" aria-label="${esc(o.t)}, ${pct}%${pl.voted === i ? ', seu voto. Toque para tirar o voto' : '. Toque para mudar seu voto para esta opção'}"><span>${esc(o.t)}</span><b>${pct}%</b></button>`
-      : `<button class="opt" data-action="vote" data-id="${p.id}" data-i="${i}">${esc(o.t)}</button>`;
+      ? `<button class="opt res ${pl.voted === i ? 'mine' : ''}" data-action="vote" data-id="${p.id}" data-i="${i}" aria-pressed="${pl.voted === i}" aria-label="${esc(o.t)}, ${pct}%${pl.voted === i ? ', seu voto. Toque para tirar o voto' : '. Toque para mudar seu voto para esta opção'}">${pollBar(pct)}<span>${esc(o.t)}</span><b>${pct}%</b></button>`
+      : `<button class="opt" data-action="vote" data-id="${p.id}" data-i="${i}">${pollBar(0)}<span>${esc(o.t)}</span><b></b></button>`;
   }).join('')}<div class="muted small">${pl.total} ${pl.total === 1 ? 'voto' : 'votos'}${voted ? ' · toque na sua escolha para tirar o voto' : ' · escolha uma opção'}</div></div>`;
 }
 
@@ -8691,7 +8694,8 @@ function vtPinta(id) {
     [...novo.children].forEach((n, i) => {
       const o = e.children[i]; if (o.outerHTML === n.outerHTML) return;
       o.className = n.className; for (const k of ['aria-pressed', 'aria-label']) if (n.hasAttribute(k)) o.setAttribute(k, n.getAttribute(k)); else o.removeAttribute(k);
-      if (o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML;
+      const x = o.querySelector('.pbar'), y = n.querySelector('.pbar'); /* a barra é a mesma e só muda de largura; a frase de baixo não tem barra */
+      if (x && y) { x.style.width = y.style.width; o.querySelector('b').textContent = n.querySelector('b').textContent; } else if (o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML;
     });
   });
 }
