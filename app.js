@@ -79,7 +79,6 @@ const ICONS = {
   bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
   pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
-  calc: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8.01" y2="11"/><line x1="12" y1="11" x2="12.01" y2="11"/><line x1="16" y1="11" x2="16.01" y2="11"/><line x1="8" y1="15" x2="8.01" y2="15"/><line x1="12" y1="15" x2="12.01" y2="15"/><line x1="16" y1="15" x2="16.01" y2="15"/><line x1="8" y1="19" x2="12" y2="19"/>',
   search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
@@ -2717,7 +2716,7 @@ function screenWelcome() {
     ${Store.mode === 'api' ? '<button class="btn out" data-action="go-login">Já tenho conta</button>' : ''}
     ${installBtn('btn out slim')}
     ${Store.mode === 'demo' ? '<p class="muted small center">Versão de demonstração: os dados ficam só neste aparelho.</p>' : ''}
-    <p class="muted small center"><a href="sobre.html" target="_blank" rel="noopener">Sobre a UniRad</a> · <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></p>
+    <p class="muted small center"><a href="sobre.html" target="_blank" rel="noopener">Sobre a UniRad</a><span class="sep"> · </span><a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a><span class="sep"> · </span><a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></p>
   </main>`;
 }
 
@@ -5056,45 +5055,6 @@ async function finishRate() {
   ui.place = null; await buscaLocal(id, () => {}); if (buscas.place) buscas.place.pinta = seModal('place'); ui.ptab = 'resumo'; ui.modal = 'place'; render(); toast('Avaliação salva. Obrigado!');
 }
 
-const SM = 1621; /* salário mínimo 2026 (Decreto 12.797/2025) */
-function calcResult(sal, h) {
-  if (!(sal > 0) || !(h > 0)) return '<p class="muted small center">Digite seu salário e sua carga semanal.</p>';
-  const brl = (n) => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const hora = sal / (h * 4.345), base = 545 * 2 * 1.4, hoje = SM * 2 * 1.4;
-  const cmp = (v, nome, nota) => `<div class="cres ${sal < v ? 'bad' : 'good'}"><b>${sal < v ? brl(v - sal) + ' abaixo' : 'Na referência ou acima'}</b><span>${nome}: ${brl(v)}. ${nota}</span></div>`;
-  const jor = h > 24 ? `<div class="cres bad"><b>Jornada acima do limite</b><span>A lei fala em 24 h por semana. Você faz cerca de ${Number(h.toFixed(1)).toLocaleString('pt-BR')} h: ${Number((h - 24).toFixed(1)).toLocaleString('pt-BR')} h a mais.</span></div>` : '<div class="cres good"><b>Jornada dentro do limite</b><span>Até 24 h por semana, como a lei prevê.</span></div>';
-  return `<div class="chora"><span>Sua hora vale</span><b>${brl(hora)}</b></div>
-    ${cmp(base, 'Piso pela decisão do STF', '2 salários mínimos de 2011 (R$ 545) + 40% de insalubridade.')}
-    ${cmp(hoje, 'Se usasse o mínimo de hoje', '2 × R$ 1.621 + 40%. Isso é discutido na justiça, não é regra.')}${jor}
-    <p class="muted small">Lei 7.394/85 e ADPF 151 do STF. Convenção coletiva ou lei do seu estado pode fixar valor maior. Confirme com o sindicato ou o CRTR.</p>`;
-}
-const brMask = (d) => { d = String(d).replace(/\D/g, '').replace(/^0+/, '').slice(0, 9); return d ? (Number(d) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; };
-const brNum = (d) => Number(String(d).replace(/\D/g, '') || 0) / 100;
-function calcOutHtml() {
-  const c = ui.calc;
-  if (c.mode === 'plantao') {
-    const n = Number(c.n) || 0, v = brNum(c.v), dur = Number(c.dur) || 12;
-    if (!n || !v) return '<p class="muted small center">Digite quantos plantões você faz e quanto recebe por plantão.</p>';
-    const tot = n * v, hs = (n * dur) / 4.345;
-    return `<div class="cres plain"><b>${n} ${n === 1 ? 'plantão' : 'plantões'} de ${dur} h = ${(n * dur).toLocaleString('pt-BR')} h por mês</b><span>Total no mês: R$ ${tot.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · cerca de ${hs.toFixed(1).replace('.', ',')} h por semana</span></div>${calcResult(tot, hs)}`;
-  }
-  return calcResult(brNum(c.sal), Number(c.h));
-}
-function modalCalc() {
-  const c = ui.calc || (ui.calc = { mode: 'fixo', sal: '', h: '', n: '', v: '', dur: 12, esc: '' });
-  const tabs = `<div class="utabs">${[['fixo', 'Salário fixo'], ['plantao', 'Por plantão']].map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-action="calc-mode" data-v="${k}">${l}</button>`).join('')}</div>`;
-  const form = c.mode === 'plantao'
-    ? `<div class="muted small" style="margin:2px 0 6px">Qual é a sua escala? (horas de trabalho por horas de folga)</div><div class="chips" id="calcEsc">${['12x36', '12x48', '24x48', '24x72', 'outra'].map((k) => `<button type="button" class="chip2 ${c.esc === k ? 'on' : ''}" data-action="calc-esc" data-v="${k}">${k === 'outra' ? 'Outra' : k.replace('x', ' por ')}</button>`).join('')}</div>
-       <p class="muted small" style="margin:6px 0 0">${c.esc && c.esc !== 'outra' ? `Escala ${c.esc.replace('x', ' h de trabalho e ')} h de folga: dá cerca de ${c.n} plantões em 30 dias. Ajuste se o seu mês for diferente.` : 'Escolha a escala ou preencha abaixo.'}</p>
-       <label>Quantos plantões por mês<input id="calcN" inputmode="numeric" maxlength="2" placeholder="Ex.: 10" value="${esc(c.n)}" autocomplete="off"></label>
-       <label>Valor de cada plantão<input id="calcV" class="money" inputmode="numeric" placeholder="R$ 0,00" value="${c.v ? 'R$ ' + brMask(c.v) : ''}" autocomplete="off"></label>
-       <div class="muted small" style="margin:4px 0 6px">Duração do plantão</div><div class="chips" id="calcDur">${[6, 12, 24].map((d) => `<button type="button" class="chip2 ${Number(c.dur) === d ? 'on' : ''}" data-action="calc-dur" data-v="${d}">${d} h</button>`).join('')}</div>`
-    : `<label>Seu salário por mês<input id="calcSal" class="money" inputmode="numeric" placeholder="R$ 0,00" value="${c.sal ? 'R$ ' + brMask(c.sal) : ''}" autocomplete="off"></label>
-       <label>Horas por semana<input id="calcH" inputmode="numeric" maxlength="2" placeholder="Ex.: 24" value="${esc(c.h)}" autocomplete="off"></label>`;
-  return sheet('Calculadora do piso', `<p class="muted small">Veja se o que você recebe bate com a lei.</p>${tabs}${form}
-    <div id="calcOut">${calcOutHtml()}</div>
-    <a class="btn wa" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent('Faça a conta do seu piso no UniRad: ' + SITE)}">${ic('share', 18)} Chamar colegas no WhatsApp</a>`);
-}
 /* Aba Direitos (dez/2026): conteúdo do guia "CRTR, CONTER e as Leis da Radiologia" (pesquisa de 9–10/12/2026).
    Regras editoriais (seção 13 do guia): sem piso nacional único, sem "piso 2026", projetos de lei marcados
    "em tramitação, ainda não é lei", férias por regime, sem somar insalubridade + periculosidade, PJ sem
@@ -8629,7 +8589,7 @@ function modalGuide() {
     ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
     ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, vaga, curso ou enquete. Para avisar os colegas, use o tipo Geral. Você pode publicar como anônimo.')}
     ${it('alert', 'Atrasos', 'Relate atraso de pagamento ou condições ruins de trabalho. Quanto mais relatos, mais força a categoria tem.')}
-    ${it('shield', 'Direitos', 'A calculadora do piso, as cobranças ao conselho e as avaliações dos conselhos regionais.')}
+    ${it('shield', 'Direitos', 'O que a lei garante para você, as cobranças ao conselho e as avaliações dos conselhos regionais.')}
     ${it('users', 'Comunidades e Pessoas', 'Entre em grupos por assunto e siga colegas da sua região.')}
     ${it('book', 'Agenda', 'Eventos, cursos e reuniões da categoria.')}
     ${it('msg', 'Mensagens', 'O avião de papel, no alto, abre o chat privado. Toque duas vezes numa mensagem para reagir com raio.')}
@@ -9205,7 +9165,7 @@ function render() {
   if (ui.sobrou && ui.modal !== 'post' && !(ui.stk || []).includes('post')) { fotosSobra(ui.sobrou); ui.sobrou = null; } /* fechou sem publicar */
   formSegura();
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'calc' ? modalCalc() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -9798,10 +9758,15 @@ function cidDe(k, sig, ref = null) {
 
 /* ---------- eventos ---------- */
 /* o que falhar depois de o toque já ter sido entregue a outra tela também avisa, sempre com frase simples */
+/* cartão "Colegas que você pode conhecer": a foto com anel é pequena e fica dentro do botão do perfil; o toque até 22 px do meio dela vale para ela */
+function rgPerto(ev) {
+  const b = ev.target.closest('.sgp'), f = b && b.querySelector('[data-rg]'); if (!f || !ev.clientX) return null;
+  const r = f.getBoundingClientRect(); return Math.abs(ev.clientX - r.left - r.width / 2) <= 22 && Math.abs(ev.clientY - r.top - r.height / 2) <= 22 ? f : null;
+}
 document.addEventListener('click', (ev) => { cliques(ev).catch((e) => toast(msgDe(e))); });
 async function cliques(ev) {
   /* foto com anel (status ativo): abre o status; o nome e a foto sem anel seguem abrindo o perfil */
-  const rgEl = ui.user && Store.mode === 'api' && ev.target.closest && ev.target.closest('[data-rg]');
+  const rgEl = ui.user && Store.mode === 'api' && ev.target.closest && (ev.target.closest('[data-rg]') || rgPerto(ev));
   if (rgEl && !ringLong.fired && (!ev.target.closest('#stv') || ev.target.closest('.stcav'))) { ev.preventDefault(); ev.stopPropagation(); return abreRing(rgEl.dataset.rg, true); }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
@@ -10599,19 +10564,11 @@ async function cliques(ev) {
     }
     if (a === 'copy-link') { const u = el.dataset.url || SITE; try { await navigator.clipboard.writeText(u); toast('Link copiado.'); } catch { toast(u); } return; }
     if (a === 'pick-cover') { const f = el.closest('form'); f.elements.cover.value = el.dataset.v; f.querySelectorAll('.cvsw').forEach((b) => b.classList.toggle('on', b === el)); const pv = document.querySelector('.cvprev'); return; }
-    if (a === 'open-calc') return openModal('calc');
     /* Suporte direto UniRad (só quem tem plano; o servidor confere): abre a conversa com a conta oficial */
     if (a === 'open-suporte') { try { const r = await Store.suporte(); return openChat(r.id, { id: 'unirad', name: 'UniRad', avatar: '', verified: false, official: true }); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'open-cons') return openModal('cons');
     if (a === 'nr-retry') { ui.nr = null; nrLoad(); return; }
     if (a === 'dr-go') { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    if (a === 'calc-mode') { ui.calc.mode = el.dataset.v; return render(); }
-    if (a === 'calc-esc') {
-      const k = el.dataset.v; ui.calc.esc = k;
-      if (k !== 'outra') { const [w, r] = k.split('x').map(Number); ui.calc.dur = w; ui.calc.n = String(Math.round(720 / (w + r))); }
-      return render();
-    }
-    if (a === 'calc-dur') { ui.calc.dur = Number(el.dataset.v); document.querySelectorAll('#calcDur .chip2').forEach((b) => b.classList.toggle('on', b.dataset.v === el.dataset.v)); const out = document.getElementById('calcOut'); if (out) out.innerHTML = calcOutHtml(); return; }
     if (a === 'open-tag') { ui.sr = { q: '#' + el.dataset.tag, type: 'tudo', res: null, busy: false }; ui.modal = null; openModal('search'); return runSearch(0); }
     if (a === 'open-search') return abreBusca('tudo');
     if (a === 'ctt') return contatoTroca(el);
@@ -11668,12 +11625,6 @@ document.addEventListener('input', (ev) => {
   if (ev.target.dataset && ev.target.dataset.count) { const o = document.getElementById(ev.target.dataset.count); if (o) o.textContent = [...ev.target.value].length; }
   if (ev.target.id === 'qrq' && ui.lk) { const d = ui.lk; d.q = ev.target.value.trim(); clearTimeout(lkT); lkT = setTimeout(() => { if (ui.lk !== d) return; d.people = null; d.more = false; d.next = null; d.busy = false; lkPaint(); loadLikers(); }, 300); return; }
   if (ev.target.id === 'srq' && ui.sr) { ui.sr.q = ev.target.value; ui.sr.res = null; runSearch(); return; }
-  if (['calcSal', 'calcH', 'calcN', 'calcV'].includes(ev.target.id) && ui.calc) {
-    const c = ui.calc, t = ev.target;
-    if (t.id === 'calcSal' || t.id === 'calcV') { const d = t.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9); c[t.id === 'calcSal' ? 'sal' : 'v'] = d; t.value = d ? 'R$ ' + brMask(d) : ''; }
-    else { c[t.id === 'calcH' ? 'h' : 'n'] = t.value.replace(/\D/g, '').slice(0, 2); t.value = c[t.id === 'calcH' ? 'h' : 'n']; }
-    const out = document.getElementById('calcOut'); if (out) out.innerHTML = calcOutHtml();
-  }
 });
 document.addEventListener('input', (ev) => {
   if (ev.target.id === 'commQ') { ui.commQ = ev.target.value.trim(); clearTimeout(ui.commT); ui.commT = setTimeout(loadComms, 300); return; }
