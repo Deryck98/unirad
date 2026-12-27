@@ -3539,6 +3539,7 @@ html[data-theme=dark] .corrcard .corrbtn{background:#f5b301;color:#0b1220}
 .qdporlink{margin:0 0 10px}
 .qdbusca{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:0 12px;margin-bottom:8px;background:var(--bg);color:var(--muted)}
 .qdbusca input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:16px;padding:11px 0;outline:none}
+html:root .qdbusca input{background:none}
 .qdgrp{margin:12px 4px 4px;font-size:13px;color:var(--muted);font-weight:700}
 
 /* ===== Cartão do quiz no status ===== */
@@ -4309,6 +4310,12 @@ html[data-theme=dark] .sairbox .sairdesc{color:#ff7a80}
 .espera>*{opacity:0!important}
 .espera::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid var(--esp,currentColor);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 .envgira{display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+/* "Ver mais" no fim das listas em páginas */
+.vermais{display:grid;gap:8px;padding:10px 0 4px;text-align:center}
+.vermais .btn{width:100%;min-height:44px}
+.vermais p{margin:0;font-size:var(--fs3);color:var(--muted)}.vermais p b{color:var(--text)}
+.shgrade .vermais{padding:10px 8px 4px}.chbody>.vermais{padding:12px 14px}
+.sed-lista .vermais .btn{background:rgba(120,130,150,.18);border-color:transparent;color:inherit}.sed-lista .vermais p,.sed-lista .vermais p b{color:inherit}
 /* ===== INTERNET RUIM (26/12/2026): "Não carregou", faixa "Sem internet", envio com Cancelar e foto que não carregou ===== */
 .naocar{display:grid;justify-items:center;gap:12px;padding:32px 20px;text-align:center;color:var(--text)}
 .naocar p{margin:0;font-size:var(--fs3);color:var(--muted)}

@@ -9,6 +9,7 @@
    - Abrir o link não grava nada no banco.
    Migração 0061_desafio.sql: sem ela, o desafio fica desligado (o app volta ao convite pelo chat). */
 import { notify } from './notify.js';
+import { escolher } from './listas.js';
 import { hasQuiz, hasQuiz2, COLS2, perguntaOut } from './quiz.js';
 
 export const DESAFIO_N = 5, DESAFIO_TTL = 24 * 3600000, DESAFIO_POR_DIA = 5, PONTOS = 10;
@@ -79,21 +80,10 @@ export async function desafioApi(req, env, user, p, m, url, h) {
     return json({ semDesafio: !!v });
   }
 
-  /* lista "Desafiar um colega": primeiro quem eu sigo e com quem já conversei, depois o resto (A–Z).
+  /* lista "Desafiar um colega", em páginas (listas.js): primeiro com quem converso e quem eu sigo, depois o resto.
      Nunca: eu, conta suspensa, bloqueio nos dois sentidos, quem marcou "Não aceitar desafios"; perfil privado só se eu sigo. */
   if (p === '/api/quiz/desafio/colegas' && m === 'GET') {
-    const q = String(url.searchParams.get('q') || '').trim().slice(0, 40);
-    const dobra = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
-    const r = await env.DB.prepare(`SELECT u.id, u.name, u.avatar, u.verified,
-        (EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = u.id AND f.status = 'ok')
-         OR EXISTS (SELECT 1 FROM convs c WHERE (c.user_a = ?1 AND c.user_b = u.id) OR (c.user_b = ?1 AND c.user_a = u.id))) AS perto
-      FROM users u LEFT JOIN quiz_placar qp ON qp.user_id = u.id
-      WHERE u.suspended = 0 AND u.id != ?1 AND u.id != 'unirad' AND COALESCE(qp.sem_desafio, 0) = 0 AND NOT ${blocoSql('?1', 'u.id')}
-        AND (u.is_private = 0 OR EXISTS (SELECT 1 FROM follows fv WHERE fv.follower_id = ?1 AND fv.followee_id = u.id AND fv.status = 'ok'))
-      ORDER BY perto DESC, u.name LIMIT ${q ? 2000 : 200}`).bind(user.id).all();
-    let lista = r.results;
-    if (q) { const nq = dobra(q); lista = lista.filter((u) => dobra(u.name).includes(nq)).slice(0, 30); }
-    return json({ people: lista.map((u) => ({ id: u.id, name: u.name, avatar: u.avatar || '', verified: !!u.verified, perto: !!u.perto })) });
+    return json(await escolher(env, user.id, url, { soSigo: true, extra: 'AND NOT EXISTS (SELECT 1 FROM quiz_placar qp WHERE qp.user_id = u.id AND qp.sem_desafio = 1)' }));
   }
 
   /* criar */

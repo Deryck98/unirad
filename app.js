@@ -1037,16 +1037,17 @@ function bindStEdit() {
     if (lst && lst.dataset.busca && q.length < 2) { lst.innerHTML = stPesHtml(ui.stPeople || [], ui.stSel || []); delete lst.dataset.busca; }
     ov.querySelectorAll('#stplist .sed-pes').forEach((b) => { const ok = !q || stDobra(b.dataset.name).includes(q); b.hidden = !ok; if (ok) n++; });
     const none = document.getElementById('stnone'); if (none) none.hidden = n > 0 || ui.stPeople == null || q.length >= 2;
-    clearTimeout(stBuscaT); const vez = ++stBuscaN;
+    clearTimeout(stBuscaT); const vez = ++stBuscaN; const vm = lst && lst.querySelector('.vermais'); if (vm) vm.remove();
     if (q.length < 2) return;
     stBuscaT = setTimeout(async () => {
-      let r; try { r = await Store.chatPeople(ui.stMq.trim()); } catch { return; }
-      const l = document.getElementById('stplist'); if (vez !== stBuscaN || !l || ui.stPanel !== 'mention') return;
-      /* os Sugeridos que combinam com a busca vêm primeiro (mesmo fora dos 20 do servidor); depois o resto, na ordem do servidor */
-      const qq = stDobra(ui.stMq.trim()); const sugOk = (ui.stPeople || []).filter((u) => stDobra(u.name).includes(qq)); const ja = new Set(sugOk.map((u) => u.id));
-      const gente = sugOk.concat((r.people || []).filter((u) => !ja.has(u.id))).slice(0, 20);
-      l.innerHTML = stPesHtml(gente, ui.stSel || []); l.dataset.busca = '1';
-      const nn = document.getElementById('stnone'); if (nn) nn.hidden = (r.people || []).length > 0;
+      /* os Sugeridos que combinam com a busca vêm primeiro; depois o resto, na ordem do servidor, 20 por vez com "Ver mais" */
+      const de = ui.stMq.trim(), qq = stDobra(de), ach = { people: (ui.stPeople || []).filter((u) => stDobra(u.name).includes(qq)) };
+      const pinta = () => {
+        const l = document.getElementById('stplist'), p = pags['stmarca']; if (vez !== stBuscaN || !l || ui.stPanel !== 'mention' || (p.busy && !l.dataset.busca)) return;
+        l.innerHTML = stPesHtml(ach.people, ui.stSel || []) + verMais('stmarca'); l.dataset.busca = '1';
+        const nn = document.getElementById('stnone'); if (nn) nn.hidden = ach.people.length > 0 || !!verMais('stmarca');
+      };
+      pagina('stmarca', 0, (n) => Store.chatPeople({ q: de, antes: n, marcar: 1 }), poeEm(ach, 'people'), pinta); carregaMais('stmarca');
     }, 350);
   });
   const mq = document.getElementById('stmin'); if (mq && mq.value) mq.dispatchEvent(new Event('input'));
@@ -2446,7 +2447,8 @@ function commentsList(p, full) {
       <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${c.liked && c.myRx === 'haha' ? 'Sua reação: Haha' : 'Curtir comentário'}">${c.liked && c.myRx === 'haha' ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (c.liked && c.myRx === 'haha' ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span></button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
   };
-  return tops.map((c) => one(c, false)).join('') || emptyState('msg', 'Sem comentários ainda', 'Seja o primeiro a comentar.');
+  const mais = temMaisCom(p) ? botaoMais('com:' + p.id, { busy: !!p.cload, erro: p.cerro }, 'Ver mais comentários') : '';
+  return tops.map((c) => one(c, false)).join('') + mais || emptyState('msg', 'Sem comentários ainda', 'Seja o primeiro a comentar.');
 }
 const commentForm = (p) => `${ui.cFigOpen === p.id ? figTray('cmt') : ''}<form class="cform" data-form="comment" data-id="${p.id}" novalidate>
       <div class="replybar" id="replybar" hidden></div><div class="qemojis" role="group" aria-label="Emojis rápidos">${['⚡','☢️','🩻','🦴','❤️','🙌','🔥','👏','😢','😍','😮','😂'].map((e)=>`<button type="button" data-action="quick-emoji" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div>
@@ -2508,7 +2510,7 @@ async function loadPview() {
   if (ui.modal === 'pview') { render(); if (v.goto && v.post) pvGoto(v); }
 }
 /* acha o comentário da notificação: pelo id (lista do UniRad) ou pelo texto, por quem escreveu e pela hora mais próxima.
-   Nada novo no servidor: o post aberto já traz todos os comentários. */
+   O post aberto traz a primeira página: pvGoto busca as seguintes (100 por vez) até a hora do aviso. */
 function pvFind(p, g) {
   if (g.cid) return p.comments.find((c) => c.id === g.cid) || null;
   const snip = String(g.text || '').slice(0, 100); if (!snip) return null;
@@ -2516,8 +2518,13 @@ function pvFind(p, g) {
   if (!ok.length) return null;
   return ok.reduce((a, c) => (Math.abs((c.t || 0) - (g.t || 0)) < Math.abs((a.t || 0) - (g.t || 0)) ? c : a));
 }
-function pvGoto(v) {
-  const g = v.goto; v.goto = null;
+async function pvGoto(v) {
+  const g = v.goto, p = v.post; v.goto = null;
+  for (let ult; p.cnext && !(g.cid && pvFind(p, g)); ) {
+    ult = p.comments.filter((c) => !c.parent && !c.local).pop(); if (!g.cid && ult && g.t && ult.t > g.t) break;
+    await maisComentarios(p, 100); if (p.cerro || ui.pview !== v || ui.modal !== 'pview') break;
+  }
+  if (ui.pview !== v || ui.modal !== 'pview') return;
   const c = pvFind(v.post, g); const h = document.getElementById('kbdhold');
   if (!c) { if (h) h.remove(); return; }
   const top = c.parent || c.id;
@@ -2581,35 +2588,40 @@ function updateComments(p0) {
     b.setAttribute('aria-label', cmLabel(p));
   });
 }
-/* o feed traz só os primeiros comentários de cada post; cmore = quantos ficaram no servidor */
+/* COMENTÁRIOS EM PÁGINAS. cmore = quantos ficaram no servidor. cnext = o último que já veio, de onde a próxima página continua:
+   sem cnext, só os primeiros que vieram no feed; null, já vieram todos. As respostas vêm junto com o comentário. */
 const cTotal = (p) => p.comments.length + (p.cmore || 0);
-/* busca os comentários que não vieram no feed e acrescenta embaixo: o que já está na tela não muda nem pisca.
-   Começa já no toque do botão, antes de a janela abrir. */
-function loadAllComments(p) {
-  if (!p || !(p.cmore > 0) || Store.mode !== 'api') return null;
+const temMaisCom = (p) => Store.mode === 'api' && (p.cnext === undefined ? p.cmore > 0 : !!p.cnext);
+/* busca a próxima página e acrescenta embaixo: o que já está na tela não muda nem pisca. Vindo do feed, completa a primeira página
+   (começa já no toque do botão, antes de a janela abrir). */
+function maisComentarios(p, n) {
+  if (!p || !temMaisCom(p)) return null;
   if (p.cload) return p.cload;
-  p.cload = Store.post(p.id).then((np) => {
-    const have = new Set(np.comments.map((c) => c.id));
-    const local = p.comments.filter((c) => c.local && !have.has(c.id)); /* escritos aqui e ainda não vistos pelo servidor */
-    const l = ui.cpost === p.id ? document.getElementById('clist') : null;
-    const atEnd = l && l.scrollTop > 0 && l.scrollTop + l.clientHeight >= l.scrollHeight - 4;
-    p.comments = np.comments.concat(local); p.cmore = 0;
-    updateComments(p);
-    if (atEnd) l.scrollTop = l.scrollHeight;
-  }).catch((e) => {
-    if (ui.cpost === p.id && ui.modal === 'comments') toast(e.offline ? 'Sem internet. Não deu para carregar todos os comentários.' : 'Não deu para carregar todos os comentários. Feche e abra de novo.');
-  }).finally(() => { p.cload = null; });
+  const repete = !!p.cerro, primeira = p.cnext === undefined; p.cerro = '';
+  p.cload = (async () => {
+    if (repete) await new Promise((ok) => setTimeout(ok, 350)); /* dá para ver o "Carregando…" */
+    const d = primeira ? await Store.post(p.id).then((x) => ({ comments: x.comments, total: cTotal(x), next: x.cnext || null })) : await Store.comments(p.id, p.cnext, n);
+    const vem = new Set(d.comments.map((c) => c.id)), tem = new Set(primeira ? [] : p.comments.filter((c) => !c.local).map((c) => c.id));
+    const local = p.comments.filter((c) => c.local && !vem.has(c.id)); /* escritos aqui e ainda não vistos pelo servidor: ficam no fim */
+    p.comments = [...(primeira ? [] : p.comments.filter((c) => !c.local)), ...d.comments.filter((c) => !tem.has(c.id)), ...local];
+    p.cnext = d.next; p.cmore = Math.max(0, d.total - p.comments.filter((c) => !c.pending && !c.fail).length);
+  })().catch((e) => { p.cerro = falhaDe(e).txt; }).finally(() => { p.cload = null; cRolagem(p); });
+  cRolagem(p);
   return p.cload;
 }
+const primeiraPagina = (p) => (p && p.cnext === undefined ? maisComentarios(p) : null);
+/* redesenha com a rolagem no mesmo lugar */
+function cRolagem(p) { const l = ui.cpost === p.id ? document.getElementById('clist') : null, y = l && l.scrollTop; updateComments(p); if (y) l.scrollTop = y; }
 document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest && e.target.closest('[data-action="open-comments"]');
-  if (b && !wide()) loadAllComments(findPost((x) => x.id === b.dataset.id));
+  if (b && !wide()) primeiraPagina(findPost((x) => x.id === b.dataset.id));
 }, { passive: true });
-/* post novo do servidor (só com os primeiros comentários) sobre um que já tem todos carregados: se nada mudou, fica com todos */
+/* post novo do servidor (com os primeiros comentários) sobre um que já tem mais carregados: se o total não mudou, fica com o que tem */
 function keepComments(op, np) {
-  if ((op.comments || []).some((c) => c.pending || c.fail)) return { comments: op.comments, cmore: op.cmore };
-  if (np.cmore > 0 && !(op.cmore > 0) && op.comments.length === cTotal(np)) return { comments: op.comments, cmore: 0 };
-  return {};
+  const fica = { comments: op.comments, cmore: op.cmore, cnext: op.cnext };
+  if ((op.comments || []).some((c) => c.pending || c.fail)) return fica;
+  if (op.cnext !== undefined && op.comments.length > np.comments.length && cTotal(op) === cTotal(np)) return fica;
+  return { cnext: np.cnext };
 }
 
 function composer() {
@@ -2644,7 +2656,7 @@ const TERMS = `<ul class="rules">
    "carregando" (espera(k)). "Tentar de novo" repete a mesma busca. Com "chave", a última lista boa fica na memória: se a internet cair,
    ela continua na tela com uma faixa. zera(k): a tela abriu de novo ou mudou de filtro, começa do zero. */
 const falhas = {}, buscas = {}, guardado = new Map();
-const zera = (...ks) => { for (const k of ks) { delete falhas[k]; delete buscas[k]; } };
+const zera = (...ks) => { for (const k of ks) { delete falhas[k]; delete buscas[k]; delete pags[k]; delete pags[k + '-q']; } };
 const seModal = (m) => () => { if (ui.modal === m) render(); };
 const seAba = (t) => () => { if (ui.tab === t) render(); };
 const falhaDe = (e, velho) => { const rede = !e || e.offline || !e.status || e.status >= 500; return { rede, velho: !!velho, txt: rede ? 'Confira sua internet.' : msgDe(e) }; };
@@ -2672,6 +2684,49 @@ async function tentaDeNovo(k) {
   await b.de();
   if (falhas[k] === f && buscas[k] === b) { f.busy = false; b.pinta(); }
 }
+/* LISTAS EM PÁGINAS: o servidor manda uma página e o ponto de onde a próxima continua (`next`; null = acabou).
+   pagina(k, next, pega, poe, pinta) liga o "Ver mais" da lista k: pega(next) busca a página, poe(d) junta na lista e devolve quantos entraram, pinta() redesenha.
+   Um pedido por vez; caiu a internet, o botão vira "Tentar de novo" ali mesmo, sem perder o que já está na tela. */
+const pags = {};
+function pagina(k, next, pega, poe, pinta) { return (pags[k] = { next: next === undefined || next === '' ? null : next, pega, poe, pinta, busy: false, erro: '' }); }
+const botaoMais = (k, p, rot = 'Ver mais') => `<div class="vermais">${p.erro ? `<p role="alert"><b>Não carregou.</b> ${esc(p.erro)}</p>` : ''}<button type="button" class="btn out${p.busy ? ' busy' : ''}" data-action="ver-mais" data-k="${esc(k)}"${p.busy ? ' disabled aria-busy="true"' : ''}>${p.busy ? btnFase('busy', { busy: 'Carregando…' }) : p.erro ? 'Tentar de novo' : rot}</button></div>`;
+const verMais = (k) => { const p = pags[k]; return p && p.next !== null ? botaoMais(k, p) : ''; };
+/* lista sem ninguém na tela: só diz que está vazia quando não há mais nada para carregar */
+const seAcabou = (k, vazio) => verMais(k) || vazio;
+async function carregaMais(k) {
+  const p = pags[k]; if (!p || p.busy || p.next === null) return;
+  const repete = !!p.erro; p.busy = true; p.erro = ''; p.pinta();
+  if (repete) await new Promise((ok) => setTimeout(ok, 350)); /* dá para ver o "Carregando…" */
+  try {
+    let n = 0;
+    do { const d = await p.pega(p.next); if (pags[k] !== p) return; p.next = d.next || null; n = p.poe(d); } while (!n && p.next); /* página só com quem já está na lista: segue para a próxima */
+  } catch (e) { if (pags[k] !== p) return; p.erro = falhaDe(e).txt; }
+  p.busy = false; p.pinta();
+}
+/* tirou alguém e a parte carregada ficou vazia: já traz a próxima página */
+const seEsvaziou = (k, l) => { if (l && !l.length) carregaMais(k); };
+/* junta sem repetir ninguém (anônimo não tem id e nunca é comparado) */
+const junta = (a, b) => { const tem = new Set((a || []).map((x) => x.id).filter(Boolean)); return (a || []).concat((b || []).filter((x) => !x.id || !tem.has(x.id))); };
+const poeEm = (o, campo, de = campo) => (d) => { const l = junta(o[campo], d[de]), n = l.length - (o[campo] || []).length; o[campo] = l; return n; };
+/* redesenha a janela com a rolagem no mesmo lugar */
+const pintaModal = (m) => () => { if (ui.modal !== m) return; const y = (document.getElementById('gsheet') || {}).scrollTop || 0; render(); const s = document.getElementById('gsheet'); if (s) s.scrollTop = y; };
+const nMil = (n) => (n | 0).toLocaleString('pt-BR');
+/* número de uma lista: tudo carregado, quantos são; ainda há mais, o total que o perfil já sabe */
+const nLista = (k, l, total) => nMil(verMais(k) ? Math.max(total | 0, l.length) : l.length);
+/* ESCOLHER PESSOAS (o = quem guarda .people e .q): a lista vem em páginas; com 2 letras ou mais, procura no servidor em todas, 350 ms depois de parar de digitar.
+   Quem a busca acha entra em o.people, e a tela filtra pelo nome. */
+const buscaLonga = (o) => normQ(o.q || '').length >= 2;
+async function pessoasAbre(k, o, pega, pinta) {
+  zera(k);
+  await busca(k, () => pega('', ''), (d) => { o.people = junta(d.people, o.people); pagina(k, d.next, (n) => pega('', n), poeEm(o, 'people'), pinta); }, pinta);
+}
+function pessoasBusca(k, o, pega, pinta) {
+  clearTimeout(o.bt); const kq = k + '-q', q = (o.q || '').trim(); delete pags[kq]; if (!buscaLonga(o)) return;
+  const p = pagina(kq, 0, (n) => pega(q, n || ''), poeEm(o, 'people'), pinta); p.busy = true; /* já mostra "Carregando…" enquanto a pessoa digita */
+  o.bt = setTimeout(() => { if (pags[kq] === p) { p.busy = false; carregaMais(kq); } }, 350);
+}
+const pessoasMais = (k, o) => (buscaLonga(o) ? k + '-q' : k);
+const pessoasFiltra = (o) => { const q = normQ(o.q || ''); return (o.people || []).filter((x) => x.id !== o.fora && (!q || normQ(x.name).includes(q))); };
 const loadingBox = '<div class="skel" role="status" aria-label="Carregando">' + [0, 1, 2].map(() => '<div class="sk"><i></i><div><b></b><b class="w90"></b><b class="w70"></b></div></div>').join('') + '</div>';
 
 /* ---------- telas ---------- */
@@ -6219,10 +6274,10 @@ function myPostsSection() {
   const ft = ui.profTab === 'fotos';
   /* celular: aba Salvos, só para o dono; usa as mesmas linhas da tela de Salvos */
   if (celular() && ui.profTab === 'salvos') {
-    if (!ui.mySaved && !falhas.meusalvos && !indo('meusalvos')) busca('meusalvos', () => Store.saved(), (d) => { ui.mySaved = d.posts || []; }, seAba('perfil'));
+    if (!ui.mySaved && !falhas.meusalvos && !indo('meusalvos')) busca('meusalvos', () => Store.saved(), (d) => { ui.mySaved = d.posts || []; pagina('meusalvos', d.next, Store.saved, poeEm(ui, 'mySaved', 'posts'), seAba('perfil')); }, seAba('perfil'));
     const l = ui.mySaved;
     return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs('salvos', 'prof-tab', true)}
-    <div class="myposts">${!l ? espera('meusalvos') : l.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Só você vê o que salvou.</p><div class="savedtab">${savedRows(l)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'Toque no marcador de um post para guardar aqui.')}</div>`;
+    <div class="myposts">${!l ? espera('meusalvos') : l.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Só você vê o que salvou.</p><div class="savedtab">${savedRows(l)}${verMais('meusalvos')}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'Toque no marcador de um post para guardar aqui.')}</div>`;
   }
   return `<h4 class="usec" id="mypostsec" style="margin:16px 4px 6px">Suas publicações</h4>${ptabs(ft ? 'fotos' : 'posts', 'prof-tab', celular())}
     <div class="myposts">${celular() ? grade('meu', `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar</button></div>`) : !list ? espera('meusposts') : ft ? photoGrid(list, 'As fotos que você publicar aparecem aqui.') : list.map(postCard).join('') || `<div class="gpub"><i>${ic('medal', 26)}</i><b>Faça sua primeira publicação</b><p>E ganhe a conquista Primeira publicação</p><button class="btn" data-action="new-post">${ic('plus', 16)} Publicar agora</button><button class="linkbtn small gapres" data-action="post-apresento">Sugestão: “Me apresento…”</button></div>`}</div>`;
@@ -6261,8 +6316,8 @@ function screenProfileOfc() {
   const stats = `<div class="pstats rede ofcst"><button type="button" data-action="u-posts"><b>${nAbr(u.posts)}</b><span>${rotPub(u.posts, (u.posts | 0) === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="u-list" data-id="unirad" data-t="followers"><b>${nAbr(u.followers)}</b><span>seguidores</span></button></div>`;
   const vazioOfc = emptyState('msg', 'Nenhuma publicação do UniRad ainda', 'Os posts publicados como UniRad aparecem aqui.', 'open-announce', 'Publicar aviso');
   const sv = celular() && ui.ofcTab === 'salvos';
-  if (sv && !ui.ofcSaved && !falhas.ofcsalvos && !indo('ofcsalvos')) busca('ofcsalvos', () => Store.saved(), (d) => { ui.ofcSaved = d.posts || []; }, seAba('perfil'));
-  const list = celular() ? `${ptabs(sv ? 'salvos' : 'posts', 'ofc-tab', true)}${sv ? (!ui.ofcSaved ? espera('ofcsalvos') : ui.ofcSaved.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Salvos da conta UniRad. Só quem administra vê.</p><div class="savedtab">${savedRows(ui.ofcSaved)}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'O que você salvar atuando como UniRad aparece aqui.')) : grade('ofc', vazioOfc)}`
+  if (sv && !ui.ofcSaved && !falhas.ofcsalvos && !indo('ofcsalvos')) busca('ofcsalvos', () => Store.saved(), (d) => { ui.ofcSaved = d.posts || []; pagina('ofcsalvos', d.next, Store.saved, poeEm(ui, 'ofcSaved', 'posts'), seAba('perfil')); }, seAba('perfil'));
+  const list = celular() ? `${ptabs(sv ? 'salvos' : 'posts', 'ofc-tab', true)}${sv ? (!ui.ofcSaved ? espera('ofcsalvos') : ui.ofcSaved.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Salvos da conta UniRad. Só quem administra vê.</p><div class="savedtab">${savedRows(ui.ofcSaved)}${verMais('ofcsalvos')}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'O que você salvar atuando como UniRad aparece aqui.')) : grade('ofc', vazioOfc)}`
     : o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : vazioOfc;
   return `<main class="prof ofcprof">
     <section class="phero ig ofcp"><div class="pcover cv0"></div>${ui.user && ui.user.admin ? fndBtn() : ''}
@@ -6504,16 +6559,17 @@ function chatRowsHtml() {
 }
 function chatPeopleHtml() {
   const c = chatState();
-  if (!c.people) return loadingBox;
-  const q = normQ(c.q || '');
-  const list = c.people.filter((p) => !q || normQ(p.name).includes(q));
-  if (!c.people.length) return emptyState('users', 'Ninguém por aqui ainda', 'Quando mais colegas entrarem, eles aparecem aqui para você conversar.');
-  return list.map((p) => `<button class="chrow" data-action="chat-start" data-id="${p.id}">${avatar(p.name, p.avatar, '')}<span class="chtx"><b>${esc(p.name)}${selo(p)}</b></span></button>`).join('') || '<p class="muted small center pad8">Ninguém com esse nome.</p>';
+  if (!c.people) return espera('chnova');
+  const list = pessoasFiltra(c), k = pessoasMais('chnova', c);
+  if (!c.people.length && !verMais(k) && !buscaLonga(c)) return emptyState('users', 'Ninguém por aqui ainda', 'Quando mais colegas entrarem, eles aparecem aqui para você conversar.');
+  return list.map((p) => `<button class="chrow" data-action="chat-start" data-id="${p.id}">${avatar(p.name, p.avatar, '')}<span class="chtx"><b>${esc(p.name)}${selo(p)}</b></span></button>`).join('') + verMais(k) || '<p class="muted small center pad8">Ninguém com esse nome.</p>';
 }
+const chNovaPega = (q, n) => Store.chatPeople({ q, antes: n });
+const chNovaPinta = () => { const b = ui.modal === 'inbox' && chatState().view === 'new' && document.getElementById('chlist'); if (b) b.innerHTML = chatPeopleHtml(); };
 function modalInbox() {
   const c = chatState(), nw = c.view === 'new';
   return `<div class="chatfs" role="dialog" aria-label="Mensagens"><header class="chh"><button class="ghost" data-action="${nw ? 'chat-list' : 'close-modal'}" aria-label="Voltar">${ic('back', 24)}</button><b>${nw ? 'Nova conversa' : atuOn() ? 'Mensagens do UniRad' : 'Mensagens'}</b>${nw ? '<span style="width:44px"></span>' : `<button class="ghost" data-action="chat-new" aria-label="Nova conversa">${ic('edit', 22)}</button>`}</header>
-    ${nw ? '<div class="chsearch"><input id="chq" type="search" placeholder="Buscar entre quem você segue…" autocomplete="off"></div>' : ''}
+    ${nw ? '<div class="chsearch"><input id="chq" type="search" placeholder="Buscar por nome" aria-label="Buscar por nome" autocomplete="off" enterkeyhint="search"></div>' : ''}
     ${!nw && atuOn() ? `<button class="chrow chofc" data-action="ofc-fb">${chatAv({ official: true }, '')}<span class="chtx"><b>Fale com o UniRad</b><small class="muted">Sugestões e problemas enviados pelo app</small></span>${ic('chev', 18)}</button>` : ''}
     ${chFaixaRede()}<div class="chbody" id="chlist">${nw ? chatPeopleHtml() : chatRowsHtml()}</div></div>`;
 }
@@ -6875,30 +6931,32 @@ function chAposRender() {
 const CPT_MAX = 5;
 const cptOk = (t) => toast(t.replace(/ /g, '\u00a0'), 0, 2200, true); /* confirmação curta, numa linha só */
 /* quem aparece: conversas recentes (sem pedidos, bloqueios nem conta oficial), depois quem eu sigo ou me segue; nunca desconhecidos */
-async function cptContatos() {
-  const c = chatState(), l = c.list || (c.list = (await Store.chats()).chats), f = await Store.requests(true);
-  const out = new Map(), fora = new Set([ui.user.id, 'unirad']);
+async function cptContatos(q, n) {
+  if (n || q) { const r = await Store.chatPeople({ q, antes: n, rel: 1 }); return { ...r, people: r.people.filter((x) => !ui.shareTo.barra.has(x.id)) }; }
+  const c = chatState(), l = c.list || (c.list = (await Store.chats()).chats), r = await Store.chatPeople({ rel: 1 });
+  const out = [], fora = new Set([ui.user.id, 'unirad']); if (ui.shareTo) ui.shareTo.barra = fora;
   for (const x of l) if (x.other && (x.blocked || x.pedido || x.other.official)) fora.add(x.other.id);
-  for (const x of l) if (x.other && !fora.has(x.other.id)) out.set(x.other.id, { ...x.other, cid: x.id });
-  for (const u of [...(f.following || []), ...(f.followers || [])]) if (!fora.has(u.id) && !out.has(u.id)) out.set(u.id, u);
-  return [...out.values()];
+  for (const x of l) if (x.other && !fora.has(x.other.id)) out.push({ ...x.other, cid: x.id });
+  return { people: junta(out, r.people.filter((x) => !fora.has(x.id))), next: r.next };
 }
+const cptPintaAberta = (sh) => () => { if (ui.modal === 'shareto' && ui.shareTo === sh) { cptPintaGrade(); presAgenda(50); } };
 async function cptAbre(o) {
   const p = findPost((x) => x.id === o.id); if (p) ui.sharePost = p;
   if (p && !p.pub && !p.mine && !p.official && !isAnon(p.author)) return toast('Este perfil é privado: a publicação não pode ser enviada.');
-  const sh = ui.shareTo = { ...o, people: null, q: '', sel: [], txt: '', ids: {} }; zera('shareto'); openOver('shareto');
-  await busca('shareto', cptContatos, (l) => { sh.people = l; }, () => { if (ui.modal === 'shareto' && ui.shareTo === sh) { cptPintaGrade(); presAgenda(50); } });
+  const sh = ui.shareTo = { ...o, people: null, q: '', sel: [], txt: '', ids: {}, barra: new Set() }; zera('shareto'); openOver('shareto');
+  await pessoasAbre('shareto', sh, cptContatos, cptPintaAberta(sh));
 }
 function cptGrade() {
   const sh = ui.shareTo; if (!sh.people && falhas.shareto) return naoCarregou('shareto');
   if (!sh.people) return `<div class="shgr" role="status" aria-label="Carregando">${'<div class="shp esq"><i></i><b></b></div>'.repeat(9)}</div>`;
-  if (!sh.people.length) return '<p class="shnada">Siga colegas para poder enviar publicações para eles.</p>';
-  const q = normQ(sh.q), l = sh.people.filter((x) => !q || normQ(x.name).includes(q));
-  if (!l.length) return '<p class="shnada">Ninguém com esse nome entre as suas conversas, quem você segue e quem segue você.</p>';
+  const mk = pessoasMais('shareto', sh), mais = verMais(mk);
+  if (!sh.people.length && !mais && !buscaLonga(sh)) return '<p class="shnada">Siga colegas para poder enviar publicações para eles.</p>';
+  const l = pessoasFiltra(sh);
+  if (!l.length) return mais || '<p class="shnada">Ninguém com esse nome entre as suas conversas, quem você segue e quem segue você.</p>';
   return `<div class="shgr">${l.map((x) => {
     const on = sh.sel.includes(x.id), pr = x.presence || presDe(x.id), min = pr && !pr.on && pr.min !== undefined ? `<i class="shmin">há ${Math.max(5, pr.min)} min</i>` : '';
     return `<button type="button" class="shp${on ? ' on' : ''}" data-action="cpt-marca" data-id="${x.id}" aria-pressed="${on}"><span class="shft"${x.presence ? '' : ` data-pres="${esc(x.id)}"`}>${avatar(x.name, x.avatar, '')}${pr && pr.on ? '<i class="prdot on" aria-hidden="true"></i>' : ''}${min}<i class="shok">${chSvg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 15)}</i></span><b><span>${esc(x.name)}</span>${selo(x)}</b></button>`;
-  }).join('')}</div>`;
+  }).join('')}</div>${mais}`;
 }
 const cptRotulo = () => (ui.shareTo.busy ? 'Enviando…' : ui.shareTo.sel.length > 1 ? `Enviar separadamente (${ui.shareTo.sel.length})` : 'Enviar');
 /* embaixo: com alguém marcado, o campo e o botão de enviar; sem ninguém, os atalhos que valem para esta publicação */
@@ -6983,7 +7041,7 @@ async function cptClique(a, el) {
 }
 document.addEventListener('input', (e) => {
   const t = e.target; if (!t || !t.id) return;
-  if (t.id === 'shBusca' && ui.shareTo) { ui.shareTo.q = t.value; cptPintaGrade(); const g = document.getElementById('shgrade'); if (g) g.scrollTop = 0; presAgenda(400); }
+  if (t.id === 'shBusca' && ui.shareTo) { ui.shareTo.q = t.value; pessoasBusca('shareto', ui.shareTo, cptContatos, cptPintaAberta(ui.shareTo)); cptPintaGrade(); const g = document.getElementById('shgrade'); if (g) g.scrollTop = 0; presAgenda(400); }
   else if (t.id === 'shTxt' && ui.shareTo) { ui.shareTo.txt = t.value; cptCresce(t); } else if (t.id === 'shRes') cptCresce(t);
 });
 document.addEventListener('focusin', (e) => { const s = e.target.closest && e.target.closest('.shsheet'); if (s && e.target.matches('input,textarea')) s.classList.add('alta'); });
@@ -7611,24 +7669,11 @@ async function qdAcao(a, el) {
     return render();
   }
 }
-/* lista "Desafiar um colega": busca enquanto digita (na lista já carregada e, com 2 letras ou mais, no servidor) */
-let qdBuscaT = 0;
+/* escolher para quem enviar (perfil, publicação, status, curso, mensagem) ou quem desafiar: busca enquanto digita */
 document.addEventListener('input', (ev) => {
-  const t = ev.target; if (!t || t.id !== 'qdBusca') return;
-  const sh = ui.shareTo; if (!sh) return;
-  sh.q = t.value; const b = document.getElementById('sharelist'); if (b) b.innerHTML = shareToList();
-  clearTimeout(qdBuscaT);
-  const q = sh.q.trim(); if (q.length < 2) return;
-  qdBuscaT = setTimeout(async () => {
-    let r; try { r = await Store.qdColegas(q); } catch { return; }
-    if (ui.shareTo !== sh || sh.q.trim() !== q) return;
-    const tem = new Set((sh.people || []).map((x) => x.id));
-    sh.people = (sh.people || []).concat(r.people.filter((x) => !tem.has(x.id)));
-    const b2 = document.getElementById('sharelist'); if (b2) b2.innerHTML = shareToList();
-  }, 350);
+  const t = ev.target, sh = ui.shareTo; if (!t || t.id !== 'qdBusca' || !sh) return;
+  sh.q = t.value; pessoasBusca('shareto', sh, shPega, shPinta); shPinta();
 });
-const qdDobra = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
 /* ===== Cartão do quiz no status =====
    Tela com o cartão em miniatura e 4 chaves (a escolha fica salva no aparelho). O cartão é desenhado num canvas 9:16
    (1080 × 1920) e entra no status como foto. Mostra só números: nunca nome, foto ou região. */
@@ -8257,13 +8302,13 @@ const savedRows = (l) => l.map((p) => `<div class="svrow"><button class="srpost"
 function modalSaved() {
   const l = ui.bookmarks;
   if (!l) return sheet('Posts salvos', espera('saved'));
-  return sheet('Posts salvos', semNet('saved') + (l.length ? savedRows(l) : emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.')));
+  return sheet('Posts salvos', semNet('saved') + (l.length ? savedRows(l) + verMais('saved') : seAcabou('saved', emptyState('bookmark', 'Nenhum post salvo', 'Toque na bandeirinha de um post para guardar e ler depois.'))));
 }
 function modalPeople() {
   const d = ui.ppl;
   if (!d) return sheet('Pessoas no UniRad', espera('people'));
   const btn = (p) => p.state === 'ok' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Seguindo</button>` : p.state === 'pending' ? `<button class="btn out sm" data-action="ppl-follow" data-id="${p.id}">Pedido enviado</button>` : `<button class="btn sm" data-action="ppl-follow" data-id="${p.id}">Seguir</button>`;
-  return sheet('Pessoas no UniRad', `<button type="button" class="btn out sm pplinv" data-action="ppl-invite">${ic('share', 16)} Convidar colegas</button><p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${xbadge(p)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${d.more ? '<button class="btn out" style="width:100%;margin-top:10px" data-action="ppl-more">Ver mais</button>' : ''}`);
+  return sheet('Pessoas no UniRad', `<button type="button" class="btn out sm pplinv" data-action="ppl-invite">${ic('share', 16)} Convidar colegas</button><p class="muted small" style="margin:0 0 8px">Os mais novos primeiro. Toque para ver o perfil.</p>${d.list.map((p) => `<div class="frow">${ringSm(avTap(avatar(p.name, p.avatar, 'sm'), p.id, p.name), p.ring)}<button class="fname" data-action="view-user" data-id="${p.id}"><b>${esc(p.name)}</b>${xbadge(p)}${p.isNew ? ' <span class="newtag">Novo</span>' : ''}<small class="muted" style="display:block">${esc(p.role)} · ${esc(p.region)}ª Região</small></button>${btn(p)}</div>`).join('') || emptyState('users', 'Ninguém por aqui ainda', 'Convide colegas para entrar.')}${verMais('people')}`);
 }
 /* contadores do perfil: "posts" rola até as publicações; seguidores/seguindo abrem a lista */
 const ustatsHtml = (u) => `<div class="ustats"><button type="button" data-action="u-posts"><b>${nAbr(u.posts)}</b><span>${rotPub(u.posts, 'posts')}</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="followers"><b id="ufollowers">${nAbr(u.followers)}</b><span>seguidores</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>`;
@@ -8285,8 +8330,10 @@ function modalLikers() {
   const d = ui.lk || {};
   const top = d.total ? `<p class="qrtop"><b>${rxWord(d.total, d.rx)}</b>${lkRxs(d.rx)}</p>` : '';
   return sheet('Quem deu raio', `<div id="qrtop">${top}</div><div class="searchbar">${ic('search', 18)}<input id="qrq" type="search" placeholder="Pesquisar" value="${esc(d.q || '')}" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar quem deu raio"></div>
-    <div class="ulist" id="qrlist">${likersRows()}</div><div id="qrmore">${d.more ? loadingBox : ''}</div>`);
+    <div class="ulist" id="qrlist">${likersRows()}</div><div id="qrmore">${lkFim(d)}</div>`);
 }
+/* fim da lista: carrega sozinha ao chegar perto; se a internet cair, fica o "Tentar de novo" */
+const lkFim = (d) => (!d.more ? '' : d.erro || !('IntersectionObserver' in window) ? botaoMais('likers', { erro: d.erro, busy: d.busy }) : loadingBox);
 let lkObs = null, lkT = null;
 function lkPaint() {
   if (ui.modal !== 'likers') return;
@@ -8294,25 +8341,26 @@ function lkPaint() {
   l.innerHTML = likersRows();
   const d = ui.lk, t = document.getElementById('qrtop');
   if (t && d.total) t.innerHTML = `<p class="qrtop"><b>${rxWord(d.total, d.rx)}</b>${lkRxs(d.rx)}</p>`;
-  const m = document.getElementById('qrmore'); if (m) m.innerHTML = d.more ? loadingBox : '';
+  const m = document.getElementById('qrmore'); if (m) m.innerHTML = lkFim(d);
   lkWatch();
 }
 function lkWatch() {
   if (lkObs) { lkObs.disconnect(); lkObs = null; }
   const m = document.getElementById('qrmore'), d = ui.lk;
-  if (!m || !d || !d.more || !('IntersectionObserver' in window)) return;
+  if (!m || !d || !d.more || d.erro || !('IntersectionObserver' in window)) return;
   lkObs = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadLikers(true); }, { rootMargin: '0px 0px 300px 0px' });
   lkObs.observe(m);
 }
 async function loadLikers(more) {
   const d = ui.lk; if (!d || d.busy || (more && !d.more)) return;
   d.busy = true; const key = d.id + '|' + d.q;
+  if (more && d.erro) { const m = document.getElementById('qrmore'); if (m) m.innerHTML = botaoMais('likers', { busy: true }); await new Promise((ok) => setTimeout(ok, 350)); }
   if (!more && !(falhas.likers && falhas.likers.busy)) zera('likers');
   try {
     const r = await Store.likers(d.id, d.q, more ? d.next : null);
     if (ui.lk !== d || key !== d.id + '|' + d.q) { d.busy = false; return; }
-    d.people = more ? (d.people || []).concat(r.people) : r.people; d.more = !!r.more; d.next = r.next; d.total = r.total; d.rx = r.rx; delete falhas.likers;
-  } catch (e) { if (ui.lk !== d) { d.busy = false; return; } d.more = false; if (d.people) toast(msgDe(e)); else falha('likers', e, () => loadLikers(), lkPaint); }
+    d.people = more ? junta(d.people, r.people) : r.people; d.erro = ''; d.more = !!r.more; d.next = r.next; d.total = r.total; d.rx = r.rx; delete falhas.likers;
+  } catch (e) { if (ui.lk !== d) { d.busy = false; return; } if (d.people) d.erro = falhaDe(e).txt; else { d.more = false; falha('likers', e, () => loadLikers(), lkPaint); } }
   d.busy = false; lkPaint();
 }
 function modalUList() {
@@ -8320,26 +8368,30 @@ function modalUList() {
   const title = (d.t === 'followers' ? 'Seguidores' : 'Seguindo') + (d.name ? ' · ' + d.name : '');
   if (!d.people) return sheet(title, espera('ulist'));
   const row = (r) => `<button class="frow ulrow" data-action="view-user" data-id="${r.id}">${ringSm(avatar(r.name, r.avatar, 'sm'), r.ring)}<span class="fname"><b>${nomeSelo(r.name, r)}</b><small class="muted">${r.me ? 'Você' : esc(r.role || '')}</small></span></button>`;
-  return sheet(title, `<div class="ulist">${d.people.map(row).join('') || (d.t === 'followers' ? semGente('Nenhum seguidor ainda', 'Encontre colegas da radiologia para seguir e conversar.') : semGente('Não segue ninguém ainda', 'Encontre colegas da radiologia para seguir.'))}</div>`);
+  return sheet(title, `${d.total ? `<p class="qrtop"><b>${nMil(d.total)} ${d.t === 'followers' ? (d.total === 1 ? 'seguidor' : 'seguidores') : 'seguindo'}</b></p>` : ''}<div class="ulist">${d.people.map(row).join('') || seAcabou('ulist', d.t === 'followers' ? semGente('Nenhum seguidor ainda', 'Encontre colegas da radiologia para seguir e conversar.') : semGente('Não segue ninguém ainda', 'Encontre colegas da radiologia para seguir.'))}${d.people.length ? verMais('ulist') : ''}</div>`);
+}
+function folPoe(d) {
+  ui.fol = d;
+  for (const k of ['requests', 'followers', 'following']) pagina('fol-' + k, (d.next || {})[k], (n) => Store.requests(k, n).then((r) => ({ ...r, next: r.next[k] })), poeEm(d, k), pintaModal('followers'));
 }
 function modalFollowers() {
   const d = ui.fol;
   const nm = (r) => `<button class="fname" data-action="view-user" data-id="${r.id}">${nomeSelo(r.name, r)}</button>`;
   const row = (r, btns) => `<div class="frow">${ringSm(avTap(presAvId(avatar(r.name, r.avatar, 'sm'), r.id), r.id, r.name), r.ring)}${presOn() && r.id !== 'unirad' ? `<span class="pv-wrap">${nm(r)}${presLn(r.id)}</span>` : nm(r)}${btns}</div>`;
   if (!d) return sheet('Seguidores e pedidos', espera('fol'));
-  return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${d.requests.length})</h4>
-    ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || semGente('Nenhum pedido no momento', 'Quando alguém pedir para seguir você, aparece aqui.')}
-    <h4 class="usec">Seguidores (${d.followers.length})</h4>
-    ${d.followers.map((r) => row(r, `<button class="btn out sm" data-action="req" data-act="remove" data-id="${r.id}">Remover</button>`)).join('') || semGente('Ninguém segue você ainda', 'Siga colegas e comente: assim eles encontram você.')}
-    <h4 class="usec" id="folFollowing">Seguindo (${(d.following || []).length})</h4>
-    ${(d.following || []).map((r) => row(r, `<button class="btn out sm" data-action="fol-unfollow" data-id="${r.id}">Deixar de seguir</button>`)).join('') || semGente('Você ainda não segue ninguém', 'Encontre colegas e toque em Seguir.')}`);
+  return sheet('Seguidores e seguindo', `<h4 class="usec">Pedidos (${nLista('fol-requests', d.requests, ui.user.pending)})</h4>
+    ${d.requests.map((r) => row(r, `<button class="btn sm" data-action="req" data-act="approve" data-id="${r.id}">Aprovar</button><button class="btn out sm" data-action="req" data-act="decline" data-id="${r.id}">Recusar</button>`)).join('') || seAcabou('fol-requests', semGente('Nenhum pedido no momento', 'Quando alguém pedir para seguir você, aparece aqui.'))}${d.requests.length ? verMais('fol-requests') : ''}
+    <h4 class="usec">Seguidores (${nLista('fol-followers', d.followers, ui.user.followers)})</h4>
+    ${d.followers.map((r) => row(r, `<button class="btn out sm" data-action="req" data-act="remove" data-id="${r.id}">Remover</button>`)).join('') || seAcabou('fol-followers', semGente('Ninguém segue você ainda', 'Siga colegas e comente: assim eles encontram você.'))}${d.followers.length ? verMais('fol-followers') : ''}
+    <h4 class="usec" id="folFollowing">Seguindo (${nLista('fol-following', d.following || [], ui.user.following)})</h4>
+    ${(d.following || []).map((r) => row(r, `<button class="btn out sm" data-action="fol-unfollow" data-id="${r.id}">Deixar de seguir</button>`)).join('') || seAcabou('fol-following', semGente('Você ainda não segue ninguém', 'Encontre colegas e toque em Seguir.'))}${(d.following || []).length ? verMais('fol-following') : ''}`);
 }
 
 function modalBlocked() {
   const d = ui.blk;
   if (!d) return sheet('Pessoas bloqueadas', espera('blocked'));
   return sheet('Pessoas bloqueadas', `${semNet('blocked')}<p class="muted small">Quem você bloqueou não vê suas publicações, comentários e mensagens, e você não vê as dessa pessoa. Ela não é avisada.</p>
-    ${d.map((r) => `<div class="frow">${avTap(avatar(r.name, r.avatar, 'sm'), r.id, r.name)}<button class="fname" data-action="view-user" data-id="${r.id}">${nomeSelo(r.name, r)}</button><button class="btn out sm" data-action="blk-unblock" data-id="${r.id}">Desbloquear</button></div>`).join('') || emptyState('lock', 'Ninguém bloqueado', 'Para bloquear alguém, abra o perfil da pessoa e toque em Bloquear.')}`);
+    ${d.map((r) => `<div class="frow">${avTap(avatar(r.name, r.avatar, 'sm'), r.id, r.name)}<button class="fname" data-action="view-user" data-id="${r.id}">${nomeSelo(r.name, r)}</button><button class="btn out sm" data-action="blk-unblock" data-id="${r.id}">Desbloquear</button></div>`).join('') || seAcabou('blocked', emptyState('lock', 'Ninguém bloqueado', 'Para bloquear alguém, abra o perfil da pessoa e toque em Bloquear.'))}${d.length ? verMais('blocked') : ''}`);
 }
 
 const MESES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -8710,7 +8762,7 @@ function modalCommMembers() {
   if (!m) return sheet('Membros', espera('commmem'));
   const me = ui.user && ui.user.id, on = m.filter((x) => x.role !== 'banned'), ban = m.filter((x) => x.role === 'banned');
   const row = (x) => `<div class="frow">${avTap(avatar(x.name, x.avatar, 'sm'), x.id, x.name)}<button class="fname" data-action="view-user" data-id="${x.id}">${nomeSelo(x.name, x)}</button>${x.role === 'admin' ? '<span class="tag">admin</span>' : x.role === 'banned' ? `<button class="btn out sm" data-action="comm-unban" data-id="${x.id}">Desbanir</button>` : x.id === me ? '' : `<button class="btn out sm" data-action="comm-manage" data-id="${x.id}">Gerenciar</button>`}</div>`;
-  return sheet('Membros', on.map(row).join('') + (ban.length ? `<h4 class="usec">Banidos</h4><p class="muted small">Não conseguem entrar de novo até você desbanir.</p>${ban.map(row).join('')}` : ''));
+  return sheet('Membros', (verMais('commmem') && ui.comm && ui.comm.members > on.length ? `<p class="qrtop"><b>${nMil(ui.comm.members)} membros</b></p>` : '') + on.map(row).join('') + (ban.length ? `<h4 class="usec">Banidos</h4><p class="muted small">Não conseguem entrar de novo até você desbanir.</p>${ban.map(row).join('')}` : '') + verMais('commmem'));
 }
 /* opções para um membro: promover, remover (pode voltar) ou banir (não volta) */
 function modalCommManage() {
@@ -9322,41 +9374,30 @@ async function shareProfile(id, name, mine) {
 }
 async function openShareTo(o) {
   if (o.kind === 'post' && chCel()) return cptAbre(o);
-  {
-    zera('shareto'); const sh = ui.shareTo = { ...o, people: null, q: '' }; openOver('shareto');
-    await busca('shareto', async () => {
-      if (o.kind === 'quiz' && o.desafio) return (await Store.qdColegas()).people;
-      const l = (await Store.chatPeople()).people.filter((p) => p.id !== o.id || o.kind === 'post' || o.kind === 'story');
-      if (o.kind !== 'fwd') return l;
-      /* encaminhar: primeiro as conversas recentes (como no celular), depois o resto */
-      const rec = (chatState().list || (await Store.chats().then((x) => x.chats).catch(() => []))).filter((x) => x.other && x.other.id && !x.other.official && !x.pedido).map((x) => x.other), ids = new Set(rec.map((x) => x.id));
-      return rec.concat(l.filter((p) => !ids.has(p.id)));
-    }, (l) => { sh.people = l; }, () => { const b = ui.modal === 'shareto' && ui.shareTo === sh && document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); });
-  }
+  zera('shareto'); const sh = ui.shareTo = { ...o, people: null, q: '', fora: o.kind === 'profile' ? o.id : '' }; openOver('shareto');
+  await pessoasAbre('shareto', sh, shPega, shPinta);
 }
+/* o servidor já manda primeiro com quem a pessoa conversa e quem ela segue; no desafio, só quem aceita ser desafiado */
+const shPega = (q, n) => (ui.shareTo && ui.shareTo.desafio ? Store.qdColegas(q, n) : Store.chatPeople({ q, antes: n }));
+const shPinta = () => { const b = ui.modal === 'shareto' && document.getElementById('sharelist'); if (b) b.innerHTML = shareToList(); };
 function shareToList() {
   const p = ui.shareTo && ui.shareTo.people;
   if (!p) return espera('shareto');
-  if (ui.shareTo.desafio) {
-    /* lista do desafio: busca enquanto digita; primeiro quem eu sigo e com quem conversei, depois o resto */
-    const nq = qdDobra((ui.shareTo.q || '').trim());
-    const f = nq ? p.filter((x) => qdDobra(x.name).includes(nq)) : p;
-    if (!f.length) return `<p class="muted small center pad8">${nq ? 'Ninguém com esse nome.' : 'Nenhum colega para desafiar ainda.'}</p>`;
-    const row = (x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${selo(x)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`;
-    const perto = f.filter((x) => x.perto), resto = f.filter((x) => !x.perto);
-    return (perto.length ? `<h4 class="qdgrp">Quem você segue e conversa</h4>${perto.map(row).join('')}` : '') + (resto.length ? `<h4 class="qdgrp">Outros colegas</h4>${resto.map(row).join('')}` : '');
-  }
-  if (!p.length) return '<p class="muted small center pad8">Você ainda não tem colegas para conversar. Siga alguém e peça que sigam você de volta.</p>';
-  return p.map((x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${selo(x)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`).join('');
+  const sh = ui.shareTo, f = pessoasFiltra(sh), mais = verMais(pessoasMais('shareto', sh));
+  if (!f.length) return mais || `<p class="muted small center pad8">${(sh.q || '').trim() ? 'Ninguém com esse nome.' : sh.desafio ? 'Nenhum colega para desafiar ainda.' : 'Você ainda não tem colegas para conversar. Siga alguém e peça que sigam você de volta.'}</p>`;
+  const row = (x) => `<button class="chrow" data-action="shareto-send" data-id="${x.id}">${avatar(x.name, x.avatar, '')}<span class="chtx"><b>${esc(x.name)}${selo(x)}</b></span><span class="chmeta">${ic('send', 18)}</span></button>`;
+  const perto = f.filter((x) => x.perto), resto = f.filter((x) => !x.perto);
+  return (perto.length ? `<h4 class="qdgrp">Quem você segue e conversa</h4>${perto.map(row).join('')}` : '') + (resto.length ? `<h4 class="qdgrp">Outros colegas</h4>${resto.map(row).join('')}` : '') + mais;
 }
 function modalShareTo() {
   const sh = ui.shareTo;
   if (sh.kind === 'post' && sh.sel && chCel()) return cptJanela();
   const post = sh.kind === 'post', story = sh.kind === 'story', curso = sh.kind === 'curso', quiz = sh.kind === 'quiz';
+  const campo = `<div class="qdbusca">${ic('search', 18)}<input id="qdBusca" type="search" placeholder="Buscar colega" aria-label="Buscar colega" autocomplete="off" enterkeyhint="search" value="${esc(sh.q || '')}"></div>`;
   if (quiz && sh.desafio) return sheet('Desafiar um colega', `<button type="button" class="btn full qdporlink" data-action="qd-porlink">🔗 Mandar por link</button>
-    <div class="qdbusca">${ic('search', 18)}<input id="qdBusca" type="search" placeholder="Buscar colega" aria-label="Buscar colega" autocomplete="off" enterkeyhint="search" value="${esc(sh.q || '')}"></div>
+    ${campo}
     <div class="chlist" id="sharelist">${shareToList()}</div>`);
-  return sheet(sh.kind === 'fwd' ? 'Encaminhar mensagem' : quiz ? 'Desafiar um colega' : story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${sh.kind === 'fwd' ? 'Encaminhar esta mensagem para:' : quiz ? 'Mandar o desafio do quiz no chat para:' : story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p><div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso || quiz ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
+  return sheet(sh.kind === 'fwd' ? 'Encaminhar mensagem' : quiz ? 'Desafiar um colega' : story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${sh.kind === 'fwd' ? 'Encaminhar esta mensagem para:' : quiz ? 'Mandar o desafio do quiz no chat para:' : story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p>${campo}<div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso || quiz ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
 }
 async function shareProfileExternal(id, name, mine) {
   const url = profileLink(id);
@@ -9773,6 +9814,7 @@ async function cliques(ev) {
   const a = el.dataset.action;
   const tk = ui.user ? travaDe(el) : '';
   if (a === 'tenta') return void tentaDeNovo(el.dataset.k);
+  if (a === 'ver-mais') { const k = el.dataset.k; return void (k === 'likers' ? loadLikers(true) : k.startsWith('com:') ? maisComentarios(findPost((x) => x.id === k.slice(4))) : carregaMais(k)); }
   if (a === 'env-cancela') { el.disabled = true; ui.envParou = true; return Store.cancelaEnvio(); }
   if (tk) { if (travas.has(tk)) { ev.preventDefault(); if (a === 'crx-pick') closeRx(); return; } travaPoe(tk, el); }
   if (el.dataset.fig && ui.stX === 'fig') ui.stX = null; /* opção da folha de Figurinhas: fecha a folha e abre a opção */
@@ -9806,8 +9848,9 @@ async function cliques(ev) {
     if (a === 'lk-msg') { const x = ((ui.lk && ui.lk.people) || []).find((y) => y.id === el.dataset.id); if (!x) return; return await conversaCom(el, x.id, { id: x.id, name: x.name, avatar: x.avatar || '', verified: !!x.verified, verde: x.verde || '' }); }
     if (a === 'u-list') {
       const id = el.dataset.id, t = el.dataset.t === 'following' ? 'following' : 'followers';
-      ui.ulist = { id, t, name: ui.viewUser && ui.viewUser.id === id ? ui.viewUser.name : '', people: null }; zera('ulist'); openOver('ulist');
-      const L = ui.ulist; return void busca('ulist', () => Store.userList(id, t), (d) => { L.people = d.people || []; }, () => { if (ui.modal === 'ulist' && ui.ulist === L) render(); });
+      const de = ui.viewUser && ui.viewUser.id === id ? ui.viewUser : id === 'unirad' ? ui.ofcProf && ui.ofcProf.u : ui.user && ui.user.id === id ? ui.user : null;
+      ui.ulist = { id, t, name: ui.viewUser && ui.viewUser.id === id ? ui.viewUser.name : '', people: null, total: de ? de[t] | 0 : 0 }; zera('ulist'); openOver('ulist');
+      const L = ui.ulist; return void busca('ulist', () => Store.userList(id, t), (d) => { L.people = d.people || []; pagina('ulist', d.next, (n) => Store.userList(id, t, n), poeEm(L, 'people'), pintaModal('ulist')); }, () => { if (ui.modal === 'ulist' && ui.ulist === L) render(); });
     }
     if (a === 'view-user' && (ui.modal === 'search' || ui.modal === 'srhall') && ui.sr && el.classList.contains('srp')) {
       const u = ((ui.sr.res && ui.sr.res.people) || []).find((x) => x.id === el.dataset.id) || srhList().find((x) => x.k !== 't' && x.id === el.dataset.id);
@@ -9825,8 +9868,7 @@ async function cliques(ev) {
     }
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
     if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
-    if (a === 'open-people') { zera('people'); ui.ppl = null; openOver('people'); return void busca('people', () => Store.people(0), (d) => { ui.ppl = { list: d.people, more: d.more }; }, seModal('people')); }
-    if (a === 'ppl-more') { const d = ui.ppl; if (!d) return; try { const r = await Store.people(d.list.length); d.list = d.list.concat(r.people); d.more = r.more; } catch (e) { toast(msgDe(e)); } return render(); }
+    if (a === 'open-people') { zera('people'); ui.ppl = null; openOver('people'); return void busca('people', () => Store.people(0), (d) => { let n = d.people.length; const L = ui.ppl = { list: d.people }; pagina('people', d.more ? n : null, async (de) => { const r = await Store.people(de); n = de + r.people.length; return { people: r.people, next: r.more ? n : null }; }, poeEm(L, 'list', 'people'), pintaModal('people')); }, seModal('people')); }
     if (a === 'ppl-follow') {
       const p = ((ui.ppl || {}).list || []).find((x) => x.id === el.dataset.id); if (!p) return;
       const prev = p.state; p.state = prev !== 'none' ? 'none' : 'ok'; render();
@@ -10483,9 +10525,9 @@ async function cliques(ev) {
       if (ui.agd) ui.agd.itens = ui.agd.itens.filter((x) => x.id !== id);
       return render();
     }
-    if (a === 'open-saved') { zera('saved'); ui.bookmarks = null; openModal('saved'); return void busca('saved', () => Store.saved(), (d) => { ui.bookmarks = d.posts; }, seModal('saved'), 'x'); }
+    if (a === 'open-saved') { zera('saved'); ui.bookmarks = null; openModal('saved'); return void busca('saved', () => Store.saved(), (d) => { ui.bookmarks = d.posts; pagina('saved', d.next, Store.saved, poeEm(ui, 'bookmarks', 'posts'), pintaModal('saved')); }, seModal('saved'), 'x'); }
     if (a === 'saved-open') return openPost(el.dataset.id);
-    if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(msgDe(e)); } return; }
+    if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); seEsvaziou('saved', ui.bookmarks); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(msgDe(e)); } return; }
     if (a === 'save-post') {
       const id = el.dataset.id, fp = findPost((x) => x.id === id); if (!fp) return;
       /* marca em todas as listas onde o post aparece; o redesenho troca só o botão dele */
@@ -10502,15 +10544,15 @@ async function cliques(ev) {
     if (a === 'ofc-follow') { if (!ui.user) return; ui.user.ofc = true; render(); try { await Store.follow('unirad'); toast('Pronto! Você segue o UniRad.'); maybeAskPush(); } catch (e) { ui.user.ofc = false; render(); toast(msgDe(e)); } return; }
     if (a === 'selo-info') { toast(seloTxt(el.dataset.v)); return; }
     if (a === 'ofc-info') { toast('Conta oficial do UniRad: publicações da equipe fundadora.'); return; }
-    if (a === 'open-following') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), (d) => { ui.fol = d; }, () => { if (ui.modal !== 'followers') return; render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); }); }
-    if (a === 'fol-unfollow') { const id = el.dataset.id; if (!ui.fol) return; const prev = ui.fol.following; ui.fol.following = prev.filter((x) => x.id !== id); if (ui.user && ui.user.following) ui.user.following -= 1; render(); try { await Store.follow(id); } catch (e) { ui.fol.following = prev; render(); toast(msgDe(e)); } return; }
-    if (a === 'open-blocked') { zera('blocked'); ui.blk = null; openModal('blocked'); return void busca('blocked', () => Store.blocked(), (d) => { ui.blk = d.people; }, seModal('blocked'), 'x'); }
+    if (a === 'open-following') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), folPoe, () => { if (ui.modal !== 'followers') return; render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); }); }
+    if (a === 'fol-unfollow') { const id = el.dataset.id; if (!ui.fol) return; const prev = ui.fol.following; ui.fol.following = prev.filter((x) => x.id !== id); if (ui.user && ui.user.following) ui.user.following -= 1; render(); seEsvaziou('fol-following', ui.fol.following); try { await Store.follow(id); } catch (e) { ui.fol.following = junta(prev, ui.fol.following); if (ui.user) ui.user.following = (ui.user.following | 0) + 1; render(); toast(msgDe(e)); } return; }
+    if (a === 'open-blocked') { zera('blocked'); ui.blk = null; openModal('blocked'); return void busca('blocked', () => Store.blocked(), (d) => { ui.blk = d.people; pagina('blocked', d.next, Store.blocked, poeEm(ui, 'blk', 'people'), pintaModal('blocked')); }, seModal('blocked'), 'x'); }
     if (a === 'blk-unblock') {
       const id = el.dataset.id;
       if (!(await faz(el, () => Store.blockUser(id, false), 'Desbloqueando…', 'Pessoa desbloqueada.'))) return;
-      ui.blk = (ui.blk || []).filter((x) => x.id !== id); if (ui.modal === 'blocked') render(); refresh({ quiet: true }); return;
+      ui.blk = (ui.blk || []).filter((x) => x.id !== id); if (ui.modal === 'blocked') render(); seEsvaziou('blocked', ui.blk); refresh({ quiet: true }); return;
     }
-    if (a === 'open-followers') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), (d) => { ui.fol = d; }, seModal('followers')); }
+    if (a === 'open-followers') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), folPoe, seModal('followers')); }
     if (a === 'req') {
       const id = el.dataset.id, act = el.dataset.act;
       if (!(await faz(el, () => Store.answerRequest(id, act), ANDA[act], { approve: 'Pedido aprovado.', decline: 'Pedido recusado.', remove: 'Seguidor removido.' }[act]))) return;
@@ -10519,7 +10561,9 @@ async function cliques(ev) {
         ui.fol.requests = ui.fol.requests.filter((x) => x.id !== id);
         if (act === 'approve' && r) ui.fol.followers.unshift(r);
         if (act === 'remove') ui.fol.followers = ui.fol.followers.filter((x) => x.id !== id);
-        if (act !== 'remove') ui.user.pending = ui.fol.requests.length;
+        if (act !== 'remove') ui.user.pending = verMais('fol-requests') ? Math.max(ui.fol.requests.length, (ui.user.pending | 0) - 1) : ui.fol.requests.length;
+        if (act !== 'decline') ui.user.followers = Math.max(0, (ui.user.followers | 0) + (act === 'approve' ? 1 : -1));
+        seEsvaziou(act === 'remove' ? 'fol-followers' : 'fol-requests', act === 'remove' ? ui.fol.followers : ui.fol.requests);
       }
       return render();
     }
@@ -10596,7 +10640,7 @@ async function cliques(ev) {
     if (a === 'notif-ofcdm') { if (!atuOn()) { toast('Para responder, troque para UniRad em "Atuar como".'); return; } return openChat(el.dataset.id, { id: 'unirad-x', name: el.dataset.name || 'Conversa', avatar: '', verified: false }); }
     if (a === 'open-inbox') { const c = chatState(); c.view = 'list'; c.q = ''; openModal('inbox'); loadInbox(); return; }
     if (a === 'chat-list') { const c = chatState(); c.view = 'list'; c.q = ''; render(); loadInbox(); return; }
-    if (a === 'chat-new') { const c = chatState(); c.view = 'new'; c.q = ''; c.people = null; render(); try { c.people = (await Store.chatPeople()).people; } catch (e) { c.people = []; toast(msgDe(e)); } if (ui.modal === 'inbox' && c.view === 'new') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatPeopleHtml(); } return; }
+    if (a === 'chat-new') { const c = chatState(); c.view = 'new'; c.q = ''; c.people = null; zera('chnova'); render(); return void pessoasAbre('chnova', c, chNovaPega, chNovaPinta); }
     if (a === 'chat-open' && Date.now() - (ui.lpAt || 0) < 700) return;
     if (a === 'chat-open' && ev.target.closest && ev.target.closest('.chrow .avatar') && el.dataset.uid) {
       const id = el.dataset.uid, u = await Store.getUser(id); if (!u) return;
@@ -10936,7 +10980,7 @@ async function cliques(ev) {
     if (a === 'comm-menu') { ui.commMenu = !ui.commMenu; return render(); }
     if (a === 'comm-delete') { const id = ui.commId; if (!(await pergunta({ t: 'Apagar esta comunidade?', tx: `Todos os posts dela também serão apagados. ${NAO_VOLTA}`, certo: 'Comunidade apagada.', fn: () => Store.deleteCommunity(id) }))) return; ui.comm = null; ui.commPosts = null; ui.comms = null; closeModal(); loadComms(); return; }
     if (a === 'comm-post') { ui.postText = ''; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; ui.postComm = ui.commId; rascAbre('c' + ui.commId); return openOver('post'); }
-    if (a === 'comm-members') { zera('commmem'); ui.commMem = null; openOver('commmem'); const id = ui.commId; return void busca('commmem', () => Store.communityMembers(id), (d) => { ui.commMem = d.members; }, seModal('commmem')); }
+    if (a === 'comm-members') { zera('commmem'); ui.commMem = null; openOver('commmem'); const id = ui.commId; return void busca('commmem', () => Store.communityMembers(id), (d) => { ui.commMem = d.members; pagina('commmem', d.next, (n) => Store.communityMembers(id, n), poeEm(ui, 'commMem', 'members'), pintaModal('commmem')); }, seModal('commmem')); }
     if (a === 'comm-kick') { const id = ui.commId; if (!(await pergunta({ t: 'Remover este membro?', tx: 'A pessoa sai da comunidade agora, mas pode entrar de novo.', sim: 'Remover', anda: 'Removendo…', certo: 'Membro removido.', fn: () => Store.kickMember(id, el.dataset.id) }))) return; ui.commMem = ui.commMem.filter((x) => x.id !== el.dataset.id); if (ui.modal === 'commmanage') closeModal(); else render(); return; }
     if (a === 'post-apresento') {
       /* texto de partida, a pessoa edita antes de publicar; nada é publicado sozinho */
@@ -11058,7 +11102,7 @@ async function cliques(ev) {
     if (a === 'open-comments' && wide() && Store.mode === 'api') { await openPost(el.dataset.id); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments') {
       ui.cpost = el.dataset.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {}; ui.cpin = null;
-      loadAllComments(findPost((x) => x.id === el.dataset.id));
+      primeiraPagina(findPost((x) => x.id === el.dataset.id));
       if (ui.modal) openOver('comments'); else openModal('comments'); const ci = document.getElementById('cin'); if (ci) ci.focus(); return;
     }
     if (a === 'reply') { replyMode(el.dataset.id, el.dataset.name); return; }
@@ -11623,14 +11667,14 @@ document.addEventListener('focusout', (ev) => { const lid = atField(ev.target); 
 document.addEventListener('input', (ev) => {
   if (ev.target.id === 'cin') cConta();
   if (ev.target.dataset && ev.target.dataset.count) { const o = document.getElementById(ev.target.dataset.count); if (o) o.textContent = [...ev.target.value].length; }
-  if (ev.target.id === 'qrq' && ui.lk) { const d = ui.lk; d.q = ev.target.value.trim(); clearTimeout(lkT); lkT = setTimeout(() => { if (ui.lk !== d) return; d.people = null; d.more = false; d.next = null; d.busy = false; lkPaint(); loadLikers(); }, 300); return; }
+  if (ev.target.id === 'qrq' && ui.lk) { const d = ui.lk; d.q = ev.target.value.trim(); clearTimeout(lkT); lkT = setTimeout(() => { if (ui.lk !== d) return; d.people = null; d.more = false; d.erro = ''; d.next = null; d.busy = false; lkPaint(); loadLikers(); }, 300); return; }
   if (ev.target.id === 'srq' && ui.sr) { ui.sr.q = ev.target.value; ui.sr.res = null; runSearch(); return; }
 });
 document.addEventListener('input', (ev) => {
   if (ev.target.id === 'commQ') { ui.commQ = ev.target.value.trim(); clearTimeout(ui.commT); ui.commT = setTimeout(loadComms, 300); return; }
   if (ev.target.id === 'chin') { const c = chatState(); c.draft = ev.target.value; chatGrow(ev.target); if (c.cur) c.cur.mudouEm = Date.now(); return; }
   if (ev.target.id === 'chbq') { const c = chatState(); if (!c.busca) return; c.busca.q = ev.target.value; chatBuscaCalc(); chatPaint({ keepBottom: false }); return chatBuscaIr(); }
-  if (ev.target.id === 'chq') { const c = chatState(); c.q = ev.target.value; const b = document.getElementById('chlist'); if (b) b.innerHTML = chatPeopleHtml(); }
+  if (ev.target.id === 'chq') { const c = chatState(); c.q = ev.target.value; pessoasBusca('chnova', c, chNovaPega, chNovaPinta); chNovaPinta(); const b = document.getElementById('chlist'); if (b) b.scrollTop = 0; }
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'srq' && ev.key === 'Enter' && ui.sr) { ev.preventDefault(); srhAdd({ k: 't', q: ui.sr.q }); ev.target.blur(); }

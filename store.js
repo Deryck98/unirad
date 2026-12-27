@@ -64,6 +64,8 @@ async function manda(method, path, body) {
   } finally { clearTimeout(tm); }
 }
 /* timeout: prazo próprio de quem chama (o chat tem o dele). Sem prazo, vale ESPERA_MS; as ações do Painel e as conversas ficam como eram */
+/* endereço com os parâmetros que têm valor */
+const qs = (o) => { const u = new URLSearchParams(); for (const k in o) if (o[k] !== undefined && o[k] !== null && o[k] !== '') u.set(k, o[k]); const x = u.toString(); return x ? '?' + x : ''; };
 async function call(method, path, body, timeout) {
   const livre = /^\/chats/.test(path) || (method !== 'GET' && path.startsWith('/admin'));
   if (!timeout && method !== 'GET' && !livre) return manda(method, path, body);
@@ -217,7 +219,8 @@ const api = {
   adminMsgReports() { return call('GET', '/admin/msg-reports'); },
   adminMsgReportDo(id, act) { return call('POST', `/admin/msg-reports/${id}/${act}`); },
   chats() { return call('GET', '/chats'); },
-  chatPeople(q) { return call('GET', '/chats/people' + (q ? '?q=' + encodeURIComponent(q) : '')); },
+  /* listas em páginas: `antes` é o ponto que a página anterior devolveu em `next` */
+  chatPeople({ q, antes, rel, marcar } = {}) { return call('GET', '/chats/people' + qs({ q, antes, rel, todos: marcar ? '' : 1 })); },
   stSugeridos() { return call('GET', '/chats/people?sug=1'); },
   chatWith(userId) { return call('POST', '/chats', { userId }, ESPERA_MS); },
   suporte() { return call('POST', '/chats/suporte'); },
@@ -233,7 +236,7 @@ const api = {
   chatRead(id) { return call('POST', `/chats/${id}/read`); },
   chatsQ() { return call('GET', '/chats?q=1', undefined, 8000); },
   chatAceitar(id) { return call('POST', `/chats/${id}/aceitar`, undefined, ESPERA_MS); },
-  blocked() { return call('GET', '/blocks'); },
+  blocked(antes) { return call('GET', '/blocks' + qs({ antes })); },
   blockUser(id, on) { return call(on ? 'POST' : 'DELETE', `/users/${id}/block`); },
   reportUser(id, reason) { return call('POST', `/users/${id}/report`, { reason }); },
   chatClear(id) { return call('POST', `/chats/${id}/clear`, undefined, ESPERA_MS); },
@@ -261,7 +264,7 @@ const api = {
   qdResponder(id, ordem, escolha) { return call('POST', `/quiz/desafio/${id}/responder`, { ordem, escolha }); },
   qdConvidar(id, userId) { return call('POST', `/quiz/desafio/${id}/convidar`, { userId }); },
   qdSem(sem) { return call('POST', '/quiz/desafio/config', { sem }); },
-  qdColegas(q) { return call('GET', '/quiz/desafio/colegas' + (q ? '?q=' + encodeURIComponent(q) : '')); },
+  qdColegas(q, antes) { return call('GET', '/quiz/desafio/colegas' + qs({ q, antes })); },
   qdPub(id) { return call('GET', '/pub/desafio/' + id); },
   quizAdmin() { return call('GET', '/admin/quiz'); },
   quizAdminNova(b) { return call('POST', '/admin/quiz', b); },
@@ -310,7 +313,7 @@ const api = {
   presenca(ids) { return call('GET', '/presenca?ids=' + encodeURIComponent(ids.join(','))); },
   adminOnline() { return call('GET', '/admin/online'); },
   adminPainel(q) { return call('GET', '/admin/painel/' + q); },
-  requests(leve) { return call('GET', '/follow-requests' + (leve ? '?leve=1' : '')); }, /* leve: só quem eu sigo e quem me segue (janela de compartilhar) */
+  requests(lista, antes) { return call('GET', '/follow-requests' + qs({ lista, antes })); },
   answerRequest(id, action) { return call('POST', `/follow-requests/${id}`, { action }); },
   notifs(box, full) { const q = [box === 'unirad' ? 'box=unirad' : '', full ? 'full=1' : ''].filter(Boolean).join('&'); return call('GET', '/notifications' + (q ? '?' + q : '')); },
   unread(dl) { return call('GET', '/notifications?count=1' + (dl ? '&dl=' + encodeURIComponent(dl) : '')); },
@@ -405,7 +408,7 @@ const api = {
   joinCommunity(id) { return call('POST', `/communities/${id}/join`); },
   leaveCommunity(id) { return call('POST', `/communities/${id}/leave`); },
   deleteCommunity(id) { return call('DELETE', `/communities/${id}`); },
-  communityMembers(id) { return call('GET', `/communities/${id}/members`); },
+  communityMembers(id, antes) { return call('GET', `/communities/${id}/members${qs({ antes })}`); },
   kickMember(id, uid) { return call('DELETE', `/communities/${id}/members/${uid}`); },
   banMember(id, uid, on) { return call(on ? 'POST' : 'DELETE', `/communities/${id}/members/${uid}/ban`); },
   promoteMember(id, uid) { return call('POST', `/communities/${id}/members/${uid}/admin`); },
@@ -418,14 +421,15 @@ const api = {
   /* post completo (mesmo formato do feed), para a tela de post aberto */
   async post(id) { const r = await call('GET', `/posts?one=${encodeURIComponent(id)}`); return r.posts[0]; },
   savePost(id) { return call('POST', `/posts/${id}/save`); },
-  saved() { return call('GET', '/saved'); },
+  saved(antes) { return call('GET', '/saved' + qs({ antes })); },
   suggestions() { return call('GET', '/suggestions'); },
   saveGostos(p) { return call('PUT', '/gostos', p); },
   gostosSug() { return call('GET', '/gostos/sugestoes'); },
   people(offset = 0) { return call('GET', `/people?offset=${offset}`); },
   trending() { return call('GET', '/trending'); },
   search(q, type) { return call('GET', `/search?q=${encodeURIComponent(q)}&type=${type || 'tudo'}`); },
-  userList(id, kind) { return call('GET', `/users/${id}/${kind}`); },
+  userList(id, kind, antes) { return call('GET', `/users/${id}/${kind}${qs({ antes })}`); },
+  comments(id, depois, n) { return call('GET', `/posts/${id}/comments${qs({ depois, n })}`); },
   likers(id, q, before) { const u = new URLSearchParams(); if (q) u.set('q', q); if (before) u.set('before', before); const qs = u.toString(); return call('GET', `/posts/${id}/likers${qs ? '?' + qs : ''}`); },
   mentionSuggest(q) { return call('GET', `/mention-suggest?q=${encodeURIComponent(q || '')}`); },
   deletePost(id) { return call('DELETE', `/posts/${id}`); },

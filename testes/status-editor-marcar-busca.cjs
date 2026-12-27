@@ -35,8 +35,8 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
   /* a pessoa procurada fica depois da 200ª na ordem alfabética */
   const pos = JSON.parse(sql(`SELECT COUNT(*) AS n FROM users WHERE suspended = 0 AND name < 'Zuleica Ébano'`))[0].results[0].n;
   check('Zuleica Ébano fica depois da 200ª pessoa em ordem alfabética', pos >= 200, `posição ${pos + 1}`);
-  const lista0 = (await api(EU.pg, 'GET', '/api/chats/people')).d.people.map((u) => u.name);
-  check('a lista inicial (200 primeiras) não traz Zuleica Ébano', !lista0.includes('Zuleica Ébano'), `${lista0.length} pessoas`);
+  const lista0 = (await api(EU.pg, 'GET', '/api/chats/people')).d;
+  check('a lista inicial vem em páginas (até 30), com o ponto da próxima', lista0.people.length === 30 && !!lista0.next, `${lista0.people.length} pessoas`);
   const bq = (await api(EU.pg, 'GET', '/api/chats/people?q=' + encodeURIComponent('EBANO'))).d;
   check('o servidor acha por parte do nome, sem maiúscula nem acento ("EBANO"), no máximo 20', bq && bq.people.some((u) => u.name === 'Zuleica Ébano') && bq.people.length <= 20, JSON.stringify(bq && bq.people.map((u) => u.name)));
   const b1 = (await api(EU.pg, 'GET', '/api/chats/people?q=z')).d;

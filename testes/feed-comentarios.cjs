@@ -51,7 +51,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   const fs = f.d.posts.find((p) => p.id === small);
   check('post com poucos comentários: vão todos (3) e nada fica de fora', fs && fs.comments.length === 3 && !fs.cmore, fs && `${fs.comments.length} / ${fs.cmore}`);
   const one = await api(pg, 'GET', '/api/posts?one=' + big);
-  check('post aberto pelo link continua com todos os 300', one.d.posts[0].comments.length === 300, one.d.posts[0].comments.length);
+  check('post aberto pelo link: os 30 primeiros com as respostas (35), e o total continua 300', one.d.posts[0].comments.length === 35 && one.d.posts[0].comments.length + one.d.posts[0].cmore === 300 && !!one.d.posts[0].cnext, one.d.posts[0].comments.length);
 
   console.log('--- 2) no celular: o número no cartão e abrir os comentários');
   await pg.goto(B + '/'); await pg.waitForSelector('nav.nav'); await sleep(1000);
@@ -63,7 +63,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   check('o post de 3 comentários mostra 3', (await pg.$eval(`article.post[data-pid="${small}"] [data-action="open-comments"] span`, (e) => e.textContent)) === '3');
   const reqs = []; pg.on('request', (r) => { if (r.url().includes('/api/posts?one=')) reqs.push(r.url()); });
   await pg.$eval(`article.post[data-pid="${big}"] [data-action="open-comments"]`, (e) => e.scrollIntoView({ block: 'center' }));
-  /* toca no botão dentro da página (pointerdown + clique, como o dedo) e cronometra até a lista ter os 295 comentários principais */
+  /* toca no botão dentro da página (pointerdown + clique, como o dedo) e cronometra até a lista ter a primeira página (30 comentários; os outros vêm no "Ver mais comentários") */
   const w = await pg.evaluate((id) => new Promise((res) => {
     const b = document.querySelector(`article.post[data-pid="${id}"] [data-action="open-comments"]`);
     const st = performance.now(); let sheet = null, firstTxt = null, firstAt = null;
@@ -72,14 +72,14 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
       const s = document.getElementById('csheet'); const l = document.getElementById('clist');
       if (s && !sheet) { sheet = s; firstAt = Math.round(performance.now() - st); const c = l && l.querySelector('.cmt .ctext'); firstTxt = c ? c.textContent : ''; }
       const n = l ? l.querySelectorAll('.cmt:not(.rep)').length : 0;
-      if (n >= 295) { const c = l.querySelector('.cmt .ctext'); return res({ ms: Math.round(performance.now() - st), openMs: firstAt, sameSheet: sheet === document.getElementById('csheet') && sheet.isConnected, firstTxt, firstNow: c ? c.textContent : '' }); }
+      if (n >= 30) { const c = l.querySelector('.cmt .ctext'); return res({ ms: Math.round(performance.now() - st), openMs: firstAt, sameSheet: sheet === document.getElementById('csheet') && sheet.isConnected, firstTxt, firstNow: c ? c.textContent : '' }); }
       if (performance.now() - st > 5000) return res({ ms: null, n, openMs: firstAt });
       requestAnimationFrame(tick);
     };
     tick();
   }), big);
   check('a janela de comentários abre na hora (menos de 300 ms)', w.openMs !== null && w.openMs < 300, `${w.openMs} ms`);
-  check('todos os comentários aparecem rápido (menos de 1 s)', w.ms !== null && w.ms < 1000, w.ms === null ? `só ${w.n}` : `${w.ms} ms`);
+  check('a primeira página de comentários aparece rápido (menos de 1 s)', w.ms !== null && w.ms < 1000, w.ms === null ? `só ${w.n}` : `${w.ms} ms`);
   check('a janela não pisca (é a mesma do começo ao fim)', !!w.sameSheet);
   check('o 1º comentário da tela não muda quando o resto chega', w.firstTxt && w.firstTxt === w.firstNow, `${w.firstTxt} | ${w.firstNow}`);
   await sleep(400);
@@ -94,8 +94,8 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   await pg.evaluate(() => { const o = document.getElementById('cov'); if (o) o.click(); }); await sleep(600);
   const n1 = reqs.length;
   await pg.click(`article.post[data-pid="${big}"] [data-action="open-comments"]`); await sleep(600);
-  check('abrir de novo não busca de novo (já tem todos)', reqs.length === n1, `${reqs.length - n1} busca(s)`);
-  check('abrir de novo: 296 comentários principais (295 + o da Ana)', (await pg.$$eval('#clist .cmt:not(.rep)', (a) => a.length)) === 296);
+  check('abrir de novo não busca de novo (já tem a primeira página)', reqs.length === n1, `${reqs.length - n1} busca(s)`);
+  check('abrir de novo: 31 comentários principais (30 + o da Ana)', (await pg.$$eval('#clist .cmt:not(.rep)', (a) => a.length)) === 31);
   await pg.evaluate(() => { const o = document.getElementById('cov'); if (o) o.click(); }); await sleep(600);
 
   console.log('--- 4) post com poucos comentários');
@@ -117,9 +117,9 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   await p2.fill('#cin', `comentário do Caio ${stamp}`); await p2.click('form[data-form="comment"] [type="submit"]'); await sleep(4000);
   const txt = await p2.$$eval('#clist .cmt:not(.rep) .ctext', (a) => a.map((x) => x.textContent));
   check('depois que a lista chega, o comentário do Caio continua lá e não duplica', txt.filter((t) => t.includes('comentário do Caio ' + stamp)).length === 1, `${txt.filter((t) => t.includes('comentário do Caio')).length}x`);
-  check('a lista ficou completa (297 principais)', txt.length === 297, txt.length);
+  check('a primeira página ficou completa (30 + o do Caio)', txt.length === 31, txt.length);
 
-  console.log('--- 6) notebook (1366 px): comentários abrem na janela do post, com todos');
+  console.log('--- 6) notebook (1366 px): comentários abrem na janela do post, de 30 em 30');
   const dc = await br.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block' });
   const dp = await dc.newPage(); dp.on('pageerror', (e) => errs.push(e.message)); await prep(dp); await login(dp, uA.email || `anacomentariosteste${stamp}@ex.com`);
   await dp.goto(B + '/'); await dp.waitForSelector('nav.nav'); await sleep(1000);
@@ -127,7 +127,7 @@ const sql = (q) => JSON.parse(execSync(`npx wrangler d1 execute unirad-db --loca
   await dp.evaluate(() => { const b = document.querySelector('[data-action="view"][data-v="brasil"]'); if (b) b.click(); });
   await dp.waitForSelector(`main.feed article.post[data-pid="${big}"]`); await sleep(500);
   await dp.click(`article.post[data-pid="${big}"] [data-action="open-comments"]`); await sleep(1500);
-  check('notebook: a janela do post mostra os 297 comentários principais', (await dp.$$eval('.pvwin .cmt:not(.rep)', (a) => a.length).catch(() => 0)) === 297, await dp.$$eval('.pvwin .cmt:not(.rep)', (a) => a.length).catch(() => 0));
+  check('notebook: a janela do post mostra os 30 primeiros comentários principais', (await dp.$$eval('.pvwin .cmt:not(.rep)', (a) => a.length).catch(() => 0)) === 30, await dp.$$eval('.pvwin .cmt:not(.rep)', (a) => a.length).catch(() => 0));
 
   check('sem erros na página', !errs.length, errs.join(' | '));
   console.log(`\n${ok} OK, ${fail} falhas`);
