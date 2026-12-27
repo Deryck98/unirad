@@ -2733,7 +2733,7 @@ html[data-theme=dark] .cupr,html[data-theme=dark] .cudpr{color:var(--gold)}
 .stcjrow > span{flex:1;min-width:0;display:flex;flex-direction:column;word-break:break-word;font-size:var(--fs3)}
 .stcjrow > span b{font-size:var(--fs2)}
 .stcjrow .stcx{background:var(--line2);color:inherit;margin-top:2px}.stcjrow .stcx.on{background:#e5484d;color:#fff}
-.stcjemo.qemojis{margin:0;padding:2px 6px 0;border-top:1px solid var(--line)}
+.stcjemo.qemojis{margin:0;padding:2px 4px 0;border-top:1px solid var(--line)}
 .stcjf{display:flex;align-items:center;gap:10px;padding:6px 12px 0}
 .stcjf .avatar{flex:none}
 .stcjf input{flex:1;min-width:0;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 16px;font-size:16px}
@@ -4472,7 +4472,7 @@ html:root .cperr.mgrid,html:root input[type=checkbox].cperr{outline:2px solid va
   html:root .overlay.zoom>button{z-index:2}
   /* campo de comentar: largo, com contorno fino; figurinha e enviar ficam dentro dele */
   html:root .cform{padding-left:12px;padding-right:12px}
-  html:root .qemojis:not(.stcjemo){margin-left:-6px;margin-right:-6px}
+  html:root .qemojis:not(.stcjemo){margin-left:-9px;margin-right:-9px} /* 44 px cada um em 360 */
   html:root .cinput{position:relative;gap:8px;align-items:flex-end}
   html:root .cinput>.avatar,html:root .cinput>.avofc.avsm{width:36px;height:36px;margin-bottom:5px}
   html:root .cfield{min-height:46px;padding:0 90px 0 16px;border:1px solid var(--line);border-radius:23px;background:var(--bg)}
