@@ -3,6 +3,7 @@ import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ApiError } from './s
 import { emblem, startSmil } from './emblem.js';
 import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
+import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos } from './temporadas.js';
 
 const $app = document.getElementById('app');
 let Store = null;
@@ -771,8 +772,9 @@ function stAdesPedido(foto, post = false) {
   { const o = ui.stOrd || {}, gk = { emo: 'emo', foto: 'foto2', tag: 'tag', sld: 'sld', cnt: 'cnt', ask: 'ask', link: 'link', vez: 'vez', text: 'text', poll: 'poll', res: 'poll', nota: 'poll' }; const z = (x) => (x.k === 'img' ? -1 : o[gk[x.k]] || 0); items.sort((a, b) => z(a) - z(b)); } /* a ordem de cima vai junto */
   const men = (ui.stMentions || []).map((n) => (ui.stMenId || {})[n]).filter(Boolean);
   const fotoMexeu = foto && ['x', 'y', 'r'].some((c) => Math.abs((P.img || {})[c] || 0) > 0.5) || foto && Math.abs(((P.img || {}).s || 1) - 1) > 0.01;
-  if (!post && items.length === (foto ? 1 : 0) && !men.length && !fotoMexeu) return null;
-  return { w: Math.round(R.width), h: Math.round(R.height), items, men };
+  const fx = foto && ui.sn && ui.sn.fx; /* cartão de Ano Novo: quem abrir o status vê os fogos */
+  if (!post && items.length === (foto ? 1 : 0) && !men.length && !fotoMexeu && !fx) return null;
+  return { w: Math.round(R.width), h: Math.round(R.height), items, men, ...(fx ? { fx } : {}) };
 }
 function stEditado() {
   stSave(); const p0 = ST_POS0(), p = ui.stPos || p0;
@@ -1368,6 +1370,117 @@ function modalRetro() {
       <p class="muted small center retronota">Só entra o que você fez com seu nome. Nada anônimo.</p>`;
   return sheet('Seu 2026 no UniRad', `<div class="sobox">${body}</div>`);
 }
+/* ===== DATAS ESPECIAIS (temporadas.js): o app se enfeita sozinho e volta ao normal sozinho. Hoje: Ano Novo =====
+   Só no celular. Sem banco: a data decide. Desliga em Configurações › "Efeitos de datas" (fica guardado neste aparelho).
+   "Reduzir movimento" do celular: o enfeite aparece parado, sem fogos. Qualquer erro aqui = app normal. */
+const TMP_OFF = 'unirad_efeitos_off', TMP_VISTO = 'unirad_feliz_visto';
+const tmpLigado = () => celular() && !lsN(TMP_OFF);
+function tmpDe() { try { return tmpLigado() ? temporadaDe() : null; } catch { return null; } }
+const tmpVirou = (T) => Date.now() >= T.vira;
+const tmpPoe = (nome, cv) => cv.toBlob((b) => { if (b) document.documentElement.style.setProperty(nome, `url(${URL.createObjectURL(b)})`); }, nome === '--tmp-topo' ? 'image/png' : 'image/jpeg', 0.9);
+/* os fundos são desenhados uma vez por fase e ficam numa variável do CSS (não pesam no redesenho das telas) */
+function tmpArte(T) {
+  if (ui.tmpArte === T.fase) return; ui.tmpArte = T.fase;
+  try { if (T.fase > 1) { tmpPoe('--tmp-faixa', arteFaixa(false)); tmpPoe('--tmp-faixa-g', arteFaixa(true)); } if (T.fase === 3) tmpPoe('--tmp-topo', arteTopo(innerWidth)); } catch { /* fica a cor lisa */ }
+}
+const tmpBrilho = '<path d="M12 0c1 8 4 11 12 12-8 1-11 4-12 12-1-8-4-11-12-12C8 11 11 8 12 0z"/>';
+const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
+/* cartão do Início: contagem (fase 2), contagem grande (dia 31), últimos 60 segundos e "Feliz 2027!" depois da virada */
+function tmpInicio() {
+  const T = tmpDe(); if (!T || (T.fase === 1 && !tmpVirou(T))) return '';
+  const bt = '<button type="button" class="btn sm" data-action="tmp-cartao">Criar cartão</button>', f = faltaPara(T.vira), z = (n) => String(n).padStart(2, '0');
+  if (tmpVirou(T)) return `<section class="tmpcd" id="tmpcd" aria-label="${esc(T.topo)}"><div><small>Já é ${T.ano}!</small><b>${esc(T.topo)}!</b></div>${bt}</section>`;
+  if (T.fase < 3) return `<section class="tmpcd" id="tmpcd" aria-label="Contagem para ${T.ano}"><div><small>${/^1 /.test(f.txt) ? 'Falta' : 'Faltam'}</small><b>${f.txt}</b><small>para ${T.ano}</small></div>${bt}</section>`;
+  return `<section class="tmpcd g" id="tmpcd" aria-label="Contagem para ${T.ano}">${f.seg <= 60 ? `<div><small>Prepare-se!</small><b class="tmpseg">${f.seg}</b><small>para ${T.ano}</small></div>`
+    : `<div><small>Faltam</small><div class="tmprel" role="img" aria-label="${f.txt}"><span><b>${z(f.horas)}</b><small>${f.horas === 1 ? 'hora' : 'horas'}</small></span><i>:</i><span><b>${z(f.min)}</b><small>${f.min === 1 ? 'minuto' : 'minutos'}</small></span></div><small>para ${T.ano}</small></div>`}${bt}</section>`;
+}
+/* relógio: anda de minuto em minuto (no último minuto, de segundo em segundo), só com o app aberto e só durante a temporada */
+let tmpT = 0;
+function tmpRelogio() {
+  clearTimeout(tmpT); const T = ui.user && tmpDe(); if (!T || document.hidden) return;
+  tmpArte(T); ui.tmpK = T.chave + T.fase + tmpVirou(T);
+  const passo = !tmpVirou(T) && T.vira - Date.now() <= 61000 ? 1000 : 60000; tmpT = setTimeout(tmpTique, passo - (Date.now() % passo) + 15);
+}
+function tmpTique() {
+  const T = ui.user && tmpDe(), k = T ? T.chave + T.fase + tmpVirou(T) : '';
+  if (k !== ui.tmpK && !ui.modal) { ui.tmpK = k; render(); } /* mudou de fase, virou o ano ou acabou */
+  else { const el = document.getElementById('tmpcd'), h = el && tmpInicio(); if (h && el.outerHTML !== h) el.outerHTML = h; }
+  tmpTalvez(); tmpRelogio();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(tmpT); else if (ui.user && tmpDe()) tmpTique(); });
+/* "Feliz 2027!": uma vez por aparelho, na virada ou na primeira abertura do dia 1º; só no Início, no alto da página e sem nada aberto */
+function tmpTalvez() {
+  const T = ui.user && tmpDe(); if (!T || T.fase !== 3 || !tmpVirou(T) || lsN(TMP_VISTO) === T.ano) return;
+  if (ui.modal || ui.rootModal || ui.relog || ui.sair || ui.motivo || ui.tab !== 'inicio' || !ui.posts || window.scrollY > 200 || ui.pendingPost || ui.pendingUser || document.hidden) return;
+  lsSet(TMP_VISTO, T.ano); tmpFeliz(T);
+}
+function tmpFeliz(T) {
+  try { const w = Math.min(innerWidth, 560) * 2, h = innerHeight * 2; ui.tmpf = { T, src: arteFeliz(T.ano, w, h).toDataURL('image/jpeg', 0.88) }; } catch { return; }
+  openModal('tmpfeliz'); tmpSolta([[0.2, 0.18, 0], [0.8, 0.14, 250], [0.55, 0.3, 550], [0.3, 0.4, 900], [0.75, 0.42, 1200]], 3000);
+}
+function modalTmpFeliz() {
+  const f = ui.tmpf; if (!f) return '';
+  return `<div class="overlay tmpfz" data-action="close-modal"><div class="sheet" role="dialog" aria-label="${esc(f.T.topo)}!" data-stop="1" id="gsheet"><img class="tmpfzi" src="${f.src}" alt="${esc(f.T.topo)}!"><button class="ghost tmpx" data-action="close-modal" aria-label="Fechar">${ic('x', 24)}</button>
+    <div class="tmpfzp"><p>${esc(f.T.frase)}</p><button class="btn big" data-action="tmp-cartao">Criar meu cartão</button><button class="btn big out" data-action="close-modal">Ver o Início</button></div></div></div>`;
+}
+/* fogos por cima da tela: não recebem toque e somem sozinhos */
+function tmpSolta(focos, ms) {
+  if (reduceMotion() || !tmpDe() || document.querySelector('.tmpfogos')) return;
+  const c = document.createElement('canvas'); c.className = 'tmpfogos'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c);
+  try { fogos(c, { ms, focos, claro: document.documentElement.dataset.theme !== 'dark' && ui.modal !== 'tmpfeliz', fim: () => c.remove() }); } catch { c.remove(); }
+}
+/* faíscas douradas: só depois que o ⚡ já acendeu; não mexem no botão nem no envio */
+function tmpFaisca(id) {
+  if (reduceMotion() || !tmpDe()) return;
+  requestAnimationFrame(() => {
+    const b = [...likeBtns(id)].find((x) => { const q = x.getBoundingClientRect(); return q.width && q.bottom > 0 && q.top < innerHeight; }), i = b && (b.querySelector('svg') || b); if (!i) return;
+    const q = i.getBoundingClientRect(), d = document.createElement('div'); d.className = 'tmpfa'; d.setAttribute('aria-hidden', 'true'); d.style.left = q.left + q.width / 2 + 'px'; d.style.top = q.top + q.height / 2 + 'px';
+    d.innerHTML = Array.from({ length: 9 }, (_, n) => `<i style="--a:${n * 40}deg"></i>`).join(''); document.body.appendChild(d); setTimeout(() => d.remove(), 700);
+  });
+}
+/* status publicado com o cartão: os fogos são soltos na hora por quem abre (a foto guardada é parada) */
+const tmpStFx = (s) => (s && s.image && s.stickers && s.stickers.fx === 'fogos' && tmpLigado() && !reduceMotion() ? '<canvas class="tmpst" aria-hidden="true"></canvas>' : '');
+function tmpStAnda(raiz) {
+  const c = raiz && raiz.querySelector('canvas.tmpst'); if (!c || c.dataset.on) return; c.dataset.on = '1';
+  try { fogos(c, { repete: true, parado: () => raiz.classList.contains('paused') }); } catch { c.remove(); }
+}
+/* ---- cartão de Ano Novo: status (9:16) ou feed (4:5), com a frase do UniRad ou a da pessoa ---- */
+async function tmpAbreCartao() {
+  const T = tmpDe(); if (!T) return;
+  ui.tmpc = { T, frase: T.frase, fmt: 'status' }; ui.shareOut = { id: 'tmp', url: SITE, alt: T.topo, outro: 'do UniRad', arq: `unirad-${T.ano}.jpg`, tx: T.topo, st: Store.mode === 'api', fx: 'fogos' };
+  if (ui.modal === 'tmpfeliz') ui.modal = 'tmpcartao'; else openOver('tmpcartao'); /* da tela "Feliz 2027!": o cartão entra no lugar dela (voltar vai para o Início) */
+  await tmpDesenha();
+}
+async function tmpDesenha() {
+  const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return; const n = c.n = (c.n || 0) + 1; s.err = ''; s.alt = `${c.T.topo}! ${c.frase}`; if (s.src) URL.revokeObjectURL(s.src); s.src = s.blob = s.file = null; render();
+  try {
+    const marca = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 200, text: false })));
+    const cv = arteCartao({ ano: c.T.ano, frase: c.frase, formato: c.fmt, marca }), b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    if (c.n !== n) return; /* já pediram outro */
+    b._w = cv.width; b._h = cv.height; s.blob = b; s.file = new File([b], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(b); s.feed = `${c.T.topo}! ${c.frase}`;
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { if (c.n !== n) return; s.err = msgDe(e, 'Não deu para gerar a imagem.'); }
+  if (ui.tmpc === c && ui.modal === 'tmpcartao') render();
+}
+function modalTmpCartao() {
+  const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return ''; const fd = c.fmt === 'feed';
+  const img = s.err ? `<div class="naocar"><p><b>Não deu certo.</b>${esc(s.err)}</p><button class="btn" data-action="tmp-denovo">Tentar de novo</button></div>`
+    : !s.src ? `<div class="tmpcv ${fd ? 'fd' : ''} indo" role="status"><i class="bspin" aria-hidden="true"></i> Montando seu cartão…</div>`
+    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}">${!fd && !reduceMotion() ? '<canvas class="tmpst" aria-hidden="true"></canvas>' : ''}</div>`;
+  const off = s.src && !s.stBusy ? '' : ' disabled';
+  return sheet('Cartão de Ano Novo', `<div class="sobox tmpc"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
+    ${img}<button type="button" class="btn out sm tmptr" data-action="tmp-frase">${ic('edit', 18)} Trocar a frase</button>
+    ${s.st ? (fd ? `<button class="btn big" data-action="so-feed"${off}>${ic('plus', 20)} Publicar no feed</button>` : `<button class="btn big" data-action="so-status"${off}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>`) : ''}
+    <button class="btn big out" data-action="retro-share"${off}>${ic('out', 20)} Compartilhar fora do app</button></div>`);
+}
+function modalTmpFrase() {
+  const c = ui.tmpc; if (!c) return '';
+  return sheet('Trocar a frase', `<div class="sobox"><textarea id="tmpfr" class="input" rows="3" maxlength="80" aria-label="Sua frase" enterkeyhint="done">${esc(c.frase)}</textarea><p class="muted small tmpct"><span>Aparece no cartão</span><span id="tmpfrn">${c.frase.length}/80</span></p>
+    <button class="btn big" data-action="tmp-usar">Usar esta frase</button><button class="btn big out" data-action="tmp-padrao">Usar a frase do UniRad</button></div>`);
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'tmpfr') { const n = document.getElementById('tmpfrn'); if (n) n.textContent = `${e.target.value.length}/80`; } });
+MODAIS_EXTRA.tmpfeliz = () => modalTmpFeliz(); MODAIS_EXTRA.tmpcartao = () => modalTmpCartao(); MODAIS_EXTRA.tmpfrase = () => modalTmpFrase(); for (const m of ['tmpfeliz', 'tmpcartao', 'tmpfrase']) VOLTA_UM.add(m);
+const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Brilhos e fogos em dias especiais, como o Ano Novo.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>`;
 /* abre "Relatar atraso" (do mural, de um local ou do convite do Início) */
 async function abreRelato() {
   ui.dsel = {}; ui.dy = new Date().getFullYear();
@@ -2713,10 +2826,10 @@ function keepComments(op, np) {
 }
 
 function composer() {
-  const api = Store.mode === 'api';
+  const api = Store.mode === 'api', T = tmpDe();
   return `<div class="composer"><div class="row gap8">
     ${atuOn() ? `<span class="avofc">${logo(40, 'cmp')}</span>` : avatar(ui.user.name, ui.user.avatar, ui.user.avatar ? '' : '')}
-    <button class="fake" data-action="new-post">Compartilhe algo…</button>
+    <button class="fake" data-action="new-post">${T && tmpVirou(T) ? `Planos para ${T.ano}?` : 'Compartilhe algo…'}</button>
     ${api ? `<button class="ghost" data-action="new-photo" aria-label="Postar foto">${ic('camera', 24)}</button><button class="ghost" data-action="new-poll" aria-label="Criar enquete">${ic('poll', 24)}</button>` : ''}
   </div></div>`;
 }
@@ -3090,7 +3203,7 @@ function modalStory() {
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv${s.video ? ' tv' : ''}" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
     <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="Denunciar">${ic('dots', 22)}</button>` : ''}${s.video ? stVidBotoes() : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
-    <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div><div class="stsombra" aria-hidden="true"></div>
+    <div class="stcanvas sb${s.image ? 'x' : s.bg}" id="stcanvas">${blur}<div class="stzone" id="stzone">${body}</div>${tmpStFx(s)}<div class="stsombra" aria-hidden="true"></div>
     ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}${s.video ? `<button type="button" class="stvplay" data-action="st-vpausa" aria-label="Continuar o vídeo">${vic('toca', 44)}</button>` : ''}</div>${s.venda ? svBotao(s.venda) : ''}${s.video ? stVidBarra(s) : ''}${!s.mine && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
 }
 /* ---------- "Sua vez" (corrente de status) ----------
@@ -3996,7 +4109,7 @@ function stCta(on) {
 }
 function bindStory() {
   const z = document.getElementById('stzone'), ov = document.getElementById('stv'); if (!z || !ov) return;
-  bindStVid(ov); stLayout(); stAdesFit();
+  bindStVid(ov); stLayout(); stAdesFit(); tmpStAnda(ov);
   { const c = curStory(); if (c) { stEnqCarrega(c.s); stComCarrega(c.s); stVezCarrega(c.s); stSldCarrega(c.s); stCntCarrega(c.s); } }
   bindStCJan(); bindStSld(); stCntTick();
   const cin = ov.querySelector('#stcin');
@@ -4757,6 +4870,7 @@ function screenHome() {
   return `<main class="feed">
     ${semNet('inicio')}${corrCard()}
     ${storyBar()}
+    ${tmpInicio()}
     ${quizCard()}
     ${topoCartao()}
     ${viewSwitch(Store.mode === 'api')}
@@ -6508,6 +6622,7 @@ function modalCfg() {
   return sheet('Configurações e atividade', `<div class="cfgbusca">${ic('search', 18)}<input type="search" id="cfgBusca" placeholder="Pesquisar" aria-label="Pesquisar nas configurações" autocomplete="off" enterkeyhint="search"></div>
 <h4 class="cfgg">Seu jeito de usar</h4><div class="list cfglist">
       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
+      ${celular() ? tmpChave() : ''}
       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso no sino e no celular quando sair vaga nova na sua região. No máximo 3 por dia.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
@@ -8799,6 +8914,7 @@ async function reactPost(p, r, fly) {
   const to = fly && want && !reduceMotion() ? ((rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0]) : null;
   if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, rxDe(p) === want));
   else patchLike(p, !!want);
+  if (want === 'raio') tmpFaisca(p.id);
   return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x) maybeAskPush(); });
 }
 /* troca só o botão do raio do comentário: a lista não é redesenhada */
@@ -9077,8 +9193,8 @@ function nav() {
   return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && atrN() ? '' : 'hidden'}>${api && atrN() ? (atrN() > 9 ? '9+' : atrN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || avUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
 }
 function header() {
-  const api = Store.mode === 'api';
-  return `<header class="top topc"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b></button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${bellN() ? '' : 'hidden'}>${bellN() > 9 ? '9+' : bellN() || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms && !atuOn() ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
+  const api = Store.mode === 'api', T = tmpDe();
+  return `<header class="top topc${T ? ` tmp f${T.fase}` : ''}"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b>${T ? tmpTopo(T) : ''}</button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${bellN() ? '' : 'hidden'}>${bellN() > 9 ? '9+' : bellN() || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms && !atuOn() ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
 }
 /* ---- botão voltar do celular: volta uma tela dentro do app ---- */
 const pushH = () => { if (!ui.user) ui.pre = (ui.pre || 0) + 1; try { history.pushState({ u: 1 }, ''); } catch { /* ignorado */ } };
@@ -9492,6 +9608,7 @@ function render() {
   setupArrows();
   g3Observa();
   visObserva();
+  tmpRelogio(); if (ui.modal === 'tmpcartao') tmpStAnda($app);
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -9543,6 +9660,7 @@ async function refresh({ quiet = false } = {}) {
   openPendingUser();
   openPendingPost();
   openPendingGo();
+  if (tmpDe()) setTimeout(tmpTalvez, 1200);
   return true;
 }
 /* link de publicação compartilhado (?post=ID): abre a publicação depois de entrar */
@@ -10574,6 +10692,7 @@ async function cliques(ev) {
         const key = await subir(bl, { w: 1080, h: 1920 });
         stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = c ? { id: c.id } : null;
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
+        if (s.fx) Object.assign(ui.sn, { fx: s.fx, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* data especial: como qualquer status, respeita o modo anônimo */
         if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
         s.stBusy = false; return openOver('stedit');
       } catch (e) { s.stBusy = false; toast(msgDe(e)); return render(); }
@@ -10582,7 +10701,7 @@ async function cliques(ev) {
       /* publicar no feed: abre "Nova publicação" com o texto e o link da nota; o post mostra o quadro para votar */
       const s = ui.shareOut; if (!s || !s.feed) return;
       ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = [];
-      ui.postText = s.feed; rascAbre('nota', s.feed); ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
+      ui.postText = s.feed; rascAbre(s.fx ? 'data' : 'nota', s.feed); if (s.fx) { ui.photoBlob = s.blob; ui.fotos = [s.blob]; } ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
     }
     if (a === 'cv-rate') {
       /* nota dentro do post ou do status: grava na hora (pode trocar); tocar de novo na mesma nota não muda nada */
@@ -10592,11 +10711,16 @@ async function cliques(ev) {
       try { await Store.rateCouncil(id, t, v); ui.councils = null; } catch (er) { e.d.mine[t] = antes; cvPinta(id); toast(msgDe(er)); return; }
       e.busy = false; return cvLoad(id);
     }
+    if (a === 'tmp-cartao') return tmpAbreCartao();
+    if (a === 'tmp-denovo') return tmpDesenha();
+    if (a === 'tmp-fmt') { if (!ui.tmpc || ui.tmpc.fmt === el.dataset.k) return; ui.tmpc.fmt = el.dataset.k; return tmpDesenha(); }
+    if (a === 'tmp-frase') return openOver('tmpfrase');
+    if (a === 'tmp-usar' || a === 'tmp-padrao') { const c = ui.tmpc; if (!c) return; c.frase = (a === 'tmp-usar' && ((document.getElementById('tmpfr') || {}).value || '').replace(/\s+/g, ' ').trim()) || c.T.frase; closeModal(); return tmpDesenha(); }
     if (a === 'retro-open') return openRetro();
     if (a === 'retro-x') { lsSet(RETRO_X, Date.now()); return render(); }
     if (a === 'retro-share') {
       const s = ui.shareOut; if (!s || !s.file) return;
-      if (s.canFiles) { try { await navigator.share({ files: [s.file], text: 'Meu 2026 no UniRad' }); } catch { /* cancelado */ } return; }
+      if (s.canFiles) { try { await navigator.share({ files: [s.file], text: s.tx || 'Meu 2026 no UniRad' }); } catch { /* cancelado */ } return; }
       soCopy(s); ui.modal = 'shareout'; return render(); /* sem compartilhar arquivo: a folha "Compartilhar" de sempre (baixar a imagem) */
     }
     if (a === 'mconv-x') { if (ui.user) lsSet(MCONV_X + ':' + ui.user.id, Date.now()); return render(); }
@@ -11113,7 +11237,7 @@ async function cliques(ev) {
     if (a === 'go-forgot') { const em = document.querySelector('form[data-form=login] input[name=email]'); ui.forgotEmail = em ? em.value.trim() : ''; ui.forgotSent = false; ui.screen = 'forgot'; if (ui.relog) ui.relog.n += 1; pushH(); return pintaEntrada(); }
     if (a === 'go-welcome') { history.back(); return; }
     if (a === 'pick-region') { ui.regionPick = Number(el.dataset.id); document.getElementById('picked').innerHTML = pickedHtml(); document.getElementById('reglist').innerHTML = regionListHtml(); return; }
-    if (a === 'go-home') { if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
+    if (a === 'go-home') { if (el.classList.contains('homebtn')) tmpSolta(); if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
     if (a === 'tab') {
       for (const k of ['meusposts', 'meusalvos', 'ofcprof', 'ofcsalvos']) if (falhas[k]) zera(k); /* voltou ao Perfil: tenta de novo */
       const t = el.dataset.t;
@@ -11378,6 +11502,7 @@ document.addEventListener('change', async (ev) => {
   if (el.dataset.action === 'toggle-presence') {
     try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } presCache.clear(); ui.user.presencaConvite = false; toast(el.checked ? 'Pronto: os colegas veem quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }
+  if (el.dataset.action === 'toggle-efeitos') { lsSet(TMP_OFF, el.checked ? 0 : 1); render(); toast(el.checked ? 'Efeitos de datas ligados.' : 'Efeitos de datas desligados.'); return; }
   if (el.dataset.action === 'toggle-jobalert') {
     try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }

@@ -4519,3 +4519,26 @@ html:root .cperr.mgrid,html:root input[type=checkbox].cperr{outline:2px solid va
 .faln{flex:none;font-weight:700;color:var(--muted)}
 html:root .cemlink .btn.out{background:rgba(255,255,255,.14);border:1px solid transparent;color:#fff} /* tela do link: fundo azul-escuro nos dois temas, como na abertura */
 html[data-theme=dark]:root .cemlink .infocard b{color:#eef3ff}html[data-theme=dark]:root .cemlink .infocard p{color:#c3cde0}
+
+/* ===== DATAS ESPECIAIS (temporadas.js): só no celular e só durante a temporada ===== */
+.tmpnome{position:absolute;left:34px;top:calc(100% - 5px);font-size:11px;line-height:1;font-weight:800;letter-spacing:.3px;color:#f5b301;white-space:nowrap}
+.tmpb{position:absolute;width:12px;height:12px;fill:#ffd45a;filter:drop-shadow(0 0 4px #f5b301);pointer-events:none;animation:tmpb 1.6s ease-in-out 4}
+.tmpb.a{left:-9px;top:-7px}.tmpb.b{left:21px;top:-9px;width:9px;height:9px;animation-delay:.5s}.tmpb.c{left:-13px;top:24px;width:9px;height:9px;animation-delay:.9s}.tmpb.d{left:100%;top:-6px;animation-delay:.3s}
+@keyframes tmpb{50%{transform:scale(.4) rotate(45deg);opacity:.3}}
+.top.tmp>*{position:relative}.top.tmp::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#f5b301,transparent)}
+.top.tmp.f3::before{content:"";position:absolute;inset:0;background:var(--tmp-topo,none) center/100% 100% no-repeat;opacity:.5;pointer-events:none}
+.tmpcd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 12px;padding:12px 14px;min-height:84px;border-radius:14px;background:#10295a var(--tmp-faixa,none) center/cover;color:#fff;text-shadow:0 1px 6px #060d1f}
+.tmpcd.g{min-height:148px;align-items:flex-end;background-image:var(--tmp-faixa-g,none)}
+.tmpcd>div>b{display:block;font-size:24px;line-height:1.15;font-weight:800}.tmpcd small{display:block;font-size:var(--fs2);line-height:1.3}.tmpcd .btn{flex:none;width:auto;min-height:44px;margin:0;text-shadow:none}
+.tmprel{display:flex;gap:8px;margin:4px 0}.tmprel span{display:block;min-width:66px;padding:6px 8px;border-radius:12px;background:rgba(6,13,31,.72);text-align:center}.tmprel b{display:block;font-size:34px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}.tmprel i{align-self:center;font-style:normal;font-size:28px;font-weight:800}
+.tmpcd .tmpseg{font-size:72px;line-height:1;color:#ffd45a;font-variant-numeric:tabular-nums}
+.tmpfogos{position:fixed;inset:0;width:100%;height:100%;z-index:90;pointer-events:none}
+.tmpst{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.tmpfz .sheet{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100%;max-height:none;padding:0;border:0;border-radius:0;overflow:hidden;background:#060d1f;color:#fff}
+.tmpfzi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.tmpfz .tmpx{position:absolute;right:8px;top:calc(8px + env(safe-area-inset-top));width:44px;height:44px;color:#fff;z-index:1}
+.tmpfzp{position:relative;padding:0 16px calc(12px + env(safe-area-inset-bottom))}.tmpfzp p{margin:0 auto 14px;max-width:320px;text-align:center;font-size:var(--fs4);font-weight:600;line-height:1.35;text-wrap:balance;text-shadow:0 1px 8px #060d1f}.tmpfzp .btn{margin:4px 0}.tmpfzp .btn.out{background:rgba(6,13,31,.78);color:#fff}
+.tmpc .segtabs{width:220px;margin:0 auto}.tmpcv{position:relative;overflow:hidden;height:min(50vh,520px);aspect-ratio:9/16;margin:0 auto;border-radius:var(--r);background:#10295a}.tmpcv.fd{height:auto;width:min(100%,40vh);aspect-ratio:4/5}.tmpcv img{display:block;width:100%;height:100%;object-fit:cover}
+.tmpcv.indo{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--soft);color:var(--muted);font-size:var(--fs2)}.tmptr{align-self:center;width:auto;min-height:44px;margin:0}.tmpct{display:flex;justify-content:space-between;margin:-6px 2px 0}#tmpfr{display:block;width:100%;resize:none;padding:10px 12px;font-size:17px;line-height:1.4;border:1px solid var(--line2);border-radius:var(--r);background:var(--card)}
+.tmpfa{position:fixed;z-index:60;pointer-events:none}.tmpfa i{position:absolute;left:-1.5px;top:-4.5px;width:3px;height:9px;border-radius:2px;background:#f5b301;transform:rotate(var(--a)) translateY(-10px);animation:tmpfa .6s ease-out forwards}
+@keyframes tmpfa{60%{opacity:1}to{transform:rotate(var(--a)) translateY(-32px) scaleY(.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.tmpb,.tmpfa i{animation:none}}
