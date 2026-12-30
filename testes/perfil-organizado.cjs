@@ -103,7 +103,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await perfil(t.pg);
   await toca(t.pg, '[data-action="edit-profile"]'); await sleep(1200);
   const ed = await t.pg.evaluate(() => ({ g: [...document.querySelectorAll('form[data-form="profile"] .edg')].map((x) => x.id), at: [...document.querySelectorAll('.edatal button')].map((x) => x.innerText), campos: ['dname', 'bio', 'workplace', 'trainings', 'experience'].every((n) => !!document.querySelector(`form[data-form="profile"] [name="${n}"]`)) }));
-  check('"Editar perfil" em grupos com atalhos no topo e os mesmos campos', ed.g.join() === 'ed-nome,ed-bio,ed-prof,ed-capa' && ed.at.length === 4 && ed.campos, JSON.stringify(ed));
+  check('"Editar perfil" em grupos com atalhos no topo e os mesmos campos', ed.g.filter((x) => x !== 'ed-niver').join() === 'ed-nome,ed-bio,ed-prof,ed-capa' && ed.at.length === 4 && ed.campos, JSON.stringify(ed));
   await toca(t.pg, '.edatal button[data-id="ed-prof"]'); await sleep(900);
   check('atalho "Profissional" leva ao grupo de informações profissionais', await t.pg.evaluate(() => { const g = document.getElementById('ed-prof').getBoundingClientRect(), sh = document.querySelector('.sheet').getBoundingClientRect(); return g.top >= sh.top - 2 && g.top < sh.top + 260; }));
   await t.pg.fill('form[data-form="profile"] [name="workplace"]', 'Outro local de exemplo');

@@ -1,8 +1,9 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ApiError } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
+import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
 import { curiosidade } from './vocesabia.js';
 
@@ -1911,12 +1912,12 @@ async function tmpAbreCartao() {
   await tmpDesenha();
 }
 async function tmpDesenha() {
-  const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return; const n = c.n = (c.n || 0) + 1; s.err = ''; s.alt = `${c.T.topo}! ${c.frase}`; if (s.src) URL.revokeObjectURL(s.src); s.src = s.blob = s.file = null; render();
+  const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return; const n = c.n = (c.n || 0) + 1; s.err = ''; s.alt = `${c.T.topo}! ${c.mostra ? `${c.idade} anos. ` : ''}${c.frase}`; if (s.src) URL.revokeObjectURL(s.src); s.src = s.blob = s.file = null; render();
   try {
     const marca = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 200, text: false })));
-    const cv = arteCartao({ ano: c.T.ano, frase: c.frase, formato: c.fmt, marca }), b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    const cv = c.niver ? arteNiver({ frase: c.frase, formato: c.fmt, marca, idade: c.mostra && c.idade >= IDADE_CARTAO ? c.idade : 0 }) : arteCartao({ ano: c.T.ano, frase: c.frase, formato: c.fmt, marca }), b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para gerar a imagem neste aparelho.');
     if (c.n !== n) return; /* já pediram outro */
-    b._w = cv.width; b._h = cv.height; s.blob = b; s.file = new File([b], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(b); s.feed = `${c.T.topo}! ${c.frase}`;
+    b._w = cv.width; b._h = cv.height; s.blob = b; s.file = new File([b], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(b); s.feed = c.niver ? `${c.mostra ? `Hoje faço ${c.idade} anos` : 'Hoje é meu aniversário'}! 🎂 ${c.frase}` : `${c.T.topo}! ${c.frase}`;
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { if (c.n !== n) return; s.err = msgDe(e, 'Não deu para gerar a imagem.'); }
   if (ui.tmpc === c && ui.modal === 'tmpcartao') render();
@@ -1925,10 +1926,10 @@ function modalTmpCartao() {
   const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return ''; const fd = c.fmt === 'feed';
   const img = s.err ? `<div class="naocar"><p><b>Não deu certo.</b>${esc(s.err)}</p><button class="btn" data-action="tmp-denovo">Tentar de novo</button></div>`
     : !s.src ? `<div class="tmpcv ${fd ? 'fd' : ''} indo" role="status"><i class="bspin" aria-hidden="true"></i> Montando seu cartão…</div>`
-    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}"><canvas class="tmpst"${fd ? ' data-f="1"' : ''}${reduceMotion() ? ' data-p="1"' : ''} aria-hidden="true"></canvas></div>`;
+    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}">${c.niver ? '' : `<canvas class="tmpst"${fd ? ' data-f="1"' : ''}${reduceMotion() ? ' data-p="1"' : ''} aria-hidden="true"></canvas>`}</div>`;
   const off = s.src && !s.stBusy ? '' : ' disabled';
-  return sheet('Cartão de Ano Novo', `<div class="sobox tmpc"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
-    ${img}<button type="button" class="btn out sm tmptr" data-action="tmp-frase">${ic('edit', 18)} Trocar a frase</button>
+  return sheet(c.niver ? 'Cartão de aniversário' : 'Cartão de Ano Novo', `<div class="sobox tmpc${c.niver ? ' nvc' : ''}"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
+    ${img}<button type="button" class="btn out sm tmptr" data-action="tmp-frase">${ic('edit', 18)} Trocar a frase</button>${c.niver && c.idade >= IDADE_CARTAO ? `<label class="lrow nvid"><span>Mostrar minha idade no cartão</span><input type="checkbox" class="sw" data-action="niver-idade" ${c.mostra ? 'checked' : ''}></label>` : ''}
     ${s.st ? (fd ? `<button class="btn big" data-action="so-feed"${off}>${ic('plus', 20)} Publicar no feed</button>` : `<button class="btn big" data-action="so-status"${off}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>`) : ''}
     <button class="btn big out" data-action="retro-share"${off}>${ic('out', 20)} Compartilhar fora do app</button></div>`);
 }
@@ -1939,6 +1940,68 @@ function modalTmpFrase() {
 }
 document.addEventListener('input', (e) => { if (e.target.id === 'tmpfr') { const n = document.getElementById('tmpfrn'); if (n) n.textContent = `${e.target.value.length}/80`; } });
 MODAIS_EXTRA.tmpfeliz = () => modalTmpFeliz(); MODAIS_EXTRA.tmpcartao = () => modalTmpCartao(); MODAIS_EXTRA.tmpfrase = () => modalTmpFrase(); for (const m of ['tmpfeliz', 'tmpcartao', 'tmpfrase']) VOLTA_UM.add(m);
+/* ---- ANIVERSÁRIO: convite, faixa do dia, tela de parabéns e cartão (o mesmo do Ano Novo). O aparelho não guarda a data ---- */
+const NIVER_X = () => 'unirad_niver_x:' + ui.user.id, NIVER_VISTO = () => 'unirad_niver_visto:' + ui.user.id, NIVER_FRASE = 'Mais um ano de vida, saúde e conquistas.';
+const niv = () => (Store.mode === 'api' && ui.user && !atuOn() && celular() ? ui.user.niver : null), niverHoje = () => { const n = niv(); return n && n.idade && Date.now() < n.ate ? n : null; };
+const niverNome = () => String(ui.user.name || '').trim().split(/\s+/)[0], niverCalmo = () => reduceMotion() || !!lsN(TMP_OFF);
+const niverConfete = confeteFixo();
+function niverInicio() {
+  const n = niv(); if (!n) return '';
+  if (niverHoje()) return `<section class="tmpcd nvcd" aria-label="Seu aniversário"><div class="nvcf" aria-hidden="true">${niverConfete}</div><div><small>Hoje é o seu dia</small><b>Parabéns, ${esc(niverNome())}!</b></div><button type="button" class="btn sm" data-action="niver-cartao">Criar cartão</button></section>`;
+  if (n.tem || lsN(NIVER_X())) return '';
+  return `<section class="nvinv" aria-label="Convite: seu aniversário"><span aria-hidden="true">🎂</span><span class="nvt"><b>Quando é seu aniversário?</b><small>Só o UniRad vê, para te dar parabéns</small></span><button type="button" class="btn sm" data-action="niver-contar">Contar</button><button type="button" class="nvx" data-action="niver-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
+}
+/* tela de parabéns: uma vez por ano no aparelho, no Início, sem nada aberto. O toque no aviso do sino abre de novo */
+let nivT = 0;
+function niverTalvez() {
+  const n = niverHoje(), ano = new Date().getFullYear(); if (!n || lsN(NIVER_VISTO()) === ano) return;
+  if (document.querySelector('.splash')) { clearTimeout(nivT); nivT = setTimeout(niverTalvez, 400); return; } /* o app ainda está abrindo */
+  if (ui.modal || ui.rootModal || ui.relog || ui.sair || ui.motivo || ui.tab !== 'inicio' || !ui.posts || window.scrollY > 200 || ui.pendingPost || ui.pendingUser || document.hidden) return;
+  niverAbre();
+}
+const niverMarca = () => loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+async function niverAbre() {
+  const n = niverHoje(); if (!n || ui.nivIndo) return; ui.nivIndo = true; const de = ui.modal || null;
+  try { const nome = niverNome(), frases = [`Parabéns pelos ${n.idade} anos!`, 'Muita saúde e conquistas para você.'], c = arteParabens({ W: Math.min(innerWidth, 560) * 2, H: innerHeight * 2, nome, frases, marca: await niverMarca() }); if (!ui.user || (ui.modal || null) !== de) return; ui.nivf = { c, alt: `Feliz aniversário, ${nome}! ${frases.join(' ')}`, novo: true }; }
+  catch { lsSet(NIVER_VISTO(), new Date().getFullYear()); return; } finally { ui.nivIndo = false; }
+  lsSet(NIVER_VISTO(), new Date().getFullYear());
+  if (de) openOver('nivfeliz'); else openModal('nivfeliz');
+  if (ui.nivf) ui.nivf.novo = false; if (!niverCalmo() && !document.querySelector('.nvchuva')) chuva();
+}
+function modalNivFeliz() {
+  const f = ui.nivf; if (!f) return '';
+  return `<div class="overlay tmpfz nvfz${niverCalmo() ? '' : ' anda'}${f.novo ? ' novo' : ''}" data-action="close-modal"><div class="sheet" role="dialog" aria-label="Feliz aniversário!" data-stop="1" id="gsheet"><img class="tmpfzi" src="${f.c[0]}" alt=""><img class="tmpfzi nvba" src="${f.c[1]}" alt=""><img class="tmpfzi" src="${f.c[2]}" alt="${esc(f.alt)}"><button class="ghost tmpx" data-action="close-modal" aria-label="Fechar">${ic('x', 24)}</button>
+    <div class="tmpfzp"><button class="btn big" data-action="niver-cartao">Criar meu cartão</button><button class="btn big out" data-action="niver-inicio">Ver o Início</button></div></div></div>`;
+}
+function niverCartao() {
+  const n = niverHoje(); if (!n) return; document.querySelectorAll('.nvchuva').forEach((e) => e.remove()); const T = { topo: 'Feliz aniversário', frase: NIVER_FRASE };
+  ui.tmpc = { T, frase: T.frase, fmt: 'status', niver: true, idade: n.idade, mostra: false }; ui.shareOut = { id: 'tmp', niver: true, url: SITE, alt: T.topo, outro: 'do UniRad', arq: 'unirad-aniversario.jpg', tx: 'Hoje é meu aniversário!', st: true };
+  if (ui.modal === 'nivfeliz') ui.modal = 'tmpcartao'; else openOver('tmpcartao');
+  return tmpDesenha();
+}
+/* campo em Editar perfil: a data vem do servidor só quando a pessoa abre a janela */
+const MES_L = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+function niverCampo() {
+  const n = niv(); if (!n) return ''; const d = ui.pfDraft, [a, m, x] = ((ui.niv && ui.niv.nasc) || '').split('-').map(Number), v = d && 'nd' in d ? [+d.nd, +d.nm, +d.na] : [x, m, a], ano = new Date().getFullYear() - IDADE_MIN;
+  const sel = (nome, l, ops, val) => `<label><select name="${nome}" aria-label="${l} do aniversário"><option value="">${l}</option>${ops.map(([k, t]) => `<option value="${k}"${k === val ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`, seq = (de, q, p) => Array.from({ length: q }, (_, i) => [de + i * p, de + i * p]);
+  return `<section class="edg" id="ed-niver"><h4 class="edgt">Aniversário<small class="muted">Opcional. Só o UniRad vê</small></h4><div class="nvl">${sel('nd', 'Dia', seq(1, 31, 1), v[0])}${sel('nm', 'Mês', MES_L.map((t, i) => [i + 1, t]), v[1])}${sel('na', 'Ano', seq(ano, 95, -1), v[2])}</div>
+      <p class="muted small">Para o UniRad te dar parabéns no seu dia. Ninguém vê: não aparece no perfil, na busca nem em listas. <button type="button" class="nvap" data-action="niver-apagar"${n.tem ? '' : ' hidden'}>Apagar data</button></p></section>`;
+}
+async function niverBusca() {
+  const n = niv(); ui.niv = n && !n.tem ? { nasc: '' } : null; if (!n || !n.tem) return;
+  let r; try { r = await Store.niver(); } catch { return; } if (!r.on || !ui.user) return; ui.niv = { nasc: r.nasc || '' };
+  const f = ui.modal === 'editprofile' && document.querySelector('form[data-form="profile"]'), d = (r.nasc || '').split('-').map(Number); if (!f || !f.nd || f.nd.value || f.nm.value || f.na.value || !r.nasc) return;
+  const igual = ui.formIni && ui.formIni.k === 'editprofile' && formFoto() === ui.formIni.v; f.na.value = d[0]; f.nm.value = d[1]; f.nd.value = d[2]; if (igual) ui.formIni.v = formFoto(); /* chegou do servidor: não conta como mudança */
+}
+/* o que está nos três campos: '' (vazio), 'AAAA-MM-DD' ou { erro }. null: não mexer (campo fora da tela ou data antiga ainda não chegou) */
+function niverLe(d) {
+  if (!d.has('nd')) return null; const [x, m, a] = ['nd', 'nm', 'na'].map((k) => Number(d.get(k)) || 0);
+  if (!x && !m && !a) return ui.niv ? '' : null; if (!x || !m || !a) return { erro: 'Complete o dia, o mês e o ano, ou deixe os três em branco.' };
+  if (new Date(Date.UTC(a, m - 1, x)).getUTCMonth() !== m - 1) return { erro: 'Esse dia não existe nesse mês.' };
+  return `${a}-${String(m).padStart(2, '0')}-${String(x).padStart(2, '0')}`;
+}
+async function niverGuarda(v) { const r = await Store.niverSalva(v); ui.niv = { nasc: v }; if (ui.user) ui.user.niver = r.niver; }
+MODAIS_EXTRA.nivfeliz = () => modalNivFeliz(); VOLTA_UM.add('nivfeliz');
 const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Brilhos e fogos em dias especiais, como o Ano Novo.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>`;
 /* abre "Relatar atraso" (do mural, de um local ou do convite do Início) */
 async function abreRelato() {
@@ -5334,11 +5397,13 @@ function feedCards(posts) {
   return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === 0 ? sabeCartao() : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(2) ? regSemana() : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
 }
 function screenHome() {
+  const oi = oiConvite(), nvi = niverInicio(); /* quem nunca publicou vê primeiro o "Diga oi"; o convite do aniversário vem depois */
   return `<main class="feed">
     ${semNet('inicio')}${corrCard()}
     ${storyBar()}
+    ${oi && !niverHoje() ? '' : nvi}
     ${tmpInicio()}
-    ${oiConvite()}
+    ${oi}${oi && !niverHoje() ? nvi : ''}
     ${quizCard()}
     ${topoCartao()}
     ${viewSwitch(Store.mode === 'api')}
@@ -6074,7 +6139,7 @@ function profileForm(u) {
       <p class="muted small" style="margin-top:-4px">Pode ser só o primeiro nome, um apelido ou como preferir. Troca também nas suas publicações antigas (as anônimas continuam anônimas).</p>
       ${u.id && Store.mode === 'api' ? `<button type="button" class="lrow regrow" data-action="tr-open"><span>Região do CRTR<small class="muted">${esc(trLabel(Number(u.region)))}</small></span><span class="lkn">Trocar</span>${ic('chev', 18)}</button>` : ''}
       </section>
-      <p class="muted small">O resto é opcional. Só aparece para os outros membros quando você posta sem anonimato e alguém toca no seu nome. Seu CRTR, e-mail e senha nunca aparecem.</p>
+      <p class="muted small">O resto é opcional. Só aparece para os outros membros quando você posta sem anonimato e alguém toca no seu nome. Seu CRTR, e-mail e senha nunca aparecem.</p>${u.id ? niverCampo() : ''}
       <section class="edg" id="ed-bio"><h4 class="edgt">Bio e links<small class="muted">O que aparece embaixo do seu nome</small></h4>
       <label>Bio<textarea name="bio" rows="3" maxlength="160" placeholder="Ex.: Técnico em radiologia há 8 anos, em Manaus 🩻" data-count="bioN">${esc(u.bio || '')}</textarea></label><div id="bmlist" class="mlist pml" hidden></div>
       <p class="muted small fcount" style="margin-top:-4px">Emojis, quebras de linha e @menções. <span id="bioN">${[...(u.bio || '')].length}</span>/160</p>
@@ -8743,7 +8808,7 @@ function modalUser() {
   <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`, u);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'niver', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { quiz: 'medal', dmfig: 'msg', cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 /* NOVOS EM DESTAQUE: abrir Avisos zera o número do raio, mas os avisos só são marcados como lidos quando a pessoa SAI da tela (fecha, vai
    para outra tela, troca de caixa ou põe o app no fundo). avPend guarda o que está em destaque: caixa, quantos e a hora da leitura. */
@@ -8791,7 +8856,7 @@ function modalNotifs() {
   const lead = (n) => {
     const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
     const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
-    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
+    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'niver', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
     if (n.type === 'vaga') return '<span class="nav2 nanon nvaga" aria-hidden="true">💼</span>'; /* alerta de vaga: igual à prévia */
     if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
@@ -8827,6 +8892,7 @@ function modalNotifs() {
       case 'cvlib': return `${w ? quem : 'Uma pessoa'} liberou o contato para você: <b>${esc(n.snippet || '')}</b>`;
       case 'msgreact': return w ? `${quem} reagiu à sua mensagem` : esc(n.text);
       case 'dmfig': return w ? `${quem} enviou uma figurinha` : esc(n.text);
+      case 'niver': return `<b>UniRad</b> ${esc(n.snippet || 'Feliz aniversário!')} 🎂 Que venha um ano com muita saúde e conquistas.`;
       case 'titulo': return `<b>Título novo: ${esc(titTem(n.ref) ? TIT[n.ref][1] : n.snippet || '')}!</b><span class="ntext">Toque para ver a sua coleção.</span>`;
       case 'quiz': return `<b>Sua sequência de 🔥 ${esc(n.snippet || '')} dias vai acabar hoje.</b> Jogue as 3 perguntas de “Que exame é esse?”`;
       case 'ofcdm': return w ? `${quem} respondeu à mensagem do UniRad${s}` : esc(n.text) + s;
@@ -8855,7 +8921,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'niver' ? (niverHoje() && n.t > niverHoje().ate - 864e5 ? 'data-action="niver-abre"' : '') : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
@@ -10095,7 +10161,7 @@ function render() {
   setupArrows();
   g3Observa();
   visObserva();
-  tmpRelogio(); if (ui.modal === 'tmpcartao') tmpStAnda($app);
+  tmpRelogio(); niverTalvez(); if (ui.modal === 'tmpcartao') tmpStAnda($app);
   oiConta(); oiGuiaVe(); movVe();
 }
 
@@ -11195,6 +11261,7 @@ async function cliques(ev) {
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
         if (s.fx) Object.assign(ui.sn, { fx: s.fx, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* data especial: como qualquer status, respeita o modo anônimo */
         if (s.termo) Object.assign(ui.sn, { anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* Termômetro: idem */
+        if (s.niver) Object.assign(ui.sn, { anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* aniversário: idem (o cartão não tem o nome) */
         if (s.sabe) Object.assign(ui.sn, { sabe: true, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* Você sabia?: idem */
         if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
         s.stBusy = false; return openOver('stedit');
@@ -11204,7 +11271,7 @@ async function cliques(ev) {
       /* publicar no feed: abre "Nova publicação" com o texto e o link da nota; o post mostra o quadro para votar */
       const s = ui.shareOut; if (!s || !s.feed) return;
       ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = [];
-      ui.postText = s.feed; rascAbre(s.fx ? 'data' : 'nota', s.feed); if (s.fx) { ui.photoBlob = s.blob; ui.fotos = [s.blob]; } ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
+      ui.postText = s.feed; rascAbre(s.fx || s.niver ? 'data' : 'nota', s.feed); if (s.fx || s.niver) { ui.photoBlob = s.blob; ui.fotos = [s.blob]; } ui.postVolta = Math.max(1, (ui.stk || []).length); ui.modal = 'post'; return render();
     }
     if (a === 'cv-rate') {
       /* nota dentro do post ou do status: grava na hora (pode trocar); tocar de novo na mesma nota não muda nada */
@@ -11214,6 +11281,12 @@ async function cliques(ev) {
       try { await Store.rateCouncil(id, t, v); ui.councils = null; } catch (er) { e.d.mine[t] = antes; cvPinta(id); toast(msgDe(er)); return; }
       e.busy = false; return cvLoad(id);
     }
+    if (a === 'niver-x') { lsSet(NIVER_X(), Date.now()); return render(); }
+    if (a === 'niver-contar') { ui.pfDraft = null; niverBusca(); openModal('editprofile'); const s = document.getElementById('ed-niver'); if (s) s.scrollIntoView({ block: 'center' }); return; }
+    if (a === 'niver-cartao') return niverCartao();
+    if (a === 'niver-abre') return niverAbre();
+    if (a === 'niver-inicio') { const n = 1 + (ui.stk || []).length; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); render(); if (ui.tab !== 'inicio') { ui.tab = 'inicio'; render(); refresh({ quiet: true }); } return; }
+    if (a === 'niver-apagar') { el.disabled = true; try { await niverGuarda(''); } catch (e) { el.disabled = false; toast(msgDe(e)); return; } const f = el.closest('form'); if (ui.formIni && ui.formIni.k === 'editprofile') { const o = ['nd', 'nm', 'na'], j = JSON.parse(ui.formIni.v); o.forEach((k) => { f[k].value = ''; if (k in j) j[k] = ''; }); ui.formIni.v = JSON.stringify(j); } if (ui.pfDraft) for (const k of ['nd', 'nm', 'na']) ui.pfDraft[k] = ''; el.disabled = false; el.hidden = true; toast('Data apagada.'); return; }
     if (a === 'tmp-cartao') return tmpAbreCartao();
     if (a === 'tmp-denovo') return tmpDesenha();
     if (a === 'tmp-fmt') { if (!ui.tmpc || ui.tmpc.fmt === el.dataset.k) return; ui.tmpc.fmt = el.dataset.k; return tmpDesenha(); }
@@ -11866,7 +11939,7 @@ async function cliques(ev) {
       if (!v) { try { v = await Store.getUser('unirad'); } catch (er) { return toast(msgDe(er)); } }
       ui.ofcEd = { bio: v.bio || '', links: (v.links || []).map((x) => ({ ...x })) }; return openOver('ofcedit');
     }
-    if (a === 'edit-profile') { ui.pfDraft = null; return openModal('editprofile'); }
+    if (a === 'edit-profile') { ui.pfDraft = null; niverBusca(); return openModal('editprofile'); }
     if (a === 'post-ir-cursos') { if (ui.modal === 'post') rascSegueFotos(); if (ui.modal) { ui.stk = []; ui.modal = null; popSilently(); } return abreVitrine(); } /* sai do compositor e abre a aba Cursos */
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!((p.official ? atuOn() : p.mine && !atuOn()) && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
@@ -12034,6 +12107,7 @@ document.addEventListener('change', async (ev) => {
     try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } presCache.clear(); ui.user.presencaConvite = false; toast(el.checked ? 'Pronto: os colegas veem quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }
   if (el.dataset.action === 'toggle-vibra') { lsSet(VIB_OFF, el.checked ? 0 : 1); vibra(); return; }
+  if (el.dataset.action === 'niver-idade') { if (ui.tmpc) { ui.tmpc.mostra = el.checked; tmpDesenha(); } return; }
   if (el.dataset.action === 'toggle-efeitos') { lsSet(TMP_OFF, el.checked ? 0 : 1); render(); toast(el.checked ? 'Efeitos de datas ligados.' : 'Efeitos de datas desligados.'); return; }
   if (el.dataset.action === 'toggle-jobalert') {
     try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
@@ -12284,11 +12358,11 @@ document.addEventListener('submit', async (ev) => {
     }
     if (kind === 'linkf') { const b = document.querySelector('[data-action="link-save"]'); if (b) b.click(); return; }
     if (kind === 'profile') {
-      const dn = String(d.get('dname') || '').trim().replace(/\s+/g, ' ');
-      if (falta(f, [rMin('dname', 2, 'Digite o nome que vai aparecer, com pelo menos 2 letras.')])) return;
+      const dn = String(d.get('dname') || '').trim().replace(/\s+/g, ' '), nv = niverLe(d);
+      if (falta(f, [rMin('dname', 2, 'Digite o nome que vai aparecer, com pelo menos 2 letras.'), ['nd', () => (nv && nv.erro) || '']])) return;
       const p = { name: dn, bio: String(d.get('bio') || '').trim(), trainings: String(d.get('trainings') || '').trim(), experience: String(d.get('experience') || '').trim(), workplace: String(d.get('workplace') || '').trim(), cover: Number(d.get('cover')) || 0 };
       busy(f, true);
-      try { await Store.saveProfile(p); } finally { busy(f, false); }
+      try { if (nv !== null && (!ui.niv || nv !== ui.niv.nasc)) await niverGuarda(nv); /* antes do resto: data recusada não fecha a janela */ await Store.saveProfile(p); } finally { busy(f, false); }
       Object.assign(ui.user, p); ui.pfDraft = null; feito('Perfil salvo.'); if (ui.modal === 'editprofile') closeModal();
       Store.getUser(ui.user.id).then((r) => { if (r && ui.user) { ui.user.bioMents = r.bioMents; render(); } }).catch(() => {});
       if (ui.tab !== 'inicio') return refresh({ quiet: true });

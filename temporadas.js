@@ -35,9 +35,9 @@ export function faltaPara(vira, agora = Date.now()) {
 }
 
 /* ---------- desenhos (feitos por código: nenhuma imagem de fora) ---------- */
-const SANS = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', CORES = ['#f5b301', '#ffffff', '#5aa2ff', '#ff7eb0'];
-const sorte = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
-const tela = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+export const SANS = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', CORES = ['#f5b301', '#ffffff', '#5aa2ff', '#ff7eb0'];
+export const sorte = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+export const tela = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 function flor(x, cx, cy, r, cor, n, s, esp = 1) {
   const q = sorte(s), h = x.createRadialGradient(cx, cy, 0, cx, cy, r);
   x.save(); x.globalCompositeOperation = 'lighter'; h.addColorStop(0, cor + '66'); h.addColorStop(1, cor + '00'); x.fillStyle = h; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
@@ -91,7 +91,7 @@ export function arteFeliz(ano, W, H) {
   anoGrande(x, ano, W / 2, H * 0.49 + W * 0.34, W * 0.385); return c;
 }
 /* a frase em até 3 linhas: diminui a letra até caber; palavra enorme é cortada em pedaços */
-function linhas(x, frase, max, tam) {
+export function linhas(x, frase, max, tam) {
   for (let f = tam; ; f -= 4) {
     x.font = `600 ${f}px ${SANS}`; const l = [''];
     for (let w of frase.split(/\s+/).filter(Boolean)) {
