@@ -1432,22 +1432,47 @@ function faisca(btn) {
   um(); f.t = setInterval(um, 110);
 }
 for (const ev of ['touchend', 'touchcancel', 'pointerup', 'pointercancel']) document.addEventListener(ev, faisPara, { passive: true, capture: true });
-/* 2) seguir: o botão já mudou de verdade; por cima, o de antes brilha e se desfaz. segFoto guarda a cara dele no toque */
+/* 2) seguir: o botão já virou "Seguindo" no toque; o brilho só passa por cima dele */
 const SEG_A = new Set(['follow', 'ppl-follow', 'sg-follow', 'gs-follow', 'n-follow', 'onb-follow', 'ofc-follow']);
 function segFoto(el) {
   if (!/^(Seguir|Pedir)/.test(el.textContent.trim())) return; /* deixar de seguir não brilha nem vibra */
   vibra(); if (!movPode()) return;
-  const q = el.getBoundingClientRect(), k = getComputedStyle(el), rd = k.borderTopLeftRadius, tx = el.textContent, sel = `[data-action="${el.dataset.action}"]${el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`;
-  const cara = `background:${k.backgroundColor};color:${k.color};font:${k.font};border:${k.borderTopWidth} ${k.borderTopStyle} ${k.borderTopColor};border-radius:${rd}`;
+  const q = el.getBoundingClientRect(), sel = `[data-action="${el.dataset.action}"]${el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`;
   requestAnimationFrame(() => {
     const b = [...document.querySelectorAll(sel)].find((x) => { const y = x.getBoundingClientRect(); return Math.abs(y.top - q.top) < 4 && Math.abs(y.left - q.left) < 60; });
-    if (!b || /^(Seguir|Pedir)/.test(b.textContent.trim())) return; /* a sugestão some da lista: não há botão para brilhar */
-    const g = movFixo('mvpr mvsg', `left:${q.left}px;top:${q.top}px;width:${q.width}px;height:${q.height}px;border-radius:${rd}`, `<b style="${esc(cara)}">${esc(tx)}</b><i></i>`), m = [{ transform: 'scale(1)' }, { transform: 'scale(.95)', offset: 0.2 }, { transform: 'scale(1.04)', offset: 0.6 }, { transform: 'scale(1)' }];
+    if (!b || /^(Seguir|Pedir)/.test(b.textContent.trim())) return;
+    const y = b.getBoundingClientRect(), g = movFixo('mvpr mvsg', `left:${y.left}px;top:${y.top}px;width:${y.width}px;height:${y.height}px;border-radius:${getComputedStyle(b).borderTopLeftRadius}`, '<i></i>'), m = [{ transform: 'scale(1)' }, { transform: 'scale(.95)', offset: 0.2 }, { transform: 'scale(1.04)', offset: 0.6 }, { transform: 'scale(1)' }];
     b.animate(m, 620); g.animate(m, 620).onfinish = () => g.remove();
-    g.firstChild.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.68 }, { opacity: 0 }], { duration: 620, fill: 'both' });
-    g.lastChild.animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(330%) skewX(-14deg)' }], { duration: 530, delay: 60, easing: 'ease-in-out', fill: 'both' });
+    g.firstChild.animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(330%) skewX(-14deg)' }], { duration: 560, easing: 'ease-in-out', fill: 'both' });
   });
 }
+/* SEGUIR NA HORA: igual ao raio. O botão muda no toque, sem círculo e sem esperar; o envio vai por trás. Enquanto a resposta não volta, outro toque
+   na mesma pessoa não conta (ver TOQUE DUPLO); o resto da tela segue livre. Falhou: volta ao que era e avisa só "Não deu certo".
+   O servidor alterna: se ele já estava como a pessoa queria (tela antiga, resposta perdida), vai de novo para terminar igual ao botão. */
+async function segVai(id, quer) {
+  const on = (x) => (x && x.state ? x.state !== 'none' : x && 'following' in x ? !!x.following : quer);
+  let x = await Store.follow(id); if (on(x) !== quer) x = await Store.follow(id);
+  return (x && x.state) || (quer ? 'ok' : 'none');
+}
+const segFalha = (e) => { if (!e.sessao) toast('Não deu certo'); };
+const segNoCartao = (st) => (st === 'pending' ? 'Solicitado' : st ? 'Seguindo' : 'Seguir');
+/* como ficou: vale para o perfil aberto e para o cartão do Início da mesma pessoa. Muda só o botão e o número, sem redesenhar a tela */
+function segPoe(id, st) {
+  const u = ui.viewUser, b = document.getElementById('ufollow');
+  if (u && u.id === id && !u.loading && u.state !== st) {
+    if (u.state === 'ok') u.followers = Math.max(0, u.followers - 1); if (st === 'ok') u.followers += 1; u.state = st;
+    if (u.private || !b || b.dataset.id !== id) { if (ui.modal === 'user') render(); } /* privado: abre ou fecha o conteúdo */
+    else {
+      b.className = `btn ${st !== 'none' ? 'out' : u.official ? '' : 'navy'}`; b.textContent = st === 'ok' ? 'Seguindo' : st === 'pending' ? 'Pedido enviado' : 'Seguir';
+      const n = document.getElementById('ufollowers'); if (n) n.textContent = nAbr(u.followers);
+    }
+  }
+  const p = celular() && (ui.sugg || []).find((x) => x.id === id); if (!p) return;
+  p.st = st === 'none' ? '' : st; p.stT = Date.now();
+  document.querySelectorAll(`.sgc [data-action="sg-follow"][data-id="${CSS.escape(id)}"]`).forEach((x) => { x.className = `btn small${p.st ? ' out' : ''}`; x.textContent = segNoCartao(p.st); });
+}
+/* o cartão de quem a pessoa seguiu fica como "Seguindo" e só sai na próxima atualização do Início */
+const segLimpa = () => { if (ui.sugg && celular()) ui.sugg = ui.sugg.filter((p) => !p.st || Date.now() - p.stT < 5000 || travas.has('seg:' + p.id)); };
 /* 3) sino (o raio do alto): balança e o número pula quando ele AUMENTA. O último número visto fica no aparelho, por conta: reabrir com os mesmos
    avisos não mexe. Com uma janela aberta, espera ela fechar */
 let sinoT = 0;
@@ -1462,14 +1487,17 @@ function sinoVe() {
   i.style.transformOrigin = '50% 0'; i.animate([0, 16, -14, 11, -8, 4, 0].map((g) => ({ transform: `rotate(${g}deg)` })), { duration: 800, delay: 120, easing: 'ease-in-out' });
   num.animate([{ transform: 'translateY(6px) scale(0)', opacity: 0 }, { transform: 'translateY(-7px) scale(1.35)', opacity: 1, offset: 0.45 }, { transform: 'translateY(2px) scale(.9)', opacity: 1, offset: 0.72 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 420, easing: 'ease-out', fill: 'backwards' });
 }
-/* 4) selo: um brilho passa uma vez ao abrir um perfil (o de alguém ou o meu). Voltar de uma janela para o mesmo perfil não repete */
+/* 4) selo: um brilho passa uma vez ao abrir o perfil (o de alguém ou o meu) de quem PAGA um plano. Voltar de uma janela para o mesmo perfil não repete.
+   Decisão do fundador (30/12/2026): Cortesia e Fundador têm o selo verde, mas não assinam: sem brilho, como o azul, o amarelo e o oficial.
+   O valor vem do servidor e some sozinho no vencimento */
+const seloPago = (u) => !!u && !u.official && /^(basico|plus):/.test(u.verde || '');
 let selouK = null;
 function seloVe() {
   const u = ui.viewUser, noU = ui.modal === 'user' || (ui.stk || []).includes('user'), k = noU ? (u && !u.loading ? 'u' + u.id : null) : ui.tab === 'perfil' ? 'eu' : null;
-  if (k === selouK || (k && ui.modal && ui.modal !== 'user')) return; selouK = k; if (!k || !movPode()) return;
+  if (k === selouK || (k && ui.modal && ui.modal !== 'user')) return; selouK = k; if (!k || !movPode() || !seloPago(k === 'eu' ? !atuOn() && ui.user : u)) return;
   const vai = (y, n) => { /* só depois que a janela parou de subir */
     if (selouK !== k || !movPode() || (ui.modal && ui.modal !== 'user')) return;
-    const e = document.querySelector(k === 'eu' ? '.phero .pname :is(.vchk,.ochk,.schk)' : '.overlay .uname :is(.vchk,.ochk,.schk)'), g = e && (e.querySelector('svg') || e), q = g && g.getBoundingClientRect(); if (!q || !q.width) return;
+    const e = document.querySelector(k === 'eu' ? '.phero .pname .ochk' : '.overlay .uname .ochk'), g = e && (e.querySelector('svg') || e), q = g && g.getBoundingClientRect(); if (!q || !q.width) return;
     if (q.top !== y) { if (n < 60) requestAnimationFrame(() => vai(q.top, n + 1)); return; } if (q.top < 60) return;
     const d = movFixo('mvpr mvsl', `left:${q.left}px;top:${q.top}px;width:${q.width}px;height:${q.height}px`, '<span><i></i></span><svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" fill="#f5b301"/></svg>');
     g.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'scale(1)' }], { duration: 700, delay: 200, easing: 'ease-in-out' });
@@ -4864,11 +4892,11 @@ function topoCartao() { const em = emailCartao(); if (wide()) return em + instal
 function suggestBar() {
   if (Store.mode !== 'api' || ui.cat !== 'tudo' || atuOn()) return '';
   const l = sgList(); if (!l.length) return '';
-  return `<section class="sgbar" aria-label="Colegas que você pode conhecer"><div class="sgh"><b>Colegas que você pode conhecer</b><button class="linkname" data-action="open-people">Ver todos</button></div><div class="sgrow">${l.map((p) => `<div class="sgc"><button class="sgx" data-action="sg-hide" data-id="${p.id}" aria-label="Dispensar">${ic('x', 14)}</button><button class="sgp" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar, 'lg')}<b>${esc(p.name)}${selo(p)}</b><small class="muted">${esc(p.role)}</small><small class="sgw">${esc(p.why)}</small></button><button class="btn small" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('')}</div></section>`;
+  return `<section class="sgbar" aria-label="Colegas que você pode conhecer"><div class="sgh"><b>Colegas que você pode conhecer</b><button class="linkname" data-action="open-people">Ver todos</button></div><div class="sgrow">${l.map((p) => `<div class="sgc"><button class="sgx" data-action="sg-hide" data-id="${p.id}" aria-label="Dispensar">${ic('x', 14)}</button><button class="sgp" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar, 'lg')}<b>${esc(p.name)}${selo(p)}</b><small class="muted">${esc(p.role)}</small><small class="sgw">${esc(p.why)}</small></button><button class="btn small${p.st ? ' out' : ''}" data-action="sg-follow" data-id="${p.id}">${segNoCartao(p.st)}</button></div>`).join('')}</div></section>`;
 }
 async function loadSugg() {
   if (Store.mode !== 'api' || !ui.user) return;
-  try { ui.sugg = (await Store.suggestions()).people; if (ui.tab === 'inicio' && !ui.modal) render(); } catch { /* sugestão é opcional */ }
+  try { const l = (await Store.suggestions()).people, era = ui.sugg || []; l.forEach((p) => { const o = era.find((x) => x.id === p.id); if (o && o.st) { p.st = o.st; p.stT = o.stT; } }); ui.sugg = l; /* a lista pode chegar de novo com um "Seguindo" na tela */ if (ui.tab === 'inicio' && !ui.modal) render(); } catch { /* sugestão é opcional */ }
 }
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
@@ -5077,9 +5105,9 @@ async function sendComment(p, c) {
 /* sugestão discreta para quem já tinha conta e ainda não segue o UniRad (some ao seguir ou dispensar) */
 const OFC_SG_KEY = 'unirad_ofc_sg';
 function ofcSuggest() {
-  if (Store.mode !== 'api' || !ui.user || ui.user.ofc !== false || ui.user.admin) return '';
+  if (Store.mode !== 'api' || !ui.user || (ui.user.ofc !== false && !ui.ofcSeg) || ui.user.admin) return '';
   try { if (localStorage.getItem(OFC_SG_KEY)) return ''; } catch { /* ignorado */ }
-  return `<section class="ofcsg" aria-label="Sugestão: seguir o UniRad"><button class="ofcsgp" data-action="view-user" data-id="unirad"><span class="avofc">${logo(40, 'sg')}</span><span><b>UniRad${obadgeS()}</b><small class="muted">Siga a conta oficial para receber as novidades do app.</small></span></button><button class="btn small" data-action="ofc-follow">Seguir</button><button class="ghost ofcsgx" data-action="ofc-sg-hide" aria-label="Dispensar sugestão">${ic('x', 16)}</button></section>`;
+  return `<section class="ofcsg" aria-label="Sugestão: seguir o UniRad"><button class="ofcsgp" data-action="view-user" data-id="unirad"><span class="avofc">${logo(40, 'sg')}</span><span><b>UniRad${obadgeS()}</b><small class="muted">Siga a conta oficial para receber as novidades do app.</small></span></button><button class="btn small${ui.ofcSeg ? ' out' : ''}" data-action="ofc-follow">${ui.ofcSeg ? 'Seguindo' : 'Seguir'}</button><button class="ghost ofcsgx" data-action="ofc-sg-hide" aria-label="Dispensar sugestão">${ic('x', 16)}</button></section>`;
 }
 function feedCards(posts) {
   if (!posts.length) return '';
@@ -9851,7 +9879,7 @@ async function refresh({ quiet = false } = {}) {
       if (seq !== ui.seq) return;
       ui.posts = ui.cat === 'concursos' ? ccOrdem(posts.posts) : posts.posts; ui.segue = !!posts.segue; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey(); zera('inicio');
       if (!quiet || !ui.stories) loadStories();
-      if (!ui.sugg) loadSugg();
+      segLimpa(); if (!ui.sugg) loadSugg();
       if (ui.trend === undefined) loadTrend();
     } else if (ui.tab === 'atrasos') {
       const [stats, pl, co, nv] = await Promise.all([Store.stats(scope), Store.places(scope).catch((e) => ({ places: null, e })), Store.companies().catch((e) => ({ companies: null, e })), Store.mode === 'api' ? Store.atrNovidades().catch(() => null) : null]);
@@ -10321,7 +10349,7 @@ function formTenta(f, rot) {
 
 /* TOQUE DUPLO: nas ações que ligam e desligam (seguir, salvar…; o raio e o voto não: ver RAIO NA HORA e VOTO NA HORA) ou que mandam algo, o segundo toque só vale depois que
    o primeiro terminou. A chave junta os botões que fazem a mesma coisa na mesma pessoa, no mesmo post ou na mesma comunidade.
-   Passou de 0,3 s, o botão mostra o círculo girando. */
+   Passou de 0,3 s, o botão mostra o círculo girando (menos em seguir, que muda na hora). */
 const TRAVA_MIN = 400, travas = new Map();
 const TRAVA = {
   follow: 'seg', 'ppl-follow': 'seg', 'sg-follow': 'seg', 'gs-follow': 'seg', 'n-follow': (el) => { const n = ui.notifs && (ui.notifs.items || []).find((x) => x.id === el.dataset.nid); return n && n.following ? '' : 'seg:' + el.dataset.id; }, 'fol-unfollow': 'seg', 'onb-follow': 'seg', 'ofc-follow': () => 'seg:unirad',
@@ -10362,7 +10390,8 @@ function travaPinta() {
 function travaPoe(k, el) {
   const t = { ver: false, t0: Date.now(), bs: [], qual: andaDe(el) ? andaQual(el) : '', txt: andaDe(el) };
   if (t.qual) { t.ver = true; andamento(el, t.txt); t.bs.push(el); travas.set(k, t); return; }
-  t.tm = setTimeout(() => { t.ver = true; travaPinta(); }, 300); travas.set(k, t);
+  if (!k.startsWith('seg:')) t.tm = setTimeout(() => { t.ver = true; travaPinta(); }, 300); /* seguir: nunca mostra o círculo (ver SEGUIR NA HORA) */
+  travas.set(k, t);
 }
 function travaTira(k) {
   const t = travas.get(k); if (!t) return; clearTimeout(t.tm); t.ver = false; t.bs.forEach((b) => andamento(b)); t.bs = [];
@@ -10454,13 +10483,18 @@ async function cliques(ev) {
     if (a === 'ppl-follow') {
       const p = ((ui.ppl || {}).list || []).find((x) => x.id === el.dataset.id); if (!p) return;
       const prev = p.state; p.state = prev !== 'none' ? 'none' : 'ok'; render();
-      try { await Store.follow(p.id); if (p.state === 'ok') maybeAskPush(); } catch (e) { p.state = prev; render(); toast(msgDe(e)); }
+      try { const st = await segVai(p.id, prev === 'none'); if (p.state !== st) { p.state = st; render(); } segPoe(p.id, st); if (st === 'ok') maybeAskPush(); } catch (e) { p.state = prev; render(); segFalha(e); }
       return;
     }
     if (a === 'sg-follow') {
       const id = el.dataset.id, p = (ui.sugg || []).find((x) => x.id === id); if (!p) return;
+      if (celular()) {
+        const era = p.st || 'none', quer = era === 'none'; segPoe(id, quer ? 'ok' : 'none');
+        try { segPoe(id, await segVai(id, quer)); if (quer) maybeAskPush(); } catch (e) { segPoe(id, era); segFalha(e); }
+        return;
+      }
       ui.sugg = ui.sugg.filter((x) => x.id !== id); render();
-      try { await Store.follow(id); toast(`Você começou a seguir ${p.name.split(' ')[0]}.`); maybeAskPush(); } catch (e) { ui.sugg.unshift(p); render(); toast(msgDe(e)); }
+      try { await Store.follow(id); toast(`Você começou a seguir ${p.name.split(' ')[0]}.`); maybeAskPush(); } catch (e) { ui.sugg.unshift(p); render(); segFalha(e); }
       return;
     }
     /* aprovar ou recusar o pedido direto no aviso; a tela Pedidos (Perfil › Seguidores e seguindo) usa o mesmo pedido ao servidor */
@@ -10489,17 +10523,14 @@ async function cliques(ev) {
         /* "Seguir de volta" nunca deixa de seguir: se já seguia (tela antiga), segue de novo */
         if (r && r.state === 'none') r = await Store.follow(el.dataset.id);
         set(r && r.state ? (r.state === 'none' ? null : r.state) : 'ok');
-      } catch (e) { set(null); toast(msgDe(e)); }
+      } catch (e) { set(null); segFalha(e); }
       return;
     }
     if (a === 'follow') {
       const u = ui.viewUser; if (!u || u.id !== el.dataset.id) return;
-      const prev = { state: u.state, followers: u.followers };
-      const next = u.state !== 'none' ? 'none' : u.private ? 'pending' : 'ok';
-      if (prev.state === 'ok') u.followers -= 1; if (next === 'ok') u.followers += 1;
-      u.state = next; render();
-      try { await Store.follow(u.id); maybeAskPush(); } catch (e) { u.state = prev.state; u.followers = prev.followers; render(); toast(msgDe(e)); return; }
-      srhSync(u);
+      const prev = u.state, quer = prev === 'none', id = u.id; segPoe(id, !quer ? 'none' : u.private ? 'pending' : 'ok');
+      let next; try { next = await segVai(id, quer); segPoe(id, next); if (quer) maybeAskPush(); } catch (e) { segPoe(id, prev); if (u.state !== prev) u.state = prev; segFalha(e); return; }
+      srhSync({ ...u, state: next });
       if (u.official && ui.user) ui.user.ofc = next === 'ok';
       if (ui.tab === 'inicio' && ui.view === 'seguindo') refresh({ quiet: true });
       return;
@@ -10743,7 +10774,7 @@ async function cliques(ev) {
       for (const p of l) { try { await Store.follow(p.id); } catch (e) { falhou++; o.fol = o.fol.filter((x) => x !== p.id); if (falhou === 1) toast(msgDe(e)); } }
       if (ui.modal === 'onb') render(); return;
     }
-    if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); toast(msgDe(e)); } return; }
+    if (a === 'onb-follow') { const o = ui.onb, id = el.dataset.id; if (o.fol.includes(id)) return; o.fol.push(id); render(); try { await Store.follow(id); } catch (e) { o.fol = o.fol.filter((x) => x !== id); render(); segFalha(e); } return; }
     if (a === 'onb-join') { const o = ui.onb, id = el.dataset.id; if (o.joined.includes(id)) return; o.joined.push(id); render(); try { await Store.joinCommunity(id); } catch (e) { o.joined = o.joined.filter((x) => x !== id); render(); toast(msgDe(e)); } return; }
     if (a === 'adm-days') { ui.adm.days = Number(el.dataset.v); ui.adm.ov = null; render(); admLoad('vis'); return; }
     if (a === 'adm-delc') { const id = el.dataset.id; await admVai(el, () => jaSaiu(Store.adminDelCommunity(id)), 'Comunidade apagada.', { t: 'Apagar esta comunidade?', tx: `Todos os posts dela também serão apagados. ${NAO_VOLTA}`, depois: () => { if (ui.adm.ct) ui.adm.ct.communities = ui.adm.ct.communities.filter((x) => x.id !== id); render(); } }); return; }
@@ -11017,7 +11048,7 @@ async function cliques(ev) {
     if (a === 'gs-follow') {
       const p = ((ui.gsug && ui.gsug.people) || []).find((x) => x.id === el.dataset.id); if (!p) return;
       const prev = p.st; p.st = !prev; render();
-      try { await Store.follow(p.id); maybeAskPush(); } catch (err) { p.st = prev; render(); toast(msgDe(err)); }
+      try { segPoe(p.id, await segVai(p.id, !prev)); if (!prev) maybeAskPush(); } catch (err) { p.st = prev; render(); segFalha(err); }
       return;
     }
     if (a === 'links-list') { ui.linksView = el.dataset.k === 'me' ? ui.user.links : (ui.viewUser && ui.viewUser.links) || []; return openOver('linksview'); }
@@ -11106,7 +11137,13 @@ async function cliques(ev) {
       return;
     }
     if (a === 'ofc-sg-hide') { try { localStorage.setItem(OFC_SG_KEY, String(Date.now())); } catch { /* ignorado */ } return render(); }
-    if (a === 'ofc-follow') { if (!ui.user) return; ui.user.ofc = true; render(); try { await Store.follow('unirad'); toast('Pronto! Você segue o UniRad.'); maybeAskPush(); } catch (e) { ui.user.ofc = false; render(); toast(msgDe(e)); } return; }
+    if (a === 'ofc-follow') {
+      if (!ui.user || ui.ofcSeg) return;
+      const mostra = celular(); ui.user.ofc = true; ui.ofcSeg = mostra; /* no celular o cartão mostra "Seguindo" por um instante e sai */
+      if (mostra) { el.textContent = 'Seguindo'; el.classList.add('out'); setTimeout(() => { if (ui.ofcSeg) { ui.ofcSeg = false; render(); } }, 1300); } else render();
+      try { await segVai('unirad', true); if (!mostra) toast('Pronto! Você segue o UniRad.'); maybeAskPush(); } catch (e) { ui.user.ofc = false; ui.ofcSeg = false; render(); segFalha(e); }
+      return;
+    }
     if (a === 'selo-info') { toast(seloTxt(el.dataset.v)); return; }
     if (a === 'ofc-info') { toast('Conta oficial do UniRad: publicações da equipe fundadora.'); return; }
     if (a === 'open-following') { zera('fol'); ui.fol = null; openModal('followers'); return void busca('fol', () => Store.requests(), folPoe, () => { if (ui.modal !== 'followers') return; render(); setTimeout(() => { const s = document.getElementById('folFollowing'); if (s) s.scrollIntoView({ block: 'start' }); }, 60); }); }

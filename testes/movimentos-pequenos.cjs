@@ -1,6 +1,6 @@
 /* MOVIMENTOS PEQUENOS (só no celular, sem banco novo):
    1) segurar o ⚡ solta mini raios junto com as reações; 2) seguir: brilho no botão; 3) o sino balança e o número pula quando aumenta;
-   4) um brilho passa no selo ao abrir um perfil; 5) confete nas conquistas (25 raios), uma vez; 6) o anel gira enquanto há status novo;
+   4) um brilho passa no selo ao abrir o perfil de quem paga um plano; 5) confete nas conquistas (25 raios), uma vez; 6) o anel gira enquanto há status novo;
    7) vibração curta no Android, com chave em Configurações.
    Só transform e opacity, nada em laço, "reduzir movimento" e computador sem nada, e o ⚡, o voto e o seguir valem na hora.
    Contas inventadas. Antes: falha. Depois: passa.
@@ -45,7 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const feito = async (nome, f) => { try { await f(); } catch (e) { check(nome, false, String(e.stack).replace(/\s+/g, ' ').slice(0, 600)); } };
   const leve = (l) => l.length > 0 && l.every((x) => !x.laco && x.ms <= 7000 && x.props.every((p) => p === 'transform' || p === 'opacity'));
 
-  const Z = await conta('Bento Graviola'); sql(`UPDATE users SET verified=1, email_ok_at=1 WHERE id = '${Z.me.id}'`);
+  const Z = await conta('Bento Graviola'); sql(`UPDATE users SET verified=1, email_ok_at=1, selo_plano='basico', selo_ate=${stamp + 864e6} WHERE id = '${Z.me.id}'`);
   const P = (await api(Z.pg, 'POST', '/api/posts', { text: 'Passagem de plantão com pão de queijo é outro nível.', cat: 'geral', scope: 'regiao', anon: false })).d.id; await api(Z.pg, 'POST', '/api/stories', { text: 'Bom plantão, gente!', bg: 2, anon: false });
   const like = `.post[data-pid="${P}"] .act[data-action="like"]`, perfil = (T) => T.pg.evaluate((id) => { const b = document.createElement('button'); b.dataset.action = 'view-user'; b.dataset.id = id; document.querySelector('.shell').appendChild(b); b.click(); b.remove(); }, Z.me.id);
 
@@ -65,11 +65,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   um('2) e 4) perfil', async (V) => {
     const T = await tela(V); await T.zera(); await perfil(T); await T.pg.waitForFunction(() => document.querySelector('.mvsl'), null, { polling: 30 }).catch(() => {});
-    check('4) selo: o brilho passa ao abrir o perfil', await T.pg.evaluate(() => { const a = document.querySelector('.mvsl'), b = document.querySelector('.overlay .uname .vchk svg'); if (!a || !b) return false; const x = a.getBoundingClientRect(), y = b.getBoundingClientRect(); return Math.abs(x.left + x.width / 2 - y.left - y.width / 2) < 4 && Math.abs(x.top + x.height / 2 - y.top - y.height / 2) < 4; })); check('4) só transform e opacity', leve(await T.tudo())); await sleep(1200);
+    check('4) selo: o brilho passa ao abrir o perfil', await T.pg.evaluate(() => { const a = document.querySelector('.mvsl'), b = document.querySelector('.overlay .uname .ochk svg'); if (!a || !b) return false; const x = a.getBoundingClientRect(), y = b.getBoundingClientRect(); return Math.abs(x.left + x.width / 2 - y.left - y.width / 2) < 4 && Math.abs(x.top + x.height / 2 - y.top - y.height / 2) < 4; })); check('4) só transform e opacity', leve(await T.tudo())); await sleep(1200);
     check('4) some sozinho', !(await T.pg.$('.mvsl'))); await T.zera(); await T.pg.evaluate(() => render()).catch(() => {}); await sleep(900); check('4) redesenhar o perfil não repete o brilho', !(await T.tudo()).some((x) => x.ms === 700));
     await T.pg.route('**/follow*', async (r) => { await sleep(500); await r.continue(); }); await T.zera();
     const f = await T.pg.evaluate(async () => { document.querySelector('#ufollow').click(); const tx = document.querySelector('#ufollow').textContent.trim(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const g = document.querySelector('.mvsg'); return { tx, g: g && g.innerText.trim(), rd: g && parseFloat(getComputedStyle(g).borderTopLeftRadius), pe: g && getComputedStyle(g).pointerEvents }; });
-    check('2) seguir: vale no mesmo instante', f.tx === 'Seguindo', f.tx); check('2) o brilho passa por cima, no formato do botão e sem segurar toque', f.g === 'Seguir' && f.rd > 4 && f.pe === 'none', JSON.stringify(f)); check('2) só transform e opacity', leve(await T.tudo())); check('7) iPhone: não vibra', !(await T.vib()).length); await sleep(1300);
+    check('2) seguir: vale no mesmo instante', f.tx === 'Seguindo', f.tx); check('2) o brilho passa por cima, no formato do botão e sem segurar toque', f.g === '' && f.rd > 4 && f.pe === 'none', JSON.stringify(f)); check('2) só transform e opacity', leve(await T.tudo())); check('7) iPhone: não vibra', !(await T.vib()).length); await sleep(1300);
     check('2) some sozinho e continua "Seguindo"', await T.pg.evaluate(() => !document.querySelector('.mvsg') && document.querySelector('#ufollow').textContent.trim() === 'Seguindo')); await T.zera(); await T.pg.evaluate(() => document.querySelector('#ufollow').click()); await sleep(200); check('2) deixar de seguir não brilha', !(await T.pg.$('.mvsg'))); await sleep(900); check('2) e 4) sem erro na tela', !T.err.length, T.err.join()); await T.c.close();
   });
   um('3) sino', async (V) => {
