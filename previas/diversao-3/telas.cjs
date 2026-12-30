@@ -1,0 +1,21 @@
+/* PRÉVIA: telas das funções divertidas. BASE, RAIZ, CAP, LARG, TEMA */
+const fs = require('fs'), path = require('path'), D = (f) => path.join(__dirname, f);
+(async () => {
+  const X = await require('./base.cjs')({ js: [D('telas.js')], css: [D('tela.css')], W: +process.env.LARG || 390, tema: process.env.TEMA || 'claro' }), { conta, abre, sql, sleep, CAP } = X; fs.mkdirSync(CAP, { recursive: true });
+  const A = await conta('Celeste Moringa'), Z = await conta('Bento Graviola'); sql(`UPDATE users SET verified=1, email_ok_at=1 WHERE id IN ('${A.id}','${Z.id}')`);
+  const f = (p, n) => p.screenshot({ path: path.join(CAP, `${n}-${X.W}-${X.tema}.png`) }), b64 = (s) => Buffer.from(s.split(',')[1], 'base64');
+  const p0 = await abre(A), F = await p0.evaluate(() => { const a = window.__foto(1080, 1920), b = window.__raiox(a), u = (c) => c.toDataURL('image/jpeg', 0.9), q = window.__foto(1080, 1350); const t = performance.now(); const rq = window.__raiox(q); return { a: u(a), b: u(b), qa: u(q), qb: u(rq), ms: Math.round(performance.now() - t) }; }); await p0.fim(); console.log('filtro em', F.ms, 'ms');
+  const kq = await Z.envia(b64(F.qb), 1080, 1350); await Z.post('/api/posts', { text: 'Raio-X da minha mesa: café presente, sem sinais de pressa.', cat: 'geral', scope: 'regiao', image: kq, anon: false });
+  const kz = await Z.envia(b64(F.a), 1080, 1920); await Z.post('/api/stories', { image: kz, text: '', anon: false }); fs.writeFileSync(path.join(CAP, 'foto.jpg'), b64(F.a)); fs.writeFileSync(path.join(CAP, 'raiox.jpg'), b64(F.b));
+  const vai = async (n, g) => { try { await g(); } catch (e) { X.er.push(n + ' ' + String(e).slice(0, 300)); } }, E = (p, k, ...a) => p.evaluate(([k, a]) => { window.__t = window.__t || window.__telas(); return window.__t[k](...a); }, [k, a]).then((r) => sleep(500).then(() => r));
+  await Promise.all([
+    vai('raiox', async () => { const p = await abre(A); await p.acao('new-story'); await p.locator('#snFile').setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: b64(F.a) }); await p.waitForSelector('#sedPalco img', { timeout: 9000 }); await sleep(900); await f(p, 'a-raiox-0-aviso'); await p.locator('[data-why="ok"]').click(); await sleep(700); for (const [i, v] of [[1, 0], [2, 0.3], [3, 0.7], [4, 1]]) { const r = await E(p, 'editor', v, F.a, F.b); if (i === 1) console.log('editor:', r); await f(p, `a-raiox-${i}`); } await p.fim(); }),
+    vai('raiox feed', async () => { const p = await abre(A); await p.evaluate(() => { const e = document.querySelector('.post'); scrollTo(0, e.getBoundingClientRect().top + scrollY - 62); }); await sleep(1200); await f(p, 'a-raiox-5-feed'); await p.fim(); }),
+    vai('plantao', async () => { const p = await abre(A); await E(p, 'plantaoBarra'); await f(p, 'b-plantao-3-inicio'); await E(p, 'plantao'); await f(p, 'b-plantao-1-escolha'); await p.fim(); }),
+    vai('vibra', async () => { const p = await abre(A); await p.acao('cfg-open'); await E(p, 'vibra'); await f(p, '7-vibrar-ao-curtir'); await p.fim(); }),
+    vai('desafio', async () => { const p = await abre(A); await E(p, 'desafio'); await f(p, 'c-desafio-1-inicio'); await E(p, 'desafioMural'); await f(p, 'c-desafio-2-respostas'); await p.fim(); }),
+    vai('bingo', async () => { const p = await abre(A); await E(p, 'bingo', 0); await f(p, 'd1-bingo-1'); await E(p, 'bingo', 1); await f(p, 'd1-bingo-2'); await E(p, 'laudo'); await f(p, 'd2-raiox-do-dia'); await p.fim(); })]);
+  await vai('status', async () => { for (const [i, v] of [[1, 0], [2, 0.3], [3, 0.7], [4, 1]]) { const p = await abre(A); await p.locator('.stav.ring').first().click(); await p.waitForSelector('#stcanvas img'); await sleep(700); await E(p, 'revela', F.a, F.b, v); await f(p, `d3-revelar-${i}`); await p.fim(); } });
+  await vai('plantao st', async () => { const r = await A.post('/api/stories', { text: 'No plantão hoje', bg: 3, anon: false }); if (!r.ok()) throw new Error(await r.text()); const p = await abre(A); await p.locator('.stav.ring').first().click(); await p.waitForSelector('#stcanvas'); await p.addStyleTag({ content: '.sttext{visibility:hidden}' }); await E(p, 'plantaoSt'); await f(p, 'b-plantao-2-status'); await p.fim(); });
+  await X.fecha();
+})().catch((e) => { console.error('ERRO', e.stack); process.exit(1); });
