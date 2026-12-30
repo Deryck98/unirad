@@ -4522,8 +4522,9 @@ html[data-theme=dark]:root .cemlink .infocard b{color:#eef3ff}html[data-theme=da
 
 /* ===== DATAS ESPECIAIS (temporadas.js): só no celular e só durante a temporada ===== */
 .tmpnome{position:absolute;left:34px;top:calc(100% - 5px);font-size:11px;line-height:1;font-weight:800;letter-spacing:.3px;color:#f5b301;white-space:nowrap}
-.tmpb{position:absolute;width:12px;height:12px;fill:#ffd45a;filter:drop-shadow(0 0 4px #f5b301);pointer-events:none;animation:tmpb 1.6s ease-in-out 4}
+.tmpb{position:absolute;width:12px;height:12px;fill:#ffd45a;filter:drop-shadow(0 0 4px #f5b301);pointer-events:none;animation:tmpb 1.6s ease-in-out infinite} /* a temporada toda, com ou sem toque no logo */
 .tmpb.a{left:-9px;top:-7px}.tmpb.b{left:21px;top:-9px;width:9px;height:9px;animation-delay:.5s}.tmpb.c{left:-13px;top:24px;width:9px;height:9px;animation-delay:.9s}.tmpb.d{left:100%;top:-6px;animation-delay:.3s}
+html.tmpfora .tmpb{animation-play-state:paused} /* bateria: só para com o app em segundo plano; volta sozinho */
 @keyframes tmpb{50%{transform:scale(.4) rotate(45deg);opacity:.3}}
 .top.tmp>*{position:relative}.top.tmp::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#f5b301,transparent)}
 .top.tmp.f3::before{content:"";position:absolute;inset:0;background:var(--tmp-topo,none) center/100% 100% no-repeat;opacity:.5;pointer-events:none}
