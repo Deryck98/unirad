@@ -5,6 +5,7 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
+import { niverDe, niverApi, niverCron, apagaNiver } from './aniversario.js';
 import { hasTitulos, titulosApi, tituloEv, deMadrugada, ehTorax } from './titulos.js';
 import { quizApi, quizAdmin, quizLembrete, quizUsaImagem } from './quiz.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
@@ -292,7 +293,7 @@ async function signup(req, env) {
   if (/\d/.test(name)) throw bad('Digite seu nome completo, sem números (não pedimos CPF).');
   if (isReservedName(name)) throw bad(RESERVED_MSG);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Digite um e-mail válido.');
-  /* idade mínima: a pessoa marca a caixinha "Tenho 16 anos ou mais..." (não guardamos data de nascimento) */
+  /* idade mínima: a pessoa marca a caixinha "Tenho 16 anos ou mais..." (o aniversário é opcional, em Editar perfil: worker/aniversario.js) */
   if (b.idade !== true) throw bad(`Para criar a conta, confirme que você tem ${IDADE_MIN} anos ou mais.`);
   const est = b.kind === 'estudante';
   let crtr, mat = null, school = null, course = null;
@@ -531,6 +532,7 @@ const LIMITS = {
   fw: [100, 3600000, 'Você seguiu e deixou de seguir muitas pessoas em pouco tempo. Espere um pouco.'],
   fwd: [400, DAY, 'Você chegou ao limite de seguir pessoas por hoje. Tente de novo amanhã.'],
   ev: [60, 3600000, 'Você marcou e desmarcou "Vou" muitas vezes em pouco tempo. Espere um pouco.'],
+  nv: [10, DAY, 'Você já mudou o aniversário 10 vezes hoje. Tente de novo amanhã.'],
   gs: [10, DAY, 'Você já salvou seus hobbies e gostos 10 vezes hoje. Tente de novo amanhã.'],
   qzi: [60, 3600000, 'Muitas importações de perguntas em pouco tempo. Espere alguns minutos e tente de novo.'],
   qdc: [3, 3600000, 'Você criou muitos desafios em pouco tempo. Espere um pouco e tente de novo.'],
@@ -663,6 +665,7 @@ async function deleteAccount(req, env, user) {
   await apagarGostos(env, id);
   if (await hasTitulos(env)) await env.DB.prepare('DELETE FROM titulos WHERE user_id = ?').bind(id).run();
   await apagaTermo(env, id);
+  await apagaNiver(env, id);
   if (await hasLoja(env)) { await env.DB.prepare('DELETE FROM loja_compras WHERE user_id = ?').bind(id).run(); await env.DB.prepare('DELETE FROM config WHERE k >= ? AND k < ?').bind(`loja:cot:${id}:`, `loja:cot:${id};`).run(); } /* Loja: o pedido pago fica na fila, sem acesso */
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
@@ -3560,7 +3563,7 @@ const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref 
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(niverCron(env, notify, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env), limpaFalhas(env), limpaEmailLinks(env), completaBusca(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -3656,7 +3659,7 @@ async function handle(req, env, ctx) {
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
         const corr = await corrDoUser(env, user);
-        return json({ user: { ...publicUser(user), ...((await hasTermo(env)) ? { termo: true } : {}), ...((await hasTitulos(env)) ? { titulos: true, ...(unr.t ? { titNovos: unr.t } : {}) } : {}), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, ...(pc.n ? {} : { raio: !!(await env.DB.prepare('SELECT 1 AS x FROM likes WHERE user_id = ? LIMIT 1').bind(user.id).first()) }), bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } }, 200, await renovaSessao(req, env, user).catch(() => ({})));
+        return json({ user: { ...publicUser(user), ...((await hasTermo(env)) ? { termo: true } : {}), ...(await niverDe(env, user)), ...((await hasTitulos(env)) ? { titulos: true, ...(unr.t ? { titNovos: unr.t } : {}) } : {}), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, ...(pc.n ? {} : { raio: !!(await env.DB.prepare('SELECT 1 AS x FROM likes WHERE user_id = ? LIMIT 1').bind(user.id).first()) }), bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } }, 200, await renovaSessao(req, env, user).catch(() => ({})));
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
       if (p === '/api/retro' && m === 'GET') return json(await retroAno(env, user)); /* Seu 2026 no UniRad */
@@ -3690,6 +3693,7 @@ async function handle(req, env, ctx) {
       if (p.startsWith('/api/quiz/desafio')) { if (await actingOfc(req, env, user)) throw new HttpError(403, 'A conta do UniRad não joga o quiz.'); const dr = await desafioApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, origin: env.origin, limite: (k) => limit(env, k, user.id) }); if (dr) return dr; }
       if (p === '/api/quiz' || p.startsWith('/api/quiz/')) { const qr = await quizApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, asOfc: await actingOfc(req, env, user), desafio: await hasDesafio(env),
         aoResponder: (q, certo, pl) => tituloEv(env, notify, user.id, [...(certo ? ['olho'] : []), ...(certo && ehTorax(q) ? ['torax'] : []), ...(pl.seq === pl.recorde ? ['tremer'] : [])]) }); if (qr) return qr; }
+      if (p === '/api/aniversario') { const nv = await niverApi(req, env, user, m, { json, bad, readJson, HttpError, notify, limite: (k) => limit(env, k, user.id) }); if (nv) return nv; }
       if (p === '/api/termometro') { const tm = await termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify }); if (tm) return tm; }
       if (p === '/api/titulos' || p.startsWith('/api/titulos/')) { const tr = await titulosApi(req, env, user, p, m, { json, bad, readJson, HttpError, notify }); if (tr) return tr; }
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
