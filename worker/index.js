@@ -1954,8 +1954,8 @@ async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 
 async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
 const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
 const RAD_PLUS = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10)$/; /* pacote extra: só Plus */
-const RAD_FIG = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
-const RAD_GRATIS = /^rad:(plantao|raiox|tomografia|ressonancia|unida)$/; /* 5 figurinhas da radiologia liberadas para todo mundo */
+const RAD_FIG = /^rad:(anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+const RAD_GRATIS = /^rad:(anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…) e 5 da radiologia */
 const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 /* "Qual o motivo?" de perfil, post e comentário */

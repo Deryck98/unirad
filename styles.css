@@ -4543,3 +4543,9 @@ html.tmpfora .tmpb{animation-play-state:paused} /* bateria: só para com o app e
 .tmpfa{position:fixed;z-index:60;pointer-events:none}.tmpfa i{position:absolute;left:-1.5px;top:-4.5px;width:3px;height:9px;border-radius:2px;background:#f5b301;transform:rotate(var(--a)) translateY(-10px);animation:tmpfa .6s ease-out forwards}
 @keyframes tmpfa{60%{opacity:1}to{transform:rotate(var(--a)) translateY(-32px) scaleY(.4);opacity:0}}
 @media (prefers-reduced-motion:reduce){.tmpb,.tmpfa i{animation:none}}
+
+.sxfigl>.figtemp{flex:0 0 100%;margin-bottom:-4px}
+
+.tmplg{position:absolute;inset:0;overflow:hidden;z-index:2;pointer-events:none}.tmpltela{position:fixed;inset:0;z-index:90;pointer-events:none}.tmplg>*{position:absolute;display:block}
+.tmplg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:900;fill:#f5b500;stroke:#10295a;stroke-linejoin:round;paint-order:stroke}
+.tmplgp{position:absolute;z-index:2;pointer-events:none}
