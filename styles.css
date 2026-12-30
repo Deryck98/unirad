@@ -4568,3 +4568,49 @@ html:root .oitx{grid-area:1/1;display:block;width:100%;height:100%;min-height:0;
 .mvsl span{position:absolute;inset:0;overflow:hidden;border-radius:50%}.mvsl i{width:55%}.mvsl svg{position:absolute;right:-7px;top:-5px}
 @media (max-width:1023px){.stbar .stav.ring{isolation:isolate}
 .stbar .stav.ring:not(.seen)::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:50%;opacity:0;pointer-events:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47' fill='none' stroke='%23f5b301' stroke-width='5' stroke-linecap='round' stroke-dasharray='52 21.83'/%3E%3C/svg%3E") center/100% 100%}}
+/* ===== TEMAS DA RADIOLOGIA (só no celular; Configurações › "Tema da radiologia"). Trocam as cores de fundo, cartões, linhas, textos e o alto do app.
+   O amarelo dos botões, os status, o quiz e os selos continuam iguais. Sem data-cor no html = Padrão UniRad: nenhuma regra daqui vale =====
+   Só background-color no alto: o desenho do Ano Novo é uma imagem por cima e continua */
+@media (max-width:1023px){
+  html:root[data-cor=negatoscopio]{--bg:#dcedf9;--card:#f8fcff;--line:#c3dcee;--line2:#a9cbe3;--soft:#e2f0fa;--text:#0a2a3f;--muted:#375468;--navy:#0b4a75;--blue:#0f6aa8;--link:#0b609c}
+  html:root[data-cor=negatoscopio][data-theme=dark]{--bg:#041320;--card:#0a2437;--line:#164561;--line2:#1f5a7d;--soft:#113249;--text:#e4f4ff;--muted:#93bad3;--link:#7fd0ff}
+  html:root[data-cor=negatoscopio][data-theme=dark] :is(.top,.nav){background-color:#03101b}
+  html:root[data-cor=negatoscopio] .chatfs{--cbg:#dcedf9;--cme:#0b4a75;--cot:#f8fcff;--ctopo:#0b4a75}
+  html:root[data-cor=negatoscopio][data-theme=dark] .chatfs{--cbg:#041320;--cme:#0f5c8e;--cot:#0f3048;--ctopo:#08263c}
+  html:root[data-cor=chumbo]{--bg:#d9dcdf;--card:#f2f3f4;--line:#c6cacf;--line2:#aeb4ba;--soft:#e2e5e8;--text:#1d2125;--muted:#41474d;--navy:#3a4148;--blue:#4b5966;--link:#33506b}
+  html:root[data-cor=chumbo][data-theme=dark]{--bg:#141618;--card:#25282b;--line:#3b4045;--line2:#4b5157;--soft:#303438;--text:#eef0f2;--muted:#a9b0b7;--link:#b9cde0}
+  html:root[data-cor=chumbo][data-theme=dark] :is(.top,.nav){background-color:#0f1113}
+  html:root[data-cor=chumbo] .chatfs{--cbg:#d9dcdf;--cme:#3a4148;--cot:#f8f9f9;--ctopo:#3a4148}
+  html:root[data-cor=chumbo][data-theme=dark] .chatfs{--cbg:#141618;--cme:#4d555d;--cot:#2b2f33;--ctopo:#202327}
+  html:root[data-cor=fluoroscopia]{--bg:#dcefe2;--card:#f7fdf9;--line:#bfdfca;--line2:#a2cfb1;--soft:#e2f3e8;--text:#0c2a19;--muted:#345743;--navy:#0c5231;--blue:#137a48;--link:#0d6a3e}
+  html:root[data-cor=fluoroscopia][data-theme=dark]{--bg:#020d07;--card:#092114;--line:#17452b;--line2:#205c3a;--soft:#103020;--text:#dcfbe7;--muted:#88bf9f;--link:#73eba6}
+  html:root[data-cor=fluoroscopia][data-theme=dark] :is(.top,.nav){background-color:#010a05}
+  html:root[data-cor=fluoroscopia] .chatfs{--cbg:#dcefe2;--cme:#0c5231;--cot:#f7fdf9;--ctopo:#0c5231}
+  html:root[data-cor=fluoroscopia][data-theme=dark] .chatfs{--cbg:#020d07;--cme:#105c37;--cot:#0d2e1c;--ctopo:#071f12}
+  html:root[data-cor]:not([data-theme=dark]) .vtabs :is(label,button):not(.on),html:root[data-cor]:not([data-theme=dark]) .ptag:not(.bad):not(.good),html:root[data-cor]:not([data-theme=dark]) .segtabs button:not(.on){color:var(--muted)}
+  /* quadros de destaque (Atrasos e Direitos): azul da marca vira a cor do tema */
+  html:root[data-cor] .hero{background:linear-gradient(135deg,var(--navy),color-mix(in srgb,var(--blue) 55%,var(--navy)))}
+  html:root[data-cor][data-theme=dark] .drhero,html:root[data-cor][data-theme=dark] .nrnum{background:var(--navy)}
+  html:root[data-cor][data-theme=dark] :is(.pchip,.empty .emic){background:var(--soft)}
+}
+/* a escolha do tema: quatro miniaturas finas do app, lado a lado */
+.corr:not([hidden]){display:block}.corr>span{display:block;margin-bottom:12px}.corg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:3px}
+.corb{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;padding:0;text-align:center;color:var(--muted)}.corb b{display:block;margin-top:9px;font-size:clamp(10px,2.95vw,12px);font-weight:500;letter-spacing:-.02em;line-height:1.25}.corb[aria-pressed=true] b{color:var(--text);font-weight:650}
+.corv{position:relative;display:block;height:112px;border-radius:14px;overflow:hidden;background:var(--b);box-shadow:inset 0 0 0 1px var(--l);transition:transform .15s}.corb:active .corv{transform:scale(.96)}
+.corb[aria-pressed=true] .corv{outline:2px solid #f5b301;outline-offset:2px}
+.corv s{display:block;height:17px;background:var(--t)}.corv u{position:absolute;left:8px;top:26px;width:12px;height:12px;border-radius:50%;background:var(--l)}.corv u::after{content:"";position:absolute;left:17px;top:4px;width:26px;height:4px;border-radius:4px;background:var(--l)}
+.corv u.c{left:8px;right:8px;top:46px;width:auto;height:30px;border-radius:7px;background:var(--c);box-shadow:0 0 0 1px var(--l)}.corv u.c::after{display:none}.corv em{position:absolute;left:50%;bottom:9px;width:26px;height:12px;margin-left:-13px;border-radius:9px;background:#f5b301}
+@media (prefers-reduced-motion:reduce){.corv{transition:none}}
+.corv{--b:#f3f5f9;--c:#fff;--l:#d5ddeb;--t:#0b1f3a}html[data-theme=dark] .corv{--b:#0c111c;--c:#161e2f;--l:#2f3b57;--t:#0a0f1a}
+.corv[data-cor=negatoscopio]{--b:#cfe8f9;--c:#f8fcff;--l:#a9cbe3;--t:#0b4a75}html[data-theme=dark] .corv[data-cor=negatoscopio]{--b:#06243a;--c:#0f3a57;--l:#2b7099;--t:#03101b}
+.corv[data-cor=chumbo]{--b:#cfd3d7;--c:#f2f3f4;--l:#aeb4ba;--t:#3a4148}html[data-theme=dark] .corv[data-cor=chumbo]{--b:#23272a;--c:#3a3f44;--l:#5a6168;--t:#0f1113}
+.corv[data-cor=fluoroscopia]{--b:#cdebd7;--c:#f7fdf9;--l:#a2cfb1;--t:#0c5231}html[data-theme=dark] .corv[data-cor=fluoroscopia]{--b:#05200f;--c:#0c3a20;--l:#26774a;--t:#010a05}
+/* Você sabia?: parece uma publicação do Início (cabeçalho fino + quadro escuro com o X de luz); o quadro acompanha o tema */
+.sabe{margin:0 0 6px;padding:10px 14px 16px;background:var(--card)}
+.sabeh{display:flex;align-items:center;gap:10px}.sabeh>i{flex:none;width:38px;height:38px;padding:2px;border-radius:50%;background:conic-gradient(from 210deg,#f5b301,#ffe08a,#5aa9ff,#1f6feb,#f5b301)}.sabeh>i svg{display:block;width:34px;height:34px;padding:8px;border-radius:50%;border:2px solid var(--card);background:#0a1a31;color:#e6f3ff}
+.sabeh span{flex:1;min-width:0;line-height:1.25}.sabeh b{display:block;font-size:var(--fs3);font-weight:600}.sabeh small{font-size:var(--fs1);color:var(--muted)}.sabeh button{width:44px;height:44px;margin-right:-12px;display:grid;place-items:center;color:var(--muted)}
+.sabeq{position:relative;overflow:hidden;margin-top:10px;padding:26px 20px 16px;border-radius:18px;color:#fff;background:radial-gradient(120% 130% at 100% 0,#1d4f8f 0,#0d2747 46%,#081527 100%)}
+html[data-cor=negatoscopio] .sabeq{background:radial-gradient(120% 130% at 100% 0,#1579b5 0,#0b4a75 46%,#05263f 100%)}html[data-cor=chumbo] .sabeq{background:radial-gradient(120% 130% at 100% 0,#69737d 0,#3a4148 46%,#1c2024 100%)}html[data-cor=fluoroscopia] .sabeq{background:radial-gradient(120% 130% at 100% 0,#16804d 0,#0c5231 46%,#052a18 100%)}
+.sabeq>svg{position:absolute;right:-46px;top:-46px;width:220px;height:220px;color:#cfe7ff;opacity:.2;pointer-events:none}
+.sabeq p{position:relative;margin:0 0 22px;font-size:21px;font-weight:600;letter-spacing:-.018em;line-height:1.32;text-wrap:pretty}
+.sabeq .btn{position:relative;min-height:44px;padding:0 18px;border-radius:999px;background:#f5b301;color:#0b1f3a;font-size:var(--fs2);font-weight:650}

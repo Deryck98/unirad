@@ -4,6 +4,7 @@ import { emblem, startSmil } from './emblem.js';
 import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
+import { curiosidade } from './vocesabia.js';
 
 const $app = document.getElementById('app');
 let Store = null;
@@ -1594,6 +1595,44 @@ function modalRetro() {
       <button class="btn big out" data-action="retro-share">${ic('out', 20)} Compartilhar</button>
       <p class="muted small center retronota">Só entra o que você fez com seu nome. Nada anônimo.</p>`;
   return sheet('Seu 2026 no UniRad', `<div class="sobox">${body}</div>`);
+}
+/* ===== VOCÊ SABIA? (textos em vocesabia.js): uma curiosidade por dia, logo depois do primeiro post do Início =====
+   Só no celular e sem banco. Fechou no X: volta no dia seguinte (dia de Manaus). O cartão 9:16 é desenhado no próprio aparelho */
+const SABE_X = 'unirad_sabe_x';
+function sabeCartao() {
+  const c = curiosidade(); if (!celular() || ui.cat !== 'tudo' || lsN(SABE_X) === c.dia) return '';
+  return `<section class="sabe" aria-label="Você sabia?"><div class="sabeh"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 4l14 16M19 4L5 20"/></svg></i><span><b>Você sabia?</b><small>Uma curiosidade por dia</small></span><button type="button" data-action="sabe-x" aria-label="Fechar a curiosidade de hoje">${ic('x', 18)}</button></div><div class="sabeq"><svg viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="100" cy="100" r="98"/><circle cx="100" cy="100" r="76"/><path d="M66 54l68 92M134 54l-68 92" stroke-width="7"/></svg><p>${esc(c.texto)}</p><button type="button" class="btn small" data-action="sabe-abre">${ic('out', 16)} Compartilhar</button></div></section>`;
+}
+async function sabeImagem(texto) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0d2a50'); g.addColorStop(0.5, '#0a1c36'); g.addColorStop(1, '#060f1d'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const cx = 790, cy = 560, m = x.createRadialGradient(cx, cy, 20, cx, cy, 900); m.addColorStop(0, 'rgba(96,170,255,.42)'); m.addColorStop(1, 'rgba(96,170,255,0)'); x.fillStyle = m; x.fillRect(0, 0, W, H);
+  /* anéis finos e um X de luz, saindo pela borda */
+  for (const [r, k] of [[330, 0.34], [470, 0.2], [620, 0.12], [780, 0.07]]) { x.strokeStyle = `rgba(190,224,255,${k})`; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); }
+  x.save(); x.lineCap = 'round'; x.shadowColor = '#7fc1ff'; for (const [b, l, k] of [[80, 26, 'rgba(120,190,255,.35)'], [36, 14, 'rgba(200,230,255,.8)'], [10, 6, '#fff']]) { x.shadowBlur = b; x.lineWidth = l; x.strokeStyle = k; x.beginPath(); x.moveTo(cx - 135, cy - 180); x.lineTo(cx + 135, cy + 180); x.moveTo(cx + 135, cy - 180); x.lineTo(cx - 135, cy + 180); x.stroke(); } x.restore();
+  /* texto grande, alinhado à esquerda, de baixo para cima: rodapé, curiosidade e título */
+  const E = 88, junta = (v) => { if ('letterSpacing' in x) x.letterSpacing = v; }; x.textAlign = 'left'; let t = 72, L; do { t -= 4; x.font = `500 ${t}px ${F}`; junta('-1px'); L = wrapLines(x, texto, W - E * 2); } while (L.length > 5 && t > 40);
+  const A = t * 1.32; let y = 1540 - (L.length - 1) * A; x.font = `800 124px ${F}`; junta('-4px'); x.fillStyle = '#fff'; x.fillText('Você sabia?', E - 4, y - t - 70);
+  x.fillStyle = '#d7e6f8'; x.font = `500 ${t}px ${F}`; junta('-1px'); for (const l of L) { x.fillText(l, E, y); y += A; } junta('0px');
+  x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(E, 1632, W - E * 2, 2); x.fillStyle = '#f5b301'; x.fillRect(E, 1630, 96, 6);
+  x.fillStyle = '#fff'; x.font = '800 60px UniBrand, Georgia, serif'; x.fillText('UniRad', E, 1722); x.textAlign = 'right'; x.fillStyle = '#d7e6f8'; x.font = `500 42px ${F}`; x.fillText('unirad.app.br', W - E, 1719);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.92)); /* JPEG: cabe no limite de envio de foto do status */
+}
+async function sabeAbre() {
+  const c = curiosidade(), s = ui.shareOut = { id: 'sabe', sabe: true, url: SITE, tx: `Você sabia? ${c.texto} ${SITE}`, alt: esc(`Você sabia? ${c.texto}`), outro: 'do UniRad', arq: 'unirad-voce-sabia.jpg', st: Store.mode === 'api' };
+  openOver('sabe');
+  try {
+    const blob = await sabeImagem(c.texto); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.blob = blob; s.file = new File([blob], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para abrir agora.'); }
+  if (ui.shareOut === s && ui.modal === 'sabe') render();
+}
+function modalSabe() {
+  const s = ui.shareOut; if (!s || !s.sabe) return '';
+  return sheet('Compartilhar curiosidade', `<div class="sobox">${s.err ? `<p class="muted">${esc(s.err)}</p>` : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Montando o cartão…</p>'
+    : `<img class="soimg retroimg" src="${s.src}" alt="${s.alt}">${s.st ? `<button class="btn big" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>` : ''}<button class="btn big out" data-action="retro-share">${ic('out', 20)} Compartilhar fora do app</button>`}</div>`);
 }
 /* ===== DATAS ESPECIAIS (temporadas.js): o app se enfeita sozinho e volta ao normal sozinho. Hoje: Ano Novo =====
    Só no celular. Sem banco: a data decide. Desliga em Configurações › "Efeitos de datas" (fica guardado neste aparelho).
@@ -5112,7 +5151,7 @@ function ofcSuggest() {
 function feedCards(posts) {
   if (!posts.length) return '';
   const tr = trendBar(), sg = suggestBar(), of = ofcSuggest(), gs = gInicio(), at = (n) => Math.min(n, posts.length) - 1;
-  return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
+  return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === 0 ? sabeCartao() : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
 }
 function screenHome() {
   return `<main class="feed">
@@ -5126,7 +5165,7 @@ function screenHome() {
     ${shortcuts()}
     ${retroConvite()}
     ${composer()}
-    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || (ui.view === 'seguindo' ? segVazio() : catEmpty())}
+    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || sabeCartao() + (ui.view === 'seguindo' ? segVazio() : catEmpty())}
     ${moreHtml()}
   </main>`;
 }
@@ -5230,10 +5269,18 @@ function ring(v, size = 48) {
 }
 const THEME_KEY = 'unirad-tema';
 const getTheme = () => { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch { return 'auto'; } };
+/* TEMA DA RADIOLOGIA (só no celular, grátis para todos): muda o fundo, os cartões e o alto do app; o amarelo dos botões continua.
+   Fica guardado só neste aparelho e soma com o claro/escuro. As cores estão em styles.css ("TEMAS DA RADIOLOGIA").
+   [chave, nome, explicação, cor da barra do sistema no claro, no escuro]. Padrão = sem marca nenhuma no html: o app de sempre */
+const COR_KEY = 'unirad-cor';
+const CORES = [['', 'Padrão UniRad', 'O de sempre', '#0b1f3a', '#0a0f1a'], ['negatoscopio', 'Negatoscópio', 'Caixa de luz azulada', '#0b4a75', '#03101b'], ['chumbo', 'Chumbo', 'Cinza de avental', '#3a4148', '#0f1113'], ['fluoroscopia', 'Fluoroscopia', 'Verde de monitor', '#0c5231', '#010a05']];
+const getCor = () => { let k = ''; try { k = localStorage.getItem(COR_KEY) || ''; } catch { /* sem armazenamento: padrão */ } return CORES.find((c) => c[0] === k) || CORES[0]; };
+const corEscolha = () => { const a = getCor()[0]; return `<div class="lrow corr"><span>Tema da radiologia<small class="muted">Grátis para todos</small></span><div class="corg" role="group" aria-label="Tema da radiologia">${CORES.map(([k, n, d]) => `<button type="button" class="corb" aria-label="${n}: ${d}" aria-pressed="${a === k}" data-action="cor" data-v="${k}"><span class="corv" data-cor="${k}" aria-hidden="true"><s></s><u></u><u class="c"></u><em></em></span><b>${n}</b></button>`).join('')}</div></div>`; };
 function applyTheme() {
-  const t = getTheme(), h = new Date().getHours(), dark = t === 'escuro' || (t === 'auto' && (h >= 18 || h < 6));
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', dark ? '#0a0f1a' : '#0b1f3a');
+  const t = getTheme(), h = new Date().getHours(), dark = t === 'escuro' || (t === 'auto' && (h >= 18 || h < 6)), R = document.documentElement;
+  R.dataset.theme = dark ? 'dark' : 'light';
+  const c = getCor(), cel = matchMedia('(max-width:1023px)').matches; if (c[0]) R.dataset.cor = c[0]; else delete R.dataset.cor;
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', (cel ? c : CORES[0])[dark ? 4 : 3]);
 }
 applyTheme();
 /* automático: escuro das 18h às 6h; confere a cada minuto e ao voltar para o app */
@@ -6871,7 +6918,7 @@ function modalCfg() {
   return sheet('Configurações e atividade', `<div class="cfgbusca">${ic('search', 18)}<input type="search" id="cfgBusca" placeholder="Pesquisar" aria-label="Pesquisar nas configurações" autocomplete="off" enterkeyhint="search"></div>
 <h4 class="cfgg">Seu jeito de usar</h4><div class="list cfglist">
       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
-      ${celular() ? tmpChave() + vibraChave() : ''}
+      ${celular() ? corEscolha() + tmpChave() + vibraChave() : ''}
       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso no sino e no celular quando sair vaga nova na sua região. No máximo 3 por dia.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
@@ -9815,7 +9862,7 @@ function render() {
   if (ui.sobrou && ui.modal !== 'post' && !(ui.stk || []).includes('post')) { fotosSobra(ui.sobrou); ui.sobrou = null; } /* fechou sem publicar */
   formSegura();
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'sabe' ? modalSabe() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -10537,6 +10584,7 @@ async function cliques(ev) {
     }
     if (a === 'notif-bell') { if (ui.pushOn) { toast('Os avisos no celular já estão ativados.'); return; } await enablePush(); return; }
     if (a === 'quick-theme') { const cur = getTheme(), next = cur === 'claro' ? 'escuro' : cur === 'escuro' ? 'auto' : 'claro'; try { localStorage.setItem(THEME_KEY, next); } catch { /* ignorado */ } applyTheme(); render(); toast('Aparência: ' + ({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' })[next]); return; }
+    if (a === 'cor') { try { localStorage.setItem(COR_KEY, el.dataset.v); } catch { /* ignorado */ } applyTheme(); return render(); }
     if (a === 'theme') { try { localStorage.setItem(THEME_KEY, el.dataset.v); } catch { /* ignorado */ } applyTheme(); return render(); }
     if (a === 'asort') { ui.asort = el.dataset.v; return render(); }
     if (a === 'atab') { ui.atab = el.dataset.v; return render(); }
@@ -10951,6 +10999,7 @@ async function cliques(ev) {
         stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = c ? { id: c.id } : null;
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
         if (s.fx) Object.assign(ui.sn, { fx: s.fx, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* data especial: como qualquer status, respeita o modo anônimo */
+        if (s.sabe) Object.assign(ui.sn, { anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* Você sabia?: idem */
         if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
         s.stBusy = false; return openOver('stedit');
       } catch (e) { s.stBusy = false; toast(msgDe(e)); return render(); }
@@ -10976,6 +11025,8 @@ async function cliques(ev) {
     if (a === 'tmp-usar' || a === 'tmp-padrao') { const c = ui.tmpc; if (!c) return; c.frase = (a === 'tmp-usar' && ((document.getElementById('tmpfr') || {}).value || '').replace(/\s+/g, ' ').trim()) || c.T.frase; closeModal(); return tmpDesenha(); }
     if (a === 'retro-open') return openRetro();
     if (a === 'retro-x') { lsSet(RETRO_X, Date.now()); return render(); }
+    if (a === 'sabe-x') { lsSet(SABE_X, curiosidade().dia); return render(); }
+    if (a === 'sabe-abre') return sabeAbre();
     if (a === 'retro-share') {
       const s = ui.shareOut; if (!s || !s.file) return;
       if (s.canFiles) { try { await navigator.share({ files: [s.file], text: s.tx || 'Meu 2026 no UniRad' }); } catch { /* cancelado */ } return; }
