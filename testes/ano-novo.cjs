@@ -23,6 +23,7 @@ const M = (d, h = '12:00:00') => new Date(`${d}T${h}-04:00`); /* horário de Man
     const f = (...a) => { const t = T.temporadaDe(M(...a).getTime()); return t ? `${t.id} ${t.fase} ${t.ano}` : null; };
     for (const [d, h, q] of [['2026-12-28', '23:59:59', null], ['2026-12-29', '00:00:00', 'ano-novo 1 2027'], ['2026-12-30', '00:00:00', 'ano-novo 2 2027'], ['2026-12-31', '00:00:00', 'ano-novo 3 2027'], ['2027-01-01', '23:59:59', 'ano-novo 3 2027'], ['2027-01-02', '00:00:00', 'ano-novo 4 2027'], ['2027-01-02', '23:59:59', 'ano-novo 4 2027'], ['2027-01-03', '00:00:00', null], ['2027-12-31', '12:00:00', 'ano-novo 3 2028'], ['2026-12-25', '12:00:00', null], ['2027-06-24', '12:00:00', null]]) check(`datas: ${d} ${h} = ${q || 'nada'}`, f(d, h) === q, String(f(d, h)));
     check('lista: Ano Novo com efeito; Natal e Festa junina só como exemplo', T.TEMPORADAS.map((t) => `${t.id}:${t.efeito}`).join() === 'ano-novo:fogos,natal:null,festa-junina:null');
+    check('contagem regressiva: só no Ano Novo', T.TEMPORADAS.filter((t) => t.contagem).map((t) => t.id).join() === 'ano-novo');
     const l = T.TEMPORADAS.map((t) => ({ ...t, desligada: true })); check('"desligada: true" desliga a temporada', T.temporadaDe(M('2026-12-31').getTime(), l) === null);
     const q = (h) => T.faltaPara(M('2027-01-01', '00:00:00').getTime(), M('2026-12-30', h).getTime()).txt; check('contagem em palavras simples', q('10:00:00') === '1 dia e 14 h' && q('00:00:00') === '2 dias', q('10:00:00'));
   } catch (e) { check('temporadas.js existe e abre', false, String(e).slice(0, 90)); }

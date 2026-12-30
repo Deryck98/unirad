@@ -1387,7 +1387,7 @@ const tmpBrilho = '<path d="M12 0c1 8 4 11 12 12-8 1-11 4-12 12-1-8-4-11-12-12C8
 const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
 /* cartão do Início: contagem (fase 2), contagem grande (dia 31), últimos 60 segundos e "Feliz 2027!" depois da virada */
 function tmpInicio() {
-  const T = tmpDe(); if (!T || (T.fase === 1 && !tmpVirou(T))) return '';
+  const T = tmpDe(); if (!T || !T.contagem || (T.fase === 1 && !tmpVirou(T))) return '';
   const bt = '<button type="button" class="btn sm" data-action="tmp-cartao">Criar cartão</button>', f = faltaPara(T.vira), z = (n) => String(n).padStart(2, '0');
   if (tmpVirou(T)) return `<section class="tmpcd" id="tmpcd" aria-label="${esc(T.topo)}"><div><small>Já é ${T.ano}!</small><b>${esc(T.topo)}!</b></div>${bt}</section>`;
   if (T.fase < 3) return `<section class="tmpcd" id="tmpcd" aria-label="Contagem para ${T.ano}"><div><small>${/^1 /.test(f.txt) ? 'Falta' : 'Faltam'}</small><b>${f.txt}</b><small>para ${T.ano}</small></div>${bt}</section>`;

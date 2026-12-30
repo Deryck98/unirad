@@ -5,9 +5,10 @@
      dias   quantos dias dura o dia principal (Ano Novo: 31/12 e 1/1)
      de     primeiro dia; ate: último dia inteiro
      meio   quantos dias antes do dia principal começa a contagem
+     contagem  contagem regressiva no Início: SÓ no Ano Novo (decisão do dono); as outras datas não têm
      efeito qual enfeite usar. Sem efeito (null), a temporada fica só na lista: nada muda no app */
 export const TEMPORADAS = [
-  { id: 'ano-novo', dia: '12-31', dias: 2, de: '12-29', ate: '01-02', meio: 1, efeito: 'fogos', topo: 'Feliz {ano}', frase: 'Um ano de paz e conquistas para toda a radiologia.' },
+  { id: 'ano-novo', dia: '12-31', dias: 2, de: '12-29', ate: '01-02', meio: 1, contagem: true, efeito: 'fogos', topo: 'Feliz {ano}', frase: 'Um ano de paz e conquistas para toda a radiologia.' },
   /* exemplos: entram na lista, mas ainda não têm efeito */
   { id: 'natal', dia: '12-25', dias: 1, de: '12-01', ate: '12-27', meio: 7, efeito: null, topo: 'Feliz Natal', frase: '' },
   { id: 'festa-junina', dia: '06-24', dias: 1, de: '06-01', ate: '06-30', meio: 7, efeito: null, topo: 'Arraiá do UniRad', frase: '' },
