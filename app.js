@@ -6,7 +6,8 @@ import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, ti
 import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
 import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
-import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG } from './semana.js';
+import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG, usaLista } from './semana.js';
+import { INCIDENCIAS, incidenciaDe, incidenciaTexto } from './incidencias.js';
 import { GRUPOS, IMAGENS, desenho, diaManaus, escolhe, viu } from './vocesabia.js';
 
 const $app = document.getElementById('app');
@@ -3837,7 +3838,7 @@ function desCartao() {
   return `<section class="descard" aria-label="Desafio da semana"><i aria-hidden="true">🎯</i><span><b>Desafio da semana</b><small>“${esc(d.q)}”</small><small>${!ui.stories ? '&nbsp;' : !n ? 'Seja a primeira resposta' : n === 1 ? '1 resposta' : `${n} respostas`}</small></span><button type="button" class="btn sm" data-action="des-abre">${eu ? 'Ver' : 'Responder'}</button></section>`;
 }
 function modalDesafio(V) {
-  const d = V.d, i = d.itens, tile = (x, k) => `<button type="button" class="${x.image ? 'dft' : `sb${x.bg || 0}`}" data-action="vez-abre" data-i="${k}" aria-label="Resposta de ${esc(x.anon ? 'Anônimo' : x.name)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : `<span>${esc(String(x.text || '').slice(0, 90))}</span>`}<small>${esc(x.anon ? 'Anônimo' : String(x.name).split(' ')[0])}</small></button>`;
+  const d = V.d, i = d.itens, tile = (x, k) => `<button type="button" class="${x.image ? 'dft' : `sb${x.bg || 0}`}" data-action="vez-abre" data-i="${k}" aria-label="Resposta de ${esc(x.anon ? 'Anônimo' : x.name)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : incItem(x) ? incMural(x) : `<span>${esc(String(x.text || '').slice(0, 90))}</span>`}<small>${esc(x.anon ? 'Anônimo' : String(x.name).split(' ')[0])}</small></button>`;
   const corpo = V.err ? `<p class="muted">${esc(V.err)}</p>` : !i ? `<div class="desmos" aria-busy="true">${'<i class="dese"></i>'.repeat(3)}</div>` : i.length ? `<div class="desmos">${i.map(tile).join('')}</div>` : '<p class="muted center desvaz">Ninguém respondeu ainda. Comece a conversa!</p>';
   return sheet('Desafio da semana', `<div class="desj"><p class="desq">${esc(d.q)}</p><p class="muted small">Não tem certo nem errado. ${terminaEm(d.fim)}. Cada resposta fica 24 horas no ar.</p>${corpo}</div><div class="stickybtns"><button type="button" class="btn big" data-action="des-vez">${ic('repeat', 20)} Sua vez</button></div>`);
 }
@@ -3849,12 +3850,34 @@ async function desAbre() {
 /* a resposta é um status de texto (dá para trocar para foto no próprio editor); o que foi escrito volta se o envio falhar */
 function desVez() {
   const d = ui.vez && ui.vez.d; if (!d) return; vezEntra(d.id, d.q); const r = ui.desRasc && ui.desRasc.m === d.id ? ui.desRasc : null;
-  Object.assign(ui.sn, { mode: 'texto', des: true, bg: r ? r.bg : Math.floor(Math.random() * 8), text: r ? r.text : '' }); render();
+  Object.assign(ui.sn, { mode: 'texto', des: true, bg: r ? r.bg : Math.floor(Math.random() * 8), text: r ? r.text : '', inc: r ? r.inc : null }); render();
 }
 function desPublica(n, text) {
-  const m = n.vez.m, q = n.vez.q, r = { m, text, bg: n.bg }; pushRecentBg(n.bg); ui.desRasc = null;
-  return stNaHora('des', { text, bg: n.bg, anon: !!n.anon, vez: { m } }, { text, bg: n.bg, anon: !!n.anon, stickers: { w: 390, h: 693, items: [{ k: 'vez', x: 0, y: 0, s: 1, r: 0, z: 0, q, m }] } }, () => { ui.desRasc = r; });
+  const m = n.vez.m, q = n.vez.q, inc = incPode(n) ? n.inc || null : null, r = { m, text, bg: n.bg, inc: n.inc || null }; pushRecentBg(n.bg); ui.desRasc = null;
+  const items = [{ k: 'vez', x: 0, y: 0, s: 1, r: 0, z: 0, q, m }, ...(inc ? [{ k: 'inc', x: 0, y: 0, s: 1, r: 0, z: 1, g: inc.g, n: inc.n, t: inc.tipo }] : [])];
+  return stNaHora('des', { text, bg: n.bg, anon: !!n.anon, vez: { m }, ...(inc ? { inc: { g: inc.g, n: inc.n } } : {}) }, { text: text || (inc ? incidenciaTexto(inc) : ''), bg: n.bg, anon: !!n.anon, stickers: { w: 390, h: 693, items } }, () => { ui.desRasc = r; });
 }
+/* ===== ESCOLHER INCIDÊNCIA (nomes em incidencias.js; quais perguntas usam a lista: semana.js) =====
+   A escolha vira uma etiqueta no status de texto: no editor, no mural e no status aberto. Fica guardada junto dos adesivos do status */
+const incItem = (s) => (s && s.stickers && (s.stickers.items || []).find((x) => x.k === 'inc')) || null;
+const incPode = (n) => !!(n && n.mode === 'texto' && n.vez && n.vez.m && usaLista(n.vez.q));
+const incEtq = (n, t) => `<b>${esc(n)}</b>${t ? `<small>${esc(t)}</small>` : ''}`;
+/* o que a pessoa escreveu junto; vazio quando ela só escolheu */
+const incEscrito = (s) => { const x = incItem(s), t = String(s.text || ''); return t === incidenciaTexto({ n: x.n, tipo: x.t }) ? '' : t; };
+const incMural = (x) => { const a = incItem(x), t = incEscrito(x); return `<em class="incm${t && a.n.length > 18 ? ' lg' : ''}"><em class="inct">${incEtq(a.n, a.t)}</em>${t ? `<em class="incx">${esc(t.slice(0, 90))}</em>` : ''}</em>`; };
+const incStatus = (s) => { const a = incItem(s), t = incEscrito(s); return `<div class="incst"><span class="inct">${incEtq(a.n, a.t)}</span>${t ? `<p class="sttext">${esc(t)}</p>` : ''}</div>`; };
+const incEditor = (n) => (!incPode(n) ? '' : `<div class="incbox">${n.inc ? `<button type="button" class="inct" data-action="inc-abre" aria-label="Trocar a incidência: ${esc(incidenciaTexto(n.inc))}">${incEtq(n.inc.n, n.inc.tipo)}</button><button type="button" class="incno" data-action="inc-tira" aria-label="Tirar a incidência">${ic('x', 16)}</button>` : `<button type="button" class="incbt" data-action="inc-abre">${ic('plus', 18)} Escolher incidência</button>`}</div>`);
+MODAIS_EXTRA.inclista = () => {
+  const a = ui.sn && ui.sn.inc;
+  return sheet('Escolher incidência', `<div class="incbusca"><div class="searchbar">${ic('search', 18)}<input id="incQ" type="search" placeholder="Buscar incidência" aria-label="Buscar incidência" autocomplete="off" enterkeyhint="search"></div></div>${INCIDENCIAS.map((o) => `<section class="incg" data-b="${esc(semAcento(`${o.nome} ${o.tipo}`))}"><h4>${esc(o.nome)}</h4>${o.itens.map((n) => { const on = !!a && a.g === o.g && a.n === n; return `<button type="button" class="incop${on ? ' on' : ''}" data-action="inc-op" data-g="${o.g}" data-n="${esc(n)}" aria-pressed="${on}"><span>${esc(n)}</span>${on ? ic('check', 18) : ''}</button>`; }).join('')}</section>`).join('')}<p class="muted center incnada" role="status" hidden>Nenhuma incidência com esse nome.</p>`);
+}; VOLTA_UM.add('inclista');
+/* busca na hora, sem acento e em qualquer ordem: "rm joelho", "torax pa" */
+function incFiltra(v) {
+  const q = semAcento(v).split(/[^a-z0-9]+/).filter(Boolean); let algum = false;
+  document.querySelectorAll('.incg').forEach((g) => { let n = 0; g.querySelectorAll('.incop').forEach((b) => { const t = `${g.dataset.b} ${semAcento(b.dataset.n)}`, ok = q.every((w) => t.includes(w)); b.hidden = !ok; if (ok) n++; }); g.hidden = !n; if (n) algum = true; });
+  const e = document.querySelector('.incnada'); if (e) e.hidden = algum; const sh = document.getElementById('gsheet'); if (sh) sh.scrollTop = 0;
+}
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'incQ') incFiltra(e.target.value); });
 /* modo UniRad: a primeira bolinha é o status do UniRad (logo), e os status pessoais ficam escondidos */
 function storyBarOfc() {
   const gs = ui.stories ? ui.stories.groups : [], og = gs.find((g) => g.official), rest = gs.filter((g) => !g.official), off = og ? 1 : 0;
@@ -3873,7 +3896,7 @@ function modalStory() {
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
   const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
-  const body = s.post ? '' : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : pltDe(s) ? pltHtml(pltDe(s)) : `<p class="sttext">${esc(s.text)}</p>`;
+  const body = s.post ? '' : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : pltDe(s) ? pltHtml(pltDe(s)) : incItem(s) ? incStatus(s) : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button>${s.post ? '' : `<button class="stbtn stcomn" data-action="st-com-lista" aria-label="Comentários">${ic('msg', 18)} <span id="stcomn">${(s.coms || []).length}</span></button>`}<button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
     : sv.com ? `<div class="strep stcomf"><input id="stcin" type="text" maxlength="${sv.ask ? 100 : STCOM_MAX}" placeholder="${sv.ask ? 'Sua pergunta (só quem publicou vê)' : 'Comentar no status'}" enterkeyhint="send" autocomplete="off" aria-label="${sv.ask ? 'Pergunta para a caixinha' : 'Comentário no status'}"><button class="stsend" data-action="st-com-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}${stComBtn()}`
@@ -3900,7 +3923,7 @@ function modalStory() {
    Cartão com a pergunta em cada status da corrente: "Sua vez" abre o editor já com a pergunta (fixa); "+N status" abre o
    mural (só o que quem olha poderia ver e que ainda está no ar). Anônimo continua anônimo. Texto sempre escapado. */
 const vezDe = (s) => (s && s.stickers && (s.stickers.items || []).find((x) => x.k === 'vez')) || null;
-const vezPedido = (n) => ({ ...(n && n.vez ? { vez: n.vez.m ? { m: n.vez.m } : { q: n.vez.q, semana: !!n.vez.semana } } : {}), ...(n && n.resp ? { resp: n.resp.pid } : {}) });
+const vezPedido = (n) => ({ ...(n && n.vez ? { vez: n.vez.m ? { m: n.vez.m } : { q: n.vez.q, semana: !!n.vez.semana } } : {}), ...(incPode(n) && n.inc ? { inc: { g: n.inc.g, n: n.inc.n } } : {}), ...(n && n.resp ? { resp: n.resp.pid } : {}) });
 /* "Sua vez" como figurinha: a pergunta escrita em cima; embaixo, a pílula branca com o ícone de repetir, as 3 últimas
    miniaturas de quem entrou (anônimo = círculo genérico, nunca nome nem foto), "+N" em cinza e, depois da divisória,
    o botão "Sua vez" em azul. o: { q, m, n, ult, mine, prev } */
@@ -3943,6 +3966,7 @@ async function stVezCarrega(s) {
 /* abrir o editor de status já com a pergunta da corrente */
 function vezEntra(m, q) {
   ui.stFoto = false; ui.sn = { mode: 'foto', bg: recentBgs()[0], anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn(), text: '', blob: null, url: null, facing: 'environment', camErr: false, vez: { m, q } };
+  if (usaLista(q)) Object.assign(ui.sn, { mode: 'texto', des: m === desAtual().id }); /* pergunta com lista: já no texto, com o botão Escolher incidência */
   ui.stk = ui.stk || []; ui.stk.push(ui.modal); ui.snVez = true; return openModal('snew'); /* voltar: um passo (ao status ou ao mural) */
 }
 /* "Sua vez" num status com foto: o editor abre com a MESMA foto (a mesma chave, sem baixar nem enviar de novo), o "Sua vez"
@@ -3975,7 +3999,7 @@ function modalVezMural() {
   if (V.err) return sheet('Sua vez', `<p class="muted">${esc(V.err)}</p>`);
   if (!d) return sheet('Sua vez', loadingBox);
   if (!d.n) return sheet('Sua vez', `<p class="vezq">${esc(d.q)}</p><p class="muted">Esta corrente terminou: não há mais status dela no ar.</p>`);
-  const tile = (x, i) => `<button type="button" class="veztile" data-action="vez-abre" data-i="${i}" aria-label="Status de ${esc(x.name)}"><span class="vezth${x.image ? '' : ' sb' + (x.bg || 0)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : `<i>${esc(String(x.text || '').slice(0, 60))}</i>`}</span><b>${esc(x.anon ? 'Anônimo' : x.name)}</b>${x.anon || !x.region ? '' : `<small class="muted">${x.region}ª Região</small>`}</button>`;
+  const tile = (x, i) => `<button type="button" class="veztile" data-action="vez-abre" data-i="${i}" aria-label="Status de ${esc(x.name)}"><span class="vezth${x.image ? '' : ' sb' + (x.bg || 0)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : incItem(x) ? incMural(x) : `<i>${esc(String(x.text || '').slice(0, 60))}</i>`}</span><b>${esc(x.anon ? 'Anônimo' : x.name)}</b>${x.anon || !x.region ? '' : `<small class="muted">${x.region}ª Região</small>`}</button>`;
   return sheet('Sua vez', `<p class="vezq">${esc(d.q)}</p><p class="muted small">${d.n} status na corrente agora</p><button type="button" class="btn" data-action="st-vez" data-m="${esc(d.id)}">${ic('plus', 16)} Sua vez</button><div class="vezgrid">${d.itens.map(tile).join('')}</div><button type="button" class="linkbtn vezden${V.den ? ' on' : ''}" data-action="vez-den">${V.den === 2 ? 'Denúncia enviada. Obrigado.' : V.den ? 'Toque de novo para denunciar esta pergunta' : 'Denunciar esta pergunta'}</button>`);
 }
 MODAIS_EXTRA.vezmural = () => modalVezMural(); VOLTA_UM.add('vezmural');
@@ -5149,7 +5173,7 @@ function modalStoryNew() {
   const files = '<input type="file" id="snFile" accept="image/*" multiple hidden><input type="file" id="snCap" accept="image/*" capture="environment" hidden>';
   let frame, bar;
   if (n.mode === 'texto') {
-    frame = `<div class="sn-frame sb${n.bg}"><button class="sn-gl tl" data-action="close-modal" aria-label="Fechar">${sic('x')}</button>${anon.replace('class="sn-anon', 'class="sn-anon tr')}<textarea id="sntext" maxlength="200" rows="5" placeholder="Digite seu status…">${esc(n.text)}</textarea></div>`;
+    frame = `<div class="sn-frame sb${n.bg}"><button class="sn-gl tl" data-action="close-modal" aria-label="Fechar">${sic('x')}</button>${anon.replace('class="sn-anon', 'class="sn-anon tr')}<textarea id="sntext" maxlength="200" rows="5" placeholder="${incPode(n) && n.inc ? 'Escreva algo junto, se quiser' : 'Digite seu status…'}">${esc(n.text)}</textarea>${incEditor(n)}</div>`;
     const rec = [n.bg, ...recentBgs().filter((x) => x !== n.bg)].slice(0, 4);
     bar = `<span class="sn-rec">Suas últimas cores</span><div class="sn-row"><div class="sn-dots">${rec.map((i) => `<button class="snc sb${i} ${n.bg === i ? 'on' : ''}" data-action="st-bg" data-v="${i}" aria-label="Cor ${i + 1}"></button>`).join('')}<button class="snc more" data-action="sn-pal" aria-label="Mais cores">${ic('plus', 16)}</button></div><button class="sn-pub" data-action="sn-pub">Publicar</button></div>${modes}`;
   } else if (n.blob) {
@@ -11243,7 +11267,7 @@ async function cliques(ev) {
       const n = ui.sn; if (n.busy) return;
       const tx = document.getElementById(n.mode === 'texto' ? 'sntext' : 'sncap'); if (tx) n.text = tx.value;
       const text = String(n.text || '').trim();
-      if (n.mode === 'texto' && text.length < 2) return toast('Escreva algo no status.');
+      if (n.mode === 'texto' && text.length < 2 && (text || !(incPode(n) && n.inc))) return toast(incPode(n) ? 'Escolha uma incidência ou escreva algo.' : 'Escreva algo no status.');
       if (n.mode === 'foto' && !n.blob) return toast('Tire ou escolha uma foto.');
       if (n.des && n.mode === 'texto' && !n.asOfc && n.vez && n.vez.m) return desPublica(n, text); /* Desafio da semana: na hora */
       n.busy = true; el.disabled = true; el.style.opacity = '.6'; const rot = el.textContent; el.textContent = 'Enviando…';
@@ -11832,6 +11856,9 @@ async function cliques(ev) {
     if (a === 'plt-pub') { const k = PLANTAO[ui.plt] ? ui.plt : 'hoje', an = !!(ui.user && ui.user.anon); return stNaHora('plt', { plantao: k, anon: an }, { text: PLANTAO[k].t, bg: PLANTAO_BG, anon: an, stickers: { w: 390, h: 693, items: [{ k: 'plt', p: k, x: 0, y: 0, s: 1, r: 0, z: 0 }] } }); }
     if (a === 'des-abre') return desAbre();
     if (a === 'des-vez') return desVez();
+    if (a === 'inc-abre') return openOver('inclista');
+    if (a === 'inc-op') { const i = incidenciaDe({ g: el.dataset.g, n: el.dataset.n }); if (i && ui.sn) ui.sn.inc = i; return closeModal(); }
+    if (a === 'inc-tira') { if (ui.sn) ui.sn.inc = null; return snRender(); }
     if (a === 'sabe-ver') return sabeVer();
     if (a === 'cred-img') return openOver('credimg');
     if (a.startsWith('qz-')) { if (a === 'qz-abrir') return quizAbrir(); if (a.startsWith('qz-adm') || a.startsWith('qz-imp')) return qzAdmAcao(a, el); return quizAcao(a, el); }
