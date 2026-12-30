@@ -1,5 +1,5 @@
-const CACHE = 'unirad-v365';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'svideo.js', 'temporadas.js', 'aniversario.js', 'raiox.js', 'vocesabia.js', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
+const CACHE = 'unirad-v366';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'svideo.js', 'temporadas.js', 'aniversario.js', 'raiox.js', 'vocesabia.js', 'fig/sabe/historia.webp', 'fig/sabe/funciona.webp', 'fig/sabe/protecao.webp', 'fig/sabe/anatomia.webp', 'fig/sabe/tomo.webp', 'fig/sabe/dia.webp', 'fig/sabe/profissao.webp', 'fig/sabe/mao-1895.webp', 'fig/sabe/anodo.webp', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda
    'pular' e a versão nova assume na hora (o app recarrega). Se a pessoa ignorar, ela assume na próxima abertura do app.
@@ -38,7 +38,7 @@ async function lojaConfere() {
   try { const c = await caches.open(LOJA); for (const k of await c.keys()) if (!(await inteira(await c.match(k), new URL(k.url).pathname))) await c.delete(k); } catch { /* confere na próxima versão */ }
 }
 /* sem estes o app não abre; os outros (ícones, 404) podem faltar: são buscados quando alguém precisar */
-const NUCLEO = FILES.filter((f) => !/^(icons\/|404)/.test(f));
+const NUCLEO = FILES.filter((f) => !/^(icons\/|fig\/|404)/.test(f));
 self.addEventListener('install', (e) => {
   /* baixa tudo da rede (sem a cópia do navegador, que pode estar cortada). Se um arquivo do núcleo não vier inteiro, a versão nova não
      entra agora: a atual continua e o celular tenta de novo depois */

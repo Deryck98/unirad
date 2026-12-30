@@ -5,6 +5,7 @@ import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
+import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
 import { niverDe, niverApi, niverCron, apagaNiver } from './aniversario.js';
 import { hasTitulos, titulosApi, tituloEv, deMadrugada, ehTorax } from './titulos.js';
 import { quizApi, quizAdmin, quizLembrete, quizUsaImagem } from './quiz.js';
@@ -1581,6 +1582,7 @@ async function purgeOldReports(env) {
 /* a foto ainda é usada em outro lugar? (a mesma chave pode ter ido em outra mensagem, post, status ou perfil) */
 async function imageInUse(env, key) {
   if (await quizUsaImagem(env, key)) return true; /* imagem de pergunta do quiz */
+  if (await curioUsaImagem(env, key)) return true; /* imagem do Você sabia? */
   if ((await hasCursos(env)) && (await env.DB.prepare('SELECT 1 AS x FROM cursos WHERE imagem = ? LIMIT 1').bind(key).first())) return true; /* foto de curso */
   return !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE image = ?1 UNION ALL SELECT 1 FROM messages WHERE image = ?1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM stories WHERE image = ?1 UNION ALL SELECT 1 FROM users WHERE avatar = ?1 LIMIT 1').bind(key).first());
 }
@@ -2751,6 +2753,7 @@ async function rateLimitSimple(env, name, max, win) {
 
 async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
+  if (p === '/api/admin/curiosidades' || p.startsWith('/api/admin/curiosidades/')) { const cu = await curioAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, dropImage, imageInUse }); if (cu) return cu; }
   if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
   /* "Pedir correção": pedido com motivo, lista "Aguardando correção" e as ações do fundador */
   const corrD = { notify, sendMail, esc: escHtml, HttpError, bad, setSuspended, ROLE_EST };
@@ -3694,6 +3697,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/quiz' || p.startsWith('/api/quiz/')) { const qr = await quizApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, asOfc: await actingOfc(req, env, user), desafio: await hasDesafio(env),
         aoResponder: (q, certo, pl) => tituloEv(env, notify, user.id, [...(certo ? ['olho'] : []), ...(certo && ehTorax(q) ? ['torax'] : []), ...(pl.seq === pl.recorde ? ['tremer'] : [])]) }); if (qr) return qr; }
       if (p === '/api/aniversario') { const nv = await niverApi(req, env, user, m, { json, bad, readJson, HttpError, notify, limite: (k) => limit(env, k, user.id) }); if (nv) return nv; }
+      if (p === '/api/curiosidades' && m === 'GET') return curioApi(env, json);
       if (p === '/api/termometro') { const tm = await termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify }); if (tm) return tm; }
       if (p === '/api/titulos' || p.startsWith('/api/titulos/')) { const tr = await titulosApi(req, env, user, p, m, { json, bad, readJson, HttpError, notify }); if (tr) return tr; }
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
