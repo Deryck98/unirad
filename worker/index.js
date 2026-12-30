@@ -346,7 +346,7 @@ async function signup(req, env) {
   const token = await createSession(env, id);
   const user = await currentUserById(env, id);
   if (await hasEmailOk(env)) user.email_ok_at = null;
-  return json({ user: publicUser(user) }, 201, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
+  return json({ user: { ...publicUser(user), posts: 0, raio: false } }, 201, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
 }
 /* Estudante que já tem CRTR vira técnico ou tecnólogo na própria conta (sem volta).
    Mesmas regras do cadastro: número com 3 a 6 dígitos, letra T (técnico) ou N (tecnólogo) que define a função,
@@ -998,6 +998,7 @@ async function turbinarCurso(env, user, id) {
 }
 /* Início (região ou Brasil todo, "Tudo", 1ª página): no máximo 1 post turbinado, na 3ª posição, marcado "Em destaque".
    A ordem do resto não muda e as páginas seguintes ficam iguais. Lê pelo índice idx_posts_turbo (só os turbinados agora). */
+const PRIM_DIAS = 7;
 async function listPosts(url, env, user) {
   const res = await listPosts0(url, env, user);
   const q = url.searchParams;
@@ -1146,7 +1147,7 @@ async function listPosts0(url, env, user) {
   if (oneQ && !posts.length) throw new HttpError(404, 'Esta publicação não está disponível.');
   const byId = new Map(posts.map((p) => [p.id, []]));
   const ncBy = new Map();
-  const rxBy = new Map(), myRx = new Map();
+  const rxBy = new Map(), myRx = new Map(), prim = new Map();
   let cnext; /* post aberto: de onde continuam os comentários (null = já vieram todos) */
   if (posts.length) {
     const ids = posts.map((p) => p.id);
@@ -1155,6 +1156,14 @@ async function listPosts0(url, env, user) {
     for (const r of rxr.results) { if (!rxBy.has(r.post_id)) rxBy.set(r.post_id, {}); rxBy.get(r.post_id)[r.reaction] = r.n; }
     const mine = await env.DB.prepare(`SELECT post_id, reaction FROM likes WHERE user_id = ? AND post_id IN (${qs})`).bind(user.rxId || user.id, ...ids).all().catch(() => ({ results: [] }));
     for (const r of mine.results) myRx.set(r.post_id, r.reaction);
+    /* "Primeira publicação" (7 dias): só post com o nome e fora de comunidade. A conta é feita só com os posts com o nome (idx_posts_user):
+       um anônimo antigo nunca muda a marca, senão ela contaria que a pessoa já publicou como anônima. oi = quem vê já comentou nele (idx_comments_post). */
+    const novos = posts.filter((p) => !p.anon && !p.official && !p.community_id && p.created_at > Date.now() - PRIM_DIAS * DAY).map((p) => p.id);
+    if (novos.length) {
+      const pr = await env.DB.prepare(`SELECT p.id, EXISTS (SELECT 1 FROM comments c INDEXED BY idx_comments_post WHERE c.post_id = p.id AND c.user_id = ?) AS oi FROM posts p WHERE p.id IN (${novos.map(() => '?').join(',')})
+        AND NOT EXISTS (SELECT 1 FROM posts a WHERE a.user_id = p.user_id AND a.created_at < p.created_at AND a.anon = 0 AND a.official = 0 AND a.community_id IS NULL)`).bind(user.rxId || user.id, ...novos).all().catch(() => ({ results: [] }));
+      for (const r of pr.results) prim.set(r.id, !!r.oi);
+    }
     /* no feed vão só os primeiros comentários de cada post (o app busca o resto ao abrir os comentários);
        um post aberto pelo link (one) leva a primeira página. nc = total visível do post. */
     if (oneQ && !url.searchParams.get('tb')) { /* o destaque turbinado leva só os primeiros, como o feed */
@@ -1202,7 +1211,7 @@ async function listPosts0(url, env, user) {
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null, ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}),
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), ...(cnext !== undefined ? { cnext } : {}), poll: p.pollOut || null, mentions: menBy.get(p.id) || []
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), ...(cnext !== undefined ? { cnext } : {}), poll: p.pollOut || null, mentions: menBy.get(p.id) || [], ...(prim.has(p.id) ? { prim: true, oi: prim.get(p.id) } : {})
     })),
     more, ...(segue === null ? {} : { segue })
   });
@@ -3595,7 +3604,7 @@ async function handle(req, env, ctx) {
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
         const corr = await corrDoUser(env, user);
-        return json({ user: { ...publicUser(user), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } }, 200, await renovaSessao(req, env, user).catch(() => ({})));
+        return json({ user: { ...publicUser(user), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, ...(pc.n ? {} : { raio: !!(await env.DB.prepare('SELECT 1 AS x FROM likes WHERE user_id = ? LIMIT 1').bind(user.id).first()) }), bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } }, 200, await renovaSessao(req, env, user).catch(() => ({})));
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
       if (p === '/api/retro' && m === 'GET') return json(await retroAno(env, user)); /* Seu 2026 no UniRad */
