@@ -1407,7 +1407,7 @@ function tmpTique() {
   else { const el = document.getElementById('tmpcd'), h = el && tmpInicio(); if (h && el.outerHTML !== h) el.outerHTML = h; }
   tmpTalvez(); tmpRelogio();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(tmpT); else if (ui.user && tmpDe()) tmpTique(); });
+document.addEventListener('visibilitychange', () => { document.documentElement.classList.toggle('tmpfora', document.hidden); if (document.hidden) clearTimeout(tmpT); else if (ui.user && tmpDe()) tmpTique(); });
 /* "Feliz 2027!": uma vez por aparelho, na virada ou na primeira abertura do dia 1º; só no Início, no alto da página e sem nada aberto */
 function tmpTalvez() {
   const T = ui.user && tmpDe(); if (!T || T.fase !== 3 || !tmpVirou(T) || lsN(TMP_VISTO) === T.ano) return;
