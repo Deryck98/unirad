@@ -6,7 +6,7 @@
 /* lista: true = no "Sua vez" aparece o botão "Escolher incidência" (nomes em incidencias.js); sem isso, só texto livre */
 const PERGUNTAS = [
   { q: 'Qual posição de exame você acerta de olhos fechados?', lista: true },
-  { q: 'Qual exame você mais gosta de fazer?', lista: true },
+  { q: 'Qual exame você mais gosta de fazer?' },
   { q: 'O que não pode faltar na sua mochila de plantão?' },
   { q: 'Raio-X, tomografia ou ressonância: qual é a sua praia?' },
   { q: 'Qual foi a melhor dica que um colega já te deu?' },
