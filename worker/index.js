@@ -2261,14 +2261,14 @@ function storyStickers(b, foto, post = false) {
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
   if (!out.length && !men.length) return null;
-  const js = JSON.stringify({ w: num(b.w, 100, 4000), h: num(b.h, 100, 8000), items: out, ...(men.length ? { men } : {}) });
+  const js = JSON.stringify({ w: num(b.w, 100, 4000), h: num(b.h, 100, 8000), items: out, ...(men.length ? { men } : {}), ...(foto && b.fx === 'fogos' ? { fx: 'fogos' } : {}) }); /* fx: cartão de data especial; o app solta os fogos por cima da foto */
   if (js.length > STK_MAX) throw bad('Adesivos demais neste status.');
   return js;
 }
 /* o que a tela recebe: os adesivos sem a lista de marcados */
 function stickersOut(v) {
   if (!v) return null;
-  try { const o = JSON.parse(v); const it = o && Array.isArray(o.items) ? o.items.filter((x) => x.k !== 'venda') : []; /* o botão de venda sai à parte, e só com o plano valendo (vendaOut) */ return it.length ? { w: o.w, h: o.h, items: it } : null; } catch { return null; }
+  try { const o = JSON.parse(v); const it = o && Array.isArray(o.items) ? o.items.filter((x) => x.k !== 'venda') : []; /* o botão de venda sai à parte, e só com o plano valendo (vendaOut) */ return it.length ? { w: o.w, h: o.h, items: it, ...(o.fx === 'fogos' ? { fx: o.fx } : {}) } : null; } catch { return null; }
 }
 
 async function createStory(req, env, user) {
