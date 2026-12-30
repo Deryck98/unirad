@@ -518,11 +518,11 @@ function postCard(p) {
       <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}${seloPost(p)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
       ${pollHtml(p)}${cvPost(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
-      <div class="actions">
+      ${oiMarca(p)}<div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
         ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-pressed="${!!p.reposted}" aria-label="${shLabel(p)}">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}${p.pub ? `<button class="act" data-action="share-out" data-id="${p.id}" aria-label="Compartilhar nos Stories e em outras redes">${ic('out', 20)}</button>` : ''}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
-      </div>
+      </div>${oiDar(p)}
       <div class="ptempo">${quandoPost(p)}</div>
     </div>
   </article>`;
@@ -1314,6 +1314,94 @@ async function retroBusca() {
   const c = retroGuardado(); if (c) return c;
   const d = await Store.retro(); lsSet(retroKey(), JSON.stringify({ em: Date.now(), d })); return d;
 }
+/* ---- PRIMEIRA PUBLICAÇÃO (só no celular): convite "Diga oi" no Início, primeiro ⚡ guiado e "Dar oi" para quem acabou de publicar ----
+   ui.user.posts: quantas a pessoa já fez (só ela sabe, conta também as anônimas). ui.user.raio: já deu algum raio. */
+const OI_FRASES = ['Oi, pessoal! Cheguei agora no UniRad. 👋', 'Sou da radiologia e meu combustível é café. ☕', 'Cheguei! Quem mais aqui trabalha à noite? 🌙'];
+const oiK = (k) => `unirad_oi_${k}_${ui.user.id}`;
+const oiNunca = () => Store.mode === 'api' && !!ui.user && ui.user.posts === 0 && celular() && !atuOn();
+const oiEstado = () => (ui.oi && ui.oi.u === ui.user.id ? ui.oi : (ui.oi = { u: ui.user.id, n: 0, tx: [...OI_FRASES], anon: !!ui.user.anon }));
+/* acabou de entrar com a senha: a resposta do login não traz as contagens; busca uma vez para saber se o convite aparece */
+function oiConta() {
+  const u = ui.user; if (Store.mode !== 'api' || !u || u.posts !== undefined || u.oiB || !celular()) return;
+  u.oiB = true; Store.meNow().then((x) => { if (!x || !ui.user || ui.user.id !== x.id) return; if (ui.user.posts === undefined) Object.assign(ui.user, { posts: x.posts, raio: x.raio }); if (oiNunca()) render(); }).catch(() => { u.oiB = false; });
+}
+/* a frase escolhida é um campo: tocar nela deixa editar. data-tx dá a altura do campo (a cópia invisível em ::after) */
+function oiCorpo() {
+  const o = oiEstado();
+  return `<div class="oifr" role="group" aria-label="Escolha uma frase">${o.tx.map((t, i) => (i === o.n ? `<label class="oied" data-tx="${esc(t)}"><textarea class="oitx" rows="1" maxlength="300" aria-label="Sua frase. Você pode editar">${esc(t)}</textarea>${ic('edit', 16)}</label>` : `<button type="button" data-action="oi-frase" data-n="${i}">${esc(t)}</button>`)).join('')}</div><button type="button" class="btn big" data-action="oi-vai">Dizer oi</button><p class="muted small center">${o.anon ? 'Vai como anônimo' : 'Vai com o seu nome'}, só para a sua região. <button type="button" class="oianon" data-action="oi-anon">${o.anon ? 'Mudar para o meu nome' : 'Mudar para anônimo'}</button></p>`;
+}
+const oiConvite = () => (!oiNunca() || lsN(oiK('x')) ? '' : `<section class="oi" aria-label="Diga oi para a sua região"><h4>Diga oi para a sua região 👋<button type="button" class="ghost" data-action="oi-x" aria-label="Fechar convite">${ic('x', 18)}</button></h4>${oiCorpo()}</section>`);
+MODAIS_EXTRA.oi = () => sheet('Diga oi para a sua região 👋', `<div class="oi oij">${oiCorpo()}</div>`); VOLTA_UM.add('oi');
+document.addEventListener('input', (e) => {
+  const t = e.target; if (!t.classList || !t.classList.contains('oitx') || !ui.user) return;
+  const o = oiEstado(); o.tx[o.n] = t.value; t.parentElement.dataset.tx = t.value; t.defaultValue = t.value; /* igual ao desenho: um redesenho do Início não troca o campo no meio da digitação */
+});
+async function oiPublica(el) {
+  const o = oiEstado(), text = o.tx[o.n].trim(), anon = o.anon;
+  if (text.length < 3) { toast('Escreva algo na publicação.'); const t = el.closest('.oi').querySelector('.oitx'); if (t) t.focus(); return; }
+  if (temLinkVenda(text)) { /* link de venda: segue pelo formulário, que explica as regras */
+    ui.fotoSel = null; ui.fotos = []; ui.postComm = null; ui.postOfc = false; ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null;
+    rascAbre('oi', text); ui.postText = text; ui.formV = { text, anon };
+    if (ui.modal === 'oi') { ui.modal = 'post'; return render(); }
+    return openModal('post');
+  }
+  if (anon && ui.user.private && !(await janelinha('Post anônimo', `<b>Post anônimo</b><p class="envtx">Seu perfil é privado: este post anônimo só aparecerá para quem segue você.</p><button type="button" class="btn big" data-why="ok">Publicar</button><button type="button" class="btn big out" data-why="">Voltar</button>`))) return;
+  let id = null;
+  if (!(await faz(el, async () => { id = (await Store.addPost({ cid: cidDe('oi', [text, anon]), cat: 'geral', scope: 'regiao', anon, official: false, text, mentions: [] })).id; }, 'Publicando…'))) return;
+  tent.delete('oi'); ui.oi = null;
+  oiPublicou(anon); if (ui.modal === 'oi') closeModal();
+  const k0 = homeKey(); ui.cat = 'tudo'; ui.view = ui.view === 'brasil' || /^\d+$/.test(String(ui.view)) ? ui.view : 'mine';
+  return afterPublish(id, k0);
+}
+/* publicou: o convite some; a primeira com o nome ganha a comemoração (a anônima, só o aviso de sempre) */
+function oiPublicou(anon) {
+  const prim = oiNunca(); if (ui.user.posts === 0) ui.user.posts = 1;
+  if (prim && !anon) festa('Primeira publicação!', 'A sua região já pode te dar as boas-vindas'); else toast('Publicado!', false, 3500, true);
+}
+/* faixa que desce do topo com um punhado de confete e some sozinha. acao: a faixa vira um botão e fica um pouco mais */
+function festa(t, sub, acao) {
+  document.querySelectorAll('.festa,.festac').forEach((e) => e.remove());
+  const f = document.createElement(acao ? 'button' : 'div'), ms = acao ? 7000 : 4000, calmo = reduceMotion(); f.className = 'festa'; f.setAttribute('role', acao ? 'button' : 'status');
+  if (acao) { f.type = 'button'; f.dataset.action = acao; }
+  f.innerHTML = `<i>${ic('medal', 24)}</i><span><b>${esc(t)}</b><small>${esc(sub)}</small></span>${acao ? ic('chev', 18) : ''}`; document.body.appendChild(f);
+  setTimeout(() => f.remove(), ms); if (calmo || !f.animate) return;
+  const q = 350 / ms; f.animate([{ transform: 'translateY(-90px)', opacity: 0, offset: 0 }, { transform: 'translateY(6px)', opacity: 1, offset: q }, { transform: 'none', opacity: 1, offset: q * 1.5 }, { transform: 'none', opacity: 1, offset: 1 - q }, { transform: 'translateY(-90px)', opacity: 0, offset: 1 }], { duration: ms, fill: 'both' });
+  const r = f.getBoundingClientRect(), s = Math.random, cores = ['#f5b301', '#2f7bff', '#ff7eb0', '#24b28a'];
+  [r.left + 24, r.right - 24].forEach((x, k) => {
+    const c = document.createElement('div'); c.className = 'festac'; c.setAttribute('aria-hidden', 'true'); c.style.left = x + 'px'; c.innerHTML = '<i></i>'.repeat(22); document.body.appendChild(c); setTimeout(() => c.remove(), 2700);
+    [...c.children].forEach((p, i) => { const w = 9 + s() * 6, dx = (k ? -1 : 1) * (s() * 170 - 40), up = 30 + s() * 50; p.style.cssText = `width:${w}px;height:${i % 3 ? w * 0.5 : w}px;border-radius:${i % 3 ? '1px' : '50%'};background:${cores[i % 4]}`;
+      p.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 0 }, { transform: `translate(${dx * 0.5}px,${-up}px) rotate(160deg)`, opacity: 1, offset: 0.25 }, { transform: `translate(${dx}px,${130 + s() * 130}px) rotate(${400 + s() * 300}deg)`, opacity: 0 }], { duration: 1700 + s() * 500, delay: 260 + s() * 160, fill: 'both' }); });
+  });
+}
+/* depois que o servidor confirmou o primeiro raio (o ⚡ já acendeu no toque). true: convidou, então o convite de avisos fica para outra hora */
+function oiRaio(r) {
+  if (!ui.user || ui.user.raio !== false) return false;
+  ui.user.raio = true; if (r !== 'raio' || !oiNunca()) return false;
+  festa('Seu primeiro raio! ⚡', 'Agora é a sua vez: diga oi para a região', 'oi-abre'); return true;
+}
+/* primeiro ⚡ guiado: quando a rolagem para com um raio à vista, a tela escurece em volta dele. Não segura o toque: qualquer toque fecha e vale */
+let oiG = null, oiGt = 0;
+function oiGuiaFecha() { if (!oiG) return; const g = oiG; oiG = null; g.els.forEach((e) => e.remove()); if (Date.now() - g.t > 1200 && ui.user) lsSet(oiK('g'), 1); }
+const oiGuiaPode = () => oiNunca() && ui.user.raio === false && ui.tab === 'inicio' && !ui.modal && !ui.rootModal && !ui.relog && !ui.motivo && !document.hidden && !lsN(oiK('g')) && !document.querySelector('.splash,.pushask,.festa,.tmpfogos') && !(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+function oiGuiaVe() {
+  if (oiG) { const q = oiG.b.isConnected && oiG.b.getBoundingClientRect(); if (oiGuiaPode() && q && Math.abs(q.top - oiG.y) < 2) return; oiGuiaFecha(); }
+  clearTimeout(oiGt); if (oiGuiaPode()) oiGt = setTimeout(oiGuiaMostra, 900);
+}
+function oiGuiaMostra() {
+  if (oiG || !oiGuiaPode()) return;
+  const b = [...document.querySelectorAll('main.feed .post .act[data-action="like"]:not(.liked)')].find((x) => { const q = x.getBoundingClientRect(), p = findPost((y) => y.id === x.dataset.id); return p && !p.mine && q.width && q.top > 230 && q.bottom < innerHeight - 90; }); if (!b) return;
+  const q = (b.querySelector('svg') || b).getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2, e = document.createElement('div'), t = document.createElement('div');
+  e.className = 'oiesc'; e.setAttribute('aria-hidden', 'true'); e.style.background = `radial-gradient(circle at ${x}px ${y}px,transparent 30px,rgba(4,10,28,.62) 32px)`;
+  t.className = 'oibal'; t.setAttribute('role', 'status'); t.textContent = 'Gostou? Toque no raio para dar uma força!'; t.style.left = Math.max(12, x - 28) + 'px'; t.style.top = y - 38 + 'px';
+  document.body.append(e, t); oiG = { b, y: b.getBoundingClientRect().top, t: Date.now(), els: [e, t] };
+}
+document.addEventListener('pointerdown', oiGuiaFecha, true); document.addEventListener('keydown', oiGuiaFecha, true);
+window.addEventListener('scroll', oiGuiaVe, { passive: true }); window.addEventListener('resize', oiGuiaVe);
+/* "Primeira publicação": o servidor marca só post com o nome, por 7 dias (p.prim); p.oi = eu já comentei nele */
+const oiMarca = (p) => (p.prim && celular() ? '<div class="oimc">👋 Primeira publicação</div>' : '');
+const oiDar = (p) => (p.prim && celular() && !p.mine && !p.oi && !p.comments.some((c) => c.mine && !c.fail) ? `<div class="oidar"><span>${esc(fname(p.author))} acabou de chegar. Dê as boas-vindas!</span><button type="button" class="btn sm" data-action="oi-dar" data-id="${esc(p.id)}">Dar oi</button></div>` : '');
+function oiDado(id) { postsDe(id).forEach((p) => { p.oi = true; }); document.querySelectorAll(`.oidar [data-id="${CSS.escape(id)}"]`).forEach((b) => b.parentElement.remove()); }
+
 function retroConvite() {
   if (Store.mode !== 'api' || !ui.user || wide() || atuOn() || lsN(RETRO_X)) return '';
   const t = Date.now(); if (t < RETRO_DE || t >= RETRO_ATE) return '';
@@ -4859,6 +4947,7 @@ async function sendComment(p, c) {
   try {
     const r = await Store.addComment(p.id, c.text, c.anon, c.parent, c.id);
     c.pending = false; if (r && r.t) c.t = r.t; if (r && r.mentions) c.mentions = r.mentions;
+    if (p.prim) oiDado(p.id);
     maybeAskPush();
   } catch (e) {
     c.pending = false; c.fail = true;
@@ -4893,6 +4982,7 @@ function screenHome() {
     ${semNet('inicio')}${corrCard()}
     ${storyBar()}
     ${tmpInicio()}
+    ${oiConvite()}
     ${quizCard()}
     ${topoCartao()}
     ${viewSwitch(Store.mode === 'api')}
@@ -8937,7 +9027,7 @@ async function reactPost(p, r, fly) {
   if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, rxDe(p) === want));
   else patchLike(p, !!want);
   if (want === 'raio') tmpFaisca(p.id);
-  return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x) maybeAskPush(); });
+  return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x && !oiRaio(x)) maybeAskPush(); });
 }
 /* troca só o botão do raio do comentário: a lista não é redesenhada */
 function patchClike(c, anim) {
@@ -9631,6 +9721,7 @@ function render() {
   g3Observa();
   visObserva();
   tmpRelogio(); if (ui.modal === 'tmpcartao') tmpStAnda($app);
+  oiConta(); oiGuiaVe();
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -10125,10 +10216,10 @@ const TRAVA = {
   'comm-join': () => 'com:' + ui.commId, 'onb-join': 'com', 'send-demand': () => 'cobranca', 'shareto-send': () => 'enviar',
   req: 'req', 'n-req': (el) => 'req:' + el.dataset.nid, 'ped-aceitar': () => 'pedido', 'chat-with': () => 'conversa', 'chat-start': () => 'conversa', 'lk-msg': () => 'conversa',
   'chat-send': () => (chatState().editing ? 'edita' : ''), 'pick-go': () => 'avaliar', 'st-del': () => (ui.sv && ui.sv.del ? 'stdel' : ''),
-  'unblock-user': 'desb', 'blk-unblock': 'desb', 'chat-unblock': () => 'desb', 'crel-send': () => 'crel'
+  'unblock-user': 'desb', 'blk-unblock': 'desb', 'chat-unblock': () => 'desb', 'crel-send': () => 'crel', 'oi-vai': () => 'oi'
 };
 /* ações com botão de texto: em vez do círculo, o botão diz o que está fazendo, na hora */
-const ANDA = { 'cem-reenviar': 'Enviando…', 'cem-outro': 'Enviando…', 'ped-aceitar': 'Aceitando…', 'chat-with': 'Abrindo…', 'pick-go': 'Abrindo…', 'st-del': 'Apagando…', 'unblock-user': 'Desbloqueando…', 'blk-unblock': 'Desbloqueando…', 'chat-unblock': 'Desbloqueando…', 'crel-send': 'Enviando…',
+const ANDA = { 'oi-vai': 'Publicando…', 'cem-reenviar': 'Enviando…', 'cem-outro': 'Enviando…', 'ped-aceitar': 'Aceitando…', 'chat-with': 'Abrindo…', 'pick-go': 'Abrindo…', 'st-del': 'Apagando…', 'unblock-user': 'Desbloqueando…', 'blk-unblock': 'Desbloqueando…', 'chat-unblock': 'Desbloqueando…', 'crel-send': 'Enviando…',
   approve: 'Aprovando…', decline: 'Recusando…', remove: 'Removendo…' };
 /* PAINEL: o texto do botão enquanto a ação roda. Vazio: a ação pergunta antes, e o andamento aparece na janela. Uma ação por vez na mesma
    pessoa, no mesmo curso ou no mesmo pedido */
@@ -11445,6 +11536,18 @@ async function cliques(ev) {
       const p = findPost((x) => x.id === el.dataset.id); if (!p) return;
       return reactPost(p, a === 'rx-pick' ? el.dataset.r : (p.myRx || 'raio'), fly);
     }
+    if (a === 'oi-frase') { oiEstado().n = Number(el.dataset.n) || 0; return render(); }
+    if (a === 'oi-anon') { const o = oiEstado(); o.anon = !o.anon; return render(); }
+    if (a === 'oi-x') { lsSet(oiK('x'), 1); return render(); }
+    if (a === 'oi-abre') { el.remove(); if (!oiNunca() || ui.modal === 'oi') return; return ui.modal ? openOver('oi') : openModal('oi'); }
+    if (a === 'oi-vai') return oiPublica(el);
+    if (a === 'oi-dar') { /* abre os comentários com a saudação pronta: a pessoa edita ou só envia */
+      const p = findPost((x) => x.id === el.dataset.id); if (!p) return;
+      if (ui.modal === 'pview' && ui.pview && ui.pview.id === p.id) cptComenta();
+      else { ui.cpost = p.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {}; ui.cpin = null; primeiraPagina(p); if (ui.modal) openOver('comments'); else openModal('comments'); }
+      const ci = document.getElementById('cin'); if (!ci) return;
+      if (!ci.value) { ci.value = `Oi, ${fname(p.author)}! Boas-vindas ao UniRad. 👋`; cConta(); } ci.focus(); return;
+    }
     if (a === 'open-comments' && ui.modal === 'pview' && ui.pview && ui.pview.id === el.dataset.id) { cptComenta(); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments' && wide() && Store.mode === 'api') { await openPost(el.dataset.id); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments') {
@@ -11742,8 +11845,8 @@ document.addEventListener('submit', async (ev) => {
         rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = []; ui.sobrou = null;
       } catch (e) { return pub.falhou(e); }
       pub.volta();
-      if (ui.postComm) { closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
-      toast('Publicado!', false, 3500, true);
+      if (ui.postComm) { if (ui.user.posts === 0) ui.user.posts = 1; closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
+      if (d.get('official')) toast('Publicado!', false, 3500, true); else oiPublicou(!!d.get('anon'));
       if (ui.postVolta) { const n = ui.postVolta; ui.postVolta = 0; ui.postText = ''; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); }
       else if (ui.modal) { ui.modal = null; popSilently(); }
       const k0 = homeKey();
