@@ -15,7 +15,7 @@ export function chapa(img, W, H) {
   const m = document.createElement('canvas'); m.width = Math.max(1, Math.round(W / 24)); m.height = Math.max(1, Math.round(H / 24)); m.getContext('2d').drawImage(o, 0, 0, m.width, m.height);
   x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.5; x.imageSmoothingQuality = 'high'; x.drawImage(m, 0, 0, W, H); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
   const v = x.createRadialGradient(W / 2, H / 2, W * 0.35, W / 2, H / 2, Math.max(W, H) * 0.68); v.addColorStop(0, 'rgba(0,4,12,0)'); v.addColorStop(1, 'rgba(0,4,12,.8)'); x.fillStyle = v; x.fillRect(0, 0, W, H);
-  x.fillStyle = 'rgba(235,245,255,.9)'; x.font = `800 ${W * 0.07}px system-ui,sans-serif`; x.fillText('D', W * 0.87, H * 0.17); /* a letra do lado, como na chapa */
+  x.fillStyle = 'rgba(235,245,255,.9)'; x.font = `800 ${W * 0.07}px system-ui,sans-serif`; x.fillText('D', W * 0.87, Math.max(H * 0.17, (H - W * 1.25) / 2 + W * 0.13)); /* a letra do lado, como na chapa; em foto alta, dentro da parte que aparece no Início */
   return o;
 }
 /* a foto pronta para publicar vira outra foto pronta para publicar (mesmo tamanho e mesmo limite de peso). A de antes fica só na memória */
