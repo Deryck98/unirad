@@ -1601,21 +1601,22 @@ function modalRetro() {
 const SABE_X = 'unirad_sabe_x';
 function sabeCartao() {
   const c = curiosidade(); if (!celular() || ui.cat !== 'tudo' || lsN(SABE_X) === c.dia) return '';
-  return `<section class="sabe" aria-label="Você sabia?"><div class="sabeh"><b>Você sabia?</b><button type="button" data-action="sabe-x" aria-label="Fechar a curiosidade de hoje">${ic('x', 18)}</button></div><div class="sabeb"><p>${esc(c.texto)}</p><i aria-hidden="true">${c.desenho}</i></div><div class="sabef"><small>Uma curiosidade por dia</small><button type="button" class="btn small" data-action="sabe-abre">${ic('out', 16)} Compartilhar</button></div></section>`;
+  return `<section class="sabe" aria-label="Você sabia?"><div class="sabeh"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 4l14 16M19 4L5 20"/></svg></i><span><b>Você sabia?</b><small>Uma curiosidade por dia</small></span><button type="button" data-action="sabe-x" aria-label="Fechar a curiosidade de hoje">${ic('x', 18)}</button></div><div class="sabeq"><svg viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="100" cy="100" r="98"/><circle cx="100" cy="100" r="76"/><path d="M66 54l68 92M134 54l-68 92" stroke-width="7"/></svg><p>${esc(c.texto)}</p><button type="button" class="btn small" data-action="sabe-abre">${ic('out', 16)} Compartilhar</button></div></section>`;
 }
 async function sabeImagem(texto) {
   const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
-  const caixa = (a, b, w, h, r) => { rrect(x, a, b, w, h, r); };
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b1f3a'); g.addColorStop(0.55, '#0e2c56'); g.addColorStop(1, '#071426'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  const m = x.createRadialGradient(W / 2, 640, 40, W / 2, 640, 760); m.addColorStop(0, 'rgba(120,190,255,.38)'); m.addColorStop(1, 'rgba(120,190,255,0)'); x.fillStyle = m; x.fillRect(0, 0, W, H);
-  /* filme de raio-X desenhado, com um X de luz */
-  x.save(); x.translate(W / 2, 570); x.rotate(-0.05); caixa(-250, -300, 500, 600, 28); x.fillStyle = '#04101f'; x.fill(); x.strokeStyle = 'rgba(170,215,255,.55)'; x.lineWidth = 4; x.stroke(); x.lineCap = 'round'; x.shadowColor = '#9fd4ff';
-  for (const [b, l, k] of [[90, 78, 'rgba(120,185,240,.35)'], [45, 50, 'rgba(190,226,255,.75)'], [14, 20, '#fff']]) { x.shadowBlur = b; x.lineWidth = l; x.strokeStyle = k; x.beginPath(); x.moveTo(-130, -170); x.lineTo(130, 170); x.moveTo(130, -170); x.lineTo(-130, 170); x.stroke(); } x.restore();
-  x.textAlign = 'center'; x.fillStyle = '#f5b301'; caixa(W / 2 - 215, 965, 430, 92, 46); x.fill(); x.fillStyle = '#0b1f3a'; x.font = `800 48px ${F}`; x.fillText('Você sabia?', W / 2, 1028);
-  let t = 68, L; do { t -= 4; x.font = `700 ${t}px ${F}`; L = wrapLines(x, texto, W - 180); } while (L.length > 5 && t > 40);
-  const A = t * 1.32; let y = 1330 - ((L.length - 1) * A) / 2 + t * 0.35; x.fillStyle = '#fff'; for (const l of L) { x.fillText(l, W / 2, y); y += A; }
-  x.font = '800 72px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 1668); x.font = `700 46px ${F}`; x.fillText('unirad.app.br', W / 2, 1742); x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1772, 120, 8);
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0d2a50'); g.addColorStop(0.5, '#0a1c36'); g.addColorStop(1, '#060f1d'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const cx = 790, cy = 560, m = x.createRadialGradient(cx, cy, 20, cx, cy, 900); m.addColorStop(0, 'rgba(96,170,255,.42)'); m.addColorStop(1, 'rgba(96,170,255,0)'); x.fillStyle = m; x.fillRect(0, 0, W, H);
+  /* anéis finos e um X de luz, saindo pela borda */
+  for (const [r, k] of [[330, 0.34], [470, 0.2], [620, 0.12], [780, 0.07]]) { x.strokeStyle = `rgba(190,224,255,${k})`; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); }
+  x.save(); x.lineCap = 'round'; x.shadowColor = '#7fc1ff'; for (const [b, l, k] of [[80, 26, 'rgba(120,190,255,.35)'], [36, 14, 'rgba(200,230,255,.8)'], [10, 6, '#fff']]) { x.shadowBlur = b; x.lineWidth = l; x.strokeStyle = k; x.beginPath(); x.moveTo(cx - 135, cy - 180); x.lineTo(cx + 135, cy + 180); x.moveTo(cx + 135, cy - 180); x.lineTo(cx - 135, cy + 180); x.stroke(); } x.restore();
+  /* texto grande, alinhado à esquerda, de baixo para cima: rodapé, curiosidade e título */
+  const E = 88, junta = (v) => { if ('letterSpacing' in x) x.letterSpacing = v; }; x.textAlign = 'left'; let t = 72, L; do { t -= 4; x.font = `500 ${t}px ${F}`; junta('-1px'); L = wrapLines(x, texto, W - E * 2); } while (L.length > 5 && t > 40);
+  const A = t * 1.32; let y = 1540 - (L.length - 1) * A; x.font = `800 124px ${F}`; junta('-4px'); x.fillStyle = '#fff'; x.fillText('Você sabia?', E - 4, y - t - 70);
+  x.fillStyle = '#d7e6f8'; x.font = `500 ${t}px ${F}`; junta('-1px'); for (const l of L) { x.fillText(l, E, y); y += A; } junta('0px');
+  x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(E, 1632, W - E * 2, 2); x.fillStyle = '#f5b301'; x.fillRect(E, 1630, 96, 6);
+  x.fillStyle = '#fff'; x.font = '800 60px UniBrand, Georgia, serif'; x.fillText('UniRad', E, 1722); x.textAlign = 'right'; x.fillStyle = '#d7e6f8'; x.font = `500 42px ${F}`; x.fillText('unirad.app.br', W - E, 1719);
   return await new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.92)); /* JPEG: cabe no limite de envio de foto do status */
 }
 async function sabeAbre() {
@@ -5274,7 +5275,7 @@ const getTheme = () => { try { return localStorage.getItem(THEME_KEY) || 'auto';
 const COR_KEY = 'unirad-cor';
 const CORES = [['', 'Padrão UniRad', 'O de sempre', '#0b1f3a', '#0a0f1a'], ['negatoscopio', 'Negatoscópio', 'Caixa de luz azulada', '#0b4a75', '#03101b'], ['chumbo', 'Chumbo', 'Cinza de avental', '#3a4148', '#0f1113'], ['fluoroscopia', 'Fluoroscopia', 'Verde de monitor', '#0c5231', '#010a05']];
 const getCor = () => { let k = ''; try { k = localStorage.getItem(COR_KEY) || ''; } catch { /* sem armazenamento: padrão */ } return CORES.find((c) => c[0] === k) || CORES[0]; };
-const corEscolha = () => { const a = getCor()[0]; return `<div class="lrow corr"><span>Tema da radiologia<small class="muted">Grátis para todos. Funciona no claro e no escuro.</small></span><div class="corg" role="group" aria-label="Tema da radiologia">${CORES.map(([k, n, d]) => `<button type="button" class="corb" aria-pressed="${a === k}" data-action="cor" data-v="${k}"><span class="corv" data-cor="${k}" aria-hidden="true"><s></s><u></u><u class="c"></u><em></em></span><b>${n}</b><small>${d}</small>${a === k ? '<i aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.5 5.5L20 7"/></svg></i>' : ''}</button>`).join('')}</div></div>`; };
+const corEscolha = () => { const a = getCor()[0]; return `<div class="lrow corr"><span>Tema da radiologia<small class="muted">Grátis para todos</small></span><div class="corg" role="group" aria-label="Tema da radiologia">${CORES.map(([k, n, d]) => `<button type="button" class="corb" aria-label="${n}: ${d}" aria-pressed="${a === k}" data-action="cor" data-v="${k}"><span class="corv" data-cor="${k}" aria-hidden="true"><s></s><u></u><u class="c"></u><em></em></span><b>${n}</b></button>`).join('')}</div></div>`; };
 function applyTheme() {
   const t = getTheme(), h = new Date().getHours(), dark = t === 'escuro' || (t === 'auto' && (h >= 18 || h < 6)), R = document.documentElement;
   R.dataset.theme = dark ? 'dark' : 'light';
