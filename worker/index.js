@@ -3,7 +3,8 @@ import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiao
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
-import { desafioDe, PLANTAO, PLANTAO_BG } from '../semana.js';
+import { desafioDe, PLANTAO, PLANTAO_BG, usaLista } from '../semana.js';
+import { incidenciaDe, incidenciaTexto } from '../incidencias.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
@@ -2359,6 +2360,10 @@ async function createStory(req, env, user) {
   const plt = b.plantao == null ? null : typeof b.plantao === 'string' && Object.prototype.hasOwnProperty.call(PLANTAO, b.plantao) ? b.plantao : '';
   if (plt === '' || (plt && (b.image || b.video || b.fromPost || b.vez || b.stickers || b.venda || b.resp || b.asOfc || user.rxId === OFC))) throw bad('Opção de plantão inválida.');
   if (plt) text = PLANTAO[plt].t;
+  /* incidência escolhida no Desafio da semana: só nomes da lista (incidencias.js), num status de texto da corrente. O texto é opcional */
+  const inc = b.inc == null ? null : incidenciaDe(b.inc);
+  if (b.inc != null && (!inc || !b.vez || plt || b.image || b.video || b.fromPost)) throw bad('Incidência inválida.');
+  if (inc && !text) text = incidenciaTexto(inc);
   const bg = plt ? PLANTAO_BG : Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
   if (b.fromPost) {
     const fid = String(b.fromPost);
@@ -2413,9 +2418,10 @@ async function createStory(req, env, user) {
       if (q.length < 3) throw bad('Escreva a pergunta do "Sua vez".');
       vez = { m: crypto.randomUUID(), q, novo: true, fixo: asOfc && !!b.vez.semana ? 1 : 0 };
     }
+    if (inc && !usaLista(vez.q)) throw bad('Esta pergunta não usa a lista de incidências.');
     const o = stk ? JSON.parse(stk) : { w: 390, h: 693, items: [] };
     const pv = (o.items || []).find((x) => x.k === 'vez'); /* a figurinha fica onde a pessoa deixou (foto); sem posição, no lugar de sempre */
-    o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: pv ? pv.x : 0, y: pv ? pv.y : 0, s: pv ? pv.s : 1, r: pv ? pv.r : 0, z: pv ? pv.z : (o.items || []).length, q: vez.q, m: vez.m }];
+    o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: pv ? pv.x : 0, y: pv ? pv.y : 0, s: pv ? pv.s : 1, r: pv ? pv.r : 0, z: pv ? pv.z : (o.items || []).length, q: vez.q, m: vez.m }, ...(inc ? [{ k: 'inc', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length + 1, g: inc.g, n: inc.n, t: inc.tipo }] : [])];
     stk = JSON.stringify(o);
   }
   /* Fases 2 a 4: caixinha, resposta a uma pergunta, nomes de quem foi marcado (para tocar e abrir o perfil) e desenho */
