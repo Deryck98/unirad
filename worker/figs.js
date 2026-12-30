@@ -7,9 +7,23 @@ export const FIG_NOMES = {
   sextou: 'Sextou na radiologia', orgulho: 'Orgulho da radiologia', folga: 'Hoje tô de folga', laudo: 'Cadê o laudo?', bora: 'Bora, equipe!',
   segunda: 'Socorro, é segunda!',
   chassi: 'Chassi na mão', kvmas: 'kV e mAs no ponto', rosa: 'Outubro Rosa', avental: 'Avental é estilo', fratura: 'Achei a fratura',
-  repete: 'Repetir? Nem pensar', noturno: 'Plantão noturno', colega: 'Boa, colega!', marcador: 'Marcador sempre', nota10: 'Técnico nota 10'
+  repete: 'Repetir? Nem pensar', noturno: 'Plantão noturno', colega: 'Boa, colega!', marcador: 'Marcador sempre', nota10: 'Técnico nota 10',
+  anfeliz: 'Feliz 2027',
+  anchapa: 'Raio-X de 2027',
+  anfogos: 'Fogos de 2027',
+  anmeia: 'Meia-noite',
+  anbrinde: 'Um brinde',
+  anvirada: 'Plantão na virada',
+  anpiso: 'Meta 2027: piso justo',
+  anvida: 'Ano novo, vida nova',
+  anconta: '3, 2, 1…',
+  anestrela: 'Faça um pedido',
+  anprimeiro: 'Primeiro plantão de 2027',
+  anpaz: 'Paz e conquistas para toda a radiologia',
+  anrespira: 'Respira, 2027 chegou',
+  anfolga: 'Virada de folga',
 };
-export const FIG_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe'];
+export const FIG_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe', 'anfeliz', 'anchapa', 'anfogos', 'anmeia', 'anbrinde', 'anvirada', 'anpiso', 'anvida', 'anconta', 'anestrela', 'anprimeiro', 'anpaz', 'anrespira', 'anfolga'];
 export const FIG_PLUS = ['chassi', 'kvmas', 'rosa', 'avental', 'fratura', 'repete', 'noturno', 'colega', 'marcador', 'nota10'];
 /* comentário com figurinha: guardado no próprio texto do comentário como [fig:chave] (sem coluna nova no banco) */
 export const FIG_MARCA = /^\[fig:([a-z0-9]{2,20})\]$/;

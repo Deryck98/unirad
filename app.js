@@ -3,7 +3,7 @@ import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ApiError } from './s
 import { emblem, startSmil } from './emblem.js';
 import { COMENTARIO_MAX, IDADE_MIN, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
-import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos } from './temporadas.js';
+import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
 
 const $app = document.getElementById('app');
 let Store = null;
@@ -1416,12 +1416,26 @@ function tmpTalvez() {
 }
 function tmpFeliz(T) {
   try { const w = Math.min(innerWidth, 560) * 2, h = innerHeight * 2; ui.tmpf = { T, src: arteFeliz(T.ano, w, h).toDataURL('image/jpeg', 0.88) }; } catch { return; }
-  openModal('tmpfeliz'); tmpSolta([[0.2, 0.18, 0], [0.8, 0.14, 250], [0.55, 0.3, 550], [0.3, 0.4, 900], [0.75, 0.42, 1200]], 3000);
+  openModal('tmpfeliz'); tmpSolta([[0.2, 0.18, 0], [0.8, 0.14, 250], [0.55, 0.3, 600], [0.25, 0.4, 1100], [0.78, 0.4, 1600], [0.42, 0.13, 2100], [0.85, 0.24, 2500]], 4100); tmpLogo().then(async (src) => { const h = document.querySelector('.tmpfz .sheet'), i = h && h.querySelector('.tmpfzi'); if (!i) return; await i.decode(); const g = tmpGeo(i, h, T.ano, true); if (reduceMotion()) tmpLogoParado(h, g, src); else fogosLogos(h, { src, geo: g }); }).catch(() => {});
 }
 function modalTmpFeliz() {
   const f = ui.tmpf; if (!f) return '';
   return `<div class="overlay tmpfz" data-action="close-modal"><div class="sheet" role="dialog" aria-label="${esc(f.T.topo)}!" data-stop="1" id="gsheet"><img class="tmpfzi" src="${f.src}" alt="${esc(f.T.topo)}!"><button class="ghost tmpx" data-action="close-modal" aria-label="Fechar">${ic('x', 24)}</button>
     <div class="tmpfzp"><p>${esc(f.T.frase)}</p><button class="btn big" data-action="tmp-cartao">Criar meu cartão</button><button class="btn big out" data-action="close-modal">Ver o Início</button></div></div></div>`;
+}
+/* mini-logo: o emblema que já existe, desenhado uma vez só */
+let tmpLogoP = null; const tmpLogo = () => tmpLogoP || (tmpLogoP = loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 200, text: false }))).then((i) => { const c = document.createElement('canvas'); c.width = c.height = 78; c.getContext('2d').drawImage(i, 0, 0, 78, 78); return c.toDataURL('image/png'); }).catch((e) => { tmpLogoP = null; throw e; }));
+/* onde está o "Feliz 2027" dentro da imagem (as medidas são as de arteCartao e arteFeliz) */
+function tmpGeo(img, host, ano, tela) {
+  const q = img.getBoundingClientRect(), h = host.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight, k = (getComputedStyle(img).objectFit === 'contain' ? Math.min : Math.max)(q.width / nw, q.height / nh), W = nw * k, H = nh * k, y0 = q.top - h.top + (q.height - H) / 2, x = q.left - h.left + q.width / 2, fd = nh / nw < 1.5;
+  return tela ? { x, t1: 'Feliz', t2: String(ano), y1: y0 + H * 0.49, f1: W * 0.115, y2: y0 + H * 0.49 + W * 0.34, f2: W * 0.385 } : { x, t1: 'Feliz', t2: String(ano), y1: y0 + W * (fd ? 540 : 850) / 1080, f1: W * 112 / 1080, y2: y0 + W * (fd ? 865 : 1200) / 1080, f2: W * 400 / 1080 };
+}
+function tmpLogoParado(host, g, src) { if (host.querySelector('.tmplgp')) return; const i = document.createElement('img'), l = Math.max(20, g.f1 * 1.15); i.className = 'tmplgp'; i.alt = ''; i.src = src; i.style.cssText = `width:${l}px;height:${l}px;left:${g.x - l / 2}px;top:${g.y1 - g.f1 * 1.15 - l}px`; host.appendChild(i); }
+/* a cada 3 toques no logo, um foguete explode em logos (os fogos comuns continuam) */
+let tmpToques = 0;
+function tmpToque() {
+  tmpSolta(); if (reduceMotion() || !tmpDe() || ++tmpToques % 3 || document.querySelector('.tmpltela')) return;
+  tmpLogo().then((src) => { const h = document.createElement('div'); h.className = 'tmpltela'; document.body.appendChild(h); fogosLogos(h, { src, focos: [[0.5, 0.36, 0]], fim: () => h.remove() }); }).catch(() => {});
 }
 /* fogos por cima da tela: não recebem toque e somem sozinhos */
 function tmpSolta(focos, ms) {
@@ -1439,10 +1453,14 @@ function tmpFaisca(id) {
   });
 }
 /* status publicado com o cartão: os fogos são soltos na hora por quem abre (a foto guardada é parada) */
-const tmpStFx = (s) => (s && s.image && s.stickers && s.stickers.fx === 'fogos' && tmpLigado() && !reduceMotion() ? '<canvas class="tmpst" aria-hidden="true"></canvas>' : '');
+const tmpStFx = (s) => (s && s.image && s.stickers && s.stickers.fx === 'fogos' ? `<canvas class="tmpst"${tmpLigado() && !reduceMotion() ? '' : ' data-p="1"'} aria-hidden="true"></canvas>` : '');
 function tmpStAnda(raiz) {
   const c = raiz && raiz.querySelector('canvas.tmpst'); if (!c || c.dataset.on) return; c.dataset.on = '1';
-  try { fogos(c, { repete: true, parado: () => raiz.classList.contains('paused') }); } catch { c.remove(); }
+  const host = c.parentElement, parado = () => raiz.classList.contains('paused'), T = celular() && temporadaDe(), img = host.querySelector('#stzone img') || host.querySelector('img');
+  const segue = () => { if (!c.isConnected) return; if (c.dataset.p) return c.remove(); try { fogos(c, c.dataset.f ? { ms: 4100, focos: [[0.2, 0.2, 0], [0.8, 0.3, 350], [0.5, 0.14, 800], [0.15, 0.4, 1300], [0.85, 0.16, 1800], [0.35, 0.3, 2300], [0.65, 0.2, 2600]], parado, fim: () => c.remove() } : { repete: true, parado }); } catch { c.remove(); } };
+  if (!T || !img || (ui.modal === 'tmpcartao' && !c.dataset.p && ui.tmpLgs === img.src)) return c.dataset.f ? c.remove() : segue(); /* no cartão: uma vez por desenho */
+  if (!c.dataset.p) segue(); /* tudo misturado: os fogos comuns começam junto com os que explodem em logos */
+  tmpLogo().then(async (src) => { await img.decode(); if (!c.isConnected) return; const g = tmpGeo(img, host, T.ano); if (c.dataset.p) { tmpLogoParado(host, g, src); return segue(); } if (ui.modal === 'tmpcartao') ui.tmpLgs = img.src; fogosLogos(host, { src, geo: g, parado }); }).catch(() => c.dataset.p && c.remove());
 }
 /* ---- cartão de Ano Novo: status (9:16) ou feed (4:5), com a frase do UniRad ou a da pessoa ---- */
 async function tmpAbreCartao() {
@@ -1466,7 +1484,7 @@ function modalTmpCartao() {
   const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return ''; const fd = c.fmt === 'feed';
   const img = s.err ? `<div class="naocar"><p><b>Não deu certo.</b>${esc(s.err)}</p><button class="btn" data-action="tmp-denovo">Tentar de novo</button></div>`
     : !s.src ? `<div class="tmpcv ${fd ? 'fd' : ''} indo" role="status"><i class="bspin" aria-hidden="true"></i> Montando seu cartão…</div>`
-    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}">${!fd && !reduceMotion() ? '<canvas class="tmpst" aria-hidden="true"></canvas>' : ''}</div>`;
+    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}"><canvas class="tmpst"${fd ? ' data-f="1"' : ''}${reduceMotion() ? ' data-p="1"' : ''} aria-hidden="true"></canvas></div>`;
   const off = s.src && !s.stBusy ? '' : ' disabled';
   return sheet('Cartão de Ano Novo', `<div class="sobox tmpc"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
     ${img}<button type="button" class="btn out sm tmptr" data-action="tmp-frase">${ic('edit', 18)} Trocar a frase</button>
@@ -3648,20 +3666,24 @@ const temPlanoC = () => { const u = ui.user; return !!(u && u.selo && u.selo.ver
 const RAD_PLUS = [['chassi', 'Chassi na mão'], ['kvmas', 'kV e mAs no ponto'], ['rosa', 'Outubro Rosa'], ['avental', 'Avental é estilo'], ['fratura', 'Achei a fratura'], ['repete', 'Repetir? Nem pensar'], ['noturno', 'Plantão noturno'], ['colega', 'Boa, colega!'], ['marcador', 'Marcador sempre'], ['nota10', 'Técnico nota 10']];
 const temPlusC = () => { const s = ui.user && ui.user.selo; return !!(s && s.verde && /plus|fundador/.test(s.plano || '')); };
 const RAD_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida']; /* liberadas para todo mundo; as outras ficam apagadas com cadeado */
-const radLivre = (k) => temPlanoC() || RAD_GRATIS.includes(k);
+const radLivre = (k) => temPlanoC() || FIG_TEMP_T.some((x) => x[0] === k) || RAD_GRATIS.includes(k);
 /* figurinhas no chat e nos comentários: 6 grátis para todos (as 5 do status + Café e contraste); as outras com cadeado.
    O servidor confere o plano de novo (worker/figs.js). */
+/* figurinhas da temporada: grátis para todos; só aparecem na bandeja durante a data. As já enviadas continuam aparecendo */
+const FIG_TEMP = { 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_TEMP_T = Object.values(FIG_TEMP).flat();
+const figTemp = () => { const T = tmpDe(); return (T && FIG_TEMP[T.id]) || []; };
+const figTempH = (cls, a, d) => { const l = figTemp(); return l.length ? `<h4 class="sxradh figtemp">Ano Novo <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : ''; };
 const FIG6 = [...RAD_GRATIS, 'cafe'];
-const figLivre = (k) => FIG6.includes(k) || (RAD_FIGS.some((x) => x[0] === k) ? temPlanoC() : temPlusC());
+const figLivre = (k) => FIG_TEMP_T.some((x) => x[0] === k) || FIG6.includes(k) || (RAD_FIGS.some((x) => x[0] === k) ? temPlanoC() : temPlusC());
 const figKey = (t) => { const m = /^\[fig:([a-z0-9]{2,20})\]$/.exec(String(t || '')); return m && radNome(m[1]) ? m[1] : ''; };
 const figCmt = (k) => `<div class="ctext cfig"><img src="/fig/rad/${k}.svg" alt="Figurinha: ${esc(radNome(k))}"></div>`;
 const figTray = (ctx) => { const b = (l) => l.map(([k, n]) => `<button type="button" class="sxradb${figLivre(k) ? '' : ' lock'}" data-action="fig-pick" data-k="${k}" data-ctx="${ctx}" aria-label="${esc(n)}${figLivre(k) ? '' : ' (com selo)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${figLivre(k) ? '' : `<i>${ic('lock', 12)}</i>`}</button>`).join('');
-  return `<div class="figtray" role="dialog" aria-label="Figurinhas"><div class="figtrh"><b>Figurinhas</b><button type="button" class="ghost" data-action="fig-close" aria-label="Fechar figurinhas">${ic('x', 18)}</button></div><div class="figscroll">
+  return `<div class="figtray" role="dialog" aria-label="Figurinhas"><div class="figtrh"><b>Figurinhas</b><button type="button" class="ghost" data-action="fig-close" aria-label="Fechar figurinhas">${ic('x', 18)}</button></div><div class="figscroll">${figTempH(' figg', 'fig-pick', (k) => `data-k="${k}" data-ctx="${ctx}"`)}
     <h4 class="sxradh">Grátis para todos</h4><div class="sxrad figg">${b(RAD_FIGS.filter(([k]) => FIG6.includes(k)))}</div>
     <h4 class="sxradh">Radiologia ${temPlanoC() ? '' : `<small>${ic('lock', 12)} com o selo</small>`}</h4><div class="sxrad figg">${b(RAD_FIGS.filter(([k]) => !FIG6.includes(k)))}</div>
     <h4 class="sxradh">Plus ${temPlusC() ? '' : `<small>${ic('lock', 12)} do plano Plus</small>`}</h4><div class="sxrad figg">${b(RAD_PLUS)}</div></div></div>`; };
-const radNome = (k) => ((RAD_FIGS.find((x) => x[0] === k) || RAD_PLUS.find((x) => x[0] === k) || [0, ''])[1]);
-const radFigHtml = () => `<h4 class="sxradh">Radiologia ${temPlanoC() ? '' : `<small>5 liberadas · ${ic('lock', 12)} as outras com selo</small>`}</h4><div class="sxrad">${RAD_FIGS.map(([k, n]) => `<button type="button" class="sxradb${radLivre(k) ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" aria-label="${esc(n)}${radLivre(k) ? '' : ' (dos planos)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${radLivre(k) ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>
+const radNome = (k) => ((RAD_FIGS.find((x) => x[0] === k) || RAD_PLUS.find((x) => x[0] === k) || FIG_TEMP_T.find((x) => x[0] === k) || [0, ''])[1]);
+const radFigHtml = () => `${figTempH('', 'sx-rad', (k) => `data-r="${k}"`)}<h4 class="sxradh">Radiologia ${temPlanoC() ? '' : `<small>5 liberadas · ${ic('lock', 12)} as outras com selo</small>`}</h4><div class="sxrad">${RAD_FIGS.map(([k, n]) => `<button type="button" class="sxradb${radLivre(k) ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" aria-label="${esc(n)}${radLivre(k) ? '' : ' (dos planos)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${radLivre(k) ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>
   <h4 class="sxradh">Plus ${temPlusC() ? '' : `<small>${ic('lock', 12)} do plano Plus</small>`}</h4><div class="sxrad">${RAD_PLUS.map(([k, n]) => `<button type="button" class="sxradb${temPlusC() ? '' : ' lock'}" data-action="sx-rad" data-r="${k}" data-plus="1" aria-label="${esc(n)}${temPlusC() ? '' : ' (do plano Plus)'}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy">${temPlusC() ? '' : `<i>${ic('lock', 14)}</i>`}</button>`).join('')}</div>`;
 function stFigOpcoes() {
   const sn = ui.sharePost && ui.sharePost.foto ? ui.sn : null, so = !!(sn && !sn.fila && Store.mode === 'api'), api6 = Store.mode === 'api' && !(sn && sn.fila);
@@ -11237,7 +11259,7 @@ async function cliques(ev) {
     if (a === 'go-forgot') { const em = document.querySelector('form[data-form=login] input[name=email]'); ui.forgotEmail = em ? em.value.trim() : ''; ui.forgotSent = false; ui.screen = 'forgot'; if (ui.relog) ui.relog.n += 1; pushH(); return pintaEntrada(); }
     if (a === 'go-welcome') { history.back(); return; }
     if (a === 'pick-region') { ui.regionPick = Number(el.dataset.id); document.getElementById('picked').innerHTML = pickedHtml(); document.getElementById('reglist').innerHTML = regionListHtml(); return; }
-    if (a === 'go-home') { if (el.classList.contains('homebtn')) tmpSolta(); if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
+    if (a === 'go-home') { if (el.classList.contains('homebtn')) tmpToque(); if (ui.tab !== 'inicio') { popSilently(); ui.tab = 'inicio'; } window.scrollTo(0, 0); return refresh(); }
     if (a === 'tab') {
       for (const k of ['meusposts', 'meusalvos', 'ofcprof', 'ofcsalvos']) if (falhas[k]) zera(k); /* voltou ao Perfil: tenta de novo */
       const t = el.dataset.t;
