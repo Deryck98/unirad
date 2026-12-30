@@ -1544,7 +1544,7 @@ function conqVe() {
    id: [emoji, nome, como ganhar, cor]. As contas são do servidor e só valem com o nome (nada de anônimo). A coleção é só da pessoa;
    os outros veem apenas o título que ela escolheu, ao lado do nome. */
 const TIT = {
-  plantao: ['🛡️', 'Sobrevivente de plantão', 'Responda ao Termômetro do plantão em 10 dias. O Termômetro chega em breve', 'a'], torax: ['🫁', 'Rei ou Rainha do tórax', 'Acerte 20 perguntas de tórax no quiz', 'b'], tira: ['💡', 'Tira-dúvidas', 'Tenha 3 respostas escolhidas como a melhor', 'c'],
+  plantao: ['🛡️', 'Sobrevivente de plantão', 'Responda “Como foi o plantão hoje?”, no Início, em 10 dias', 'a'], torax: ['🫁', 'Rei ou Rainha do tórax', 'Acerte 20 perguntas de tórax no quiz', 'b'], tira: ['💡', 'Tira-dúvidas', 'Tenha 3 respostas escolhidas como a melhor', 'c'],
   olho: ['🩻', 'Olho de raio-X', 'Acerte 50 perguntas no quiz “Que exame é esse?”', 'd'], tremer: ['🎯', 'Sem tremer', 'Jogue o quiz 7 dias seguidos', 'e'], mestre: ['📐', 'Mestre do posicionamento', 'Tenha 10 respostas escolhidas como a melhor', 'b'],
   coruja: ['🦉', 'Coruja do plantão', 'Publique ou comente em 3 madrugadas (de 0h a 5h59)', 'f'], anfitriao: ['👋', 'Anfitrião da região', 'Dê boas-vindas a 10 colegas, no botão “Dar oi”', 'a'], ouro: ['🏆', 'Pergunta de ouro', 'Faça uma dúvida que receba 10 respostas', 'c'],
   curioso: ['🔎', 'Curioso de carteirinha', 'Compartilhe 5 curiosidades do “Você sabia?”', 'd'], papo: ['💬', 'Bom de papo', 'Escreva 50 comentários', 'e'], turma: ['🚀', 'Primeira turma', 'Crie a sua conta em 2026, o ano de lançamento do app', 'f']
@@ -1566,13 +1566,13 @@ function modalColecao() {
   const cq = CONQS.map(([id, e, n]) => `<span class="colb ${tem.has(id) ? 'ok ca' : 'fec'}">${colBola(e, tem.has(id), 'a', 12)}<b>${n}</b></span>`).join('');
   const regra = (e, n, r) => `<li><i aria-hidden="true">${e}</i><span><b>${n}</b><small>${r}.</small></span></li>`;
   return sheet('Minha coleção', `<div class="col3x"><div class="colt"><span>Título ao lado do nome</span>${us ? `<span class="colt3">${us}<button type="button" class="linkbtn" data-action="tit-tira">Tirar</button></span>` : '<span class="muted">Nenhum escolhido</span>'}</div>${ts}<h4>Conquistas <small>${CONQS.filter((c) => tem.has(c[0])).length} de ${CONQS.length}</small></h4><div class="colg c5">${cq}</div>
-    <h4>Como ganhar</h4><ul class="colr">${Object.values(TIT).map((t) => regra(t[0], t[1], t[2])).join('')}${CONQS.map((c) => regra(c[1], c[2], c[3])).join('')}</ul><p class="muted small colp">O que você faz como anônimo nunca conta aqui, para não revelar quem foi. Só você vê a sua coleção: os colegas veem apenas o título que você escolher.</p></div>`);
+    <h4>Como ganhar</h4><ul class="colr">${Object.keys(TIT).map((k) => regra(TIT[k][0], TIT[k][1], titRegra(k))).join('')}${CONQS.map((c) => regra(c[1], c[2], c[3])).join('')}</ul><p class="muted small colp">O que você faz como anônimo nunca conta aqui, para não revelar quem foi. Só você vê a sua coleção: os colegas veem apenas o título que você escolher.</p></div>`);
 }
 MODAIS_EXTRA.titver = () => {
   const k = ui.titK, t = TIT[k], x = ui.col && ui.col.itens.find((y) => y.id === k); if (!t || !x) return '';
   const u = ui.user, vs = k === 'torax' ? ['torax', 'torax:f'] : [k], ex = (v) => `<div class="titex"><b>${esc(u.name)}</b>${selo(u)}${titSelo(v)}</div>`;
   const uso = (v) => (u.titulo === v ? '<button type="button" class="btn out" data-action="tit-tira">Tirar de perto do nome</button>' : `<button type="button" class="btn" data-action="tit-usa" data-id="${v}">${vs.length > 1 ? 'Usar ' + titNome(v) : 'Usar ao lado do nome'}</button>`);
-  return sheet(x.ganho ? 'Título ganho' : 'Título bloqueado', `<div class="col3x titd"><span class="colb ${x.ganho ? 'ok c' + t[3] : 'fec'} gr">${colBola(t[0], x.ganho, t[3], 20)}</span><h2>${t[1]}</h2><p><b>Como ganhar:</b> ${t[2]}.</p>${x.ganho ? `${ex(vs.includes(u.titulo) ? u.titulo : vs[0])}${vs.map(uso).join('')}<p class="muted small">Você pode trocar ou tirar quando quiser.</p>` : `<div class="titb"><u style="width:${(x.n / x.meta) * 100}%"></u></div><p class="muted small">${x.n} de ${x.meta}</p>`}</div>`);
+  return sheet(x.ganho ? 'Título ganho' : 'Título bloqueado', `<div class="col3x titd"><span class="colb ${x.ganho ? 'ok c' + t[3] : 'fec'} gr">${colBola(t[0], x.ganho, t[3], 20)}</span><h2>${t[1]}</h2><p><b>Como ganhar:</b> ${titRegra(k)}.</p>${x.ganho ? `${ex(vs.includes(u.titulo) ? u.titulo : vs[0])}${vs.map(uso).join('')}<p class="muted small">Você pode trocar ou tirar quando quiser.</p>` : `<div class="titb"><u style="width:${(x.n / x.meta) * 100}%"></u></div><p class="muted small">${x.n} de ${x.meta}</p>`}</div>`);
 }; VOLTA_UM.add('titver');
 async function titUsa(el, v) {
   if (!(await faz(el, async () => { const r = await Store.tituloUsar(v); ui.user.titulo = r.titulo; if (ui.col) ui.col.titulo = r.titulo; }, 'Salvando…'))) return;
@@ -1593,6 +1593,7 @@ function titVe(l) {
     const f = document.querySelector('.festa'); if (f) { f.dataset.t = 'conq'; f.dataset.me = '1'; }
   }, 900);
 }
+const titRegra = (k) => TIT[k][2] + (k === 'plantao' && !ui.user.termo ? '. Chega em breve' : '');
 const titSabe = () => { if (ui.user && ui.user.titulos && !atuOn()) Store.tituloSabe().catch(() => {}); }; /* compartilhou a curiosidade do dia (nunca como anônimo) */
 /* 6) anel do status: enquanto houver status novo à vista no Início, dá uma volta devagar e descansa. É uma camada do próprio botão (::before),
    sem mexer na página; parou de aparecer (outra aba, janela aberta, app fora da tela), o relógio também para */
@@ -1704,6 +1705,109 @@ function modalSabe() {
   const s = ui.shareOut; if (!s || !s.sabe) return '';
   return sheet('Compartilhar curiosidade', `<div class="sobox">${s.err ? `<p class="muted">${esc(s.err)}</p>` : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Montando o cartão…</p>'
     : `<img class="soimg retroimg" src="${s.src}" alt="${s.alt}">${s.st ? `<button class="btn big" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>` : ''}<button class="btn big out" data-action="retro-share">${ic('out', 20)} Compartilhar fora do app</button>`}</div>`);
+}
+/* ===== TERMÔMETRO DO PLANTÃO E REGIÃO DA SEMANA (celular) =====
+   Um voto por dia, no horário da região da pessoa. O servidor guarda que ela votou, nunca em quê: "seu voto" é uma marca só deste aparelho,
+   apagada ao sair da conta. O resultado (e o Compartilhar) só existe com 10 votos da região no dia. ui.termo: { u, dia, votei, v, res } */
+const TERMO_K = 'unirad_termo', TERMO_MIN = 10, TERMO = [['calmo', '😌', 'Tranquilo', '#2fa866'], ['corre', '🏃', 'Corrido', '#f5b301'], ['caos', '🌋', 'Caótico', '#e2552d']];
+const termoDia = () => new Date(Date.now() - ([12, 18, 19].includes(Number(ui.user.region)) ? 4 : 3) * 3600000).toISOString().slice(0, 10);
+const regHoje = () => viewName('mine');
+function termoEst() {
+  const dia = termoDia(), u = ui.user.id; if (ui.termo && ui.termo.dia === dia && ui.termo.u === u) return ui.termo;
+  let g = null; try { g = JSON.parse(localStorage.getItem(TERMO_K)); } catch { /* sem a marca */ }
+  g = g && g.u === u && g.dia === dia && TERMO[g.v] ? g : null; termoEm = 0;
+  return (ui.termo = { u, dia, votei: !!g, v: g ? g.v : null, res: null });
+}
+function termoGuarda(t) { if (t.v === null) { try { localStorage.removeItem(TERMO_K); } catch { /* ignorado */ } } else lsSet(TERMO_K, JSON.stringify({ u: t.u, dia: t.dia, v: t.v })); }
+const termoPct = (r) => { const t = r[0] + r[1] + r[2]; return r.map((n) => Math.round((n / t) * 100)); };
+/* "51% corrido"; empate mostra os dois */
+const termoFrase = (r) => { const m = Math.max(...r), p = termoPct(r); return TERMO.map((x, i) => (r[i] === m ? `${p[i]}% ${x[2].toLowerCase()}` : '')).filter(Boolean).join(' e '); };
+const inicioCheio = () => Store.mode === 'api' && !!ui.user && celular() && ui.cat === 'tudo';
+function termoCartao() {
+  if (!inicioCheio() || !ui.user.termo) return '';
+  const t = termoEst(), abre = `<section class="idc tmo" id="tmo" aria-label="Como foi o plantão hoje?"><div class="tmoh"><b>Como foi o plantão hoje?</b><small>${t.votei ? `${esc(regHoje())} · hoje` : 'Um voto por dia'}</small></div>`;
+  if (!t.votei) return `${abre}<div class="tmop">${TERMO.map(([k, e, l], i) => `<button type="button" class="tmob ${k}" data-action="termo-voto" data-v="${i}"><i aria-hidden="true">${e}</i>${l}</button>`).join('')}</div><p class="tmon">${ic('lock', 14)} Ninguém vê o seu voto. Só a soma da região.</p></section>`;
+  if (!t.res) return `${abre}<div class="tmok" role="status">${ic('check', 18)}<span>Voto guardado${t.v === null ? '' : `: <b>${TERMO[t.v][2].toLowerCase()}</b>`}<small>O resultado aparece quando a região tiver ${TERMO_MIN} votos hoje.</small></span></div></section>`;
+  const p = termoPct(t.res), n = t.res[0] + t.res[1] + t.res[2];
+  return `${abre}<div class="tmor">${TERMO.map(([k, e, l], i) => `<div class="tmol ${k}${i === t.v ? ' meu' : ''}"><i aria-hidden="true">${e}</i><span class="tmot"><span>${l}${i === t.v ? '<em>seu voto</em>' : ''}</span><b>${p[i]}%</b></span><span class="tmox"><u style="width:${p[i]}%"></u></span></div>`).join('')}</div><div class="tmof"><p class="tmon">${n} votos na sua região. Amanhã tem de novo.</p><button type="button" class="btn small out" data-action="termo-share">${ic('out', 16)} Compartilhar</button></div></section>`;
+}
+function termoPinta(anda) {
+  const e = document.getElementById('tmo'); if (!e || ui.tab !== 'inicio') return;
+  const h = termoCartao(), x = document.createElement('div'); x.innerHTML = h; if (!x.firstElementChild) return e.remove(); if (x.firstElementChild.outerHTML === e.outerHTML) return;
+  const tinha = !!e.querySelector('.tmor'); e.replaceWith(x.firstElementChild);
+  if (anda && !tinha && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('#tmo u').forEach((u) => u.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' }));
+}
+/* abriu o Início: no máximo uma leitura a cada 2 minutos, junto com as publicações */
+let termoEm = 0, termoVez = 0;
+async function termoCarrega() {
+  if (!inicioCheio()) return; if (ui.user.termo) termoEst(); if (Date.now() - termoEm < 120000) return; termoEm = Date.now();
+  const u = ui.user, vez = termoVez;
+  try {
+    const r = await Store.termometro(); if (ui.user !== u) return;
+    if (r.on && !u.termo) u.termo = true;
+    if (r.on && vez === termoVez) { const t = termoEst(); if (t.dia === r.dia) { t.res = r.res; if (t.votei !== r.votei) { t.votei = r.votei; if (!r.votei) { t.v = null; termoGuarda(t); } } } }
+    ui.regsem = r.semana || null; if (document.getElementById('tmo')) termoPinta(); regPoe();
+  } catch { termoEm = 0; /* sem internet: fica como está; tenta na próxima */ }
+}
+async function termoVota(v) {
+  const t = termoEst(); if (t.votei || !TERMO[v]) return termoPinta();
+  const antes = t.res, outro = t.tentou !== undefined && t.tentou !== v; termoVez++;
+  t.votei = true; t.v = v; if (antes) t.res = antes.map((n, i) => n + (i === v ? 1 : 0)); termoPinta(true); /* na hora: a resposta do servidor só confirma */
+  try {
+    const r = await Store.termoVota(v); t.res = r.res; delete t.tentou;
+    if (r.ja && (outro || !('falhou' in t))) t.v = null; /* já tinha votado (em outro aparelho): não dá para saber em quê */
+    termoGuarda(t);
+  } catch (e) { t.votei = false; t.v = null; t.res = antes; t.tentou = v; t.falhou = 1; toast('Não deu certo', true); }
+  termoVez++; if (ui.termo === t) termoPinta(true);
+}
+/* cartão 9:16 do dia, no estilo do Mural de atrasos: só a soma da região, nunca o voto da pessoa */
+async function termoImagem(d, dark) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); if (!x) return null;
+  const C = dark ? { top: '#0b1f3a', bot: '#05080f', card: '#161e2f', text: '#e6ebf5', muted: '#93a1bb', line: '#27324a' } : { top: '#0b1f3a', bot: '#1f6feb', card: '#ffffff', text: '#14213a', muted: '#5f6b80', line: '#e6ebf3' };
+  const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji"';
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.top); g.addColorStop(1, C.bot); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 250, 84, 0, Math.PI * 2); x.fill(); if (em) x.drawImage(em, W / 2 - 80, 170, 160, 160);
+  x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 416);
+  x.font = `600 52px ${SANS}`; x.fillStyle = 'rgba(255,255,255,.86)'; x.fillText(`${d.reg} hoje:`, W / 2, 560);
+  let t = 112, L; do { t -= 4; x.font = `800 ${t}px ${SANS}`; L = wrapLines(x, d.frase, W - 144); } while (L.length > 1 && t > 72);
+  x.fillStyle = '#fff'; let y = 580 + t; for (const l of L.slice(0, 3)) { x.fillText(l, W / 2, y); y += t * 1.12; }
+  const CX = 72, CW = W - 144, P = 64, CY = y - t * 1.12 + 84, alt = P + 80 + 3 * 190 + 60;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, alt, 44); x.fillStyle = C.card; x.fill(); x.restore();
+  x.textAlign = 'left'; x.fillStyle = C.muted; x.font = `600 36px ${SANS}`; x.fillText('COMO FOI O PLANTÃO HOJE?', CX + P, CY + P + 30); x.textAlign = 'right'; x.fillText(d.dia.slice(8) + '/' + d.dia.slice(5, 7), CX + CW - P, CY + P + 30);
+  const p = termoPct(d.res), BX = CX + P + 100, BW = CW - 2 * P - 100;
+  TERMO.forEach(([, e, l, cor], i) => {
+    const by = CY + P + 100 + i * 190; x.textAlign = 'left'; x.fillStyle = C.text; x.font = `64px ${EMO}`; x.fillText(e, CX + P - 4, by + 92);
+    x.font = `600 46px ${SANS}`; x.fillText(l, BX, by + 52); x.textAlign = 'right'; x.font = `800 54px ${SANS}`; x.fillText(p[i] + '%', BX + BW, by + 54);
+    rrect(x, BX, by + 78, BW, 26, 13); x.fillStyle = C.line; x.fill(); if (p[i]) { rrect(x, BX, by + 78, Math.max(26, (BW * p[i]) / 100), 26, 13); x.fillStyle = cor; x.fill(); }
+  });
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `400 36px ${SANS}`; x.fillText('O voto é secreto. E o seu plantão, como foi?', W / 2, 1640);
+  x.fillStyle = '#fff'; x.font = `800 60px ${SANS}`; x.fillText('unirad.app.br', W / 2, 1714); x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1744, 120, 8);
+  return await new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.92)); /* JPEG: cabe no limite de envio de foto do status */
+}
+async function termoShare() {
+  const t = termoEst(); if (!t.votei || !t.res) return termoPinta();
+  const d = { reg: regHoje(), dia: t.dia, res: [...t.res], frase: termoFrase(t.res) }, tx = `${d.reg} hoje: ${d.frase}`;
+  const s = ui.shareOut = { id: 'termo', termo: true, url: SITE, alt: esc(`${tx}. Como foi o plantão hoje?`), outro: 'do UniRad', arq: 'unirad-plantao.jpg', wa: `${tx}. E o seu plantão, como foi? ${SITE}`, st: Store.mode === 'api' };
+  soCopy(s); openOver('shareout');
+  try {
+    const blob = await termoImagem(d, document.documentElement.dataset.theme === 'dark'); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.blob = blob; s.file = new File([blob], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* região da semana: a maior PARTE dos cadastrados que abriu o app em 7 dias (o servidor só escolhe com 20 pessoas ou mais). Só regiões */
+function regSemana() {
+  const r = ui.regsem; if (!r || !inicioCheio() || ui.view === 'seguindo' || String(ui.view) === String(r.reg)) return '';
+  const meu = Number(ui.user.region) === r.reg;
+  return `<section class="idc rgs" id="rgs" aria-label="Região da semana"><i class="rgi" aria-hidden="true">${meu ? '🎉' : '🏆'}</i><div class="rgt"><small>Região da semana</small><b>${meu ? `É a sua: ${esc(viewName(r.reg))}!` : esc(viewName(r.reg))}</b><span>${r.pct}% dos colegas ${meu ? 'daqui' : 'de lá'} passaram por aqui nos últimos 7 dias${meu ? '. Obrigado!' : ''}</span></div>${meu ? '<button type="button" class="btn small" data-action="invite">Chamar colegas</button>' : `<button type="button" class="btn small out" data-action="rgs-ver" data-v="${r.reg}">Ver o que rola lá</button>`}</section>`;
+}
+/* chegou depois das publicações: entra só se o lugar dele ainda estiver abaixo da tela (nada pula na frente de quem lê) */
+function regPoe() {
+  if (document.getElementById('rgs') || ui.tab !== 'inicio' || !ui.posts) return; const h = regSemana(), p = [...document.querySelectorAll('main.feed>.post')], a = p[Math.min(2, p.length) - 1];
+  if (h && a && a.getBoundingClientRect().bottom > innerHeight - 60) a.insertAdjacentHTML('afterend', h);
 }
 /* ===== DATAS ESPECIAIS (temporadas.js): o app se enfeita sozinho e volta ao normal sozinho. Hoje: Ano Novo =====
    Só no celular. Sem banco: a data decide. Desliga em Configurações › "Efeitos de datas" (fica guardado neste aparelho).
@@ -5225,7 +5329,7 @@ function ofcSuggest() {
 function feedCards(posts) {
   if (!posts.length) return '';
   const tr = trendBar(), sg = suggestBar(), of = ofcSuggest(), gs = gInicio(), at = (n) => Math.min(n, posts.length) - 1;
-  return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === 0 ? sabeCartao() : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
+  return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === 0 ? sabeCartao() : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(2) ? regSemana() : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
 }
 function screenHome() {
   return `<main class="feed">
@@ -5238,6 +5342,7 @@ function screenHome() {
     ${viewSwitch(Store.mode === 'api')}
     ${shortcuts()}
     ${retroConvite()}
+    ${termoCartao()}
     ${composer()}
     ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || sabeCartao() + (ui.view === 'seguindo' ? segVazio() : catEmpty())}
     ${moreHtml()}
@@ -10002,6 +10107,7 @@ async function refresh({ quiet = false } = {}) {
   const scope = scopeOf(ui.view);
   try {
     if (ui.tab === 'inicio') {
+      termoCarrega();
       const posts = await Store.posts({ scope, cat: ui.cat });
       if (seq !== ui.seq) return;
       ui.posts = ui.cat === 'concursos' ? ccOrdem(posts.posts) : posts.posts; ui.segue = !!posts.segue; ui.more = posts.more; ui.moreFail = false; ui.homeK = homeKey(); zera('inicio');
@@ -11086,6 +11192,7 @@ async function cliques(ev) {
         stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = c ? { id: c.id } : null;
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
         if (s.fx) Object.assign(ui.sn, { fx: s.fx, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* data especial: como qualquer status, respeita o modo anônimo */
+        if (s.termo) Object.assign(ui.sn, { anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* Termômetro: idem */
         if (s.sabe) Object.assign(ui.sn, { sabe: true, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* Você sabia?: idem */
         if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
         s.stBusy = false; return openOver('stedit');
@@ -11114,6 +11221,9 @@ async function cliques(ev) {
     if (a === 'retro-x') { lsSet(RETRO_X, Date.now()); return render(); }
     if (a === 'sabe-x') { lsSet(SABE_X, curiosidade().dia); return render(); }
     if (a === 'sabe-abre') return sabeAbre();
+    if (a === 'termo-voto') return termoVota(Number(el.dataset.v));
+    if (a === 'termo-share') return termoShare();
+    if (a === 'rgs-ver') { ui.view = Number(el.dataset.v); window.scrollTo(0, 0); return refresh(); }
     if (a === 'retro-share') {
       const s = ui.shareOut; if (!s || !s.file) return;
       if (s.canFiles) { try { await navigator.share({ files: [s.file], text: s.tx || 'Meu 2026 no UniRad' }); if (s.sabe) titSabe(); } catch { /* cancelado */ } return; }
@@ -11888,7 +11998,7 @@ async function clearLocalData(comRasc) { /* comRasc: mantém os rascunhos (cada 
   if (!comRasc) rascLimpa(); ui.formIni = null; tent.clear();
   try { if (window.caches) { /* os arquivos do app (sem nada da pessoa) ficam: sem eles o app não abriria sem internet depois de sair */
     for (const k of await caches.keys()) { if (!/^unirad-v\d+$/.test(k)) { await caches.delete(k); continue; } const c = await caches.open(k); for (const r of await c.keys()) if (/^\/(api|p|s|cv)\//.test(new URL(r.url).pathname)) await c.delete(r); } } } catch { /* ignorado */ }
-  try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); } catch { /* ignorado */ }
+  try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); localStorage.removeItem(TERMO_K); } catch { /* ignorado */ }
 }
 function resetSession() {
   atuSet(false); /* sair da conta desliga o modo UniRad */

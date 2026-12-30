@@ -425,6 +425,8 @@ const api = {
   communityPosts(id) { return call('GET', `/posts?scope=brasil&cat=tudo&community=${id}`); },
   toggleLike(id, reaction, on) { return call('POST', `/posts/${id}/like`, { reaction, on }); }, /* on: true põe, false tira; repetir o mesmo pedido não muda nada */
   addComment(id, text, anon, parent, cid) { return call('POST', `/posts/${id}/comments`, { text, anon, parent: parent || undefined, cid }); },
+  termometro() { return call('GET', '/termometro'); },
+  termoVota(v) { return call('POST', '/termometro', { v }); },
   titulos() { return call('GET', '/titulos'); },
   tituloUsar(id) { return call('POST', '/titulos/usar', { id }); },
   tituloSabe() { return call('POST', '/titulos/sabe', {}); },

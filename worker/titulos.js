@@ -16,7 +16,7 @@ export async function hasTitulos(env) {
   return ok;
 }
 /* hora da pessoa pela região do CRTR: 12 (MS e MT), 18 (RO e AC) e 19 (AM e RR) usam UTC-4; as outras, UTC-3 */
-const fusoDe = (reg) => ([12, 18, 19].includes(Number(reg)) ? 4 : 3) * HORA;
+export const fusoDe = (reg) => ([12, 18, 19].includes(Number(reg)) ? 4 : 3) * HORA;
 /* madrugada: de 0h a 5h59 */
 export const deMadrugada = (user, t = Date.now()) => (t - fusoDe(user.region)) % DAY < 6 * HORA;
 /* pergunta de tórax: a palavra "tórax" no enunciado ou na resposta certa (o quiz não tem um tema só de tórax) */
@@ -26,7 +26,8 @@ export function ehTorax(q) { let r = ''; try { r = JSON.parse(q.ops)[q.certa] ||
 async function contar(env, u, ids, linhas) {
   const n = {}, quer = (k) => ids.includes(k), id = u.id, q = (sql, ...a) => env.DB.prepare(sql).bind(...a), jobs = [];
   const vai = (p, f) => jobs.push(p.then(f).catch(() => { /* tabela que ainda não existe: fica em zero */ }));
-  for (const k of ['plantao', 'curioso']) if (quer(k)) n[k] = (linhas.get(k) || {}).n || 0;
+  if (quer('curioso')) n.curioso = (linhas.get('curioso') || {}).n || 0;
+  if (quer('plantao')) vai(q('SELECT COUNT(*) AS n FROM plantao_votou WHERE user_id = ?', id).first(), (r) => { n.plantao = r.n; }); /* dias em que respondeu ao Termômetro (1 linha por dia) */
   if (quer('turma')) { const c = Number(u.created_at) - 3 * HORA; n.turma = c >= Date.UTC(2026, 0, 1) && c < Date.UTC(2027, 0, 1) ? 1 : 0; }
   if (quer('olho') || quer('tremer')) vai(q('SELECT acertos, recorde FROM quiz_placar WHERE user_id = ?', id).first(), (r) => { n.olho = (r && r.acertos) || 0; n.tremer = (r && r.recorde) || 0; });
   if (quer('torax')) vai(q('SELECT p.ops, p.certa, p.enunciado, COUNT(*) AS c FROM quiz_respostas r JOIN quiz_perguntas p ON p.id = r.pergunta_id WHERE r.user_id = ? AND r.certo = 1 GROUP BY p.id', id).all(), (r) => { n.torax = r.results.reduce((s, x) => s + (ehTorax(x) ? x.c : 0), 0); });
