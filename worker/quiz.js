@@ -93,6 +93,7 @@ export async function quizApi(req, env, user, p, m, url, h) {
     await env.DB.prepare(`INSERT INTO quiz_placar (user_id, seq, recorde, ultimo_dia, semana, pts_semana, acertos, pontos, region, esconder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
       ON CONFLICT (user_id) DO UPDATE SET seq = excluded.seq, recorde = excluded.recorde, ultimo_dia = excluded.ultimo_dia, semana = excluded.semana, pts_semana = excluded.pts_semana, acertos = excluded.acertos, pontos = excluded.pontos, region = excluded.region`)
       .bind(user.id, pl.seq, pl.recorde, dia, sem, pl.pts_semana, pl.acertos, pl.pontos, user.region || 0).run();
+    if (h.aoResponder) h.aoResponder(q, certo, pl); /* títulos */
     return json({ ...perguntaOut(q, ordem, { escolha, certo }), placar: placarOut(pl, dia), ganhou: certo * PONTOS });
   }
   if (p === '/api/quiz/ranking' && m === 'GET') {
