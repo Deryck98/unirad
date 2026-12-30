@@ -2,7 +2,7 @@
    sino e solta confete uma vez; um título ao lado do nome (escolher, trocar, tirar), nunca em publicação anônima; conta apagada limpa tudo; sem a
    tabela e a coluna (0071) tudo continua como antes. Contas inventadas. Antes: falha. Depois: passa.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal, ligado agora) e depois: node testes/titulos.cjs
-   (PARTE=servidor, regras, claro ou escuro roda só uma; CAP=pasta guarda as telas) */
+   (PARTE=servidor, regras, curiosidade, claro ou escuro roda só uma; CAP=pasta guarda as telas) */
 const { chromium, devices } = require('playwright'), { execSync } = require('child_process'), fs = require('fs'), path = require('path');
 const B = 'http://127.0.0.1:8787', ROOT = path.join(__dirname, '..'), CAP = process.env.CAP || '', sleep = (m) => new Promise((r) => setTimeout(r, m)), DIA = 86400000, H = 3600000;
 let ok = 0, fail = 0; const check = (n, c, i = '') => { c ? ok++ : fail++; console.log((c ? 'OK   ' : 'FALHA') + ' ' + n + (i !== '' && !c ? '  — ' + i : '')); };
@@ -75,6 +75,13 @@ const d1 = (a) => execSync(`npx wrangler d1 execute unirad-db --local --json ${a
     /* curiosidade: uma por dia */
     await G.post('/api/titulos/sabe', {}); await G.post('/api/titulos/sabe', {}); c = await col(G); check('curiosidade: a do mesmo dia conta uma vez (1 de 5)', c.curioso.n === 1, JSON.stringify(c.curioso)); sql(`UPDATE titulos SET n=4 WHERE user_id='${G.id}' AND id='curioso'`); sql(`UPDATE titulos SET n=n-1 WHERE user_id='${G.id}' AND id='_sabe'`); await G.post('/api/titulos/sabe', {}); await sleep(600); check('5ª curiosidade: ganhou e avisou', (await col(G)).curioso.ganho && sino(G).includes('curioso'), sino(G).join());
     sql(`UPDATE users SET created_at=${Date.UTC(2027, 0, 1, 3, 1)} WHERE id='${F.id}'`); check('conta criada em 2027 não é da Primeira turma', !(await col(F)).turma.ganho);
+  };
+  P.curiosidade = async () => {
+    const pub = async (p) => { await p.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'sabe-abre'; document.querySelector('.shell').appendChild(b); b.click(); b.remove(); }); await p.waitForSelector('.retroimg', { timeout: 15000 }); await sleep(400); };
+    const S = await conta('Tomé Bacaba'), T = await tela(S, 'claro'); await T.p.evaluate(() => { navigator.canShare = () => true; navigator.share = () => (window.__nao ? Promise.reject(new Error('cancelou')) : Promise.resolve()); window.__nao = true; });
+    await pub(T.p); await T.p.locator('[data-action="retro-share"]').tap(); await sleep(500); check('curiosidade: cancelou, não conta', (await col(S)).curioso.n === 0); await T.p.evaluate(() => { window.__nao = false; }); await T.p.locator('[data-action="retro-share"]').tap(); await sleep(700); check('curiosidade: compartilhou, conta 1', (await col(S)).curioso.n === 1); await T.c.close();
+    for (const anon of [true, false]) { const Q = await conta(anon ? 'Zeca Buriti' : 'Maria Cambuci', { anon }), K = await tela(Q, 'claro'); await pub(K.p); await K.p.locator('[data-action="so-status"]').tap(); await K.p.waitForSelector('[data-action="stedit-send"]', { timeout: 15000 }); await sleep(1200); await K.p.locator('[data-action="stedit-send"]').last().tap(); for (let i = 0; i < 20 && !sql(`SELECT id FROM stories WHERE user_id='${Q.id}'`).length; i++) await sleep(500); await sleep(900);
+      const st = sql(`SELECT anon FROM stories WHERE user_id='${Q.id}'`)[0]; check(`curiosidade no status ${anon ? 'anônimo: NÃO conta' : 'com o nome: conta'}`, st && st.anon === (anon ? 1 : 0) && (await col(Q)).curioso.n === (anon ? 0 : 1), JSON.stringify(st)); await K.c.close(); }
   };
   for (const tema of ['claro', 'escuro']) P[tema] = async () => { const t = tema + ': ', X = await conta(tema === 'claro' ? 'Íris Tamarindo' : 'Nina Cupuaçu'); sql(`UPDATE users SET verified=1, email_ok_at=1 WHERE id='${X.id}'`); sql(cms(X, base, 49, { t: (i) => tarde + i })); sql(`INSERT INTO quiz_placar (user_id, seq, recorde, ultimo_dia, acertos) VALUES ('${X.id}',4,8,'2026-01-01',61)`); await col(X); const meu = await post(X, { text: 'Terminei o curso de tomografia!' });
     const T = await tela(X, tema, tema === 'escuro'), p = T.p; await coment(X, base); await sleep(700); await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForSelector('.festa', { timeout: 12000 }); await sleep(420);
