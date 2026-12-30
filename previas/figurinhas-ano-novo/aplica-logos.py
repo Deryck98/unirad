@@ -12,6 +12,7 @@ open(f'{D}/styles.css', 'a').write('''
 .tmplg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:900;fill:#f5b500;stroke:#10295a;stroke-linejoin:round;paint-order:stroke}
 .tmplgp{position:absolute;z-index:2;pointer-events:none}
 ''')
+sub('temporadas.js', ("por = repete ? 40 : Math.floor(150 / focos.length)", "por = repete ? 40 : Math.max(30, Math.floor(150 / focos.length))"))
 sub('app.js',
  ("arteCartao, fogos }", "arteCartao, fogos, fogosLogos }"),
  ("/* fogos por cima da tela:", '''/* mini-logo: o emblema que já existe, desenhado uma vez só */
@@ -31,13 +32,14 @@ function tmpToque() {
 /* fogos por cima da tela:'''),
  ("if (el.classList.contains('homebtn')) tmpSolta();", "if (el.classList.contains('homebtn')) tmpToque();"),
  ("openModal('tmpfeliz'); tmpSolta([[0.2, 0.18, 0], [0.8, 0.14, 250], [0.55, 0.3, 550], [0.3, 0.4, 900], [0.75, 0.42, 1200]], 3000);",
-  "openModal('tmpfeliz'); tmpLogo().then(async (src) => { const h = document.querySelector('.tmpfz .sheet'), i = h && h.querySelector('.tmpfzi'); if (!i) return; await i.decode(); const g = tmpGeo(i, h, T.ano, true); if (reduceMotion()) tmpLogoParado(h, g, src); else fogosLogos(h, { src, geo: g }); }).catch(() => {});"),
+  "openModal('tmpfeliz'); tmpSolta([[0.2, 0.18, 0], [0.8, 0.14, 250], [0.55, 0.3, 600], [0.25, 0.4, 1100], [0.78, 0.4, 1600], [0.42, 0.13, 2100], [0.85, 0.24, 2500]], 4100); tmpLogo().then(async (src) => { const h = document.querySelector('.tmpfz .sheet'), i = h && h.querySelector('.tmpfzi'); if (!i) return; await i.decode(); const g = tmpGeo(i, h, T.ano, true); if (reduceMotion()) tmpLogoParado(h, g, src); else fogosLogos(h, { src, geo: g }); }).catch(() => {});"),
  ("s.stickers.fx === 'fogos' && tmpLigado() && !reduceMotion() ? '<canvas class=\"tmpst\" aria-hidden=\"true\"></canvas>' : '');", "s.stickers.fx === 'fogos' ? `<canvas class=\"tmpst\"${tmpLigado() && !reduceMotion() ? '' : ' data-p=\"1\"'} aria-hidden=\"true\"></canvas>` : '');"),
  ("""  try { fogos(c, { repete: true, parado: () => raiz.classList.contains('paused') }); } catch { c.remove(); }
 """, """  const host = c.parentElement, parado = () => raiz.classList.contains('paused'), T = celular() && temporadaDe(), img = host.querySelector('#stzone img') || host.querySelector('img');
-  const segue = () => { if (!c.isConnected) return; if (c.dataset.f || c.dataset.p) return c.remove(); try { fogos(c, { repete: true, parado }); } catch { c.remove(); } };
-  if (!T || !img || (ui.modal === 'tmpcartao' && !c.dataset.p && ui.tmpLgs === img.src)) return segue(); /* no cartão: uma vez por desenho */
-  tmpLogo().then(async (src) => { await img.decode(); if (!c.isConnected) return; const g = tmpGeo(img, host, T.ano); if (c.dataset.p) { tmpLogoParado(host, g, src); return segue(); } if (ui.modal === 'tmpcartao') ui.tmpLgs = img.src; fogosLogos(host, { src, geo: g, parado, fim: segue }); }).catch(segue);
+  const segue = () => { if (!c.isConnected) return; if (c.dataset.p) return c.remove(); try { fogos(c, c.dataset.f ? { ms: 4100, focos: [[0.2, 0.2, 0], [0.8, 0.3, 350], [0.5, 0.14, 800], [0.15, 0.4, 1300], [0.85, 0.16, 1800], [0.35, 0.3, 2300], [0.65, 0.2, 2600]], parado, fim: () => c.remove() } : { repete: true, parado }); } catch { c.remove(); } };
+  if (!T || !img || (ui.modal === 'tmpcartao' && !c.dataset.p && ui.tmpLgs === img.src)) return c.dataset.f ? c.remove() : segue(); /* no cartão: uma vez por desenho */
+  if (!c.dataset.p) segue(); /* tudo misturado: os fogos comuns começam junto com os que explodem em logos */
+  tmpLogo().then(async (src) => { await img.decode(); if (!c.isConnected) return; const g = tmpGeo(img, host, T.ano); if (c.dataset.p) { tmpLogoParado(host, g, src); return segue(); } if (ui.modal === 'tmpcartao') ui.tmpLgs = img.src; fogosLogos(host, { src, geo: g, parado }); }).catch(() => c.dataset.p && c.remove());
 """),
  ("${!fd && !reduceMotion() ? '<canvas class=\"tmpst\" aria-hidden=\"true\"></canvas>' : ''}", "<canvas class=\"tmpst\"${fd ? ' data-f=\"1\"' : ''}${reduceMotion() ? ' data-p=\"1\"' : ''} aria-hidden=\"true\"></canvas>"))
 print('foguetes de logos na cópia')
