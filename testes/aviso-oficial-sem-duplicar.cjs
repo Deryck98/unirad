@@ -101,7 +101,8 @@ if (!process.env.PARTE) {
       await inicio(pg); await abre(); await pg.waitForSelector(sel, { timeout: 8000 }).catch(() => {}); await sleep(300); n = {};
       const foi = await dois(pg, sel); await sleep(350); const esp = await pg.evaluate(() => [...document.querySelectorAll('.espera,.envgira')].length); await sleep(1500);
       let v = 0; for (let i = 0; i < 6 && !v; i++) { v = sql(q)[0].v; if (!v) await sleep(700); } await pg.waitForFunction(() => !document.querySelector('.espera'), null, { timeout: 6000 }).catch(() => {}); check(`${nome}: dois toques valem um só`, foi && uma(rota) && v === 1, JSON.stringify({ foi, n, v }));
-      if (!texto) check(`${nome}: mostra "carregando" enquanto espera e depois some`, esp > 0 && !(await pg.locator('.espera').count()), String(esp));
+      if (nome === 'seguir') check('seguir: muda na hora, sem "carregando" (pedido do fundador, ver seguir-na-hora.cjs)', esp === 0, String(esp));
+      else if (!texto) check(`${nome}: mostra "carregando" enquanto espera e depois some`, esp > 0 && !(await pg.locator('.espera').count()), String(esp));
     };
     if (bl === 'B') {
     const art = `article.post[data-pid="${c}"] `, nada = async () => {};
