@@ -56,7 +56,7 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     if (CAP) fotos[tema + '-deitada'] = await pg.screenshot();
     /* 2. as ferramentas à direita e o voltar ficam por cima da foto */
     const cima = await pg.evaluate(() => [...document.querySelectorAll('#sed .sed-ferr button, #sed .sed-voltar')].map((b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === b || b.contains(e)); }));
-    check(`${n}: as ferramentas à direita e o voltar ficam por cima da foto (nada cobre)`, cima.length === 4 && cima.every(Boolean), JSON.stringify(cima));
+    check(`${n}: as ferramentas à direita e o voltar ficam por cima da foto (nada cobre)`, cima.length === 6 && cima.every(Boolean), JSON.stringify(cima));
     /* 3. tocar na foto abre o texto; o adesivo fica por cima da foto */
     const ci = await centro('#sedCartao'); await pg.touchscreen.tap(ci[0] - 60, ci[1] + 30); await sleep(500);
     const ted = await pg.evaluate(() => ({ ted: !!document.querySelector('#sed .sed-ted'), foco: document.activeElement.id }));

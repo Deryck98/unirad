@@ -75,7 +75,7 @@ const jpegTam = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) re
     }
     /* ferramentas por cima da foto */
     const cima = await pg.evaluate(() => [...document.querySelectorAll('#sed .sed-ferr button, #sed .sed-voltar')].map((b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === b || b.contains(e)); }));
-    check(`${n}: Aa, @, enquete e voltar ficam por cima da foto`, cima.length === 4 && cima.every(Boolean), JSON.stringify(cima));
+    check(`${n}: Aa, @, enquete e voltar ficam por cima da foto`, cima.length === 6 && cima.every(Boolean), JSON.stringify(cima));
     if (CAP) fotos[`${W}-${tema}-${atu ? 'unirad' : 'normal'}`] = await pg.screenshot();
     /* legenda: folha e bolhinha por cima da foto */
     await tap('#sed .sed-legbtn'); await pg.waitForFunction(() => document.activeElement && document.activeElement.id === 'stcapin'); await pg.keyboard.type('Plantão tranquilo', { delay: 10 }); await tap('#stlegok');

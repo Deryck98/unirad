@@ -56,7 +56,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-figuri
     const T = await tela(EU, W, H, tema), pg = T.pg, cap = n.replace(' ', '-');
     await T.editor();
     const col = await pg.$$eval('#sed .sed-ferr button', (b) => b.map((x) => x.getAttribute('aria-label')));
-    check(`${n}: coluna da direita só com Texto, Figurinhas e Desenho`, col.join() === 'Texto,Figurinhas,Desenhar', col.join());
+    check(`${n}: coluna da direita com Texto, Figurinhas, Desenho, Raio-X e Revelar`, col.join() === 'Texto,Figurinhas,Desenhar,Filtro Raio-X,Revelar a chapa', col.join());
     await T.tap('#sed [data-action="sx-fig"]');
     const f = await pg.evaluate(() => ({ folha: !!document.querySelector('#sxFig .grab i'), q: (document.getElementById('sxFigQ') || {}).placeholder, ic: [...document.querySelectorAll('#sxFig .sxpil')].every((b) => b.querySelector('.sxpi svg, .sxpi b')) }));
     check(`${n}: Figurinhas abre a folha de baixo com alça, "Pesquisar" e pílulas com ícone`, f.folha && f.q === 'Pesquisar' && f.ic, JSON.stringify(f));

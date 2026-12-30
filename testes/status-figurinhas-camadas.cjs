@@ -92,7 +92,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'status-figuri
     await figura(T, 'sx-ask'); await T.tap('[data-action="sx-ask-ok"]');
     await bateria(T, '#sed .stask', 'Pergunta aí', n, [0.5, 0.68]);
     await figura(T, 'sx-emo'); await T.tap('#emq'); await pg.keyboard.type('fogo'); await sleep(300); await T.tap('#sxEmo .emgrid button[data-e="🔥"]');
-    await bateria(T, '#sed .sed-aemo', 'Emoji', n, [0.82, 0.25]);
+    await bateria(T, '#sed .sed-aemo', 'Emoji', n, [0.82, 0.42]);
     await figura(T, 'sx-foto'); await pg.setInputFiles('#sxFotoIn', { name: 'cafe.png', mimeType: 'image/png', buffer: png }); await pg.waitForSelector('#sed .sed-afoto img', { timeout: 8000 }).catch(() => {}); await sleep(400);
     await bateria(T, '#sed .sed-afoto', 'Foto por cima', n, [0.25, 0.36]);
     await figura(T, 'sx-tag'); await T.tap('#sxTag'); await pg.keyboard.type('#tomografia'); await T.tap('[data-action="sx-tag-ok"]');
