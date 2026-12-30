@@ -4,7 +4,7 @@ import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLi
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { desafioDe, PLANTAO, PLANTAO_BG, usaLista } from '../semana.js';
-import { incidenciaDe, incidenciaTexto } from '../incidencias.js';
+import { incidenciaDe } from '../incidencias.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
@@ -2363,7 +2363,7 @@ async function createStory(req, env, user) {
   /* incidência escolhida no Desafio da semana: só nomes da lista (incidencias.js), num status de texto da corrente. O texto é opcional */
   const inc = b.inc == null ? null : incidenciaDe(b.inc);
   if (b.inc != null && (!inc || !b.vez || plt || b.image || b.video || b.fromPost)) throw bad('Incidência inválida.');
-  if (inc && !text) text = incidenciaTexto(inc);
+  if (inc && !text) text = inc.n; /* só escolheu, sem escrever: o nome vira o texto (é o que aparece no chat) */
   const bg = plt ? PLANTAO_BG : Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
   if (b.fromPost) {
     const fid = String(b.fromPost);
@@ -2421,7 +2421,7 @@ async function createStory(req, env, user) {
     if (inc && !usaLista(vez.q)) throw bad('Esta pergunta não usa a lista de incidências.');
     const o = stk ? JSON.parse(stk) : { w: 390, h: 693, items: [] };
     const pv = (o.items || []).find((x) => x.k === 'vez'); /* a figurinha fica onde a pessoa deixou (foto); sem posição, no lugar de sempre */
-    o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: pv ? pv.x : 0, y: pv ? pv.y : 0, s: pv ? pv.s : 1, r: pv ? pv.r : 0, z: pv ? pv.z : (o.items || []).length, q: vez.q, m: vez.m }, ...(inc ? [{ k: 'inc', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length + 1, g: inc.g, n: inc.n, t: inc.tipo }] : [])];
+    o.items = [...(o.items || []).filter((x) => x.k !== 'vez'), { k: 'vez', x: pv ? pv.x : 0, y: pv ? pv.y : 0, s: pv ? pv.s : 1, r: pv ? pv.r : 0, z: pv ? pv.z : (o.items || []).length, q: vez.q, m: vez.m }, ...(inc ? [{ k: 'inc', x: 0, y: 0, s: 1, r: 0, z: (o.items || []).length + 1, g: inc.g, n: inc.n }] : [])];
     stk = JSON.stringify(o);
   }
   /* Fases 2 a 4: caixinha, resposta a uma pergunta, nomes de quem foi marcado (para tocar e abrir o perfil) e desenho */

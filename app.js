@@ -7,7 +7,7 @@ import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
 import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
 import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG, usaLista } from './semana.js';
-import { INCIDENCIAS, incidenciaDe, incidenciaTexto } from './incidencias.js';
+import { INCIDENCIAS, incidenciaDe } from './incidencias.js';
 import { GRUPOS, IMAGENS, desenho, diaManaus, escolhe, viu } from './vocesabia.js';
 
 const $app = document.getElementById('app');
@@ -3854,24 +3854,23 @@ function desVez() {
 }
 function desPublica(n, text) {
   const m = n.vez.m, q = n.vez.q, inc = incPode(n) ? n.inc || null : null, r = { m, text, bg: n.bg, inc: n.inc || null }; pushRecentBg(n.bg); ui.desRasc = null;
-  const items = [{ k: 'vez', x: 0, y: 0, s: 1, r: 0, z: 0, q, m }, ...(inc ? [{ k: 'inc', x: 0, y: 0, s: 1, r: 0, z: 1, g: inc.g, n: inc.n, t: inc.tipo }] : [])];
-  return stNaHora('des', { text, bg: n.bg, anon: !!n.anon, vez: { m }, ...(inc ? { inc: { g: inc.g, n: inc.n } } : {}) }, { text: text || (inc ? incidenciaTexto(inc) : ''), bg: n.bg, anon: !!n.anon, stickers: { w: 390, h: 693, items } }, () => { ui.desRasc = r; });
+  const items = [{ k: 'vez', x: 0, y: 0, s: 1, r: 0, z: 0, q, m }, ...(inc ? [{ k: 'inc', x: 0, y: 0, s: 1, r: 0, z: 1, g: inc.g, n: inc.n }] : [])];
+  return stNaHora('des', { text, bg: n.bg, anon: !!n.anon, vez: { m }, ...(inc ? { inc: { g: inc.g, n: inc.n } } : {}) }, { text: text || (inc ? inc.n : ''), bg: n.bg, anon: !!n.anon, stickers: { w: 390, h: 693, items } }, () => { ui.desRasc = r; });
 }
 /* ===== ESCOLHER INCIDÊNCIA (nomes em incidencias.js; quais perguntas usam a lista: semana.js) =====
    A escolha vira uma etiqueta no status de texto: no editor, no mural e no status aberto. Fica guardada junto dos adesivos do status */
 const incItem = (s) => (s && s.stickers && (s.stickers.items || []).find((x) => x.k === 'inc')) || null;
 const incPode = (n) => !!(n && n.mode === 'texto' && n.vez && n.vez.m && usaLista(n.vez.q));
-const incEtq = (n, t) => `<b>${esc(n)}</b>${t ? `<small>${esc(t)}</small>` : ''}`;
 /* o que a pessoa escreveu junto; vazio quando ela só escolheu */
-const incEscrito = (s) => { const x = incItem(s), t = String(s.text || ''); return t === incidenciaTexto({ n: x.n, tipo: x.t }) ? '' : t; };
-const incMural = (x) => { const a = incItem(x), t = incEscrito(x); return `<em class="incm${t && a.n.length > 18 ? ' lg' : ''}"><em class="inct">${incEtq(a.n, a.t)}</em>${t ? `<em class="incx">${esc(t.slice(0, 90))}</em>` : ''}</em>`; };
-const incStatus = (s) => { const a = incItem(s), t = incEscrito(s); return `<div class="incst"><span class="inct">${incEtq(a.n, a.t)}</span>${t ? `<p class="sttext">${esc(t)}</p>` : ''}</div>`; };
-const incEditor = (n) => (!incPode(n) ? '' : `<div class="incbox">${n.inc ? `<button type="button" class="inct" data-action="inc-abre" aria-label="Trocar a incidência: ${esc(incidenciaTexto(n.inc))}">${incEtq(n.inc.n, n.inc.tipo)}</button><button type="button" class="incno" data-action="inc-tira" aria-label="Tirar a incidência">${ic('x', 16)}</button>` : `<button type="button" class="incbt" data-action="inc-abre">${ic('plus', 18)} Escolher incidência</button>`}</div>`);
+const incEscrito = (s) => { const x = incItem(s), t = String(s.text || ''); return t === x.n || (x.t && t === `${x.n} · ${x.t}`) ? '' : t; }; /* x.t: status publicados na v368, que guardavam o tipo */
+const incMural = (x) => { const a = incItem(x), t = incEscrito(x); return `<em class="incm${t && a.n.length > 18 ? ' lg' : ''}"><em class="inct"><b>${esc(a.n)}</b></em>${t ? `<em class="incx">${esc(t.slice(0, 90))}</em>` : ''}</em>`; };
+const incStatus = (s) => { const a = incItem(s), t = incEscrito(s); return `<div class="incst"><span class="inct"><b>${esc(a.n)}</b></span>${t ? `<p class="sttext">${esc(t)}</p>` : ''}</div>`; };
+const incEditor = (n) => (!incPode(n) ? '' : `<div class="incbox">${n.inc ? `<button type="button" class="inct" data-action="inc-abre" aria-label="Trocar a incidência: ${esc(n.inc.n)}"><b>${esc(n.inc.n)}</b></button><button type="button" class="incno" data-action="inc-tira" aria-label="Tirar a incidência">${ic('x', 16)}</button>` : `<button type="button" class="incbt" data-action="inc-abre">${ic('plus', 18)} Escolher incidência</button>`}</div>`);
 MODAIS_EXTRA.inclista = () => {
   const a = ui.sn && ui.sn.inc;
-  return sheet('Escolher incidência', `<div class="incbusca"><div class="searchbar">${ic('search', 18)}<input id="incQ" type="search" placeholder="Buscar incidência" aria-label="Buscar incidência" autocomplete="off" enterkeyhint="search"></div></div>${INCIDENCIAS.map((o) => `<section class="incg" data-b="${esc(semAcento(`${o.nome} ${o.tipo}`))}"><h4>${esc(o.nome)}</h4>${o.itens.map((n) => { const on = !!a && a.g === o.g && a.n === n; return `<button type="button" class="incop${on ? ' on' : ''}" data-action="inc-op" data-g="${o.g}" data-n="${esc(n)}" aria-pressed="${on}"><span>${esc(n)}</span>${on ? ic('check', 18) : ''}</button>`; }).join('')}</section>`).join('')}<p class="muted center incnada" role="status" hidden>Nenhuma incidência com esse nome.</p>`);
+  return sheet('Escolher incidência', `<div class="incbusca"><div class="searchbar">${ic('search', 18)}<input id="incQ" type="search" placeholder="Buscar incidência" aria-label="Buscar incidência" autocomplete="off" enterkeyhint="search"></div></div>${INCIDENCIAS.map((o) => `<section class="incg" data-b="${esc(semAcento(`${o.nome} raio-x rx`))}"><h4>${esc(o.nome)}</h4>${o.itens.map((n) => { const on = !!a && a.g === o.g && a.n === n; return `<button type="button" class="incop${on ? ' on' : ''}" data-action="inc-op" data-g="${o.g}" data-n="${esc(n)}" aria-pressed="${on}"><span>${esc(n)}</span>${on ? ic('check', 18) : ''}</button>`; }).join('')}</section>`).join('')}<p class="muted center incnada" role="status" hidden>Nenhuma incidência com esse nome.</p>`);
 }; VOLTA_UM.add('inclista');
-/* busca na hora, sem acento e em qualquer ordem: "rm joelho", "torax pa" */
+/* busca na hora, sem acento e em qualquer ordem: "joelho perfil", "torax pa" */
 function incFiltra(v) {
   const q = semAcento(v).split(/[^a-z0-9]+/).filter(Boolean); let algum = false;
   document.querySelectorAll('.incg').forEach((g) => { let n = 0; g.querySelectorAll('.incop').forEach((b) => { const t = `${g.dataset.b} ${semAcento(b.dataset.n)}`, ok = q.every((w) => t.includes(w)); b.hidden = !ok; if (ok) n++; }); g.hidden = !n; if (n) algum = true; });

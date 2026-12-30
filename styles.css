@@ -4704,7 +4704,7 @@ img.rvth{filter:blur(7px) grayscale(1) brightness(.3) sepia(1) saturate(5) hue-r
 .desj+.stickybtns .btn{width:100%;margin:0}
 /* ===== escolher incidência no Desafio da semana: etiqueta branca no editor, no mural e no status ===== */
 .inct{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-sizing:border-box;max-width:100%;padding:8px 18px;border:0;border-radius:18px;background:#fff;color:#0b1f3a;font-style:normal;line-height:1.2;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.25)}
-.inct b{font-size:20px;font-weight:800;overflow-wrap:anywhere}.inct small{font-size:12px;font-weight:600;color:#5b6577}
+.inct b{font-size:20px;font-weight:800;overflow-wrap:anywhere}
 .incst{display:flex;flex-direction:column;align-items:center;gap:18px;max-width:100%}
 .incbox{position:absolute;left:0;right:0;bottom:min(calc(50% + 100px),calc(100% - 128px));z-index:3;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;pointer-events:none}.incbox>*{pointer-events:auto}
 .incbox .inct{min-height:48px;max-width:calc(100% - 50px);margin-left:50px}
@@ -4714,7 +4714,7 @@ img.rvth{filter:blur(7px) grayscale(1) brightness(.3) sepia(1) saturate(5) hue-r
 .incg{margin:0 0 12px}.incg h4{margin:8px 0 2px;font-size:var(--fs2);font-weight:700;color:var(--muted)}
 .incop{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;padding:8px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);font:inherit;font-size:var(--fs3);text-align:left}
 .incop.on{font-weight:700}.incop svg{flex:none;color:#f5b301}.incg[hidden],.incop[hidden]{display:none}.incnada{padding:26px 0}
-.incm{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;min-width:0;font-style:normal}.incm .inct{padding:5px 8px;border-radius:10px;box-shadow:none}.incm .inct b{font-size:12.5px;line-height:1.2}.incm .inct small{position:static;font-size:10px}
+.incm{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;min-width:0;font-style:normal}.incm .inct{padding:5px 8px;border-radius:10px;box-shadow:none}.incm .inct b{font-size:12.5px;line-height:1.2}
 .incx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-style:normal;font-size:11.5px;font-weight:700;line-height:1.25;text-align:center;word-break:break-word}
 #gsheet:has(#incQ){height:92vh}
 .incm.lg .inct b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.incm.lg .incx{-webkit-line-clamp:2}
