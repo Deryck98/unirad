@@ -6,7 +6,7 @@ import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, ti
 import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
 import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
-import { curiosidade } from './vocesabia.js';
+import { GRUPOS, IMAGENS, desenho, diaManaus, escolhe, viu } from './vocesabia.js';
 
 const $app = document.getElementById('app');
 let Store = null;
@@ -1672,34 +1672,75 @@ function modalRetro() {
       <p class="muted small center retronota">Só entra o que você fez com seu nome. Nada anônimo.</p>`;
   return sheet('Seu 2026 no UniRad', `<div class="sobox">${body}</div>`);
 }
-/* ===== VOCÊ SABIA? (textos em vocesabia.js): uma curiosidade por dia, logo depois do primeiro post do Início =====
-   Só no celular e sem banco. Fechou no X: volta no dia seguinte (dia de Manaus). O cartão 9:16 é desenhado no próprio aparelho */
-const SABE_X = 'unirad_sabe_x';
-function sabeCartao() {
-  const c = curiosidade(); if (!celular() || ui.cat !== 'tudo' || lsN(SABE_X) === c.dia) return '';
-  return `<section class="sabe" aria-label="Você sabia?"><div class="sabeh"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 4l14 16M19 4L5 20"/></svg></i><span><b>Você sabia?</b><small>Uma curiosidade por dia</small></span><button type="button" data-action="sabe-x" aria-label="Fechar a curiosidade de hoje">${ic('x', 18)}</button></div><div class="sabeq"><svg viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="100" cy="100" r="98"/><circle cx="100" cy="100" r="76"/><path d="M66 54l68 92M134 54l-68 92" stroke-width="7"/></svg><p>${esc(c.texto)}</p><button type="button" class="btn small" data-action="sabe-abre">${ic('out', 16)} Compartilhar</button></div></section>`;
+/* ===== VOCÊ SABIA? (textos, fila e desenhos em vocesabia.js): uma curiosidade por dia, logo depois do primeiro post do Início =====
+   Só no celular. Fechou no X: volta no dia seguinte (dia de Manaus). O cartão 9:16 é desenhado no próprio aparelho.
+   SABE_V: o que a pessoa já viu (só neste aparelho). SABE_L: a lista do Painel, buscada no máximo uma vez por dia */
+const SABE_X = 'unirad_sabe_x', SABE_V = 'unirad_sabe_v', SABE_L = 'unirad_sabe_l';
+const lsJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const sabePainel = () => { const l = lsJ(SABE_L); return l && Array.isArray(l.itens) ? l.itens.filter((x) => x && x.id && x.texto) : []; };
+const sabeHoje = () => escolhe(lsJ(SABE_V), sabePainel());
+const sabeMarca = () => { const m = lsJ(SABE_V), n = viu(m, sabeHoje()); if (n !== m) lsSet(SABE_V, JSON.stringify(n)); };
+let sabeBusca0 = null, sabeEspera = false;
+function sabeBusca() {
+  if (sabeBusca0 || Store.mode !== 'api' || !celular()) return; const dia = diaManaus(), l = lsJ(SABE_L); if (l && l.dia === dia) return;
+  /* enquanto a lista não chega (até 3 s), o cartão espera: assim o texto não troca na frente da pessoa */
+  sabeEspera = true; const solta = () => { if (sabeEspera) { sabeEspera = false; sabePinta(); } }, t = setTimeout(solta, 3000);
+  sabeBusca0 = Store.curiosidades().then((r) => { lsSet(SABE_L, JSON.stringify({ dia, itens: r.itens || [] })); }).catch(() => { /* sem internet: valem as do app e as já guardadas */ }).finally(() => { clearTimeout(t); solta(); setTimeout(() => { sabeBusca0 = null; }, 10 * 6e4); });
 }
-async function sabeImagem(texto) {
-  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+/* a imagem: a do Painel, uma foto real de licença livre ou a cena do grupo (fig/sabe) */
+const sabeProp = (k) => { const m = keyWH(k); return m ? m[0] / m[1] : 1; }; /* largura dividida pela altura */
+const sabeFoto = (c) => (c.img ? { src: imgUrl(c.img), p: sabeProp(c.img) } : c.real && IMAGENS[c.real] ? { ...IMAGENS[c.real], src: IMAGENS[c.real].arq } : { src: `fig/sabe/${GRUPOS[c.grupo] ? c.grupo : 'historia'}.webp` });
+/* o desenho simples do grupo vem junto: só aparece se a imagem não abrir (sem internet) */
+function sabeArte(c, src) {
+  const f = src ? { src, p: c.p } : sabeFoto(c);
+  /* a imagem inteira, sem corte: o quadro tem a proporção dela (em pé demais, sobra fundo dos lados) */
+  return `<div class="sabeim" style="aspect-ratio:${Math.max(0.8, f.p || 1).toFixed(3)}"><img src="${esc(f.src)}" alt="${esc(f.desc || '')}" decoding="async">${desenho(c.grupo)}</div>`;
+}
+const sabeCorpo = (c, src, pe) => `<div class="sabeq sg-${GRUPOS[c.grupo] ? c.grupo : 'historia'}">${sabeArte(c, src)}<small class="sabeg">${esc(GRUPOS[c.grupo] || GRUPOS.historia)}</small><p>${esc(c.texto)}</p>${pe}</div>`;
+function sabeCartao() {
+  if (!celular() || ui.cat !== 'tudo' || lsN(SABE_X) === diaManaus()) return '';
+  return `<section class="sabe" aria-label="Você sabia?"><div class="sabeh"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 4l14 16M19 4L5 20"/></svg></i><span><b>Você sabia?</b><small>Uma curiosidade por dia</small></span><button type="button" data-action="sabe-x" aria-label="Fechar a curiosidade de hoje">${ic('x', 18)}</button></div>${sabeMiolo()}</section>`;
+}
+const sabeMiolo = () => (sabeEspera ? '<div class="sabeq sabeqe" aria-busy="true"></div>' : sabeCorpo(sabeHoje(), '', `<button type="button" class="btn small" data-action="sabe-abre">${ic('out', 16)} Compartilhar</button>`));
+function sabePinta() { const e = document.querySelector('main .sabe .sabeq'); if (e) e.outerHTML = sabeMiolo(); sabeOlha(); }
+/* conta como vista quando metade do cartão aparece na tela */
+let sabeIO = null;
+function sabeOlha() {
+  if (sabeIO) sabeIO.disconnect(); const e = document.querySelector('main .sabe .sabeq:not(.sabeqe)'); if (!e || !window.IntersectionObserver) return;
+  sabeIO = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting && x.intersectionRatio >= 0.5) && !document.hidden) { sabeIO.disconnect(); sabeMarca(); } }, { threshold: 0.5 }); sabeIO.observe(e);
+}
+document.addEventListener('error', (e) => { if (e.target && e.target.matches && e.target.matches('.sabeim img')) e.target.remove(); }, true);
+const abreImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+async function sabeImagem(cu) {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', E = 88;
   try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0d2a50'); g.addColorStop(0.5, '#0a1c36'); g.addColorStop(1, '#060f1d'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  const cx = 790, cy = 560, m = x.createRadialGradient(cx, cy, 20, cx, cy, 900); m.addColorStop(0, 'rgba(96,170,255,.42)'); m.addColorStop(1, 'rgba(96,170,255,0)'); x.fillStyle = m; x.fillRect(0, 0, W, H);
-  /* anéis finos e um X de luz, saindo pela borda */
-  for (const [r, k] of [[330, 0.34], [470, 0.2], [620, 0.12], [780, 0.07]]) { x.strokeStyle = `rgba(190,224,255,${k})`; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); }
-  x.save(); x.lineCap = 'round'; x.shadowColor = '#7fc1ff'; for (const [b, l, k] of [[80, 26, 'rgba(120,190,255,.35)'], [36, 14, 'rgba(200,230,255,.8)'], [10, 6, '#fff']]) { x.shadowBlur = b; x.lineWidth = l; x.strokeStyle = k; x.beginPath(); x.moveTo(cx - 135, cy - 180); x.lineTo(cx + 135, cy + 180); x.moveTo(cx + 135, cy - 180); x.lineTo(cx - 135, cy + 180); x.stroke(); } x.restore();
-  /* texto grande, alinhado à esquerda, de baixo para cima: rodapé, curiosidade e título */
-  const E = 88, junta = (v) => { if ('letterSpacing' in x) x.letterSpacing = v; }; x.textAlign = 'left'; let t = 72, L; do { t -= 4; x.font = `500 ${t}px ${F}`; junta('-1px'); L = wrapLines(x, texto, W - E * 2); } while (L.length > 5 && t > 40);
-  const A = t * 1.32; let y = 1540 - (L.length - 1) * A; x.font = `800 124px ${F}`; junta('-4px'); x.fillStyle = '#fff'; x.fillText('Você sabia?', E - 4, y - t - 70);
-  x.fillStyle = '#d7e6f8'; x.font = `500 ${t}px ${F}`; junta('-1px'); for (const l of L) { x.fillText(l, E, y); y += A; } junta('0px');
-  x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(E, 1632, W - E * 2, 2); x.fillStyle = '#f5b301'; x.fillRect(E, 1630, 96, 6);
-  x.fillStyle = '#fff'; x.font = '800 60px UniBrand, Georgia, serif'; x.fillText('UniRad', E, 1722); x.textAlign = 'right'; x.fillStyle = '#d7e6f8'; x.font = `500 42px ${F}`; x.fillText('unirad.app.br', W - E, 1719);
+  /* as cores são as do cartão do Início: do grupo, no tema em que o aparelho está */
+  const el = document.createElement('div'); el.className = 'sabeq sg-' + cu.grupo; el.hidden = true; document.body.appendChild(el); const cs = getComputedStyle(el), v = (n) => cs.getPropertyValue('--' + n).trim(), K = Object.fromEntries(['s0', 's1', 'st', 'sd', 'sl', 'sm', 'sk', 'stx'].map((n) => [n, v(n)])); el.remove();
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, K.s1); g.addColorStop(1, K.s0); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  /* de baixo para cima: rodapé, curiosidade, título. A imagem vai de borda a borda no alto e some no fundo */
+  const junta = (z) => { if ('letterSpacing' in x) x.letterSpacing = z; }; x.textAlign = 'left'; let t = 72, L; do { t -= 4; x.font = `500 ${t}px ${F}`; junta('-1px'); L = wrapLines(x, cu.texto, W - E * 2); } while (L.length > 6 && t > 40);
+  const A = t * 1.32, y0 = 1540 - (L.length - 1) * A, yT = y0 - t - 66, h = Math.min(1180, yT - 60), f = sabeFoto(cu); let foto = null;
+  try { foto = await abreImg(f.src); } catch { /* fica o desenho */ }
+  if (foto) {
+    /* no fundo, a própria imagem bem desfocada, sumindo; por cima, ela inteira, sem corte, numa moldura arredondada */
+    const fw = foto.naturalWidth, fh = foto.naturalHeight, q = document.createElement('canvas'); q.width = 27; q.height = 32; const z = q.getContext('2d'), k0 = Math.max(27 / fw, 32 / fh); z.drawImage(foto, (27 - fw * k0) / 2, (32 - fh * k0) / 2, fw * k0, fh * k0);
+    const n = document.createElement('canvas'); n.width = W; n.height = h + 120; const y2 = n.getContext('2d'), m = y2.createLinearGradient(0, 0, 0, h + 120); y2.imageSmoothingQuality = 'high'; y2.drawImage(q, 0, 0, W, h + 120); y2.globalCompositeOperation = 'destination-in'; m.addColorStop(0, 'rgba(0,0,0,.6)'); m.addColorStop(1, 'rgba(0,0,0,0)'); y2.fillStyle = m; y2.fillRect(0, 0, W, h + 120); x.drawImage(n, 0, 0);
+    const alt = yT - 236 - 110, k = Math.min((W - E * 2) / fw, alt / fh), w = fw * k, hh = fh * k, X = (W - w) / 2, Y = 110 + (alt - hh) / 2;
+    x.save(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 60; x.shadowOffsetY = 18; x.fillStyle = K.s0; x.beginPath(); x.roundRect(X, Y, w, hh, 44); x.fill(); x.restore(); x.save(); x.beginPath(); x.roundRect(X, Y, w, hh, 44); x.clip(); x.drawImage(foto, X, Y, w, hh); x.restore();
+  } else { const i = await abreImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(desenho(cu.grupo, { t: K.st, d: K.sd, l: K.sl, m: K.sm, k: K.sk }, ' width="1080" height="600"'))), k = Math.min((W - E * 2) / 360, (h - 300) / 200); x.drawImage(i, (W - 360 * k) / 2, 200 + (h - 260 - 200 * k) / 2, 360 * k, 200 * k); }
+  const nome = GRUPOS[cu.grupo] || ''; x.font = `600 38px ${F}`; junta('0px'); const nw = x.measureText(nome).width; x.fillStyle = K.sd; x.beginPath(); x.roundRect(E, yT - 200, nw + 56, 72, 36); x.fill(); x.fillStyle = K.sk; x.fillText(nome, E + 28, yT - 151);
+  if (foto && f.autor) { x.font = `400 26px ${F}`; x.fillStyle = K.stx; x.globalAlpha = 0.75; x.fillText(`Imagem: ${f.autor} (${f.licenca})`, E, 1800, W - E * 2); x.globalAlpha = 1; }
+  x.font = `800 112px ${F}`; junta('-4px'); x.fillStyle = K.stx; x.fillText('Você sabia?', E - 4, yT);
+  x.font = `500 ${t}px ${F}`; junta('-1px'); let y = y0; for (const l of L) { x.fillText(l, E, y); y += A; } junta('0px');
+  x.globalAlpha = 0.22; x.fillRect(E, 1632, W - E * 2, 2); x.globalAlpha = 1; x.fillStyle = K.sd; x.fillRect(E, 1630, 96, 6);
+  x.fillStyle = K.stx; x.font = '800 60px UniBrand, Georgia, serif'; x.fillText('UniRad', E, 1722); x.textAlign = 'right'; x.font = `500 42px ${F}`; x.fillText('unirad.app.br', W - E, 1719);
   return await new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.92)); /* JPEG: cabe no limite de envio de foto do status */
 }
 async function sabeAbre() {
-  const c = curiosidade(), s = ui.shareOut = { id: 'sabe', sabe: true, url: SITE, tx: `Você sabia? ${c.texto} ${SITE}`, alt: esc(`Você sabia? ${c.texto}`), outro: 'do UniRad', arq: 'unirad-voce-sabia.jpg', st: Store.mode === 'api' };
+  sabeMarca(); const c = sabeHoje(), s = ui.shareOut = { id: 'sabe', sabe: true, url: SITE, tx: `Você sabia? ${c.texto} ${SITE}`, alt: esc(`Você sabia? ${c.texto}`), outro: 'do UniRad', arq: 'unirad-voce-sabia.jpg', st: Store.mode === 'api' };
   openOver('sabe');
   try {
-    const blob = await sabeImagem(c.texto); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    const blob = await sabeImagem(c); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
     s.blob = blob; s.file = new File([blob], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = msgDe(e, 'Não deu para abrir agora.'); }
@@ -1710,6 +1751,58 @@ function modalSabe() {
   return sheet('Compartilhar curiosidade', `<div class="sobox">${s.err ? `<p class="muted">${esc(s.err)}</p>` : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Montando o cartão…</p>'
     : `<img class="soimg retroimg" src="${s.src}" alt="${s.alt}">${s.st ? `<button class="btn big" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>` : ''}<button class="btn big out" data-action="retro-share">${ic('out', 20)} Compartilhar fora do app</button>`}</div>`);
 }
+/* Configurações › Sobre: de onde vem cada imagem do "Você sabia?" */
+MODAIS_EXTRA.credimg = () => {
+  const l = Object.values(IMAGENS);
+  return sheet('Créditos das imagens', `<p class="muted small crtopo">Imagens do “Você sabia?”. As cenas em 3D foram feitas para o UniRad.${l.length ? ' As fotos são de uso livre:' : ''}</p>${l.map((i) => `<div class="crimg"><img src="${esc(i.arq)}" alt="" loading="lazy"><span><b>${esc(i.titulo)}</b><small>Autor: ${esc(i.autor)}</small><small>Licença: ${esc(i.licenca)}</small><a href="${esc(i.link)}" target="_blank" rel="noopener">Ver a página da imagem</a></span></div>`).join('')}`);
+};
+VOLTA_UM.add('credimg');
+/* ===== PAINEL › Mais › CURIOSIDADES (só a equipe do UniRad): cadastrar, editar, ligar e desligar =====
+   ui.cza: { itens, off, f: { id, novo, texto, grupo, img }, blob, url, busy } */
+const CZ_MAX = 220, czTam = (t) => [...String(t || '').replace(/\s+/g, ' ').trim()].length;
+const czVazio = () => ({ id: newId(), novo: true, texto: '', grupo: 'historia', img: '' });
+async function czCarrega() { const A = ui.cza || (ui.cza = {}); try { const r = await Store.adminCurio(); A.itens = r.itens; A.off = r.off ? 'Falta aplicar a migração das curiosidades. Por enquanto o app usa só os textos dele.' : ''; } catch (e) { A.itens = A.itens || []; A.off = msgDe(e); } if (ui.modal === 'czadm') { czLe(); render(); } }
+function czLe() { const A = ui.cza, t = document.getElementById('czTx'), g = document.getElementById('czGr'); if (A && A.f && t) { A.f.texto = t.value; A.f.grupo = g.value; } }
+const czPrevia = () => { const A = ui.cza, F = A.f; return `<div class="sabe czprev" aria-label="Prévia do cartão">${sabeCorpo({ grupo: F.grupo, texto: F.texto.replace(/\s+/g, ' ').trim() || 'O texto aparece aqui.', img: A.blob ? '' : F.img, p: A.blob ? A.blob._w / A.blob._h : 1 }, A.url || '', `<span class="btn small" aria-hidden="true">${ic('out', 16)} Compartilhar</span>`)}</div>`; };
+function czConta() { const n = czTam(ui.cza.f.texto), e = document.getElementById('czN'); if (e) { e.textContent = `${n} de ${CZ_MAX}`; e.classList.toggle('passou', n > CZ_MAX); } }
+const czRow = (x) => `<div class="czrow${x.ativo ? '' : ' off'}"><span class="czmi sabeq sg-${GRUPOS[x.grupo] ? x.grupo : 'historia'}"><span class="sabeim"><img src="${x.img ? thumbUrl(x.img) : `fig/sabe/${x.grupo}.webp`}" alt="" loading="lazy">${desenho(x.grupo)}</span></span><span class="cztx"><b>${esc(x.texto)}</b><small class="muted">${esc(GRUPOS[x.grupo] || '')} · ${x.ativo ? 'Ativa' : 'Desativada'}</small><span class="czbt"><button type="button" class="btn out sm" data-action="cz-edita" data-id="${x.id}">Editar</button><button type="button" class="btn out sm" data-action="cz-ativo" data-id="${x.id}" data-v="${x.ativo ? 0 : 1}">${x.ativo ? 'Desativar' : 'Ativar'}</button></span></span></div>`;
+MODAIS_EXTRA.czadm = () => {
+  const A = ui.cza || (ui.cza = {}), F = A.f || (A.f = czVazio()), n = czTam(F.texto), at = (A.itens || []).filter((x) => x.ativo).length, tem = A.url || F.img;
+  return sheet('Curiosidades', `<p class="muted small cztopo">O app já tem 65 textos dele. As que você cadastrar aqui passam na frente e chegam a cada pessoa no próximo dia em que ela abrir o app.</p>
+    <div class="czform"><b>${F.novo ? 'Nova curiosidade' : 'Editar curiosidade'}</b>
+      <label class="small">Texto<textarea id="czTx" rows="4" placeholder="Escreva em uma ou duas frases">${esc(F.texto)}</textarea></label><small class="czn${n > CZ_MAX ? ' passou' : ''}" id="czN" aria-live="polite">${n} de ${CZ_MAX}</small>
+      <label class="small">Grupo<select id="czGr">${Object.entries(GRUPOS).map(([k, v]) => `<option value="${k}"${k === F.grupo ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      <div class="czimb"><label class="btn out sm">${ic('camera', 16)} ${tem ? 'Trocar a imagem' : 'Pôr uma imagem (opcional)'}<input type="file" id="czFile" accept="image/*" hidden></label>${tem ? '<button type="button" class="btn out sm" data-action="cz-semimg">Tirar a imagem</button>' : ''}</div>
+      <p class="muted small czav">Só imagem sua, de domínio público ou CC0. Sem pessoa, paciente, hospital ou marca. Sem imagem, aparece a cena do grupo.</p>
+      <small class="czpl">Prévia do cartão</small><div id="czPrev">${czPrevia()}</div>
+      <button type="button" class="btn full${A.busy ? ' anda' : ''}" data-action="cz-salva"${A.busy || (A.itens && A.off) ? ' disabled' : ''}>${A.busy ? btnFase('busy', { busy: 'Salvando…' }) : F.novo ? 'Cadastrar curiosidade' : 'Salvar alterações'}</button>${F.novo ? '' : '<button type="button" class="btn out full" data-action="cz-canc">Cancelar a edição</button>'}
+    </div>
+    <h4 class="usec">Cadastradas${A.itens && A.itens.length ? ` (${at} ${at === 1 ? 'ativa' : 'ativas'})` : ''}</h4>${!A.itens ? loadingBox : A.off ? `<p class="muted small">${esc(A.off)}</p>` : A.itens.map(czRow).join('') || '<p class="muted small">Nenhuma ainda.</p>'}`);
+};
+VOLTA_UM.add('czadm');
+function czSolta() { const A = ui.cza; if (A.url) URL.revokeObjectURL(A.url); A.url = null; A.blob = null; }
+async function czAcao(a, el) {
+  const A = ui.cza || (ui.cza = {}), topo = () => { const s = document.querySelector('.overlay .sheet'); if (s) s.scrollTop = 0; };
+  if (a === 'cz-abrir') { A.itens = null; A.off = ''; openOver('czadm'); return czCarrega(); }
+  czLe();
+  if (a === 'cz-edita') { const x = (A.itens || []).find((y) => y.id === el.dataset.id); if (!x) return; czSolta(); A.f = { id: x.id, novo: false, texto: x.texto, grupo: x.grupo, img: x.img }; render(); return topo(); }
+  if (a === 'cz-canc') { czSolta(); A.f = null; return render(); }
+  if (a === 'cz-semimg') { czSolta(); A.f.img = ''; return render(); }
+  if (a === 'cz-ativo') { const id = el.dataset.id, on = el.dataset.v === '1'; await admVai(el, () => Store.adminCurioAtivo(id, on), on ? 'Curiosidade ativada.' : 'Curiosidade desativada.'); return czCarrega(); }
+  if (a !== 'cz-salva' || A.busy) return; const F = A.f, n = czTam(F.texto);
+  if (n < 10) return toast('Escreva a curiosidade (pelo menos 10 letras).');
+  if (n > CZ_MAX) return toast(`O texto passou de ${CZ_MAX} letras.`);
+  A.busy = true; render();
+  const grava = async () => { if (A.blob) { F.img = await subir(A.blob, { w: A.blob._w, h: A.blob._h }); czSolta(); } await Store.adminCurioSalva(F.id, { texto: F.texto, grupo: F.grupo, img: F.img }, F.novo); A.f = null; };
+  try { await faz(null, grava, 'Salvando…', F.novo ? 'Curiosidade cadastrada.' : 'Alterações salvas.'); } finally { A.busy = false; }
+  return czCarrega();
+}
+document.addEventListener('input', (e) => { if (e.target && (e.target.id === 'czTx' || e.target.id === 'czGr') && ui.cza && ui.cza.f) { czLe(); czConta(); document.getElementById('czPrev').innerHTML = czPrevia(); } });
+document.addEventListener('change', async (e) => {
+  const t = e.target; if (!t || t.id !== 'czFile' || !t.files || !t.files[0] || !ui.cza) return; czLe();
+  try { const b = await processImage(t.files[0], 1080, 0.82); czSolta(); ui.cza.blob = b; ui.cza.url = URL.createObjectURL(b); } catch (x) { toast(msgDe(x)); }
+  render();
+});
 /* ===== TERMÔMETRO DO PLANTÃO E REGIÃO DA SEMANA (celular) =====
    Um voto por dia, no horário da região da pessoa. O servidor guarda que ela votou, nunca em quê: "seu voto" é uma marca só deste aparelho,
    apagada ao sair da conta. O resultado aparece logo depois do voto; com menos de 10 votos, vem com um aviso e sem o Compartilhar.
@@ -3022,7 +3115,8 @@ function modalAdmin() {
     const offCard = `<div class="acard"><b>Publicações do UniRad</b><p class="muted small" style="margin:4px 0 10px">Não contam no seu perfil nem geram avisos para você. Os números de cada uma ficam aqui.</p>${!A.ct ? espera('adm') : (A.ct.official || []).map((x) => `<div class="arow2"><span><b>${esc(x.text.slice(0, 90))}${x.text.length > 90 ? '…' : ''}</b><small class="muted"> ${ago(x.t)} · ⚡ ${x.likes} · 💬 ${x.comments} · ↻ ${x.reposts}</small></span><button class="btn out sm" data-action="adm-odel" data-id="${x.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma publicação do UniRad ainda.</p>'}</div>`;
     const cr = A.crel, crCard = `<div class="acard"><b>Relatos do conselho</b><p class="muted small" style="margin:4px 0 10px">Tudo, mesmo abaixo de 2 pessoas. Quem relatou nunca aparece, nem aqui.</p>${!cr ? loadingBox : cr.off ? '<p class="muted small">Falta aplicar a migração dos relatos do conselho.</p>' : (cr.grupos.length ? cr.grupos.map((g) => `<div class="arow2"><span><b>${esc(crelNome(g.council))}</b><small> ${esc((CREL.find((k) => k[0] === g.topic) || [0, g.topic])[1])}</small></span><small class="muted">${pessoas(g.p)} · ${g.n} ${g.n === 1 ? 'relato' : 'relatos'}</small></div>`).join('') : '<p class="muted small">Nenhum relato ainda.</p>') + (cr.ultimos.length ? `<p class="muted small" style="margin:10px 0 4px">Últimos relatos</p>${cr.ultimos.slice(0, 20).map((u) => `<div class="arow2"><span><small>${esc(crelNome(u.council))} · ${esc((CREL.find((k) => k[0] === u.topic) || [0, u.topic])[1])}</small></span><small class="muted">${ago(u.created_at)}</small></div>`).join('')}` : '')}</div>`;
     const qzaCard = `<div class="acard"><b>Perguntas do quiz</b><p class="muted small" style="margin:4px 0 10px">“Que exame é esse?”: cadastre as radiografias (fonte livre), as 4 opções e a explicação.</p><button class="btn" data-action="qz-adm-abrir">Abrir perguntas do quiz</button></div>`;
-    body = pqCard + newsCard + qzaCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
+    const cuCard = '<div class="acard"><b>Curiosidades</b><p class="muted small" style="margin:4px 0 10px">Textos do “Você sabia?” do Início: cadastrar, editar, ativar e desativar.</p><button class="btn" data-action="cz-abrir">Abrir curiosidades</button></div>';
+    body = pqCard + newsCard + qzaCard + cuCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
       <div class="acard"><b>Backup do banco de dados</b><p class="muted small" style="margin:4px 0 10px">Uma cópia automática todo dia (guarda as últimas ${bk ? bk.keep : 14}). Fica no seu Cloudflare, sem senhas de sessão.</p>
       ${!bk ? espera('adm') : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
       ${bk && bk.fotos && !bk.fotos.off ? `<p class="small" style="margin:0 0 10px">Cópia das fotos: ${bk.fotos.nunca ? 'a primeira cópia roda de madrugada, ou toque abaixo.' : `<b>${bk.fotos.copiadas}</b> ${bk.fotos.copiadas === 1 ? 'foto copiada' : 'fotos copiadas'} · última conferência ${fmt(bk.fotos.t)}. Foto apagada fica 30 dias na cópia.`}</p>` : ''}
@@ -5482,6 +5576,7 @@ function feedCards(posts) {
   return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === 0 ? sabeCartao() : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(2) ? regSemana() : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
 }
 function screenHome() {
+  sabeBusca();
   const oi = oiConvite(), nvi = niverInicio(); /* quem nunca publicou vê primeiro o "Diga oi"; o convite do aniversário vem depois */
   return `<main class="feed">
     ${semNet('inicio')}${corrCard()}
@@ -7285,6 +7380,7 @@ function modalCfg() {
       <a class="lrow" href="sobre.html" target="_blank" rel="noopener"><span>Sobre a UniRad</span>${ic('chev', 18)}</a>
       <a class="lrow" href="termos.html" target="_blank" rel="noopener"><span>Termos de Uso</span>${ic('chev', 18)}</a>
       <a class="lrow" href="privacidade.html" target="_blank" rel="noopener"><span>Política de Privacidade</span>${ic('chev', 18)}</a>
+      ${row('cred-img', 'Créditos das imagens')}
     </div>
 <h4 class="cfgg">Conta</h4><div class="list cfglist">
       ${row('logout', 'Sair')}
@@ -10247,7 +10343,7 @@ function render() {
   g3Observa();
   visObserva();
   tmpRelogio(); niverTalvez(); if (ui.modal === 'tmpcartao') tmpStAnda($app);
-  oiConta(); oiGuiaVe(); movVe();
+  oiConta(); oiGuiaVe(); movVe(); sabeOlha();
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -11379,7 +11475,7 @@ async function cliques(ev) {
     if (a === 'tmp-usar' || a === 'tmp-padrao') { const c = ui.tmpc; if (!c) return; c.frase = (a === 'tmp-usar' && ((document.getElementById('tmpfr') || {}).value || '').replace(/\s+/g, ' ').trim()) || c.T.frase; closeModal(); return tmpDesenha(); }
     if (a === 'retro-open') return openRetro();
     if (a === 'retro-x') { lsSet(RETRO_X, Date.now()); return render(); }
-    if (a === 'sabe-x') { lsSet(SABE_X, curiosidade().dia); return render(); }
+    if (a === 'sabe-x') { sabeMarca(); lsSet(SABE_X, diaManaus()); return render(); }
     if (a === 'sabe-abre') return sabeAbre();
     if (a === 'termo-voto') return termoVota(Number(el.dataset.v));
     if (a === 'termo-share') return termoShare();
@@ -11657,6 +11753,8 @@ async function cliques(ev) {
     if (a.startsWith('qd-')) return qdAcao(a, el);
     if (a.startsWith('qzc-')) return qzcAcao(a, el);
     if (a === 'qz-recolher' || a === 'qz-expandir') return qzRecolheAcao(a);
+    if (a.startsWith('cz-')) return czAcao(a, el);
+    if (a === 'cred-img') return openOver('credimg');
     if (a.startsWith('qz-')) { if (a === 'qz-abrir') return quizAbrir(); if (a.startsWith('qz-adm') || a.startsWith('qz-imp')) return qzAdmAcao(a, el); return quizAcao(a, el); }
     if (a === 'chat-fig') { const c = chatState(); const i = document.getElementById('chin'); if (i) c.draft = i.value; c.figOpen = !c.figOpen; return chatFootPaint(); }
     if (a === 'cmt-fig') { ui.cFigOpen = ui.cFigOpen === el.dataset.id ? null : el.dataset.id; return figCmtPaint(); }
