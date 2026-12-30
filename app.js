@@ -1382,7 +1382,7 @@ function oiRaio(r) {
 /* primeiro ⚡ guiado: quando a rolagem para com um raio à vista, a tela escurece em volta dele. Não segura o toque: qualquer toque fecha e vale */
 let oiG = null, oiGt = 0;
 function oiGuiaFecha() { if (!oiG) return; const g = oiG; oiG = null; g.els.forEach((e) => e.remove()); if (Date.now() - g.t > 1200 && ui.user) lsSet(oiK('g'), 1); }
-const oiGuiaPode = () => oiNunca() && ui.user.raio === false && ui.tab === 'inicio' && !ui.modal && !ui.rootModal && !ui.relog && !ui.motivo && !document.hidden && !lsN(oiK('g')) && !document.querySelector('.splash,.pushask,.festa,.tmpfogos') && !(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+const oiGuiaPode = () => oiNunca() && ui.user.raio === false && ui.tab === 'inicio' && !ui.modal && !ui.rootModal && !ui.relog && !ui.motivo && !document.hidden && !lsN(oiK('g')) && !document.querySelector('.splash,.pushask,.festa,.tmpfogos,#rxpick') && !(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
 function oiGuiaVe() {
   if (oiG) { const q = oiG.b.isConnected && oiG.b.getBoundingClientRect(); if (oiGuiaPode() && q && Math.abs(q.top - oiG.y) < 2) return; oiGuiaFecha(); }
   clearTimeout(oiGt); if (oiGuiaPode()) oiGt = setTimeout(oiGuiaMostra, 900);
@@ -1401,6 +1401,115 @@ window.addEventListener('scroll', oiGuiaVe, { passive: true }); window.addEventL
 const oiMarca = (p) => (p.prim && celular() ? '<div class="oimc">👋 Primeira publicação</div>' : '');
 const oiDar = (p) => (p.prim && celular() && !p.mine && !p.oi && !p.comments.some((c) => c.mine && !c.fail) ? `<div class="oidar"><span>${esc(fname(p.author))} acabou de chegar. Dê as boas-vindas!</span><button type="button" class="btn sm" data-action="oi-dar" data-id="${esc(p.id)}">Dar oi</button></div>` : '');
 function oiDado(id) { postsDe(id).forEach((p) => { p.oi = true; }); document.querySelectorAll(`.oidar [data-id="${CSS.escape(id)}"]`).forEach((b) => b.parentElement.remove()); }
+
+/* ---------- MOVIMENTOS PEQUENOS (só no celular) ----------
+   Tudo aqui é enfeite por cima da tela: o que a pessoa fez já valeu antes. Só transform e opacity, cada um com começo e fim, e nada
+   muda no servidor. "Reduzir movimento" ligado, app em segundo plano ou computador: nenhum movimento, só o estado final. */
+const movPode = () => celular() && !document.hidden && !reduceMotion() && !!document.body.animate;
+const movFixo = (cls, css, html = '') => { const d = document.createElement('div'); d.className = cls; d.setAttribute('aria-hidden', 'true'); d.style.cssText = css; d.innerHTML = html; document.body.appendChild(d); return d; };
+/* presos num lugar da tela: se ela rolar, saem */
+window.addEventListener('scroll', () => document.querySelectorAll('.mvpr').forEach((e) => e.remove()), { passive: true, capture: true });
+/* vibração bem curta: só no Android (o iPhone não deixa) e com a chave de Configurações ligada (vem ligada) */
+const VIB_OFF = 'unirad_vibra_off', vibraPode = () => /Android/i.test(navigator.userAgent || '') && typeof navigator.vibrate === 'function';
+const vibra = () => { if (vibraPode() && !lsN(VIB_OFF)) try { navigator.vibrate(10); } catch { /* sem vibrar */ } };
+const vibraChave = () => (vibraPode() ? `<label class="lrow"><span>Vibrar ao curtir e seguir<small class="muted">Uma vibração bem curta quando você dá um raio ou segue alguém. Desligado, nada disso vibra.</small></span><input type="checkbox" class="sw" data-action="toggle-vibra" ${lsN(VIB_OFF) ? '' : 'checked'}></label>` : '');
+/* 1) segurar o ⚡: mini raios sobem enquanto o dedo está no botão (pelo menos 6, no máximo 14 ao mesmo tempo e 4 s seguidos) */
+let faisF = null;
+const faisPara = () => { if (faisF) faisF.solta = true; };
+function faisca(btn) {
+  if (faisF) faisF.fim(); if (!movPode()) return;
+  const ico = btn.querySelector('svg, .rxem') || btn, q = ico.getBoundingClientRect(), s = Math.random, cores = ['#f5b301', '#ffcf3f', '#f5b301', '#2f7bff'];
+  const c = movFixo('mvfs', `left:${q.left + q.width / 2}px;top:${q.top + q.height / 2}px`), t0 = Date.now(); let n = 0;
+  ico.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.3 }, { transform: 'scale(1.2)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 900, easing: 'ease-out' });
+  const f = faisF = { solta: false, fim: () => { clearInterval(f.t); if (faisF === f) faisF = null; setTimeout(() => c.remove(), 1600); } };
+  const um = () => {
+    if ((f.solta && n >= 6) || Date.now() - t0 > 4000) return f.fim();
+    if (c.children.length >= 14) return;
+    const e = document.createElement('i'), z = 20 + s() * 18, d = (s() - 0.35) * 70, o = (s() - 0.5) * 50; e.style.cssText = `width:${z}px;height:${z}px;margin:${-z / 2}px`;
+    e.innerHTML = `<svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M13 2 4 14h6l-1 8 9-12h-6z" fill="${cores[n++ % 4]}"/></svg>`; c.appendChild(e);
+    e.animate([{ transform: 'translate(0,0) scale(.3)', opacity: 0 }, { transform: `translate(${o}px,-60px) scale(1.1)`, opacity: 1, offset: 0.25 }, { transform: `translate(${d}px,-150px) rotate(${o / 2}deg)`, opacity: 0.9, offset: 0.65 }, { transform: `translate(${d + o}px,-250px) scale(.8)`, opacity: 0 }], { duration: 1500, fill: 'both' }).onfinish = () => e.remove();
+  };
+  um(); f.t = setInterval(um, 110);
+}
+for (const ev of ['touchend', 'touchcancel', 'pointerup', 'pointercancel']) document.addEventListener(ev, faisPara, { passive: true, capture: true });
+/* 2) seguir: o botão já mudou de verdade; por cima, o de antes brilha e se desfaz. segFoto guarda a cara dele no toque */
+const SEG_A = new Set(['follow', 'ppl-follow', 'sg-follow', 'gs-follow', 'n-follow', 'onb-follow', 'ofc-follow']);
+function segFoto(el) {
+  if (!/^(Seguir|Pedir)/.test(el.textContent.trim())) return; /* deixar de seguir não brilha nem vibra */
+  vibra(); if (!movPode()) return;
+  const q = el.getBoundingClientRect(), k = getComputedStyle(el), rd = k.borderTopLeftRadius, tx = el.textContent, sel = `[data-action="${el.dataset.action}"]${el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`;
+  const cara = `background:${k.backgroundColor};color:${k.color};font:${k.font};border:${k.borderTopWidth} ${k.borderTopStyle} ${k.borderTopColor};border-radius:${rd}`;
+  requestAnimationFrame(() => {
+    const b = [...document.querySelectorAll(sel)].find((x) => { const y = x.getBoundingClientRect(); return Math.abs(y.top - q.top) < 4 && Math.abs(y.left - q.left) < 60; });
+    if (!b || /^(Seguir|Pedir)/.test(b.textContent.trim())) return; /* a sugestão some da lista: não há botão para brilhar */
+    const g = movFixo('mvpr mvsg', `left:${q.left}px;top:${q.top}px;width:${q.width}px;height:${q.height}px;border-radius:${rd}`, `<b style="${esc(cara)}">${esc(tx)}</b><i></i>`), m = [{ transform: 'scale(1)' }, { transform: 'scale(.95)', offset: 0.2 }, { transform: 'scale(1.04)', offset: 0.6 }, { transform: 'scale(1)' }];
+    b.animate(m, 620); g.animate(m, 620).onfinish = () => g.remove();
+    g.firstChild.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.68 }, { opacity: 0 }], { duration: 620, fill: 'both' });
+    g.lastChild.animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(330%) skewX(-14deg)' }], { duration: 530, delay: 60, easing: 'ease-in-out', fill: 'both' });
+  });
+}
+/* 3) sino (o raio do alto): balança e o número pula quando ele AUMENTA. O último número visto fica no aparelho, por conta: reabrir com os mesmos
+   avisos não mexe. Com uma janela aberta, espera ela fechar */
+let sinoT = 0;
+const sinoK = () => `unirad_sino_${atuOn() ? 'u' : 'p'}_${ui.user.id}`;
+function sinoVe() {
+  if (!ui.user || Store.mode !== 'api' || !celular()) return;
+  const n = bellN() || 0, k = sinoK(), v = lsN(k); if (n === v) return; if (n < v) return lsSet(k, n);
+  if (document.querySelector('.splash')) { clearTimeout(sinoT); sinoT = setTimeout(sinoVe, 800); return; } /* o app ainda está abrindo */
+  if (ui.modal || ui.relog || document.hidden) return;
+  const b = document.querySelector('.top [data-action="open-notifs"]'), i = b && b.querySelector('svg'), num = b && b.querySelector('.bbadge'); if (!i || !num || num.hidden) return;
+  lsSet(k, n); if (!movPode()) return;
+  i.style.transformOrigin = '50% 0'; i.animate([0, 16, -14, 11, -8, 4, 0].map((g) => ({ transform: `rotate(${g}deg)` })), { duration: 800, delay: 120, easing: 'ease-in-out' });
+  num.animate([{ transform: 'translateY(6px) scale(0)', opacity: 0 }, { transform: 'translateY(-7px) scale(1.35)', opacity: 1, offset: 0.45 }, { transform: 'translateY(2px) scale(.9)', opacity: 1, offset: 0.72 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 420, easing: 'ease-out', fill: 'backwards' });
+}
+/* 4) selo: um brilho passa uma vez ao abrir um perfil (o de alguém ou o meu). Voltar de uma janela para o mesmo perfil não repete */
+let selouK = null;
+function seloVe() {
+  const u = ui.viewUser, noU = ui.modal === 'user' || (ui.stk || []).includes('user'), k = noU ? (u && !u.loading ? 'u' + u.id : null) : ui.tab === 'perfil' ? 'eu' : null;
+  if (k === selouK || (k && ui.modal && ui.modal !== 'user')) return; selouK = k; if (!k || !movPode()) return;
+  const vai = (y, n) => { /* só depois que a janela parou de subir */
+    if (selouK !== k || !movPode() || (ui.modal && ui.modal !== 'user')) return;
+    const e = document.querySelector(k === 'eu' ? '.phero .pname :is(.vchk,.ochk,.schk)' : '.overlay .uname :is(.vchk,.ochk,.schk)'), g = e && (e.querySelector('svg') || e), q = g && g.getBoundingClientRect(); if (!q || !q.width) return;
+    if (q.top !== y) { if (n < 60) requestAnimationFrame(() => vai(q.top, n + 1)); return; } if (q.top < 60) return;
+    const d = movFixo('mvpr mvsl', `left:${q.left}px;top:${q.top}px;width:${q.width}px;height:${q.height}px`, '<span><i></i></span><svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" fill="#f5b301"/></svg>');
+    g.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'scale(1)' }], { duration: 700, delay: 200, easing: 'ease-in-out' });
+    d.querySelector('i').animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(230%) skewX(-14deg)' }], { duration: 700, delay: 200, easing: 'ease-in-out', fill: 'both' });
+    d.lastChild.animate([{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1) rotate(45deg)', opacity: 1, offset: 0.45 }, { transform: 'scale(0) rotate(90deg)', opacity: 0 }], { duration: 520, delay: 620, fill: 'both' }).onfinish = () => d.remove();
+  };
+  setTimeout(vai, 450, null, 0);
+}
+/* 5) conquistas (25 raios, 10 publicações…): a mesma faixa com confete da primeira publicação, uma vez cada. As que a pessoa já tinha quando esta
+   versão chegou ao aparelho só são anotadas. A lista já vem na conta ao abrir o app: nada novo é lido */
+let conqT = 0;
+function conqVe() {
+  const u = ui.user; if (!u || !u.badges || Store.mode !== 'api' || !celular() || atuOn()) return;
+  const k = 'unirad_conq_' + u.id, tem = u.badges.map((x) => x.id); let v = null; try { v = JSON.parse(localStorage.getItem(k)); } catch { /* recomeça */ }
+  if (!Array.isArray(v)) return lsSet(k, JSON.stringify(tem));
+  const novas = gConq(u.badges).filter((x) => x.id !== 'primeiro' && !v.includes(x.id)); /* a primeira publicação já tem a festa dela */
+  if (!novas.length || conqT) return;
+  conqT = setTimeout(() => {
+    conqT = 0; if (ui.user !== u || ui.modal || ui.relog || document.hidden || document.querySelector('.splash,.pushask,.festa,.tmpfogos')) { conqT = setTimeout(() => { conqT = 0; conqVe(); }, 3000); return; } /* espera um momento livre */
+    lsSet(k, JSON.stringify([...new Set([...v, ...tem])]));
+    const um = novas.length === 1; festa(um ? `${novas[0].name}!` : 'Conquistas novas!', um ? 'Conquista nova no seu perfil' : novas.map((x) => x.name).join(', '), 'atalho');
+    const f = document.querySelector('.festa'); if (f) { f.dataset.t = 'conq'; f.dataset.me = '1'; }
+  }, 1200);
+}
+/* 6) anel do status: enquanto houver status novo à vista no Início, dá uma volta devagar e descansa. É uma camada do próprio botão (::before),
+   sem mexer na página; parou de aparecer (outra aba, janela aberta, app fora da tela), o relógio também para */
+let anelT = 0;
+const anelNovos = () => (ui.user && ui.tab === 'inicio' && !ui.modal && movPode() ? [...document.querySelectorAll('.stbar .stav.ring:not(.seen)')] : []);
+function anelVe() { if (!anelT && anelNovos().length) anelT = setTimeout(anelGira, 900); }
+function anelGira() {
+  anelT = 0; const l = anelNovos(); if (!l.length) return;
+  l.forEach((b) => {
+    const q = b.getBoundingClientRect(); if (q.bottom < 60 || q.top > innerHeight || q.right < 0 || q.left > innerWidth) return;
+    b.animate([{ transform: 'rotate(0)', opacity: 0 }, { transform: 'rotate(36deg)', opacity: 1, offset: 0.1 }, { transform: 'rotate(324deg)', opacity: 1, offset: 0.9 }, { transform: 'rotate(360deg)', opacity: 0 }], { duration: 2400, pseudoElement: '::before' });
+    if (b.firstElementChild) b.firstElementChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(.94)', offset: 0.2 }, { transform: 'scale(.94)', offset: 0.8 }, { transform: 'scale(1)' }], { duration: 2400, easing: 'ease-in-out' });
+  });
+  anelT = setTimeout(anelGira, 5000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { anelVe(); sinoVe(); conqVe(); } });
+function movVe() { sinoVe(); seloVe(); conqVe(); anelVe(); }
 
 function retroConvite() {
   if (Store.mode !== 'api' || !ui.user || wide() || atuOn() || lsN(RETRO_X)) return '';
@@ -4764,7 +4873,7 @@ async function loadSugg() {
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
   loadQuiz(); /* cartão do quiz (fica guardado por 10 minutos) */
-  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; rgAgenda(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); } } else render(); } } catch { /* sem status */ }
+  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; rgAgenda(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); anelVe(); } } else render(); } } catch { /* sem status */ }
 }
 
 /* ---- Início fluido: volta onde estava, novidades em silêncio, rolagem infinita e post novo no topo ---- */
@@ -6734,7 +6843,7 @@ function modalCfg() {
   return sheet('Configurações e atividade', `<div class="cfgbusca">${ic('search', 18)}<input type="search" id="cfgBusca" placeholder="Pesquisar" aria-label="Pesquisar nas configurações" autocomplete="off" enterkeyhint="search"></div>
 <h4 class="cfgg">Seu jeito de usar</h4><div class="list cfglist">
       <div class="lrow themerow"><span>Aparência</span><div class="segtabs" role="group" aria-label="Aparência">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']].map(([v, l]) => `<button type="button" class="${getTheme() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
-      ${celular() ? tmpChave() : ''}
+      ${celular() ? tmpChave() + vibraChave() : ''}
       <label class="lrow"><span>Começar posts como anônimo</span><input type="checkbox" class="sw" data-action="toggle-anon" ${u.anon ? 'checked' : ''}></label>
       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso no sino e no celular quando sair vaga nova na sua região. No máximo 3 por dia.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
@@ -7404,7 +7513,7 @@ function msgPoe(m, x) {
   m.reactions = rs.filter((r) => r.n > 0); m.myReaction = x || '';
 }
 function reactNow(cid, m, e, opt = {}) {
-  const sv = m.myReaction || null, want = sv === e ? null : e; msgPoe(m, want);
+  const sv = m.myReaction || null, want = sv === e ? null : e; msgPoe(m, want); if (want) vibra();
   const anim = want && !reduceMotion(), vale = () => (m.myReaction === e ? e : '');
   const to = anim && opt.from ? rxTargetRect(m) : null;
   if (to) flyEmoji(opt.from, emo(e), { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, vale()));
@@ -8508,6 +8617,7 @@ function updateBell() {
   const n = bellN();
   for (const id of ['bbadge', 'bbadge2']) { const b = document.getElementById(id); if (b) { b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); } }
   const k = atrN(), b3 = document.getElementById('bbadge3'); if (b3) { b3.hidden = !k; b3.textContent = k > 9 ? '9+' : String(k || ''); }
+  sinoVe();
 }
 /* Número vermelho de Atrasos (barra de baixo do celular): relatos e avaliações de local NOVOS na região da pessoa desde a
    última vez que ela abriu Atrasos. O "visto" fica guardado NO APARELHO, por pessoa (a conta não guarda isso; sem banco).
@@ -9026,6 +9136,7 @@ async function reactPost(p, r, fly) {
   const to = fly && want && !reduceMotion() ? ((rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0]) : null;
   if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, rxDe(p) === want));
   else patchLike(p, !!want);
+  if (want) vibra();
   if (want === 'raio') tmpFaisca(p.id);
   return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x && !oiRaio(x)) maybeAskPush(); });
 }
@@ -9039,6 +9150,7 @@ function patchClike(c, anim) {
 function reactComment(pid, c, r, from) {
   const sv = rxDe(c), want = sv === r ? null : r, poe = (x) => { rxPoe(c, x); postsDe(pid).forEach((p) => (p.comments || []).forEach((o) => { if (o.id === c.id) rxPoe(o, x); })); };
   poe(want);
+  if (want) vibra();
   const to = from && want && !reduceMotion() ? document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`) : null;
   if (to) flyEmoji(from, rxEmoji(r), to, () => patchClike(c, rxDe(c) === want)); else patchClike(c, !!want);
   return rxManda(rxK('com', c.id), sv, want, (x, on) => Store.likeComment(c.id, x, on), (x) => { poe(x); patchClike(c, false); });
@@ -9053,7 +9165,7 @@ function reactStory(s, g, r) {
     const c = curStory(); if (!c || c.s.id !== s.id) return;
     document.querySelectorAll('#stv [data-action="st-zap"]').forEach((b) => { const on = stDe(s) === b.dataset.r; b.classList.toggle('on', on); b.classList.remove('rxpop'); if (anim && on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } });
   };
-  poe(want); pinta(true);
+  poe(want); pinta(true); if (want) vibra();
   return rxManda(rxK('st', s.id), sv, want, (x, on) => Store.zapStory(s.id, x, on), (x) => { poe(x); pinta(); }, (x) => {
     /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
     if (x && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: x === 'haha' ? '😂' : '⚡' })).catch(() => { s.zapMsg = false; }); }
@@ -9067,6 +9179,7 @@ function openRx(btn) {
   d.innerHTML = (cm ? RX.slice(0, 2) : RX).map((x) => `<button type="button" data-action="${cm ? 'crx-pick' : 'rx-pick'}" data-r="${x[0]}" data-id="${btn.dataset.id}" aria-label="${x[2]}"><span>${x[1]}</span><small>${x[2]}</small></button>`).join('');
   document.body.appendChild(d);
   d.style.left = Math.max(8, Math.min(window.innerWidth - d.offsetWidth - 8, r.left)) + 'px'; d.style.top = Math.max(8, r.top - d.offsetHeight - 8) + 'px';
+  faisca(btn);
   rxBlock = Date.now() + 600;
 }
 function modalGuide() {
@@ -9721,7 +9834,7 @@ function render() {
   g3Observa();
   visObserva();
   tmpRelogio(); if (ui.modal === 'tmpcartao') tmpStAnda($app);
-  oiConta(); oiGuiaVe();
+  oiConta(); oiGuiaVe(); movVe();
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -10337,6 +10450,7 @@ async function cliques(ev) {
     if (a === 'avatar-tap') { ui.zoomSrc = el.dataset.src; ui.zoomUid = el.dataset.id; return openOver('zoom'); }
     if (a === 'sg-hide') { const h = sgHidden(); h.push(el.dataset.id); try { localStorage.setItem(SG_KEY, JSON.stringify(h.slice(-200))); } catch { /* ignorado */ } return render(); }
     if (a === 'open-people') { zera('people'); ui.ppl = null; openOver('people'); return void busca('people', () => Store.people(0), (d) => { let n = d.people.length; const L = ui.ppl = { list: d.people }; pagina('people', d.more ? n : null, async (de) => { const r = await Store.people(de); n = de + r.people.length; return { people: r.people, next: r.more ? n : null }; }, poeEm(L, 'list', 'people'), pintaModal('people')); }, seModal('people')); }
+    if (SEG_A.has(a)) segFoto(el);
     if (a === 'ppl-follow') {
       const p = ((ui.ppl || {}).list || []).find((x) => x.id === el.dataset.id); if (!p) return;
       const prev = p.state; p.state = prev !== 'none' ? 'none' : 'ok'; render();
@@ -10857,7 +10971,7 @@ async function cliques(ev) {
       ui.gview = me ? { me: true, itens: gMeus(), comum: [] } : { nome: gPrimeiro(u.name), itens: (u.gostos && u.gostos.itens) || [], comum: (u.gostos && u.gostos.comum) || [], mostrar: u.gostos ? u.gostos.mostrar : true };
       return openOver('gostos');
     }
-    if (a === 'atalho') { ui.atl = { t: el.dataset.t, me: el.dataset.me === '1' }; return openOver('atalho'); }
+    if (a === 'atalho') { if (el.classList.contains('festa')) el.remove(); ui.atl = { t: el.dataset.t, me: el.dataset.me === '1' }; return openOver('atalho'); }
     if (a === 'selo-det') return openOver('selodet');
     if (a === 'ver-atualizar') { el.disabled = true; el.textContent = 'Atualizando…'; await verAtualizar(); return; }
     if (a === 'ver-fechar') { VER.fechou = true; verPinta(); return; }
@@ -11627,6 +11741,7 @@ document.addEventListener('change', async (ev) => {
   if (el.dataset.action === 'toggle-presence') {
     try { await Store.setPresence(el.checked); ui.user.presence = el.checked; if (ui.chat) { (ui.chat.list || []).forEach((x) => { if (x.other) x.other.presence = null; }); if (ui.chat.cur && ui.chat.cur.other) ui.chat.cur.other.presence = null; } presCache.clear(); ui.user.presencaConvite = false; toast(el.checked ? 'Pronto: os colegas veem quando você está online.' : 'Status de presença desligado. Você também não vê o dos outros.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }
+  if (el.dataset.action === 'toggle-vibra') { lsSet(VIB_OFF, el.checked ? 0 : 1); vibra(); return; }
   if (el.dataset.action === 'toggle-efeitos') { lsSet(TMP_OFF, el.checked ? 0 : 1); render(); toast(el.checked ? 'Efeitos de datas ligados.' : 'Efeitos de datas desligados.'); return; }
   if (el.dataset.action === 'toggle-jobalert') {
     try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
@@ -12261,17 +12376,18 @@ document.addEventListener('input', (ev) => {
 
 /* reações: segurar o botão abre as opções */
 (function () {
-  let tm = null, sx = 0, sy = 0;
+  let tm = null, sx = 0, sy = 0, rxDedo = false;
   const cancel = () => { if (tm) { clearTimeout(tm); tm = null; } };
   document.addEventListener('touchstart', (e) => {
     const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]');
-    if (!b || e.touches.length !== 1) { if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); return; }
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; cancel();
+    if (!b || e.touches.length !== 1) { rxDedo = false; if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; cancel(); rxDedo = true;
     tm = setTimeout(() => { tm = null; openRx(b); }, 450);
   }, { passive: true });
   document.addEventListener('touchmove', (e) => { if (tm && (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8)) cancel(); }, { passive: true });
-  document.addEventListener('touchend', cancel, { passive: true });
-  document.addEventListener('touchcancel', cancel, { passive: true });
+  /* segurou bastante para ver os raios subirem: o toque que solta também não conta, nem fecha as reações */
+  document.addEventListener('touchend', () => { cancel(); if (rxDedo && document.getElementById('rxpick')) rxBlock = Date.now() + 600; rxDedo = false; }, { passive: true });
+  document.addEventListener('touchcancel', () => { cancel(); rxDedo = false; }, { passive: true });
   document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]'); if (b) { e.preventDefault(); cancel(); openRx(b); } });
   document.addEventListener('click', (e) => { if (Date.now() < rxBlock) return; if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); }, true);
   window.addEventListener('scroll', closeRx, { passive: true });
