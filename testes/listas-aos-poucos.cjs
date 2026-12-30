@@ -29,7 +29,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), PAG = 30, MARCA = M
   const uidSql = (g) => `'${MARCA}-0000-4000-8${g.charCodeAt(0).toString(16).padStart(3, '0')}-' || printf('%012d', n)`;
   const N = (q) => `WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < ${q})`;
   const T0 = Date.now() - 40 * 864e5;
-  const gente = (g, q, nome) => poe(`${N(q)} INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) SELECT ${uidSql(g)}, '${nome} ' || printf('%03d', n), '${MARCA}${g}' || n || '@exemplo.com', '${MARCA}${g}' || n, 'Técnico em Radiologia', 7, 0, 'x', 'x', ${T0} + n * 1000 FROM s`);
+  const temBusca = (() => { try { sql('SELECT palavra FROM busca_pessoas LIMIT 1'); return true; } catch { return false; } })(); /* gente gravada direto no banco não passa pelo cadastro: as palavras da busca entram aqui */
+  const gente = (g, q, nome) => { poe(`${N(q)} INSERT INTO users (id, name, email, crtr, role, region, anon_default, pass_hash, pass_salt, created_at) SELECT ${uidSql(g)}, '${nome} ' || printf('%03d', n), '${MARCA}${g}' || n || '@exemplo.com', '${MARCA}${g}' || n, 'Técnico em Radiologia', 7, 0, 'x', 'x', ${T0} + n * 1000 FROM s`); if (temBusca) poe(`INSERT OR IGNORE INTO busca_pessoas (palavra, user_id, tipo) SELECT j.value, u.id, 'n' FROM users u, json_each('["' || replace(lower(u.name), ' ', '","') || '"]') j WHERE u.id LIKE '${MARCA}-0000-4000-8${g.charCodeAt(0).toString(16).padStart(3, '0')}-%'`); };
 
   /* a pessoa do fim do alfabeto entra antes de todas: sem busca, só apareceria na última página */
   gente('z', 1, 'Zuzu Zimbro Final'); grava();

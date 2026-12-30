@@ -6,6 +6,12 @@ export class ApiError extends Error {}
 export const SESSAO_MSG = 'Entre para continuar.';
 let aoVencer = null;
 export const seVencer = (f) => { aoVencer = f; };
+/* registro de falhas: avisa o app quando um pedido não teve resposta, demorou ou deu erro no servidor. Vai só a parte do app
+   (ex.: posts/comments), nunca o endereço inteiro, que pode ter códigos ou o que a pessoa buscou */
+let aoFalhar = null;
+export const seFalhar = (f) => { aoFalhar = f; };
+const alvoDe = (path) => { const s = path.split('?')[0].split('/').slice(1), ok = (x) => /^[a-z]{2,16}$/.test(x || ''); if (s[0] === 'status-video') return 'video'; return !ok(s[0]) ? 'outro' : s[0] === 'admin' && ok(s[1]) ? `admin/${s[1]}` : /^[0-9a-f-]{36}$/.test(s[1] || '') && ok(s[2]) ? `${s[0]}/${s[2]}` : s[0]; };
+const anota = (method, path, e) => { try { if (aoFalhar && e && !e.sessao && !e.cancelado && (e.offline || e.status >= 500)) aoFalhar(method, alvoDe(path), e); } catch { /* nunca atrapalha */ } return e; };
 function recusa(data, status, padrao) {
   const e = new ApiError((data && data.error) || padrao); e.status = status;
   if (status === 401 && e.message === SESSAO_MSG) { e.sessao = true; if (aoVencer) aoVencer(); }
@@ -66,7 +72,8 @@ async function manda(method, path, body) {
 /* timeout: prazo próprio de quem chama (o chat tem o dele). Sem prazo, vale ESPERA_MS; as ações do Painel e as conversas ficam como eram */
 /* endereço com os parâmetros que têm valor */
 const qs = (o) => { const u = new URLSearchParams(); for (const k in o) if (o[k] !== undefined && o[k] !== null && o[k] !== '') u.set(k, o[k]); const x = u.toString(); return x ? '?' + x : ''; };
-async function call(method, path, body, timeout) {
+async function call(method, path, body, timeout) { try { return await chama(method, path, body, timeout); } catch (e) { throw anota(method, path, e); } }
+async function chama(method, path, body, timeout) {
   const livre = /^\/chats/.test(path) || (method !== 'GET' && path.startsWith('/admin'));
   if (!timeout && method !== 'GET' && !livre) return manda(method, path, body);
   /* o Painel tem um prazo mais folgado (o backup não tem): sem ele, o botão ficaria preso em "Enviando…" quando a conexão morre */
@@ -203,6 +210,9 @@ const api = {
   crelEstado() { return call('GET', '/conselho/estado'); },
   crelResumo(id) { return call('GET', `/conselho/${id}`); },
   crelRelatar(d) { return call('POST', '/conselho/relatar', { council: d.council, topic: d.topic }); },
+  emailReenviar(token) { return call('POST', '/email/reenviar', { token: token || '' }); },
+  emailConfirmar(token) { return call('POST', '/email/confirmar', { token }); },
+  adminFalhas(antes) { return call('GET', '/admin/falhas' + qs({ antes })); },
   adminFeedback() { return call('GET', '/admin/feedback'); },
   adminFeedbackDone(id) { return call('POST', `/admin/feedback/${id}/done`); },
   adminContent() { return call('GET', '/admin/content'); },
@@ -361,10 +371,10 @@ const api = {
     try {
       res = await fetch('/api/upload' + (q.toString() ? '?' + q : ''), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob, signal: ctl ? ctl.signal : undefined });
       const txt = await res.text(); try { data = JSON.parse(txt); } catch { /* sem corpo */ }
-    } catch { if (env.fim === 'cancelou') throw cancelado(); throw semRede(env.fim === 'demorou'); }
+    } catch { if (env.fim === 'cancelou') throw cancelado(); throw anota('POST', '/upload', semRede(env.fim === 'demorou')); }
     finally { clearTimeout(tm); envios.delete(env); }
     if (env.fim === 'cancelou') throw cancelado();
-    if (!res.ok) throw recusa(data, res.status, 'Não consegui enviar a foto.');
+    if (!res.ok) throw anota('POST', '/upload', recusa(data, res.status, 'Não consegui enviar a foto.'));
     if (!data || (!opts.thumb && !data.key)) throw semRede();
     return data.key;
   },
@@ -381,7 +391,7 @@ const api = {
       const x = new XMLHttpRequest(); x.open('POST', '/api/status-video?seg=' + seg); x.setRequestHeader('content-type', String(blob.type || 'video/mp4').split(';')[0]);
       let parado = 0;
       const env = { cancela() { fim(cancelado()); } };
-      const fim = (e, key) => { clearTimeout(tm); clearTimeout(parado); if (!envios.delete(env)) return; if (e) { x.abort(); rej(e); } else res(key); };
+      const fim = (e, key) => { clearTimeout(tm); clearTimeout(parado); if (!envios.delete(env)) return; if (e) { x.abort(); rej(anota('POST', '/status-video', e)); } else res(key); };
       const tm = setTimeout(() => fim(semRede(true)), prazoEnvio(blob.size));
       const anda = () => { clearTimeout(parado); parado = setTimeout(() => fim(semRede(true)), VIDEO_PARADO); };
       envios.add(env); anda();

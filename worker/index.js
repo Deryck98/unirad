@@ -20,6 +20,9 @@ import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX, VENDA_DIA_MAX } from '../limites.
 import { hasAnuncio, AD_OK, vendaDoStatus, vendaOut, anunciosDaVez, tocouVenda, numerosVenda, denunciaVenda } from './anuncio.js';
 import { hasVideo, videoRota, videoDoStatus, serveVideo, tiraVideo, videosDaConta, limpaVideos } from './statusvideo.js';
 import { lojaApi, hasLoja, lojaAberta } from './loja.js';
+import { hasBusca, semAcento, likeDe, achaPessoa, temPalavras, gravaPessoa, buscaDoPost, completaBusca } from './busca.js';
+import { recebeFalhas, listaFalhas, limpaFalhas } from './falhas.js';
+import { hasEmailOk, emailDoCadastro, reenviaEmail, confirmaEmail, limpaEmailLinks } from './email.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
 /* UniRad - API (Cloudflare Worker + D1). Sem dependências. */
@@ -153,7 +156,7 @@ async function currentUser(req, env) {
   const token = getCookie(req, 'unirad_session');
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert, s.expires_at AS sess_ate${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await perguntadaReady(env)) ? ', u.presenca_perguntada' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''}${(await corrReady(env)) ? ', u.corr_ate' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
+    `SELECT u.id, u.name, u.role, u.region, u.anon_default, u.bio, u.trainings, u.experience, u.workplace, u.cover, u.avatar, u.is_private, u.is_admin, u.verified, u.created_at, u.last_seen, u.job_alert, s.expires_at AS sess_ate${(await presenceReady(env)) ? ', u.show_presence' : ''}${(await perguntadaReady(env)) ? ', u.presenca_perguntada' : ''}${(await linksReady(env)) ? ', u.links' : ''}${(await regionReady(env)) ? ', u.region_changed_at' : ''}${seloReady() ? ', u.selo_ate, u.selo_plano, u.cortesia' : ''}${(await gostosReady(env)) ? ', u.gostos_mostrar, u.gostos_sugerir' : ''}${(await corrReady(env)) ? ', u.corr_ate' : ''}${(await hasEmailOk(env)) ? ', u.email_ok_at' : ''} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended = 0`
   ).bind(await sha256(token), Date.now()).first();
   /* último uso: no máximo 1 gravação a cada 5 min, aproveitando a chamada que o app já fez.
      Publicar (post, comentário, status) não conta aqui: só conta depois, se NÃO for anônimo (marcaUso). */
@@ -167,7 +170,7 @@ async function marcaUso(env, u) {
   u.last_seen = Date.now();
   await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(u.last_seen, u.id).run();
 }
-const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, student: u.role === ROLE_EST, presence: !!u.show_presence, presenceReady: 'show_presence' in u, ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(meuSelo(u) ? { selo: meuSelo(u) } : {}) });
+const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, region: u.region, anon: !!u.anon_default, bio: u.bio || '', trainings: u.trainings || '', experience: u.experience || '', workplace: u.workplace || '', cover: u.cover | 0, avatar: u.avatar || '', private: !!u.is_private, jobAlert: !!u.job_alert, admin: !!u.is_admin, verified: !!u.verified, student: u.role === ROLE_EST, presence: !!u.show_presence, presenceReady: 'show_presence' in u, ...('email_ok_at' in u ? { emailOk: !!u.email_ok_at } : {}), ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(meuSelo(u) ? { selo: meuSelo(u) } : {}) });
 
 async function readJson(req) {
   const ct = req.headers.get('content-type') || '';
@@ -331,14 +334,18 @@ async function signup(req, env) {
       .bind(id, name, email, crtr, role, region, b.anon === false ? 0 : 1, hash, salt, Date.now()),
     env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at, status) VALUES (?, ?, ?, 'ok')").bind(id, OFC, Date.now()),
     /* conta nova: "Mostrar quando estou online" já começa ligada (e sem o convite) */
-    ...((await presenceReady(env)) ? [env.DB.prepare(`UPDATE users SET show_presence = 1${(await perguntadaReady(env)) ? ', presenca_perguntada = 1' : ''} WHERE id = ?`).bind(id)] : [])
+    ...((await presenceReady(env)) ? [env.DB.prepare(`UPDATE users SET show_presence = 1${(await perguntadaReady(env)) ? ', presenca_perguntada = 1' : ''} WHERE id = ?`).bind(id)] : []),
+    ...((await hasBusca(env)) ? gravaPessoa(env, id, 'n', name) : [])
   ]);
+  /* link de confirmação do e-mail: sai depois da resposta, para não atrasar nem derrubar o cadastro */
+  { const envio = emailDoCadastro(env, id, email, emailD).catch(() => {}); if (env.ctx) env.ctx.waitUntil(envio); }
   /* avisa o(s) administrador(es) no sino e no celular; nunca derruba o cadastro */
   try { const adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all(); for (const a of adms.results) await notify(env, { to: a.id, type: 'newuser', actorId: id, actorName: name, ref: id }); } catch { /* aviso é opcional */ }
   /* boas-vindas guardadas no sino; nunca derruba o cadastro */
   try { await notify(env, { to: id, type: 'welcome', ref: 'guia', snippet: est ? WELCOME_EST : 'Esta é a rede dos técnicos e tecnólogos em radiologia do Brasil. Aqui a gente se une por piso salarial e jornada justa. Toque para ver como usar o app.' }); } catch { /* opcional */ }
   const token = await createSession(env, id);
   const user = await currentUserById(env, id);
+  if (await hasEmailOk(env)) user.email_ok_at = null;
   return json({ user: publicUser(user) }, 201, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
 }
 /* Estudante que já tem CRTR vira técnico ou tecnólogo na própria conta (sem volta).
@@ -533,57 +540,46 @@ async function limit(env, kind, userId) {
   if (!(await pwAllow(env, `${kind}:${userId}`, max, win))) throw new HttpError(429, msg);
 }
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function resetEmailHtml(link) {
+/* modelo dos e-mails com botão (senha nova e confirmação de e-mail) */
+function cartaEmail({ olho, titulo, texto, botao, link, vale, fim }) {
   const l = escHtml(link);
   return `<div style="background:#f3f5f9;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#14213a">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden">
 <tr><td bgcolor="#0b1f3a" style="padding:24px 28px;background:#0b1f3a;font-size:28px;font-weight:bold;color:#ffffff;font-family:Georgia,serif">UniRad</td></tr>
 <tr><td style="padding:30px 28px 26px">
-<p style="margin:0 0 10px;font-size:12px;letter-spacing:1.4px;font-weight:bold;color:#b27f00">RECUPERAÇÃO DE ACESSO</p>
-<h1 style="margin:0 0 14px;font-size:26px;line-height:1.2;color:#14213a">Vamos criar sua nova senha?</h1>
-<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#5f6b80">Recebemos um pedido para recuperar o acesso à sua conta no UniRad. Toque no botão para escolher uma senha nova.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f5b301" style="background:#f5b301;border-radius:12px"><a href="${l}" style="display:inline-block;padding:16px 26px;font-size:16px;font-weight:bold;text-decoration:none;color:#0b1f3a">Criar nova senha</a></td></tr></table>
-<p style="margin:18px 0 22px;font-size:14px;color:#5f6b80">Vale por <strong style="color:#14213a">2 horas</strong> · uso único</p>
+<p style="margin:0 0 10px;font-size:12px;letter-spacing:1.4px;font-weight:bold;color:#b27f00">${olho}</p>
+<h1 style="margin:0 0 14px;font-size:26px;line-height:1.2;color:#14213a">${titulo}</h1>
+<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#5f6b80">${texto}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f5b301" style="background:#f5b301;border-radius:12px"><a href="${l}" style="display:inline-block;padding:16px 26px;font-size:16px;font-weight:bold;text-decoration:none;color:#0b1f3a">${botao}</a></td></tr></table>
+<p style="margin:18px 0 22px;font-size:14px;color:#5f6b80">Vale por <strong style="color:#14213a">${vale}</strong> · uso único</p>
 <hr style="border:0;border-top:1px solid #e3e8f0;margin:0 0 18px">
 <p style="margin:0 0 6px;font-size:13px;color:#5f6b80">Se o botão não abrir, copie e cole este endereço no navegador:</p>
 <p style="margin:0 0 18px;word-break:break-all;font-size:12px"><a href="${l}" style="color:#1f6feb">${l}</a></p>
-<p style="margin:0;font-size:13px;color:#5f6b80">Não pediu? Ignore este e-mail. Sua senha continua a mesma.</p>
+<p style="margin:0;font-size:13px;color:#5f6b80">${fim}</p>
 </td></tr>
 <tr><td bgcolor="#eef2f8" style="padding:16px 28px;background:#eef2f8;font-size:12px;color:#5f6b80">UniRad · a rede dos técnicos e tecnólogos em radiologia<br>E-mail automático. Não responda.</td></tr>
 </table></div>`;
 }
+const resetEmailHtml = (link) => cartaEmail({ olho: 'RECUPERAÇÃO DE ACESSO', titulo: 'Vamos criar sua nova senha?', texto: 'Recebemos um pedido para recuperar o acesso à sua conta no UniRad. Toque no botão para escolher uma senha nova.', botao: 'Criar nova senha', link, vale: '2 horas', fim: 'Não pediu? Ignore este e-mail. Sua senha continua a mesma.' });
 /* envio de e-mail genérico (mesmo remetente da recuperação de senha) */
 async function sendMail(env, to, subject, text, html) {
   if (!env.RESEND_API_KEY) return false;
   try {
-    const r = await fetch('https://api.resend.com/emails', {
+    const r = await fetch(env.MAIL_TESTE_URL || 'https://api.resend.com/emails', { /* MAIL_TESTE_URL: só nos testes (testes/email-falhas-busca.cjs) */
       method: 'POST',
       headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, 'content-type': 'application/json' },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ from: env.MAIL_FROM || 'UniRad <nao-responda@unirad.app.br>', to: [to], subject, text, html })
-    });
-    return r.ok;
-  } catch { return false; }
-}
-const withOrigin = (env, url) => Object.assign(Object.create(env), { ctx: env.ctx, origin: String(env.APP_URL || (url ? url.origin : 'https://unirad.app.br')).replace(/\/$/, '') });
-async function sendResetEmail(env, to, link) {
-  try {
-    const r = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}`, 'content-type': 'application/json' },
-      signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({
-        from: env.MAIL_FROM || 'UniRad <nao-responda@unirad.app.br>',
-        to: [to], subject: 'Crie uma nova senha — UniRad',
-        text: `Você pediu uma nova senha para sua conta no UniRad.\n\nAbra este link: ${link}\n\nO link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.`,
-        html: resetEmailHtml(link)
-      })
     });
     if (!r.ok) { console.error('Resend recusou o envio', r.status); return false; }
     const j = await r.json().catch(() => ({}));
     return typeof j.id === 'string' && j.id.length > 0;
   } catch { console.error('Envio de e-mail indisponível'); return false; }
 }
+const emailD = { json, bad, readJson, HttpError, pwAllow, sha256, toHex, sendMail, cartaEmail };
+const withOrigin = (env, url) => Object.assign(Object.create(env), { ctx: env.ctx, origin: String(env.APP_URL || (url ? url.origin : 'https://unirad.app.br')).replace(/\/$/, '') });
+const sendResetEmail = (env, to, link) => sendMail(env, to, 'Crie uma nova senha — UniRad',
+  `Você pediu uma nova senha para sua conta no UniRad.\n\nAbra este link: ${link}\n\nO link vale por 2 horas e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha continua a mesma.`, resetEmailHtml(link));
 
 async function passwordRequest(req, env) {
   const b = await readJson(req);
@@ -691,6 +687,8 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM post_mentions WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM msg_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE conv_id IN (SELECT id FROM convs WHERE user_a = ? OR user_b = ?))').bind(id, id, id),
     env.DB.prepare('DELETE FROM pw_resets WHERE user_id = ?').bind(id),
+    ...((await hasEmailOk(env)) ? [env.DB.prepare('DELETE FROM email_links WHERE user_id = ?').bind(id)] : []),
+    ...((await hasBusca(env)) ? [env.DB.prepare('DELETE FROM busca_pessoas WHERE user_id = ?').bind(id)] : []),
     env.DB.prepare('DELETE FROM feedback WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM uploads WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM comment_likes WHERE user_id = ? OR comment_id IN (SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?))').bind(id, id, id),
@@ -858,7 +856,11 @@ async function searchAll(url, env, user) {
   const type = url.searchParams.get('type') || 'tudo';
   const out = { people: [], posts: [] };
   if (type === 'tudo' || type === 'pessoas') {
-    const r = await env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND (name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\') AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, (${VERDE('users')} IS NOT NULL) DESC, verified DESC, name LIMIT 12`).bind(like, like, user.id, user.id).all();
+    const pega = (onde, args) => env.DB.prepare(`SELECT id, name, role, region, avatar, verified, ${VERDE('users')} AS verde, workplace FROM users WHERE suspended = 0 AND ${onde} AND ${NOBLK('users.id')} ORDER BY ${PLUS_SQL('users')} DESC, (${VERDE('users')} IS NOT NULL) DESC, verified DESC, name LIMIT 12`).bind(...args, user.id, user.id).all();
+    const ac = (await hasBusca(env)) && achaPessoa(q, 'users.id');
+    let r = ac ? await pega(ac.sql, ac.args) : { results: [] };
+    /* ninguém pelo começo da palavra: procura também no meio do nome, como antes */
+    if (!r.results.length && (!ac || q.length >= 3)) r = await pega("(name LIKE ? ESCAPE '\\' OR workplace LIKE ? ESCAPE '\\')", [like, like]);
     out.people = r.results.map((u) => comVerde({ id: u.id, name: u.name, role: u.role, region: u.region, avatar: u.avatar || '', verified: !!u.verified, workplace: u.workplace || '' }, u.verde));
     /* a conta oficial também aparece na busca ("unirad", "uni rad", "oficial") */
     const nq = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
@@ -866,15 +868,15 @@ async function searchAll(url, env, user) {
     if (out.people.length) out.people = withRing(out.people, await storyRings(env, user));
   }
   if (type !== 'pessoas') {
-    const cat = CATS.includes(type) ? type : '';
+    const cat = CATS.includes(type) ? type : '', bu = await hasBusca(env);
     const r = await env.DB.prepare(
       `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.created_at FROM posts p
-       WHERE p.community_id IS NULL AND p.text LIKE ? ESCAPE '\\' AND (p.scope = 'brasil' OR p.region = ?)${cat ? ' AND p.cat = ?' : ''}
+       WHERE p.community_id IS NULL AND ${bu ? 'COALESCE(p.busca, p.text)' : 'p.text'} LIKE ? ESCAPE '\\' AND (p.scope = 'brasil' OR p.region = ?)${cat ? ' AND p.cat = ?' : ''}
          AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})
          AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
          AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
        ORDER BY p.created_at DESC LIMIT 15`
-    ).bind(...[like, user.region, ...(cat ? [cat] : []), user.id, user.id, user.id, user.id]).all();
+    ).bind(...[bu ? likeDe(semAcento(q)) : like, user.region, ...(cat ? [cat] : []), user.id, user.id, user.id, user.id]).all();
     out.posts = r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at) }));
   }
   return json(out);
@@ -913,10 +915,10 @@ async function mentionSuggest(url, env, user) {
   mine.sort((a, b) => b.sc - a.sc || a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
   let others = [];
   if (q) {
-    const qe = q.replace(/[\\%_]/g, (c) => '\\' + c);
-    const r = await env.DB.prepare(`SELECT id, name, role, avatar, verified, ${VERDE('users')} AS verde FROM users WHERE suspended = 0 AND id <> ? AND (name LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\') AND is_private = 0
+    const qe = q.replace(/[\\%_]/g, (c) => '\\' + c), ac = (await hasBusca(env)) && achaPessoa(q, 'users.id', { soNome: true });
+    const r = await env.DB.prepare(`SELECT id, name, role, avatar, verified, ${VERDE('users')} AS verde FROM users WHERE suspended = 0 AND id <> ? AND ${ac ? ac.sql : "(name LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')"} AND is_private = 0
       AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = users.id AND f.status = 'ok') AND ${NOBLK('users.id')} ORDER BY verified DESC, name LIMIT 20`)
-      .bind(user.id, qe + '%', '% ' + qe + '%', user.id, user.id, user.id).all();
+      .bind(user.id, ...(ac ? ac.args : [qe + '%', '% ' + qe + '%']), user.id, user.id, user.id).all();
     others = r.results.map((u) => comVerde({ id: u.id, name: u.name, role: u.role, avatar: u.avatar || '', verified: !!u.verified, f: 0 }, u.verde));
     if (!ofcF && ('unirad'.startsWith(nq.replace(/\s+/g, '')) || 'oficial'.startsWith(nq))) others.unshift({ ...OFC_SUG, f: 0 });
   }
@@ -1551,9 +1553,9 @@ const COMM_PAGE = 60;
 async function listCommunities(url, env, user) {
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 40);
   const skip = Math.max(0, Math.min(5000, Number(url.searchParams.get('skip')) | 0));
-  const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+  const like = likeDe(commKey(q)); /* name_key: o nome já guardado sem acento */
   const cols = `c.id, c.name, c.description, c.color, (SELECT COUNT(*) FROM community_members m WHERE m.community_id = c.id AND m.role != 'banned') AS members, (SELECT role FROM community_members m WHERE m.community_id = c.id AND m.user_id = ?1) AS role`;
-  const filt = `(?2 = '' OR c.name LIKE ?3 ESCAPE '\\')`;
+  const filt = `(?2 = '' OR c.name_key LIKE ?3 ESCAPE '\\')`;
   const map = (c) => ({ id: c.id, name: c.name, description: c.description, color: c.color, members: c.members, role: c.role === 'banned' ? null : c.role || null });
   /* as minhas vêm todas na primeira página; as outras, de 60 em 60 ("Ver mais") */
   const mine = skip ? { results: [] } : await env.DB.prepare(`SELECT ${cols} FROM communities c JOIN community_members me ON me.community_id = c.id AND me.user_id = ?1 AND me.role != 'banned' WHERE ${filt} ORDER BY members DESC, c.created_at DESC LIMIT 200`).bind(user.id, q, like).all();
@@ -1761,12 +1763,12 @@ const lerConcurso = (s) => { if (!s) return null; try { const c = JSON.parse(s);
 
 async function gravarPost(env, user, v, id) {
   const { cat, scope, text, poll, image, official, anon, community } = v;
-  const fotos = v.fotos || null;
+  const fotos = v.fotos || null, bu = await hasBusca(env);
   /* Aviso do UniRad: vale para o Brasil todo e para todas as regiões (região 0 = nenhuma região em especial) */
   const ofcAviso = official && cat === 'aviso';
-  await env.DB.prepare(`INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official, concurso${fotos ? ', fotos' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${fotos ? ', ?' : ''})`)
+  await env.DB.prepare(`INSERT INTO posts (id, user_id, cat, scope, region, anon, author_name, text, place, salary, created_at, poll, image, community_id, official, concurso${fotos ? ', fotos' : ''}${bu ? ', busca' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${fotos ? ', ?' : ''}${bu ? ', ?' : ''})`)
     .bind(id, user.id, cat, ofcAviso ? 'brasil' : scope, ofcAviso ? 0 : user.region, anon, official ? 'UniRad' : anon ? null : user.name, text,
-      v.place, v.salary, Date.now(), poll, image, community, official ? 1 : 0, v.concurso || null, ...(fotos ? [fotos] : [])).run();
+      v.place, v.salary, Date.now(), poll, image, community, official ? 1 : 0, v.concurso || null, ...(fotos ? [fotos] : []), ...(bu ? [semAcento(text)] : [])).run();
   const nowT = Date.now();
   if (!community) await saveTags(env, id, text, nowT);
   await saveMentions(env, user, id, text, v.mentions, official ? 'UniRad' : anon ? null : user.name, official);
@@ -1898,7 +1900,9 @@ async function listLikers(env, user, id, url) {
   const args = [id];
   let where = "l.post_id = ? AND (l.user_id = 'unirad' OR (u.id IS NOT NULL AND u.suspended = 0 AND (u.anon_default = 1 OR " + NOBLK('u.id') + ')))';
   args.push(user.id, user.id);
-  if (q) { where += " AND ((l.user_id = 'unirad' AND 'unirad' LIKE ? ESCAPE '\\') OR (u.anon_default = 0 AND u.name LIKE ? ESCAPE '\\'))"; const lk = `%${q.toLowerCase().replace(/[\\%_]/g, (c) => '\\' + c)}%`; args.push(lk, `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`); }
+  const ac = q && (await hasBusca(env)) && temPalavras(q, 'u.id');
+  if (ac) { where += ` AND ((l.user_id = 'unirad' AND 'unirad' LIKE ? ESCAPE '\\') OR (u.anon_default = 0 AND ${ac.sql}))`; args.push(likeDe(semAcento(q)), ...ac.args); }
+  else if (q) { where += " AND ((l.user_id = 'unirad' AND 'unirad' LIKE ? ESCAPE '\\') OR (u.anon_default = 0 AND u.name LIKE ? ESCAPE '\\'))"; const lk = `%${q.toLowerCase().replace(/[\\%_]/g, (c) => '\\' + c)}%`; args.push(lk, `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`); }
   if (before > 0) { where += ' AND l.rowid < ?'; args.push(before); }
   const r = await env.DB.prepare(`SELECT l.rowid AS k, l.user_id, l.reaction, u.name, u.avatar, u.role, u.region, u.verified, u.anon_default, ${VERDE('u')} AS verde
     FROM likes l LEFT JOIN users u ON u.id = l.user_id WHERE ${where} ORDER BY l.rowid DESC LIMIT ${LIKERS_PAGE + 1}`).bind(...args).all();
@@ -2785,6 +2789,7 @@ async function adminApi(req, env, user, p, m, url) {
     return json({ ok: true, gone });
   }
   if (p.startsWith('/api/admin/mural')) { if (!(await hasMural(env))) throw new HttpError(503, 'Falta aplicar a migração do mural.'); const mr = await muralAdmin(req, env, user, p, m, url); if (mr) return mr; }
+  if (p === '/api/admin/falhas' && m === 'GET') return await listaFalhas(env, url, { json });
   if (p === '/api/admin/feedback' && m === 'GET') {
     const r = await env.DB.prepare('SELECT f.id, f.kind, f.text, f.created_at, (SELECT name FROM users u WHERE u.id = f.user_id) AS who FROM feedback f WHERE f.done = 0 ORDER BY (f.kind = \'denuncia\' AND (f.text LIKE \'Status denunciado (Expõe paciente%\' OR f.text LIKE \'Comentário de status denunciado (Expõe paciente%\')) DESC, f.created_at DESC LIMIT 50').all();
     return json({ items: r.results.map((f) => ({ id: f.id, kind: f.kind, text: f.text, t: f.created_at, who: f.who || 'Conta removida' })) });
@@ -2842,7 +2847,8 @@ async function adminApi(req, env, user, p, m, url) {
       if (ec) { const all = await env.DB.prepare('SELECT id, est_mat FROM users WHERE est_mat IS NOT NULL AND role = ?').bind(ROLE_EST).all(); const vz = {}; for (const u of all.results) { const k = matNorm(u.est_mat); vz[k] = (vz[k] || 0) + 1; } for (const u of all.results) if (matErro(u.est_mat) || vz[matNorm(u.est_mat)] > 1) ids.push(u.id); } /* fora da regra ou repetida */
       where.push(ids.length ? `id IN (${ids.slice(0, 90).map(() => '?').join(',')})` : '0'); args.push(...ids.slice(0, 90));
     }
-    if (q) { where.push(`(LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?${ec ? ' OR LOWER(est_mat) LIKE ?' : ''})`); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(l, l, l); if (ec) args.push(l); }
+    const ac = q && (await hasBusca(env)) ? achaPessoa(q, 'users.id', { soNome: true }) : null; /* nome sem acento */
+    if (q) { where.push(`(${ac ? ac.sql + ' OR ' : ''}LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(crtr) LIKE ?${ec ? ' OR LOWER(est_mat) LIKE ?' : ''})`); const l = `%${q.replace(/[%_]/g, '')}%`; args.push(...(ac ? ac.args : []), l, l, l); if (ec) args.push(l); }
     /* de 50 em 50: "before" é o cadastro (data~id) do último da página anterior */
     const cnt = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`).bind(...args).first();
     const bf = String(url.searchParams.get('before') || '').match(/^(\d{1,15})~([0-9a-f-]{36})$/);
@@ -3494,7 +3500,7 @@ const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
-    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env)]));
+    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env), limpaFalhas(env), limpaEmailLinks(env), completaBusca(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
@@ -3538,8 +3544,11 @@ async function handle(req, env, ctx) {
       if (p === '/api/password/request' && m === 'POST') return await passwordRequest(req, env);
       if (p === '/api/password/reset' && m === 'POST') return await passwordReset(req, env);
       if (p === '/api/logout' && m === 'POST') return await logout(req, env);
+      if (p === '/api/falha' && m === 'POST') return await recebeFalhas(req, env, { json, pwAllow, sha256 });
+      if (p === '/api/email/confirmar' && m === 'POST') return await confirmaEmail(req, env, emailD);
 
       const user = await currentUser(req, env);
+      if (p === '/api/email/reenviar' && m === 'POST') return await reenviaEmail(req, env, user, emailD);
       /* limite geral: no máximo 150 ações de escrita por minuto por conta (segura robô e laço de repetição) */
       if (user && m !== 'GET') {
         if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM pw_log WHERE t < ?').bind(Date.now() - 2 * DAY).run().catch(() => {});
@@ -3681,10 +3690,11 @@ async function handle(req, env, ctx) {
             env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(nm, user.id),
             env.DB.prepare('UPDATE posts SET author_name = ? WHERE user_id = ?').bind(nm, user.id),
             env.DB.prepare('UPDATE comments SET author_name = ? WHERE user_id = ?').bind(nm, user.id),
+            ...(nm !== user.name && (await hasBusca(env)) ? gravaPessoa(env, user.id, 'n', nm) : [])
           ]);
         }
         if ('cover' in b) await env.DB.prepare('UPDATE users SET cover = ? WHERE id = ?').bind(Math.max(0, Math.min(5, Number(b.cover) | 0)), user.id).run();
-        if ('workplace' in b) await env.DB.prepare('UPDATE users SET workplace = ? WHERE id = ?').bind(str(b.workplace, 80), user.id).run();
+        if ('workplace' in b) { const wp = str(b.workplace, 80); await env.DB.batch([env.DB.prepare('UPDATE users SET workplace = ? WHERE id = ?').bind(wp, user.id), ...(wp !== (user.workplace || '') && (await hasBusca(env)) ? gravaPessoa(env, user.id, 'l', wp) : [])]); }
         if ('bio' in b || 'trainings' in b || 'experience' in b) {
           await env.DB.prepare('UPDATE users SET bio = ?, trainings = ?, experience = ? WHERE id = ?')
             .bind(cleanBio(b.bio), str(b.trainings, 500), str(b.experience, 500), user.id).run();
@@ -4329,7 +4339,7 @@ async function handle(req, env, ctx) {
           const b = await readJson(req);
           const text = str(b.text, 800);
           if (text.length < 3) throw bad('Escreva algo na publicação.');
-          const r = await env.DB.prepare('UPDATE posts SET text = ?, edited_at = ? WHERE id = ? AND user_id = ?').bind(text, Date.now(), id, user.id).run();
+          const bu = await hasBusca(env), r = await env.DB.prepare(`UPDATE posts SET text = ?, edited_at = ?${bu ? ', busca = ?' : ''} WHERE id = ? AND user_id = ?`).bind(text, Date.now(), ...(bu ? [semAcento(text)] : []), id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
           const inComm = await env.DB.prepare('SELECT community_id AS c, anon, official FROM posts WHERE id = ?').bind(id).first();
           if (!inComm || !inComm.c) await saveTags(env, id, text, Date.now());

@@ -2,7 +2,7 @@
    sem "pular" linhas já lidas) e vai enviando o arquivo ao R2 em pedaços de 5 MB (envio em partes do R2).
    A memória fica perto de 5 MB, qualquer que seja o tamanho do banco. O arquivo final é o mesmo JSON de antes:
    {"app":"unirad","created":"...","tables":{"tabela":[linhas...]}} — dá para restaurar do mesmo jeito. */
-export const BACKUP_SKIP = new Set(['sessions', 'push_subs', 'd1_migrations', 'pw_resets', 'pw_log', 'messages']);
+export const BACKUP_SKIP = new Set(['sessions', 'push_subs', 'd1_migrations', 'pw_resets', 'pw_log', 'messages', 'email_links', 'busca_pessoas', 'falhas']);
 export const BACKUP_KEEP = 14;
 export const BACKUP_PARTE = 5 * 1024 * 1024; /* o R2 pede pelo menos 5 MB por parte (só a última pode ser menor) */
 export const BACKUP_PAGINA = 1000;
