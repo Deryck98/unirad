@@ -61,7 +61,7 @@ const WELCOME_EST = 'Que bom ter você aqui! O UniRad é a rede da radiologia do
 const noEst = (user) => { if (user.role === ROLE_EST) throw new HttpError(403, EST_ONLY); };
 const DELAY_TYPES = ['Salário atrasado', 'Pagamento abaixo do piso', 'Hora extra / plantão sem pagar', 'Adicional não pago', 'Outro'];
 const CURSO_POST_MSG = 'Para divulgar curso, cadastre na aba Cursos. Lá ele passa pela análise antes de aparecer.';
-const CATS = ['geral', 'vagas', 'concursos', 'cursos', 'enquete', 'aviso', 'novidade']; /* novidade: só a conta oficial (Novidade do UniRad) */
+const CATS = ['geral', 'vagas', 'concursos', 'cursos', 'enquete', 'aviso', 'novidade', 'duvida']; /* duvida: Dúvida; novidade: só a conta oficial (Novidade do UniRad) */
 const TOPICS = { estrutura: 'scale', protecao: 'scale', dosimetro: 'scale', ambiente: 'scale', piso: 'yn', jornada: 'yn', pagamento: 'yn', desconto: 'yn', exigiu: 'yn', cresp: 'scale', cfisc: 'scale', cconta: 'scale', cdef: 'scale', couve: 'scale' };
 const COUNCIL = ['cresp', 'cfisc', 'cconta', 'cdef', 'couve'];
 const COMP_ONLY = ['desconto', 'exigiu', 'vinculo'];
@@ -680,6 +680,7 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM event_going WHERE user_id = ? OR event_id IN (SELECT id FROM events WHERE user_id = ?)').bind(id, id),
     env.DB.prepare('DELETE FROM events WHERE user_id = ?').bind(id)
   ]);
+  if (await hasMelhor(env)) await env.DB.prepare('DELETE FROM melhores WHERE post_id IN (SELECT post_id FROM comments WHERE user_id = ?1) AND comment_id IN (SELECT id FROM comments WHERE user_id = ?1)').bind(id).run();
   await env.DB.batch([
     ...postPurge(env, 'SELECT id FROM posts WHERE user_id = ?', id),
     env.DB.prepare("UPDATE notifications SET snippet = '' WHERE type IN ('clike', 'chaha') AND ref IN (SELECT id FROM comments WHERE user_id = ?)").bind(id),
@@ -1047,6 +1048,34 @@ async function comentariosPag(env, user, id, depois, n) {
   const total = r.results.length ? r.results[0].nc : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM comments c WHERE c.post_id = ?1 AND ${CM_VE}`).bind(id, user.id).first()).n;
   return { comments: await comentariosOut(env, user, l), total, next: mais ? ult.id : null };
 }
+/* DÚVIDA: a melhor resposta escolhida por quem perguntou (tabela melhores, 0070). Sem a tabela, a dúvida funciona como um post comum.
+   Só lê quando há dúvida na página: 1 linha por dúvida (chave do post) + o comentário escolhido (chave do comentário).
+   respostas: no post aberto vêm também as respostas dele (idx_comments_post). Escondido por denúncias ou bloqueio não aparece. */
+let melhorOk = false;
+async function hasMelhor(env) { if (!melhorOk) { try { await env.DB.prepare('SELECT 1 FROM melhores LIMIT 0').all(); melhorOk = true; } catch { /* 0070 ainda não aplicada */ } } return melhorOk; }
+async function melhoresDe(env, user, ids, respostas) {
+  const v = ids.map((_, i) => '?' + (i + 3)).join(','), M = `(SELECT comment_id FROM melhores WHERE post_id IN (${v}))`;
+  const r = await env.DB.prepare(`SELECT ${CM_COLS} FROM (SELECT c.*, 0 AS nc FROM comments c WHERE ${respostas ? `c.post_id IN (${v}) AND (c.id IN ${M} OR c.parent_id IN ${M})` : `c.id IN ${M}`} AND ${CM_VE}) c ORDER BY c.created_at, c.id`).bind(user.rxId || user.id, user.id, ...ids).all();
+  const out = await comentariosOut(env, user, r.results), por = new Map();
+  r.results.forEach((c, i) => { if (!por.has(c.post_id)) por.set(c.post_id, []); por.get(c.post_id).push(out[i]); });
+  return por;
+}
+/* marcar (comment = id) ou desmarcar (comment = null): só quem perguntou, inclusive na dúvida anônima. A resposta para as outras pessoas é a mesma
+   com dúvida anônima ou não, e nada diz quem marcou. Resposta anônima fica com user_id vazio. */
+async function marcarMelhor(env, user, id, b) {
+  const p = await env.DB.prepare('SELECT user_id, cat FROM posts WHERE id = ?').bind(id).first();
+  if (!p || p.cat !== 'duvida') throw new HttpError(404, 'Dúvida não encontrada.');
+  if (p.user_id !== user.id) throw new HttpError(403, 'Só quem perguntou escolhe a melhor resposta.');
+  if (!(await hasMelhor(env))) throw new HttpError(409, 'Escolher a melhor resposta chega em breve.');
+  await limit(env, 'lk', user.id);
+  if (b.comment === null) { await env.DB.prepare('DELETE FROM melhores WHERE post_id = ?').bind(id).run(); return json({ ok: true, melhor: null }); }
+  const c = await env.DB.prepare(`SELECT c.id, c.user_id, c.anon, c.parent_id FROM comments c WHERE c.id = ?1 AND c.post_id = ?3 AND ${CM_VE}`).bind(String(b.comment || ''), user.id, id).first();
+  if (!c) throw new HttpError(404, 'Comentário não encontrado.');
+  if (c.parent_id) throw bad('Escolha um comentário, não uma resposta a ele.');
+  if (c.user_id === user.id) throw bad('Escolha a resposta de um colega.');
+  await env.DB.prepare('INSERT INTO melhores (post_id, comment_id, user_id, em) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (post_id) DO UPDATE SET comment_id = ?2, user_id = ?3, em = ?4').bind(id, c.id, c.anon || c.user_id === OFC ? null : c.user_id, Date.now()).run();
+  return json({ ok: true, melhor: c.id });
+}
 async function listPosts0(url, env, user) {
   const scopeQ = url.searchParams.get('scope') || 'brasil';
   const authorQ = url.searchParams.get('author') || '';
@@ -1147,7 +1176,7 @@ async function listPosts0(url, env, user) {
   if (oneQ && !posts.length) throw new HttpError(404, 'Esta publicação não está disponível.');
   const byId = new Map(posts.map((p) => [p.id, []]));
   const ncBy = new Map();
-  const rxBy = new Map(), myRx = new Map(), prim = new Map();
+  const rxBy = new Map(), myRx = new Map(), prim = new Map(), melBy = new Map();
   let cnext; /* post aberto: de onde continuam os comentários (null = já vieram todos) */
   if (posts.length) {
     const ids = posts.map((p) => p.id);
@@ -1181,6 +1210,15 @@ async function listPosts0(url, env, user) {
       const prontos = await comentariosOut(env, user, cm.results);
       cm.results.forEach((c, i) => { byId.get(c.post_id)?.push(prontos[i]); });
     }
+    /* dúvida: a melhor resposta vai junto, na frente, mesmo que não esteja entre os primeiros comentários */
+    const duv = posts.filter((p) => p.cat === 'duvida').map((p) => p.id);
+    if (duv.length && (await hasMelhor(env))) {
+      const mr = await melhoresDe(env, user, [...new Set(duv)], oneQ).catch(() => new Map());
+      for (const [pid, l] of mr) {
+        const top = l.find((c) => !c.parent), tem = new Set((byId.get(pid) || []).map((c) => c.id)); if (!top) continue;
+        melBy.set(pid, top.id); byId.set(pid, [top, ...l.filter((c) => c !== top)].filter((c) => !tem.has(c.id)).concat(byId.get(pid) || []));
+      }
+    }
     const pollIds = posts.filter((p) => p.poll).map((p) => p.id);
     if (pollIds.length) {
       const q = pollIds.map(() => '?').join(',');
@@ -1211,7 +1249,7 @@ async function listPosts0(url, env, user) {
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null, ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}),
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), ...(cnext !== undefined ? { cnext } : {}), poll: p.pollOut || null, mentions: menBy.get(p.id) || [], ...(prim.has(p.id) ? { prim: true, oi: prim.get(p.id) } : {})
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), ...(cnext !== undefined ? { cnext } : {}), poll: p.pollOut || null, mentions: menBy.get(p.id) || [], ...(prim.has(p.id) ? { prim: true, oi: prim.get(p.id) } : {}), ...(p.cat === 'duvida' ? { melhor: melBy.get(p.id) || null, escolhe: p.user_id === user.id && melhorOk } : {})
     })),
     more, ...(segue === null ? {} : { segue })
   });
@@ -1499,6 +1537,7 @@ function postPurge(env, idsSql, ...a) {
     env.DB.prepare(`DELETE FROM comment_reports WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
     env.DB.prepare(`DELETE FROM comments WHERE post_id IN ${P}`).bind(...a),
     ...['likes', 'reposts', 'poll_votes', 'saves', 'post_tags', 'post_mentions'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE post_id IN ${P}`).bind(...a)),
+    ...(melhorOk ? [env.DB.prepare(`DELETE FROM melhores WHERE post_id IN ${P}`).bind(...a)] : []),
     ...(vistaOk ? [env.DB.prepare(`DELETE FROM post_vistas WHERE post_id IN ${P}`).bind(...a)] : []), /* quem viu (0066); o que sobrar sai na limpeza da noite */
   ];
 }
@@ -2681,6 +2720,7 @@ async function storyAction(env, user0, id, action, m, req) {
 async function removePost(env, id) {
   const p = await env.DB.prepare('SELECT image, fotos FROM posts WHERE id = ?').bind(id).first();
   if (!p) return;
+  await hasMelhor(env);
   await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id = ?', [id], 'Removido junto com a publicação pelo administrador', true);
   await keepReportedPosts(env, 'SELECT ?', [id], 'Removida pelo administrador', true);
   await dropImage(env, p.image); await dropFotos(env, p.fotos);
@@ -3163,6 +3203,7 @@ async function deletePost(env, user, id) {
   }
   if (!own) throw new HttpError(404, 'Publicação não encontrada.');
   const byAuthor = !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first());
+  await hasMelhor(env);
   await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id = ?', [id], 'Apagado junto com a publicação');
   await keepReportedPosts(env, 'SELECT ?', [id], byAuthor ? 'Apagada pelo autor' : 'Apagada pela administração da comunidade');
   await dropImage(env, own.image); await dropFotos(env, own.fotos);
@@ -4322,12 +4363,13 @@ async function handle(req, env, ctx) {
       }
       if (cmm && m === 'DELETE') {
         const asOfc = await actingOfc(req, env, user);
-        const own = await env.DB.prepare('SELECT id FROM comments WHERE id = ? AND user_id IN (?, ?)').bind(cmm[1], user.id, asOfc ? OFC : user.id).first();
+        const own = await env.DB.prepare('SELECT id, post_id FROM comments WHERE id = ? AND user_id IN (?, ?)').bind(cmm[1], user.id, asOfc ? OFC : user.id).first();
         if (!own) throw new HttpError(404, 'Comentário não encontrado.');
         await keepReportedComments(env, 'SELECT id FROM comments WHERE id = ? OR parent_id = ?', [own.id, own.id], 'Apagado pelo autor');
         await env.DB.batch([
           env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? OR comment_id IN (SELECT id FROM comments WHERE parent_id = ?)').bind(own.id, own.id),
           env.DB.prepare('DELETE FROM comment_reports WHERE comment_id = ? OR comment_id IN (SELECT id FROM comments WHERE parent_id = ?)').bind(own.id, own.id),
+          ...((await hasMelhor(env)) ? [env.DB.prepare('DELETE FROM melhores WHERE post_id = ? AND comment_id = ?').bind(own.post_id, own.id)] : []), /* apagou a melhor resposta: a dúvida volta a ficar aberta */
           env.DB.prepare('DELETE FROM comments WHERE id = ? OR parent_id = ?').bind(own.id, own.id),
         ]);
         return json({ ok: true });
@@ -4340,7 +4382,7 @@ async function handle(req, env, ctx) {
       { const vm = p.match(/^\/api\/stories\/vez\/([0-9a-f-]{36})(?:\/(denunciar))?$/); if (vm) return await vezApi(env, user, vm[1], vm[2] || '', m, url); }
       const sm = p.match(/^\/api\/stories\/([0-9a-f-]{36})(?:\/(view|toque|zap|views|vote|votes|deslize|contagem|comments|comments\/[0-9a-f-]{36}|denunciar|perguntas|perguntas\/[0-9a-f-]{36}(?:\/(?:ignorar|denunciar))?))?$/);
       if (sm) return await storyAction(env, user, sm[1], sm[2] || '', m, req);
-      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin|concurso|turbo))?$/);
+      const pm = p.match(/^\/api\/posts\/([0-9a-f-]{36})(?:\/(like|likers|repost|comments|report|vote|save|pin|concurso|turbo|melhor))?$/);
       if (pm) {
         const [, id, action] = pm;
         if (!action && m === 'DELETE') return await deletePost(env, user, id);
@@ -4369,6 +4411,7 @@ async function handle(req, env, ctx) {
         if (action === 'likers' && m === 'GET') return await listLikers(env, user, id, url);
         if (action === 'repost' && m === 'POST') return await toggleRepost(env, user, id);
         if (action === 'pin' && m === 'POST') return await togglePin(env, user, id);
+        if (action === 'melhor' && m === 'POST') return await marcarMelhor(env, user, id, await readJson(req));
         if (action === 'concurso' && m === 'POST') return await moverConcurso(env, user, id, await readJson(req));
         if (action === 'comments' && m === 'POST') return await addComment(req, env, user, id);
         if (action === 'comments' && m === 'GET') { /* "Ver mais comentários" */

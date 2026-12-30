@@ -4614,3 +4614,10 @@ html[data-cor=negatoscopio] .sabeq{background:radial-gradient(120% 130% at 100% 
 .sabeq>svg{position:absolute;right:-46px;top:-46px;width:220px;height:220px;color:#cfe7ff;opacity:.2;pointer-events:none}
 .sabeq p{position:relative;margin:0 0 22px;font-size:21px;font-weight:600;letter-spacing:-.018em;line-height:1.32;text-wrap:pretty}
 .sabeq .btn{position:relative;min-height:44px;padding:0 18px;border-radius:999px;background:#f5b301;color:#0b1f3a;font-size:var(--fs2);font-weight:650}
+/* DÚVIDA: aviso na janela de publicar, marca no post, faixa (convite ou melhor resposta) e destaque no alto dos comentários */
+.dvav{display:flex;gap:10px;align-items:flex-start;margin:4px 0 12px;padding:12px;border-radius:12px;background:var(--amberbg);color:var(--amber);font-size:var(--fs2);line-height:1.35}.dvav[hidden]{display:none}.dvav svg{flex:none}.dvav b{display:block}
+html[data-theme=dark]:root .post .pmeta .pcat.c-duvida,html[data-theme=dark]:root .post .chip.c-duvida{background:#2c2356;color:#cbbcff}
+.dvr{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:8px 0 4px;padding:10px 12px;border-radius:12px;background:var(--soft);text-align:left;color:var(--text)}.dvr>svg{flex:none}.dvr span{flex:1;min-width:0}.dvr b,.dvr small{display:block;font-size:var(--fs2);line-height:1.35}.dvr b{font-weight:600}.dvr small{color:var(--muted);font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dvr.ok,.cmt.dvtop{background:#e6f6ec}.dvr.ok small{color:#3f5a4a}.dvr.ok>svg:first-child,.dvs,.cacts .dvm{color:#14633a}
+html[data-theme=dark] :is(.dvr.ok,.cmt.dvtop){background:#12301f}html[data-theme=dark] .dvr.ok small{color:#a5c4b2}html[data-theme=dark] :is(.dvr.ok>svg:first-child,.dvs,.cacts .dvm){color:#8fe0ad}
+.cmt.dvtop{padding:12px;border-radius:14px;box-shadow:inset 0 0 0 1px #2fa866}.dvs{display:flex;align-items:center;gap:5px;margin-bottom:4px;font-weight:700;font-size:var(--fs2)}.cacts .dvm{display:inline-flex;align-items:center;gap:4px;font-weight:700}

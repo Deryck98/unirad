@@ -112,9 +112,9 @@ const emptyState = (icon, title, text, act = '', label = '', forte = false, v = 
 /* listas de pessoas vazias: sempre o mesmo botão, que abre a busca já em Pessoas */
 const semGente = (title, text) => emptyState('users', title, text, 'busca-pessoas', 'Buscar colegas', true);
 const ic = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
-const CATS = { geral: 'Geral', vagas: 'Vagas', concursos: 'Concurso', cursos: 'Cursos', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade' };
+const CATS = { geral: 'Geral', vagas: 'Vagas', concursos: 'Concurso', cursos: 'Cursos', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade', duvida: '🙋 Dúvida' };
 
-const CAT_NAME = { geral: 'Geral', vagas: 'Vaga', concursos: 'Concurso', cursos: 'Curso', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade', direitos: 'Direitos' };
+const CAT_NAME = { geral: 'Geral', vagas: 'Vaga', concursos: 'Concurso', cursos: 'Curso', enquete: 'Enquete', aviso: 'Aviso', novidade: 'Novidade', duvida: 'Dúvida', direitos: 'Direitos' };
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const scopeOf = (v) => (v === 'mine' ? ui.user.region : v === 'brasil' ? 'brasil' : v === 'seguindo' ? 'seguindo' : Number(v));
 const viewName = (v) => (v === 'seguindo' ? 'Seguindo' : v === 'mine' ? regionLabel(ui.user.region).split(' · ')[0] : v === 'brasil' ? 'Brasil todo' : regionLabel(v).split(' · ')[0]);
@@ -519,7 +519,7 @@ function postCard(p) {
       <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}${seloPost(p)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
       ${pollHtml(p)}${cvPost(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
-      ${oiMarca(p)}<div class="actions">
+      ${duvFaixa(p)}${oiMarca(p)}<div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
         <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
         ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-pressed="${!!p.reposted}" aria-label="${shLabel(p)}">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}${p.pub ? `<button class="act" data-action="share-out" data-id="${p.id}" aria-label="Compartilhar nos Stories e em outras redes">${ic('out', 20)}</button>` : ''}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
@@ -531,6 +531,23 @@ function postCard(p) {
   return html;
 }
 
+/* ===== DÚVIDA (cat 'duvida'): convite para responder ou, já escolhida, a melhor resposta. Só quem perguntou escolhe (p.escolhe vem do servidor) ===== */
+const melhorDe = (p) => (p.cat === 'duvida' && p.melhor && (p.comments || []).find((c) => c.id === p.melhor)) || null;
+function duvFaixa(p) {
+  if (p.cat !== 'duvida') return '';
+  const m = melhorDe(p), fg = m && figKey(m.text);
+  return `<button type="button" class="dvr${m ? ' ok' : ''}" data-action="open-comments" data-id="${p.id}">${ic(m ? 'check' : 'msg', 18)}<span><b>${m ? 'Melhor resposta' : 'Sabe a resposta?'}</b><small>${m ? esc(fg ? 'Figurinha: ' + radNome(fg) : m.text) : 'Ajude um colega nos comentários'}</small></span>${ic('chev', 16)}</button>`;
+}
+/* muda na tela na hora; se o servidor recusar, volta como estava */
+async function duvEscolhe(cid) {
+  const p = findPost((x) => x.id === ui.cpost); if (!p || p.dvBusy) return;
+  const de = p.melhor || null, L = () => postHolders().flatMap((l) => (l || []).filter((x) => x.id === p.id));
+  const poe = (v) => { for (const x of new Set([p, ...L()])) { x.melhor = v; if (v && !(x.comments || []).some((c) => c.id === v)) { const c = p.comments.find((y) => y.id === v); if (c) { x.comments = [c, ...(x.comments || [])]; x.cmore = Math.max(0, (x.cmore || 0) - 1); } } } updateComments(p); paintPost(p.id); };
+  p.dvBusy = true; poe(cid);
+  const l = document.getElementById('clist'), t = cid && l && l.querySelector('.cmt.dvtop');
+  if (t) { t.scrollIntoView({ block: 'nearest' }); if (!reduceMotion()) t.animate([{ transform: 'translateY(24px)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], 260); }
+  try { await Store.melhor(p.id, cid); } catch (e) { poe(de); toast(msgDe(e, 'Não deu para salvar. Tente de novo.')); } finally { p.dvBusy = false; }
+}
 function menuSheet() {
   const m = ui.menu;
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
@@ -2897,6 +2914,8 @@ function commentsList(p, full) {
   const pin = ui.cpin && ui.cpin.post === p.id && (ui.modal === 'comments' || (ui.modal === 'pview' && wide())) ? ui.cpin : null;
   let tops = p.comments.filter((c) => !c.parent);
   if (pin) tops = tops.filter((c) => c.id === pin.top).concat(tops.filter((c) => c.id !== pin.top)); /* notificação: o comentário fica no topo */
+  const mel = melhorDe(p), dvPode = p.cat === 'duvida' && !!p.escolhe;
+  if (mel) tops = [mel, ...tops.filter((c) => c !== mel)]; /* dúvida: a melhor resposta fica no alto */
   const reps = (id) => p.comments.filter((c) => c.parent === id);
   const one = (c, isRep) => {
     const rs = isRep ? [] : reps(c.id); rxVivo('com', c);
@@ -2906,11 +2925,11 @@ function commentsList(p, full) {
         ${figKey(c.text) ? figCmt(figKey(c.text)) : `<div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>`}
         ${c.fail ? `<button class="cretry" data-action="c-retry" data-id="${esc(c.id)}">Não enviado · Tentar de novo</button>` : ''}</div>
     </div>`;
-    return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id ? ' cpin' : ''}" data-cid="${esc(c.id)}">
+    return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id && c !== mel ? ' cpin' : ''}${c === mel ? ' dvtop' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
-      <div class="cbody"><div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${selo(c)}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
+      <div class="cbody">${c === mel ? `<div class="dvs">${ic('check', 14)} Melhor resposta</div>` : ''}<div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${selo(c)}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
         ${ctx(c)}${vendaAviso(c.text, c.official, true)}
-        <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}</div></div>
+        <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}${dvPode && c === mel ? '<button type="button" class="dvm" data-action="dv-tira">Desmarcar</button>' : dvPode && !mel && !isRep && !c.mine ? `<button type="button" class="dvm" data-action="dv-melhor" data-id="${c.id}">${ic('check', 15)} Marcar como melhor</button>` : ''}</div></div>
       <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${clRot(c)}">${clDentro(c)}</button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
   };
@@ -3102,6 +3121,7 @@ document.addEventListener('pointerdown', (e) => {
 /* post novo do servidor (com os primeiros comentários) sobre um que já tem mais carregados: se o total não mudou, fica com o que tem */
 function keepComments(op, np) {
   const fica = { comments: op.comments, cmore: op.cmore, cnext: op.cnext };
+  if (np.melhor && !(op.comments || []).some((c) => c.id === np.melhor)) { const m = np.comments.find((c) => c.id === np.melhor); if (m) { fica.comments = [m, ...(op.comments || [])]; fica.cmore = Math.max(0, (op.cmore || 0) - 1); } }
   if ((op.comments || []).some((c) => c.pending || c.fail)) return fica;
   if (op.cnext !== undefined && op.comments.length > np.comments.length && cTotal(op) === cTotal(np)) return fica;
   return { cnext: np.cnext };
@@ -9014,16 +9034,19 @@ function modalAgdEdit() {
 }
 /* tipo Aviso: só a conta oficial (atuando como UniRad, ou pelo botão "Publicar aviso do UniRad" do fundador). O servidor confere de novo */
 const podeAviso = () => !!(ui.user && ui.user.admin && !ui.postComm && (atuOn() || ui.postAviso));
+const DV_TIT = 'Nova dúvida', DV_PH = 'Toda dúvida vale, fácil ou difícil. Pode perguntar!', POST_PH = 'Escreva aqui. Use # para hashtag e @ para marcar alguém';
+const rotTexto = (c) => (c === 'enquete' ? 'Pergunta' : c === 'duvida' ? 'Qual é a dúvida?' : 'Texto');
 function modalPost() {
   const est = !!(ui.user && ui.user.student);
   if (est && (ui.postCat === 'vagas' || ui.postCat === 'concursos')) ui.postCat = 'geral';
   const av = podeAviso(); if (!av && ui.postCat === 'aviso') ui.postCat = 'geral';
   const c = ui.postCat;
   const inC = !!ui.postComm;
-  return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : 'Nova publicação', `<form data-form="post" novalidate>${ui.rascVolta ? `<p class="rascl" role="status">${ic('edit', 14)}<span>Rascunho recuperado</span><button type="button" data-action="rasc-descartar">Descartar rascunho</button></p>` : ''}
-    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['vagas', 'Vaga'], ['concursos', '🏛️ Concurso'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ...(av ? [['aviso', 'Aviso']] : [])].filter(([v]) => v !== 'concursos' || Store.mode === 'api').map(([v, l]) => est && (v === 'vagas' || v === 'concursos') ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga, concurso e salário: ${CRTR_ONLY}.</p>` : ''}
-    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>${Store.mode === 'api' ? `<option value="concursos" ${c === 'concursos' ? 'selected' : ''}>Concurso</option>` : ''}`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option>${av ? `<option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}` : ''}</select>
-    <label><span id="textLabel">${c === 'enquete' ? 'Pergunta' : 'Texto'}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="Escreva aqui. Use # para hashtag e @ para marcar alguém">${esc(ui.postText || '')}</textarea></label>
+  return sheet(inC ? 'Publicar em ' + ui.comm.name : c === 'enquete' ? 'Nova enquete' : c === 'duvida' ? DV_TIT : 'Nova publicação', `<form data-form="post" novalidate>${ui.rascVolta ? `<p class="rascl" role="status">${ic('edit', 14)}<span>Rascunho recuperado</span><button type="button" data-action="rasc-descartar">Descartar rascunho</button></p>` : ''}
+    <div class="chips" role="group" aria-label="Tipo" ${inC ? 'hidden' : ''}>${[['geral', 'Geral'], ['duvida', '🙋 Dúvida'], ['vagas', 'Vaga'], ['concursos', '🏛️ Concurso'], ['cursos', 'Curso'], ['enquete', 'Enquete'], ...(av ? [['aviso', 'Aviso']] : [])].filter(([v]) => (v !== 'concursos' && v !== 'duvida') || Store.mode === 'api').map(([v, l]) => est && (v === 'vagas' || v === 'concursos') ? `<button type="button" class="chip2 estoff" disabled aria-disabled="true" title="${CRTR_ONLY}">${l}</button>` : `<button type="button" class="chip2 ${c === v ? 'on' : ''}" data-action="chip" data-for="catSel" data-v="${v}">${l}</button>`).join('')}</div>${est && !inC ? `<p class="muted small estnote">${ic('cap', 14)} Vaga, concurso e salário: ${CRTR_ONLY}.</p>` : ''}
+    <select name="cat" id="catSel" hidden><option value="geral" ${c === 'geral' ? 'selected' : ''}>Geral</option>${Store.mode === 'api' ? `<option value="duvida" ${c === 'duvida' ? 'selected' : ''}>Dúvida</option>` : ''}${est ? '' : `<option value="vagas" ${c === 'vagas' ? 'selected' : ''}>Vaga</option>${Store.mode === 'api' ? `<option value="concursos" ${c === 'concursos' ? 'selected' : ''}>Concurso</option>` : ''}`}<option value="cursos" ${c === 'cursos' ? 'selected' : ''}>Curso / capacitação</option>${Store.mode === 'api' ? `<option value="enquete" ${c === 'enquete' ? 'selected' : ''}>Enquete</option>${av ? `<option value="aviso" ${c === 'aviso' ? 'selected' : ''}>Aviso</option>` : ''}` : ''}</select>
+    <label><span id="textLabel">${rotTexto(c)}</span> <i class="req">*</i><textarea name="text" required maxlength="800" rows="4" placeholder="${c === 'duvida' ? DV_PH : POST_PH}">${esc(ui.postText || '')}</textarea></label>
+    <div class="dvav" id="dvAviso" role="note" ${c === 'duvida' ? '' : 'hidden'}>${ic('alert', 20)}<span><b>Nunca mostre dados de paciente</b>Sem nome, data de nascimento, laudo ou local. Na foto, cubra tudo antes de enviar.</span></div>
     <div id="pmlist" class="mlist pml" hidden></div>
     <div class="ccsug" id="ccSug" role="status" hidden><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Parece um concurso. Publicar em Concursos?</b><span class="muted small">Assim ele não se mistura com as vagas.</span><span class="ccsugbt"><button type="button" class="btn sm" data-action="cc-sug-sim">Sim, Concursos</button><button type="button" class="btn out sm" data-action="cc-sug-nao">Manter em Vagas</button></span></span></div>
     ${ccCampos(c === 'concursos')}
@@ -9040,10 +9063,10 @@ function modalPost() {
       <div id="fotoStrip" class="fstrip" hidden></div><div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div>${exameAv('fotoAviso', true)}</div>` : ''}
     <div class="chips" role="group" aria-label="Onde aparece" ${inC ? 'hidden' : ''}><button type="button" class="chip2 ${ui.postOfc ? '' : 'on'}" data-action="chip" data-for="scopeSel" data-v="regiao">Minha região</button><button type="button" class="chip2 ${ui.postOfc ? 'on' : ''}" data-action="chip" data-for="scopeSel" data-v="brasil">Brasil todo</button></div>
     <select name="scope" id="scopeSel" hidden><option value="regiao">Só na minha região</option><option value="brasil" ${ui.postOfc ? 'selected' : ''}>Brasil todo</option></select>
-    ${ui.user.admin && !inC ? `<label class="anonbox ofcbox"><span class="anontxt"><b>Publicar como UniRad (oficial)</b><span class="muted small">Aparece com a marca do app, não com o seu nome.</span></span><input type="checkbox" class="sw" name="official" id="ofcChk" ${ui.postOfc ? 'checked' : ''}></label>` : ''}<label class="anonbox" id="anonBox" ${inC ? 'hidden' : ''}><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon ? 'checked' : ''}></label>
+    ${ui.user.admin && !inC ? `<label class="anonbox ofcbox"><span class="anontxt"><b>Publicar como UniRad (oficial)</b><span class="muted small">Aparece com a marca do app, não com o seu nome.</span></span><input type="checkbox" class="sw" name="official" id="ofcChk" ${ui.postOfc ? 'checked' : ''}></label>` : ''}<label class="anonbox" id="anonBox" ${inC ? 'hidden' : ''}><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon || (c === 'duvida' && !ui.postOfc) ? 'checked' : ''}></label>
     ${podeAgendar() && !inC && !ui.postOfc ? (() => { const pd = agdPadrao(); return `<label class="anonbox" id="agdBox"><span class="anontxt"><b>Agendar</b><span class="muted small">O post sai sozinho no dia e hora que você escolher.</span></span><input type="checkbox" class="sw" name="agendar" id="agdChk"></label>
     <div id="agdExtra" hidden>${agdCampos(pd.dia, pd.hora)}<p class="muted small">Horário de Manaus. De 5 minutos a 30 dias a partir de agora (pode levar até 10 minutos para aparecer).</p></div>`; })() : ''}
-    <p class="muted small">Não publique dados de pacientes. Exame só com nome, data de nascimento e hospital cobertos. Em prints, cubra nomes, CPF e dados pessoais antes de enviar.</p>
+    <p class="muted small" id="pacAviso" ${c === 'duvida' ? 'hidden' : ''}>Não publique dados de pacientes. Exame só com nome, data de nascimento e hospital cobertos. Em prints, cubra nomes, CPF e dados pessoais antes de enviar.</p>
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8 stickybtns"><p class="puberr" id="pubErr" role="alert" hidden></p><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit" id="postGo">Publicar</button></div></form>`);
 }
@@ -10255,12 +10278,19 @@ function bindModal() {
     ac.addEventListener('change', hint); hint();
   }
   ccContadores(); ccSugestao();
-  const c = document.getElementById('catSel');
+  const c = document.getElementById('catSel'); if (c && c.value === 'duvida') { c.dataset.dv = '1'; c.dataset.an = ui.user.anon ? '1' : ''; }
   if (c) c.addEventListener('change', () => {
     document.getElementById('vagaExtra').hidden = c.value !== 'vagas';
     const ce = document.getElementById('concExtra'); if (ce) ce.hidden = c.value !== 'concursos';
     document.getElementById('pollExtra').hidden = c.value !== 'enquete';
-    document.getElementById('textLabel').textContent = c.value === 'enquete' ? 'Pergunta' : 'Texto';
+    document.getElementById('textLabel').textContent = rotTexto(c.value);
+    /* dúvida: título, aviso de paciente e anônimo já ligado (dá para desligar; ao sair do tipo volta como estava) */
+    const dv = c.value === 'duvida', era = c.dataset.dv === '1', h = c.closest('.sheet').querySelector('h3'), ta = c.form.elements.text;
+    if (dv !== era) {
+      c.dataset.dv = dv ? '1' : ''; document.getElementById('dvAviso').hidden = !dv; document.getElementById('pacAviso').hidden = dv; ta.placeholder = dv ? DV_PH : POST_PH;
+      if (h) h.textContent = dv ? DV_TIT : c.value === 'enquete' ? 'Nova enquete' : 'Nova publicação';
+      if (ac && !(oc && oc.checked)) { if (dv) { c.dataset.an = ac.checked ? '1' : ''; ac.checked = true; } else if (c.dataset.an !== undefined) ac.checked = c.dataset.an === '1'; }
+    }
     cursoTrava();
     if (ac) ac.dispatchEvent(new Event('change'));
   });
@@ -11759,6 +11789,8 @@ async function cliques(ev) {
     }
     if (a === 'reply') { replyMode(el.dataset.id, el.dataset.name); return; }
     if (a === 'cancel-reply') { cancelReply(); return; }
+    if (a === 'dv-melhor') return duvEscolhe(el.dataset.id);
+    if (a === 'dv-tira') return duvEscolhe(null);
     if (a === 'toggle-replies') { ui.rep[el.dataset.id] = !ui.rep[el.dataset.id]; return updateComments(); }
     if (a === 'toggle-canon') { ui.cAnon = !ui.cAnon; el.classList.toggle('on', ui.cAnon); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'like-comment' || a === 'crx-pick') {
@@ -12010,7 +12042,7 @@ document.addEventListener('submit', async (ev) => {
       if (cat === 'cursos' && cursoBloq()) return err('Para divulgar curso, cadastre na aba Cursos.');
       const poll = cat === 'enquete' ? [1, 2, 3, 4].map((n) => String(d.get('poll' + n) || '').trim()).filter(Boolean) : null;
       const opc = (c) => [c, (v) => ([1, 2, 3, 4].filter((n) => v('poll' + n)).length < 2 && !v(c) ? 'Escreva esta opção: a enquete precisa de pelo menos 2.' : '')];
-      if (falta(f, [rMin('text', 3, cat === 'enquete' ? 'Escreva a pergunta da enquete.' : 'Escreva algo na publicação.'), ...(poll ? [opc('poll1'), opc('poll2')] : []), ...(ehCc ? CC_REGRAS : []), ...(d.get('agendar') ? rAgd : [])])) return;
+      if (falta(f, [rMin('text', 3, cat === 'enquete' ? 'Escreva a pergunta da enquete.' : cat === 'duvida' ? 'Escreva a sua dúvida.' : 'Escreva algo na publicação.'), ...(poll ? [opc('poll1'), opc('poll2')] : []), ...(ehCc ? CC_REGRAS : []), ...(d.get('agendar') ? rAgd : [])])) return;
       const concurso = ehCc ? ccDoForm(d) : null;
       if (Store.mode === 'api' && !d.get('official') && !f.dataset.vendaOk && temLinkVenda(text, cat === 'vagas' || cat === 'concursos')) { ui.postForm = f; return openOver('vendapub'); }
       if (f.dataset.env) return; /* toque duplo: um envio só */
