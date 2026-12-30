@@ -4,3 +4,4 @@
 .nvcd{position:relative;overflow:hidden;background:linear-gradient(100deg,#0b1f3a,#3a2a86 50%,#b13a7c)}.nvcd>*{position:relative}.nvcd .nvcf{position:absolute;inset:0;opacity:.6}.nvcd>div>b{font-size:21px}.nvcf i{position:absolute;width:9px;height:4px;border-radius:1px}
 .nvl+p{margin-top:8px}
 html:root .tmpfz .tmpfzp .btn.out{background:rgba(6,13,31,.78);color:#fff}
+.nvid{padding:6px 14px;border:1px solid var(--line);border-radius:14px}.tmpc .tmpcv{height:min(43vh,520px)}.tmpc .tmpcv.fd{height:auto;width:min(100%,34vh)}
