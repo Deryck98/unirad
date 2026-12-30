@@ -22,8 +22,8 @@ const GRUPO_12 = ['historia', 'historia', 'historia', 'historia', 'historia', 'h
 /* as outras, por grupo: [id, texto]. O id não muda nunca (é o que diz se a pessoa já viu) */
 const NOVAS = {
   historia: [
-    ['n4', 'Ele não patenteou a descoberta: quis que todos pudessem usar.'],
-    ['n5', 'Poucas semanas depois, médicos já usavam os raios X para achar balas e agulhas dentro do corpo.'],
+    ['n4', 'Röntgen não patenteou a descoberta: quis que todos pudessem usar.'],
+    ['n5', 'Poucas semanas depois da descoberta dos raios X, médicos já usavam o método para achar balas e agulhas dentro do corpo.'],
     ['n6', 'Na Primeira Guerra, Marie Curie criou carros com aparelho de raio X para os feridos: os "Petites Curies", cerca de 20 veículos.'],
     ['n7', 'Entre os anos 1930 e 1950, lojas de sapato tinham aparelho de raio X para ver o pé dentro do sapato. Hoje seria impensável.'],
     ['n8', 'Múmias são radiografadas desde o fim do século XIX.'],
@@ -83,7 +83,7 @@ const NOVAS = {
   profissao: [
     ['n55', 'O técnico em radiologia atua em raio X, tomografia, ressonância, mamografia, hemodinâmica, medicina nuclear e radioterapia.'],
     ['n56', 'A Lei 7.394, de 1985, regulamenta a profissão no Brasil.'],
-    ['n57', 'Essa lei prevê jornada máxima de 24 horas semanais.'],
+    ['n57', 'A Lei 7.394 prevê jornada máxima de 24 horas semanais para técnicos em radiologia.'],
     ['n58', 'Na radioterapia, a radiação é usada para tratar câncer, e o técnico faz parte da equipe.'],
     ['n59', 'Uma chapa bem posicionada evita repetição e poupa o paciente de dose extra.'],
     ['n60', 'O técnico é a última pessoa com o paciente antes do laudo, e a imagem que ele faz é a base do diagnóstico.'],
