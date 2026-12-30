@@ -1708,18 +1708,20 @@ function modalSabe() {
 }
 /* ===== TERMÔMETRO DO PLANTÃO E REGIÃO DA SEMANA (celular) =====
    Um voto por dia, no horário da região da pessoa. O servidor guarda que ela votou, nunca em quê: "seu voto" é uma marca só deste aparelho,
-   apagada ao sair da conta. O resultado (e o Compartilhar) só existe com 10 votos da região no dia. ui.termo: { u, dia, votei, v, res } */
+   apagada ao sair da conta. O resultado aparece logo depois do voto; com menos de 10 votos, vem com um aviso e sem o Compartilhar.
+   ui.termo: { u, dia, votei, v, res } */
 const TERMO_K = 'unirad_termo', TERMO_MIN = 10, TERMO = [['calmo', '😌', 'Tranquilo', '#2fa866'], ['corre', '🏃', 'Corrido', '#f5b301'], ['caos', '🌋', 'Caótico', '#e2552d']];
 const termoDia = () => new Date(Date.now() - ([12, 18, 19].includes(Number(ui.user.region)) ? 4 : 3) * 3600000).toISOString().slice(0, 10);
 const regHoje = () => viewName('mine');
 function termoEst() {
   const dia = termoDia(), u = ui.user.id; if (ui.termo && ui.termo.dia === dia && ui.termo.u === u) return ui.termo;
   let g = null; try { g = JSON.parse(localStorage.getItem(TERMO_K)); } catch { /* sem a marca */ }
-  g = g && g.u === u && g.dia === dia && TERMO[g.v] ? g : null; termoEm = 0;
-  return (ui.termo = { u, dia, votei: !!g, v: g ? g.v : null, res: null });
+  g = g && g.u === u && g.dia === dia ? g : null; termoEm = 0;
+  return (ui.termo = { u, dia, votei: !!g, v: g && TERMO[g.v] ? g.v : null, res: g && Array.isArray(g.res) && g.res.length === 3 ? g.res : null });
 }
-function termoGuarda(t) { if (t.v === null) { try { localStorage.removeItem(TERMO_K); } catch { /* ignorado */ } } else lsSet(TERMO_K, JSON.stringify({ u: t.u, dia: t.dia, v: t.v })); }
-const termoPct = (r) => { const t = r[0] + r[1] + r[2]; return r.map((n) => Math.round((n / t) * 100)); };
+function termoGuarda(t) { if (!t.votei) { try { localStorage.removeItem(TERMO_K); } catch { /* ignorado */ } } else lsSet(TERMO_K, JSON.stringify({ u: t.u, dia: t.dia, v: t.v, res: t.res })); }
+const termoN = (r) => (r ? r[0] + r[1] + r[2] : 0);
+const termoPct = (r) => { const t = termoN(r); return r.map((n) => Math.round((n / t) * 100)); };
 /* "51% corrido"; empate mostra os dois */
 const termoFrase = (r) => { const m = Math.max(...r), p = termoPct(r); return TERMO.map((x, i) => (r[i] === m ? `${p[i]}% ${x[2].toLowerCase()}` : '')).filter(Boolean).join(' e '); };
 const inicioCheio = () => Store.mode === 'api' && !!ui.user && celular() && ui.cat === 'tudo';
@@ -1727,9 +1729,9 @@ function termoCartao() {
   if (!inicioCheio() || !ui.user.termo) return '';
   const t = termoEst(), abre = `<section class="idc tmo" id="tmo" aria-label="Como foi o plantão hoje?"><div class="tmoh"><b>Como foi o plantão hoje?</b><small>${t.votei ? `${esc(regHoje())} · hoje` : 'Um voto por dia'}</small></div>`;
   if (!t.votei) return `${abre}<div class="tmop">${TERMO.map(([k, e, l], i) => `<button type="button" class="tmob ${k}" data-action="termo-voto" data-v="${i}"><i aria-hidden="true">${e}</i>${l}</button>`).join('')}</div><p class="tmon">${ic('lock', 14)} Ninguém vê o seu voto. Só a soma da região.</p></section>`;
-  if (!t.res) return `${abre}<div class="tmok" role="status">${ic('check', 18)}<span>Voto guardado${t.v === null ? '' : `: <b>${TERMO[t.v][2].toLowerCase()}</b>`}<small>O resultado aparece quando a região tiver ${TERMO_MIN} votos hoje.</small></span></div></section>`;
-  const p = termoPct(t.res), n = t.res[0] + t.res[1] + t.res[2];
-  return `${abre}<div class="tmor">${TERMO.map(([k, e, l], i) => `<div class="tmol ${k}${i === t.v ? ' meu' : ''}"><i aria-hidden="true">${e}</i><span class="tmot"><span>${l}${i === t.v ? '<em>seu voto</em>' : ''}</span><b>${p[i]}%</b></span><span class="tmox"><u style="width:${p[i]}%"></u></span></div>`).join('')}</div><div class="tmof"><p class="tmon">${n} votos na sua região. Amanhã tem de novo.</p><button type="button" class="btn small out" data-action="termo-share">${ic('out', 16)} Compartilhar</button></div></section>`;
+  if (!termoN(t.res)) return `${abre}<div class="tmok" role="status">${ic('check', 18)}<span>Voto guardado${t.v === null ? '' : `: <b>${TERMO[t.v][2].toLowerCase()}</b>`}<small>O resultado da região aparece em seguida.</small></span></div></section>`;
+  const p = termoPct(t.res), n = termoN(t.res), cheio = n >= TERMO_MIN;
+  return `${abre}<div class="tmor">${TERMO.map(([k, e, l], i) => `<div class="tmol ${k}${i === t.v ? ' meu' : ''}"><i aria-hidden="true">${e}</i><span class="tmot"><span>${l}${i === t.v ? '<em>seu voto</em>' : ''}</span><b>${p[i]}%</b></span><span class="tmox"><u style="width:${p[i]}%"></u></span></div>`).join('')}</div><div class="tmof"><p class="tmon">${n} ${n === 1 ? 'voto' : 'votos'} na sua região. ${cheio ? 'Amanhã tem de novo.' : '<span>Poucos votos ainda, pode mudar</span>'}</p>${cheio ? `<button type="button" class="btn small out" data-action="termo-share">${ic('out', 16)} Compartilhar</button>` : ''}</div></section>`;
 }
 function termoPinta(anda) {
   const e = document.getElementById('tmo'); if (!e || ui.tab !== 'inicio') return;
@@ -1745,7 +1747,7 @@ async function termoCarrega() {
   try {
     const r = await Store.termometro(); if (ui.user !== u) return;
     if (r.on && !u.termo) u.termo = true;
-    if (r.on && vez === termoVez) { const t = termoEst(); if (t.dia === r.dia) { t.res = r.res; if (t.votei !== r.votei) { t.votei = r.votei; if (!r.votei) { t.v = null; termoGuarda(t); } } } }
+    if (r.on && vez === termoVez) { const t = termoEst(); if (t.dia === r.dia) { t.res = r.res; if (t.votei !== r.votei) { t.votei = r.votei; if (!r.votei) t.v = null; } termoGuarda(t); } }
     ui.regsem = r.semana || null; if (document.getElementById('tmo')) termoPinta(); regPoe();
   } catch { termoEm = 0; /* sem internet: fica como está; tenta na próxima */ }
 }
@@ -1787,7 +1789,7 @@ async function termoImagem(d, dark) {
   return await new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.92)); /* JPEG: cabe no limite de envio de foto do status */
 }
 async function termoShare() {
-  const t = termoEst(); if (!t.votei || !t.res) return termoPinta();
+  const t = termoEst(); if (!t.votei || termoN(t.res) < TERMO_MIN) return termoPinta();
   const d = { reg: regHoje(), dia: t.dia, res: [...t.res], frase: termoFrase(t.res) }, tx = `${d.reg} hoje: ${d.frase}`;
   const s = ui.shareOut = { id: 'termo', termo: true, url: SITE, alt: esc(`${tx}. Como foi o plantão hoje?`), outro: 'do UniRad', arq: 'unirad-plantao.jpg', wa: `${tx}. E o seu plantão, como foi? ${SITE}`, st: Store.mode === 'api' };
   soCopy(s); openOver('shareout');
