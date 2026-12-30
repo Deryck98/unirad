@@ -4568,3 +4568,41 @@ html:root .oitx{grid-area:1/1;display:block;width:100%;height:100%;min-height:0;
 .mvsl span{position:absolute;inset:0;overflow:hidden;border-radius:50%}.mvsl i{width:55%}.mvsl svg{position:absolute;right:-7px;top:-5px}
 @media (max-width:1023px){.stbar .stav.ring{isolation:isolate}
 .stbar .stav.ring:not(.seen)::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:50%;opacity:0;pointer-events:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47' fill='none' stroke='%23f5b301' stroke-width='5' stroke-linecap='round' stroke-dasharray='52 21.83'/%3E%3C/svg%3E") center/100% 100%}}
+/* ===== TEMAS DA RADIOLOGIA (só no celular; Configurações › "Tema da radiologia"). Trocam as cores de fundo, cartões, linhas, textos e o alto do app.
+   O amarelo dos botões, os status, o quiz e os selos continuam iguais. Sem data-cor no html = Padrão UniRad: nenhuma regra daqui vale =====
+   Só background-color no alto: o desenho do Ano Novo é uma imagem por cima e continua */
+@media (max-width:1023px){
+  html:root[data-cor=negatoscopio]{--bg:#dcedf9;--card:#f8fcff;--line:#c3dcee;--line2:#a9cbe3;--soft:#e2f0fa;--text:#0a2a3f;--muted:#375468;--navy:#0b4a75;--blue:#0f6aa8;--link:#0b609c}
+  html:root[data-cor=negatoscopio][data-theme=dark]{--bg:#041320;--card:#0a2437;--line:#164561;--line2:#1f5a7d;--soft:#113249;--text:#e4f4ff;--muted:#93bad3;--link:#7fd0ff}
+  html:root[data-cor=negatoscopio][data-theme=dark] :is(.top,.nav){background-color:#03101b}
+  html:root[data-cor=negatoscopio] .chatfs{--cbg:#dcedf9;--cme:#0b4a75;--cot:#f8fcff;--ctopo:#0b4a75}
+  html:root[data-cor=negatoscopio][data-theme=dark] .chatfs{--cbg:#041320;--cme:#0f5c8e;--cot:#0f3048;--ctopo:#08263c}
+  html:root[data-cor=chumbo]{--bg:#d9dcdf;--card:#f2f3f4;--line:#c6cacf;--line2:#aeb4ba;--soft:#e2e5e8;--text:#1d2125;--muted:#41474d;--navy:#3a4148;--blue:#4b5966;--link:#33506b}
+  html:root[data-cor=chumbo][data-theme=dark]{--bg:#141618;--card:#25282b;--line:#3b4045;--line2:#4b5157;--soft:#303438;--text:#eef0f2;--muted:#a9b0b7;--link:#b9cde0}
+  html:root[data-cor=chumbo][data-theme=dark] :is(.top,.nav){background-color:#0f1113}
+  html:root[data-cor=chumbo] .chatfs{--cbg:#d9dcdf;--cme:#3a4148;--cot:#f8f9f9;--ctopo:#3a4148}
+  html:root[data-cor=chumbo][data-theme=dark] .chatfs{--cbg:#141618;--cme:#4d555d;--cot:#2b2f33;--ctopo:#202327}
+  html:root[data-cor=fluoroscopia]{--bg:#dcefe2;--card:#f7fdf9;--line:#bfdfca;--line2:#a2cfb1;--soft:#e2f3e8;--text:#0c2a19;--muted:#345743;--navy:#0c5231;--blue:#137a48;--link:#0d6a3e}
+  html:root[data-cor=fluoroscopia][data-theme=dark]{--bg:#020d07;--card:#092114;--line:#17452b;--line2:#205c3a;--soft:#103020;--text:#dcfbe7;--muted:#88bf9f;--link:#73eba6}
+  html:root[data-cor=fluoroscopia][data-theme=dark] :is(.top,.nav){background-color:#010a05}
+  html:root[data-cor=fluoroscopia] .chatfs{--cbg:#dcefe2;--cme:#0c5231;--cot:#f7fdf9;--ctopo:#0c5231}
+  html:root[data-cor=fluoroscopia][data-theme=dark] .chatfs{--cbg:#020d07;--cme:#105c37;--cot:#0d2e1c;--ctopo:#071f12}
+  html:root[data-cor]:not([data-theme=dark]) .vtabs :is(label,button):not(.on),html:root[data-cor]:not([data-theme=dark]) .ptag:not(.bad):not(.good),html:root[data-cor]:not([data-theme=dark]) .segtabs button:not(.on){color:var(--muted)}
+  /* quadros de destaque (Atrasos e Direitos): azul da marca vira a cor do tema */
+  html:root[data-cor] .hero{background:linear-gradient(135deg,var(--navy),color-mix(in srgb,var(--blue) 55%,var(--navy)))}
+  html:root[data-cor][data-theme=dark] .drhero,html:root[data-cor][data-theme=dark] .nrnum{background:var(--navy)}
+  html:root[data-cor][data-theme=dark] :is(.pchip,.empty .emic){background:var(--soft)}
+}
+/* a escolha do tema */
+.corr:not([hidden]){display:block}.corr>span{display:block;margin-bottom:12px}.corg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.corb{position:relative;display:block;text-align:left;padding:8px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--text)}.corb[aria-pressed=true]{border-color:#f5b301}.corb b,.corb small{display:block;font-size:var(--fs2)}.corb small{font-size:var(--fs1);color:var(--muted)}
+.corb>i{position:absolute;right:13px;top:13px;width:22px;height:22px;border-radius:50%;background:#f5b301;color:#0b1f3a;display:grid;place-items:center}
+.corb>i svg{color:#0b1f3a}
+.corv{position:relative;display:block;height:64px;border-radius:9px;overflow:hidden;margin-bottom:8px;background:var(--b);border:1px solid var(--l)}.corv s{display:block;height:15px;background:var(--t)}.corv u{position:absolute;left:8px;right:8px;top:22px;height:15px;border-radius:4px;background:var(--c);border:1px solid var(--l)}.corv u.c{top:42px;right:46px}.corv em{position:absolute;right:8px;top:42px;width:32px;height:14px;border-radius:9px;background:#f5b301}
+.corv{--b:#f3f5f9;--c:#fff;--l:#d5ddeb;--t:#0b1f3a}html[data-theme=dark] .corv{--b:#0c111c;--c:#161e2f;--l:#2f3b57;--t:#0a0f1a}
+.corv[data-cor=negatoscopio]{--b:#cfe8f9;--c:#f8fcff;--l:#a9cbe3;--t:#0b4a75}html[data-theme=dark] .corv[data-cor=negatoscopio]{--b:#06243a;--c:#0f3a57;--l:#2b7099;--t:#03101b}
+.corv[data-cor=chumbo]{--b:#cfd3d7;--c:#f2f3f4;--l:#aeb4ba;--t:#3a4148}html[data-theme=dark] .corv[data-cor=chumbo]{--b:#23272a;--c:#3a3f44;--l:#5a6168;--t:#0f1113}
+.corv[data-cor=fluoroscopia]{--b:#cdebd7;--c:#f7fdf9;--l:#a2cfb1;--t:#0c5231}html[data-theme=dark] .corv[data-cor=fluoroscopia]{--b:#05200f;--c:#0c3a20;--l:#26774a;--t:#010a05}
+/* Você sabia? (cartão do Início): azul da marca em qualquer tema */
+.sabe{margin:8px 12px;padding:8px 14px 14px;border-radius:16px;background:linear-gradient(135deg,#0b1f3a,#174a86);color:#fff}.sabeh{display:flex;justify-content:space-between;align-items:center}.sabeh b{color:#ffd24d;font-weight:800}.sabeh button{width:44px;height:44px;margin-right:-12px;display:grid;place-items:center;color:#c9d8ef}
+.sabeb{display:flex;gap:10px;align-items:center;margin:0 0 12px}.sabeb p{flex:1;margin:0;font-size:var(--fs4);font-weight:600;line-height:1.35}.sabeb i{flex:none;font-style:normal;font-size:44px;line-height:1.2}.sabef{display:flex;justify-content:space-between;align-items:center;gap:8px}.sabef small{color:#c9d8ef}.sabef .btn.small{background:#f5b301;color:#0b1f3a;min-height:44px}
