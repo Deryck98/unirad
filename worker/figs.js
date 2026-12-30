@@ -22,8 +22,9 @@ export const FIG_NOMES = {
   anpaz: 'Paz e conquistas para toda a radiologia',
   anrespira: 'Respira, 2027 chegou',
   anfolga: 'Virada de folga',
+  plhoje: 'No plantão hoje', plnoite: 'Plantão noturno (coruja)', plfolga: 'Folga: avental descansando', plvivi: 'Sobrevivi ao plantão (bateria)', /* pacote Plantão */
 };
-export const FIG_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe', 'anfeliz', 'anchapa', 'anfogos', 'anmeia', 'anbrinde', 'anvirada', 'anpiso', 'anvida', 'anconta', 'anestrela', 'anprimeiro', 'anpaz', 'anrespira', 'anfolga'];
+export const FIG_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe', 'anfeliz', 'anchapa', 'anfogos', 'anmeia', 'anbrinde', 'anvirada', 'anpiso', 'anvida', 'anconta', 'anestrela', 'anprimeiro', 'anpaz', 'anrespira', 'anfolga', 'plhoje', 'plnoite', 'plfolga', 'plvivi'];
 export const FIG_PLUS = ['chassi', 'kvmas', 'rosa', 'avental', 'fratura', 'repete', 'noturno', 'colega', 'marcador', 'nota10'];
 /* comentário com figurinha: guardado no próprio texto do comentário como [fig:chave] (sem coluna nova no banco) */
 export const FIG_MARCA = /^\[fig:([a-z0-9]{2,20})\]$/;

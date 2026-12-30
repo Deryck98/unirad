@@ -6,6 +6,7 @@ import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, ti
 import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
 import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
+import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG } from './semana.js';
 import { GRUPOS, IMAGENS, desenho, diaManaus, escolhe, viu } from './vocesabia.js';
 
 const $app = document.getElementById('app');
@@ -1745,6 +1746,15 @@ async function sabeAbre() {
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = msgDe(e, 'Não deu para abrir agora.'); }
   if (ui.shareOut === s && ui.modal === 'sabe') render();
+}
+/* Configurações › Ver a curiosidade de hoje: reabre o cartão de hoje (fechado no X) e leva até ele. O que já foi visto não muda */
+async function sabeVer() {
+  lsSet(SABE_X, 0); const fora = ui.tab !== 'inicio', cat = ui.cat !== 'tudo'; ui.cat = 'tudo'; janelasFecha(fora ? 1 : 0);
+  if (fora) backHome(); else render(); if (cat) refresh({ quiet: true });
+  for (let i = 0; i < 60; i++) { /* o Início pode ainda estar chegando */
+    await new Promise((r) => setTimeout(r, 100)); if (ui.modal || ui.tab !== 'inicio') return;
+    const e = document.querySelector('main .sabe'); if (e && ui.posts && i > 1) { e.scrollIntoView({ block: 'center' }); return; }
+  }
 }
 function modalSabe() {
   const s = ui.shareOut; if (!s || !s.sabe) return '';
@@ -3782,10 +3792,68 @@ function storyBar() {
   if (Store.mode !== 'api' || !ui.user) return '';
   if (atuOn()) return storyBarOfc();
   const st = ui.stories, mine = st ? st.mine : { stories: [] }, off = mine.stories.length ? 1 : 0;
-  const me = `<div class="stitem"><button class="stav ${mine.stories.length ? `ring${mine.stories.every((x) => x.seen) ? ' seen' : ''}` : 'add'}" ${mine.stories.length ? 'data-action="st-open" data-g="0" aria-label="Ver seu status"' : `data-action="view-user" data-id="${esc(ui.user.id)}" aria-label="Abrir seu perfil"`}>${avatar(ui.user.name, ui.user.avatar)}</button><button class="stplus out${mine.stories.length ? '' : ' novo'}" data-action="new-story" aria-label="${mine.stories.length ? 'Novo status' : 'Criar status'}">${ic('plus', 14)}</button><span class="stname">Seu status</span></div>`;
-  const others = (st ? st.groups : []).map((g, i) => `<div class="stitem${svGr(g) ? ' svgr' : ''}"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}${svGr(g) ? ', patrocinado' : ''}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : g.official ? `<span class="avofc">${logo(54, 'stb' + i)}</span>` : avatar(g.name, g.avatar)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
-  const vs = st && st.vezSemana, sem = vs ? `<div class="stitem"><button class="stav vezsem" data-action="vez-semana" data-m="${esc(vs.id)}" aria-label="Sua vez da semana: ${esc(vs.q)}"><span class="avofc">${logo(54, 'vzs')}</span><i class="vezbdg">Sua vez</i></button><span class="stname b">Da semana</span></div>` : '';
+  const me = `<div class="stitem"><button class="stav ${mine.stories.length ? `ring${mine.stories.every((x) => x.seen) ? ' seen' : ''}` : 'add'}" ${mine.stories.length ? 'data-action="st-open" data-g="0" aria-label="Ver seu status"' : `data-action="view-user" data-id="${esc(ui.user.id)}" aria-label="Abrir seu perfil"`}>${avatar(ui.user.name, ui.user.avatar)}${pltLua(mine)}</button><button class="stplus out${mine.stories.length ? '' : ' novo'}" data-action="new-story" aria-label="${mine.stories.length ? 'Novo status' : 'Criar status'}">${ic('plus', 14)}</button><span class="stname">Seu status</span></div>`;
+  const others = (st ? st.groups : []).map((g, i) => `<div class="stitem${svGr(g) ? ' svgr' : ''}"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}${svGr(g) ? ', patrocinado' : ''}${pltLua(g) ? ', no plantão' : ''}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : g.official ? `<span class="avofc">${logo(54, 'stb' + i)}</span>` : avatar(g.name, g.avatar)}${pltLua(g)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
+  const vs = !celular() && st && st.vezSemana, /* no celular ela é o cartão Desafio da semana */ sem = vs ? `<div class="stitem"><button class="stav vezsem" data-action="vez-semana" data-m="${esc(vs.id)}" aria-label="Sua vez da semana: ${esc(vs.q)}"><span class="avofc">${logo(54, 'vzs')}</span><i class="vezbdg">Sua vez</i></button><span class="stname b">Da semana</span></div>` : '';
   return `<div class="stbar" role="group" aria-label="Status">${me}${sem}${others}</div>`;
+}
+/* ===== PLANTÃO (opções em semana.js) =====
+   Novo status › Plantão: 4 opções prontas que viram um status de texto de 24 horas, com a figurinha. Quem está no plantão ganha
+   uma luazinha na foto da fileira, enquanto o status estiver no ar. Nunca no status anônimo. Nada mostra onde a pessoa trabalha */
+const pltDe = (s) => { const x = s && s.stickers && (s.stickers.items || []).find((y) => y.k === 'plt'); return (x && Object.prototype.hasOwnProperty.call(PLANTAO, x.p) && PLANTAO[x.p]) || null; };
+function pltLua(g) { if (!g || g.anon || g.official) return ''; const s = (g.stories || []).filter((x) => !x.anon && pltDe(x)).pop(); return s && pltDe(s).lua ? '<span class="pltlua" title="No plantão" aria-hidden="true">🌙</span>' : ''; }
+const pltHtml = (p) => `<div class="pltst"><img src="/fig/rad/${p.fig}.svg" alt=""><b>${p.e} ${esc(p.t)}</b></div>`;
+MODAIS_EXTRA.plantao = () => {
+  const v = ui.plt || 'hoje', an = !!(ui.user && ui.user.anon);
+  return sheet('Como está o seu dia?', `<div class="sobox"><div class="pltgr" role="group" aria-label="Escolha uma opção">${Object.entries(PLANTAO).map(([k, p]) => `<button type="button" class="pltop${v === k ? ' on' : ''}" data-action="plt-op" data-v="${k}" aria-pressed="${v === k}"><img src="/fig/rad/${p.fig}.svg" alt="">${esc(p.t)}</button>`).join('')}</div><div class="pltav">${ic('alert', 18)}<span>Some em 24 horas, como todo status. Não mostramos onde você trabalha: evite escrever o nome do local.${an ? ' Vai como anônimo, sem a luazinha na sua foto.' : ''}</span></div><button type="button" class="btn big" data-action="plt-pub">${ic('plus', 20)} Publicar no status</button></div>`);
+}; VOLTA_UM.add('plantao');
+/* STATUS NA HORA (Plantão e Desafio da semana): aparece na fileira no toque; se não gravar, sai e avisa só "Não deu certo".
+   ped: o que vai para o servidor; st: como fica na tela. O id nasce no aparelho, então tentar de novo não duplica */
+async function stNaHora(k, ped, st, falhou) {
+  const cid = cidDe(k, ped), d = ui.stories, s = { id: cid, bg: 0, image: null, caption: '', stickers: null, t: Date.now(), seen: false, mine: true, postId: null, views: 0, zaps: 0, ...st };
+  if (d && !d.mine.stories.some((x) => x.id === cid)) d.mine.stories.push(s);
+  janelasFecha(); ui.sn = null; ui.snVez = false; render();
+  try { await Store.createStory({ cid, ...ped }); tent.delete(k); loadStories(); }
+  catch (e) {
+    if (ui.stories) ui.stories.mine.stories = ui.stories.mine.stories.filter((x) => x.id !== cid);
+    if (falhou) falhou(); if (!ui.modal) stFaixaPinta();
+    if (!e.sessao) toast(e.status === 429 ? msgDe(e) : 'Não deu certo', true); /* 429: o limite do dia, com o motivo */
+  }
+}
+/* fecha todas as janelas de uma vez (e tira os passos delas do voltar); mais: outros passos a tirar */
+function janelasFecha(mais = 0) { const n = (ui.modal ? 1 + (ui.stk || []).length : 0) + mais; ui.modal = null; ui.stk = []; if (n) { ui.skipPop = 1; history.go(-n); } }
+/* troca só a fileira e o cartão do desafio, sem mexer no resto do Início */
+function stFaixaPinta() {
+  const old = document.querySelector('.stbar'); if (!old) return false; const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); anelVe(); }
+  const c = document.querySelector('main .descard'), h = desCartao(); if (c) c.outerHTML = h; else if (h && nb) nb.insertAdjacentHTML('afterend', h); return true;
+}
+/* ===== DESAFIO DA SEMANA (perguntas em semana.js): no celular, logo abaixo da fileira de status =====
+   As respostas são status da corrente "Sua vez": somem em 24 horas e seguem as mesmas regras de quem vê o quê */
+const desAtual = () => (ui.stories && ui.stories.desafio) || desafioDe();
+const desMinhas = (id) => (ui.stories ? ui.stories.mine.stories.filter((s) => { const v = vezDe(s); return v && v.m === id; }).length : 0);
+function desCartao() {
+  if (Store.mode !== 'api' || !ui.user || atuOn() || !celular()) return '';
+  const d = desAtual(), eu = desMinhas(d.id), n = Math.max(d.n || 0, eu);
+  return `<section class="descard" aria-label="Desafio da semana"><i aria-hidden="true">🎯</i><span><b>Desafio da semana</b><small>“${esc(d.q)}”</small><small>${!ui.stories ? '&nbsp;' : !n ? 'Seja a primeira resposta' : n === 1 ? '1 resposta' : `${n} respostas`}</small></span><button type="button" class="btn sm" data-action="des-abre">${eu ? 'Ver' : 'Responder'}</button></section>`;
+}
+function modalDesafio(V) {
+  const d = V.d, i = d.itens, tile = (x, k) => `<button type="button" class="${x.image ? 'dft' : `sb${x.bg || 0}`}" data-action="vez-abre" data-i="${k}" aria-label="Resposta de ${esc(x.anon ? 'Anônimo' : x.name)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : `<span>${esc(String(x.text || '').slice(0, 90))}</span>`}<small>${esc(x.anon ? 'Anônimo' : String(x.name).split(' ')[0])}</small></button>`;
+  const corpo = V.err ? `<p class="muted">${esc(V.err)}</p>` : !i ? `<div class="desmos" aria-busy="true">${'<i class="dese"></i>'.repeat(3)}</div>` : i.length ? `<div class="desmos">${i.map(tile).join('')}</div>` : '<p class="muted center desvaz">Ninguém respondeu ainda. Comece a conversa!</p>';
+  return sheet('Desafio da semana', `<div class="desj"><p class="desq">${esc(d.q)}</p><p class="muted small">Não tem certo nem errado. ${terminaEm(d.fim)}. Cada resposta fica 24 horas no ar.</p>${corpo}</div><div class="stickybtns"><button type="button" class="btn big" data-action="des-vez">${ic('repeat', 20)} Sua vez</button></div>`);
+}
+async function desAbre() {
+  const a = desAtual(), V = ui.vez = { m: a.id, des: true, d: { id: a.id, q: a.q, fim: a.fim, n: a.n || 0, itens: null } }; openModal('vezmural');
+  try { const r = await Store.vezVer(a.id, true); V.d = { ...V.d, ...r, fim: a.fim }; if (ui.stories && ui.stories.desafio && ui.stories.desafio.id === a.id) ui.stories.desafio.n = r.n; } catch (e) { V.err = msgDe(e); }
+  if (ui.vez === V && ui.modal === 'vezmural') render();
+}
+/* a resposta é um status de texto (dá para trocar para foto no próprio editor); o que foi escrito volta se o envio falhar */
+function desVez() {
+  const d = ui.vez && ui.vez.d; if (!d) return; vezEntra(d.id, d.q); const r = ui.desRasc && ui.desRasc.m === d.id ? ui.desRasc : null;
+  Object.assign(ui.sn, { mode: 'texto', des: true, bg: r ? r.bg : Math.floor(Math.random() * 8), text: r ? r.text : '' }); render();
+}
+function desPublica(n, text) {
+  const m = n.vez.m, q = n.vez.q, r = { m, text, bg: n.bg }; pushRecentBg(n.bg); ui.desRasc = null;
+  return stNaHora('des', { text, bg: n.bg, anon: !!n.anon, vez: { m } }, { text, bg: n.bg, anon: !!n.anon, stickers: { w: 390, h: 693, items: [{ k: 'vez', x: 0, y: 0, s: 1, r: 0, z: 0, q, m }] } }, () => { ui.desRasc = r; });
 }
 /* modo UniRad: a primeira bolinha é o status do UniRad (logo), e os status pessoais ficam escondidos */
 function storyBarOfc() {
@@ -3805,7 +3873,7 @@ function modalStory() {
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
   const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
-  const body = s.post ? '' : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : `<p class="sttext">${esc(s.text)}</p>`;
+  const body = s.post ? '' : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : pltDe(s) ? pltHtml(pltDe(s)) : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button>${s.post ? '' : `<button class="stbtn stcomn" data-action="st-com-lista" aria-label="Comentários">${ic('msg', 18)} <span id="stcomn">${(s.coms || []).length}</span></button>`}<button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
     : sv.com ? `<div class="strep stcomf"><input id="stcin" type="text" maxlength="${sv.ask ? 100 : STCOM_MAX}" placeholder="${sv.ask ? 'Sua pergunta (só quem publicou vê)' : 'Comentar no status'}" enterkeyhint="send" autocomplete="off" aria-label="${sv.ask ? 'Pergunta para a caixinha' : 'Comentário no status'}"><button class="stsend" data-action="st-com-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}${stComBtn()}`
@@ -3903,6 +3971,7 @@ async function abreVezMural(m) {
 }
 function modalVezMural() {
   const V = ui.vez || {}, d = V.d;
+  if (V.des) return modalDesafio(V);
   if (V.err) return sheet('Sua vez', `<p class="muted">${esc(V.err)}</p>`);
   if (!d) return sheet('Sua vez', loadingBox);
   if (!d.n) return sheet('Sua vez', `<p class="vezq">${esc(d.q)}</p><p class="muted">Esta corrente terminou: não há mais status dela no ar.</p>`);
@@ -4274,9 +4343,9 @@ const radLivre = (k) => temPlanoC() || FIG_TEMP_T.some((x) => x[0] === k) || RAD
 /* figurinhas no chat e nos comentários: 6 grátis para todos (as 5 do status + Café e contraste); as outras com cadeado.
    O servidor confere o plano de novo (worker/figs.js). */
 /* figurinhas da temporada: grátis para todos; só aparecem na bandeja durante a data. As já enviadas continuam aparecendo */
-const FIG_TEMP = { 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_TEMP_T = Object.values(FIG_TEMP).flat();
+const FIG_TEMP = { 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_PLT = [['plhoje', 'No plantão hoje'], ['plnoite', 'Plantão noturno (coruja)'], ['plfolga', 'Folga: avental descansando'], ['plvivi', 'Sobrevivi ao plantão (bateria)']], /* pacote Plantão: grátis para todos, o ano todo */ FIG_TEMP_T = [...Object.values(FIG_TEMP).flat(), ...FIG_PLT];
 const figTemp = () => { const T = tmpDe(); return (T && FIG_TEMP[T.id]) || []; };
-const figTempH = (cls, a, d) => { const l = figTemp(); return l.length ? `<h4 class="sxradh figtemp">Ano Novo <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : ''; };
+const figTempH = (cls, a, d) => [['Ano Novo', figTemp()], ['Plantão', FIG_PLT]].map(([t, l]) => (l.length ? `<h4 class="sxradh figtemp">${t} <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : '')).join('');
 const FIG6 = [...RAD_GRATIS, 'cafe'];
 const figLivre = (k) => FIG_TEMP_T.some((x) => x[0] === k) || FIG6.includes(k) || (RAD_FIGS.some((x) => x[0] === k) ? temPlanoC() : temPlusC());
 const figKey = (t) => { const m = /^\[fig:([a-z0-9]{2,20})\]$/.exec(String(t || '')); return m && radNome(m[1]) ? m[1] : ''; };
@@ -5075,7 +5144,8 @@ function modalStoryNew() {
   /* o fundador escolhe: publicar com o próprio nome ou como UniRad (oficial). Oficial nunca é anônimo. */
   const anon = n.asOfc ? `<span class="sn-anon sn-asofc" role="status"><span class="avofc">${logo(20, 'sn')}</span> Como UniRad</span>` : `<button type="button" class="sn-anon ${n.anon ? 'on' : ''}" data-action="sn-anon" aria-pressed="${n.anon}">${sic('user', 16)} Anônimo<i></i></button>`;
   const who = ui.user && ui.user.admin && !atuOn() && n.mode === 'texto' ? `<div class="sn-who" role="group" aria-label="Publicar como"><button type="button" class="${n.asOfc ? '' : 'on'}" data-action="sn-who" data-v="eu">${esc(ui.user.name.split(' ')[0])}</button><button type="button" class="${n.asOfc ? 'on' : ''}" data-action="sn-who" data-v="ofc">UniRad</button></div>` : '';
-  const modes = `<div class="sn-modes" role="group" aria-label="Tipo de status"><button class="${n.mode === 'foto' ? 'on' : ''}" data-action="sn-mode" data-v="foto">Foto</button>${wide() || Store.mode !== 'api' ? '' : '<button data-action="vid-abrir">Vídeo</button>'}<button class="${n.mode === 'texto' ? 'on' : ''}" data-action="sn-mode" data-v="texto">Texto</button></div>`;
+  const plt = !wide() && Store.mode === 'api' && !n.asOfc && !atuOn() && !n.vez && !n.resp;
+  const modes = `<div class="sn-modes${plt ? ' q4' : ''}" role="group" aria-label="Tipo de status"><button class="${n.mode === 'foto' ? 'on' : ''}" data-action="sn-mode" data-v="foto">Foto</button>${wide() || Store.mode !== 'api' ? '' : '<button data-action="vid-abrir">Vídeo</button>'}<button class="${n.mode === 'texto' ? 'on' : ''}" data-action="sn-mode" data-v="texto">Texto</button>${plt ? '<button data-action="plt-abre">Plantão</button>' : ''}</div>`;
   const files = '<input type="file" id="snFile" accept="image/*" multiple hidden><input type="file" id="snCap" accept="image/*" capture="environment" hidden>';
   let frame, bar;
   if (n.mode === 'texto') {
@@ -5362,7 +5432,7 @@ async function loadSugg() {
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
   loadQuiz(); /* cartão do quiz (fica guardado por 10 minutos) */
-  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; rgAgenda(); if (ui.tab === 'inicio' && !ui.modal) { const old = document.querySelector('.stbar'); if (old) { const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); anelVe(); } } else render(); } } catch { /* sem status */ }
+  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; rgAgenda(); if (ui.tab === 'inicio' && !ui.modal) { if (!stFaixaPinta()) render(); } } catch { /* sem status */ }
 }
 
 /* ---- Início fluido: volta onde estava, novidades em silêncio, rolagem infinita e post novo no topo ---- */
@@ -5581,6 +5651,7 @@ function screenHome() {
   return `<main class="feed">
     ${semNet('inicio')}${corrCard()}
     ${storyBar()}
+    ${desCartao()}
     ${oi && !niverHoje() ? '' : nvi}
     ${tmpInicio()}
     ${oi}${oi && !niverHoje() ? nvi : ''}
@@ -7380,6 +7451,7 @@ function modalCfg() {
       <a class="lrow" href="sobre.html" target="_blank" rel="noopener"><span>Sobre a UniRad</span>${ic('chev', 18)}</a>
       <a class="lrow" href="termos.html" target="_blank" rel="noopener"><span>Termos de Uso</span>${ic('chev', 18)}</a>
       <a class="lrow" href="privacidade.html" target="_blank" rel="noopener"><span>Política de Privacidade</span>${ic('chev', 18)}</a>
+      ${api && celular() ? row('sabe-ver', 'Ver a curiosidade de hoje') : ''}
       ${row('cred-img', 'Créditos das imagens')}
     </div>
 <h4 class="cfgg">Conta</h4><div class="list cfglist">
@@ -11173,6 +11245,7 @@ async function cliques(ev) {
       const text = String(n.text || '').trim();
       if (n.mode === 'texto' && text.length < 2) return toast('Escreva algo no status.');
       if (n.mode === 'foto' && !n.blob) return toast('Tire ou escolha uma foto.');
+      if (n.des && n.mode === 'texto' && !n.asOfc && n.vez && n.vez.m) return desPublica(n, text); /* Desafio da semana: na hora */
       n.busy = true; el.disabled = true; el.style.opacity = '.6'; const rot = el.textContent; el.textContent = 'Enviando…';
       try {
         const image = n.mode === 'foto' ? await subir(n.blob) : null;
@@ -11754,6 +11827,12 @@ async function cliques(ev) {
     if (a.startsWith('qzc-')) return qzcAcao(a, el);
     if (a === 'qz-recolher' || a === 'qz-expandir') return qzRecolheAcao(a);
     if (a.startsWith('cz-')) return czAcao(a, el);
+    if (a === 'plt-abre') { ui.plt = 'hoje'; return openOver('plantao'); }
+    if (a === 'plt-op') { ui.plt = el.dataset.v; document.querySelectorAll('.pltop').forEach((b) => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
+    if (a === 'plt-pub') { const k = PLANTAO[ui.plt] ? ui.plt : 'hoje', an = !!(ui.user && ui.user.anon); return stNaHora('plt', { plantao: k, anon: an }, { text: PLANTAO[k].t, bg: PLANTAO_BG, anon: an, stickers: { w: 390, h: 693, items: [{ k: 'plt', p: k, x: 0, y: 0, s: 1, r: 0, z: 0 }] } }); }
+    if (a === 'des-abre') return desAbre();
+    if (a === 'des-vez') return desVez();
+    if (a === 'sabe-ver') return sabeVer();
     if (a === 'cred-img') return openOver('credimg');
     if (a.startsWith('qz-')) { if (a === 'qz-abrir') return quizAbrir(); if (a.startsWith('qz-adm') || a.startsWith('qz-imp')) return qzAdmAcao(a, el); return quizAcao(a, el); }
     if (a === 'chat-fig') { const c = chatState(); const i = document.getElementById('chin'); if (i) c.draft = i.value; c.figOpen = !c.figOpen; return chatFootPaint(); }

@@ -3,6 +3,7 @@ import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiao
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
+import { desafioDe, PLANTAO, PLANTAO_BG } from '../semana.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
@@ -2015,8 +2016,8 @@ async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 
 async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
 const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
 const RAD_PLUS = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10)$/; /* pacote extra: só Plus */
-const RAD_FIG = /^rad:(anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
-const RAD_GRATIS = /^rad:(anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…) e 5 da radiologia */
+const RAD_FIG = /^rad:(plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+const RAD_GRATIS = /^rad:(plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…), as do Plantão (pl…) e 5 da radiologia */
 const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 /* "Qual o motivo?" de perfil, post e comentário */
@@ -2046,9 +2047,27 @@ async function vezConta(env, user, m) {
   const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${VEZ_WHERE}`).bind(m, Date.now() - STORY_TTL, user.id, user.region).first();
   return r ? r.n : 0;
 }
+/* DESAFIO DA SEMANA (semana.js): a pergunta fixada pelo UniRad ("Sua vez da semana") ou, sem ela, a da lista.
+   A corrente da semana só é gravada em story_modelos quando chega a primeira resposta. */
+async function desafioAtual(env) {
+  const c = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(VEZ_SEMANA).first();
+  const mo = c && (await env.DB.prepare('SELECT id, pergunta, created_at FROM story_modelos WHERE id = ? AND fixo = 1 AND created_at > ?').bind(c.v, Date.now() - 7 * DAY).first());
+  return mo ? { id: mo.id, q: mo.pergunta, fim: mo.created_at + 7 * DAY, fixo: true } : desafioDe();
+}
+/* quantas respostas no ar, para o cartão do Início: só as de perfil aberto e, das anônimas, as da região de quem olha.
+   Uma conta só para todos, guardada por 2 minutos em cada servidor (índice idx_stories_modelo) */
+let desCont = { id: '', t: 0, nome: 0, anon: {} };
+async function desafioConta(env, id, reg) {
+  if (desCont.id !== id || Date.now() - desCont.t > 2 * 60000) {
+    const r = await env.DB.prepare(`SELECT s.anon, s.region, COUNT(*) AS n FROM stories s LEFT JOIN users u ON u.id = s.user_id
+      WHERE s.modelo_id = ? AND s.created_at > ? AND (s.user_id = 'unirad' OR s.anon = 1 OR (u.suspended = 0 AND u.is_private = 0)) GROUP BY s.anon, s.region`).bind(id, Date.now() - STORY_TTL).all();
+    const o = { id, t: Date.now(), nome: 0, anon: {} }; for (const x of r.results) { if (x.anon) o.anon[x.region] = x.n; else o.nome += x.n; } desCont = o;
+  }
+  return desCont.nome + (desCont.anon[reg] || 0);
+}
 async function vezApi(env, user, m, acao, method, url) {
   if (!(await hasVez(env))) throw new HttpError(404, 'Em breve.');
-  const mo = await env.DB.prepare('SELECT id, pergunta, fixo, created_at FROM story_modelos WHERE id = ?').bind(m).first();
+  const ds = desafioDe(), mo = (await env.DB.prepare('SELECT id, pergunta, fixo, created_at FROM story_modelos WHERE id = ?').bind(m).first()) || (m === ds.id ? { id: ds.id, pergunta: ds.q } : null); /* desafio da semana ainda sem resposta */
   if (!mo) throw new HttpError(404, 'Esta corrente terminou.');
   if (acao === 'denunciar' && method === 'POST') {
     /* a pergunta pode ser denunciada como qualquer conteúdo: vai para o Painel (Problemas e sugestões), como denúncia */
@@ -2229,14 +2248,13 @@ async function listStories(env, user, ctx, brasil = false) {
   list.sort((a, b) => (a.tier - b.tier) || (a.seen - b.seen) || (pl(a) - pl(b)) || (b.last - a.last));
   for (const g of list) delete g.tier;
   /* "Sua vez da semana" da conta oficial: fica no topo por 7 dias, enquanto houver status dela no ar que eu possa ver */
-  let vezSemana = null;
+  let vezSemana = null, desafio = null;
   if (await hasVez(env)) {
-    const c = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(VEZ_SEMANA).first();
-    const mo = c && (await env.DB.prepare('SELECT id, pergunta FROM story_modelos WHERE id = ? AND fixo = 1 AND created_at > ?').bind(c.v, Date.now() - 7 * DAY).first());
-    const n = mo ? await vezConta(env, user, mo.id) : 0;
-    if (n) vezSemana = { id: mo.id, q: mo.pergunta, n };
+    const d = await desafioAtual(env), n = await desafioConta(env, d.id, user.region);
+    desafio = { id: d.id, q: d.q, fim: d.fim, n };
+    if (d.fixo && n) vezSemana = { id: d.id, q: d.q, n }; /* computador e apps de antes da v367: a bolinha "Da semana" */
   }
-  return json({ mine, groups: list, ...(vezSemana ? { vezSemana } : {}) });
+  return json({ mine, groups: list, ...(vezSemana ? { vezSemana } : {}), ...(desafio ? { desafio } : {}) });
 }
 
 /* PR 7a: adesivos do status (texto e enquete; na foto minha também a posição da foto). Posição em fração do palco do editor
@@ -2337,7 +2355,11 @@ async function createStory(req, env, user) {
   const caption = str(b.caption, 200);
   let text = str(b.text, 200);
   let postId = null;
-  const bg = Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
+  /* Plantão: uma das 4 opções prontas. O texto e a cor são os daqui; nada do que a pessoa digitar entra */
+  const plt = b.plantao == null ? null : typeof b.plantao === 'string' && Object.prototype.hasOwnProperty.call(PLANTAO, b.plantao) ? b.plantao : '';
+  if (plt === '' || (plt && (b.image || b.video || b.fromPost || b.vez || b.stickers || b.venda || b.resp || b.asOfc || user.rxId === OFC))) throw bad('Opção de plantão inválida.');
+  if (plt) text = PLANTAO[plt].t;
+  const bg = plt ? PLANTAO_BG : Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
   if (b.fromPost) {
     const fid = String(b.fromPost);
     if (!/^[0-9a-f-]{36}$/.test(fid)) throw bad('Publicação inválida.');
@@ -2373,14 +2395,18 @@ async function createStory(req, env, user) {
   const venda = b.venda && typeof b.venda === 'object' ? await vendaDoStatus(env, user, b.venda, { bad, HttpError, linkSeguro, anon: !!b.anon, oficial: asOfc, foto: !!image && !postId }) : null;
   const id = cid || crypto.randomUUID();
   /* "Sua vez": entrar numa corrente (m = id do modelo; a pergunta é a do modelo, não a enviada) ou lançar uma nova */
-  let vez = null, stk = stickers;
+  let vez = null, stk = plt ? JSON.stringify({ w: 390, h: 693, items: [{ k: 'plt', p: plt, x: 0, y: 0, s: 1, r: 0, z: 0 }] }) : stickers;
   if (b.vez && typeof b.vez === 'object') {
     if (postId) throw bad('O "Sua vez" não vai em publicação compartilhada.');
     if (!(await hasVez(env))) throw new HttpError(409, 'O "Sua vez" chega em breve.');
     const mid = typeof b.vez.m === 'string' && UUID_RE.test(b.vez.m) ? b.vez.m : null;
     if (mid) {
-      const mo = await env.DB.prepare('SELECT id, pergunta FROM story_modelos WHERE id = ?').bind(mid).first();
-      if (!mo || !(await vezConta(env, user, mid))) throw new HttpError(410, 'Esta corrente terminou: não há mais status dela no ar.');
+      const ds = desafioDe(); let mo = await env.DB.prepare('SELECT id, pergunta FROM story_modelos WHERE id = ?').bind(mid).first(), des = mid === ds.id;
+      if (!mo && des) { /* a primeira resposta da semana cria a corrente, em nome do UniRad */
+        await env.DB.prepare('INSERT OR IGNORE INTO story_modelos (id, story_id, user_id, pergunta, fixo, created_at) VALUES (?, ?, ?, ?, 0, ?)').bind(ds.id, id, OFC, ds.q, Date.now()).run(); mo = { id: ds.id, pergunta: ds.q };
+      }
+      if (mo && !des) des = (await desafioAtual(env)).id === mid; /* a fixada pelo UniRad vale os 7 dias, mesmo sem status no ar */
+      if (!mo || (!des && !(await vezConta(env, user, mid)))) throw new HttpError(410, 'Esta corrente terminou: não há mais status dela no ar.');
       vez = { m: mo.id, q: mo.pergunta, novo: false };
     } else {
       const q = str(b.vez.q, 80);
@@ -2428,6 +2454,7 @@ async function createStory(req, env, user) {
     if (vez.fixo) st.push(env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(VEZ_SEMANA, vez.m));
     await env.DB.batch(st);
   } else await ins.run();
+  if (vez && vez.m === desCont.id) desCont.t = 0; /* o cartão do desafio já conta a resposta nova */
   if (respId) await env.DB.prepare('UPDATE story_perguntas SET estado = 1 WHERE id = ?').bind(respId).run();
   if (!(!asOfc && b.anon)) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   if (stickers) await avisaMarcados(env, user, { id, user_id: owner, anon: !asOfc && b.anon ? 1 : 0, region: asOfc ? 0 : user.region }, JSON.parse(stickers).men || []);

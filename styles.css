@@ -4680,3 +4680,25 @@ html[data-theme=dark] :is(.dvr.ok,.cmt.dvtop){background:#12301f}html[data-theme
 .strvb{position:absolute;inset:0;background:#120608}.stcanvas .strv{position:absolute;inset:0;z-index:3;outline:0;cursor:pointer}.strvl{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(255,40,30,.28),rgba(70,0,0,.6))}
 .strvd{position:absolute;left:0;right:0;bottom:150px;margin:0;padding:0 16px;text-align:center;color:#fff;font-weight:700;font-size:16px;text-shadow:0 1px 6px #000}.strv:focus-visible .strvd{text-decoration:underline}
 img.rvth{filter:blur(7px) grayscale(1) brightness(.3) sepia(1) saturate(5) hue-rotate(-45deg)}
+
+/* ===== PLANTÃO e DESAFIO DA SEMANA (v367) ===== */
+.pltgr{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pltop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:96px;padding:8px 6px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-weight:600;font-size:var(--fs2);line-height:1.2;text-align:center}
+.pltop img{width:56px;height:56px}.pltop.on{border-color:#f5b301;background:rgba(245,179,1,.16)}
+.pltav{display:flex;gap:8px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:var(--fs2);line-height:1.35;color:var(--text)}.pltav svg{flex:none}
+.pltst{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}.pltst img{width:200px;height:200px}.pltst b{padding:10px 20px;border-radius:999px;background:#fff;color:#0b1f3a;font-size:22px;line-height:1.2;text-align:center}
+.pltlua{position:absolute;right:-3px;bottom:-3px;width:24px;height:24px;box-sizing:border-box;border-radius:50%;display:grid;place-items:center;font-size:13px;line-height:1;background:#0b1f3a;border:2px solid var(--card);z-index:3}
+.stitem:has(.stplus) .pltlua{right:auto;left:-3px}
+.sn-modes.q4 button{padding:8px 15px}
+.descard{display:flex;align-items:center;gap:12px;margin:10px 12px 0;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.descard>i{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:26px;font-style:normal;background:var(--soft)}
+.descard>span{flex:1;min-width:0}.descard b,.descard small{display:block}.descard small{color:var(--muted);font-size:var(--fs2);line-height:1.3}
+.descard .btn.sm{flex:none;width:auto;min-height:44px;margin:0}
+.desj{display:grid;gap:10px}.desj p{margin:0}.desq{font-weight:700;font-size:var(--fs4);line-height:1.3;word-break:break-word}
+.desmos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.desmos>*{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:3/4;min-width:0;padding:8px 8px 22px;border:0;border-radius:12px;overflow:hidden;color:#fff;font:inherit;font-weight:700;font-size:13px;line-height:1.25;text-align:center}
+.desmos span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;word-break:break-word}
+.desmos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.desmos .dft{background:#141a24}
+.desmos small{position:absolute;left:8px;right:8px;bottom:6px;font-size:11px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.desmos .dft small{text-shadow:0 1px 4px #000}
+.desmos .dese{background:var(--soft)}.desvaz{padding:26px 0}
+.desj+.stickybtns .btn{width:100%;margin:0}
