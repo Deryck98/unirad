@@ -129,6 +129,7 @@ export function textFor(type, actor, n = 1) {
     case 'selolemb': return 'Lembrete do UniRad sobre o seu selo verde';
     case 'selook': return 'Seu selo verde está ativo';
     case 'selorec': return 'Pedido do selo verde não confirmado';
+    case 'titulo': return 'Você ganhou um título novo';
     case 'cortesia': return 'Um presente do UniRad para você 💚';
     case 'approved': return `${who} aceitou seu pedido para seguir`;
     case 'stmention': return actor ? `${actor} marcou você num status` : 'Marcaram você num status anônimo';

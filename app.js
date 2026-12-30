@@ -508,7 +508,7 @@ function postCard(p) {
     <div class="pmain">
       ${p.turbo ? `<div class="rehead pturbo">${ic('bolt', 15)} Em destaque</div>` : ''}${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}${selo(p.sharedBy)}</button> compartilhou</div>` : ''}
       <div class="phead">
-        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}</span>
+        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}${titSelo(p.authorTitulo)}</span>
           <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}${p.cat !== 'geral' && p.cat !== 'concursos' && CATS[p.cat] ? `<span class="pcat c-${p.cat}">${CATS[p.cat]}</span>` : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
@@ -1540,6 +1540,60 @@ function conqVe() {
     const f = document.querySelector('.festa'); if (f) { f.dataset.t = 'conq'; f.dataset.me = '1'; }
   }, 1200);
 }
+/* ===== TÍTULOS E MINHA COLEÇÃO (celular) =====
+   id: [emoji, nome, como ganhar, cor]. As contas são do servidor e só valem com o nome (nada de anônimo). A coleção é só da pessoa;
+   os outros veem apenas o título que ela escolheu, ao lado do nome. */
+const TIT = {
+  plantao: ['🛡️', 'Sobrevivente de plantão', 'Responda ao Termômetro do plantão em 10 dias. O Termômetro chega em breve', 'a'], torax: ['🫁', 'Rei ou Rainha do tórax', 'Acerte 20 perguntas de tórax no quiz', 'b'], tira: ['💡', 'Tira-dúvidas', 'Tenha 3 respostas escolhidas como a melhor', 'c'],
+  olho: ['🩻', 'Olho de raio-X', 'Acerte 50 perguntas no quiz “Que exame é esse?”', 'd'], tremer: ['🎯', 'Sem tremer', 'Jogue o quiz 7 dias seguidos', 'e'], mestre: ['📐', 'Mestre do posicionamento', 'Tenha 10 respostas escolhidas como a melhor', 'b'],
+  coruja: ['🦉', 'Coruja do plantão', 'Publique ou comente em 3 madrugadas (de 0h a 5h59)', 'f'], anfitriao: ['👋', 'Anfitrião da região', 'Dê boas-vindas a 10 colegas, no botão “Dar oi”', 'a'], ouro: ['🏆', 'Pergunta de ouro', 'Faça uma dúvida que receba 10 respostas', 'c'],
+  curioso: ['🔎', 'Curioso de carteirinha', 'Compartilhe 5 curiosidades do “Você sabia?”', 'd'], papo: ['💬', 'Bom de papo', 'Escreva 50 comentários', 'e'], turma: ['🚀', 'Primeira turma', 'Crie a sua conta em 2026, o ano de lançamento do app', 'f']
+};
+const CONQS = [['primeiro', '📝', 'Primeira publicação', 'Faça a sua primeira publicação'], ['dez', '📣', '10 publicações', 'Faça 10 publicações'], ['raios', '⚡', '25 raios', 'Receba 25 raios nas suas publicações'], ['seguidores', '👥', '10 seguidores', 'Tenha 10 seguidores'], ['veterano', '🎖️', 'Veterano', 'Complete 3 meses no UniRad']];
+const titTem = (id) => Object.prototype.hasOwnProperty.call(TIT, id), titNome = (v) => (v === 'torax' ? 'Rei do tórax' : v === 'torax:f' ? 'Rainha do tórax' : titTem(String(v)) ? TIT[v][1] : '');
+const titSelo = (v) => { const n = v && titNome(v); return n ? `<span class="titp">${n}</span>` : ''; };
+const titOn = () => !!(ui.user && ui.user.titulos) && Store.mode === 'api' && celular();
+async function colCarrega() {
+  if (!(falhas.col && falhas.col.busy)) zera('col'); try { const r = await Store.titulos(); ui.col = r.on ? r : null; if (ui.user && r.on) ui.user.titulo = r.titulo; delete falhas.col; } catch (e) { falha('col', e, colCarrega, colPinta); }
+  colPinta();
+}
+function colPinta() { if (ui.modal === 'atalho' && ui.atl && ui.atl.t === 'conq') render(); }
+const colBola = (e, tem, cor, tam) => `<i aria-hidden="true">${e}${tem ? '' : `<em>${ic('lock', tam)}</em>`}</i>`;
+function modalColecao() {
+  const C = ui.col, us = titSelo(ui.user.titulo), tem = new Set((ui.user.badges || []).map((x) => x.id)), P = C && new Map(C.itens.map((x) => [x.id, x]));
+  const ts = P ? `<h4>Títulos <small>${C.itens.filter((x) => x.ganho).length} de ${C.itens.length}</small></h4><div class="colg">${Object.keys(TIT).map((k) => { const x = P.get(k) || { n: 0, meta: 1 }, t = TIT[k]; return `<button type="button" class="colb ${x.ganho ? 'ok c' + t[3] : 'fec'}" data-action="tit-ver" data-id="${k}">${colBola(t[0], x.ganho, t[3], 13)}<b>${t[1]}</b><small>${x.ganho ? 'Ganho' : `${x.n} de ${x.meta}`}</small></button>`; }).join('')}</div>`
+    : `<h4>Títulos</h4>${falhas.col ? naoCarregou('col') : '<p class="muted small" role="status">Carregando os títulos…</p>'}`;
+  const cq = CONQS.map(([id, e, n]) => `<span class="colb ${tem.has(id) ? 'ok ca' : 'fec'}">${colBola(e, tem.has(id), 'a', 12)}<b>${n}</b></span>`).join('');
+  const regra = (e, n, r) => `<li><i aria-hidden="true">${e}</i><span><b>${n}</b><small>${r}.</small></span></li>`;
+  return sheet('Minha coleção', `<div class="col3x"><div class="colt"><span>Título ao lado do nome</span>${us ? `<span class="colt3">${us}<button type="button" class="linkbtn" data-action="tit-tira">Tirar</button></span>` : '<span class="muted">Nenhum escolhido</span>'}</div>${ts}<h4>Conquistas <small>${CONQS.filter((c) => tem.has(c[0])).length} de ${CONQS.length}</small></h4><div class="colg c5">${cq}</div>
+    <h4>Como ganhar</h4><ul class="colr">${Object.values(TIT).map((t) => regra(t[0], t[1], t[2])).join('')}${CONQS.map((c) => regra(c[1], c[2], c[3])).join('')}</ul><p class="muted small colp">O que você faz como anônimo nunca conta aqui, para não revelar quem foi. Só você vê a sua coleção: os colegas veem apenas o título que você escolher.</p></div>`);
+}
+MODAIS_EXTRA.titver = () => {
+  const k = ui.titK, t = TIT[k], x = ui.col && ui.col.itens.find((y) => y.id === k); if (!t || !x) return '';
+  const u = ui.user, vs = k === 'torax' ? ['torax', 'torax:f'] : [k], ex = (v) => `<div class="titex"><b>${esc(u.name)}</b>${selo(u)}${titSelo(v)}</div>`;
+  const uso = (v) => (u.titulo === v ? '<button type="button" class="btn out" data-action="tit-tira">Tirar de perto do nome</button>' : `<button type="button" class="btn" data-action="tit-usa" data-id="${v}">${vs.length > 1 ? 'Usar ' + titNome(v) : 'Usar ao lado do nome'}</button>`);
+  return sheet(x.ganho ? 'Título ganho' : 'Título bloqueado', `<div class="col3x titd"><span class="colb ${x.ganho ? 'ok c' + t[3] : 'fec'} gr">${colBola(t[0], x.ganho, t[3], 20)}</span><h2>${t[1]}</h2><p><b>Como ganhar:</b> ${t[2]}.</p>${x.ganho ? `${ex(vs.includes(u.titulo) ? u.titulo : vs[0])}${vs.map(uso).join('')}<p class="muted small">Você pode trocar ou tirar quando quiser.</p>` : `<div class="titb"><u style="width:${(x.n / x.meta) * 100}%"></u></div><p class="muted small">${x.n} de ${x.meta}</p>`}</div>`);
+}; VOLTA_UM.add('titver');
+async function titUsa(el, v) {
+  if (!(await faz(el, async () => { const r = await Store.tituloUsar(v); ui.user.titulo = r.titulo; if (ui.col) ui.col.titulo = r.titulo; }, 'Salvando…'))) return;
+  for (const l of postHolders()) for (const p of l || []) if (p.mine && !p.official && !isAnon(p.author)) p.authorTitulo = v;
+  if (ui.modal === 'titver') closeModal(); else render();
+  toast(v ? 'Título ao lado do seu nome.' : 'Título tirado.');
+}
+/* título novo (veio do sino, ainda não lido): a mesma faixa com confete das conquistas, uma vez por título neste aparelho */
+let titT = 0;
+function titVe(l) {
+  if (!l || !titOn() || atuOn() || titT) return;
+  const u = ui.user, k = 'unirad_tit_' + u.id; let v = []; try { v = JSON.parse(localStorage.getItem(k)) || []; } catch { /* recomeça */ }
+  const novos = [...new Set(String(l).split(','))].filter((x) => titTem(x) && !v.includes(x)); if (!novos.length) return;
+  titT = setTimeout(() => {
+    titT = 0; if (ui.user !== u) return; if (ui.modal || ui.relog || document.hidden || document.querySelector('.splash,.pushask,.festa,.tmpfogos')) { titT = setTimeout(() => { titT = 0; titVe(l); }, 3000); return; }
+    lsSet(k, JSON.stringify([...v, ...novos])); const um = novos.length === 1;
+    festa(um ? `${TIT[novos[0]][1]}!` : 'Títulos novos!', um ? 'Título novo na sua coleção' : novos.map((x) => TIT[x][1]).join(', '), 'atalho');
+    const f = document.querySelector('.festa'); if (f) { f.dataset.t = 'conq'; f.dataset.me = '1'; }
+  }, 900);
+}
+const titSabe = () => { if (ui.user && ui.user.titulos && !atuOn()) Store.tituloSabe().catch(() => {}); }; /* compartilhou a curiosidade do dia (nunca como anônimo) */
 /* 6) anel do status: enquanto houver status novo à vista no Início, dá uma volta devagar e descansa. É uma camada do próprio botão (::before),
    sem mexer na página; parou de aparecer (outra aba, janela aberta, app fora da tela), o relógio também para */
 let anelT = 0;
@@ -1555,7 +1609,7 @@ function anelGira() {
   anelT = setTimeout(anelGira, 5000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { anelVe(); sinoVe(); conqVe(); } });
-function movVe() { sinoVe(); seloVe(); conqVe(); anelVe(); }
+function movVe() { sinoVe(); seloVe(); conqVe(); if (ui.user && ui.user.titNovos) { const l = ui.user.titNovos; ui.user.titNovos = ''; titVe(l); } anelVe(); }
 
 function retroConvite() {
   if (Store.mode !== 'api' || !ui.user || wide() || atuOn() || lsN(RETRO_X)) return '';
@@ -6682,6 +6736,7 @@ function modalAtalho() {
   const a = ui.atl || {}, u = (a.me ? ui.user : ui.viewUser) || {}, nm = gPrimeiro(u.name);
   const T = { cap: ['Capacitações', 'Minhas capacitações', gLinhas(u.trainings)], exp: ['Experiências', 'Minhas experiências', gLinhas(u.experience)] };
   if (a.t === 'conq') {
+    if (a.me && titOn()) return modalColecao();
     const l = gConq(u.badges);
     return sheet(a.me ? 'Minhas conquistas' : `Conquistas de ${nm}`, l.length ? `${l.map((x) => `<div class="gmed"><i>${ic('medal', 22)}</i><span><b>${esc(x.name)}</b><small>${esc(x.desc)}</small></span></div>`).join('')}<p class="muted small gnota">As conquistas chegam sozinhas, conforme ${a.me ? 'você participa' : 'a pessoa participa'}.</p>` : emptyState('medal', 'Nenhuma conquista ainda', a.me ? 'Publique, ganhe raios e seguidores: as conquistas chegam sozinhas.' : 'As conquistas chegam sozinhas, conforme a pessoa participa.'));
   }
@@ -7001,7 +7056,7 @@ function screenProfile() {
   return `<main class="prof">
     <section class="phero ig"><div class="pcover cv${(u.cover | 0)}"></div>${api && u.admin ? fndBtn() : ''}${celular() ? `<button type="button" class="pmenu" data-action="cfg-open" aria-label="Configurações e atividade">${ic('menu', 26)}</button>` : ''}
       <div class="pig"><div class="avwrap">${bigAv({ ...u, ring: myRing() }, 'xl')}${avCapa()}${api ? `<input type="file" id="avatarIn" accept="image/*" hidden><button class="avedit" data-action="change-avatar" aria-label="Trocar foto">${ic('camera', 16)}</button>` : ''}</div>${api && u.posts !== undefined ? `<div class="pstats rede"><button type="button" data-action="u-posts"><b>${celular() ? nAbr(u.posts) : u.posts}</b><span>${rotPub(u.posts, u.posts === 1 ? 'post' : 'posts')}</span></button><button type="button" data-action="open-followers"><b>${nAbr(u.followers)}</b><span>${u.followers === 1 ? 'seguidor' : 'seguidores'}</span></button><button type="button" data-action="open-following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>` : ''}</div>
-      <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}${seloFantasmaVe(u) ? seloFantasma() : ''}`}</h2>
+      <h2 class="pname">${api && u.admin ? `<button type="button" class="atusel" data-action="atu-open" aria-haspopup="dialog" aria-label="Atuar como: ${atuOn() ? 'UniRad' : esc(u.name)}. Toque para trocar">${esc(u.name)}${xbadge(u)}${ic('chevd', 20)}</button>` : `${esc(u.name)}${xbadge(u, true)}${seloFantasmaVe(u) ? seloFantasma() : ''}`}${api && !atuOn() ? titSelo(u.titulo) : ''}</h2>
       <div class="muted">${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>
       ${u.bio ? gBio(u, bioHtml(u.bio, u.bioMents), 'pbio') : ''}${celular() && gOn() && !gMeus().length ? '' : gOn() ? (gMeus().length ? gBolinhas(gMeus(), [], 'me') : `<button type="button" class="gconv" data-action="gostos-edit"><i>${ic('plus', 18)}</i><span><b>Escolha seus hobbies e gostos</b><small class="muted">Para achar colegas parecidos com você</small></span>${ic('chev', 18)}</button>`) : ''}${linksLine(u.links, 'me', u)}
       ${u.workplace ? `<div class="pchips"><span class="pchip">${ic('pin', 14)} ${esc(u.workplace)}</span></div>` : ''}
@@ -8535,7 +8590,7 @@ function modalUser() {
   if (u.me && Store.mode === 'api') u.ring = myRing() || u.ring;
   if (ui.ringG && ui.ringG.uid === u.id && u.ring && ui.ringG.g.stories.every((x) => x.seen)) u.ring = 'seen'; /* voltou do status: anel fica cinza */
   const big = bigAv(u, 'huge');
-  const uname = `<div class="uname">${nomeSelo(u.name, u)}</div>`;
+  const uname = `<div class="uname">${nomeSelo(u.name, u)}${titSelo(u.titulo)}</div>`;
   const who = `${uname}<div class="muted small">${u.student ? `<span class="estchip">${ic('cap', 13)} Estudante</span> ` : u.verified ? vbadge(1, u.verde, true) + ' ' : ''}${esc(u.role)} · ${esc(regionLabel(u.region).split(' · ')[0])}</div>`;
   if (u.blockedByMe) {
     return sheet(u.name, `<div class="uhero">${avatar(u.name, u.avatar, 'huge')}${who}
@@ -8581,7 +8636,7 @@ function modalUser() {
   <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`, u);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { quiz: 'medal', dmfig: 'msg', cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 /* NOVOS EM DESTAQUE: abrir Avisos zera o número do raio, mas os avisos só são marcados como lidos quando a pessoa SAI da tela (fecha, vai
    para outra tela, troca de caixa ou põe o app no fundo). avPend guarda o que está em destaque: caixa, quantos e a hora da leitura. */
@@ -8629,7 +8684,7 @@ function modalNotifs() {
   const lead = (n) => {
     const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
     const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
-    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
+    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
     if (n.type === 'vaga') return '<span class="nav2 nanon nvaga" aria-hidden="true">💼</span>'; /* alerta de vaga: igual à prévia */
     if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
@@ -8665,6 +8720,7 @@ function modalNotifs() {
       case 'cvlib': return `${w ? quem : 'Uma pessoa'} liberou o contato para você: <b>${esc(n.snippet || '')}</b>`;
       case 'msgreact': return w ? `${quem} reagiu à sua mensagem` : esc(n.text);
       case 'dmfig': return w ? `${quem} enviou uma figurinha` : esc(n.text);
+      case 'titulo': return `<b>Título novo: ${esc(titTem(n.ref) ? TIT[n.ref][1] : n.snippet || '')}!</b><span class="ntext">Toque para ver a sua coleção.</span>`;
       case 'quiz': return `<b>Sua sequência de 🔥 ${esc(n.snippet || '')} dias vai acabar hoje.</b> Jogue as 3 perguntas de “Que exame é esse?”`;
       case 'ofcdm': return w ? `${quem} respondeu à mensagem do UniRad${s}` : esc(n.text) + s;
       default: return OFCN.includes(n.type) ? `<b class="nofc">UniRad${obadgeS()}</b> ${esc(n.text)}${s}` : SELON.includes(n.type) ? `<b>${esc(n.snippet || n.text)}</b>` : n.type === 'notice' || n.type === 'welcome' || /^corr(?!feita)/.test(n.type) ? `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}` : `<b>${esc(n.text)}</b>${s}`;
@@ -8675,6 +8731,7 @@ function modalNotifs() {
     if (SELO_RENOVA.includes(n.type)) return '<button class="nfol" data-action="selo-renovar">Renovar</button>';
     if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
+    if (n.type === 'titulo') return `<span class="nthumb nqz" aria-hidden="true">${titTem(n.ref) ? TIT[n.ref][0] : '🏅'}</span>`;
     if (n.type === 'quiz') return '<span class="nthumb nqz" aria-hidden="true">🩻</span>';
     if (/^(qdesafio|qdvez|qdres)$/.test(n.type)) return `<span class="nthumb nqz" ${act} aria-hidden="true">${n.type === 'qdres' ? '🏆' : '⚔️'}</span>`; /* desafio: miniatura ⚔️ (🏆 no resultado) */
     if (n.type === 'dmfig' && radNome(n.snippet)) return `<span class="nthumb nfig" aria-hidden="true"><img src="/fig/rad/${n.snippet}.svg" alt=""></span>`;
@@ -8691,7 +8748,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
@@ -8825,7 +8882,7 @@ async function pollUnread() {
     /* mensagens: o servidor só recalcula quando a hora da conversa mais recente mudou (a cada 5 min, recalcula de qualquer jeito) */
     const dl = ui.dmsDl && Date.now() - (ui.dmsAt || 0) < 300000 ? ui.dmsDl : 0;
     const r = await Store.unread(dl); if (r.dl !== undefined) ui.dmsDl = r.dl; if (r.dms !== undefined) ui.dmsAt = Date.now();
-    if (ui.user) { ui.user.unread = avFora('eu', r.unread); if (r.ofcUnread !== undefined) ui.user.ofcUnread = avFora('unirad', r.ofcUnread); if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); } } catch { /* ignorado */ }
+    if (ui.user) { ui.user.unread = avFora('eu', r.unread); if (r.ofcUnread !== undefined) ui.user.ofcUnread = avFora('unirad', r.ofcUnread); if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); titVe(r.titNovos); } } catch { /* ignorado */ }
 }
 setInterval(pollUnread, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); } });
@@ -11015,7 +11072,7 @@ async function cliques(ev) {
       try { await navigator.share({ files: [s.file], text: s.url }); } catch { /* cancelado */ }
       return;
     }
-    if (a === 'so-dl') { toast('Imagem salva. O link está em "Copiar link".'); return; }
+    if (a === 'so-dl') { if (ui.shareOut && ui.shareOut.sabe) titSabe(); toast('Imagem salva. O link está em "Copiar link".'); return; }
     if (a === 'mural-geral-share') return openMuralGeralShare();
     if (a === 'so-status') {
       /* publica o cartão como status: envia a imagem e abre o editor de status com ela (como "Compartilhar resultados") */
@@ -11029,7 +11086,7 @@ async function cliques(ev) {
         stZera(); ui.stFoto = false; ui.stRes = null; ui.stNota = c ? { id: c.id } : null;
         ui.sn = { url: imgUrl(key), key, ar: 9 / 16, anon: false }; ui.sharePost = { id: null, foto: true };
         if (s.fx) Object.assign(ui.sn, { fx: s.fx, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* data especial: como qualquer status, respeita o modo anônimo */
-        if (s.sabe) Object.assign(ui.sn, { anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* Você sabia?: idem */
+        if (s.sabe) Object.assign(ui.sn, { sabe: true, anon: atuOn() ? false : !!(ui.user && ui.user.anon), asOfc: atuOn() }); /* Você sabia?: idem */
         if (s.semAnon) ui.sn.semAnon = true; /* Seu 2026: o cartão tem o nome, então o status nunca é anônimo */
         s.stBusy = false; return openOver('stedit');
       } catch (e) { s.stBusy = false; toast(msgDe(e)); return render(); }
@@ -11059,7 +11116,7 @@ async function cliques(ev) {
     if (a === 'sabe-abre') return sabeAbre();
     if (a === 'retro-share') {
       const s = ui.shareOut; if (!s || !s.file) return;
-      if (s.canFiles) { try { await navigator.share({ files: [s.file], text: s.tx || 'Meu 2026 no UniRad' }); } catch { /* cancelado */ } return; }
+      if (s.canFiles) { try { await navigator.share({ files: [s.file], text: s.tx || 'Meu 2026 no UniRad' }); if (s.sabe) titSabe(); } catch { /* cancelado */ } return; }
       soCopy(s); ui.modal = 'shareout'; return render(); /* sem compartilhar arquivo: a folha "Compartilhar" de sempre (baixar a imagem) */
     }
     if (a === 'mconv-x') { if (ui.user) lsSet(MCONV_X + ':' + ui.user.id, Date.now()); return render(); }
@@ -11083,7 +11140,10 @@ async function cliques(ev) {
       ui.gview = me ? { me: true, itens: gMeus(), comum: [] } : { nome: gPrimeiro(u.name), itens: (u.gostos && u.gostos.itens) || [], comum: (u.gostos && u.gostos.comum) || [], mostrar: u.gostos ? u.gostos.mostrar : true };
       return openOver('gostos');
     }
-    if (a === 'atalho') { if (el.classList.contains('festa')) el.remove(); ui.atl = { t: el.dataset.t, me: el.dataset.me === '1' }; return openOver('atalho'); }
+    if (a === 'atalho') { if (el.classList.contains('festa')) el.remove(); ui.atl = { t: el.dataset.t, me: el.dataset.me === '1' }; openOver('atalho'); if (ui.atl.t === 'conq' && ui.atl.me && titOn()) colCarrega(); return; }
+    if (a === 'tit-ver') { ui.titK = el.dataset.id; return openOver('titver'); }
+    if (a === 'tit-usa') return titUsa(el, el.dataset.id);
+    if (a === 'tit-tira') return titUsa(el, null);
     if (a === 'selo-det') return openOver('selodet');
     if (a === 'ver-atualizar') { el.disabled = true; el.textContent = 'Atualizando…'; await verAtualizar(); return; }
     if (a === 'ver-fechar') { VER.fechou = true; verPinta(); return; }
@@ -11454,7 +11514,7 @@ async function cliques(ev) {
           let stickers2=stickers; if (ui.stDraw && ui.stDraw.strokes.length) { const R=(document.getElementById('sedPalco')||document.body).getBoundingClientRect(); const key=await drawCamada(R.width,R.height); if (key) { subiu.push([key]); stickers2=stickers2||{w:Math.round(R.width),h:Math.round(R.height),items:[{k:'img',x:0,y:0,s:1,r:0}],men:[]}; stickers2.items.push({k:'draw',x:0,y:0,s:1,r:0,key}); } } /* Fase 4: o desenho vai como camada própria */
           { const fi=stickers2&&stickers2.items.find((x)=>x.k==='foto'); if (fi&&!fi.key) { const f2=ui.stFoto2; fi.key=f2.key=f2.key||await subir(f2.blob,{w:f2.w,h:f2.h}); subiu.push([f2.key,f2.blob]); } }
           segue(); document.querySelectorAll('.envcan').forEach((b)=>b.remove()); /* daqui em diante já é publicar: não dá mais para cancelar */ /* Fase 5: a foto por cima vai pelo mesmo envio de fotos */
-          await Store.createStory({cid,text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...svPedido(),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); tent.delete('status'); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
+          await Store.createStory({cid,text:caption,caption,stickers:stickers2,bg:0,image,anon:!ofc&&!!n.anon,asOfc:ofc,...(n.video?{video:n.video.key}:{}),...vezPedido(n),...svPedido(),...(ui.stVezBase&&n.key?{vezBase:ui.stVezBase}:{})}); tent.delete('status'); if(n.sabe&&!n.anon&&!ofc)titSabe(); } /* oficial só com o modo UniRad ligado; o servidor confere de novo que é o fundador */
         catch(e) { ui.stEnviando=false;
           /* cancelou: apaga do servidor o que já tinha subido; no editor nada se perde */
           if (e.cancelado) { subiu.forEach(([k,b])=>Store.apagaEnvio(k,b)); if (n.video) { Store.apagaVideo(n.video.key); n.video.key=null; n.video.capa=null; } if (ui.stFoto2) ui.stFoto2.key=null; }
