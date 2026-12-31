@@ -69,7 +69,7 @@ const UTIL = () => {
       return { fs: getComputedStyle(h).fontSize, meio: Math.abs((l.x + l.w / 2) - (S.x + S.w / 2)), fechar: S.r - x.r, linha: getComputedStyle(h.parentElement).borderBottomWidth, alca: g.w, chip: [R(on).h, R(of).h], raio: parseFloat(getComputedStyle(on).borderRadius), bg: cor(getComputedStyle(on).backgroundColor).join(), fg: cor(getComputedStyle(on).color).join(), borda: getComputedStyle(of).borderTopWidth };
     });
     check(`${t}: janela: alça de 36, título de 18 no meio, fechar à direita, linha embaixo`, n.alca === 36 && n.fs === '18px' && n.meio < 2 && n.fechar < 12 && n.linha === '1px', JSON.stringify(n));
-    check(`${t}: escolhas: pílula de 36, marcada em ${tema === 'escuro' ? 'amarelo' : 'azul-marinho'}`, n.chip.every((h) => h === 36) && n.raio >= 18 && n.borda === '0px' && n.bg === (tema === 'escuro' ? '245,179,1' : '11,31,58'), JSON.stringify(n));
+    check(`${t}: escolhas: pílula de 36, marcada em ${tema === 'escuro' ? 'azul' : 'azul-marinho'}`, n.chip.every((h) => h === 36) && n.raio >= 18 && n.borda === '0px' && n.bg === (tema === 'escuro' ? '10,108,255' : '11,31,58'), JSON.stringify(n));
     /* LOTE 1.2 */
     await nova(pg); await act(pg, 'ask-delete');
     const d = await pg.evaluate(() => { const b = [...document.querySelectorAll('.sheet .btn')].find((x) => /Apagar tudo/.test(x.textContent)); const s = getComputedStyle(b), f = cor(s.backgroundColor), l = cor(s.color); return { f, l, k: contraste(f, l) }; });

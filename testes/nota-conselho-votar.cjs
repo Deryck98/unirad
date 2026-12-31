@@ -113,7 +113,7 @@ const REG = 14, CID = `crtr-${REG}`;
     const sid = rows(`SELECT id FROM stories WHERE user_id = '${L.id}' ORDER BY created_at DESC LIMIT 1`)[0];
     if (q) { const pt = await py.$eval('#stv .cvote button.cvb[data-t="couve"][data-v="2"]', (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await py.touchscreen.tap(pt[0], pt[1]); } await sleep(1200);
     const cor = await py.$eval('#stv .cvote button.cvb[data-t="couve"][data-v="2"]', (b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).color, getComputedStyle(b.closest('.cvote')).backgroundColor]).catch(() => null);
-    check(`${n}: no status, o adesivo é branco e a nota escolhida fica amarela`, !!cor && cor[2] === 'rgb(255, 255, 255)' && cor[0] === 'rgb(245, 179, 1)' && cor[1] === 'rgb(17, 17, 17)', JSON.stringify(cor));
+    check(`${n}: no status, o adesivo é branco e a nota escolhida fica azul`, !!cor && cor[2] === 'rgb(255, 255, 255)' && cor[0] === 'rgb(10, 108, 255)' && cor[1] === 'rgb(255, 255, 255)', JSON.stringify(cor));
     g = rows(`SELECT value FROM council_rates WHERE council = '${CID}' AND user_id = '${R.id}' AND topic = 'couve'`)[0];
     const mesmo = await py.evaluate(() => !!document.getElementById('stv'));
     check(`${n}: votar dentro do status troca a nota e o status continua aberto (não passa)`, !!g && g.value === 2 && mesmo, JSON.stringify(g));

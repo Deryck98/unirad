@@ -7,7 +7,7 @@
       Anônimo, bloqueio e perfil privado: recusados no servidor.
    3) Enquete: o voto e as porcentagens aparecem ANTES de o servidor responder (servidor lento de propósito); trocar de voto
       sem piscar o antigo; se falhar, volta e avisa. Visual: cantos bem arredondados, sombra, cabeçalho em maiúsculas,
-      barra animada (~250 ms), votada em amarelo com ícone de marcado, porcentagem em negrito; reduzir movimento respeitado.
+      barra animada (~250 ms), votada em azul com ícone de marcado, porcentagem em negrito; reduzir movimento respeitado.
    Toque simulado em 390 e 360 px, claro e escuro. Antes (código antigo): falha. Depois: passa.
    Uso: node testes/reacao-status-enquete.cjs (servidor local ligado; CAPTURA=1 salva em previas/reacao-status-enquete) */
 const { chromium, devices } = require('playwright');
@@ -99,7 +99,7 @@ const NOMES = ['Lara Fontes', 'Caio Mendes', 'Rita Alves', 'Teo Brandão', 'Nara
     const t0 = Date.now(); await A.tap('#stv .stenq .stvo[data-o="0"]'); await sleep(120);
     let e = await est();
     check(`${n}: voto aparece NA HORA, antes do servidor responder (voto, porcentagens e barra)`, respostas.length === 0 && e[0].eu && e[0].p === '100%' && e[1].p === '0%' && e[0].w === '100%', JSON.stringify({ e, resp: respostas.length, ms: Date.now() - t0 }));
-    check(`${n}: votada em amarelo, com ícone de marcado e porcentagem em negrito`, e[0].k === 'block' && e[1].k === 'none' && /245, 179, 1/.test(e[0].bg) && e[0].fw >= 800, JSON.stringify(e));
+    check(`${n}: votada em azul, com ícone de marcado e porcentagem em negrito`, e[0].k === 'block' && e[1].k === 'none' && /10, 108, 255/.test(e[0].bg) && e[0].fw >= 800, JSON.stringify(e));
     if (CAP && n === '390 claro') await pg.screenshot({ path: path.join(PREV, 'enquete-votou-390-claro.png') });
     await pg.evaluate(() => { window.__eu = []; });
     await A.tap('#stv .stenq .stvo[data-o="1"]'); await sleep(120);
