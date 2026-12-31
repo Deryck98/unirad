@@ -65,7 +65,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
     }),
     um(tema + ' conversa e status', async () => {
       const T = await tela(EU, { tema }), t = tema + ': '; await T.abre(); await T.aperta({ action: 'open-inbox' }); await T.pg.waitForSelector('.chrow .ochk'); let l = await T.brilhos(2700); check(t + 'lista de conversas: só o verde brilha', nomes(l) === DOIS, JSON.stringify(l));
-      await T.pg.locator('.chrow', { hasText: CO.nome }).first().tap(); await T.pg.waitForSelector('.chwt .ochk'); l = await T.brilhos(2700); check(t + 'conversa aberta: brilha', nomes(l) === 'Cortesia UniRad', JSON.stringify(l));
+      await T.pg.locator('.chrow', { hasText: CO.nome }).first().locator('small').first().tap({ position: { x: 20, y: 8 } }); /* no texto: no meio da linha o toque pode cair no selo, que abre a explicação dele */ await T.pg.waitForSelector('.chwt .ochk'); l = await T.brilhos(2700); check(t + 'conversa aberta: brilha', nomes(l) === 'Cortesia UniRad', JSON.stringify(l));
       await T.abre(); await T.pg.locator(`[data-action="st-open"][aria-label="Status de ${BA.nome}"]`).first().tap(); await T.pg.waitForSelector('#stv .ochk'); l = await T.brilhos(2700); check(t + 'status: brilha', l.length > 0 && l.every((x) => x.jan), JSON.stringify(l)); check(t + 'conversa e status: sem erro', !T.err.length, T.err.join()); await T.c.close();
     }),
     um(tema + ' perfil', async () => {
