@@ -241,7 +241,6 @@ body.dark-welcome main.pad input,body.dark-welcome main.pad select,body.dark-wel
 body.dark-welcome main.pad .crtrbox{color:var(--text)}
 body.dark-welcome main.pad .crtrbox span{color:var(--link)}
 .nav .navplus{width:52px;height:52px;min-height:52px;margin:-20px auto 0;padding:0;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(var(--rad3,31,111,235),.4);border:3px solid #fff;flex-direction:row}
-.nav .navplus:active{transform:scale(.95)}
 @media (min-width:1024px){.nav .navplus{margin:8px 0;width:100%;height:46px;border-radius:var(--r);border:0;box-shadow:none;order:-1}}
 
 /* ===== visual moderno (estilo Instagram/X) ===== */
@@ -635,7 +634,7 @@ body{background:var(--soft)}
 @keyframes ovin{from{opacity:0}to{opacity:1}}
 @keyframes shup{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
 button{-webkit-tap-highlight-color:transparent}
-.btn:active,.ecard:active,.lrow:active{transform:scale(.985)}
+.ecard:active,.lrow:active{transform:scale(.985)}
 @media (prefers-reduced-motion:reduce){.overlay.enter,.overlay.enter .sheet,.page-in{animation:none}.pill,.actions .act{transition:none}}
 .dcard{border:1px solid var(--line2);border-radius:var(--r);padding:12px;margin-bottom:10px;background:var(--card)}
 .dcard p{margin:4px 0 10px;font-size:var(--fs3);line-height:1.45;color:var(--navy)}
@@ -996,7 +995,7 @@ html[data-theme=dark] .empty .emic{color:var(--radt,var(--gold))}
 .prog{display:flex;gap:6px;margin:6px 0 14px}.prog i{flex:1;height:5px;border-radius:999px;background:var(--line2)}.prog i.on{background:var(--rad,var(--gold))}
 /* ---- microanimações ---- */
 .btn,.pill,.act,.nav button,.chip2,.srp{transition:transform .12s ease,background-color .2s ease,color .2s ease,border-color .2s ease}
-.btn:active,.pill:active,.chip2:active{transform:scale(.97)}
+.pill:not(.atb,.comm):active,.chip2:active{transform:scale(.97)}
 .act:active{transform:scale(.88)}
 .nav button.on svg{animation:pop .3s ease}
 .sheet .utabs button{transition:color .2s ease,border-color .2s ease}
@@ -1246,7 +1245,7 @@ html[data-theme] .cvote.st{background:#fff;color:#111;border:0}
 
 .acard.secwarn{border:1.5px solid #dc2626;background:#fef2f2}.acard.secwarn p{margin:4px 0 0}.secnote{font-size:var(--fs1);margin:0 0 8px}
 
-.top .homebtn{display:flex;align-items:center;gap:6px;background:none;border:0;padding:0;margin:0;width:auto;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}.top .homebtn:active{opacity:.7}
+.top .homebtn{display:flex;align-items:center;gap:6px;background:none;border:0;padding:0;margin:0;width:auto;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 .pstats.rede{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:16px 0 8px;padding:10px 0;border-radius:var(--r);background:#eef1f7}
 .pstats.rede>*{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border:0;background:none;font:inherit;color:var(--navy);text-align:center}
@@ -4971,3 +4970,28 @@ html[data-theme=dark] .plcard.basico .plch em{background:#173a28;color:#8fe0ad}
 @media (max-height:780px){.plhero{height:164px}.plcampo{transform:scale(.88)}.plfoto,.plfoto .avatar{width:92px;height:92px}.pltit{margin-top:14px;font-size:25px}.pltit.pl2{margin-top:0;font-size:24px}.plits{margin-top:8px}.plit{min-height:58px;padding:5px 0}.pllk{margin:0 0 6px}}
 .plnq{white-space:nowrap}
 @media (max-height:700px){.plhero{height:116px}.plcampo{transform:scale(.62);overflow:visible}.plfoto>i{transform:scale(.72);transform-origin:100% 100%}.plfoto,.plfoto .avatar{width:68px;height:68px;font-size:25px}.pltit{margin-top:10px}.pltit.pl2{margin-top:0}.plit{min-height:54px}}
+
+/* ---- Toque (v381): nada de borda depois de tocar; leve ampliada enquanto aperta ----
+   data-toque (no <html>): a pessoa está usando toque ou mouse; o Tab tira e a marca de foco volta. data-ap: item apertado agora.
+   "scale" não empurra os vizinhos nem muda a área de toque. Botão largo: só 2%. Abas: sem ampliar. */
+html[data-toque] :is(button,a,label,summary,[role=button],[tabindex]):not(input,textarea,select):focus-visible{outline:0}
+html:not([data-toque]) :is(.homebtn,.atlin button,.atb,.stav,.vtabs button,.top .ghost,.nav button,.btn):focus-visible{outline:2px solid var(--link);outline-offset:2px}
+html:not([data-toque]) .vtabs label:has(select:focus-visible){outline:2px solid var(--link);outline-offset:-3px;border-radius:12px}
+html:not([data-toque]) :is(.homebtn,.atlin button,.vtabs button,.nav button:not(.navplus)):focus-visible{border-radius:12px}
+html:not([data-toque]) .top .ghost:focus-visible{border-radius:50%}
+html:not([data-toque]) :is(.vtabs button,.nav button:not(.navplus),.top .ghost):focus-visible{outline-offset:-3px}
+html:not([data-toque]) .atlin button:focus-visible{outline-offset:3px}
+@media (min-width:1024px){html:not([data-toque]) :is(.homebtn,.atb,.stav,.vtabs button,.top .ghost,.nav button,.btn):focus-visible{outline-color:var(--rad,var(--gold))}} /* no computador a marca continua dourada */
+@media (prefers-reduced-motion:no-preference){
+:is(.homebtn,.atlin button,.atb,.pill.comm,.stav,.top .ghost,.nav button,.nav button>svg,.btn){transition:scale .14s ease-out,background-color .2s ease,color .2s ease,border-color .2s ease}
+:is(.homebtn,.atlin button,.atb,.pill.comm,.stav,.nav button)[data-ap]{scale:1.05}
+.top .ghost[data-ap]{scale:1.06}
+.btn[data-ap]{scale:1.02}
+@media (min-width:1024px){.nav button[data-ap]{scale:none}.nav button[data-ap]>svg{scale:1.06}}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){:is(.homebtn,.atlin button,.pill.comm,.stav):hover{scale:1.05}:is(.top .ghost,.nav button>svg):hover,.nav button:hover>svg{scale:1.06}.btn:not(:disabled):hover{scale:1.02}}
+}
+@media (prefers-reduced-motion:reduce){
+html:root :is(.homebtn,.atlin button,.atb,.vtabs button,.vtabs label,.top .ghost,.nav button:not(.navplus))[data-ap]{background:color-mix(in srgb,currentColor 12%,transparent);border-radius:12px}
+html:root .top .ghost[data-ap]{border-radius:50%}
+html:root :is(.pill.comm,.stav,.btn,.nav .navplus)[data-ap]{filter:brightness(.88)}
+}
