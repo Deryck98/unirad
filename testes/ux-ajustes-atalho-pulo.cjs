@@ -53,26 +53,13 @@ const contraste = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q -
     const t = `${W} ${tema}`;
     const PID = await novoPost();
     const T = await tela(W, H, tema);
-    /* ---- 1) atalho Vagas */
-    const antes = await T.pg.$$eval('main.feed .pills .atb.on', (a) => a.length);
-    await T.tap('main.feed .pills [data-c="vagas"]', 900);
-    const v = await T.pg.evaluate(() => {
-      const b = document.querySelector('main.feed .pills .atb.on'); if (!b) return null;
-      const d = document.createElement('div'); d.style.color = 'var(--blue)'; document.body.appendChild(d); const azul = getComputedStyle(d).color; d.remove(); const ic = getComputedStyle(b.querySelector('.atic'));
-      const cs = getComputedStyle(b), lab = b.querySelector('.atl'), W = document.documentElement.clientWidth;
-      const bs = [...document.querySelectorAll('main.feed .pills .atb')];
-      return { bg: cs.backgroundColor, azul, borda: ic.borderTopColor, anel: ic.boxShadow, xcor: getComputedStyle(b.querySelector('.atx') || b).color, fundoPag: getComputedStyle(document.body).backgroundColor, cor: getComputedStyle(lab).color, txt: lab.textContent.trim(), pressed: b.getAttribute('aria-pressed'), lab: b.getAttribute('aria-label') || '', marcados: document.querySelectorAll('main.feed .pills .atb.on, main.feed .pills .atb[aria-pressed="true"]').length,
-        inteiros: bs.every((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= W + 0.5; }), cortado: bs.some((x) => { const l = x.querySelector('.atl'); return l.scrollWidth > l.clientWidth + 0.5; }) };
-    });
-    check(`${t}: nada marcado antes de filtrar`, antes === 0, String(antes));
-    check(`${t}: Vagas ligado: discreto, sem fundo preenchido`, !!v && /rgba\(0, 0, 0, 0\)|transparent/.test(v.bg), v && v.bg);
-    check(`${t}: Vagas ligado: anel azul no círculo`, !!v && v.borda === v.azul && v.anel.includes(v.azul), JSON.stringify(v && { b: v.borda, a: v.anel, azul: v.azul }));
-    check(`${t}: Vagas ligado: nome limpo, sem "✕"`, !!v && v.txt === 'Vagas', v && v.txt);
-    check(`${t}: leitor de tela: "pressionado" e "filtro ligado"`, !!v && v.pressed === 'true' && /filtro ligado/.test(v.lab), v && `${v.pressed} | ${v.lab}`);
-    check(`${t}: só o filtro fica marcado; fileira inteira e sem corte`, !!v && v.marcados === 1 && v.inteiros && !v.cortado, JSON.stringify(v && { m: v.marcados, i: v.inteiros, c: v.cortado }));
-    if (CAP && W === 390) { fs.mkdirSync(DIR, { recursive: true }); await T.pg.evaluate(() => window.scrollTo(0, 0)); await sleep(200); await T.pg.screenshot({ path: path.join(DIR, `depois-vagas-ligado-${W}-${tema}.png`) }); }
-    await T.tap('main.feed .pills .atb.on', 300); await T.pg.waitForFunction(() => !document.querySelector('main.feed .pills .atb.on'), null, { timeout: 5000 }).catch(() => {});
-    check(`${t}: tocar de novo desliga (nada marcado)`, (await T.pg.$$eval('main.feed .pills .atb.on', (a) => a.length)) === 0);
+    /* ---- 1) atalho Vagas: na busca desde a v373; com o filtro ligado, "Mostrando só Vagas · Ver tudo" no alto */
+    await T.tap('.top [data-action="open-search"]', 900); await T.tap('#srtopo [data-to="vagas"]', 900);
+    const v = await T.pg.evaluate(() => { const e = document.querySelector('main.feed .atfil'), b = e && e.querySelector('button').getBoundingClientRect(); return e ? { tx: e.textContent, cabe: b.left >= 0 && b.right <= innerWidth, janela: !!document.querySelector('.overlay') } : null; });
+    check(`${t}: Vagas pela busca: filtra o Início e mostra como sair`, !!v && /Mostrando só Vagas/.test(v.tx) && /Ver tudo/.test(v.tx) && v.cabe && !v.janela, JSON.stringify(v));
+    if (CAP && W === 390) { fs.mkdirSync(DIR, { recursive: true }); await T.pg.screenshot({ path: path.join(DIR, `depois-vagas-ligado-${W}-${tema}.png`) }); }
+    await T.tap('main.feed .atfil [data-c="tudo"]', 900);
+    check(`${t}: "Ver tudo" desliga o filtro`, !(await T.pg.$('main.feed .atfil')));
     /* ---- 2) pulo da reação no post */
     const sel = `.post [data-action="like"][data-id="${PID}"]`;
     await T.pg.waitForSelector(sel, { timeout: 8000 }).catch(() => {});

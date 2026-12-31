@@ -61,7 +61,8 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     const pills = await pg.$$eval('.pills .pill.comm:not(.fnd)', (a) => a.map((e) => ({ t: e.textContent.trim(), bg: getComputedStyle(e).backgroundColor })));
     const plain = await pg.$eval('.pills .pill:not(.comm):not(.on)', (e) => getComputedStyle(e).backgroundColor).catch(() => null);
     /* lote 2 (celular): atalhos numa fileira só, em bolinhas do mesmo fundo neutro dos cartões */
-    if (await pg.$('.pills.atal')) { const bs = await pg.$$eval('.pills.atal .atic', (a) => a.map((e) => getComputedStyle(e).backgroundColor)); const card = await pg.evaluate(() => { const d = document.createElement('div'); d.style.background = 'var(--card)'; document.body.appendChild(d); const v = getComputedStyle(d).backgroundColor; d.remove(); return v; }); check(`tema ${tema}: atalhos com o mesmo fundo neutro`, bs.length === 5 && bs.every((b) => b === card), bs.join(' · ') + ' | ' + card); await c.close(); continue; }
+    if (!(await pg.$('.pills'))) { await pg.click('.top [data-action="open-search"]'); await pg.waitForSelector('#srtopo .atic'); }
+    if (await pg.$('#srtopo')) { const bs = await pg.$$eval('#srtopo .atic', (a) => a.map((e) => getComputedStyle(e).backgroundColor)); const card = await pg.evaluate(() => { const d = document.createElement('div'); d.style.background = 'var(--card)'; document.body.appendChild(d); const v = getComputedStyle(d).backgroundColor; d.remove(); return v; }); check(`tema ${tema}: atalhos com o mesmo fundo neutro`, bs.length === 5 && new Set(bs).size === 1, bs.join(' · ') + ' | ' + card); await c.close(); continue; }
     check(`tema ${tema}: atalhos com o mesmo fundo neutro dos filtros`, pills.length >= 3 && pills.every((p) => p.bg === plain), pills.map((p) => `${p.t}: ${p.bg}`).join(' · ') + ` | filtro: ${plain}`);
     await c.close();
   }

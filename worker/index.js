@@ -2068,6 +2068,24 @@ async function desafioConta(env, id, reg) {
   }
   return desCont.nome + (desCont.anon[reg] || 0);
 }
+/* aviso do Desafio da semana: só no sino, toda segunda às 17h30 de Brasília, depois do lembrete do quiz (17h). Uma vez por semana.
+   Ficam de fora: quem já respondeu, quem recebeu o lembrete do quiz hoje (no máximo um aviso de atividade por dia), contas suspensas
+   e quem não abre o app há 30 dias. Uma gravação só para todos: a marca da semana em config e os avisos entram juntos, ou nenhum entra.
+   Índices: idx_notif_user (user_id, created_at) e idx_stories_modelo (modelo_id, created_at) */
+export async function desafioAviso(env, agora = Date.now()) {
+  const br = new Date(agora - 3 * 3600000); if (br.getUTCDay() !== 1 || br.getUTCHours() !== 17 || br.getUTCMinutes() < 30 || !(await hasVez(env))) return 0;
+  const dia = br.toISOString().slice(0, 10), c = await env.DB.prepare("SELECT v FROM config WHERE k = 'desafio:aviso'").first(); if (c && c.v === dia) return 0;
+  const d = await desafioAtual(env), zero = Date.parse(dia + 'T03:00:00Z');
+  const [, r] = await env.DB.batch([
+    env.DB.prepare("INSERT INTO config (k, v) VALUES ('desafio:aviso', ?1) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE config.v <> excluded.v").bind(dia),
+    env.DB.prepare(`INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read)
+      SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-8' || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))), u.id, 'desafio', NULL, NULL, ?1, ?2, 1, ?3, 0
+      FROM users u WHERE changes() > 0 AND u.suspended = 0 AND u.id <> 'unirad' AND u.last_seen > ?4
+        AND NOT EXISTS (SELECT 1 FROM notifications q WHERE q.user_id = u.id AND q.created_at >= ?5 AND q.type = 'quiz')
+        AND u.id NOT IN (SELECT s.user_id FROM stories s WHERE s.modelo_id = ?1 AND s.user_id IS NOT NULL)`).bind(d.id, d.q, agora, agora - 30 * DAY, zero)
+  ]);
+  return r.meta.changes;
+}
 async function vezApi(env, user, m, acao, method, url) {
   if (!(await hasVez(env))) throw new HttpError(404, 'Em breve.');
   const ds = desafioDe(), mo = (await env.DB.prepare('SELECT id, pergunta, fixo, created_at FROM story_modelos WHERE id = ?').bind(m).first()) || (m === ds.id ? { id: ds.id, pergunta: ds.q } : null); /* desafio da semana ainda sem resposta */
@@ -3605,7 +3623,7 @@ const CLIKE_N = ['clike', 'chaha']; /* avisos de reação em comentário: o ref 
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(niverCron(env, notify, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioAviso(env, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(niverCron(env, notify, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env), limpaFalhas(env), limpaEmailLinks(env), completaBusca(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }

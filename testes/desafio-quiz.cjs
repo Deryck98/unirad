@@ -155,8 +155,8 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   r = await api(A.pg, 'POST', '/api/quiz/desafio/config', { sem: false });
   sql(`DELETE FROM quiz_desafios WHERE dono_id = '${A.id}' AND id NOT IN ('${id2}')`);
   const id3 = (await api(A.pg, 'POST', '/api/quiz/desafio', { tipo: '1x1' })).d.id;
-  const tela = async (P, url = '/') => {
-    const cx = await br.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' }); if (P) await cx.addCookies(await P.c.cookies());
+  const tela = async (P, url = '/', pc = false) => {
+    const cx = await br.newContext(pc ? { viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' } : { ...devices['iPhone 13'], serviceWorkers: 'block' }); if (P) await cx.addCookies(await P.c.cookies());
     await cx.addInitScript(() => { try { localStorage.setItem('unirad-install-x', '1'); localStorage.setItem('unirad-push-ask', String(Date.now())); } catch { /* ok */ } });
     const pg = await cx.newPage(); await pg.goto(B + url); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main'), null, { timeout: 20000 }); await sleep(1500);
     return { cx, pg };
@@ -217,7 +217,9 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   check('o app instalado não serve a cópia da página em /desafio/… (abria sem estilo)', /startsWith\('\/desafio\/'\)\) return;/.test(swTxt));
 
   /* ---------- cartão do Início que recolhe + cartão no status ---------- */
-  t = await tela(Bb);
+  t = await tela(Bb); check('celular: sem o cartão grande no Início (v373)', !(await t.pg.$('#qzCard, .qzselo'))); await t.cx.close();
+  /* no computador o cartão continua no lugar */
+  t = await tela(Bb, '/', true);
   let h = await t.pg.evaluate(() => ({ card: !!document.getElementById('qzCard'), selo: !!document.querySelector('.qzselo') }));
   check('ainda não jogou: cartão do quiz aberto por padrão', h.card && !h.selo, JSON.stringify(h));
   const alt0 = await t.pg.evaluate(() => document.querySelector('main').scrollHeight);
@@ -229,7 +231,7 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
     while (el && el !== document.body) { if (['fixed', 'sticky'].includes(getComputedStyle(el).position)) fixo = true; el = el.parentElement; }
     const r0 = s.getBoundingClientRect(); const st = document.scrollingElement; st.scrollTop = 120; await new Promise((ok) => setTimeout(ok, 300)); const r1 = s.getBoundingClientRect(); st.scrollTop = 0;
     const tabs = document.querySelector('.feedtabs, .tabs, [role="tablist"]');
-    return { faixa: !!f, fixo, rola: Math.round(r0.top - r1.top), direita: Math.round(innerWidth - r0.right), acimaDasAbas: tabs ? r0.bottom <= tabs.getBoundingClientRect().top + 1 : null };
+    return { faixa: !!f, fixo, rola: Math.round(r0.top - r1.top), direita: Math.round(document.querySelector('main').getBoundingClientRect().right - r0.right), acimaDasAbas: tabs ? r0.bottom <= tabs.getBoundingClientRect().top + 1 : null };
   });
   check('a faixa fica no lugar do cartão (à direita, acima das abas), sem nada fixo, e rola junto com a página', fx.faixa && !fx.fixo && fx.rola > 50 && fx.direita < 30 && fx.acimaDasAbas !== false, JSON.stringify(fx));
   await t.pg.reload(); await t.pg.waitForFunction(() => document.querySelector('main')); await sleep(1500);
@@ -241,15 +243,15 @@ const limpaLimites = () => { try { sql('DELETE FROM pw_log'); } catch { /* ok */
   /* B joga as 3 do dia */
   for (let o = 1; o <= 3; o++) await api(Bb.pg, 'POST', '/api/quiz/responder', { ordem: o, escolha: 1 });
   await Bb.pg.evaluate(() => localStorage.removeItem('unirad-quiz-recolhe'));
-  t = await tela(Bb);
+  t = await tela(Bb, '/', true);
   h = await t.pg.evaluate(() => { const s = document.querySelector('.qzselo'); return { card: !!document.getElementById('qzCard'), selo: !!s, dot: !!(s && s.querySelector('.qzdot')) }; });
   check('depois de jogar ("Volte amanhã"): já aparece recolhido, sem bolinha', !h.card && h.selo && !h.dot, JSON.stringify(h));
   await t.pg.evaluate(() => { const d = new Date(Date.now() - 86400000 - 3 * 3600000).toISOString().slice(0, 10); localStorage.setItem('unirad-quiz-recolhe', JSON.stringify({ dia: d, rec: true })); });
   await t.pg.reload(); await t.pg.waitForFunction(() => document.querySelector('main')); await sleep(1500);
   check('escolha de outro dia não vale: segue o padrão do dia', await t.pg.evaluate(() => !!document.querySelector('.qzselo')));
   /* cartão no status */
-  await t.pg.click('.qzselo'); await sleep(400);
-  await t.pg.click('#qzCard [data-action="qz-abrir"]'); await sleep(1200);
+  await t.cx.close(); t = await tela(Bb);
+  await t.pg.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'qz-abrir'; document.body.appendChild(b); b.click(); b.remove(); }); await sleep(1200);
   await t.pg.click('[data-action="qz-status"]'); await sleep(2500);
   let cs = await t.pg.evaluate(() => ({ sw: [...document.querySelectorAll('[data-action="qzc-chave"] .qzctx b')].map((b) => b.innerText), on: [...document.querySelectorAll('[data-action="qzc-chave"]')].map((b) => b.getAttribute('aria-checked')), img: (document.getElementById('qzcImg') || {}).src || '' }));
   check('tela do cartão: miniatura e 4 chaves (sequência, pontos, ranking, acertos)', cs.sw.join('|') === 'Sequência de dias|Pontos da semana|Minha posição no ranking|Total de acertos' && cs.img.startsWith('data:image/jpeg'), JSON.stringify(cs).slice(0, 200));

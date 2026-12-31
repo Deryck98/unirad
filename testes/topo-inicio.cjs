@@ -40,10 +40,12 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --
     return { c, pg, errs };
   };
   /* o que está no topo do Início */
-  const topo = (pg) => pg.evaluate(() => {
+  /* no celular, desde a v373, os atalhos ficam no alto da busca */
+  const topo = async (pg) => { const cel = !!(await pg.$('.nav .navplus')) && (await pg.evaluate(() => innerWidth < 1024)); if (cel) { await pg.click('.top [data-action="open-search"]'); await pg.waitForSelector('#srtopo'); await sleep(500); } const r = await leTopo(pg); if (cel) { await pg.goBack(); await sleep(600); } return r; };
+  const leTopo = (pg) => pg.evaluate(() => {
     const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none'; };
-    const pills = document.querySelector('.pills'), W = document.documentElement.clientWidth;
-    const pill = (a) => { const e = pills && pills.querySelector(`[data-action="${a}"]`); if (!e) return null; const r = e.getBoundingClientRect(); return { txt: e.textContent.trim(), left: Math.round(r.left), right: Math.round(r.right), inteiro: r.left >= 0 && r.right <= W }; };
+    const pills = document.querySelector('#srtopo .sratal') || document.querySelector('.pills'), W = document.documentElement.clientWidth;
+    const pill = (a) => { const e = pills && pills.querySelector(`[data-action="${a}"],[data-to="${a}"]`); if (!e) return null; const r = e.getBoundingClientRect(); return { txt: e.textContent.trim(), left: Math.round(r.left), right: Math.round(r.right), inteiro: r.left >= 0 && r.right <= W }; };
     return {
       W, tema: document.documentElement.dataset.theme,
       painelNoTopo: !!(pills && pills.querySelector('[data-action="open-admin"]')),
@@ -51,7 +53,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --
       topoBotoes: [...document.querySelectorAll('.top button')].filter(vis).map((b) => b.getAttribute('aria-label')),
       painelVisivel: [...document.querySelectorAll('[data-action="open-admin"]')].filter(vis).length,
       pessoas: pill('open-people'), convidar: pill('invite'),
-      primeiros: pills ? [...pills.children].slice(0, 2).map((e) => e.dataset.action) : [],
+      primeiros: pills ? [...pills.children].slice(0, 2).map((e) => e.dataset.to || e.dataset.action) : [],
     };
   });
   const perfil = async (pg) => {

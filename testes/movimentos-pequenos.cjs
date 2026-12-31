@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const cdp = await c.newCDPSession(pg);
     const dedo = async (sel, ms) => { const e = pg.locator(sel).locator('visible=true').first(); await e.evaluate((x) => x.scrollIntoView({ block: 'center' })); await sleep(250); const b = await e.boundingBox(), p = { x: b.x + Math.min(20, b.width / 2), y: b.y + b.height / 2, id: 1 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] }); await sleep(ms); return () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
     const an = (f = '() => true') => pg.evaluate((f) => window.__an.filter(eval(f)), f).catch(() => []), zera = () => pg.evaluate(() => { window.__an = []; window.__vb = []; });
-    await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector(innerWidth > 1000 ? 'main' : 'main.feed .composer, main.feed .fake'), null, { timeout: 20000 });
+    await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector(innerWidth > 1000 ? 'main' : 'main.feed .vtabs'), null, { timeout: 20000 });
     return { c, pg, err, dedo, zera, conta: (cls, tag) => pg.evaluate(([cls, tag]) => window.__an.filter((x) => (cls === null || x.e.includes(cls)) && (!tag || x.tag === tag || x.p === tag || x.pai === tag)), [cls, tag]), tudo: () => pg.evaluate(() => window.__an), vib: () => pg.evaluate(() => window.__vb) };
   };
   /* cada parte tem a sua conta; três por vez: mais do que isso deixa o computador lento e atrasa os relógios das telas */

@@ -118,8 +118,8 @@ const sid = (r) => r && r.d && (r.d.id || (r.d.story && r.d.story.id));
   for (const [n, W, H, tema] of TELAS) {
     console.log(`\n== ${n} ==`);
     const T = await abrir(BL, W, H, tema), pg = T.pg; /* quem vê: outra pessoa da região (bloqueada só pela que lançou) */
-    /* desde a v367, no celular a pergunta fixada pelo UniRad é o cartão "Desafio da semana", logo abaixo da fileira */
-    check(`${n}: a pergunta fixada pelo UniRad aparece no Desafio da semana`, !(await pg.$('.stbar [data-action="vez-semana"]')) && ((await pg.textContent('.descard').catch(() => '')) || '').includes('Qual exame você mais fez esta semana?'));
+    /* desde a v367, no celular a pergunta fixada pelo UniRad é o "Desafio da semana" (desde a v373, um cartão baixinho entre as publicações) */
+    check(`${n}: a pergunta fixada pelo UniRad aparece no Desafio da semana`, !(await pg.$('.stbar [data-action="vez-semana"]')) && (await pg.evaluate(async () => { const b = document.createElement('button'); b.dataset.action = 'des-abre'; document.querySelector('.shell').appendChild(b); b.click(); b.remove(); await new Promise((r) => setTimeout(r, 900)); return (document.querySelector('.desj') || {}).textContent || ''; })).includes('Qual exame você mais fez esta semana?')); if (await pg.$('.desj')) { await pg.goBack(); await sleep(600); }
     if (n === '390 claro' || n === '360 escuro') await cap(pg, 'fileira', n, { x: 0, y: 0, width: W, height: 250 }); /* só a fileira (o feed local tem contas de outros testes) */
     /* abrir o status do Caio (resposta da corrente) */
     await pg.$eval('.stbar [data-action="st-open"][aria-label="Status de Caio Responde"]', (e) => e.click()); await pg.waitForSelector('#stv #stcanvas', { timeout: 8000 }); await sleep(900);

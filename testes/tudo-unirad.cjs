@@ -87,8 +87,7 @@ const n1 = (q) => (rows(q)[0] || {}).n;
   check('1) status publicado em nome do UniRad', so.user_id === 'unirad' && so.anon === 0, JSON.stringify(so));
   await pg.goto(B + '/'); await sleep(2500);
   check('1) status pessoal escondido no modo', !(await pg.$('.stbar [aria-label="Ver seu status"]')) && !!(await pg.$('.stbar [aria-label="Ver status do UniRad"]')));
-  check('2) caixa de publicar com a logo do UniRad', !!(await pg.$('.composer .avofc')));
-  await pg.click('.composer [data-action="new-post"]'); await sleep(900);
+  await pg.click('.nav [data-action="new-post"]'); await sleep(900);
   check('2) "Publicar como UniRad" já marcado', await pg.evaluate(() => !!(document.getElementById('ofcChk') || {}).checked));
   await pg.keyboard.press('Escape'); await pg.goto(B + '/'); await sleep(2500);
   /* 4) sininho */

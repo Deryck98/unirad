@@ -63,17 +63,18 @@ const REG = 12;
     const pg = await c.newPage(); const av = [];
     pg.on('pageerror', (e) => av.push(String(e))); pg.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) av.push(m.text().slice(0, 140)); });
     await pg.goto(B + rota); await pg.waitForSelector('.splash', { state: 'detached', timeout: 12000 }).catch(() => {}); await sleep(1500);
+    const atr = async () => { if (who && await pg.$('.nav [data-t="atrasos"]')) { await pg.evaluate(() => document.querySelector('.nav [data-t="atrasos"]').click()); await sleep(1200); } }; /* desde a v373 o convite mora na aba Atrasos */
     const tap = async (sel) => { await pg.$eval(sel, (e) => e.scrollIntoView({ block: 'center' })); await sleep(150); const p = await pg.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await pg.touchscreen.tap(p[0], p[1]); await sleep(500); };
-    return { c, pg, av, tap };
+    return { c, pg, av, tap, atr };
   };
 
   for (const [n, W, H, tema] of TELAS) {
     /* 3) convite no Início: Nina (técnica, nunca relatou) */
     sql(`DELETE FROM delays WHERE user_id = '${N.id}'`);
     const X = await ctx(N, W, H, tema), pg = X.pg;
-    await sleep(800);
+    await sleep(800); check(`${n}: Início sem o convite`, !(await pg.$('main.feed .mconv:not(.cemail)'))); await X.atr();
     let cv = await pg.evaluate(() => { const e = document.querySelector('main .mconv'); if (!e) return null; const r = e.getBoundingClientRect(); return { t: e.textContent, rel: !!e.querySelector('[data-action="mconv-relatar"]'), x: !!e.querySelector('[data-action="mconv-x"]'), dentro: r.left >= 0 && r.right <= innerWidth, larg: document.documentElement.scrollWidth - innerWidth }; });
-    check(`${n}: Início mostra o convite "Pagamento atrasou? Relate anônimo" (cartão fino do lote 2) com "Relatar" e fechar`, !!cv && /Pagamento atrasou\? Relate anônimo/.test(cv.t) && cv.rel && cv.x && cv.dentro && cv.larg <= 0, JSON.stringify(cv));
+    check(`${n}: a aba Atrasos mostra o convite "Pagamento atrasou? Relate anônimo" (cartão fino do lote 2) com "Relatar" e fechar`, !!cv && /Pagamento atrasou\? Relate anônimo/.test(cv.t) && cv.rel && cv.x && cv.dentro && cv.larg <= 0, JSON.stringify(cv));
     if (CAP && (n === '390 claro' || n === '360 escuro')) await pg.screenshot({ path: path.join(PREV, `convite-inicio-${n.replace(' ', '-')}.png`) });
     /* "Relatar atraso" do convite abre o formulário */
     if (cv) { await X.tap('main .mconv [data-action="mconv-relatar"]'); await pg.waitForSelector('.sheet form[data-form="delay"]', { timeout: 6000 }).catch(() => {}); }
@@ -82,12 +83,13 @@ const REG = 12;
     /* fechar esconde por 7 dias; depois de 8 dias volta */
     if (await pg.$('main .mconv')) await X.tap('main .mconv [data-action="mconv-x"]');
     const some = !(await pg.$('main .mconv'));
-    await pg.reload(); await pg.waitForSelector('.splash', { state: 'detached', timeout: 12000 }).catch(() => {}); await sleep(1500);
+    await pg.reload(); await pg.waitForSelector('.splash', { state: 'detached', timeout: 12000 }).catch(() => {}); await sleep(1500); await X.atr();
     const continua = !(await pg.$('main .mconv'));
     check(`${n}: fechar esconde o convite e ele não volta ao abrir de novo`, some && continua, JSON.stringify({ some, continua }));
-    await pg.evaluate(() => localStorage.setItem('unirad_mconv_x', String(Date.now() - 8 * 86400000)));
-    await pg.reload(); await pg.waitForSelector('.splash', { state: 'detached', timeout: 12000 }).catch(() => {}); await sleep(1500);
-    check(`${n}: uma semana depois o convite volta`, !!(await pg.$('main .mconv')));
+    await pg.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('unirad_mconv_x')).forEach((k) => localStorage.setItem(k, String(Date.now() - 8 * 86400000))));
+    await pg.reload(); await pg.waitForSelector('.splash', { state: 'detached', timeout: 12000 }).catch(() => {}); await sleep(1500); await X.atr();
+    check(`${n}: o X vale de vez: uma semana depois continua fechado`, !(await pg.$('main .mconv')));
+    await pg.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('unirad_mconv_x')).forEach((k) => localStorage.removeItem(k))); await pg.reload(); await pg.waitForSelector('.splash', { state: 'detached', timeout: 12000 }).catch(() => {}); await sleep(1500); await X.atr();
     /* 4) relata pelo app e vê o agradecimento com "Compartilhar mural" */
     await X.tap('main .mconv [data-action="mconv-relatar"]'); await pg.waitForSelector('.sheet #moQ', { timeout: 6000 }).catch(() => {});
     await X.tap('.sheet .mcell:not([disabled])'); await pg.fill('.sheet #drows input', '10');
@@ -101,15 +103,15 @@ const REG = 12;
     /* voltar fecha o agradecimento */
     await pg.goBack(); await sleep(600);
     check(`${n}: voltar fecha o agradecimento`, !(await pg.$('.sheet')));
-    check(`${n}: depois de relatar, o convite some do Início`, !(await pg.$('main .mconv')));
+    check(`${n}: depois de relatar, o convite some`, !(await pg.$('main .mconv')));
     check(`${n}: sem erro nem bloqueio (convite)`, !X.av.length, X.av.join(' | '));
     await X.c.close();
 
     /* estudante nunca vê; quem já relatou (em outro aparelho) também não */
-    const ES = await ctx(E, W, H, tema); await sleep(800);
+    const ES = await ctx(E, W, H, tema); await sleep(800); await ES.atr();
     check(`${n}: estudante não vê o convite`, !(await ES.pg.$('main .mconv')));
     await ES.c.close();
-    const JA = await ctx(A, W, H, tema); await sleep(1200);
+    const JA = await ctx(A, W, H, tema); await sleep(1200); await JA.atr();
     check(`${n}: quem já relatou (outro aparelho) não vê o convite`, !(await JA.pg.$('main .mconv')));
     await JA.c.close();
 

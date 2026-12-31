@@ -50,17 +50,17 @@ const REG = 13; /* região com poucos posts no banco local, para o feed acabar *
     const T = await tela(EU, W, H, tema, { ['unirad_srh:' + EU.id]: recentes() });
     /* ---- busca vazia */
     await T.tap('.top [data-action="open-search"]'); await T.pg.waitForSelector('#srres', { timeout: 6000 }); await sleep(900);
-    const b = await T.pg.evaluate(() => { const r = document.getElementById('srres'); return { rec: r.querySelectorAll('.srhi').length, xs: r.querySelectorAll('.srhi [data-action="srh-del"]').length, limpar: !!r.querySelector('[data-action="srh-ask"]'), alta: !!r.querySelector('.srtags [data-action="sr-tag"]'), at: [...r.querySelectorAll('.sratb .atl')].map((e) => e.textContent) }; });
+    const b = await T.pg.evaluate(() => { const r = document.getElementById('srres'); return { rec: r.querySelectorAll('.srhi').length, xs: r.querySelectorAll('.srhi [data-action="srh-del"]').length, limpar: !!r.querySelector('[data-action="srh-ask"]'), alta: !!r.querySelector('.srtags [data-action="sr-tag"]'), at: [...document.querySelectorAll('#srtopo .sratb .atl')].map((e) => e.textContent) }; });
     check(`${t}: busca vazia mostra as recentes com X em cada e "Limpar tudo"`, b.rec === 3 && b.xs === 3 && b.limpar, JSON.stringify(b));
     check(`${t}: busca vazia mostra "Em alta"`, b.alta || !temAlta, JSON.stringify({ alta: b.alta, temAlta }));
-    check(`${t}: busca vazia mostra os atalhos`, b.at.join('|') === 'Pessoas|Cursos|Vagas|Comunidades|Agenda', b.at.join('|'));
+    check(`${t}: busca vazia mostra os atalhos`, b.at.join('|') === 'Pessoas|Cursos|Agenda|Comunidades|Vagas', b.at.join('|'));
     if (CAP && W === 390) { fs.mkdirSync(DIR, { recursive: true }); await T.pg.screenshot({ path: path.join(DIR, `depois-busca-${W}-${tema}.png`) }); }
     await T.tap('#srres .srhi [data-action="srh-del"]');
     check(`${t}: o X apaga só aquela busca`, (await T.pg.$$('#srres .srhi')).length === 2);
     await T.tap('#srres [data-action="srh-ask"]'); await T.tap('#srres [data-action="srh-clear"]');
     check(`${t}: "Limpar tudo" apaga as recentes (só no aparelho)`, (await T.pg.$$('#srres .srhi')).length === 0 && (await T.pg.evaluate((k) => localStorage.getItem(k), 'unirad_srh:' + EU.id)) === null);
     if (b.alta) { await T.tap('#srres [data-action="sr-tag"]'); await sleep(900); check(`${t}: tocar num assunto em alta busca por ele`, /^#/.test(await T.pg.$eval('#srq', (i) => i.value))); await T.pg.$eval('#srq', (i) => { i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); }); await sleep(600); }
-    await T.tap('#srres .sratb[data-to="open-people"]'); await T.pg.waitForSelector('[data-action="ppl-invite"]', { timeout: 6000 }).catch(() => {});
+    await T.tap('#srtopo .sratb[data-to="open-people"]'); await T.pg.waitForSelector('[data-action="ppl-invite"]', { timeout: 6000 }).catch(() => {});
     const pes = !!(await T.pg.$('[data-action="ppl-invite"]')) && !(await T.pg.$('#srres'));
     await T.pg.goBack(); await sleep(800);
     check(`${t}: atalho Pessoas sai da busca, abre Pessoas e o voltar fecha`, pes && !(await T.pg.$('.overlay')), String(pes));

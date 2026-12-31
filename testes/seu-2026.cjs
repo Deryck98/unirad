@@ -2,7 +2,7 @@
    1) /api/retro: números da própria pessoa em 2026 (raios recebidos e dados, posts, seguidores novos, comentários,
       conquistas), calculados na hora. Atividade anônima NUNCA entra. Só dados da própria pessoa.
    2) Raios dados usam o índice idx_likes_user (não lê a tabela de raios inteira).
-   3) Início: convite logo abaixo dos atalhos só para quem teve atividade; quem não teve não vê.
+   3) Início: convite entre as publicações, só para quem teve atividade; quem não teve não vê.
       O resultado fica guardado no aparelho 1 dia (abrir de novo não lê o banco outra vez).
    4) "Ver" abre o cartão 9:16 com "Publicar como status" e "Compartilhar"; fecha deslizando para baixo e com o voltar.
    5) "Publicar como status": editor de status com a MESMA foto do cartão e sem a opção de anônimo; publica com nome.
@@ -67,7 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const pg = await c.newPage(); const err = []; pg.on('pageerror', (e) => err.push(String(e)));
       const reqs = []; pg.on('request', (r) => { if (r.url().includes('/api/retro')) reqs.push(r.url()); });
       const cdp = await c.newCDPSession(pg);
-      const tap = async (sel) => { const e = await pg.$(sel); if (!e) throw new Error('não achei ' + sel); const b = await e.boundingBox(); await pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await sleep(500); };
+      const tap = async (sel) => { const e = await pg.$(sel); if (!e) throw new Error('não achei ' + sel); await e.evaluate((x) => { const r = x.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 70) x.scrollIntoView({ block: 'center' }); }); await sleep(250); const b = await e.boundingBox(); await pg.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await sleep(500); };
       const arrasta = async (de, para) => { const tq = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 })) }); await tq('touchStart', [de]); for (let i = 1; i <= 12; i++) { await tq('touchMove', [[de[0], de[1] + (para[1] - de[1]) * i / 12]]); await sleep(16); } await tq('touchEnd', []); await sleep(600); };
       const abre = async () => { await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed'), null, { timeout: 20000 }); await sleep(1200); };
       return { c, pg, err, reqs, tap, arrasta, abre };
@@ -76,8 +76,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     { const V = await tela(C); await V.abre(); await sleep(800); check(`${t}: sem atividade em 2026: sem convite`, !(await V.pg.$('.retroinv'))); await V.c.close(); }
     const V = await tela(A); await V.abre();
     await V.pg.waitForSelector('.retroinv', { timeout: 6000 }).catch(() => {});
-    const inv = await V.pg.evaluate(() => { const r = document.querySelector('.retroinv'); if (!r) return null; const prev = r.previousElementSibling; const W = document.documentElement.clientWidth, b = r.getBoundingClientRect(); return { tx: r.textContent.replace(/\s+/g, ' ').trim(), depoisAtalhos: !!(prev && (prev.matches('.pills') || prev.matches('.atfil'))), cabe: b.left >= 0 && b.right <= W + 0.5 && r.scrollWidth <= r.clientWidth + 1, ver: !!r.querySelector('[data-action="retro-open"]'), x: !!r.querySelector('[data-action="retro-x"][aria-label]') }; });
-    check(`${t}: convite "Seu 2026 no UniRad" logo abaixo dos atalhos`, !!inv && /Seu 2026 no UniRad/.test(inv.tx) && inv.depoisAtalhos && inv.ver && inv.x, JSON.stringify(inv));
+    const inv = await V.pg.evaluate(() => { const r = document.querySelector('.retroinv'); if (!r) return null; const p1 = document.querySelector('main.feed article.post'); const W = document.documentElement.clientWidth, b = r.getBoundingClientRect(); return { tx: r.textContent.replace(/\s+/g, ' ').trim(), depoisAtalhos: !!(p1 && (p1.compareDocumentPosition(r) & 4)), cabe: b.left >= 0 && b.right <= W + 0.5 && r.scrollWidth <= r.clientWidth + 1, ver: !!r.querySelector('[data-action="retro-open"]'), x: !!r.querySelector('[data-action="retro-x"][aria-label]') }; });
+    check(`${t}: convite "Seu 2026 no UniRad" entre as publicações`, !!inv && /Seu 2026 no UniRad/.test(inv.tx) && inv.depoisAtalhos && inv.ver && inv.x, JSON.stringify(inv));
     check(`${t}: convite cabe na largura`, !!inv && inv.cabe);
     if (CAP && W === 390) { fs.mkdirSync(DIR, { recursive: true }); await V.pg.evaluate(() => { const r = document.querySelector('.retroinv'); if (r) window.scrollTo(0, Math.max(0, r.getBoundingClientRect().top + scrollY - 260)); }); await sleep(300); await V.pg.screenshot({ path: path.join(DIR, `depois-convite-${W}-${tema}.png`) }); }
     /* guardado 1 dia: abrir o app de novo não lê o banco */

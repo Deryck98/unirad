@@ -27,12 +27,6 @@ export function temporadaDe(agora = Date.now(), lista = TEMPORADAS) {
   }
   return null;
 }
-/* quanto falta para a virada, em palavras simples: "1 dia e 14 h", "5 h e 20 min", "8 min" */
-export function faltaPara(vira, agora = Date.now()) {
-  const m = Math.max(0, Math.ceil((vira - agora) / 6e4)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), r = m % 60;
-  const l = d ? [`${d} ${d === 1 ? 'dia' : 'dias'}`, h && `${h} h`] : h ? [`${h} h`, r && `${r} min`] : [`${m} min`];
-  return { txt: l.filter(Boolean).join(' e '), horas: d * 24 + h, min: r, seg: Math.max(0, Math.ceil((vira - agora) / 1000)) };
-}
 
 /* ---------- desenhos (feitos por código: nenhuma imagem de fora) ---------- */
 export const SANS = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', CORES = ['#f5b301', '#ffffff', '#5aa2ff', '#ff7eb0'];
@@ -73,18 +67,6 @@ function noite(W, H, z = 1) {
   const [c, x] = tela(W, H); ceu(x, W, H);
   flor(x, W * 0.2, H * 0.15, W * 0.26 * z, '#5aa2ff', 32, 3); flor(x, W * 0.8, H * 0.1, W * 0.2 * z, '#ff7eb0', 26, 9); flor(x, W * 0.7, H * 0.27, W * 0.3 * z, '#f5b301', 40, 5); flor(x, W * 0.14, H * 0.36, W * 0.15 * z, '#ffffff', 20, 8);
   cidade(x, W, H, H * 0.13); return [c, x];
-}
-/* fundo do cartão do Início (grande = no dia principal) */
-export function arteFaixa(grande) {
-  const W = 760, H = grande ? 380 : 190, [c, x] = tela(W, H); ceu(x, W, H);
-  flor(x, W * 0.86, H * 0.36, H * 0.5, '#f5b301', 26, 3); flor(x, W * 0.66, H * 0.2, H * 0.28, '#5aa2ff', 18, 9); flor(x, W * 0.98, H * 0.85, H * 0.32, '#ff7eb0', 18, 4);
-  return c;
-}
-/* fogos discretos no fundo do topo, só no dia principal */
-export function arteTopo(largura) {
-  const [c, x] = tela(Math.min(1600, largura * 2), 128);
-  flor(x, 210, 40, 90, '#f5b301', 24, 3); flor(x, c.width - 250, 84, 80, '#5aa2ff', 22, 5); flor(x, 60, 110, 60, '#ff7eb0', 18, 8);
-  return c;
 }
 export function arteFeliz(ano, W, H) {
   const [c, x] = noite(W, H); x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = `800 ${W * 0.115}px ${SANS}`; x.fillText('Feliz', W / 2, H * 0.49);

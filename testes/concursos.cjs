@@ -86,7 +86,7 @@ const CC = { nome: 'Concurso Saúde de Vila Serena 2027', orgao: 'Secretaria de 
         check(`${tag}: estudante vê "Concurso" bloqueado`, bl);
         continue;
       }
-      await tap('main.feed .pills.atal [data-c="vagas"]'); await sleep(1500);
+      await tap('.top [data-action="open-search"]'); await sleep(700); await tap('#srtopo [data-to="vagas"]'); await sleep(1500);
       const abas = await pg.evaluate(() => [...document.querySelectorAll('.cctabs .cctab')].map((b) => [b.textContent.trim(), b.getAttribute('aria-selected'), b.getBoundingClientRect().height]));
       check(`${tag}: atalho Vagas abre as abas Vagas | Concursos`, abas.length === 2 && /Vagas/.test(abas[0][0]) && /Concursos/.test(abas[1][0]) && abas[0][1] === 'true' && abas.every((a) => a[2] >= 44), JSON.stringify(abas));
       const vgTag = await pg.evaluate(() => document.querySelectorAll('main.feed article.post .cctag').length);

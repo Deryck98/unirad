@@ -46,7 +46,7 @@ const COR = { 'Anatomia': 'qzt-anat', 'Física e técnica': 'qzt-fis', 'Proteç�
     await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main'), null, { timeout: 20000 }); await sleep(1500);
     return { c, pg, av };
   };
-  const abreQuiz = async (pg) => { await pg.$eval('.qzcard [data-action="qz-abrir"]', (e) => e.click()); await pg.waitForSelector('.qzfull', { timeout: 8000 }); await sleep(700); };
+  const abreQuiz = async (pg) => { await pg.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'qz-abrir'; document.body.appendChild(b); b.click(); b.remove(); }); await pg.waitForSelector('.qzfull', { timeout: 8000 }); await sleep(700); };
   const responde = async (pg, certo) => {
     const ops = await pg.$$eval('.qzop span', (s) => s.map((x) => x.textContent));
     const c = CERTA[ops[0]], i = certo ? c : (c + 1) % 4;
@@ -54,7 +54,7 @@ const COR = { 'Anatomia': 'qzt-anat', 'Física e técnica': 'qzt-fis', 'Proteç�
   };
 
   const T = await tela(X, 'iPhone 13'), pg = T.pg;
-  check('Início: cartão colorido com "Jogar agora"', await pg.$eval('.qzcard', (e) => e.classList.contains('qzfun') && /Jogar agora/.test(e.textContent)).catch(() => false));
+  check('Início: sem o cartão grande no alto (v373)', await pg.locator('.qzcard').count() === 0);
   await abreQuiz(pg);
   const s0 = await pg.evaluate(() => { const b = document.querySelector('.qzfull [data-action="qz-som"]'); return { tem: !!b, pressed: b && b.getAttribute('aria-pressed'), salvo: localStorage.getItem('unirad-quiz-som') }; });
   check('som: botão de alto-falante no topo, DESLIGADO por padrão', s0.tem && s0.pressed === 'false' && s0.salvo === null, JSON.stringify(s0));
