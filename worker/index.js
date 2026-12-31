@@ -25,7 +25,7 @@ import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
 const ipHash = async (req) => (await sha256('cvi|' + (req.headers.get('cf-connecting-ip') || 'x'))).slice(0, 24);
 import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX, VENDA_DIA_MAX } from '../limites.js';
 import { hasAnuncio, AD_OK, vendaDoStatus, vendaOut, anunciosDaVez, tocouVenda, numerosVenda, denunciaVenda } from './anuncio.js';
-import { hasAnuncios, anunciosApi, linkDoStatus, lojaDoStatus, filtroStatus, statusVisto, statusTocado, statusDenunciado, postEditado, postSai, contaSai as anunciosContaSai } from './anuncios.js';
+import { hasAnuncios, anunciosApi, linkDoStatus, lojaDoStatus, filtroStatus, daFileira, statusVisto, statusTocado, statusDenunciado, postEditado, postSai, contaSai as anunciosContaSai } from './anuncios.js';
 import { hasVideo, videoRota, videoDoStatus, serveVideo, tiraVideo, videosDaConta, limpaVideos } from './statusvideo.js';
 import { hasColab, colabsDos, ehColab, temColab, estadosDe, estadoDo, colabPurge, colabBloqueio, convidar, colabApi, colabPessoas } from './colab.js';
 import { lojaApi, hasLoja, lojaAberta } from './loja.js';
@@ -2278,10 +2278,15 @@ async function listStories(env, user, ctx, brasil = false) {
     if (tier < g.tier) g.tier = tier;
     g.stories.push(st);
   }
+  /* anúncios do Painel do anunciante: entram na bolinha de quem anuncia (ou ganham uma), sem criar status no banco */
+  const comBotao = new Set([...groups.values()].filter((g) => g.stories.some((x) => x.venda)).map((g) => g.userId));
+  for (const { story, ...a } of await daFileira(env, user, comBotao)) {
+    const g = groups.get(a.userId); if (g) { g.last = g.stories[g.stories.length - 1].t; g.stories.push(story); } else groups.set(a.userId, { tier: 1.5, ...a, anon: false, mine: false, chat: false, stories: [story], last: story.t });
+  }
   const list = [...groups.values()];
   if (anon.stories.length) list.push(anon);
   anon.tier = 2; /* anônimos só vêm da minha região */
-  for (const g of list) { g.seen = g.stories.every((x) => x.seen); g.last = g.stories[g.stories.length - 1].t; }
+  for (const g of list) { g.seen = g.stories.every((x) => x.seen); g.last = g.last || g.stories[g.stories.length - 1].t; }
   /* ordem da fileira: de quem eu sigo (e o UniRad), da minha região e por último do resto do Brasil (os anúncios ficam entre quem eu sigo e a região).
      Em cada grupo: não vistos, quem tem plano (o selo verde que a lista já traz; o UniRad conta) e mais novos primeiro */
   const pl = (g) => (g.official || g.verde ? 0 : 1);
@@ -3776,7 +3781,7 @@ async function handle(req, env, ctx) {
       { const tc = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/turbo$/); if (tc && m === 'POST') return await turbinarCurso(env, user, tc[1]); }
       const cursoRes = await cursosApi(req, env, user, p, m, url, { temPlano, planoAberto, json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
       if (cursoRes) return cursoRes;
-      { const ar = await anunciosApi(req, env, user, p, m, { json, bad, readJson, HttpError, pwAllow, linkSeguro, acting: () => actingOfc(req, env, user),
+      { const ar = await anunciosApi(req, env, user, p, m, { json, bad, readJson, HttpError, pwAllow, linkSeguro, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); }, acting: () => actingOfc(req, env, user),
         umPost: async (id) => { const u = new URL('/api/posts?tb=1&one=' + id, url); const r = await listPosts0(u, env, user).catch(() => null); return r && r.status === 200 ? (await r.json()).posts[0] || null : null; },
         denuncia: async (mot, t) => { if (!DEN_MOTIVOS[mot]) throw bad('Escolha o motivo.'); await denuncia(env, user, t.replace('%s', DEN_MOTIVOS[mot])); } }); if (ar) return ar; }
       if (p.startsWith('/api/quiz/desafio')) { if (await actingOfc(req, env, user)) throw new HttpError(403, 'A conta do UniRad não joga o quiz.'); const dr = await desafioApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, origin: env.origin, limite: (k) => limit(env, k, user.id) }); if (dr) return dr; }

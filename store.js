@@ -291,10 +291,10 @@ const api = {
   viewStory(id) { return call('POST', `/stories/${id}/view`); },
   async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },
   zapStory(id, reaction, on) { return call('POST', `/stories/${id}/zap`, { reaction, on }); },
-  /* Patrocinado: anúncios do feed e Painel do anunciante */
+  /* Patrocinado: anúncios do Início e do status (l: 's') e Painel do anunciante */
   anuncios() { return call('GET', '/anuncios'); },
-  anVistos(ids) { return call('POST', '/anuncios/vistos', { ids }); },
-  anToque(id) { return call('POST', `/anuncios/${id}/toque`); },
+  anVistos(ids, l) { return call('POST', '/anuncios/vistos', { ids, ...(l ? { l } : {}) }); },
+  anToque(id, l) { return call('POST', `/anuncios/${id}/toque`, l ? { l } : {}); },
   anOculta(id, v) { return call('POST', `/anuncios/${id}/ocultar`, { v }); },
   anDenuncia(id, motivo) { return call('POST', `/anuncios/${id}/denunciar`, { motivo }); },
   anMeus() { return call('GET', '/anuncios/meus'); },

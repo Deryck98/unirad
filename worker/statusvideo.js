@@ -8,6 +8,7 @@
    - Assistir não lê nem grava nada aqui no banco: o arquivo sai direto do R2, em pedaços. */
 import { VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS } from '../limites.js';
 import { temPlano, ehFundador } from './selo.js';
+import { hasAnuncios } from './anuncios.js';
 const HORA = 3600000, DIA = 24 * HORA;
 export const VIDEO_KEY = /^[0-9a-f-]{36}\.(mp4|webm)$/;
 const PEDACO = 2 * 1024 * 1024; /* cada pedido de vídeo leva no máximo 2 MB: quem sai no começo não baixa o resto */
@@ -63,7 +64,11 @@ const OFC = 'unirad';
 /* de quem é a cota: atuando como UniRad, da conta UniRad; senão, da conta pessoal */
 export const contaVideo = (user) => (user.rxId === OFC ? OFC : user.id);
 /* vídeos publicados e ainda no ar desta conta nas últimas 24 h (status apagado sai da tabela e libera a vaga) */
-export const usados = async (env, conta) => (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories INDEXED BY idx_stories_user WHERE user_id = ? AND created_at > ? AND video IS NOT NULL').bind(conta, Date.now() - DIA).first()).n;
+export const usados = async (env, conta) => {
+  const d = Date.now() - DIA, a = (await env.DB.prepare('SELECT COUNT(*) AS n FROM stories INDEXED BY idx_stories_user WHERE user_id = ? AND created_at > ? AND video IS NOT NULL').bind(conta, d).first()).n;
+  /* anúncio em vídeo conta igual (índice idx_anuncios_dono) */
+  return a + ((await hasAnuncios(env)) ? (await env.DB.prepare("SELECT COUNT(*) AS n FROM anuncios WHERE user_id = ? AND criado_em > ? AND tipo = 'video'").bind(conta, d).first()).n : 0);
+};
 /* limite do dia pelo plano (os números ficam em limites.js). null = sem limite: o fundador, pessoal ou atuando como UniRad.
    Plano vencido: temPlano já devolve falso e volta ao limite de quem não tem plano. */
 export const limiteVideo = (user, conta) => (conta === OFC || ehFundador(user) ? null : temPlano(user, 'plus') ? VIDEO_DIA_PLUS : temPlano(user, 'basico') ? VIDEO_DIA_BASICO : VIDEO_DIA_MAX);
@@ -134,12 +139,21 @@ export async function serveVideo(req, env, key, HttpError) {
   try { o = await env.PHOTOS.get(r2(key), range ? { range } : {}); }
   catch (e) { const h = await env.PHOTOS.head(r2(key)); if (h && range) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${h.size}` } }); if (h) throw e; }
   if (!o) throw nao();
-  const resta = Math.floor((o.uploaded.getTime() + DIA - Date.now()) / 1000);
+  const resta = o.customMetadata && o.customMetadata.an ? DIA / 1000 : Math.floor((o.uploaded.getTime() + DIA - Date.now()) / 1000);
   const h = { 'content-type': o.httpMetadata?.contentType || 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': resta > 60 ? `private, max-age=${resta}, immutable` : 'no-store', 'x-content-type-options': 'nosniff' };
   if (!range) return new Response(o.body, { headers: { ...h, 'content-length': String(o.size) } });
   const ini = range.suffix ? Math.max(0, o.size - range.suffix) : range.offset, n = range.suffix ? o.size - ini : Math.min(range.length, o.size - ini);
   if (n <= 0) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${o.size}` } });
   return new Response(o.body, { status: 206, headers: { ...h, 'content-length': String(n), 'content-range': `bytes ${ini}-${ini + n - 1}/${o.size}` } });
+}
+
+/* anúncio em vídeo: fica enquanto o anúncio existir. Guarda uma cópia com chave própria, que a limpeza das 27 h não alcança
+   (ela só apaga o que está em story_videos); o arquivo enviado segue o caminho de sempre e some sozinho */
+export async function guardaVideo(env, key, HttpError) {
+  const o = await env.PHOTOS.get(r2(key)); if (!o) throw new HttpError(400, 'Vídeo inválido. Escolha de novo.');
+  const nova = crypto.randomUUID() + key.slice(36);
+  await env.PHOTOS.put(r2(nova), o.body, { httpMetadata: o.httpMetadata, customMetadata: { an: '1' } });
+  return nova;
 }
 
 /* status apagado ou vencido: o arquivo sai na hora (a linha fica até a limpeza, só para o teto de envios) */
