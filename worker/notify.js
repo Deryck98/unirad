@@ -86,6 +86,7 @@ export function textFor(type, actor, n = 1) {
     case 'comment': return n > 1 ? `${who} e mais ${n - 1} ${n > 2 ? 'pessoas comentaram' : 'pessoa comentou'} no seu post` : `${who} comentou no seu post`;
     case 'reply': return `${who} respondeu seu comentário`;
     case 'mention': return `${who} mencionou você`;
+    case 'colab': return `${who} convidou você para colaborar numa publicação`;
     case 'follow': return `${who} começou a seguir você`;
     case 'followback': return `${who} seguiu você de volta`;
     case 'request': return `${who} pediu para seguir você`;

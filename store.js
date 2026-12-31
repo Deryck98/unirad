@@ -458,6 +458,11 @@ const api = {
   editComment(id, text) { return call('PATCH', `/comments/${id}`, { text }); },
   deleteComment(id) { return call('DELETE', `/comments/${id}`); },
   editPost(id, text) { return call('PATCH', `/posts/${id}`, { text }); },
+  /* colaborador na publicação */
+  colabs(id) { return call('GET', `/posts/${id}/colab`); },
+  colabPessoas({ q, antes } = {}) { return call('GET', '/colab/pessoas' + qs({ q, antes })); },
+  colabConvida(id, convida, tira) { return call('POST', `/posts/${id}/colab`, { convida, tira }); },
+  colabResponde(id, r) { return call('POST', `/posts/${id}/colab`, { r }); },
   addDelay(d) { return call('POST', '/delays', d); }
 };
 

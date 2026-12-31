@@ -101,6 +101,7 @@ const ICONS = {
   poll: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
   up: '<polyline points="18 15 12 9 6 15"/>',
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+  sair: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   chev: '<polyline points="9 18 15 12 9 6"/>',
   chevd: '<polyline points="6 9 12 15 18 9"/>',
   tick: '<polyline points="20 6 9 17 4 12"/>',
@@ -509,20 +510,119 @@ async function uploadPostPhoto(blob, sobe = (b, o) => Store.upload(b, o)) {
   }
   return key;
 }
+/* COLABORADOR NA PUBLICAÇÃO: até 3 pessoas assinam junto com quem publicou. Regras no servidor (worker/colab.js).
+   Convite: na publicação nova ou em ⋮ > Editar. Chega no sino e na conversa; responder num lugar muda o outro na hora. */
+const cbPode = (id) => { const p = findPost((x) => x.id === id); return !!p && Store.mode === 'api' && p.mine && !isAnon(p.author) && !p.official && !p.community; };
+const cbDe = (p) => (p && !isAnon(p.author) && p.colabs) || [];
+const cbNome = (p) => { const n = cbDe(p).length; return n ? ` <button type="button" class="cbn" data-action="cb-lista" data-id="${esc(p.id)}">${n === 1 ? 'e <b>outra pessoa</b>' : `e outras <b>${n} pessoas</b>`}</button>` : ''; };
+const cbEspera = (p) => (p.mine && p.colabEspera && p.colabEspera.length ? `<div class="cbesp">${ic('clock', 15)}<span><b>Aguardando aceite</b> de ${p.colabEspera.map((x) => esc(x.name)).join(', ').replace(/, ([^,]*)$/, ' e $1')}<small>Só você vê isto</small></span></div>` : '');
+/* resposta dada agora neste aparelho: vale para os avisos e cartões feitos antes dela (t), enquanto o servidor não manda de novo */
+const cbEst = new Map();
+const cbSt = (id, st, t) => { const e = cbEst.get(id); return e && t <= e.t ? e.v : st; };
+const cbFim = (i, t, ok) => `<span class="cbfim${ok ? ' ok' : ''}">${ic(i, 16)} ${t}</span>`;
+const cbBot = (id, st0, t) => { const st = cbSt(id, st0, t); return st === 'ok' ? cbFim('check', 'Você aceitou', 1) : st === 'nao' ? cbFim('x', 'Você recusou') : st === 'saiu' ? cbFim('sair', 'Você saiu da colaboração') : st === 'venc' ? cbFim('clock', 'Convite vencido') : st !== 'pend' ? cbFim('x', 'Convite cancelado') : `<span class="cbab"><span class="nfol" role="button" tabindex="0" data-action="cb-ok" data-id="${esc(id)}" data-t="${Number(t)}">Aceitar</span><span class="nfol nout" role="button" tabindex="0" data-action="cb-nao" data-id="${esc(id)}" data-t="${Number(t)}">Recusar</span></span>`; };
+/* cartão do convite dentro da conversa */
+const CB_MEU = { ok: ['check', 'Convite aceito', 1], nao: ['x', 'Convite recusado'], saiu: ['sair', 'Saiu da colaboração'], venc: ['clock', 'Convite vencido'], pend: ['clock', 'Aguardando aceite'] };
+const cbCartao = (m) => { const c = m.colab, p = c.post; return `<div class="cbcc${m.mine ? ' me' : ''}"><small>${ic('users', 15)} ${m.mine ? 'Você convidou para colaborar' : 'Convite para colaborar'}</small>${p ? `<div class="cbcp" role="button" tabindex="0" data-action="cb-ver" data-id="${esc(p.id)}">${p.image ? `<img src="${esc(imgUrl(p.image))}" alt="">` : ''}<span><b>${esc(p.author)}</b>${esc(p.text)}</span></div>` : '<div class="cbcp"><span>Esta publicação não está mais disponível.</span></div>'}${m.mine ? cbFim(...(CB_MEU[c.st] || ['x', 'Convite cancelado'])) : cbLugar(p ? p.id : '', c.st, m.t)}</div>`; };
+/* janela "Colaboradores": os nomes já vêm com a publicação; o Seguir chega com a lista do servidor */
+function modalColabs() {
+  const c = ui.cb, p = c.p, l = c.l || [{ id: p.authorId, name: p.author, avatar: p.authorAvatar, verified: p.authorVerified, verde: p.authorVerde, student: p.authorStudent, dono: true, me: p.mine }, ...cbDe(p)];
+  const sub = (x) => [x.dono ? 'Quem publicou' : esc(x.role || ''), x.region ? esc(regionLabel(x.region).split(' · ')[0]) : ''].filter(Boolean).join(' · ');
+  return sheet('Colaboradores', `<div class="ulist">${l.map((x) => `<div class="frow ulrow qrrow">${avTap(avatar(x.name, x.avatar, 'sm'), x.id, x.name)}<span class="fname"${tapU(x.id, x.name)}><b>${nomeSelo(x.name, x)}</b><small class="muted">${sub(x) || '&nbsp;'}</small></span>${x.me ? '<small class="muted cbvc">Você</small>' : !x.state ? '' : `<button class="nfol ${x.state !== 'none' ? 'on' : ''}" data-action="cb-seg" data-id="${esc(x.id)}">${segNoCartao(x.state === 'none' ? '' : x.state)}</button>`}</div>`).join('')}</div>${c.erro ? `<p class="muted small center">${esc(c.erro)}</p>` : ''}`);
+}
+/* convidar: a mesma caixa na publicação nova e no Editar. de = quem já estava (só no Editar) */
+const cbNovo = (p) => ({ l: [...cbDe(p), ...((p && p.colabEspera) || []).map((x) => ({ ...x, esp: true }))], de: [...cbDe(p), ...((p && p.colabEspera) || [])].map((x) => x.id), q: '', ab: false, r: null });
+const cbLinhas = () => {
+  const c = ui.cbN, l = (c.r || []).filter((x) => !c.l.some((y) => y.id === x.id));
+  return c.erro ? `<p class="muted small cbnt">${esc(c.erro)} <button type="button" class="linkname" data-action="cb-denovo">Tentar de novo</button></p>` : !c.r ? '<p class="muted small cbnt" role="status">Procurando…</p>' : !l.length ? `<p class="muted small cbnt">${c.q ? 'Ninguém com esse nome entre quem você segue ou segue você.' : 'Quando você seguir alguém, ou alguém seguir você, a pessoa aparece aqui.'}</p>`
+    : l.map((x) => `<div class="frow ulrow qrrow">${avatar(x.name, x.avatar, 'sm')}<span class="fname"><b>${nomeSelo(x.name, x)}</b><small class="muted">${esc(x.role || '')}${x.region ? ' · ' + esc(regionLabel(x.region).split(' · ')[0]) : ''}</small></span><button type="button" class="nfol" data-action="cb-poe" data-id="${esc(x.id)}"${c.l.length >= 3 ? ' disabled' : ''}>Convidar</button></div>`).join('') + (c.next ? '<button type="button" class="btn out sm cbmais" data-action="cb-mais">Ver mais</button>' : '');
+};
+function cbCampo(some) {
+  if (Store.mode !== 'api') return '';
+  const c = ui.cbN || (ui.cbN = cbNovo());
+  return `<div class="cbbox" id="cbBox"${some ? ' hidden' : ''}><button type="button" class="cbbt" data-action="cb-abre" aria-expanded="${c.ab}">${ic('users', 20)}<span><b>Convidar colaborador</b><small>${c.l.length ? `${c.l.length} de 3` : 'Até 3 pessoas publicam junto com você'}</small></span>${ic('chev', 17)}</button>
+    ${c.l.length ? `<div class="cbchs">${c.l.map((x) => `<span class="cbch">${avatar(x.name, x.avatar, 'sm')}<b>${esc(x.name)}</b>${x.esp ? ic('clock', 13) : ''}<button type="button" data-action="cb-tira" data-id="${esc(x.id)}" aria-label="Tirar ${esc(x.name)}">${ic('x', 14)}</button></span>`).join('')}</div>` : ''}
+    ${c.ab ? `<div class="searchbar">${ic('search', 18)}<input id="cbq" type="search" placeholder="Pesquisar por nome" aria-label="Pesquisar colaborador por nome" value="${esc(c.q)}" autocomplete="off" enterkeyhint="search"></div><div class="ulist" id="cbAch">${cbLinhas()}</div><p class="muted small cbnt">Aparecem só pessoas que você segue ou que seguem você. ${ui.modal === 'edit' ? 'O convite sai quando você tocar em Salvar' : 'A publicação sai agora'}; o nome de cada uma entra quando ela aceitar. O convite vale por 7 dias.</p>` : ''}</div>`;
+}
+const cbRe = () => { const e = document.getElementById('cbBox'); if (e) e.outerHTML = cbCampo(e.hidden); };
+const cbReL = () => { const e = document.getElementById('cbAch'); if (e && ui.cbN) e.innerHTML = cbLinhas(); };
+let cbT = 0;
+async function cbBusca(mais) {
+  const c = ui.cbN, q = c.q, my = c.seq = (c.seq || 0) + 1; c.erro = ''; if (!mais) { c.r = null; cbReL(); }
+  try { const x = await Store.colabPessoas({ q, antes: mais ? c.next : '' }); if (my !== c.seq) return; c.r = mais ? c.r.concat(x.people.filter((y) => !c.r.some((z) => z.id === y.id))) : x.people; c.next = x.next; }
+  catch (e) { if (my !== c.seq) return; c.erro = msgDe(e); }
+  if (ui.cbN === c) cbReL();
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'cbq' && ui.cbN) { ui.cbN.q = e.target.value.trim(); clearTimeout(cbT); cbT = setTimeout(cbBusca, 300); } });
+/* anônima, oficial ou agendada não tem colaborador: a caixa some */
+const cbFora = () => ['anonChk', 'ofcChk', 'agdChk'].some((k) => { const e = document.getElementById(k); return e && e.checked; }) || !!ui.postComm;
+const cbVe = () => { const e = document.getElementById('cbBox'); if (e && document.getElementById('anonChk')) e.hidden = cbFora(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'cbq') { e.preventDefault(); e.target.blur(); } }); /* Enter na pesquisa não publica */
+document.addEventListener('change', cbVe); document.addEventListener('click', () => { if (document.getElementById('cbBox')) setTimeout(cbVe, 0); });
+/* troca os botões de todos os avisos e cartões deste convite que estão na tela */
+const cbPinta = (id, t) => { for (const w of document.querySelectorAll('[data-cbid]')) if (w.dataset.cbid === id && Number(w.dataset.t) <= t) w.innerHTML = cbBot(id, 'pend', Number(w.dataset.t)); };
+const cbLugar = (id, st, t) => `<span class="cblug" data-cbid="${esc(id)}" data-t="${Number(t)}">${cbBot(id, st, t)}</span>`;
+async function cbResponde(id, r, t) {
+  if (cbEst.has('_' + id)) return; cbEst.set('_' + id, 1); /* toque duplo: uma resposta só */
+  const antes = cbEst.get(id), agora = Math.max(Date.now(), t), poe = (v) => { if (v) cbEst.set(id, { v, t: agora }); else if (antes) cbEst.set(id, antes); else cbEst.delete(id); cbPinta(id, agora); };
+  poe(r === 'sair' ? 'saiu' : r);
+  try {
+    const x = await Store.colabResponde(id, r); poe(x.st);
+    toast(x.st === 'ok' ? 'Você agora colabora nesta publicação.' : x.st === 'nao' ? 'Convite recusado.' : x.st === 'saiu' ? 'Você saiu da colaboração.' : 'Este convite venceu.');
+    if (x.st === 'ok' || x.st === 'saiu') { ui.myPosts = null; if (ui.tab === 'perfil' && !ui.modal) render(); }
+    await syncPost(id);
+  } catch (e) { if (e.status === 404) { poe('canc'); toast(msgDe(e)); } else { poe(null); segFalha(e); } }
+  finally { cbEst.delete('_' + id); }
+}
+/* Salvar no Editar: a faixa do autor muda na hora e o envio vai por trás; falhou, volta ao que era */
+async function cbSalva(id, l, { convida, tira }) {
+  const ps = postsDe(id), antes = ps.map((p) => [p, p.colabs, p.colabEspera]), poe = (p, k, v) => { if (v && v.length) p[k] = v; else delete p[k]; };
+  for (const p of ps) { const aceitos = cbDe(p).filter((x) => l.some((y) => y.id === x.id)); poe(p, 'colabs', aceitos); poe(p, 'colabEspera', l.filter((x) => !aceitos.some((y) => y.id === x.id))); }
+  paintPost(id); feito(!convida.length ? 'Colaboradores atualizados.' : convida.length === 1 ? 'Convite enviado.' : 'Convites enviados.');
+  try { const x = await Store.colabConvida(id, convida, tira); if (x.convites < convida.length) toast('Um dos convites não foi enviado: a pessoa não pode ser convidada.'); }
+  catch (e) { for (const [p, a, b] of antes) { poe(p, 'colabs', a); poe(p, 'colabEspera', b); } paintPost(id); if (e.status === 429) toast(msgDe(e)); else segFalha(e); return; }
+  return syncPost(id);
+}
+async function cbLista(id) {
+  const p = findPost((x) => x.id === id); if (!p) return;
+  const c = ui.cb = { p, l: null, erro: '' }; if (ui.modal) openOver('colabs'); else openModal('colabs');
+  try { c.l = (await Store.colabs(id)).people; } catch (e) { c.erro = msgDe(e); }
+  if (ui.cb === c && ui.modal === 'colabs') render();
+}
+async function cbSegue(id) {
+  const x = ((ui.cb && ui.cb.l) || []).find((y) => y.id === id); if (!x || x.busy) return;
+  const prev = x.state, quer = prev === 'none', poe = (st) => { x.state = st; for (const b of document.querySelectorAll('[data-action="cb-seg"]')) if (b.dataset.id === id) { b.textContent = segNoCartao(st === 'none' ? '' : st); b.classList.toggle('on', st !== 'none'); } };
+  x.busy = 1; poe(!quer ? 'none' : x.private ? 'pending' : 'ok');
+  try { const st = await segVai(id, quer); poe(st); segPoe(id, st); } catch (e) { poe(prev); segFalha(e); } finally { x.busy = 0; }
+}
+function cbAcao(a, el) {
+  const id = el.dataset.id, c = ui.cbN;
+  if (a === 'cb-lista') cbLista(id);
+  else if (a === 'cb-seg') cbSegue(id);
+  else if (a === 'cb-ok' || a === 'cb-nao') cbResponde(id, a.slice(3), Number(el.dataset.t) || 0);
+  else if (a === 'cb-sair') { const pid = ui.menu.id; closeModal(); (async () => { if (await janelinha('Sair da colaboração', '<b>Sair da colaboração?</b><p class="envtx">O seu nome sai do alto da publicação e ela sai do seu perfil. Para voltar, só com um convite em outra publicação.</p><button type="button" class="btn big" data-why="ok">Sair</button><button type="button" class="btn big out" data-why="">Voltar</button>')) cbResponde(pid, 'sair', Date.now()); })(); }
+  else if (!c) return true;
+  else if (a === 'cb-abre') { c.ab = !c.ab; cbRe(); if (c.ab && !c.r) cbBusca(); }
+  else if (a === 'cb-denovo') cbBusca();
+  else if (a === 'cb-mais') cbBusca(true);
+  else if (a === 'cb-poe') { const x = (c.r || []).find((y) => y.id === id); if (x && c.l.length < 3 && !c.l.includes(x)) { c.l.push(x); const q = c.q; c.q = ''; cbRe(); if (q) cbBusca(); } }
+  else if (a === 'cb-tira') { c.l = c.l.filter((x) => x.id !== id); cbRe(); }
+  return true;
+}
 const cardHtmlLast = new Map(); /* último desenho de cada cartão (para trocar só ele) */
 function postCard(p) {
   rxVivo('post', p);
   const html = `<article class="post${ccEnc(p) ? ' ccenc' : ''}${p.image ? ' pmid' : ''}" data-pid="${esc(p.id)}">
-    <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
+    <div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : cbDe(p).length ? `<button type="button" class="cbav" data-action="cb-lista" data-id="${esc(p.id)}" aria-label="Ver colaboradores"><span class="cb2">${avatar(cbDe(p)[0].name, cbDe(p)[0].avatar)}</span><span class="cb1">${avatar(p.author, p.authorAvatar)}</span></button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div>
     <div class="pmain">
       ${p.turbo ? `<div class="rehead pturbo">${ic('bolt', 15)} Em destaque</div>` : ''}${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}${selo(p.sharedBy)}</button> compartilhou</div>` : ''}
       <div class="phead">
-        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}${titSelo(p.authorTitulo)}</span>
+        <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}${titSelo(p.authorTitulo)}${cbNome(p)}</span>
           <div class="pmeta muted small">${p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}${p.cat !== 'geral' && p.cat !== 'concursos' && CATS[p.cat] ? `<span class="pcat c-${p.cat}">${CATS[p.cat]}</span>` : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
-      ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}
+      ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}${cbEspera(p)}
       ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
       <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}${seloPost(p)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
@@ -563,7 +663,7 @@ function menuSheet() {
   const mv = m.mover ? `<button class="mi ccmi" data-action="cc-mover"><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Mover para Concursos</b><small class="muted">Muda o tipo, sem apagar nada</small></span></button>` : '';
   const items = mv + (m.mine
     ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' && !(m.kind === 'comment' && figKey(m.text)) ? it('menu-edit', 'edit', 'Editar') : '') + (m.turbo ? it('menu-turbo', 'bolt', m.turbo === 'on' ? 'Em destaque agora' : 'Turbinar post (Plus)') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
-    : it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
+    : (cbDe(findPost((x) => x.id === m.id)).some((x) => x.me) ? it('cb-sair', 'sair', 'Sair da colaboração') : '') + it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
 }
 
@@ -2285,7 +2385,7 @@ async function abreLoja(id) {
   catch (e) { if (ui.cuLoja && ui.cuLoja.id === id) ui.cuLoja = { id, err: msgDe(e, 'Esta loja não está disponível.') }; }
   if (ui.modal === 'loja') render();
 }
-MODAIS_EXTRA.loja = () => modalLoja(); VOLTA_UM.add('loja');
+MODAIS_EXTRA.colabs = () => modalColabs(); VOLTA_UM.add('colabs'); MODAIS_EXTRA.loja = () => modalLoja(); VOLTA_UM.add('loja');
 async function abreCurso(slug) {
   ui.cuv = { slug }; if (ui.modal) openOver('curso'); else openModal('curso');
   const v = ui.cuv;
@@ -5593,6 +5693,7 @@ function putPost(np) {
   for (const l of postHolders()) for (const p of l || []) {
     if (p.id !== np.id || done.has(p)) continue;
     done.add(p);
+    delete p.colabs; delete p.colabEspera; /* quem saiu não volta */
     /* campos que dependem de onde o post aparece (compartilhado por alguém, fixado no perfil) ficam como estão */
     const keep = { t: p.t, sharedBy: p.sharedBy, pinned: p.pinned };
     Object.assign(p, np, keep, keepComments(p, np));
@@ -7876,6 +7977,7 @@ function chatMsgsBase() {
     const cauda = novoDia || linha || !pv || pv.mine !== m.mine || pv.deleted || pv.fig || pv.stre;
     const nx = t.msgs[ix + 1], lastOfRun = !nx || nx.mine !== m.mine || dayLabel(nx.t) !== d;
     const wrapOt = (h) => m.mine ? h : `<div class="brow">${lastOfRun && t.other.id ? `<button type="button" class="bav" data-action="view-user" data-id="${t.other.id}" aria-label="Ver perfil de ${esc(fname(t.other.name))}">${chatAv(t.other, 'sm')}</button>` : '<span class="bav"></span>'}${h}</div>`;
+    if (m.colab && !m.deleted) { out += wrapOt(`<div class="cbmsg">${cbCartao(m)}<small class="muted cbh">${hm(m.t)}</small></div>`); continue; }
     if (m.stre && !m.deleted) { out += stReHtml(m, t) + rxRowHtml(m); continue; }
     if (m.fig && !m.deleted) { out += wrapOt(`<div class="bfig ${m.mine ? 'me' : 'ot'}${m.pending ? ' pend' : ''}${m.falhou ? ' falhou' : ''}" ${m.pending ? '' : `data-action="${m.falhou ? 'chat-retry' : 'chat-bub'}" data-id="${m.id}" tabindex="0"`} role="img" aria-label="Figurinha: ${esc(radNome(m.fig))}"><img src="/fig/rad/${m.fig}.svg" alt=""><small class="muted">${hm(m.t)}${m.falhou ? ' ' + msgTick(m, t) : ''}</small></div>`) + rxRowHtml(m); continue; }
     if (m.deleted) { out += wrapOt(`<div class="bub ${m.mine ? 'me' : 'ot'} del"><i>${m.mine ? 'Você apagou esta mensagem' : 'Mensagem apagada'}</i></div>`); continue; }
@@ -9349,6 +9451,7 @@ function modalNotifs() {
       case 'qdesafio': case 'qdvez': return `${w && w.id ? nm(w) : '<b>Um colega</b>'} ${n.type === 'qdvez' ? 'jogou o desafio do grupo. Sua vez!' : 'te desafiou no “Que exame é esse?”'}${n.snippet ? ` · ${esc(n.snippet)}` : ''}`;
       case 'stcontagem': return `${esc(n.text)}: <b>${esc(n.snippet || '')}</b>`;
       case 'vaga': return `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}`;
+      case 'colab': return `${quem} convidou você para colaborar numa publicação<span class="cbprev">${n.thumb ? `<img src="${esc(thumbUrl(n.thumb))}" alt="">` : ''}<span>${esc(n.pt)}${String(n.pt || '').length >= 60 ? '…' : ''}</span></span>${cbLugar(n.ref, n.st, n.t)}`;
       case 'cvint': return `${w ? `${quem} tem interesse no seu currículo` : `<b>${esc(n.text)}</b>`}${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}`;
       case 'cvlib': return `${w ? quem : 'Uma pessoa'} liberou o contato para você: <b>${esc(n.snippet || '')}</b>`;
       case 'msgreact': return w ? `${quem} reagiu à sua mensagem` : esc(n.text);
@@ -9384,7 +9487,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'desafio' ? 'data-action="des-abre"' : n.type === 'niver' ? (niverHoje() && n.t > niverHoje().ate - 864e5 ? 'data-action="niver-abre"' : '') : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'desafio' ? 'data-action="des-abre"' : n.type === 'niver' ? (niverHoje() && n.t > niverHoje().ate - 864e5 ? 'data-action="niver-abre"' : '') : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : (POSTREF.includes(n.type) || (n.type === 'colab' && n.st !== 'canc')) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
@@ -9772,7 +9875,7 @@ function modalPost() {
     </div>
     ${Store.mode === 'api' ? `<div class="photobox"><input type="file" id="photoIn" accept="image/*" multiple hidden>
       <button type="button" class="photobtn" data-action="pick-photo" id="photoBtn">${ic('camera', 20)} Adicionar foto ou print</button>
-      <div id="fotoStrip" class="fstrip" hidden></div><div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div>${exameAv('fotoAviso', true)}</div>` : ''}
+      <div id="fotoStrip" class="fstrip" hidden></div><div id="photoPrev" class="photoprev" hidden><img id="photoImg" alt="Prévia da foto"><button type="button" class="prevx" data-action="rm-photo" aria-label="Remover foto">${ic('x', 18)}</button></div>${exameAv('fotoAviso', true)}</div>` : ''}${cbCampo(inC || ui.postOfc || ui.user.anon || c === 'duvida')}
     <div class="chips" role="group" aria-label="Onde aparece" ${inC ? 'hidden' : ''}><button type="button" class="chip2 ${ui.postOfc ? '' : 'on'}" data-action="chip" data-for="scopeSel" data-v="regiao">Minha região</button><button type="button" class="chip2 ${ui.postOfc ? 'on' : ''}" data-action="chip" data-for="scopeSel" data-v="brasil">Brasil todo</button></div>
     <select name="scope" id="scopeSel" hidden><option value="regiao">Só na minha região</option><option value="brasil" ${ui.postOfc ? 'selected' : ''}>Brasil todo</option></select>
     ${ui.user.admin && !inC ? `<label class="anonbox ofcbox"><span class="anontxt"><b>Publicar como UniRad (oficial)</b><span class="muted small">Aparece com a marca do app, não com o seu nome.</span></span><input type="checkbox" class="sw" name="official" id="ofcChk" ${ui.postOfc ? 'checked' : ''}></label>` : ''}<label class="anonbox" id="anonBox" ${inC ? 'hidden' : ''}><span class="anontxt"><b>Publicar como anônimo</b><span class="muted small" id="anonHint"></span></span><input type="checkbox" class="sw" name="anon" id="anonChk" ${ui.user.anon || (c === 'duvida' && !ui.postOfc) ? 'checked' : ''}></label>
@@ -10597,7 +10700,7 @@ function render() {
   if (ui.sobrou && ui.modal !== 'post' && !(ui.stk || []).includes('post')) { fotosSobra(ui.sobrou); ui.sobrou = null; } /* fechou sem publicar */
   formSegura();
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'sabe' ? modalSabe() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>'}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {})) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'sabe' ? modalSabe() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>' + (cbPode(ui.editPost.id) ? cbCampo() : '')}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -10988,7 +11091,7 @@ function bindModal() {
   const ac = document.getElementById('anonChk');
   if (ac) {
     const hint = () => { if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? `Aparece como "${ui.user.student ? 'Estudante' : 'Profissional'} anônimo". Os colegas não saberão que foi você.` : `Aparece com seu nome: ${ui.user.name}`; };
-    ac.addEventListener('change', hint); hint();
+    ac.addEventListener('change', hint); hint(); cbVe();
   }
   ccContadores(); ccSugestao();
   const c = document.getElementById('catSel'); if (c && c.value === 'duvida') { c.dataset.dv = '1'; c.dataset.an = ui.user.anon ? '1' : ''; }
@@ -11224,6 +11327,8 @@ async function cliques(ev) {
     if (atuOn() && ATU_PESSOAL.has(a)) { toast('Saia do modo UniRad para fazer isso.'); return; }
     if (ui.user && ui.user.student && EST_NAO[a]) { toast(`${EST_NAO[a]}: ${CRTR_ONLY}.`); return; }
     if (a.startsWith('pg-') && (await pagAcao(a, el))) return; /* compra por Pix manual */
+    if (a === 'cb-ver') { const c = chatState(), m = c.cur && c.cur.msgs.find((x) => x.colab && x.colab.post && x.colab.post.id === el.dataset.id); if (m && chCel()) { ui.pvChat = { cid: c.cur.id, mid: m.id, post: m.colab.post.id }; chGuarda(); } openPost(el.dataset.id); return; }
+    if (a.startsWith('cb-') && cbAcao(a, el)) return;
     if (a.startsWith('lj-') && (await ljAcao(a, el))) return; /* Loja UniRad */
     if (a.startsWith('cv-') && a !== 'cv-rate' && (await cvAcao(a, el))) return; /* currículo digital (Plus) */
     if (a.startsWith('cc-') && ccAcao(a, el)) return;
@@ -12407,8 +12512,8 @@ async function cliques(ev) {
       return openModal('post');
     }
     if (a === 'rasc-descartar') return rascDescarta();
-    if (a === 'new-post') { ui.fotoSel = null; ui.fotos = []; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; rascAbre(); return openModal('post'); }
-    if (a === 'new-poll') { ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; rascAbre('', '', 'enquete'); return openModal('post'); }
+    if (a === 'new-post') { ui.cbN = null; ui.fotoSel = null; ui.fotos = []; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'geral'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; rascAbre(); return openModal('post'); }
+    if (a === 'new-poll') { ui.cbN = null; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; rascAbre('', '', 'enquete'); return openModal('post'); }
     if (a === 'estfix-open') {
       if (!isEst()) return;
       ui.estFix = null; openModal('estfix');
@@ -12470,7 +12575,7 @@ async function cliques(ev) {
       try { const r = await Store.turbinar(t.id); t.ate = r.ate; const p = findPost((x) => x.id === t.id); if (p) { p.turboAte = r.ate; p.turbo = true; } } catch (e) { t.busy = false; render(); return toast(msgDe(e)); }
       t.busy = false; return render();
     }
-    if (a === 'menu-edit') { const m = ui.menu; ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
+    if (a === 'menu-edit') { const m = ui.menu; ui.cbN = m.kind === 'comment' ? null : cbNovo(findPost((x) => x.id === m.id)); ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
     if (a === 'menu-report') { const m = ui.menu; closeModal(); return denunciaMotivo(m.kind, m.id); }
     if (a === 'menu-delete') {
       const m = ui.menu; closeModal();
@@ -12820,18 +12925,20 @@ document.addEventListener('submit', async (ev) => {
         ui.agd = null; closeModal(); toast(`Post agendado para ${fmtManaus(quando)} (horário de Manaus). Veja em Perfil > Posts agendados.`); return;
       }
       pub.liga();
-      let res;
+      let res; const colabs = ui.cbN && !cbFora() ? ui.cbN.l.map((x) => x.id) : [];
       try {
         /* cada foto sobe uma vez só; tentar de novo reaproveita as fotos e o id (não duplica) */
         const fx = await sobeFotos(pub.foto), image = fx.image; pub.texto();
         if (!ui.postTry || ui.postTry.text !== text) ui.postTry = { cid: newId(), text };
         if (d.get('official')) ui.ofcProf = null; /* o Perfil do UniRad recarrega com o post novo */
-        res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
+        res = await Store.addPost({ cid: ui.postTry.cid, community: ui.postComm || undefined, cat: ui.postComm ? 'geral' : cat, poll, concurso, image, ...(fx.fotos.length ? { fotos: fx.fotos } : {}), scope: String(d.get('scope')), anon: !!d.get('anon'), official: !!d.get('official'), ...(colabs.length ? { colabs } : {}), text, place: cat === 'vagas' ? String(d.get('place') || '').trim() : '', salary: cat === 'vagas' ? String(d.get('salary') || '').trim() : '', mentions: (ui.pmen || []).filter((m) => text.toLowerCase().includes('@' + m.name.toLowerCase())).map((m) => ({ id: m.id })) });
         rascApaga(); ui.pmen = []; ui.photoBlob = null; ui.photoKey = null; ui.postTry = null; ui.fotos = []; ui.sobrou = null;
       } catch (e) { return pub.falhou(e); }
       pub.volta();
       if (ui.postComm) { if (ui.user.posts === 0) ui.user.posts = 1; closeModal(); ui.postComm = null; toast('Publicado na comunidade.'); loadComm(); return; }
+      ui.cbN = null;
       if (d.get('official')) toast('Publicado!', false, 3500, true); else oiPublicou(!!d.get('anon'));
+      if (res && res.convites < colabs.length) toast('A publicação saiu, mas o convite não foi enviado. Tente em ⋮ > Editar.');
       if (ui.postVolta) { const n = ui.postVolta; ui.postVolta = 0; ui.postText = ''; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); }
       else if (ui.modal) { ui.modal = null; popSilently(); }
       const k0 = homeKey();
@@ -12893,8 +13000,10 @@ document.addEventListener('submit', async (ev) => {
       if (falta(f, [rMin('text', 3, f.dataset.type === 'comment' ? 'Escreva algo no comentário.' : 'Escreva algo na publicação.')])) return;
       busy(f, true);
       const cp = f.dataset.type === 'comment' ? postOfComment(f.dataset.id) : null;
-      try { await (f.dataset.type === 'comment' ? Store.editComment(f.dataset.id, t) : Store.editPost(f.dataset.id, t)); } finally { busy(f, false); }
-      closeModal(); feito('Editado.'); return syncPost(cp ? cp.id : f.dataset.type === 'comment' ? null : f.dataset.id);
+      /* colaboradores mudados no Editar: só o convite não marca a publicação como editada */
+      const cN = f.dataset.type === 'comment' ? null : ui.cbN, cb = cN && (cN.l.length !== cN.de.length || cN.l.some((x) => !cN.de.includes(x.id))) ? { convida: cN.l.filter((x) => !cN.de.includes(x.id)).map((x) => x.id), tira: cN.de.filter((x) => !cN.l.some((y) => y.id === x)) } : null;
+      try { await (f.dataset.type === 'comment' ? Store.editComment(f.dataset.id, t) : cb && ui.editPost.text.trim() === t ? null : Store.editPost(f.dataset.id, t)); } finally { busy(f, false); }
+      ui.cbN = null; closeModal(); if (cb) return cbSalva(f.dataset.id, cN.l, cb); feito('Editado.'); return syncPost(cp ? cp.id : f.dataset.type === 'comment' ? null : f.dataset.id);
     }
     if (kind === 'atupw') {
       if (falta(f, [rMin('password', 1, 'Digite a sua senha.')])) return;
