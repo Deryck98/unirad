@@ -4659,7 +4659,6 @@ html[data-theme=dark] :is(.dvr.ok,.cmt.dvtop){background:#12301f}html[data-theme
 .tmof{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}.tmof .tmon{margin:0;line-height:1.35}.tmof .tmon:not(:has(+.btn)){min-height:24px;flex-wrap:wrap;gap:0 5px}.tmof .btn{flex:none;width:auto;min-height:44px}
 .tmok{display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;background:var(--soft);font-size:var(--fs3)}.tmok svg{color:#2fa866;flex:none}.tmok b{font-weight:600}.tmok small{display:block;color:var(--muted);font-size:var(--fs1)}
 .rgs{display:grid;grid-template-columns:52px 1fr;gap:12px;align-items:center}.rgi{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-style:normal;background:var(--radb,#fff0c2)}html[data-theme=dark] .rgi{background:var(--radb,#3a2f0c)}.rgt small,.rgt b,.rgt span{display:block}.rgt small{color:var(--muted);font-size:var(--fs1);font-weight:600}.rgt b{font-size:var(--fs4);font-weight:600}.rgt span{font-size:var(--fs2);color:var(--muted);line-height:1.35}.rgs .btn{grid-column:1/3;width:100%;min-height:44px}
-@media (min-width:1024px){.idc{display:none}}
 
 /* aniversário: campo em Editar perfil, convite e faixa do Início, tela de parabéns e cartão */
 .nvl{display:grid;grid-template-columns:1fr 1.5fr 1.2fr;gap:8px}.nvl label{margin:0;min-width:0}.nvl select{margin:0}.nvl+p{margin-top:8px}.nvap{min-height:44px;margin:-10px 0;padding:0 4px;color:var(--red,#b3261e);font-weight:700}.nvap[hidden]{display:none}
@@ -4753,6 +4752,8 @@ html:root .nav .navplus svg{color:#fff}
 main.feed,main.prof{--card:var(--fb);--bg:var(--fb);--soft:var(--fs);--line:var(--fl);--line2:var(--fl2);background:var(--fb)}
 body:has(.shell main.feed),body:has(.shell main.prof){background:var(--fb)}
 html:root main.feed .stbar{border-bottom:1px solid var(--fl);padding-bottom:10px;box-shadow:none}
+}
+/* daqui: celular e computador (v383) */
 /* linha fina de atalhos, abaixo dos status */
 .atlin{display:flex;overflow-x:auto;padding:0 6px;background:var(--fb);scrollbar-width:none;overscroll-behavior-x:contain}.atlin::-webkit-scrollbar{display:none}
 .atlin button{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 9px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;font-size:13.5px;font-weight:500;white-space:nowrap}
@@ -4762,8 +4763,10 @@ main.feed .stname,main.feed .stname.b{font-weight:400;color:var(--muted)}
 main.feed .vtabs :is(button,label){font-weight:500;font-size:13.5px;padding-left:2px;padding-right:2px}main.feed .vtabs :is(button,label).on{font-weight:650;color:var(--text)}
 main.feed .vtabs.v4 .vmore{font-size:13px;padding:13px 10px 13px 2px;overflow:visible}
 main.feed .vtabs .on::after{height:2px;border-radius:2px}
+@media (max-width:1023px){
 html:root main.feed .post,html:root main.prof .myposts .post{margin-bottom:0;border-bottom:1px solid var(--fl);padding:12px 0 8px}
 html:root main.feed .post .name,html:root main.feed .post .name .linkname{font-weight:650}
+}
 main.feed .fins{margin-bottom:0;border-bottom:1px solid var(--fl)}
 main.feed .btn:not(.big){border-radius:10px;font-weight:650}
 main.feed>:is(.idc,.retroinv,.oi){margin-top:12px;margin-bottom:12px}
@@ -4788,6 +4791,7 @@ main.feed>:is(.idc,.retroinv,.oi){margin-top:12px;margin-bottom:12px}
 .cdn b{font-size:25px;font-weight:200;line-height:1.15;font-variant-numeric:tabular-nums}.cdn small{font-size:11px;color:var(--muted)}
 /* janelas dos cartões */
 .tmoj .tmo{margin:0;padding:0 0 8px;border:0;background:none}.tmoj .tmoh b{display:none}.sabej{margin:0;padding:0 0 8px;background:none}
+@media (max-width:1023px){
 .tmpcfg{width:100%;background:none;border-left:0;border-right:0;border-top:0;color:var(--text);font:inherit;text-align:left}
 /* atalhos no alto da busca */
 .srtopo{padding:10px 0 2px}.srtopo[hidden]{display:none}.sratal.seis{grid-template-columns:repeat(6,minmax(0,1fr))}.sratal.seis .atic{width:42px;height:42px}.srtopo .atic,html[data-theme=dark] .srtopo .atic{border:0;background:var(--soft)}.srtopo .atl{font-weight:500}
@@ -4830,9 +4834,12 @@ html:root .chatfs{--clida:#7fd0ff}html[data-theme=dark] .chltk.lida{color:var(--
 html:root .top .bbadge,html:root .nav .nbt{min-width:0;width:9px;height:9px;padding:0;border-radius:50%;background:var(--nov);color:transparent;font-size:0;line-height:0;overflow:hidden}
 html:root .top .bbadge{top:7px;left:calc(50% + 7px);right:auto}html:root .nav .nbt{top:12px;margin-left:6px;box-shadow:0 0 0 2px var(--fb)}
 body.combal #bbadge{visibility:hidden}
+}
+/* daqui: celular e computador (v383) */
 .balao{position:fixed;z-index:21;display:flex;align-items:center;gap:13px;height:38px;padding:0 15px;border:0;border-radius:19px;background:var(--nov);color:#fff;font:inherit;font-size:16px;font-weight:650;line-height:1;box-shadow:0 6px 18px rgba(10,20,45,.22);transform-origin:var(--px,60%) -8px;-webkit-tap-highlight-color:transparent}
 .balao::before{content:"";position:absolute;top:-5px;left:calc(var(--px,60%) - 7px);width:14px;height:14px;border-radius:3px;background:inherit;transform:rotate(45deg)}.balao::after{content:"";position:absolute;inset:-6px}
 .balao span{position:relative;display:flex;align-items:center;gap:5px}.balao svg{fill:currentColor;stroke-width:1.6}
+@media (max-width:1023px){
 /* contadores que continuam com número: só o número, em azul */
 html:root .chfab i,html:root .chatfs .chfil i,.ntb,.lrow .badge,.gbub .gn{background:none;border:0;box-shadow:none;color:var(--radt);font-weight:800;opacity:1}
 html:root .chfab i{top:-10px;right:-2px;padding:0;min-width:0;font-size:15px}html:root .chatfs .chfil button.on i{color:inherit}.ntb{font-size:13px;padding:0 0 0 5px;min-width:0}
@@ -4840,12 +4847,15 @@ html:root .chfab i{top:-10px;right:-2px;padding:0;min-width:0;font-size:15px}htm
 html:root .chatfs .chrow .chtx small{display:flex;min-width:0;padding-right:4px}.chult{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chatfs .chtx small time{flex:none;color:var(--muted);font-weight:400}
 html:root .chatfs .chrow.unr .chult{font-weight:650;color:var(--text)}
 html:root .chatfs .chrow .chdot{width:10px;height:10px;min-width:0;padding:0;border-radius:50%;background:var(--rad)}html:root[data-theme=dark] .chatfs .chrow .chdot{background:var(--radt)}
+}
+/* daqui: celular e computador (v383) */
 /* atalhos do Início: emoji num círculo de traço fino, todos numa fileira */
 .atlin{display:flex;justify-content:space-between;gap:0;padding:10px 14px 6px;overflow:visible}.atlin.seis{padding-left:8px;padding-right:8px}
 .atlin button{flex:0 0 auto;flex-direction:column;justify-content:flex-start;gap:6px;height:auto;min-width:48px;padding:0;font-size:12px;letter-spacing:-.15px;line-height:1.3}
 .atlin i{display:grid;place-items:center;width:48px;height:48px;border:1px solid rgba(var(--rad3),.38);border-radius:50%;font:normal 22px/1 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
 html[data-theme=dark] .atlin i{border-color:color-mix(in srgb,var(--radt) 42%,transparent)}
 .atlin button:active{background:none}.atlin button:active i{background:var(--fs)}.atlin [aria-pressed=true] i{border-color:var(--rad);box-shadow:0 0 0 1px var(--rad)}.atlin [aria-pressed=true]{color:var(--radt)}
+@media (max-width:1023px){
 /* traço mais fino nos ícones */
 html:root .post .actions .act svg,html:root .nav button:not(.navplus)>svg,.top .bell>svg,.cacts svg{stroke-width:1.6}html:root .nav button.on:not(.navplus)>svg{stroke-width:1.9}html:root .nav .navplus svg{stroke-width:2}
 }
@@ -4853,10 +4863,13 @@ html:root .post .actions .act svg,html:root .nav button:not(.navplus)>svg,.top .
    Selo: 14 px à vista em todos (azul, verde, Cortesia, Plus, Fundador, oficial e amarelo), 4 px depois do nome e no meio da altura das letras
    (.364em é metade da maiúscula). O desenho, o brilho e o toque de cada selo não mudam */
 @media (max-width:1023px){
+}
+/* daqui: celular e computador (v383) */
 .ochk[aria-label]:not(.onbl *),.vchk,.schk:not(.big,.onbcap){font-size:inherit;line-height:0;vertical-align:calc(.364em - var(--sl,8px))}
 .ochk[aria-label]:not(.onbl *){margin-left:3px}.ochk[aria-label]:not(.onbl *)>svg{display:block;width:16px;height:16px}
 .vchk{--sl:7.5px;margin-left:3.4px}.vchk>svg{display:block;width:15px;height:15px}
 .schk:not(.big,.onbcap){--sl:5px;width:14px;height:14px}.schk:not(.big,.onbcap)>svg{width:10px;height:10px}
+@media (max-width:1023px){
 /* feed: foto de 40 px com o anel fino, 10 px até o nome; nome comprido corta com "…" e o selo e os 3 pontinhos ficam no lugar */
 html:root .post .pcol .avbtn,html:root .post .pcol .avofc,html:root .post .pcol>.avatar{width:40px;height:40px}html:root .post .pcol .avbtn .avatar,html:root .post .pcol>.avatar{font-size:13px}
 html:root .post .phead{padding-left:48px;min-height:40px}html:root .post .pwho{flex:1}
@@ -4999,4 +5012,48 @@ html:not([data-toque]) .atlin button:focus-visible{outline-offset:3px}
 html:root :is(.homebtn,.atlin button,.atb,.vtabs button,.vtabs label,.top .ghost,.nav button:not(.navplus))[data-ap]{background:color-mix(in srgb,currentColor 12%,transparent);border-radius:12px}
 html:root .top .ghost[data-ap]{border-radius:50%}
 html:root :is(.pill.comm,.stav,.btn,.nav .navplus)[data-ap]{filter:brightness(.88)}
+}
+
+/* ===== O COMPUTADOR ACOMPANHA O CELULAR (v383, 1024 px ou mais) =====
+   Início limpo: status, atalhos, abas e publicações numa superfície só, com linhas finas; os cartões entram no meio do feed (feedCel).
+   As três colunas continuam. Fora do feed, as cores do computador são as de antes */
+@media (min-width:1024px){
+:root{--fb:#fff;--fs:#f3f5f9;--fl:#eceff4;--fl2:#e1e6ee;--nov:#e0245e;--azul:#0a6cff}
+:root[data-theme=dark]{--fb:#0b0f18;--fs:#161d2c;--fl:#1b2232;--fl2:#232c40}
+main.feed .atv,main.feed .atlin,#gsheet .atv{--blue:var(--azul)}
+.atlin{--rad:#0a6cff;--rad3:10,108,255;--radt:#0a5fe8}html[data-theme=dark] .atlin{--radt:#66b0ff}
+/* coluna do meio */
+.col>main.feed{--card:var(--fb);--bg:var(--fb);--soft:var(--fs);--line:var(--fl);--line2:var(--fl2);min-height:100vh;border:solid var(--fl2);border-width:0 1px}
+html:root .col>main.feed{background:var(--fb)}
+html:root main.feed .stbar{padding:16px 18px 12px;background:var(--fb);border-bottom:1px solid var(--fl);box-shadow:none}
+html:root main.feed .post{margin:0;border:0;border-bottom:1px solid var(--fl);border-radius:0;box-shadow:none;padding:14px 18px 6px;background:var(--fb)}
+html:root main.feed .post .actions{border-top:0}
+main.feed .fins{margin:0;border:0;border-bottom:1px solid var(--fl);border-radius:0;background:var(--fb)}
+.atlin,.atlin.seis{padding:14px 34px 10px}.atlin i{width:52px;height:52px;font-size:23px}
+main.feed .vtabs{top:0;background:var(--fb);border-bottom:1px solid var(--fl)}
+main.feed .atv:not(.cdf){margin:14px 18px;min-height:68px}
+/* avisos do app no meio do feed (instalar, confirmar o e-mail, relatar atraso): um cartão claro, como os de atividade */
+main.feed .fins:has(>.tcard){border:0;padding:0}
+main.feed .tcard{margin:14px 18px;padding:8px 6px 8px 14px;min-height:60px;gap:12px;border:1px solid var(--fl2);border-radius:16px;background:var(--fs);color:var(--text)}
+main.feed .tcard .tct{font-size:14px}main.feed .tcard :is(.tct,.tct b,.sgx,.instic){color:var(--text)}main.feed .tcard .btn.sm{background:var(--azul);color:#fff}
+/* cabeçalho da publicação, em toda tela: foto de 40 px; nome comprido corta com "…" e o selo e os 3 pontinhos ficam no lugar */
+html:root .post .pcol{width:auto}
+html:root .post .pcol :is(.avbtn,.avofc,.cbav),html:root .post .pcol>.avatar{width:40px;height:40px}html:root .post .pcol :is(.avbtn,.avofc){padding:1.5px}html:root .post .pcol .avatar{font-size:13px}
+html:root .post .pwho{flex:1;min-width:0}
+html:root .post .name,html:root main.feed .post .name{display:flex;gap:0;max-width:100%;min-width:0;font-size:15px;font-weight:600;line-height:1.3}
+html:root .post .name .linkname,html:root main.feed .post .name .linkname{display:block;flex:0 1 auto;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;overflow:clip visible}
+.ochk[data-brilha]{position:relative}
+/* menu: bolinha vermelha encostada no ícone (o número continua no texto, para o leitor de tela) */
+.nav button{position:relative}
+html:root .nav :is(#bbadge2,#dmbadge2,#bbadge3){position:absolute;left:32px;right:auto;top:9px;bottom:auto;margin:0;min-width:0;width:10px;height:10px;padding:0;border-radius:50%;background:var(--nov);color:transparent;font-size:0;line-height:0;overflow:hidden;box-shadow:0 0 0 2px var(--card)}
+html:root .nav button.on :is(#bbadge2,#dmbadge2,#bbadge3){box-shadow:0 0 0 2px var(--soft)}
+.nav [data-action=invite]{order:7}
+.balao.pc::before{left:-4px;top:12px}
+/* coluna da direita: o selo fica ao lado do nome, e nome comprido corta antes dele */
+.rcpu b{display:flex;align-items:center;min-width:0}.rcpu b>i{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis}.rcpu b>:is(.ochk,.vchk,.schk){display:inline-block;flex:none}
+main.feed>.idc,main.feed>:is(.retroinv,.oi){margin:14px 18px}main.feed .atfil{padding:10px 18px}main.feed>.cctabs{padding:4px 18px}
+.sabej .sabeim{max-height:44vh}
+/* Planos: a tela do celular numa janela no meio */
+.sheet.plf{width:480px;max-width:480px;height:auto;max-height:min(92vh,780px);border-radius:24px;overflow:hidden auto}.sheet.plf .grab{display:none}.sheet.plf .plpe{margin-top:8px}.plhero,.plart{border-radius:24px 24px 0 0}
+.plpasso{position:absolute;top:92px;z-index:4;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--card);color:var(--text);box-shadow:0 2px 8px rgba(10,20,40,.25)}.plpasso.a{left:14px}.plpasso.a svg{transform:rotate(180deg)}.plpasso.p{right:14px}.plpasso[hidden]{display:none!important}
 }

@@ -1,5 +1,5 @@
 /* Atalhos de volta no Início (celular): uma linha fina, logo abaixo dos status, que desliza para o lado.
-   Pessoas, Cursos, Loja (só para quem já a via), Agenda, Comunidades e Vagas; os mesmos continuam na busca; computador igual a antes.
+   Pessoas, Cursos, Loja (só para quem já a via), Agenda, Comunidades e Vagas; os mesmos continuam na busca; computador com a mesma fileira (v383).
    Uso: node testes/atalhos-inicio.cjs (TEMA=claro|escuro, LARGURA=390|360, CAPTURA=pasta salva as imagens) */
 const { chromium, devices } = require('playwright'), { execSync } = require('child_process'), fs = require('fs'), path = require('path');
 const B = 'http://127.0.0.1:8787', ROOT = path.join(__dirname, '..'), sleep = (m) => new Promise((r) => setTimeout(r, m)), CAP = process.env.CAPTURA || '';
@@ -44,6 +44,6 @@ const SEM = 'Pessoas,Cursos,Agenda,Comunidades,Vagas', COM = 'Pessoas,Cursos,Loj
     await p.goBack(); await sleep(500); check(`${t0}sem os cartões grandes no alto`, await p.locator('main.feed :is(.descard,.qzcard,.qzfaixa,.mconv,.tmpcd,.nvinv)').count() === 0); check(`${t0}sem erro na página (Loja)`, !V.err.length, V.err.join('|')); await V.fim();
   };
   for (const tema of process.env.TEMA ? [process.env.TEMA] : ['claro', 'escuro']) await Promise.all((process.env.LARGURA ? [Number(process.env.LARGURA)] : [390, 360]).map((W) => caso(tema, W)));
-  const P = await tela('claro', 1280, { pc: true, loja: true }); check('computador: como antes, sem a linha nova', !(await P.p.$('.atlin')) && !!(await P.p.$('.pills'))); await P.fim();
+  const P = await tela('claro', 1280, { pc: true, loja: true }); check('computador: a mesma fileira de atalhos (v383)', (await P.p.$$('.atlin button')).length === 6 && !(await P.p.$('.pills'))); await P.fim();
   await br.close(); console.log(`\n${ok} OK, ${ruim} falha(s)`); process.exit(ruim ? 1 : 0);
 })().catch((e) => { console.error('ERRO', e.stack); process.exit(1); });

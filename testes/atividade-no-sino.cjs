@@ -1,6 +1,6 @@
 /* Atividade do dia também na lista do raiozinho, e cartão de destaque no feed (celular):
    desde a v376, na lista é sempre o quiz do dia (o cartão fixo depois da 3ª publicação); anel do status novo gira colorido; some para quem já fez, para quem tocou no X e se o aviso do quiz ou do desafio
-   já chegou hoje; o voltar volta para a lista; nada é gravado no banco; computador igual a antes.
+   já chegou hoje; o voltar volta para a lista; nada é gravado no banco; computador com o mesmo cartão (v383).
    Uso: node testes/atividade-no-sino.cjs (TEMA=claro|escuro, LARGURA=390|360, CAPTURA=pasta salva as imagens) */
 const { chromium, devices } = require('playwright'), { execSync } = require('child_process'), fs = require('fs'), path = require('path');
 const B = 'http://127.0.0.1:8787', ROOT = path.join(__dirname, '..'), sleep = (m) => new Promise((r) => setTimeout(r, m)), CAP = process.env.CAPTURA || '', W = Number(process.env.LARGURA || 390), DIA = 864e5;
@@ -63,6 +63,6 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
     check(`${t0}nada foi gravado no banco`, antes() === n0);
   };
   for (const t of process.env.TEMA ? [process.env.TEMA] : ['claro', 'escuro']) await caso(t);
-  const P = await tela('claro', { quando: dia(0), pc: true }); await P.ac('open-notifs'); await sleep(800); check('computador: a lista fica como antes', !!(await P.p.$('.ntitle')) && !(await P.p.$('.atv'))); await P.fim();
+  const P = await tela('claro', { quando: dia(0), pc: true }); await P.ac('open-notifs'); await sleep(800); check('computador: o quiz do dia também na lista (v383)', !!(await P.p.$('.ntitle')) && !!(await P.p.$('#gsheet .atv'))); await P.fim();
   await br.close(); console.log(`\n${ok} OK, ${ruim} falha(s)`); process.exit(ruim ? 1 : 0);
 })().catch((e) => { console.error('ERRO', e.stack); process.exit(1); });

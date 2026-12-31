@@ -2,7 +2,7 @@
    1) segurar o ⚡ solta mini raios junto com as reações; 2) seguir: brilho no botão; 3) o sino balança e o número pula quando aumenta;
    4) um brilho passa no selo ao abrir o perfil de quem tem o selo verde; 5) confete nas conquistas (25 raios), uma vez; 6) o anel gira enquanto há status novo;
    7) vibração curta no Android, com chave em Configurações.
-   Só transform e opacity, nada em laço, "reduzir movimento" e computador sem nada, e o ⚡, o voto e o seguir valem na hora.
+   Só transform e opacity, nada em laço, "reduzir movimento" sem nada, computador só com o brilho do selo (v383), e o ⚡, o voto e o seguir valem na hora.
    Contas inventadas. Antes: falha. Depois: passa.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/movimentos-pequenos.cjs */
 const { chromium, devices } = require('playwright');
@@ -97,7 +97,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   for (const [nome, o] of [['reduzir movimento', { mov: 'reduce' }], ['computador', { W: 1280 }]]) um(nome, async (V) => {
     const T = await tela(V, { ...o, me: (u) => { u.unread = 3; } }); await sleep(1800); if (!o.W) { const s = await T.dedo(like, 700); check(nome + ': segurar abre as reações, sem mini raios', !!(await T.pg.$('#rxpick')) && !(await T.pg.$('.mvfs'))); await s(); await T.pg.mouse.click(200, 5); await sleep(700); }
-    await perfil(T); await T.pg.waitForSelector('.overlay #ufollow'); await sleep(900); const tx = await T.pg.evaluate(() => { const b = document.querySelector('#ufollow'); b.click(); return document.querySelector('#ufollow').textContent.trim(); }); await sleep(120); const l = (await T.tudo()).filter((x) => /mv|bbadge|stav/.test(x.e) || x.pai === 'open-notifs' || x.p); check(nome + ': nenhum movimento novo, só o estado final', !l.length && !(await T.pg.$('.mvsg,.mvsl,.mvfs')) && tx === 'Seguindo', JSON.stringify([tx, l])); await T.pg.evaluate(() => document.querySelector('#ufollow').click()); await sleep(500); await T.c.close();
+    await perfil(T); await T.pg.waitForSelector('.overlay #ufollow'); await sleep(900); const tx = await T.pg.evaluate(() => { const b = document.querySelector('#ufollow'); b.click(); return document.querySelector('#ufollow').textContent.trim(); }); await sleep(120); const l = (await T.tudo()).filter((x) => !(o.W && x.e === 'mvsl') && (/mv|bbadge|stav/.test(x.e) || x.pai === 'open-notifs' || x.p)); /* v383: no computador, só o brilho do selo */ check(nome + ': nenhum movimento novo, só o estado final', !l.length && !(await T.pg.$(o.W ? '.mvsg,.mvfs' : '.mvsg,.mvsl,.mvfs')) && tx === 'Seguindo', JSON.stringify([tx, l])); await T.pg.evaluate(() => document.querySelector('#ufollow').click()); await sleep(500); await T.c.close();
   });
   await Promise.all([0, 1, 2].map(async () => { while (fila.length) await fila.shift()(); }));
   await br.close(); console.log(`\n${ok} OK, ${fail} FALHA`); process.exit(fail ? 1 : 0);

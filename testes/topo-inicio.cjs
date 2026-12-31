@@ -121,7 +121,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --json --
     const X = await abre(U.st, 'claro', { viewport: { width: 1280, height: 860 } });
     const t = await topo(X.pg);
     const lado = await X.pg.evaluate(() => [...document.querySelectorAll('.nav .dk[data-action="open-admin"]')].filter((e) => e.getBoundingClientRect().width > 0).length);
-    check(`computador, ${quem}: sem Painel no topo do Início; Pessoas e Convidar colegas inteiros`, !t.painelNoTopo && !!(t.convidar && t.convidar.inteiro && t.pessoas && t.pessoas.inteiro), JSON.stringify(t));
+    check(`computador, ${quem}: sem Painel no topo do Início; Pessoas nos atalhos e Convidar colegas no menu`, !t.painelNoTopo && await X.pg.isVisible('.atlin [data-action="open-people"]') && await X.pg.isVisible('.nav [data-action="invite"]'), JSON.stringify(t));
     check(`computador, ${quem}: Painel no menu lateral ${fund ? 'aparece' : 'não aparece'}`, fund ? lado === 1 : lado === 0 && t.painelVisivel === 0, String(lado));
     const p = await perfil(X.pg);
     check(`computador, ${quem}: Configurações com Aparência${fund ? ' e Painel do fundador' : ', sem Painel'}`, p.aparencia.length === 3 && (fund ? p.painel.length === 1 : p.painel.length === 0), JSON.stringify(p));
