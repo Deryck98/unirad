@@ -55,7 +55,7 @@ const AUDIT = () => {
       ['busca', async () => { await home(); await tap('.top [data-action="open-search"], .nav [data-action="open-search"]'); }],
       ['avisos', async () => { await home(); await tap('.top [data-action="open-notifs"], .nav [data-action="open-notifs"]'); }],
       ['conversa', async () => { await home(); await tap('.top [data-action="open-inbox"], .nav [data-action="open-inbox"]'); await tap('[data-action="chat-open"]'); }],
-      ['agenda', async () => { await home(); await tap('[data-action="open-agenda"]'); }],
+      ['agenda', async () => { await home(); await tap('.top [data-action="open-search"]'); await tap('#srtopo [data-to="open-agenda"]'); }],
       ['publicar', async () => { await home(); await tap('[data-action="new-post"]'); }]];
     const th = esc ? 'escuro' : 'claro';
     for (const [n, go] of steps) {

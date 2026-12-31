@@ -1,7 +1,7 @@
 /* Barra de baixo nova (pedido de 22/12/2026), só celular (até 1023 px):
    fundo liso (branco no claro, #0c111c no escuro) com linha fina em cima, sem pílula nem sombra; ícones de contorno de 26 px,
-   inativo cinza, ativo azul-marinho (branco no escuro) com traço amarelo curto embaixo (16x3); todos reservam o espaço do traço (nada pula);
-   + amarelo 46x34 (raio 14) dentro da barra; Alertas com bolinha vermelha e o número de novidades de Atrasos (máx. "9+"), sem avisos nada;
+   inativo cinza, ativo azul-marinho (branco no escuro) mais forte, sem traço embaixo (desde a v373);
+   + amarelo 44x32 (raio 12) dentro da barra; Alertas com bolinha vermelha e o número de novidades de Atrasos (máx. "9+"), sem avisos nada;
    Perfil com a foto pequena (26 px) no lugar do ícone, anel fino quando ativo; sem foto, ícone de pessoa; toque de 44 px.
    A barra continua escondida no status em tela cheia e na câmera. Telas 390x844 e 360x780, claro e escuro. Contas e textos inventados.
    Antes: falha. Depois: passa.
@@ -61,11 +61,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await toque(pg, `nav.nav [data-t="${t}"]`); await sleep(500);
         const b = await barra(pg); pos.push(JSON.stringify(b.itens.map((x) => [x.ix, x.iy, x.iw])) + b.h);
         const ab = b.itens.filter((x) => x.t !== 'new-post'), plus = b.itens.find((x) => x.t === 'new-post');
-        check(`${tag}: aba ${t}: só ela com o traço amarelo 16x3; as outras reservam o espaço sem cor`, ab.length === 4 && ab.every((x) => (x.t === t) === x.on) && ab.every((x) => x.traco === (x.on ? '16pxx3px rgb(245, 179, 1)' : '16pxx3px rgba(0, 0, 0, 0)')), JSON.stringify(ab.map((x) => [x.t, x.on, x.traco])));
+        check(`${tag}: aba ${t}: só ela acesa, sem o traço amarelo (traço fino, v373)`, ab.length === 4 && ab.every((x) => (x.t === t) === x.on) && ab.every((x) => !/245, 179, 1/.test(x.traco)), JSON.stringify(ab.map((x) => [x.t, x.on, x.traco])));
         const ativoCor = escuro ? 'rgb(255, 255, 255)' : 'rgb(11, 31, 58)', inCor = escuro ? 'rgb(139, 148, 165)' : 'rgb(107, 114, 128)';
         check(`${tag}: aba ${t}: ativo ${escuro ? 'branco' : 'azul-marinho'}, inativos cinza, sem pílula`, ab.every((x) => !x.pilula && x.icoBg === 'rgba(0, 0, 0, 0)' && x.bg === 'rgba(0, 0, 0, 0)' && (x.ico === 'IMG' || x.cor === (x.on ? ativoCor : inCor))), JSON.stringify(ab.map((x) => [x.t, x.cor, x.pilula, x.icoBg, x.bg])));
         check(`${tag}: aba ${t}: fundo liso, linha fina em cima, sem sombra, 56 a 60 px`, b.bg === (escuro ? 'rgb(12, 17, 28)' : 'rgb(255, 255, 255)') && /^1px /.test(b.bt) && b.sombra === 'none' && b.h >= 56 && b.h <= 60, JSON.stringify([b.bg, b.bt, b.sombra, b.h]));
-        check(`${tag}: aba ${t}: + amarelo 46x34 raio 14 dentro da barra; toque de 44 px em cada item`, !!plus && plus.w === 46 && plus.h === 34 && plus.raio === '14px' && plus.bg === 'rgb(245, 179, 1)' && plus.btop >= b.top && ab.every((x) => x.w >= 44 && x.h >= 44 && x.aria), JSON.stringify([plus, ab.map((x) => [x.w, x.h, x.aria])]));
+        check(`${tag}: aba ${t}: + amarelo 44x32 raio 12 dentro da barra; toque de 44 px em cada item`, !!plus && plus.w === 44 && plus.h === 32 && plus.raio === '12px' && plus.bg === 'rgb(245, 179, 1)' && plus.btop >= b.top && ab.every((x) => x.w >= 44 && x.h >= 44 && x.aria), JSON.stringify([plus, ab.map((x) => [x.w, x.h, x.aria])]));
         if (t === 'perfil') check(`${tag}: Perfil ativo: a foto pequena (26 px) com anel fino ${escuro ? 'branco' : 'azul-marinho'}`, ab[3].ico === 'IMG' && ab[3].iw === 26 && ab[3].anel.includes(escuro ? 'rgb(255, 255, 255)' : 'rgb(11, 31, 58)'), JSON.stringify(ab[3]));
         if (t === 'inicio') { const p = ab.find((x) => x.t === 'perfil'); check(`${tag}: Perfil inativo: a foto, sem anel`, p.ico === 'IMG' && p.iw === 26 && p.anel === 'none', JSON.stringify(p)); }
         if (CAP && W === 390 && (t === 'inicio' || t === 'perfil')) await pg.screenshot({ path: path.join(DIR, `${t === 'inicio' ? '1-inicio-ativo' : '2-perfil-ativo'}-${tema}.png`), clip: { x: 0, y: H - 160, width: W, height: 160 } });

@@ -111,10 +111,10 @@ const diaBr = (t = Date.now()) => new Date(t - 3 * 3600000).toISOString().slice(
   check('lembrete: só sequência de 2 dias ou mais', /q\.seq >= 2/.test(srcq));
 
   /* tela (iPhone 13) */
-  await X.pg.goto(B + '/'); await X.pg.waitForSelector('.qzcard', { timeout: 20000 }).catch(() => {});
-  const card = await X.pg.evaluate(() => { const c = document.querySelector('.qzcard'), s = document.querySelector('.stbar'); return c ? { txt: c.innerText, logo: !!(s && s.nextElementSibling === c) } : null; });
-  check('Início: cartão "Que exame é esse?" logo abaixo dos status', card && card.logo && /Que exame é esse\?/.test(card.txt) && /Jogar agora/.test(card.txt), JSON.stringify(card));
-  await X.pg.click('.qzcard [data-action="qz-abrir"]'); await X.pg.waitForSelector('.sheet.qzfull', { timeout: 8000 }).catch(() => {});
+  await X.pg.goto(B + '/'); await X.pg.waitForSelector('main .vtabs', { timeout: 20000 }).catch(() => {}); await X.pg.waitForTimeout(900);
+  const abreQz = () => X.pg.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'qz-abrir'; document.body.appendChild(b); b.click(); b.remove(); });
+  check('Início: sem o cartão grande no alto (v373)', await X.pg.locator('.qzcard,.qzfaixa').count() === 0);
+  await abreQz(); await X.pg.waitForSelector('.sheet.qzfull', { timeout: 8000 }).catch(() => {});
   const tela = await X.pg.evaluate(() => { const s = document.querySelector('.sheet.qzfull'); if (!s) return null; const r = s.getBoundingClientRect(); return { h: r.height, vh: innerHeight, img: !!s.querySelector('.qzimg img'), cred: (s.querySelector('.qzcred') || {}).innerText || '', ops: s.querySelectorAll('.qzop').length, prog: s.querySelectorAll('.qzprog i.on, .qzprog i.cur').length }; });
   check('tela cheia com a 3ª pergunta (as outras já respondidas), 4 opções', tela && tela.h >= tela.vh - 2 && tela.ops === 4 && tela.prog === 3, JSON.stringify(tela));
   check('crédito e licença na tela, com link da fonte', tela && /Autor de teste/.test(tela.cred) && /CC0/.test(tela.cred) && /ver fonte/.test(tela.cred));
@@ -132,13 +132,11 @@ const diaBr = (t = Date.now()) => new Date(t - 3 * 3600000).toISOString().slice(
   await X.pg.goBack(); await X.pg.waitForTimeout(500);
   check('voltar de novo fecha o quiz', await X.pg.locator('.qzfull').count() === 0);
   /* deslizar para baixo fecha (igual às outras janelas que sobem de baixo) */
-  if (!(await X.pg.locator('.qzcard').count())) { await X.pg.click('.qzselo'); await X.pg.waitForTimeout(300); } /* depois de jogar, o cartão começa recolhido */
-  await X.pg.click('.qzcard [data-action="qz-abrir"]'); await X.pg.waitForSelector('.sheet.qzfull');
+  await abreQz(); await X.pg.waitForSelector('.sheet.qzfull');
   await X.pg.evaluate(() => { const s = document.getElementById('gsheet'), t = (y) => new Touch({ identifier: 1, target: s, clientX: 200, clientY: y }); s.dispatchEvent(new TouchEvent('touchstart', { touches: [t(120)], bubbles: true })); for (let y = 140; y <= 520; y += 40) s.dispatchEvent(new TouchEvent('touchmove', { touches: [t(y)], bubbles: true, cancelable: true })); s.dispatchEvent(new TouchEvent('touchend', { changedTouches: [t(520)], bubbles: true })); });
   await X.pg.waitForTimeout(700);
   check('deslizar para baixo fecha o quiz', await X.pg.locator('.qzfull').count() === 0);
-  if (!(await X.pg.locator('.qzcard').count())) { await X.pg.click('.qzselo'); await X.pg.waitForTimeout(300); }
-  check('Início depois de jogar: "Volte amanhã"', /Volte amanhã/.test(await X.pg.evaluate(() => (document.querySelector('.qzcard') || {}).innerText || '')));
+  check('Início depois de jogar: nenhum cartão do quiz', await X.pg.locator('.qzcard,.qzfaixa,.atv[data-k="quiz"]').count() === 0);
   await X.pg.click('.nav [data-action="tab"][data-t="perfil"]').catch(() => {});
   await X.pg.waitForSelector('.qzperfil', { timeout: 8000 }).catch(() => {});
   const pf = await X.pg.evaluate(() => { const p = document.querySelector('.qzperfil'); return p ? { n: p.querySelectorAll('.qzmed span').length, t: p.innerText } : null; });

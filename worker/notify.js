@@ -109,6 +109,7 @@ export function textFor(type, actor, n = 1) {
     case 'qdesafio': return `${actor || 'Um colega'} te desafiou no “Que exame é esse?”`;
     case 'qdvez': return `${actor || 'Um colega'} jogou o desafio do grupo. Sua vez!`;
     case 'qdres': return 'Saiu o resultado do desafio do quiz';
+    case 'desafio': return 'Desafio da semana';
     case 'quiz': return 'Sua sequência no “Que exame é esse?” vai acabar hoje. Jogue as 3 perguntas';
     case 'ofcdm': return `${who} respondeu à mensagem do UniRad`;
     case 'newuser': return `Novo cadastro: ${actor || 'um profissional'}`;

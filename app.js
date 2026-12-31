@@ -5,7 +5,7 @@ import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, V
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
-import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
+import { temporadaDe, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
 import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG, usaLista } from './semana.js';
 import { BINGO, BRINCA_BG, DIA_BARRAS, DIA_INICIO, DIA_LAUDOS, bingoCartela, bingoDia, bingoFalta, bingoFeitas, bingoTem, bingoTexto, diaDe, diaFrase, diaTexto } from './brincadeiras.js';
 import { INCIDENCIAS, incidenciaDe } from './incidencias.js';
@@ -632,10 +632,14 @@ function srhHtml() {
 }
 /* Lote 4: busca vazia que sugere: recentes, "Em alta" (o mesmo do Início) e atalhos. Custo zero no banco. */
 const SR_ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cursos'], ['vagas', '💼', 'Vagas'], ['open-comms', '💬', 'Comunidades'], ['open-agenda', '📅', 'Agenda']];
+/* no celular os atalhos saíram do Início e ficam no alto da busca, logo abaixo do campo; somem enquanto a pessoa escreve */
+const SR_ORDEM = ['open-people', 'cu-vitrine', 'open-agenda', 'open-comms', 'vagas', 'lj-abrir'];
+const srAtalhos = () => { const l = ui.user && ui.user.loja ? [...SR_ATALHOS, ['lj-abrir', '🛍️', 'Loja']] : SR_ATALHOS; return `<div class="sratal${celular() && l.length > 5 ? ' seis' : ''}" role="group" aria-label="Atalhos">${(celular() ? SR_ORDEM.map((k) => l.find((x) => x[0] === k)).filter(Boolean) : l).map(([a, e, t]) => `<button type="button" class="sratb" data-action="sr-atalho" data-to="${a}"><span class="atic" aria-hidden="true">${e}</span><span class="atl">${t}</span></button>`).join('')}</div>`; };
+const srTopo = () => (celular() && Store.mode === 'api' && !(ui.sr && ui.sr.volta) ? `<div class="srtopo" id="srtopo"${ui.sr && ui.sr.q.trim().length ? ' hidden' : ''}>${srAtalhos()}</div>` : '');
 function srVazia() {
   const tr = (ui.trend || []).slice(0, 8);
   const alta = tr.length ? `<div class="srhh"><span class="srh">Em alta</span></div><div class="srtags">${tr.map((t) => `<button class="htag" data-action="sr-tag" data-tag="${esc(t.tag)}">#${esc(t.tag)}</button>`).join('')}</div>` : '';
-  const at = Store.mode === 'api' ? `<div class="srhh"><span class="srh">Atalhos</span></div><div class="sratal">${(ui.user && ui.user.loja ? [...SR_ATALHOS, ['lj-abrir', '🛍️', 'Loja']] : SR_ATALHOS).map(([a, e, l]) => `<button type="button" class="sratb" data-action="sr-atalho" data-to="${a}"><span class="atic" aria-hidden="true">${e}</span><span class="atl">${l}</span></button>`).join('')}</div>` : '';
+  const at = Store.mode === 'api' && (!celular() || (ui.sr && ui.sr.volta)) ? `<div class="srhh"><span class="srh">Atalhos</span></div>${srAtalhos()}` : '';
   const rec = srhHtml();
   return rec || alta || at ? rec + alta + at : emptyState('search', 'Busque no UniRad', 'Pessoas, posts, vagas e cursos. Digite pelo menos 2 letras.');
 }
@@ -665,13 +669,13 @@ function srResults() {
 }
 function modalSearch() {
   const s = ui.sr || { q: '', type: 'tudo' };
-  return sheet('Buscar', `<div class="searchbar">${ic('search', 18)}<input id="srq" type="search" placeholder="Buscar pessoas, posts, vagas…" value="${esc(s.q)}" autocomplete="off" enterkeyhint="search"></div>
+  return sheet('Buscar', `<div class="searchbar">${ic('search', 18)}<input id="srq" type="search" placeholder="Buscar pessoas, posts, vagas…" value="${esc(s.q)}" autocomplete="off" enterkeyhint="search"></div>${srTopo()}
     <div class="srtabs utabs">${SR_TABS.map(([v, l]) => `<button class="${s.type === v ? 'on' : ''}" data-action="sr-type" data-v="${v}">${l}</button>`).join('')}</div>
     <div id="srres">${srResults()}</div>`);
 }
 let srT = null;
 function runSearch(delay = 280) {
-  const s = ui.sr; if (!s) return; clearTimeout(srT);
+  const s = ui.sr; if (!s) return; clearTimeout(srT); { const t = document.getElementById('srtopo'); if (t) t.hidden = !!s.q.trim().length; }
   const paint = () => { const o = document.getElementById('srres'); if (o && ui.modal === 'search') { o.innerHTML = srResults(); presAgenda(); } };
   if (s.q.trim().length < 2) { s.res = null; return paint(); }
   srT = setTimeout(async () => {
@@ -1688,10 +1692,10 @@ function modalRetro() {
       <p class="muted small center retronota">Só entra o que você fez com seu nome. Nada anônimo.</p>`;
   return sheet('Seu 2026 no UniRad', `<div class="sobox">${body}</div>`);
 }
-/* ===== VOCÊ SABIA? (textos, fila e desenhos em vocesabia.js): uma curiosidade por dia, logo depois do primeiro post do Início =====
-   Só no celular. Fechou no X: volta no dia seguinte (dia de Manaus). O cartão 9:16 é desenhado no próprio aparelho.
+/* ===== VOCÊ SABIA? (textos, fila e desenhos em vocesabia.js): uma curiosidade por dia =====
+   Só no celular. No feed é um cartão baixinho (ver CARTÃO DE ATIVIDADE); tocar abre a janela com a imagem e o texto inteiro. O cartão 9:16 é desenhado no próprio aparelho.
    SABE_V: o que a pessoa já viu (só neste aparelho). SABE_L: a lista do Painel, buscada no máximo uma vez por dia */
-const SABE_X = 'unirad_sabe_x', SABE_V = 'unirad_sabe_v', SABE_L = 'unirad_sabe_l';
+const SABE_OK = 'unirad_sabe_ok', SABE_V = 'unirad_sabe_v', SABE_L = 'unirad_sabe_l';
 const lsJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const sabePainel = () => { const l = lsJ(SABE_L); return l && Array.isArray(l.itens) ? l.itens.filter((x) => x && x.id && x.texto) : []; };
 const sabeHoje = () => escolhe(lsJ(SABE_V), sabePainel());
@@ -1713,16 +1717,15 @@ function sabeArte(c, src) {
   return `<div class="sabeim" style="aspect-ratio:${Math.max(0.8, f.p || 1).toFixed(3)}"><img src="${esc(f.src)}" alt="${esc(f.desc || '')}" decoding="async">${desenho(c.grupo)}</div>`;
 }
 const sabeCorpo = (c, src, pe) => `<div class="sabeq sg-${GRUPOS[c.grupo] ? c.grupo : 'historia'}">${sabeArte(c, src)}<small class="sabeg">${esc(GRUPOS[c.grupo] || GRUPOS.historia)}</small><p>${esc(c.texto)}</p>${pe}</div>`;
-function sabeCartao() {
-  if (!celular() || ui.cat !== 'tudo' || lsN(SABE_X) === diaManaus()) return '';
-  return `<section class="sabe" aria-label="Você sabia?"><div class="sabeh"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 4l14 16M19 4L5 20"/></svg></i><span><b>Você sabia?</b><small>Uma curiosidade por dia</small></span><button type="button" data-action="sabe-x" aria-label="Fechar a curiosidade de hoje">${ic('x', 18)}</button></div>${sabeMiolo()}</section>`;
-}
+/* a janela com a curiosidade inteira (imagem, texto e Compartilhar): abre pelo cartão do feed e por Configurações */
+function sabeDia() { sabeMarca(); lsSet(SABE_OK, diaManaus()); openOver('sabedia'); }
+MODAIS_EXTRA.sabedia = () => sheet('Você sabia?', `<div class="sabe sabej">${sabeMiolo()}</div>`); VOLTA_UM.add('sabedia'); VOLTA_UM.add('sabe'); /* voltar da imagem de compartilhar: um passo, na curiosidade */
 const sabeMiolo = () => (sabeEspera ? '<div class="sabeq sabeqe" aria-busy="true"></div>' : sabeCorpo(sabeHoje(), '', `<button type="button" class="btn small" data-action="sabe-abre">${ic('out', 16)} Compartilhar</button>`));
-function sabePinta() { const e = document.querySelector('main .sabe .sabeq'); if (e) e.outerHTML = sabeMiolo(); sabeOlha(); }
+function sabePinta() { const e = document.querySelector('.sabej .sabeq'); if (e) e.outerHTML = sabeMiolo(); atvPinta(); sabeOlha(); }
 /* conta como vista quando metade do cartão aparece na tela */
 let sabeIO = null;
 function sabeOlha() {
-  if (sabeIO) sabeIO.disconnect(); const e = document.querySelector('main .sabe .sabeq:not(.sabeqe)'); if (!e || !window.IntersectionObserver) return;
+  if (sabeIO) sabeIO.disconnect(); const e = !sabeEspera && document.querySelector('main .atv[data-k="sabe"]'); if (!e || !window.IntersectionObserver) return;
   sabeIO = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting && x.intersectionRatio >= 0.5) && !document.hidden) { sabeIO.disconnect(); sabeMarca(); } }, { threshold: 0.5 }); sabeIO.observe(e);
 }
 document.addEventListener('error', (e) => { if (e.target && e.target.matches && e.target.matches('.sabeim img')) e.target.remove(); }, true);
@@ -1761,15 +1764,6 @@ async function sabeAbre() {
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
   } catch (e) { s.err = msgDe(e, 'Não deu para abrir agora.'); }
   if (ui.shareOut === s && ui.modal === 'sabe') render();
-}
-/* Configurações › Ver a curiosidade de hoje: reabre o cartão de hoje (fechado no X) e leva até ele. O que já foi visto não muda */
-async function sabeVer() {
-  lsSet(SABE_X, 0); const fora = ui.tab !== 'inicio', cat = ui.cat !== 'tudo'; ui.cat = 'tudo'; janelasFecha(fora ? 1 : 0);
-  if (fora) backHome(); else render(); if (cat) refresh({ quiet: true });
-  for (let i = 0; i < 60; i++) { /* o Início pode ainda estar chegando */
-    await new Promise((r) => setTimeout(r, 100)); if (ui.modal || ui.tab !== 'inicio') return;
-    const e = document.querySelector('main .sabe'); if (e && ui.posts && i > 1) { e.scrollIntoView({ block: 'center' }); return; }
-  }
 }
 function modalSabe() {
   const s = ui.shareOut; if (!s || !s.sabe) return '';
@@ -1855,6 +1849,7 @@ function termoCartao() {
   const p = termoPct(t.res), n = termoN(t.res), cheio = n >= TERMO_MIN;
   return `${abre}<div class="tmor">${TERMO.map(([k, e, l], i) => `<div class="tmol ${k}${i === t.v ? ' meu' : ''}"><i aria-hidden="true">${e}</i><span class="tmot"><span>${l}${i === t.v ? '<em>seu voto</em>' : ''}</span><b>${p[i]}%</b></span><span class="tmox"><u style="width:${p[i]}%"></u></span></div>`).join('')}</div><div class="tmof"><p class="tmon">${n} ${n === 1 ? 'voto' : 'votos'} na sua região. ${cheio ? 'Amanhã tem de novo.' : '<span>Poucos votos ainda, pode mudar</span>'}</p>${cheio ? `<button type="button" class="btn small out" data-action="termo-share">${ic('out', 16)} Compartilhar</button>` : ''}</div></section>`;
 }
+MODAIS_EXTRA.plantaohoje = () => sheet('Como foi o plantão hoje?', `<div class="tmoj">${termoCartao()}</div>`); VOLTA_UM.add('plantaohoje');
 function termoPinta(anda) {
   const e = document.getElementById('tmo'); if (!e || ui.tab !== 'inicio') return;
   const h = termoCartao(), x = document.createElement('div'); x.innerHTML = h; if (!x.firstElementChild) return e.remove(); if (x.firstElementChild.outerHTML === e.outerHTML) return;
@@ -1870,7 +1865,7 @@ async function termoCarrega() {
     const r = await Store.termometro(); if (ui.user !== u) return;
     if (r.on && !u.termo) u.termo = true;
     if (r.on && vez === termoVez) { const t = termoEst(); if (t.dia === r.dia) { t.res = r.res; if (t.votei !== r.votei) { t.votei = r.votei; if (!r.votei) t.v = null; } termoGuarda(t); } }
-    ui.regsem = r.semana || null; if (document.getElementById('tmo')) termoPinta(); regPoe();
+    ui.regsem = r.semana || null; termoPinta(); atvPinta(); regPoe();
   } catch { termoEm = 0; /* sem internet: fica como está; tenta na próxima */ }
 }
 async function termoVota(v) {
@@ -1930,7 +1925,7 @@ function regSemana() {
 }
 /* chegou depois das publicações: entra só se o lugar dele ainda estiver abaixo da tela (nada pula na frente de quem lê) */
 function regPoe() {
-  if (document.getElementById('rgs') || ui.tab !== 'inicio' || !ui.posts) return; const h = regSemana(), p = [...document.querySelectorAll('main.feed>.post')], a = p[Math.min(2, p.length) - 1];
+  if (document.getElementById('rgs') || ui.tab !== 'inicio' || !ui.posts) return; const h = regSemana(), p = [...document.querySelectorAll('main.feed>.post')], a = p[Math.min(7, p.length) - 1];
   if (h && a && a.getBoundingClientRect().bottom > innerHeight - 60) a.insertAdjacentHTML('afterend', h);
 }
 /* ===== DATAS ESPECIAIS (temporadas.js): o app se enfeita sozinho e volta ao normal sozinho. Hoje: Ano Novo =====
@@ -1940,34 +1935,31 @@ const TMP_OFF = 'unirad_efeitos_off', TMP_VISTO = 'unirad_feliz_visto';
 const tmpLigado = () => celular() && !lsN(TMP_OFF);
 function tmpDe() { try { return tmpLigado() ? temporadaDe() : null; } catch { return null; } }
 const tmpVirou = (T) => Date.now() >= T.vira;
-const tmpPoe = (nome, cv) => cv.toBlob((b) => { if (b) document.documentElement.style.setProperty(nome, `url(${URL.createObjectURL(b)})`); }, nome === '--tmp-topo' ? 'image/png' : 'image/jpeg', 0.9);
-/* os fundos são desenhados uma vez por fase e ficam numa variável do CSS (não pesam no redesenho das telas) */
-function tmpArte(T) {
-  if (ui.tmpArte === T.fase) return; ui.tmpArte = T.fase;
-  try { if (T.fase > 1) { tmpPoe('--tmp-faixa', arteFaixa(false)); tmpPoe('--tmp-faixa-g', arteFaixa(true)); } if (T.fase === 3) tmpPoe('--tmp-topo', arteTopo(innerWidth)); } catch { /* fica a cor lisa */ }
+const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>`;
+/* cartão do feed (depois da 1ª publicação): dias, horas, minutos e segundos até a virada. Some sozinho quando o ano vira.
+   Tocar abre o "Cartão de Ano Novo" (também em Configurações, em Efeitos de datas) */
+const cdPartes = (T) => { const n = Math.max(0, Math.ceil((T.vira - Date.now()) / 1000)); return [[Math.floor(n / 86400), 'dia', 'dias'], [Math.floor(n / 3600) % 24, 'hora', 'horas'], [Math.floor(n / 60) % 60, 'min', 'min'], [n % 60, 'seg', 'seg']].map(([v, u, p]) => [String(v).padStart(2, '0'), v === 1 ? u : p]); };
+function cdCartao() {
+  const T = inicioCheio() && tmpDe(); if (!T || !T.contagem || T.fase === 1 || tmpVirou(T) || atvFora('ano')) return '';
+  return `<section class="atv cdf" id="cdf" data-k="ano" aria-label="Contagem para ${T.ano}"><button type="button" class="atvg" data-action="tmp-cartao" aria-label="Contagem para ${T.ano}. Toque para criar seu cartão"><small>Faltam para ${T.ano}</small><span class="cdn">${cdPartes(T).map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('')}</span></button>${atvX}</section>`;
 }
-const tmpBrilho = '<path d="M12 0c1 8 4 11 12 12-8 1-11 4-12 12-1-8-4-11-12-12C8 11 11 8 12 0z"/>';
-const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
-/* cartão do Início: contagem (fase 2), contagem grande (dia 31), últimos 60 segundos e "Feliz 2027!" depois da virada */
-function tmpInicio() {
-  const T = tmpDe(); if (!T || !T.contagem || (T.fase === 1 && !tmpVirou(T))) return '';
-  const bt = '<button type="button" class="btn sm" data-action="tmp-cartao">Criar cartão</button>', f = faltaPara(T.vira), z = (n) => String(n).padStart(2, '0');
-  if (tmpVirou(T)) return `<section class="tmpcd" id="tmpcd" aria-label="${esc(T.topo)}"><div><small>Já é ${T.ano}!</small><b>${esc(T.topo)}!</b></div>${bt}</section>`;
-  if (T.fase < 3) return `<section class="tmpcd" id="tmpcd" aria-label="Contagem para ${T.ano}"><div><small>${/^1 /.test(f.txt) ? 'Falta' : 'Faltam'}</small><b>${f.txt}</b><small>para ${T.ano}</small></div>${bt}</section>`;
-  return `<section class="tmpcd g" id="tmpcd" aria-label="Contagem para ${T.ano}">${f.seg <= 60 ? `<div><small>Prepare-se!</small><b class="tmpseg">${f.seg}</b><small>para ${T.ano}</small></div>`
-    : `<div><small>Faltam</small><div class="tmprel" role="img" aria-label="${f.txt}"><span><b>${z(f.horas)}</b><small>${f.horas === 1 ? 'hora' : 'horas'}</small></span><i>:</i><span><b>${z(f.min)}</b><small>${f.min === 1 ? 'minuto' : 'minutos'}</small></span></div><small>para ${T.ano}</small></div>`}${bt}</section>`;
+/* só troca o número que mudou, com uma passagem curta */
+function cdAnda(T) {
+  const e = document.getElementById('cdf'); if (!e || tmpVirou(T)) return; const l = e.querySelectorAll('.cdn>span');
+  cdPartes(T).forEach(([v, u], i) => { const b = l[i].firstChild, s = l[i].lastChild; if (s.textContent !== u) s.textContent = u; if (b.textContent === v) return; b.textContent = v; if (!reduceMotion()) b.animate([{ transform: 'translateY(-30%)', opacity: 0.15 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' }); });
 }
-/* relógio: anda de minuto em minuto (no último minuto, de segundo em segundo), só com o app aberto e só durante a temporada */
+/* relógio: de segundo em segundo só com o cartão na tela do Início (senão, de minuto em minuto; no último minuto, sempre), só com o app
+   aberto e só durante a temporada */
 let tmpT = 0;
 function tmpRelogio() {
   clearTimeout(tmpT); const T = ui.user && tmpDe(); if (!T || document.hidden) return;
-  tmpArte(T); ui.tmpK = T.chave + T.fase + tmpVirou(T);
-  const passo = !tmpVirou(T) && T.vira - Date.now() <= 61000 ? 1000 : 60000; tmpT = setTimeout(tmpTique, passo - (Date.now() % passo) + 15);
+  ui.tmpK = T.chave + T.fase + tmpVirou(T);
+  const passo = !tmpVirou(T) && (T.vira - Date.now() <= 61000 || document.getElementById('cdf')) ? 1000 : 60000; tmpT = setTimeout(tmpTique, passo - (Date.now() % passo) + 15);
 }
 function tmpTique() {
   const T = ui.user && tmpDe(), k = T ? T.chave + T.fase + tmpVirou(T) : '';
   if (k !== ui.tmpK && !ui.modal) { ui.tmpK = k; render(); } /* mudou de fase, virou o ano ou acabou */
-  else { const el = document.getElementById('tmpcd'), h = el && tmpInicio(); if (h && el.outerHTML !== h) el.outerHTML = h; }
+  else if (T) cdAnda(T);
   tmpTalvez(); tmpRelogio();
 }
 document.addEventListener('visibilitychange', () => { document.documentElement.classList.toggle('tmpfora', document.hidden); if (document.hidden) clearTimeout(tmpT); else if (ui.user && tmpDe()) tmpTique(); });
@@ -2069,8 +2061,12 @@ const niverConfete = confeteFixo();
 function niverInicio() {
   const n = niv(); if (!n) return '';
   if (niverHoje()) return `<section class="tmpcd nvcd" aria-label="Seu aniversário"><div class="nvcf" aria-hidden="true">${niverConfete}</div><div><small>Hoje é o seu dia</small><b>Parabéns, ${esc(niverNome())}!</b></div><button type="button" class="btn sm" data-action="niver-cartao">Criar cartão</button></section>`;
-  if (n.tem || lsN(NIVER_X())) return '';
-  return `<section class="nvinv" aria-label="Convite: seu aniversário"><span aria-hidden="true">🎂</span><span class="nvt"><b>Quando é seu aniversário?</b><small>Só o UniRad vê, para te dar parabéns</small></span><button type="button" class="btn sm" data-action="niver-contar">Contar</button><button type="button" class="nvx" data-action="niver-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
+  return '';
+}
+/* convite: cartão ocasional no feed (um dia sim, dois não). O X vale pelo dia; quem fechou de vez antes da v373 não vê de novo */
+function niverConvite() {
+  const n = niv(); if (!n || niverHoje() || n.tem || lsN(NIVER_X()) || atvDia() % 3 || ui.cat !== 'tudo' || atvFora('niver')) return '';
+  return atvHtml('niver', 'Quando é seu aniversário?', 'Só o UniRad vê, para te dar parabéns', 'Contar', 'niver-contar', 'bolo');
 }
 /* tela de parabéns: uma vez por ano no aparelho, no Início, sem nada aberto. O toque no aviso do sino abre de novo */
 let nivT = 0;
@@ -2123,7 +2119,7 @@ function niverLe(d) {
 }
 async function niverGuarda(v) { const r = await Store.niverSalva(v); ui.niv = { nasc: v }; if (ui.user) ui.user.niver = r.niver; }
 MODAIS_EXTRA.nivfeliz = () => modalNivFeliz(); VOLTA_UM.add('nivfeliz');
-const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Brilhos e fogos em dias especiais, como o Ano Novo.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>`;
+const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Brilhos e fogos em dias especiais, como o Ano Novo.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>${tmpDe() ? `<button type="button" class="lrow tmpcfg" data-action="tmp-cartao"><span>Criar cartão de Ano Novo</span>${ic('chev', 18)}</button>` : ''}`;
 /* abre "Relatar atraso" (do mural, de um local ou do convite do Início) */
 async function abreRelato() {
   ui.dsel = {}; ui.dy = new Date().getFullYear();
@@ -2133,15 +2129,18 @@ async function abreRelato() {
 }
 /* convite discreto no Início: técnico ou tecnólogo que ainda não relatou. Fechar esconde de vez (guardado só no aparelho, uma gravação no toque). */
 const MCONV_X = 'unirad_mconv_x', MCONV_OK = 'unirad_relatou', MCONV_CHK = 'unirad_mconv_chk';
+const lsT = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const lsN = (k) => { try { return Number(localStorage.getItem(k) || 0); } catch { return 0; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* ignorado */ } };
+/* celular: o convite mora na aba Atrasos (quem fechou no Início vê lá uma vez) */
+const mconvX = () => MCONV_X + (wide() ? ':' : ':atr:') + ui.user.id;
 function muralConvite() {
   const u = ui.user;
   if (Store.mode !== 'api' || !u || u.student || atuOn() || !['Técnico em Radiologia', 'Tecnólogo em Radiologia'].includes(u.role)) return '';
-  if (lsN(MCONV_OK) || lsN(MCONV_X + ':' + u.id) || Date.now() - lsN(MCONV_X) < 7 * 86400000) return ''; /* X: some de vez para esta pessoa (o X antigo, de 7 dias, ainda vale até vencer) */
+  if (lsN(MCONV_OK) || lsN(mconvX()) || (wide() && Date.now() - lsN(MCONV_X) < 7 * 86400000)) return ''; /* X: some de vez para esta pessoa (o X antigo, de 7 dias, ainda vale até vencer) */
   /* pergunta ao servidor se já relatou (em outro aparelho) no máximo 1 vez por semana; até responder, não mostra */
   if (Date.now() - lsN(MCONV_CHK) > 7 * 86400000) {
-    if (!ui.mconvAsk) { ui.mconvAsk = true; Store.muralRelatei().then((r) => { if (r && r.sim) lsSet(MCONV_OK, Date.now()); lsSet(MCONV_CHK, Date.now()); }).catch(() => {}).finally(() => { if (ui.tab === 'inicio' && !ui.modal) render(); }); }
+    if (!ui.mconvAsk) { ui.mconvAsk = true; Store.muralRelatei().then((r) => { if (r && r.sim) lsSet(MCONV_OK, Date.now()); lsSet(MCONV_CHK, Date.now()); }).catch(() => {}).finally(() => { if (ui.tab === (wide() ? 'inicio' : 'atrasos') && !ui.modal) render(); }); }
     return '';
   }
   if (!wide()) return `<section class="mconv tcard" aria-label="Convite para relatar atraso"><span class="mconvic">${ic('alert', 18)}</span><span class="tct"><b>Pagamento atrasou?</b> Relate anônimo</span><button class="btn sm" data-action="mconv-relatar">Relatar</button><button class="sgx" data-action="mconv-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
@@ -3874,20 +3873,15 @@ async function stNaHora(k, ped, st, falhou) {
 }
 /* fecha todas as janelas de uma vez (e tira os passos delas do voltar); mais: outros passos a tirar */
 function janelasFecha(mais = 0) { const n = (ui.modal ? 1 + (ui.stk || []).length : 0) + mais; ui.modal = null; ui.stk = []; if (n) { ui.skipPop = 1; history.go(-n); } }
-/* troca só a fileira e o cartão do desafio, sem mexer no resto do Início */
+/* troca só a fileira (e os cartões do feed, se mudaram), sem mexer no resto do Início */
 function stFaixaPinta() {
   const old = document.querySelector('.stbar'); if (!old) return false; const sc = old.scrollLeft; old.outerHTML = storyBar(); const nb = document.querySelector('.stbar'); if (nb) { nb.scrollLeft = sc; carUpd(nb); anelVe(); }
-  const c = document.querySelector('main .descard'), h = desCartao(); if (c) c.outerHTML = h; else if (h && nb) nb.insertAdjacentHTML('afterend', h); return true;
+  atvPinta(); return true;
 }
-/* ===== DESAFIO DA SEMANA (perguntas em semana.js): no celular, logo abaixo da fileira de status =====
+/* ===== DESAFIO DA SEMANA (perguntas em semana.js): no celular, um dos cartões do feed =====
    As respostas são status da corrente "Sua vez": somem em 24 horas e seguem as mesmas regras de quem vê o quê */
 const desAtual = () => (ui.stories && ui.stories.desafio) || desafioDe();
 const desMinhas = (id) => (ui.stories ? ui.stories.mine.stories.filter((s) => { const v = vezDe(s); return v && v.m === id; }).length : 0);
-function desCartao() {
-  if (Store.mode !== 'api' || !ui.user || atuOn() || !celular()) return '';
-  const d = desAtual(), eu = desMinhas(d.id), n = Math.max(d.n || 0, eu);
-  return `<section class="descard" aria-label="Desafio da semana"><i aria-hidden="true">🎯</i><span><b>Desafio da semana</b><small>“${esc(d.q)}”</small><small>${!ui.stories ? '&nbsp;' : !n ? 'Seja a primeira resposta' : n === 1 ? '1 resposta' : `${n} respostas`}</small></span><button type="button" class="btn sm" data-action="des-abre">${eu ? 'Ver' : 'Responder'}</button></section>`;
-}
 function modalDesafio(V) {
   const d = V.d, i = d.itens, tile = (x, k) => `<button type="button" class="${x.image ? 'dft' : `sb${x.bg || 0}`}" data-action="vez-abre" data-i="${k}" aria-label="Resposta de ${esc(x.anon ? 'Anônimo' : x.name)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : incItem(x) ? incMural(x) : `<span>${esc(String(x.text || '').slice(0, 90))}</span>`}<small>${esc(x.anon ? 'Anônimo' : String(x.name).split(' ')[0])}</small></button>`;
   const corpo = V.err ? `<p class="muted">${esc(V.err)}</p>` : !i ? `<div class="desmos" aria-busy="true">${'<i class="dese"></i>'.repeat(3)}</div>` : i.length ? `<div class="desmos">${i.map(tile).join('')}</div>` : '<p class="muted center desvaz">Ninguém respondeu ainda. Comece a conversa!</p>';
@@ -5491,9 +5485,8 @@ function installBar() {
   if (!wide()) return `<section class="instbar tcard" aria-label="Instalar o app"><span class="instic">${ic('download', 18)}</span><span class="tct"><b>Instale o UniRad</b> no celular</span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
   return `<section class="instbar" aria-label="Instalar o app"><span class="instic">${ic('download', 22)}</span><span class="instt"><b>Instale o UniRad no celular</b><small>Abre como app, direto da tela inicial, e recebe avisos.</small></span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
 }
-/* Lote 2: no topo do Início, um cartão fino só, um de cada vez: o convite do atraso (quando vale) ou o de instalar */
-function topoCartao() { const em = emailCartao(); if (wide()) return em + installBar() + muralConvite(); /* computador: como antes */ return em || muralConvite() || installBar();
-}
+/* no computador, no topo do Início. No celular os avisos da conta vão para o feed (avisoCartao) */
+function topoCartao() { return emailCartao() + installBar() + muralConvite(); }
 function suggestBar() {
   if (Store.mode !== 'api' || ui.cat !== 'tudo' || atuOn()) return '';
   const l = sgList(); if (!l.length) return '';
@@ -5506,7 +5499,7 @@ async function loadSugg() {
 async function loadStories() {
   if (Store.mode !== 'api' || !ui.user) return;
   loadQuiz(); /* cartão do quiz (fica guardado por 10 minutos) */
-  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; rgAgenda(); if (ui.tab === 'inicio' && !ui.modal) { if (!stFaixaPinta()) render(); } } catch { /* sem status */ }
+  try { const br = ui.view === 'brasil', d = await Store.stories(br); /* "Brasil todo" também traz status de perfis públicos de outras regiões */ if ((ui.view === 'brasil') !== br) return; ui.stories = d; desGuarda(); rgAgenda(); if (ui.tab === 'inicio' && !ui.modal) { if (!stFaixaPinta()) render(); } } catch { /* sem status */ }
 }
 
 /* ---- Início fluido: volta onde estava, novidades em silêncio, rolagem infinita e post novo no topo ---- */
@@ -5716,27 +5709,96 @@ function ofcSuggest() {
 }
 function feedCards(posts) {
   if (!posts.length) return '';
+  if (celular()) return feedCel(posts);
   const tr = trendBar(), sg = suggestBar(), of = ofcSuggest(), gs = gInicio(), at = (n) => Math.min(n, posts.length) - 1;
-  return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === 0 ? sabeCartao() : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(2) ? regSemana() : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
+  return posts.map((p, i) => postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
+}
+/* ===== INÍCIO LIMPO (celular): no topo só os status, as abas de região e as publicações =====
+   Tudo o que era cartão no topo entra no meio do feed, um por vez. O número é a publicação depois da qual o cartão aparece */
+const avisoCartao = () => [oiConvite() || retroConvite(), emailCartao() || installBar()].filter(Boolean); /* no máximo dois, em lugares diferentes do feed */
+function feedCel(posts) {
+  const n = posts.length, [a1, a2] = atvDoDia(), cd = cdCartao(), cx = (h, c = '') => (h ? `<div class="fins${c}">${h}</div>` : ''), L = {}, av = avisoCartao();
+  for (const [k, h] of [[1, cd], [cd ? 5 : 1, av[0]], [cd ? 9 : 5, av[1]], [3, atvCartao(a1)], [6, cx(ofcSuggest())], [7, regSemana()], [8, cx(gInicio(), ' gfins')], [10, niverConvite()], [11, cx(trendBar())], [13, cx(suggestBar())]]) if (h) L[Math.min(k, n)] = (L[Math.min(k, n)] || '') + h;
+  if (n >= 15) L[15] = atvCartao(a2) + (L[15] || '');
+  return posts.map((p, i) => postCard(p) + (L[i + 1] || '')).join('');
+}
+/* sem nenhuma publicação para mostrar: os cartões vêm antes do convite para publicar */
+const feedNada = () => (celular() ? cdCartao() + avisoCartao().join('') + atvCartao(atvDoDia()[0]) : '') + (ui.view === 'seguindo' ? segVazio() : catEmpty());
+/* filtro ligado pela busca (Vagas): as abas e o "Ver tudo" ficam no alto do feed */
+function filtroInicio() {
+  if (Store.mode !== 'api') return shortcuts(); if (ui.cat === 'tudo') return '';
+  const cc = ui.cat === 'vagas' || ui.cat === 'concursos', nome = ui.cat === 'concursos' ? 'Concursos' : (SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2];
+  return `${cc ? ccAbas() : ''}<div class="atfil"><span>Mostrando só <b>${esc(nome)}</b></span><button type="button" class="linkname" data-action="cat" data-c="tudo">Ver tudo</button></div>`;
+}
+/* ===== CARTÃO DE ATIVIDADE (celular): baixinho, depois da 3ª publicação e outro, diferente, depois da 15ª =====
+   A atividade do dia troca à meia-noite de Manaus. O X vale pelo dia (só neste aparelho). Quem já fez não vê o cartão */
+const ATV_X = () => 'unirad_atv_x:' + ui.user.id, DES_OK = () => 'unirad_des_ok:' + ui.user.id;
+const atvDia = () => Math.floor((Date.now() - 4 * 36e5) / 864e5);
+const atvFora = (k) => { const x = lsJ(ATV_X()); return !!(x && x.d === atvDia() && Array.isArray(x.k) && x.k.includes(k)); };
+const atvTraco = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ATV_IC = {
+  desafio: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".6"/>',
+  quiz: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M12 6.5v11M8.5 9h7M8 12h8M8.5 15h7"/>',
+  termo: '<path d="M10 4.5a2 2 0 0 1 4 0v9.2a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
+  sabe: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5.9 1.1.9 1.7h5.4c0-.6.3-1.2.9-1.7A6 6 0 0 0 12 3z"/>',
+  bolo: '<path d="M4 20h16M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M5 15.5c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0M12 11V8M12 5.5v-1"/>',
+};
+/* tem: existe para esta pessoa (o quiz ainda sem resposta do servidor segura o lugar). fez: não aparece mais hoje (ou nesta semana, no desafio) */
+const ATV = {
+  desafio: { tem: () => !atuOn(), fez: () => { const d = desAtual(); return desMinhas(d.id) > 0 || lsT(DES_OK()) === d.id; }, h: () => ['Desafio da semana', desAtual().q, 'Responder', 'des-abre'] },
+  quiz: { tem: () => !atuOn() && (!ui.qz || !ui.qz.d || !!ui.qz.d.on), fez: () => !qzOn() || qzFeitas().length >= 3, h: () => { const s = ui.qz.d.placar.seq, n = 3 - qzFeitas().length; return ['Que exame é esse?', `${s ? `🔥 ${s} ${s === 1 ? 'dia' : 'dias'} · ` : ''}${n} ${n === 1 ? 'pergunta' : 'perguntas'} hoje`, 'Jogar', 'qz-abrir']; } },
+  sabe: { tem: () => true, fez: () => sabeEspera || lsN(SABE_OK) === diaManaus(), h: () => ['Você sabia?', sabeHoje().texto, 'Ver', 'atv-sabe'] },
+  termo: { tem: () => !!ui.user.termo, fez: () => termoEst().votei, h: () => ['Como foi o plantão hoje?', 'Um toque. O voto é secreto', 'Votar', 'atv-termo'] },
+};
+const ATV_ORDEM = ['desafio', 'quiz', 'sabe', 'termo'];
+/* [depois da 3ª, depois da 15ª]: nunca a mesma nas duas */
+function atvDoDia() {
+  if (!inicioCheio()) return ['', '']; const d = atvDia(), pega = (i, fora) => { for (let j = 0; j < 4; j++) { const k = ATV_ORDEM[(i + j) % 4]; if (k !== fora && ATV[k].tem()) return k; } return ''; }, a = pega(d, ''); return [a, pega(d + 2, a)];
+}
+const atvX = `<button type="button" class="atvx" data-action="atv-x" aria-label="Dispensar por hoje">${ic('x', 16)}</button>`;
+const atvHtml = (k, t, d, b, a, i = k) => `<section class="atv" data-k="${k}" aria-label="${esc(t)}"><button type="button" class="atvg" data-action="${a}"><i>${atvTraco(ATV_IC[i])}</i><span class="atvt"><small>${esc(t)}</small><b>${esc(d)}</b></span><span class="atvb">${b}</span></button>${atvX}</section>`;
+const atvCartao = (k) => (!k || atvFora(k) || ATV[k].fez() ? '' : atvHtml(k, ...ATV[k].h()));
+/* algo mudou fora do desenho da tela (resposta do servidor): redesenha só se um cartão entrou ou saiu */
+function atvPinta() {
+  if (ui.modal || ui.tab !== 'inicio' || !ui.posts || !inicioCheio()) return;
+  const [a, b] = atvDoDia(), quer = [a, ui.posts.length >= 15 ? b : ''].filter((k) => atvCartao(k)).join(), tem = [...document.querySelectorAll('main .atv')].map((e) => e.dataset.k).filter((k) => ATV[k]).join(); if (quer !== tem) render();
+}
+/* a resposta ao desafio some em 24 horas, mas a semana continua: guarda no aparelho que esta pessoa já respondeu */
+function desGuarda() { const d = desAtual(); if (ui.user && desMinhas(d.id)) lsSet(DES_OK(), d.id); }
+/* X: some num instante e o feed sobe */
+function atvFecha(el) {
+  const c = el.closest('.atv'), k = c && c.dataset.k; if (!k) return; const x = lsJ(ATV_X()), d = atvDia(); if (k === 'sabe') sabeMarca();
+  lsSet(ATV_X(), JSON.stringify({ d, k: [...new Set([...(x && x.d === d && Array.isArray(x.k) ? x.k : []), k])] }));
+  if (reduceMotion()) return render(); c.classList.add('sai'); const h = c.offsetHeight + 'px', fim = () => { if (c.isConnected) c.remove(); render(); };
+  c.animate([{ opacity: 1, height: h }, { opacity: 0, height: h, offset: 0.5 }, { opacity: 0, height: '0px' }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).finished.then(fim, fim);
+}
+/* entrada: uma subida suave na primeira vez que o cartão aparece na tela (uma vez por abertura do app) */
+const atvViu = new Set(); let atvIO = null;
+function atvVe() {
+  if (atvIO) atvIO.disconnect(); atvIO = null; if (reduceMotion() || !window.IntersectionObserver) return;
+  const l = [...document.querySelectorAll('main .atv')].filter((e) => !atvViu.has(e.dataset.k)); if (!l.length) return;
+  atvIO = new IntersectionObserver((v) => v.forEach((x) => { const e = x.target; if (!x.isIntersecting || document.hidden || atvViu.has(e.dataset.k)) return; atvViu.add(e.dataset.k); e.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.3,1)' }); })); l.forEach((e) => atvIO.observe(e));
 }
 function screenHome() {
   sabeBusca();
-  const oi = oiConvite(), nvi = niverInicio(); /* quem nunca publicou vê primeiro o "Diga oi"; o convite do aniversário vem depois */
+  if (celular()) return `<main class="feed">
+    ${semNet('inicio')}${corrCard()}
+    ${storyBar()}
+    ${niverInicio()}
+    ${viewSwitch(Store.mode === 'api')}
+    ${filtroInicio()}
+    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || feedNada()}
+    ${moreHtml()}
+  </main>`;
   return `<main class="feed">
     ${semNet('inicio')}${corrCard()}
     ${storyBar()}
-    ${desCartao()}
-    ${oi && !niverHoje() ? '' : nvi}
-    ${tmpInicio()}
-    ${oi}${oi && !niverHoje() ? nvi : ''}
     ${quizCard()}
     ${topoCartao()}
     ${viewSwitch(Store.mode === 'api')}
     ${shortcuts()}
-    ${retroConvite()}
-    ${termoCartao()}
     ${composer()}
-    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || sabeCartao() + (ui.view === 'seguindo' ? segVazio() : catEmpty())}
+    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || feedNada()}
     ${moreHtml()}
   </main>`;
 }
@@ -5758,7 +5820,7 @@ function screenDelays() {
   return `<main class="pad">
     ${semNet('atrasos')}${pageHead('Atrasos', 'Relatos e avaliações da sua região')}
     ${viewSwitch()}
-    ${asub}${anov}
+    ${asub}${anov}${celular() ? muralConvite() : ''}
     <section class="hero">
       <div class="small">Profissionais unidos · ${esc(viewName(ui.view))}</div>
       <div class="big-n">${members.toLocaleString('pt-BR')}</div>
@@ -5844,14 +5906,14 @@ const getTheme = () => { try { return localStorage.getItem(THEME_KEY) || 'auto';
    Fica guardado só neste aparelho e soma com o claro/escuro. As cores estão em styles.css ("TEMAS DA RADIOLOGIA").
    [chave, nome, explicação, cor da barra do sistema no claro, no escuro]. Padrão = sem marca nenhuma no html: o app de sempre */
 const COR_KEY = 'unirad-cor';
-const CORES = [['', 'Padrão UniRad', 'O de sempre', '#0b1f3a', '#0a0f1a'], ['negatoscopio', 'Negatoscópio', 'Caixa de luz azulada', '#0b4a75', '#03101b'], ['chumbo', 'Chumbo', 'Cinza de avental', '#3a4148', '#0f1113'], ['fluoroscopia', 'Fluoroscopia', 'Verde de monitor', '#0c5231', '#010a05']];
+const CORES = [['', 'Padrão UniRad', 'O de sempre', '#ffffff', '#0b0f18'], ['negatoscopio', 'Negatoscópio', 'Caixa de luz azulada', '#f8fcff', '#041320'], ['chumbo', 'Chumbo', 'Cinza de avental', '#f2f3f4', '#141618'], ['fluoroscopia', 'Fluoroscopia', 'Verde de monitor', '#f7fdf9', '#020d07']];
 const getCor = () => { let k = ''; try { k = localStorage.getItem(COR_KEY) || ''; } catch { /* sem armazenamento: padrão */ } return CORES.find((c) => c[0] === k) || CORES[0]; };
 const corEscolha = () => { const a = getCor()[0]; return `<div class="lrow corr"><span>Tema da radiologia<small class="muted">Grátis para todos</small></span><div class="corg" role="group" aria-label="Tema da radiologia">${CORES.map(([k, n, d]) => `<button type="button" class="corb" aria-label="${n}: ${d}" aria-pressed="${a === k}" data-action="cor" data-v="${k}"><span class="corv" data-cor="${k}" aria-hidden="true"><s></s><u></u><u class="c"></u><em></em></span><b>${n}</b></button>`).join('')}</div></div>`; };
 function applyTheme() {
   const t = getTheme(), h = new Date().getHours(), dark = t === 'escuro' || (t === 'auto' && (h >= 18 || h < 6)), R = document.documentElement;
   R.dataset.theme = dark ? 'dark' : 'light';
   const c = getCor(), cel = matchMedia('(max-width:1023px)').matches; if (c[0]) R.dataset.cor = c[0]; else delete R.dataset.cor;
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', (cel ? c : CORES[0])[dark ? 4 : 3]);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', cel ? c[dark ? 4 : 3] : dark ? '#0a0f1a' : '#0b1f3a');
 }
 applyTheme();
 /* automático: escuro das 18h às 6h; confere a cada minuto e ao voltar para o app */
@@ -9135,7 +9197,7 @@ function modalUser() {
   <h4 class="usec" id="upostsec">Publicações</h4>${ptabs(uf ? 'fotos' : 'posts', 'utab')}<div id="uposts">${list}</div>${rep}`, u);
 }
 
-const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'niver', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
+const nlead = (n) => (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'desafio', 'niver', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId) ? `<span class="nic nlogo">${logo(34, n.id)}</span>` : n.actorId && n.actorName ? `<button class="nic nfoto" data-action="view-user" data-id="${n.actorId}" aria-label="Ver perfil de ${esc(n.actorName)}">${avatar(n.actorName, n.actorAvatar, 'sm')}</button>` : `<span class="nic">${ic(NIC[n.type] || 'bell', 18)}</span>`);
 const NIC = { quiz: 'medal', dmfig: 'msg', cvint: 'msg', cvlib: 'msg', stcontagem: 'clock', stmention: 'users', stcomment: 'msg', stpergunta: 'msg', zapstory: 'bolt', repost: 'repeat', like: 'bolt', clike: 'bolt', comment: 'msg', reply: 'msg', mention: 'msg', follow: 'users', followback: 'users', request: 'users', approved: 'users', vaga: 'briefcase', notice: 'flag', msgreact: 'msg', welcome: 'bolt' };
 /* NOVOS EM DESTAQUE: abrir Avisos zera o número do raio, mas os avisos só são marcados como lidos quando a pessoa SAI da tela (fecha, vai
    para outra tela, troca de caixa ou põe o app no fundo). avPend guarda o que está em destaque: caixa, quantos e a hora da leitura. */
@@ -9183,7 +9245,7 @@ function modalNotifs() {
   const lead = (n) => {
     const w = n.who, raio = ['like', 'clike', 'zapstory'].includes(n.type), haha = HAHA_N.includes(n.type);
     const badge = raio ? `<i class="nbadge" aria-hidden="true">${ic('bolt', 11)}</i>` : haha ? `<i class="nbadge nhaha" aria-hidden="true">${HAHA}</i>` : '';
-    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'niver', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
+    if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'desafio', 'niver', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
     if (n.type === 'vaga') return '<span class="nav2 nanon nvaga" aria-hidden="true">💼</span>'; /* alerta de vaga: igual à prévia */
     if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
@@ -9221,6 +9283,7 @@ function modalNotifs() {
       case 'dmfig': return w ? `${quem} enviou uma figurinha` : esc(n.text);
       case 'niver': return `<b>UniRad</b> ${esc(n.snippet || 'Feliz aniversário!')} 🎂 Que venha um ano com muita saúde e conquistas.`;
       case 'titulo': return `<b>Título novo: ${esc(titTem(n.ref) ? TIT[n.ref][1] : n.snippet || '')}!</b><span class="ntext">Toque para ver a sua coleção.</span>`;
+      case 'desafio': return `<b>Desafio da semana:</b> “${esc(n.snippet || '')}”`;
       case 'quiz': return `<b>Sua sequência de 🔥 ${esc(n.snippet || '')} dias vai acabar hoje.</b> Jogue as 3 perguntas de “Que exame é esse?”`;
       case 'ofcdm': return w ? `${quem} respondeu à mensagem do UniRad${s}` : esc(n.text) + s;
       default: return OFCN.includes(n.type) ? `<b class="nofc">UniRad${obadgeS()}</b> ${esc(n.text)}${s}` : SELON.includes(n.type) ? `<b>${esc(n.snippet || n.text)}</b>` : n.type === 'notice' || n.type === 'welcome' || /^corr(?!feita)/.test(n.type) ? `<b>${esc(n.text)}</b>${n.snippet ? `<span class="ntext">${esc(n.snippet)}</span>` : ''}` : `<b>${esc(n.text)}</b>${s}`;
@@ -9232,6 +9295,7 @@ function modalNotifs() {
     if (DEST_RENOVA.includes(n.type)) return '<button class="nfol" data-action="cu-meus">Renovar</button>'; /* abre Meus cursos, onde fica o pedido de Destaque por Pix */
     /* pedido para seguir em aberto: Aprovar (como o "Seguir de volta") e Recusar (contorno), à direita da linha */
     if (n.type === 'titulo') return `<span class="nthumb nqz" aria-hidden="true">${titTem(n.ref) ? TIT[n.ref][0] : '🏅'}</span>`;
+    if (n.type === 'desafio') return '<span class="nthumb nqz" aria-hidden="true">🎯</span>';
     if (n.type === 'quiz') return '<span class="nthumb nqz" aria-hidden="true">🩻</span>';
     if (/^(qdesafio|qdvez|qdres)$/.test(n.type)) return `<span class="nthumb nqz" ${act} aria-hidden="true">${n.type === 'qdres' ? '🏆' : '⚔️'}</span>`; /* desafio: miniatura ⚔️ (🏆 no resultado) */
     if (n.type === 'dmfig' && radNome(n.snippet)) return `<span class="nthumb nfig" aria-hidden="true"><img src="/fig/rad/${n.snippet}.svg" alt=""></span>`;
@@ -9248,7 +9312,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'niver' ? (niverHoje() && n.t > niverHoje().ate - 864e5 ? 'data-action="niver-abre"' : '') : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'desafio' ? 'data-action="des-abre"' : n.type === 'niver' ? (niverHoje() && n.t > niverHoje().ate - 864e5 ? 'data-action="niver-abre"' : '') : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : POSTREF.includes(n.type) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
@@ -10489,7 +10553,7 @@ function render() {
   g3Observa();
   visObserva();
   tmpRelogio(); niverTalvez(); if (ui.modal === 'tmpcartao') tmpStAnda($app);
-  oiConta(); oiGuiaVe(); movVe(); sabeOlha();
+  oiConta(); oiGuiaVe(); movVe(); atvVe(); sabeOlha();
 }
 
 /* Carrega os dados da tela atual no servidor e redesenha. */
@@ -11609,7 +11673,6 @@ async function cliques(ev) {
       try { await Store.rateCouncil(id, t, v); ui.councils = null; } catch (er) { e.d.mine[t] = antes; cvPinta(id); toast(msgDe(er)); return; }
       e.busy = false; return cvLoad(id);
     }
-    if (a === 'niver-x') { lsSet(NIVER_X(), Date.now()); return render(); }
     if (a === 'niver-contar') { ui.pfDraft = null; niverBusca(); openModal('editprofile'); const s = document.getElementById('ed-niver'); if (s) s.scrollIntoView({ block: 'center' }); return; }
     if (a === 'niver-cartao') return niverCartao();
     if (a === 'niver-abre') return niverAbre();
@@ -11622,7 +11685,9 @@ async function cliques(ev) {
     if (a === 'tmp-usar' || a === 'tmp-padrao') { const c = ui.tmpc; if (!c) return; c.frase = (a === 'tmp-usar' && ((document.getElementById('tmpfr') || {}).value || '').replace(/\s+/g, ' ').trim()) || c.T.frase; closeModal(); return tmpDesenha(); }
     if (a === 'retro-open') return openRetro();
     if (a === 'retro-x') { lsSet(RETRO_X, Date.now()); return render(); }
-    if (a === 'sabe-x') { sabeMarca(); lsSet(SABE_X, diaManaus()); return render(); }
+    if (a === 'atv-x') return atvFecha(el);
+    if (a === 'atv-sabe') return sabeDia();
+    if (a === 'atv-termo') return openOver('plantaohoje');
     if (a === 'sabe-abre') return sabeAbre();
     if (a === 'termo-voto') return termoVota(Number(el.dataset.v));
     if (a === 'termo-share') return termoShare();
@@ -11632,7 +11697,7 @@ async function cliques(ev) {
       if (s.canFiles) { try { await navigator.share({ files: [s.file], text: s.tx || 'Meu 2026 no UniRad' }); if (s.sabe) titSabe(); } catch { /* cancelado */ } return; }
       soCopy(s); ui.modal = 'shareout'; return render(); /* sem compartilhar arquivo: a folha "Compartilhar" de sempre (baixar a imagem) */
     }
-    if (a === 'mconv-x') { if (ui.user) lsSet(MCONV_X + ':' + ui.user.id, Date.now()); return render(); }
+    if (a === 'mconv-x') { if (ui.user) lsSet(mconvX(), Date.now()); return render(); }
     if (a === 'mconv-relatar') return abreRelato();
     if (a === 'share-post') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openModal('sharepost'); }
     if (a === 'repost') {
@@ -11914,7 +11979,7 @@ async function cliques(ev) {
     if (a === 'inc-abre') return openOver('inclista');
     if (a === 'inc-op') { const i = incidenciaDe({ g: el.dataset.g, n: el.dataset.n }); if (i && ui.sn) ui.sn.inc = i; return closeModal(); }
     if (a === 'inc-tira') { if (ui.sn) ui.sn.inc = null; return snRender(); }
-    if (a === 'sabe-ver') return sabeVer();
+    if (a === 'sabe-ver') return sabeDia();
     if (a === 'cred-img') return openOver('credimg');
     if (a.startsWith('qz-')) { if (a === 'qz-abrir') return quizAbrir(); if (a.startsWith('qz-adm') || a.startsWith('qz-imp')) return qzAdmAcao(a, el); return quizAcao(a, el); }
     if (a === 'chat-fig') { const c = chatState(); const i = document.getElementById('chin'); if (i) c.draft = i.value; c.figOpen = !c.figOpen; return chatFootPaint(); }

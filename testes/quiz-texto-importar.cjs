@@ -118,7 +118,7 @@ const TXT = (n, extra = '') => `TEMA: Proteção radiológica\nPERGUNTA: Pergunt
     return { c, pg, av, act };
   };
   const J = await tela(X);
-  await J.pg.$eval('.qzcard button', (e) => e.click()).catch(() => {}); await sleep(1000);
+  await J.act('qz-abrir'); await sleep(1000);
   await J.pg.$eval('[data-action="qz-prox"]', (e) => e.click()).catch(() => {}); await sleep(700);
   const tx = await J.pg.evaluate(() => { const t = document.querySelector('.qzfull .qztxt'); return { tem: !!t, q: t && t.querySelector('.qzq') && t.querySelector('.qzq').textContent, img: !!document.querySelector('.qzfull .qzimg') }; });
   check('na tela do jogo, a pergunta de texto aparece grande no lugar da radiografia', tx.tem && /Pergunta de teste|calcanhar/.test(tx.q || '') && !tx.img, JSON.stringify(tx));

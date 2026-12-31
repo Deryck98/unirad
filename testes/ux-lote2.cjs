@@ -27,6 +27,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'ux-lote2');
   };
   const TEC = await conta('Otávio Lumen'), EST = await conta('Nina Aprendiz Lumen'); /* nomes inventados */
   sql(`UPDATE users SET role = 'Estudante de Radiologia' WHERE id = '${EST.id}'`);
+  sql(`UPDATE users SET email_ok_at = 1 WHERE id IN ('${TEC.id}','${EST.id}')`);
   for (let i = 0; i < 3; i++) await api(TEC.pg, 'POST', '/api/posts', { text: 'Plantão tranquilo hoje, equipe ' + i, cat: 'geral' });
 
   const tela = async (P, W, H, tema, ls = {}) => {
@@ -38,9 +39,9 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'ux-lote2');
     const tap = async (sel) => { const p = await pg.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await pg.touchscreen.tap(p[0], p[1]); await sleep(700); };
     return { c, pg, av, tap };
   };
-  const cartoes = (pg) => pg.$$eval('main.feed .instbar, main.feed .mconv', (a) => a.map((e) => { const r = e.getBoundingClientRect(), t = e.querySelector('.tct'); return { cls: e.className, h: Math.round(r.height), linha: t ? t.scrollHeight <= parseFloat(getComputedStyle(t).lineHeight) * 1.5 : false, txt: e.textContent.trim() }; }));
+  const cartoes = (pg) => pg.$$eval('main .instbar, main .mconv', (a) => a.map((e) => { const r = e.getBoundingClientRect(), t = e.querySelector('.tct'); return { cls: e.className, h: Math.round(r.height), linha: t ? t.scrollHeight <= parseFloat(getComputedStyle(t).lineHeight) * 1.5 : false, txt: e.textContent.trim() }; }));
   const atalhos = (pg) => pg.evaluate(() => {
-    const row = document.querySelector('main.feed .pills'); if (!row) return null; const W = document.documentElement.clientWidth;
+    const row = document.querySelector('#srtopo .pills, #srtopo'); if (!row) return null; const W = document.documentElement.clientWidth;
     const bs = [...row.querySelectorAll('button')];
     return { W, sw: row.scrollWidth, cw: row.clientWidth, nomes: bs.map((b) => (b.querySelector('.atl') || b).textContent.trim()), inteiros: bs.every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= W + 0.5 && r.width > 0; }), icones: bs.every((b) => { const e = b.querySelector('.atic'); return !!e && /\p{Extended_Pictographic}/u.test(e.textContent); }), cortado: bs.some((b) => { const l = b.querySelector('.atl'); return l && l.scrollWidth > l.clientWidth + 0.5; }), alto: Math.round(row.getBoundingClientRect().height) };
   });
@@ -49,35 +50,35 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'ux-lote2');
 
   for (const [W, H] of [[390, 844], [360, 780]]) for (const tema of ['claro', 'escuro']) {
     const tag = `${W} ${tema}`;
-    /* técnico que nunca relatou (servidor já conferido nesta semana): aparece SÓ o convite do atraso, fino */
+    /* técnico que nunca relatou (servidor já conferido nesta semana): no Início, só o de instalar; o do atraso fica na aba Atrasos (v373) */
     const T = await tela(TEC, W, H, tema, { unirad_mconv_chk: String(Date.now()) });
     let cs = await cartoes(T.pg);
-    check(`${tag}: técnico: um cartão só, o do atraso`, cs.length === 1 && /mconv/.test(cs[0].cls), JSON.stringify(cs.map((x) => x.cls)));
-    check(`${tag}: cartão do atraso fino e numa linha`, cs[0] && cs[0].h <= 56 && cs[0].linha, cs[0] && cs[0].h + ' px');
+    check(`${tag}: técnico: no Início, um cartão só, o de instalar, fino`, cs.length === 1 && /instbar/.test(cs[0].cls) && cs[0].h <= 56 && cs[0].linha, JSON.stringify(cs));
+    const y1 = await primeiroPost(T.pg);
+    check(`${tag}: o 1º post começa no alto`, y1 > 0 && y1 <= 260, y1 + ' px');
+    await T.pg.evaluate(() => document.querySelector('.nav [data-t="atrasos"]').click()); await sleep(1000); cs = await cartoes(T.pg);
+    check(`${tag}: aba Atrasos: o convite do atraso`, cs.length === 1 && /mconv/.test(cs[0].cls), JSON.stringify(cs));
+    await T.tap('main .mconv [data-action="mconv-x"]'); check(`${tag}: fechou o convite do atraso`, (await cartoes(T.pg)).length === 0); await T.pg.evaluate(() => document.querySelector('.nav [data-t="inicio"]').click()); await sleep(900);
+    const busca = async () => { await T.pg.evaluate(() => scrollTo(0, 0)); await sleep(500); await T.tap('.top [data-action="open-search"]'); await T.pg.waitForSelector('#srtopo'); await sleep(500); }; await busca();
     const at = await atalhos(T.pg);
     check(`${tag}: atalhos Pessoas, Cursos, Agenda, Comunidades, Vagas`, at && at.nomes.join('|') === 'Pessoas|Cursos|Agenda|Comunidades|Vagas', at && at.nomes.join('|'));
     check(`${tag}: atalhos inteiros na tela, sem rolar para o lado, com emoji colorido e nome inteiro`, at && at.inteiros && at.sw <= at.cw + 1 && at.icones && !at.cortado, at && JSON.stringify({ sw: at.sw, cw: at.cw }));
-    const y1 = await primeiroPost(T.pg);
-    check(`${tag}: o 1º post começa mais alto (antes ~${W === 390 ? 548 : 592} px)`, y1 > 0 && y1 <= (W === 390 ? 470 : 470), y1 + ' px');
     if (CAP && W === 390) { fs.mkdirSync(DIR, { recursive: true }); await T.pg.screenshot({ path: path.join(DIR, `depois-inicio-${W}-${tema}.png`) }); }
-    /* fechar o convite: aparece o de instalar, também fino */
-    await T.tap('main.feed .mconv [data-action="mconv-x"]');
-    cs = await cartoes(T.pg);
-    check(`${tag}: fechou o atraso: vem o de instalar, fino e numa linha`, cs.length === 1 && /instbar/.test(cs[0].cls) && cs[0].h <= 56 && cs[0].linha, JSON.stringify(cs));
+    await T.pg.goBack(); await sleep(700); await T.pg.evaluate(() => { const e = document.querySelector('main.feed .instbar'); scrollTo(0, e.getBoundingClientRect().top + scrollY - 300); }); await sleep(300);
     await T.tap('main.feed .instbar [data-action="inst-hide"]');
     check(`${tag}: fechou o de instalar: nenhum cartão`, (await cartoes(T.pg)).length === 0);
-    /* Vagas filtra; tocar de novo volta a tudo */
-    await T.tap('main.feed .pills [data-c="vagas"]');
-    check(`${tag}: Vagas filtra o feed`, await T.pg.evaluate(() => !!document.querySelector('main.feed .atfil') && !!document.querySelector('main.feed .pills .on')));
-    await T.tap('main.feed .pills .on');
-    check(`${tag}: tocar de novo em Vagas volta a tudo`, await T.pg.evaluate(() => !document.querySelector('main.feed .atfil')));
+    /* Vagas filtra; "Ver tudo" volta */
+    await busca(); await T.tap('#srtopo [data-to="vagas"]'); await sleep(700);
+    check(`${tag}: Vagas filtra o feed`, await T.pg.evaluate(() => !!document.querySelector('main.feed .atfil') && !document.querySelector('.overlay')));
+    await T.tap('main.feed .atfil [data-c="tudo"]');
+    check(`${tag}: "Ver tudo" volta a tudo`, await T.pg.evaluate(() => !document.querySelector('main.feed .atfil')));
     /* Cursos abre a vitrine e voltar fecha */
-    await T.tap('main.feed .pills [data-action="cu-vitrine"]'); await sleep(600);
+    await busca(); await T.tap('#srtopo [data-to="cu-vitrine"]'); await sleep(600);
     const vit = await T.pg.evaluate(() => !!document.querySelector('.overlay'));
     await T.pg.goBack(); await sleep(700);
     check(`${tag}: Cursos abre e o voltar fecha`, vit && !(await T.pg.$('.overlay')));
     /* Pessoas: Convidar colegas no alto; voltar volta para Pessoas */
-    await T.tap('main.feed .pills [data-action="open-people"]'); await T.pg.waitForSelector('[data-action="ppl-invite"]', { timeout: 6000 }).catch(() => {});
+    await busca(); await T.tap('#srtopo [data-to="open-people"]'); await T.pg.waitForSelector('[data-action="ppl-invite"]', { timeout: 6000 }).catch(() => {});
     const temInv = !!(await T.pg.$('[data-action="ppl-invite"]'));
     if (temInv) { await T.tap('[data-action="ppl-invite"]'); }
     const inv = await T.pg.evaluate(() => !!document.querySelector('[data-action="invite-share"]'));

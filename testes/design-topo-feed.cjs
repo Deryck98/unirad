@@ -1,7 +1,7 @@
 /* Etapa 7, lote B, item 1: topo do feed mais leve no celular.
    Antes, "Em alta" e "Colegas que você pode conhecer" ficavam acima do feed e empurravam o primeiro post para baixo.
-   Agora o topo tem só Status, as abas (Minha região / Brasil todo...), os atalhos e o campo de publicar;
-   "Em alta" aparece como um cartão entre os posts (depois do 3º) e as sugestões de colegas depois do 6º.
+   Agora o topo tem só Status, as abas (Minha região / Brasil todo...). Desde a v373 os atalhos ficam na busca;
+   "Em alta" aparece como um cartão entre os posts (depois do 11º) e as sugestões de colegas depois do 13º.
    Roda igual antes e depois (antes: falha; depois: passa).
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/design-topo-feed.cjs */
 const { chromium, devices } = require('playwright');
@@ -31,13 +31,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const tabs = [...f.querySelectorAll('button, select')].find((e) => /Minha região/.test(e.textContent));
       const idx = (el) => posts.filter((p) => before(p, el)).length; /* quantos posts vêm antes */
       return { n: posts.length, tr: !!tr, trAfter: tr ? idx(tr) : -1, trCard: !!(tr && tr.closest('.fins')), sg: !!sg, sgAfter: sg ? idx(sg) : -1,
-        tabsFirst: before(tabs, pills), tagH: tr ? Math.min(...[...tr.querySelectorAll('.htag')].map((b) => b.getBoundingClientRect().height)) : 0, top: posts[0] ? Math.round(posts[0].getBoundingClientRect().top) : 9999, vh: innerHeight };
+        tabsFirst: !pills && !!tabs && tabs.closest('.vtabs').nextElementSibling === posts[0], tagH: tr ? Math.min(...[...tr.querySelectorAll('.htag')].map((b) => b.getBoundingClientRect().height)) : 0, top: posts[0] ? Math.round(posts[0].getBoundingClientRect().top) : 9999, vh: innerHeight };
     });
     check(`${dn}: o feed tem posts e "Em alta" aparece`, r.n >= 4 && r.tr, `posts ${r.n}, em alta ${r.tr}`);
-    check(`${dn}: "Em alta" vem depois do 3º post, como um cartão do feed`, r.trAfter === 3 && r.trCard, `posts antes: ${r.trAfter}, cartão: ${r.trCard}`);
+    check(`${dn}: "Em alta" vem mais para baixo (depois da 11ª, ou no fim de um feed curto), como um cartão do feed`, r.trAfter === Math.min(11, r.n) && r.trCard, `posts antes: ${r.trAfter}, cartão: ${r.trCard}`);
     check(`${dn}: as hashtags de "Em alta" têm pelo menos 44 px de altura (fácil de tocar)`, r.tagH >= 44, `${Math.round(r.tagH)} px`);
     check(`${dn}: nenhum bloco extra acima do primeiro post`, !r.sg || r.sgAfter >= 1, `sugestões depois de ${r.sgAfter} posts`);
-    check(`${dn}: as abas (Minha região...) ficam logo abaixo do Status, antes dos atalhos`, r.tabsFirst);
+    check(`${dn}: as abas (Minha região...) ficam logo acima da 1ª publicação, sem atalhos no meio`, r.tabsFirst);
     check(`${dn}: o primeiro post começa nos 60% de cima da tela`, r.top <= r.vh * 0.6, `${r.top} px de ${r.vh}`);
     await c.close();
   }

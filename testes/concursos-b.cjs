@@ -72,7 +72,7 @@ const CC = { nome: 'Concurso Saúde de Vila Serena 2027', orgao: 'Secretaria de 
     const menuDe = async (k) => { await pg.evaluate((k) => { const a = [...document.querySelectorAll('main.feed article.post')].find((p) => p.textContent.includes(k)); a.querySelector('[data-action="menu-post"]').setAttribute('data-teste', '1'); }, k); await tap('[data-teste="1"]'); await sleep(800); };
     await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main'), null, { timeout: 20000 }); await sleep(1200);
     try {
-      await tap('main.feed .pills.atal [data-c="vagas"]'); await sleep(1300);
+      await tap('.top [data-action="open-search"]'); await sleep(700); await tap('#srtopo [data-to="vagas"]'); await sleep(1300);
       if (t === 0 || t === 2) {
         await tap('.cctabs [data-c="concursos"]'); await sleep(1500);
         const l = await pg.evaluate(() => [...document.querySelectorAll('main.feed article.post')].filter((p) => p.querySelector('.cctag')).map((p) => ({ enc: p.classList.contains('ccenc'), tag: !!p.querySelector('.ccencl'), op: getComputedStyle(p.querySelector('.ccbox')).opacity, t: p.querySelector('.ccrow').textContent })));
