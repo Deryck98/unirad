@@ -1,0 +1,302 @@
+/* PATROCINADO: anúncio no feed (publicação, curso ou produto da Loja), Painel do anunciante, conferência do UniRad e o
+   endereço do botão do status.
+   - Nada entra no ar sem o UniRad aprovar. Editou a publicação ou mudou o destino: volta para a fila.
+   - Cada pessoa: até 3 anúncios por dia no feed, o mesmo anunciante uma vez por dia (somando feed e status) e nunca o que ocultou.
+   - Sorteio: atividade, região e denúncias mudam um pouco a chance; com 3 anunciantes ou mais, ninguém passa de 4 em cada 10
+     aparições; 1 em cada 5 vagas é de quem apareceu menos hoje. A conta oficial entra nas mesmas regras.
+   - Quem anuncia vê só totais. O que a pessoa publica como anônima não entra em conta nenhuma.
+   Custo no D1: a lista de anúncios no ar (idx_anuncios_estado) fica 3 minutos na memória. Por abertura do feed: 1 linha da pessoa,
+   os bloqueios e os cartões (tudo pela chave). Cada anúncio visto: 2 gravações (a linha da pessoa e o total do dia); toque: 2. */
+import { VENDA_TEXTOS, linkCurto, zapVenda, zapLink, botaoAnuncio } from '../limites.js';
+import { SELO_COL, seloDe } from './selo.js';
+import { notify } from './notify.js';
+const DAY = 86400000, OFC = 'unirad', ID = /^[0-9a-f-]{36}$/, POR_DIA = 3, POUCOS = 5, DEN_MAX = 3, CACHE = 180000, MEUS_MAX = 20;
+const ESTUDANTE = 'Estudante de Radiologia', NA_LOJA = 'Ver na Loja', STATUS = 86400000;
+export const diaDe = (t = Date.now()) => Math.floor((t - 3 * 3600000) / DAY); /* o dia vira à meia-noite de Brasília */
+
+let pronto = false;
+export async function hasAnuncios(env) {
+  if (!pronto) { try { await env.DB.batch(['anuncios', 'anuncio_dias', 'anuncio_pessoas', 'anuncio_denuncias'].map((t) => env.DB.prepare(`SELECT 1 FROM ${t} LIMIT 0`))); pronto = true; } catch { /* migração 0076 ainda não aplicada */ } }
+  return pronto;
+}
+const ler = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) ? v : []; } catch { return []; } };
+/* o que esta pessoa já viu hoje. vistos: f:conta (feed), s:conta (status), t:anúncio (já contei o toque de hoje) */
+async function pessoa(env, uid) {
+  const r = await env.DB.prepare('SELECT dia, vistos, ocultos FROM anuncio_pessoas WHERE user_id = ?').bind(uid).first(), hoje = diaDe();
+  return { vistos: r && r.dia === hoje ? ler(r.vistos) : [], ocultos: r ? ler(r.ocultos) : [] };
+}
+const guarda = (env, uid, p) => env.DB.prepare('INSERT INTO anuncio_pessoas (user_id, dia, vistos, ocultos) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET dia = excluded.dia, vistos = excluded.vistos, ocultos = excluded.ocultos')
+  .bind(uid, diaDe(), JSON.stringify(p.vistos.slice(-60)), JSON.stringify(p.ocultos.slice(-60)));
+const soma = (env, id, v, t) => env.DB.prepare('INSERT INTO anuncio_dias (anuncio_id, dia, vistas, toques) VALUES (?, ?, ?, ?) ON CONFLICT (anuncio_id, dia) DO UPDATE SET vistas = vistas + excluded.vistas, toques = toques + excluded.toques').bind(id, diaDe(), v, t);
+const compras = async (env, uid) => new Set((await env.DB.prepare('SELECT c.produto_id AS id, p.upgrade_de AS up FROM loja_compras c LEFT JOIN loja_produtos p ON p.id = c.produto_id WHERE c.user_id = ?').bind(uid).all()).results.flatMap((x) => [x.id, x.up]).filter(Boolean)); /* quem tem a Completa também não vê a Essencial */
+
+/* ---------- anúncios no ar (memória por 3 minutos) ---------- */
+let cache = null, cacheT = 0;
+const limpa = () => { cache = null; };
+async function noAr(env) {
+  const now = Date.now(); if (cache && now - cacheT < CACHE) return cache;
+  const r = await env.DB.prepare(`SELECT a.*, u.name, u.avatar, u.region, u.role, u.is_private, ${SELO_COL('u')} AS sel, COALESCE(d.vistas, 0) AS hoje,
+      (SELECT COUNT(*) FROM anuncio_denuncias n WHERE n.anuncio_id = a.id AND n.criado_em > COALESCE(a.decidido_em, 0)) AS den,
+      (SELECT p.created_at FROM posts p WHERE p.user_id = a.user_id AND p.anon = 0 AND p.official = 0 ORDER BY p.created_at DESC LIMIT 1) AS ativo,
+      c.slug, c.titulo, c.descricao, c.modalidade, c.imagem, lp.nome AS produto, lp.descricao AS pdesc
+    FROM anuncios a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN vendedores v ON v.user_id = a.user_id LEFT JOIN anuncio_dias d ON d.anuncio_id = a.id AND d.dia = ?
+      LEFT JOIN cursos c ON a.tipo = 'curso' AND c.id = a.alvo AND c.estado = 'aprovado' LEFT JOIN loja_produtos lp ON a.tipo = 'loja' AND lp.id = a.alvo AND lp.ativo = 1
+      LEFT JOIN posts q ON a.tipo = 'post' AND q.id = a.alvo AND q.anon = 0 AND q.community_id IS NULL
+    WHERE a.estado = 'ar' AND a.tipo <> 'link' AND (CASE a.tipo WHEN 'loja' THEN a.user_id = '${OFC}' AND lp.id IS NOT NULL
+      ELSE u.suspended = 0 AND v.destaque_ate > ? AND v.botao_off = 0 AND (CASE a.tipo WHEN 'curso' THEN c.id IS NOT NULL ELSE q.id IS NOT NULL AND u.is_private = 0 END) END)
+    ORDER BY a.criado_em LIMIT 300`).bind(diaDe(), now).all();
+  cache = r.results; cacheT = now; return cache;
+}
+const poucos = async (env) => new Set((await noAr(env)).map((x) => x.user_id)).size < POUCOS;
+
+/* peso de cada anunciante no sorteio. Hoje todos investem o mesmo (só o plano Destaque), então isso não muda nada */
+export function peso(a, region, now = Date.now()) {
+  const dias = a.user_id === OFC || !a.ativo ? 30 : (now - a.ativo) / DAY;
+  const atividade = a.user_id === OFC ? 1 : dias <= 3 ? 1.25 : dias <= 7 ? 1 : dias <= 14 ? 0.9 : 0.8;
+  const perto = a.onde !== 'BR' || a.region === region ? 1.5 : 1;
+  return atividade * perto * (a.den >= 2 ? 0.3 : a.den === 1 ? 0.6 : 1);
+}
+/* sorteia até n anúncios, um por anunciante */
+export function sorteia(lista, n, region, sorte = Math.random) {
+  const gente = new Map(); for (const a of lista) (gente.get(a.user_id) || gente.set(a.user_id, []).get(a.user_id)).push(a);
+  const total = lista.reduce((s, a) => s + a.hoje, 0), muitos = gente.size >= 3;
+  let g = [...gente.values()].map((l) => { const menos = [...l].sort((x, y) => x.hoje - y.hoje || sorte() - 0.5)[0]; return { a: menos, hoje: l.reduce((s, x) => s + x.hoje, 0), p: peso(menos, region) }; });
+  if (muitos && total >= 20) { const cabe = g.filter((x) => x.hoje / total < 0.4); if (cabe.length) g = cabe; }
+  const out = [];
+  while (g.length && out.length < n) {
+    let k = 0;
+    if (sorte() < 0.2) g.forEach((x, i) => { if (x.hoje < g[k].hoje) k = i; });
+    else { let r = sorte() * g.reduce((s, x) => s + x.p, 0); k = g.findIndex((x) => (r -= x.p) < 0); if (k < 0) k = g.length - 1; }
+    out.push(g[k].a); g.splice(k, 1);
+  }
+  return out;
+}
+const autor = (a) => (a.user_id === OFC ? { author: 'UniRad', official: true } : { author: a.name, authorId: a.user_id, ...(a.avatar && !a.is_private ? { avatar: a.avatar } : {}), ...seloDe(a.sel) });
+const porque = (a) => ({ br: a.onde === 'BR' });
+
+async function vez(env, user, h) {
+  if (user.rxId === OFC) return [];
+  const todos = await noAr(env); if (!todos.length) return [];
+  const p = await pessoa(env, user.id), falta = POR_DIA - p.vistos.filter((x) => x.startsWith('f:')).length; if (falta <= 0) return [];
+  let l = todos.filter((a) => a.user_id !== user.id && !p.ocultos.includes(a.id) && !p.vistos.includes('f:' + a.user_id) && !p.vistos.includes('s:' + a.user_id) && (a.onde === 'BR' || a.onde.includes(`,${Number(user.region)},`)));
+  if (l.some((a) => a.tipo === 'loja')) { const c = await compras(env, user.id); l = l.filter((a) => a.tipo !== 'loja' || !c.has(a.alvo)); }
+  if (!l.length) return [];
+  /* só os anunciantes da vez, pela chave da tabela: `blocks` não tem índice por blocked_id e seria lida inteira */
+  const bl = new Set((await env.DB.prepare('SELECT j.value AS x FROM json_each(?2) j WHERE EXISTS (SELECT 1 FROM blocks WHERE blocker_id = ?1 AND blocked_id = j.value) OR EXISTS (SELECT 1 FROM blocks WHERE blocker_id = j.value AND blocked_id = ?1)').bind(user.id, JSON.stringify([...new Set(l.map((a) => a.user_id))])).all()).results.map((x) => x.x));
+  l = l.filter((a) => !bl.has(a.user_id));
+  const out = [];
+  for (const a of sorteia(l, falta, user.region)) {
+    /* a memória pode estar 3 minutos atrás: confere na hora se ainda está no ar e com o plano valendo */
+    const ok = await env.DB.prepare("SELECT 1 AS x FROM anuncios a LEFT JOIN vendedores v ON v.user_id = a.user_id WHERE a.id = ? AND a.estado = 'ar' AND (a.user_id = 'unirad' OR (v.destaque_ate > ? AND v.botao_off = 0))").bind(a.id, Date.now()).first(); if (!ok) continue;
+    const base = { id: a.id, tipo: a.tipo, t: botaoAnuncio(a.tipo, a.botao), ...porque(a), ...(a.destino ? { u: a.destino } : {}) };
+    if (a.tipo === 'post') { const post = await h.umPost(a.alvo); if (post) out.push({ ...base, post }); }
+    else if (a.tipo === 'curso') out.push({ ...base, slug: a.slug, titulo: a.titulo, texto: a.descricao, ...(a.imagem ? { imagem: a.imagem } : {}), ...autor(a) });
+    else out.push({ ...base, produto: a.alvo, titulo: a.produto, texto: String(a.pdesc || '').split('\n')[0], ...autor(a) });
+  }
+  return out;
+}
+
+/* ---------- status: o endereço do botão é conferido uma vez; a aprovação vale só para ele ---------- */
+const itemDe = (s) => { if (!s || !s.includes('"venda"')) return null; try { return (JSON.parse(s).items || []).find((x) => x.k === 'venda') || null; } catch { return null; } };
+const avisaFundador = async (env, snippet) => { for (const a of (await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all()).results) await notify(env, { to: a.id, type: 'notice', snippet }).catch(() => {}); };
+/* v = { item, onde } do botão já conferido. Endereço aprovado: entra como anúncio. Senão: o status sai comum e o endereço vai para a fila */
+export async function linkDoStatus(env, user, v) {
+  const it = v.item, now = Date.now();
+  if (it.d === 'curso') { const a = await env.DB.prepare("SELECT a.id FROM anuncios a JOIN cursos c ON c.id = a.alvo WHERE a.user_id = ? AND a.tipo = 'curso' AND c.slug = ? LIMIT 1").bind(user.id, it.c).first(); return { ...v, item: { ...it, ...(a ? { a: a.id } : {}) } }; }
+  const a = await env.DB.prepare("SELECT id, estado FROM anuncios WHERE user_id = ? AND tipo = 'link' AND alvo = ? LIMIT 1").bind(user.id, it.u).first(), id = a ? a.id : crypto.randomUUID(), item = { ...it, a: id, o: v.onde };
+  if (a && a.estado === 'ar') return { item, onde: v.onde };
+  return { item, onde: null, espera: async () => {
+    if (a && a.estado === 'fila') return;
+    if (a) await env.DB.prepare("UPDATE anuncios SET estado = 'fila', motivo = NULL, criado_em = ? WHERE id = ?").bind(now, id).run();
+    else await env.DB.prepare("INSERT INTO anuncios (id, user_id, tipo, alvo, botao, destino, onde, estado, criado_em) VALUES (?, ?, 'link', ?, ?, ?, ?, 'fila', ?)").bind(id, user.id, it.u, VENDA_TEXTOS[it.t], it.d === 'zap' ? zapLink(it.u) : it.u, v.onde, now).run();
+    await avisaFundador(env, 'Um botão de status espera conferência em Painel › Cursos.');
+  } };
+}
+/* status da conta oficial com um produto da Loja que já está aprovado como anúncio */
+export async function lojaDoStatus(env, b, { bad, HttpError }) {
+  if (!(await hasAnuncios(env))) throw new HttpError(409, 'O anúncio da Loja chega em breve.');
+  const a = await env.DB.prepare(`SELECT a.id, a.alvo, a.estado FROM anuncios a JOIN loja_produtos p ON p.id = a.alvo AND p.ativo = 1 WHERE a.user_id = '${OFC}' AND a.tipo = 'loja' AND a.alvo = ? LIMIT 1`).bind(String(b.p || '')).first();
+  if (!a || a.estado !== 'ar') throw bad('Primeiro o anúncio deste produto precisa estar no ar.');
+  return { item: { k: 'venda', t: 0, d: 'loja', p: a.alvo, a: a.id }, onde: 'BR' };
+}
+/* status de anúncio que esta pessoa não deve ver: Loja que já comprou ou ocultou, e anunciante já visto no feed hoje */
+export async function filtroStatus(env, user, linhas) {
+  if (!(await hasAnuncios(env)) || user.rxId === OFC) return () => false;
+  const ads = linhas.filter((r) => r.adok && r.user_id !== user.id); if (!ads.length) return () => false;
+  const loja = ads.some((r) => r.user_id === OFC), p = await pessoa(env, user.id), c = loja ? await compras(env, user.id) : null;
+  return (r) => {
+    if (!r.adok || r.user_id === user.id) return false; const it = itemDe(r.stickers); if (!it) return false;
+    if (it.d === 'loja' && c && c.has(it.p)) return true;
+    if (it.a && p.ocultos.includes(it.a)) return true;
+    return !r.seen && r.pri !== 1 || r.user_id === OFC && !r.seen ? p.vistos.includes('f:' + r.user_id) : false; /* quem eu sigo nunca some por causa do limite */
+  };
+}
+export async function statusVisto(env, user, st) {
+  const it = st.anuncio_onde ? itemDe(st.stickers) : null; if (!it || !(await hasAnuncios(env)) || user.rxId === OFC) return;
+  const p = await pessoa(env, user.id), k = 's:' + st.user_id, job = [];
+  if (!p.vistos.includes(k)) { p.vistos.push(k); job.push(guarda(env, user.id, p)); }
+  if (it.a) job.push(soma(env, it.a, 1, 0));
+  if (job.length) await env.DB.batch(job);
+}
+export async function statusTocado(env, st) { const it = itemDe(st.stickers); if (it && it.a && (await hasAnuncios(env))) await soma(env, it.a, 0, 1).run(); }
+const vivos = async (env, uid, u) => (await env.DB.prepare('SELECT id, stickers, anuncio_onde FROM stories WHERE user_id = ? AND created_at > ? AND anon = 0').bind(uid, Date.now() - STATUS).all()).results.map((s) => ({ ...s, it: itemDe(s.stickers) })).filter((s) => s.it && s.it.u === u);
+const soltaLink = async (env, a, ligar) => { const l = await vivos(env, a.user_id, a.alvo); if (l.length) await env.DB.batch(l.map((s) => env.DB.prepare('UPDATE stories SET anuncio_onde = ? WHERE id = ?').bind(ligar ? s.it.o || a.onde : null, s.id))); };
+/* qualquer denúncia de um status com link ou WhatsApp cancela a aprovação daquele endereço */
+export async function statusDenunciado(env, user, st) {
+  const it = itemDe(st.stickers); if (!it || !it.a || (it.d !== 'link' && it.d !== 'zap') || !(await hasAnuncios(env))) return false;
+  const a = await env.DB.prepare("SELECT id, user_id, alvo, onde FROM anuncios WHERE id = ? AND tipo = 'link' AND estado = 'ar'").bind(it.a).first(); if (!a) return false;
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO anuncio_denuncias (anuncio_id, user_id, criado_em) VALUES (?, ?, ?)').bind(a.id, user.id, Date.now()).run(); if (!(r.meta && r.meta.changes)) return false; /* a mesma pessoa não cancela de novo depois que o UniRad reaprovou */
+  await env.DB.prepare("UPDATE anuncios SET estado = 'fila', criado_em = ? WHERE id = ?").bind(Date.now(), a.id).run(); await soltaLink(env, a, false);
+  await avisaFundador(env, 'Um status com botão foi denunciado: a aprovação do endereço foi cancelada e ele voltou para a fila em Painel › Cursos.');
+  return true;
+}
+
+/* ---------- a publicação mudou, foi apagada, ou a conta saiu ---------- */
+export async function postEditado(env, postId, uid) {
+  if (!(await hasAnuncios(env))) return;
+  const r = await env.DB.prepare("UPDATE anuncios SET estado = 'fila', criado_em = ? WHERE user_id = ? AND tipo = 'post' AND alvo = ? AND estado IN ('ar', 'pausado')").bind(Date.now(), uid, postId).run();
+  if (r.meta && r.meta.changes) { limpa(); await avisaFundador(env, 'Um anúncio foi editado e voltou para a conferência em Painel › Cursos.'); }
+}
+export const postSai = (env, P, a) => (!pronto ? [] : [
+  ...['anuncio_dias', 'anuncio_denuncias'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE anuncio_id IN (SELECT id FROM anuncios WHERE tipo = 'post' AND alvo IN ${P})`).bind(...a)),
+  env.DB.prepare(`DELETE FROM anuncios WHERE tipo = 'post' AND alvo IN ${P}`).bind(...a)]);
+export async function contaSai(env, id) {
+  if (!(await hasAnuncios(env))) return;
+  await env.DB.batch([...['anuncio_dias', 'anuncio_denuncias'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE anuncio_id IN (SELECT id FROM anuncios WHERE user_id = ?)`).bind(id)),
+    env.DB.prepare('DELETE FROM anuncios WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM anuncio_pessoas WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM anuncio_denuncias WHERE user_id = ?').bind(id)]);
+  limpa();
+}
+
+/* ---------- caminhos ---------- */
+const semZap = (u) => String(u || '').split('?')[0];
+const mesmoDestino = (a, b) => (/^https:\/\/wa\.me\/\d+/.test(a || '') && /^https:\/\/wa\.me\/\d+/.test(b || '') ? semZap(a) === semZap(b) : (a || '') === (b || '')); /* no WhatsApp, vale o número: a frase pode mudar */
+export async function anunciosApi(req, env, user, p, m, h) {
+  if (p !== '/api/anuncios' && !p.startsWith('/api/anuncios/')) return null;
+  const { json, bad, HttpError, readJson } = h;
+  if (!(await hasAnuncios(env))) { if (p === '/api/anuncios' && m === 'GET') return json({ anuncios: [] }); throw new HttpError(409, 'Os anúncios chegam em breve.'); }
+  const now = Date.now(), ofc = await h.acting(), dono = ofc ? OFC : user.id;
+  if (p === '/api/anuncios' && m === 'GET') return json({ anuncios: await vez(env, user, h) });
+
+  if (p === '/api/anuncios/vistos' && m === 'POST') {
+    const b = await readJson(req), ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).filter((x) => ID.test(String(x))))].slice(0, POR_DIA);
+    if (!ids.length || ofc) return json({ n: 0 });
+    const r = await env.DB.prepare("SELECT id, user_id FROM anuncios WHERE id IN (SELECT value FROM json_each(?)) AND estado = 'ar' AND tipo <> 'link'").bind(JSON.stringify(ids)).all(), q = await pessoa(env, user.id), job = [];
+    for (const a of r.results) {
+      const k = 'f:' + a.user_id; if (a.user_id === user.id || q.vistos.includes(k) || q.vistos.filter((x) => x.startsWith('f:')).length >= POR_DIA) continue;
+      q.vistos.push(k); job.push(soma(env, a.id, 1, 0));
+    }
+    if (job.length) await env.DB.batch([...job, guarda(env, user.id, q)]);
+    return json({ n: job.length });
+  }
+
+  if (p === '/api/anuncios/meus' && m === 'GET') {
+    const r = await env.DB.prepare(`SELECT a.*, p.text AS ptexto, p.image AS pimg, c.titulo, c.estado AS cest, c.imagem AS cimg, lp.nome,
+        (SELECT COALESCE(SUM(d.vistas), 0) || ',' || COALESCE(SUM(d.toques), 0) FROM anuncio_dias d WHERE d.anuncio_id = a.id AND d.dia > ?) AS n
+      FROM anuncios a LEFT JOIN posts p ON a.tipo = 'post' AND p.id = a.alvo LEFT JOIN cursos c ON a.tipo = 'curso' AND c.id = a.alvo LEFT JOIN loja_produtos lp ON a.tipo = 'loja' AND lp.id = a.alvo
+      WHERE a.user_id = ? ORDER BY a.criado_em DESC LIMIT 50`).bind(diaDe() - 7, dono).all();
+    const v = ofc ? null : await env.DB.prepare('SELECT destaque_ate, botao_off FROM vendedores WHERE user_id = ?').bind(user.id).first();
+    return json({ oficial: ofc, destaque: ofc || !!(v && v.destaque_ate > now), ...(v && v.botao_off ? { desligado: true } : {}), poucos: await poucos(env), estudante: !ofc && user.role === ESTUDANTE,
+      anuncios: r.results.map((a) => { const [vi, to] = String(a.n || '0,0').split(',').map(Number); const img = a.pimg || a.cimg; return { id: a.id, tipo: a.tipo, alvo: a.alvo, titulo: a.tipo === 'link' ? a.alvo : a.ptexto || a.titulo || a.nome || 'Anúncio', botao: botaoAnuncio(a.tipo, a.botao), ...(a.destino ? { u: a.destino } : {}), br: a.onde === 'BR', estado: a.estado, ...(a.motivo ? { motivo: a.motivo } : {}), ...(img ? { imagem: img } : {}), vistas: vi, toques: to, ...(a.tipo === 'curso' && a.cest !== 'aprovado' ? { cursoFora: true } : {}) }; }) });
+  }
+  /* o que dá para anunciar: publicações com o meu nome, cursos aprovados ou, na conta oficial, os produtos à venda */
+  if (p === '/api/anuncios/opcoes' && m === 'GET') {
+    if (ofc) return json({ produtos: (await env.DB.prepare('SELECT id, nome FROM loja_produtos WHERE ativo = 1 ORDER BY ordem LIMIT 20').all()).results });
+    const [a, b] = await env.DB.batch([
+      env.DB.prepare('SELECT id, text, image, created_at FROM posts WHERE user_id = ? AND anon = 0 AND official = 0 AND community_id IS NULL ORDER BY created_at DESC LIMIT 15').bind(user.id),
+      env.DB.prepare("SELECT id, titulo, modalidade, imagem FROM cursos WHERE user_id = ? AND estado = 'aprovado' ORDER BY updated_at DESC LIMIT 20").bind(user.id)]);
+    return json({ privado: !!user.is_private, posts: a.results.map((x) => ({ id: x.id, titulo: String(x.text).slice(0, 90), t: x.created_at, ...(x.image ? { imagem: x.image } : {}) })), cursos: b.results.map((x) => ({ id: x.id, titulo: x.titulo, modalidade: x.modalidade, ...(x.imagem ? { imagem: x.imagem } : {}) })) });
+  }
+
+  if (p === '/api/anuncios' && m === 'POST') {
+    const b = await readJson(req), tipo = b.tipo, alvo = String(b.alvo || '');
+    let botao = NA_LOJA, destino = null, onde = 'BR';
+    if (ofc) {
+      if (tipo !== 'loja' || !(await env.DB.prepare('SELECT 1 AS x FROM loja_produtos WHERE id = ? AND ativo = 1').bind(alvo).first())) throw bad('Escolha um produto que está à venda na Loja.');
+    } else {
+      const v = await env.DB.prepare('SELECT destaque_ate, botao_off FROM vendedores WHERE user_id = ?').bind(user.id).first();
+      if (user.role === ESTUDANTE || !v || !(v.destaque_ate > now)) throw new HttpError(403, 'Anunciar é de quem tem o plano Destaque dos cursos.');
+      if (v.botao_off) throw new HttpError(403, 'Seus anúncios foram desligados pelo UniRad.');
+      if ((tipo !== 'post' && tipo !== 'curso') || !ID.test(alvo)) throw bad('Escolha o que anunciar.');
+      const t = VENDA_TEXTOS.indexOf(b.botao); if (t < 0) throw bad('Escolha o texto do botão.');
+      const zap = t === VENDA_TEXTOS.length - 1; botao = VENDA_TEXTOS[t]; onde = b.onde === 'br' ? 'BR' : `,${Number(user.region)},`;
+      if (tipo === 'post') {
+        const x = await env.DB.prepare('SELECT anon, community_id, official FROM posts WHERE id = ? AND user_id = ?').bind(alvo, user.id).first();
+        if (!x || x.community_id || x.official) throw bad('Escolha uma publicação sua.');
+        if (x.anon) throw bad('Publicação anônima nunca vira anúncio.');
+        if (user.is_private) throw bad('Seu perfil é privado. Para anunciar uma publicação, deixe o perfil público.');
+      } else { if (zap) throw bad('O botão do curso abre a página do curso no UniRad.'); if (!(await env.DB.prepare("SELECT 1 AS x FROM cursos WHERE id = ? AND user_id = ? AND estado = 'aprovado'").bind(alvo, user.id).first())) throw bad('Escolha um curso seu que já esteja na vitrine.'); }
+      if (zap) { const n = zapVenda(b.destino); if (!n) throw bad('Número inválido'); destino = zapLink(n); }
+      else if (tipo === 'post') { destino = h.linkSeguro(b.destino); if (!destino) throw bad('O link precisa começar com https://'); if (linkCurto(destino)) throw bad('Link encurtado não vai no botão. Cole o endereço completo.'); }
+    }
+    const meus = (await env.DB.prepare("SELECT id, tipo, alvo, destino, estado FROM anuncios WHERE user_id = ? AND tipo <> 'link' LIMIT 60").bind(dono).all()).results, ja = meus.find((x) => x.tipo === tipo && x.alvo === alvo);
+    if (!ja && meus.length >= MEUS_MAX) throw bad(`Você já tem ${MEUS_MAX} anúncios. Exclua um para criar outro.`);
+    /* o mesmo anúncio de novo: o destino já conferido continua valendo; destino novo volta para a fila */
+    const fica = ja && (ja.estado === 'ar' || ja.estado === 'pausado') && mesmoDestino(ja.destino, destino);
+    if (!fica && !(await h.pwAllow(env, 'anuncio:' + dono, 10, DAY))) throw new HttpError(429, 'Muitos anúncios enviados hoje. Tente de novo amanhã.');
+    const id = ja ? ja.id : crypto.randomUUID();
+    if (fica) await env.DB.prepare('UPDATE anuncios SET botao = ?, destino = ?, onde = ? WHERE id = ?').bind(botao, destino, onde, id).run();
+    else if (ja) await env.DB.prepare("UPDATE anuncios SET botao = ?, destino = ?, onde = ?, estado = 'fila', motivo = NULL, criado_em = ? WHERE id = ?").bind(botao, destino, onde, now, id).run();
+    else await env.DB.prepare("INSERT INTO anuncios (id, user_id, tipo, alvo, botao, destino, onde, estado, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, 'fila', ?)").bind(id, dono, tipo, alvo, botao, destino, onde, now).run();
+    limpa(); if (!fica && !(ja && ja.estado === 'fila')) await avisaFundador(env, 'Um anúncio novo espera conferência em Painel › Cursos.');
+    return json({ ok: true, id, estado: fica ? ja.estado : 'fila' }, 201);
+  }
+
+  if (p === '/api/anuncios/admin' && m === 'GET') {
+    if (!user.is_admin) throw new HttpError(403, 'Só o fundador confere anúncios.');
+    const Q = (e, ord, n) => env.DB.prepare(`SELECT a.*, u.name, p.text AS ptexto, p.image AS pimg, p.edited_at, c.titulo, c.descricao, c.link AS clink, c.imagem AS cimg, lp.nome,
+        (SELECT COUNT(*) FROM anuncio_denuncias d WHERE d.anuncio_id = a.id) AS den
+      FROM anuncios a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN posts p ON a.tipo = 'post' AND p.id = a.alvo LEFT JOIN cursos c ON a.tipo = 'curso' AND c.id = a.alvo LEFT JOIN loja_produtos lp ON a.tipo = 'loja' AND lp.id = a.alvo
+      WHERE a.estado = '${e}' ORDER BY a.criado_em ${ord} LIMIT ${n}`);
+    const [f, ar] = await env.DB.batch([Q('fila', 'ASC', 50), Q('ar', 'DESC', 100)]);
+    const o = (a) => ({ id: a.id, tipo: a.tipo, alvo: a.alvo, autor: a.user_id === OFC ? 'UniRad' : a.name || 'Conta removida', titulo: a.tipo === 'link' ? 'Endereço do botão do status' : a.titulo || a.nome || '', texto: a.ptexto || a.descricao || '', ...(a.pimg || a.cimg ? { imagem: a.pimg || a.cimg } : {}), botao: a.botao, ...(a.destino || a.clink ? { u: a.destino || a.clink } : {}), br: a.onde === 'BR', t: a.criado_em, den: a.den, v: `${a.criado_em}:${a.edited_at || 0}` });
+    return json({ fila: f.results.map(o), ar: ar.results.map(o) });
+  }
+
+  const am = p.match(/^\/api\/anuncios\/([0-9a-f-]{36})(?:\/(toque|ocultar|denunciar|pausa|decisao))?$/); if (!am) throw new HttpError(404, 'Não encontrado.');
+  const id = am[1], acao = am[2] || '', a = await env.DB.prepare('SELECT * FROM anuncios WHERE id = ?').bind(id).first(); if (!a) throw new HttpError(404, 'Este anúncio não existe mais.');
+
+  if (acao === 'toque' && m === 'POST') {
+    if (ofc || a.user_id === user.id || a.estado !== 'ar') return json({ ok: true });
+    const q = await pessoa(env, user.id), k = 't:' + id; if (!q.vistos.includes(k)) { q.vistos.push(k); await env.DB.batch([guarda(env, user.id, q), soma(env, id, 0, 1)]); }
+    return json({ ok: true });
+  }
+  if (acao === 'ocultar' && m === 'POST') {
+    const b = await readJson(req), q = await pessoa(env, user.id); q.ocultos = q.ocultos.filter((x) => x !== id); if (b.v !== false) q.ocultos.push(id);
+    await guarda(env, user.id, q).run(); return json({ ok: true });
+  }
+  if (acao === 'denunciar' && m === 'POST') {
+    if (a.user_id === dono) throw new HttpError(403, 'Você não denuncia o próprio anúncio.');
+    const b = await readJson(req); await h.denuncia(b.motivo, `Anúncio denunciado (%s): anúncio ${id}`);
+    const q = await pessoa(env, user.id); if (!q.ocultos.includes(id)) q.ocultos.push(id);
+    await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO anuncio_denuncias (anuncio_id, user_id, criado_em) VALUES (?, ?, ?)').bind(id, user.id, now), guarda(env, user.id, q)]);
+    const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM anuncio_denuncias WHERE anuncio_id = ? AND criado_em > ?').bind(id, a.decidido_em || 0).first()).n;
+    if (n >= DEN_MAX && a.estado === 'ar') { await env.DB.prepare("UPDATE anuncios SET estado = 'fila', criado_em = ? WHERE id = ?").bind(now, id).run(); limpa(); await avisaFundador(env, `Um anúncio saiu do ar: ${DEN_MAX} pessoas denunciaram. Confira em Painel › Cursos.`); }
+    return json({ ok: true });
+  }
+  if (acao === 'decisao' && m === 'POST') {
+    if (!user.is_admin) throw new HttpError(403, 'Só o fundador confere anúncios.');
+    const b = await readJson(req), sim = b.acao === 'aprovar', motivo = String(b.motivo || '').trim().slice(0, 200);
+    if (!sim && b.acao !== 'recusar') throw bad('Escolha: aprovar ou recusar.');
+    if (!sim && motivo.length < 3) throw bad('Escreva o motivo.');
+    const po = a.tipo === 'post' ? await env.DB.prepare('SELECT edited_at, anon FROM posts WHERE id = ?').bind(a.alvo).first() : null;
+    if (a.tipo === 'post' && (!po || po.anon)) throw bad('A publicação deste anúncio não existe mais.');
+    if (sim && b.v !== `${a.criado_em}:${(po && po.edited_at) || 0}`) throw new HttpError(409, 'O anúncio mudou enquanto você conferia. Olhe de novo.');
+    await env.DB.prepare('UPDATE anuncios SET estado = ?, motivo = ?, decidido_em = ? WHERE id = ?').bind(sim ? 'ar' : 'recusado', sim ? null : motivo, now, id).run(); limpa();
+    if (a.tipo === 'link') await soltaLink(env, a, sim);
+    if (a.user_id !== OFC) await notify(env, { to: a.user_id, type: 'notice', go: 'meuscursos', snippet: a.tipo === 'link' ? (sim ? 'O endereço do botão do seu status foi aprovado: o botão já aparece.' : `O endereço do botão do seu status não foi aprovado. Motivo: ${motivo}`) : sim ? 'Seu anúncio foi aprovado e está no ar.' : `Seu anúncio não está no ar. Motivo: ${motivo}` }).catch(() => {});
+    return json({ ok: true });
+  }
+  if (a.user_id !== dono) throw new HttpError(404, 'Este anúncio não existe mais.');
+  if (acao === 'pausa' && m === 'POST') {
+    const b = await readJson(req), de = b.pausar ? 'ar' : 'pausado', para = b.pausar ? 'pausado' : 'ar';
+    if (a.tipo === 'link') throw bad('O botão do status sai junto com o status, em 24 horas.');
+    if (a.estado !== de) { if (a.estado === para) return json({ ok: true, estado: para }); throw bad('Este anúncio não está no ar.'); }
+    await env.DB.prepare('UPDATE anuncios SET estado = ? WHERE id = ? AND estado = ?').bind(para, id, de).run(); limpa(); return json({ ok: true, estado: para });
+  }
+  if (!acao && m === 'DELETE') {
+    if (a.tipo === 'link') await soltaLink(env, a, false);
+    await env.DB.batch([env.DB.prepare('DELETE FROM anuncio_dias WHERE anuncio_id = ?').bind(id), env.DB.prepare('DELETE FROM anuncio_denuncias WHERE anuncio_id = ?').bind(id), env.DB.prepare('DELETE FROM anuncios WHERE id = ?').bind(id)]); limpa();
+    return json({ ok: true });
+  }
+  throw new HttpError(404, 'Não encontrado.');
+}

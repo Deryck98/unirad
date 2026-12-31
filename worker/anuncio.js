@@ -5,7 +5,7 @@
      apareceu menos). A contagem é por amostra (1 em cada 20 aberturas, valendo 20) e só quando há mais anunciantes que vagas.
    Custo no D1: ao abrir a fileira, 1 consulta que lê só os anúncios no ar (idx_stories_anuncio) e, para cada um, o vendedor,
    a pessoa, se segue, se bloqueou e se já viu, sempre pela chave. Toque no botão: 1 gravação por pessoa por status. */
-import { VENDA_TEXTOS, VENDA_REGIOES_MAX, linkCurto, zapNumero } from '../limites.js';
+import { VENDA_TEXTOS, VENDA_REGIOES_MAX, linkCurto, zapVenda, zapLink } from '../limites.js';
 export const VAGAS = 5;
 const AMOSTRA = 20, DEN_MAX = 3;
 const ID = /^[0-9a-f-]{36}$/;
@@ -16,7 +16,7 @@ export async function hasAnuncio(env) {
   return pronto;
 }
 /* anúncio valendo agora (s = stories) */
-export const AD_OK = (now) => `(s.anuncio_onde IS NOT NULL AND EXISTS (SELECT 1 FROM vendedores vd WHERE vd.user_id = s.user_id AND vd.destaque_ate > ${Number(now)} AND vd.botao_off = 0))`;
+export const AD_OK = (now) => `(s.anuncio_onde IS NOT NULL AND (s.user_id = 'unirad' OR EXISTS (SELECT 1 FROM vendedores vd WHERE vd.user_id = s.user_id AND vd.destaque_ate > ${Number(now)} AND vd.botao_off = 0)))`; /* a conta oficial não tem plano: o status dela só é anúncio com um produto da Loja aprovado */
 
 /* onde aparece: 'br', 'meu' ou lista de regiões do CRTR (1 a 19) -> texto guardado no banco */
 export function ondeDe(v, region, bad) {
@@ -46,7 +46,7 @@ export async function vendaDoStatus(env, user, b, { bad, HttpError, linkSeguro, 
     if (!c) throw bad('Escolha um curso seu que já esteja na vitrine.');
     item = { k: 'venda', t, d, c: c.slug };
   } else if (d === 'zap') {
-    const n = zapNumero(b.u); if (!n) throw bad('Confira o WhatsApp: DDD e número.');
+    const n = zapVenda(b.u); if (!n) throw bad('Número inválido');
     item = { k: 'venda', t, d, u: 'https://wa.me/' + n };
   } else if (d === 'link') {
     const u = linkSeguro(b.u); if (!u) throw bad('O link precisa começar com https://');
@@ -58,8 +58,10 @@ export async function vendaDoStatus(env, user, b, { bad, HttpError, linkSeguro, 
 const itemDe = (stickers) => { if (!stickers || !stickers.includes('"venda"')) return null; try { return (JSON.parse(stickers).items || []).find((x) => x.k === 'venda') || null; } catch { return null; } };
 /* o botão que vai para a tela: só quando o anúncio está valendo (r.adok) */
 export function vendaOut(r) {
+  if (!r.adok && r.meu && !r.anon && r.aonde === null) { const e = itemDe(r.stickers); return e && e.o ? { vendaEspera: true } : {}; } /* só o dono sabe que o endereço espera conferência */
   const x = r.adok && !r.anon ? itemDe(r.stickers) : null; if (!x) return {};
-  return { venda: { t: VENDA_TEXTOS[x.t] || VENDA_TEXTOS[0], d: x.d, ...(x.d === 'curso' ? { c: x.c } : { u: x.u }) } };
+  if (x.d === 'loja') return { venda: { t: 'Ver na Loja', d: 'loja', p: x.p } };
+  return { venda: { t: VENDA_TEXTOS[x.t] || VENDA_TEXTOS[0], d: x.d, ...(x.d === 'curso' ? { c: x.c } : { u: x.d === 'zap' ? zapLink(x.u) : x.u }) } };
 }
 
 /* anunciantes que aparecem agora para esta pessoa, fora os que ela segue: Set com os ids dos status */
@@ -90,7 +92,8 @@ export async function anunciosDaVez(env, user, ctx, desde, noblk) {
 /* toque no botão: no máximo uma gravação por pessoa por status (vale na linha de "quem viu") */
 export async function tocouVenda(env, user, st) {
   if (!itemDe(st.stickers)) return;
-  await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap, toque) VALUES (?, ?, ?, 0, 1) ON CONFLICT (story_id, user_id) DO UPDATE SET toque = 1 WHERE story_views.toque = 0').bind(st.id, user.id, Date.now()).run();
+  const r = await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap, toque) VALUES (?, ?, ?, 0, 1) ON CONFLICT (story_id, user_id) DO UPDATE SET toque = 1 WHERE story_views.toque = 0').bind(st.id, user.id, Date.now()).run();
+  return !!(r.meta && r.meta.changes);
 }
 /* números para o dono (mesma conta de "quem viu"); continuam mesmo depois que o plano vence */
 export async function numerosVenda(env, st, viewerOk) {
