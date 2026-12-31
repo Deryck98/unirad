@@ -87,24 +87,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   /* Planos UniRad pelo selo pontilhado */
   await t.pg.evaluate(() => document.querySelector('nav.nav [data-t="perfil"]').click()); await sleep(1500);
   await t.pg.click('h2.pname .sghost'); await sleep(1500);
-  const pl = await t.pg.evaluate(() => { const cs = [...document.querySelectorAll('.sheet .pgcard')]; return { tit: (document.querySelector('.sheet h3') || {}).innerText, n: cs.length, cards: cs.map((c) => ({ t: c.querySelector('.pgchead b').innerText, tag: (c.querySelector('.pgtag') || {}).innerText || '', preco: c.querySelector('.pgpreco').innerText, bts: [...c.querySelectorAll('button')].map((b) => b.innerText), ben: c.querySelectorAll('.pgben li').length })) }; });
-  const cb = pl.cards.find((c) => /Básico/.test(c.t)), cp = pl.cards.find((c) => /Plus/.test(c.t));
-  check('selo pontilhado abre "Planos UniRad" com os dois cartões', pl.tit === 'Planos UniRad' && pl.n === 2 && cb && cp, JSON.stringify(pl));
-  check('Básico: R$ 9,90, benefícios e o botão de sempre', cb && /9,90/.test(cb.preco) && cb.ben >= 5 && cb.bts.length >= 1, JSON.stringify(cb));
-  check('Plus: R$ 19,90, benefícios e a etiqueta "Em breve"', cp && /19,90/.test(cp.preco) && cp.ben >= 3 && cp.tag === 'Em breve', JSON.stringify(cp));
-  check('Plus: SEM botão de assinar (nenhum botão no cartão)', cp && cp.bts.length === 0, JSON.stringify(cp));
+  /* v380: no celular, a tela nova (os detalhes têm o próprio teste: planos-tela) */
+  const pe = await t.pg.evaluate(() => (document.querySelector('.sheet.plf') || { innerText: '' }).innerText);
+  check('selo pontilhado abre "Planos UniRad": preço do Básico e o botão de sempre', /9,90/.test(pe) && await t.pg.evaluate(() => !!document.querySelector('.plpe [data-action="pg-gratis"], .plpe [data-action="pg-pix"], .plpe .btn[disabled]')), pe.slice(0, 200));
+  await t.pg.click('[data-action="pg-todos"]'); await sleep(500); await t.pg.click('[data-action="pg-comp"]'); await sleep(500); await t.pg.click('.plabas [data-k="plus"]'); await sleep(400);
+  const cp = await t.pg.evaluate(() => document.getElementById('gsheet').innerText);
+  check('Plus: R$ 19,90 e a etiqueta "Em breve"', /19,90/.test(cp) && /Em breve/.test(cp), cp.slice(0, 200));
+  check('Plus: SEM botão de assinar', await t.pg.evaluate(() => !document.querySelector('#gsheet .btn')));
   check('nenhum caminho de compra do Plus na tela', await t.pg.evaluate(() => !document.querySelector('.sheet [data-action="pg-plus"]')));
+  await t.pg.goBack(); await sleep(500); await t.pg.goBack(); await sleep(500);
   await t.pg.goBack(); await sleep(700);
   /* o mesmo pelo botão "Planos UniRad" do perfil */
   await t.pg.click('.gselo.pgent[data-action="pg-basico"]'); await sleep(1500);
-  check('botão "Planos UniRad" do perfil abre a mesma tela', await t.pg.evaluate(() => (document.querySelector('.sheet h3') || {}).innerText === 'Planos UniRad' && document.querySelectorAll('.sheet .pgcard').length === 2));
+  check('botão "Planos UniRad" do perfil abre a mesma tela', await t.pg.evaluate(() => !!document.querySelector('.sheet.plf[aria-label="Planos UniRad"]')));
   check('sem erro de JS', t.erros.length === 0, t.erros.join(' | '));
   await t.cx.close();
   /* quem já tem o Básico */
   t = await tela(P, 'escuro');
   await t.pg.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'pg-basico'; document.body.appendChild(b); b.click(); b.remove(); }); await sleep(1600);
-  const pp = await t.pg.evaluate(() => [...document.querySelectorAll('.sheet .pgcard')].map((c) => ({ t: c.querySelector('.pgchead b').innerText, tag: (c.querySelector('.pgtag') || {}).innerText || '', bts: c.querySelectorAll('button').length })));
-  check('com o Básico: cartão do Básico mostra "Seu plano"; o Plus segue "Em breve", sem botão', pp.length === 2 && pp[0].tag === 'Seu plano' && pp[1].tag === 'Em breve' && pp[1].bts === 0, JSON.stringify(pp));
+  const pp = await t.pg.evaluate(() => document.getElementById('gsheet').innerText);
+  check('com o Básico: "Seu plano" no lugar do convite', /Seu plano: Básico/.test(pp) && /Vale até/.test(pp) && !/merece ser visto/.test(pp), pp.slice(0, 200));
   await t.cx.close();
 
   console.log(`\n${ok} OK, ${fail} FALHA`);

@@ -109,11 +109,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const N = await conta('Conta Exemplo Vitrine');
   const tv = await tela(N, false, async (pg, toca) => {
     await pg.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'pg-basico'; document.body.appendChild(b); b.click(); b.remove(); });
-    await pg.waitForSelector('.sheet .pgcard', { timeout: 9000 }); await sleep(600);
-    return pg.evaluate(() => { const cs = [...document.querySelectorAll('.sheet .pgcard')]; const t = (i) => (cs[i] || {}).innerText || ''; return { tit: (document.querySelector('.sheet h3') || {}).innerText || '', b: t(0), p: t(1), btnPlus: cs[1] ? cs[1].querySelectorAll('button').length : -1 }; });
+    await pg.waitForSelector('.plits', { timeout: 9000 }); await toca('[data-action=pg-todos]'); await sleep(600);
+    return pg.evaluate(() => { const l = [...document.querySelectorAll('.plit')].filter((e) => /vídeos por dia/.test(e.innerText)); return { b: l[0].innerText, p: l[1].innerText, btnPlus: l[1].tagName === 'BUTTON' || document.querySelector('#gsheet [data-action=pg-plus]') ? 1 : 0, legenda: document.querySelector('.pllg').innerText }; });
   });
-  check('Planos UniRad: "Mais vídeos no status, 5 por dia" no Básico', /Mais vídeos no status\s*5 por dia/.test(tv.b), tv.b.slice(-120));
-  check('Planos UniRad: "10 por dia" no Plus, que continua "Em breve" sem botão', /Mais vídeos no status\s*10 por dia/.test(tv.p) && /Em breve/.test(tv.p) && tv.btnPlus === 0, JSON.stringify({ p: tv.p.slice(-120), btn: tv.btnPlus }));
+  check('Planos UniRad: "5 vídeos por dia no status" no Básico', /5 vídeos por dia no status/.test(tv.b), tv.b.slice(-120));
+  check('Planos UniRad: "10 por dia" no Plus, que continua "Em breve" sem botão', /10 vídeos por dia no status/.test(tv.p) && /Plus/.test(tv.p) && /ainda não abriu/.test(tv.legenda) && tv.btnPlus === 0, JSON.stringify({ p: tv.p.slice(-120), btn: tv.btnPlus }));
   check('sem erro de JS', [ts, tp, tf, to, tv].every((x) => !x.erros.length), [ts, tp, tf, to, tv].flatMap((x) => x.erros).join(' | '));
   check('a contagem usa o índice idx_stories_user', JSON.stringify(sql("EXPLAIN QUERY PLAN SELECT COUNT(*) FROM stories INDEXED BY idx_stories_user WHERE user_id = 'a' AND created_at > 1 AND video IS NOT NULL")).includes('idx_stories_user'));
 
