@@ -79,8 +79,8 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   await pg.goto(B + '/?go=chat:' + cL); await pg.waitForSelector('#chin', { timeout: 20000 });
   check('chat: botão de figurinha no campo', await pg.locator('[data-action="chat-fig"]').count() === 1);
   await pg.click('[data-action="chat-fig"]'); await pg.waitForSelector('.figtray');
-  const nTray = await pg.locator('.figtray [data-action="fig-pick"]:not([data-k^="an"]):not([data-k^="pl"]:not([data-k="plantao"]))').count(), nLock = await pg.locator('.figtray .sxradb.lock').count();
-  check('bandeja: 30 figurinhas (fora as da temporada e as 4 do Plantão), 24 com cadeado para quem não tem plano', nTray === 30 && nLock === 24, `${nTray} / ${nLock}`);
+  const nTray = await pg.locator('.figtray [data-action="fig-pick"]:not([data-k^="an"]):not([data-k^="bi"]):not([data-k^="pl"]:not([data-k="plantao"]))').count(), nLock = await pg.locator('.figtray .sxradb.lock').count();
+  check('bandeja: 30 figurinhas (fora as da temporada, as 4 do Plantão e as 6 do Bingo), 24 com cadeado para quem não tem plano', nTray === 30 && nLock === 24, `${nTray} / ${nLock}`);
   check('bandeja: texto para leitor de tela em cada figurinha', await pg.evaluate(() => [...document.querySelectorAll('.figtray [data-action="fig-pick"]')].every((b) => (b.getAttribute('aria-label') || '').length > 2)));
   const antes = await pg.locator('.bfig').count();
   await pg.click('.figtray [data-k="cafe"]');

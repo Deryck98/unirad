@@ -7,6 +7,7 @@ import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
 import { temporadaDe, faltaPara, arteFaixa, arteTopo, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
 import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG, usaLista } from './semana.js';
+import { BINGO, BRINCA_BG, DIA_BARRAS, DIA_INICIO, DIA_LAUDOS, bingoCartela, bingoDia, bingoFalta, bingoFeitas, bingoTem, bingoTexto, diaDe, diaFrase, diaTexto } from './brincadeiras.js';
 import { INCIDENCIAS, incidenciaDe } from './incidencias.js';
 import { GRUPOS, IMAGENS, desenho, diaManaus, escolhe, viu } from './vocesabia.js';
 
@@ -264,9 +265,9 @@ function pollHtml(p) {
 const postLs = () => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.userPosts, ui.ofcProf && ui.ofcProf.posts]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); return ls; };
 const findPost = (fn) => { for (const l of postLs()) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
 const postsDe = (id) => [...new Set(postLs().flatMap((l) => (l || []).filter((p) => p.id === id)))]; /* o mesmo post pode estar em mais de uma lista */
-const obadge = () => `<button type="button" class="ochk" data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+const obadge = () => `<button type="button" class="ochk" data-brilha data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 /* selo oficial sem botão (para dentro de cartões que já são botões) */
-const obadgeS = () => `<span class="ochk" role="img" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+const obadgeS = () => `<span class="ochk" data-brilha role="img" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 /* ---- atuar como UniRad (só o fundador): o modo fica só neste aparelho e desliga ao fechar o app ---- */
 const ATU_KEY = 'unirad-atuar';
 const atuOn = () => !!(ui.asOfc && ui.user && ui.user.admin && Store && Store.mode === 'api');
@@ -390,8 +391,8 @@ const bluebadge = () => `<span class="vchk" role="img" title="CRTR verificado" a
 const OFC_SVG = (sz) => `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const seloTxt = (g) => { const [pl, t] = String(g || '').split(':'); return `${pl === 'fundador' ? 'Fundador UniRad' : pl === 'cortesia' ? 'Cortesia UniRad' : pl === 'plus' ? 'Plano Plus UniRad' : 'Plano Básico UniRad'} · ${t === 'N' ? 'Tecnólogo' : 'Técnico'} verificado`; };
 /* tap: vira botão (toque mostra a explicação); fora disso é só a imagem (dentro de linhas que já são botões) */
-/* data-brilha: o brilho de tempos em tempos (seloBrilha). Fundador e Plus: sem brilho */
-const gseal = (g, tap, sz = 15) => { const l = esc(seloTxt(g)), br = /^(basico|cortesia):/.test(g) ? ' data-brilha' : ''; return tap ? `<button type="button" class="ochk"${br} data-action="selo-info" data-v="${esc(g)}" aria-label="${l}">${OFC_SVG(sz)}</button>` : `<span class="ochk"${br} role="img" aria-label="${l}" title="${l}">${OFC_SVG(sz)}</span>`; };
+/* data-brilha: o brilho de tempos em tempos (seloBrilha). Verde de pessoa, Fundador e conta oficial. Plus: sem brilho */
+const gseal = (g, tap, sz = 15) => { const l = esc(seloTxt(g)), br = /^(basico|cortesia|fundador):/.test(g) ? ' data-brilha' : ''; return tap ? `<button type="button" class="ochk"${br} data-action="selo-info" data-v="${esc(g)}" aria-label="${l}">${OFC_SVG(sz)}</button>` : `<span class="ochk"${br} role="img" aria-label="${l}" title="${l}">${OFC_SVG(sz)}</span>`; };
 const greenbadge = () => `<span class="ochk" role="img" aria-label="Selo verde UniRad">${OFC_SVG(15)}</span>`;
 const vbadge = (v, g, tap, sz) => (!v ? '' : g ? gseal(g, tap, sz) : bluebadge());
 /* PRÉVIA estudante: selo amarelo (sem CRTR). Nunca junto com o azul. */
@@ -813,7 +814,7 @@ function stEditado() {
    Post anônimo: o nome já chega como "Profissional anônimo" ou "Estudante anônimo", e avatar() não mostra foto. */
 function cartaoPost({ autor, avatar: av, ofc, texto, img, enq, alt = '', cw, ch }) {
   const t = String(texto || '').replace(/\s+/g, ' ').trim(), nome = esc(autor), corta = (n) => (t.length > n ? esc(t.slice(0, n).trimEnd()) + '… <span>mais</span>' : esc(t));
-  return `<div class="sed-cab">${ofc ? `<span class="avofc">${logo(28, 'cpost')}</span>` : avatar(autor, av || null, 'sm')}<b>${nome}</b>${ofc ? obadgeS() : ''}</div>`
+  return `<div class="sed-cab">${ofc ? `<span class="avofc">${logo(28, 'cpost')}</span>` : avatar(autor, av || null, 'sm')}<b>${nome}</b>${ofc ? obadgeS().replace(' data-brilha', '') /* cartão do editor: vira imagem do status, selo parado */ : ''}</div>`
     + (img ? `<img class="sed-img" src="${img}" alt="${esc(alt)}" draggable="false"${+cw > 0 && +ch > 0 ? ` style="width:${+cw}px;height:${+ch}px"` : ''}>` : (t ? `<div class="sed-txt">${corta(220)}</div>` : '')
       + (enq && enq.length ? `<div class="stpoll"><small>${ic('poll', 13)} Enquete</small>${enq.slice(0, 4).map((o) => `<i>${esc(String(o).slice(0, 40))}</i>`).join('')}</div>` : ''))
     + (img && t ? `<p class="sed-mini"><b>${nome}</b> ${corta(90)}</p>` : '')
@@ -1514,7 +1515,8 @@ function sinoVe() {
 }
 /* 4) selo verde: um brilho curto passa de tempos em tempos em TODO selo verde de pessoa que está na tela (perfil, publicações, comentários, busca,
    listas, conversa, status), e logo ao abrir um perfil. Decisão do fundador (31/12/2026): não depende de plano pago, em dia, cortesia nem data.
-   Sem brilho: azul, amarelo, oficial, Fundador e Plus. Quem marca o selo é gseal() (data-brilha); anônimo não tem selo, então não tem o que brilhar.
+   O selo Fundador e o da conta oficial também brilham (decisão do fundador, v372). Sem brilho: azul, amarelo e Plus. Quem marca o selo é gseal()
+   e obadge()/obadgeS() (data-brilha); anônimo não tem selo, então não tem o que brilhar.
    Bateria: a animação é só CSS (transform e opacity, em styles.css) e um relógio só, a cada 4 s, serve para todos os selos, que brilham juntos.
    Nada fica animando parado: só os selos visíveis, por 1 segundo; em segundo plano o relógio para. Só celular; "reduzir movimento": selo normal */
 const SELO_CADA = 4000;
@@ -3817,9 +3819,46 @@ const pltDe = (s) => { const x = s && s.stickers && (s.stickers.items || []).fin
 function pltLua(g) { if (!g || g.anon || g.official) return ''; const s = (g.stories || []).filter((x) => !x.anon && pltDe(x)).pop(); return s && pltDe(s).lua ? '<span class="pltlua" title="No plantão" aria-hidden="true">🌙</span>' : ''; }
 const pltHtml = (p) => `<div class="pltst"><img src="/fig/rad/${p.fig}.svg" alt=""><b>${p.e} ${esc(p.t)}</b></div>`;
 MODAIS_EXTRA.plantao = () => {
-  const v = ui.plt || 'hoje', an = !!(ui.user && ui.user.anon);
-  return sheet('Como está o seu dia?', `<div class="sobox"><div class="pltgr" role="group" aria-label="Escolha uma opção">${Object.entries(PLANTAO).map(([k, p]) => `<button type="button" class="pltop${v === k ? ' on' : ''}" data-action="plt-op" data-v="${k}" aria-pressed="${v === k}"><img src="/fig/rad/${p.fig}.svg" alt="">${esc(p.t)}</button>`).join('')}</div><div class="pltav">${ic('alert', 18)}<span>Some em 24 horas, como todo status. Não mostramos onde você trabalha: evite escrever o nome do local.${an ? ' Vai como anônimo, sem a luazinha na sua foto.' : ''}</span></div><button type="button" class="btn big" data-action="plt-pub">${ic('plus', 20)} Publicar no status</button></div>`);
+  const v = ui.plt || 'hoje', an = brAnon();
+  return sheet('Como está o seu dia?', `<div class="sobox"><div class="pltgr" role="group" aria-label="Escolha uma opção">${Object.entries(PLANTAO).map(([k, p]) => `<button type="button" class="pltop${v === k ? ' on' : ''}" data-action="plt-op" data-v="${k}" aria-pressed="${v === k}"><img src="/fig/rad/${p.fig}.svg" alt="">${esc(p.t)}</button>`).join('')}</div><div class="pltav">${ic('alert', 18)}<span>Some em 24 horas, como todo status. Não mostramos onde você trabalha: evite escrever o nome do local.${an ? ' Vai como anônimo, sem a luazinha na sua foto.' : ''}</span></div><button type="button" class="btn big" data-action="plt-pub">${ic('plus', 20)} Publicar no status</button><div class="brinca" role="group" aria-label="Brincadeiras"><button type="button" data-action="bng-abre"><i aria-hidden="true">🎯</i>Bingo do plantão</button><button type="button" data-action="dia-abre"><i aria-hidden="true">🩻</i>Raio-X do meu dia</button></div></div>`);
 }; VOLTA_UM.add('plantao');
+/* quem marcou "Anônimo" no Novo status continua anônimo no Plantão e nas brincadeiras; sem tocar ali, vale a escolha da conta */
+const brAnon = () => (ui.sn ? !!ui.sn.anon : !!(ui.user && ui.user.anon));
+/* ===== BINGO DO PLANTÃO e RAIO-X DO MEU DIA (regras e textos em brincadeiras.js) =====
+   Novo status › Plantão: os dois botões embaixo de "Publicar no status". O que foi marcado no bingo fica só neste aparelho e vale no dia;
+   ao publicar, vira um status de 24 horas como os outros (nada novo no banco). Anônimo: vai sem nome, como todo status anônimo */
+const BNG_K = 'unirad_bingo', brItem = (s, k) => (s && s.stickers && (s.stickers.items || []).find((y) => y.k === k)) || null;
+function bngLe() {
+  const d = bingoDia(), u = ui.user.id; if (ui.bng && ui.bng.d === d && ui.bng.u === u) return ui.bng; let v = null; try { v = JSON.parse(localStorage.getItem(BNG_K)); } catch { /* recomeça */ }
+  return (ui.bng = { d, u, m: v && v.u === u && v.d === d && Number.isInteger(v.m) && v.m >= 0 && v.m < 512 ? v.m : 0 });
+}
+const bngFig = (k) => (/^[a-z]+$/.test(k) ? `<img src="/fig/rad/${k}.svg" alt="">` : `<em aria-hidden="true">${k}</em>`);
+const bngPe = (m) => { const f = bingoFalta(m); return f ? (f === 1 ? 'Falta 1' : `Faltam ${f}`) + ' para fechar a linha' : `${ic('plus', 20)} Bingo! Publicar no status`; };
+const bngCl = (m, i) => `${bingoTem(m, i) ? ' on' : ''}${bingoFeitas(m).some((l) => l.includes(i)) ? ' lin' : ''}`;
+MODAIS_EXTRA.bingo = () => {
+  const b = bngLe();
+  return sheet('Bingo do plantão', `<div class="sobox"><p class="muted small brp">Aconteceu hoje? Toque. Fechou uma linha, bingo! Cartela nova todo dia.</p><div class="pltgr c3" role="group" aria-label="Cartela de hoje">${bingoCartela(b.d).map((x, i) => `<button type="button" class="pltop${bngCl(b.m, i)}" data-action="bng-op" data-v="${i}" aria-pressed="${bingoTem(b.m, i)}">${bngFig(BINGO[x][0])}${esc(BINGO[x][1])}</button>`).join('')}</div>${brAnon() ? '<p class="muted small center brp">Vai como anônimo.</p>' : ''}<button type="button" class="btn big" id="bngPub" data-action="bng-pub"${bingoFalta(b.m) ? ' disabled' : ''}>${bngPe(b.m)}</button></div>`);
+}; VOLTA_UM.add('bingo');
+function bngToca(el) {
+  const b = bngLe(); b.m ^= 1 << Number(el.dataset.v); lsSet(BNG_K, JSON.stringify(b));
+  document.querySelectorAll('.pltgr.c3 .pltop').forEach((e, i) => { e.className = 'pltop' + bngCl(b.m, i); e.setAttribute('aria-pressed', bingoTem(b.m, i)); });
+  const p = document.getElementById('bngPub'); if (p) { p.disabled = bingoFalta(b.m) > 0; p.innerHTML = bngPe(b.m); }
+}
+const diaEst = () => (ui.dia = ui.dia || { v: [...DIA_INICIO], n: 0 });
+const diaCartao = (d, mexe) => `<div class="nvlaudo"><h5><span>Raio-X do meu dia</span><span aria-hidden="true">D</span></h5>${DIA_BARRAS.map((n, i) => `<div class="nvb"><span>${n}</span>${mexe ? `<input type="range" min="0" max="100" step="1" value="${d.v[i]}" data-dia="${i}" style="--v:${d.v[i] / 100}" aria-label="${n}">` : `<i><u style="width:${d.v[i]}%"></u></i>`}<span>${d.v[i]}%</span></div>`).join('')}<p${mexe ? ' id="diaL" aria-live="polite"' : ''}><b>Laudo:</b> ${esc(diaFrase(d.v, d.n))}</p><small>Brincadeira do UniRad. unirad.app.br</small></div>`;
+MODAIS_EXTRA.dia = () => sheet('Raio-X do meu dia', `<div class="sobox">${diaCartao(diaEst(), true)}<p class="muted small center brp">Arraste cada barra. O laudo muda sozinho.${brAnon() ? ' Vai como anônimo.' : ''}</p><button type="button" class="btn big" data-action="dia-pub">${ic('plus', 20)} Publicar no status</button><button type="button" class="btn big out" data-action="dia-outro">Outro laudo</button></div>`);
+VOLTA_UM.add('dia');
+const diaPinta = () => { const p = document.getElementById('diaL'), d = diaEst(); if (p) p.innerHTML = `<b>Laudo:</b> ${esc(diaFrase(d.v, d.n))}`; };
+document.addEventListener('input', (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.dia) return; const v = Math.max(0, Math.min(100, Math.round(Number(t.value)) || 0)); diaEst().v[Number(t.dataset.dia)] = v; t.style.setProperty('--v', v / 100); t.nextElementSibling.textContent = v + '%'; diaPinta(); });
+/* como aparece no status */
+const brHtml = (s) => {
+  const b = brItem(s, 'bng'), d = !b && diaDe(brItem(s, 'dia')); if (d) return diaCartao(d);
+  return b && Number.isInteger(b.d) && Number.isInteger(b.m) ? `<div class="bngst"><h5>Bingo!<small>Bingo do plantão</small></h5><div>${bingoCartela(b.d).map((x, i) => `<span class="${bngCl(b.m, i).trim()}">${bngFig(BINGO[x][0])}${esc(BINGO[x][1])}</span>`).join('')}</div><small>Brincadeira do UniRad. unirad.app.br</small></div>` : '';
+};
+function brPub(k) {
+  const an = brAnon(), eh = k === 'bingo', b = eh ? bngLe() : diaEst(), x = eh ? { d: b.d, m: b.m } : { v: [...b.v], n: b.n }; if (eh && bingoFalta(b.m)) return;
+  return stNaHora(k, { [k]: x, anon: an }, { text: eh ? bingoTexto(x) : diaTexto(x), bg: BRINCA_BG[k], anon: an, stickers: { w: 390, h: 693, items: [{ k: eh ? 'bng' : 'dia', x: 0, y: 0, s: 1, r: 0, z: 0, ...x }] } });
+}
 /* STATUS NA HORA (Plantão e Desafio da semana): aparece na fileira no toque; se não gravar, sai e avisa só "Não deu certo".
    ped: o que vai para o servidor; st: como fica na tela. O id nasce no aparelho, então tentar de novo não duplica */
 async function stNaHora(k, ped, st, falhou) {
@@ -3907,7 +3946,7 @@ function modalStory() {
   /* PR 7a: legenda e adesivos salvos no status (texto e enquete), no mesmo lugar em que a pessoa deixou no editor */
   const sk = s.stickers, leg = s.caption || (s.postId || !s.image ? '' : s.text);
   const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
-  const body = s.post ? '' : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : pltDe(s) ? pltHtml(pltDe(s)) : incItem(s) ? incStatus(s) : `<p class="sttext">${esc(s.text)}</p>`;
+  const body = s.post ? '' : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : pltDe(s) ? pltHtml(pltDe(s)) : brHtml(s) ? brHtml(s) : incItem(s) ? incStatus(s) : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button>${s.post ? '' : `<button class="stbtn stcomn" data-action="st-com-lista" aria-label="Comentários">${ic('msg', 18)} <span id="stcomn">${(s.coms || []).length}</span></button>`}<button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
     : sv.com ? `<div class="strep stcomf"><input id="stcin" type="text" maxlength="${sv.ask ? 100 : STCOM_MAX}" placeholder="${sv.ask ? 'Sua pergunta (só quem publicou vê)' : 'Comentar no status'}" enterkeyhint="send" autocomplete="off" aria-label="${sv.ask ? 'Pergunta para a caixinha' : 'Comentário no status'}"><button class="stsend" data-action="st-com-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}${stComBtn()}`
@@ -4378,9 +4417,9 @@ const radLivre = (k) => temPlanoC() || FIG_TEMP_T.some((x) => x[0] === k) || RAD
 /* figurinhas no chat e nos comentários: 6 grátis para todos (as 5 do status + Café e contraste); as outras com cadeado.
    O servidor confere o plano de novo (worker/figs.js). */
 /* figurinhas da temporada: grátis para todos; só aparecem na bandeja durante a data. As já enviadas continuam aparecendo */
-const FIG_TEMP = { 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_PLT = [['plhoje', 'No plantão hoje'], ['plnoite', 'Plantão noturno (coruja)'], ['plfolga', 'Folga: avental descansando'], ['plvivi', 'Sobrevivi ao plantão (bateria)']], /* pacote Plantão: grátis para todos, o ano todo */ FIG_TEMP_T = [...Object.values(FIG_TEMP).flat(), ...FIG_PLT];
+const FIG_TEMP = { 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_PLT = [['plhoje', 'No plantão hoje'], ['plnoite', 'Plantão noturno (coruja)'], ['plfolga', 'Folga: avental descansando'], ['plvivi', 'Sobrevivi ao plantão (bateria)']], /* pacote Plantão: grátis para todos, o ano todo */ FIG_BNG = [['bicafe', 'O café esfriou'], ['bichassi', 'Chassi sumiu'], ['bilaudo', 'Cadê o laudo? (esperando)'], ['biextra', 'Plantão extra'], ['biposic', 'Posição perfeita de primeira'], ['bicolega', 'Colega salvou o dia']], /* pacote Bingo do plantão: também grátis */ FIG_TEMP_T = [...Object.values(FIG_TEMP).flat(), ...FIG_PLT, ...FIG_BNG];
 const figTemp = () => { const T = tmpDe(); return (T && FIG_TEMP[T.id]) || []; };
-const figTempH = (cls, a, d) => [['Ano Novo', figTemp()], ['Plantão', FIG_PLT]].map(([t, l]) => (l.length ? `<h4 class="sxradh figtemp">${t} <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : '')).join('');
+const figTempH = (cls, a, d) => [['Ano Novo', figTemp()], ['Plantão', FIG_PLT], ['Bingo do plantão', FIG_BNG]].map(([t, l]) => (l.length ? `<h4 class="sxradh figtemp">${t} <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : '')).join('');
 const FIG6 = [...RAD_GRATIS, 'cafe'];
 const figLivre = (k) => FIG_TEMP_T.some((x) => x[0] === k) || FIG6.includes(k) || (RAD_FIGS.some((x) => x[0] === k) ? temPlanoC() : temPlusC());
 const figKey = (t) => { const m = /^\[fig:([a-z0-9]{2,20})\]$/.exec(String(t || '')); return m && radNome(m[1]) ? m[1] : ''; };
@@ -11864,7 +11903,12 @@ async function cliques(ev) {
     if (a.startsWith('cz-')) return czAcao(a, el);
     if (a === 'plt-abre') { ui.plt = 'hoje'; return openOver('plantao'); }
     if (a === 'plt-op') { ui.plt = el.dataset.v; document.querySelectorAll('.pltop').forEach((b) => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
-    if (a === 'plt-pub') { const k = PLANTAO[ui.plt] ? ui.plt : 'hoje', an = !!(ui.user && ui.user.anon); return stNaHora('plt', { plantao: k, anon: an }, { text: PLANTAO[k].t, bg: PLANTAO_BG, anon: an, stickers: { w: 390, h: 693, items: [{ k: 'plt', p: k, x: 0, y: 0, s: 1, r: 0, z: 0 }] } }); }
+    if (a === 'plt-pub') { const k = PLANTAO[ui.plt] ? ui.plt : 'hoje', an = brAnon(); return stNaHora('plt', { plantao: k, anon: an }, { text: PLANTAO[k].t, bg: PLANTAO_BG, anon: an, stickers: { w: 390, h: 693, items: [{ k: 'plt', p: k, x: 0, y: 0, s: 1, r: 0, z: 0 }] } }); }
+    if (a === 'bng-abre') return openOver('bingo');
+    if (a === 'bng-op') return bngToca(el);
+    if (a === 'dia-abre') return openOver('dia');
+    if (a === 'dia-outro') { const d = diaEst(); d.n = (d.n + 1) % DIA_LAUDOS; return diaPinta(); }
+    if (a === 'bng-pub' || a === 'dia-pub') return brPub(a === 'bng-pub' ? 'bingo' : 'dia');
     if (a === 'des-abre') return desAbre();
     if (a === 'des-vez') return desVez();
     if (a === 'inc-abre') return openOver('inclista');
