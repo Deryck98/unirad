@@ -4850,3 +4850,25 @@ html[data-theme=dark] .atlin i{border-color:color-mix(in srgb,var(--radt) 42%,tr
 /* traço mais fino nos ícones */
 html:root .post .actions .act svg,html:root .nav button:not(.navplus)>svg,.top .bell>svg,.cacts svg{stroke-width:1.6}html:root .nav button.on:not(.navplus)>svg{stroke-width:1.9}html:root .nav .navplus svg{stroke-width:2}
 }
+/* ===== CABEÇALHO MAIS LEVE (v377, só celular): foto + nome + selo iguais em toda tela =====
+   Selo: 14 px à vista em todos (azul, verde, Cortesia, Plus, Fundador, oficial e amarelo), 4 px depois do nome e no meio da altura das letras
+   (.364em é metade da maiúscula). O desenho, o brilho e o toque de cada selo não mudam */
+@media (max-width:1023px){
+.ochk[aria-label]:not(.onbl *),.vchk,.schk:not(.big,.onbcap){font-size:inherit;line-height:0;vertical-align:calc(.364em - var(--sl,8px))}
+.ochk[aria-label]:not(.onbl *){margin-left:3px}.ochk[aria-label]:not(.onbl *)>svg{display:block;width:16px;height:16px}
+.vchk{--sl:7.5px;margin-left:3.4px}.vchk>svg{display:block;width:15px;height:15px}
+.schk:not(.big,.onbcap){--sl:5px;width:14px;height:14px}.schk:not(.big,.onbcap)>svg{width:10px;height:10px}
+/* feed: foto de 40 px com o anel fino, 10 px até o nome; nome comprido corta com "…" e o selo e os 3 pontinhos ficam no lugar */
+html:root .post .pcol .avbtn,html:root .post .pcol .avofc,html:root .post .pcol>.avatar{width:40px;height:40px}html:root .post .pcol .avbtn .avatar,html:root .post .pcol>.avatar{font-size:13px}
+html:root .post .phead{padding-left:48px;min-height:40px}html:root .post .pwho{flex:1}
+html:root .post .name,html:root main.feed .post .name{display:flex;gap:0;max-width:100%;min-width:0;font-size:15px;font-weight:600;line-height:1.3}
+html:root .post .name .linkname,html:root main.feed .post .name .linkname{display:block;flex:0 1 auto;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;overflow:clip visible}
+html:root .post.pmid .legnome{font-weight:600}
+/* nome semibold nas outras telas */
+.cmeta b,.cname b,.nbody b:has(+:is(.ochk,.vchk,.schk)),html:root .uname,html:root .phero.ig .pname,#gsheet .row.between>h3:has(>.nsel),html:root .chatfs .chwt b{font-weight:600}
+html:root .ulrow .fname b,html:root .frow .fname>b,html:root .srp b{font-size:15px;font-weight:600}
+html:root .chatfs .chrow .chtx b{gap:0;font-size:16px}html:root .chatfs .chwt b{font-size:16px}
+.ofcp .pname,.ofcprof .phero .pname{gap:0;font-weight:600}#gsheet .row.between>h3>.nsel>:not(.nst){position:relative;top:-1.4px}
+/* a mesma distância entre a foto e o nome */
+.sheet .frow,.sheet .srp,html:root .chatfs .chrow{gap:10px}
+}
