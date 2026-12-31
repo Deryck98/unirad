@@ -54,6 +54,7 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
       if (a === 'quiz') { /* o aviso do dia já está na lista: não repete */
         await p.route(/\/api\/notif/, async (r) => { const x = await r.fetch(), d = await x.json().catch(() => null); if (d && d.items) d.items.unshift({ id: 'zz1', type: 'quiz', t: dia(1), snippet: '6', read: true }); await r.fulfill({ response: x, json: d }); }); await V.abre(); await sino(p); check(`${t0}aviso do quiz já chegou hoje: não repete na lista`, (await tem(p)) === '' && /vai acabar hoje/.test(await p.textContent('#gsheet')));
       }
+      if (k === 2) { const m = await p.evaluate(() => { const g = getComputedStyle(document.querySelector('nav.nav .navplus')); return [g.backgroundImage, g.boxShadow].join(' | '); }); check(`${t0}+ da barra de baixo azul e iluminado`, /radial-gradient.*31, 111, 235/.test(m) && !/\| none/.test(m), m); }
       if (k === 1) { /* anel de quem tem status novo: o próprio anel colorido gira, fino e sem tracinhos amarelos */
         await V.abre(); const an = await p.evaluate(() => { const b = document.querySelector('.stbar .stav.ring:not(.seen)'), g = getComputedStyle(b, '::before'); return { bg: g.backgroundImage, igual: g.backgroundImage === getComputedStyle(b).backgroundImage, pad: getComputedStyle(b).padding }; });
         check(`${t0}anel do status novo: as cores do anel, traço fino`, /conic-gradient/.test(an.bg) && !/svg/.test(an.bg) && an.igual && an.pad === '2px', JSON.stringify(an));

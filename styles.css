@@ -4741,7 +4741,9 @@ html:root .top .bbadge{box-shadow:0 0 0 2px var(--fb)}
 html:root .nav{background:var(--fb);border-top:1px solid var(--fl);box-shadow:none}
 html:root .nav button:not(.navplus)::after{content:none}
 html:root .nav button.on:not(.navplus)>svg{stroke-width:2.1}
-html:root .nav .navplus{width:44px;height:32px;min-height:32px;border-radius:12px}
+/* + azul e um pouco iluminado: mais claro no meio, com um brilho suave em volta (o mesmo em todos os temas) */
+html:root .nav .navplus{width:44px;height:32px;min-height:32px;border-radius:12px;background:#1f6feb radial-gradient(circle at 50% 40%,#4789ef,#1f6feb 75%);box-shadow:0 0 14px rgba(31,111,235,.55),0 0 4px rgba(31,111,235,.45)}
+html:root .nav .navplus svg{color:#fff}
 /* Início e Perfil: fundo liso e linhas leves */
 main.feed,main.prof{--card:var(--fb);--bg:var(--fb);--soft:var(--fs);--line:var(--fl);--line2:var(--fl2);background:var(--fb)}
 body:has(.shell main.feed),body:has(.shell main.prof){background:var(--fb)}
