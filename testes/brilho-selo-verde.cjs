@@ -1,4 +1,4 @@
-/* BRILHO DO SELO VERDE (decisão do fundador, 31/12/2026): um brilho curto passa de tempos em tempos em toda conta que mostra o selo verde
+/* BRILHO DO SELO VERDE (decisão do fundador, 31/12/2026): um brilho curto passa a cada 4 segundos em toda conta que mostra o selo verde
    (plano Básico ou Cortesia, paga ou não), em todo lugar: feed, comentários, quem deu raio, busca, seguidores, conversas, status e perfil.
    Sem brilho: azul, amarelo, oficial, Fundador e Plus. Anônimo: nenhum selo. "Reduzir movimento" e computador: nada anima.
    Contas e textos inventados. Antes: falha. Depois: passa.
@@ -27,15 +27,15 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
   await api(CO.pg, 'POST', `/api/posts/${meu}/comments`, { text: 'Comentário sem nome', anon: true });
   sql('DELETE FROM pw_log'); for (const X of T5) { const ch = await api(X.pg, 'POST', '/api/chats', { userId: EU.id }); await api(X.pg, 'POST', `/api/chats/${ch.d.id}/messages`, { text: 'Oi! Tudo certo?' }); }
 
-  /* tela: anota cada brilho (de que selo). rapido: o intervalo de 8 s vira 1,6 s, para não esperar em cada lugar */
+  /* tela: anota cada brilho (de que selo). rapido: o intervalo de 4 s vira 1,6 s, para não esperar em cada lugar */
   const tela = async (X, { tema = 'claro', mov = 'no-preference', desk = false, rapido = true, troca = null } = {}) => {
     const c = await br.newContext({ ...(desk ? { viewport: { width: 1280, height: 844 } } : { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }), serviceWorkers: 'block', reducedMotion: mov }); await c.addCookies(await X.c.cookies()); c.setDefaultTimeout(9000);
     await c.addInitScript(([tm, rapido]) => {
       try { for (const [k, v] of Object.entries({ 'unirad-tema': tm, 'unirad-install-x': '1', 'unirad-push-ask': String(Date.now()), 'unirad-onb': '1', unirad_inst_hide: String(Date.now() + 9e9), unirad_chtip: '1', unirad_efeitos_off: '1', unirad_retro2026_x: '1' })) localStorage.setItem(k, v); } catch {}
-      if (rapido) { const s0 = window.setTimeout; window.setTimeout = (f, ms, ...a) => s0(f, ms === 8000 ? 1600 : ms, ...a); }
+      if (rapido) { const s0 = window.setTimeout; window.setTimeout = (f, ms, ...a) => s0(f, ms === 4000 ? 1600 : ms, ...a); }
       window.__br = []; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((e) => { if (e.nodeType === 1 && e.matches('.mvsl')) { const o = e.closest('.ochk'), a = e.closest('article.post'); window.__br.push({ t: Date.now(), l: o ? o.getAttribute('aria-label') : '?', pid: a ? a.dataset.pid : '', jan: !!e.closest('.overlay,#stv') }); } }))).observe(document, { childList: true, subtree: true });
     }, [tema, rapido]);
-    const pg = await c.newPage(), err = []; pg.on('pageerror', (e) => err.push(String(e))); pg.on('console', (m) => { if (/Content Security/i.test(m.text())) err.push(m.text()); });
+    const pg = await c.newPage(), err = []; pg.on('pageerror', (e) => err.push(String(e.stack || e).slice(0, 400))); pg.on('console', (m) => { if (/Content Security/i.test(m.text())) err.push(m.text()); });
     if (troca) await pg.route('**/api/**', async (r) => { const q = await r.fetch(); if (!/json/.test(q.headers()['content-type'] || '')) return r.fulfill({ response: q }); await r.fulfill({ response: q, body: (await q.text()).replaceAll(troca[0], troca[1]) }); });
     const abre = async () => { await pg.goto(B + '/'); await pg.waitForFunction((d) => !document.querySelector('.splash') && document.querySelector(d ? 'main' : 'main article.post'), desk, { timeout: 20000 }); await sleep(600); };
     const aperta = (d) => pg.evaluate((d) => { const b = document.createElement('button'); Object.assign(b.dataset, d); document.querySelector('.shell').appendChild(b); b.click(); b.remove(); }, d);
@@ -75,7 +75,13 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
     })];
   for (const tema of temas) await Promise.all(lugares(tema));
   if (temas.includes('claro')) await Promise.all([
-    um('intervalo', async () => { const T = await tela(EU, { rapido: false }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id }); const l = (await T.brilhos(13000)).filter((x) => x.jan).filter((x, i, a) => !i || x.t - a[i - 1].t > 300), v = l.length > 1 ? l[1].t - l[0].t : 0; check('discreto: passa uma vez ao abrir e só volta uns 8 segundos depois', l.length === 2 && v > 7500 && v < 9500, JSON.stringify([l.length, v])); check('só mexe com transform e opacity, e nada fica em laço', await T.pg.evaluate(() => document.getAnimations().filter((a) => a.effect.target && a.effect.target.closest('.ochk')).every((a) => a.effect.getTiming().iterations === 1 && a.effect.getKeyframes().every((k) => Object.keys(k).every((x) => /transform|opacity|offset|easing|composite/i.test(x)))))); await T.c.close(); }),
+    um('intervalo', async () => { const T = await tela(EU, { rapido: false }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id });
+      const como = T.pg.waitForFunction(() => { const o = [...document.querySelectorAll('.overlay .ochk')].filter((e) => e.querySelector('.mvsl')); if (!o.length) return null; const a = o.flatMap((e) => e.getAnimations({ subtree: true })); return { selos: o.length, n: a.length, css: a.every((x) => x instanceof CSSAnimation), fim: a.every((x) => x.effect.getTiming().iterations === 1 && x.effect.getComputedTiming().endTime <= 1000), props: [...new Set(a.flatMap((x) => x.effect.getKeyframes().flatMap((k) => Object.keys(k))))].filter((k) => !/^(offset|easing|composite|computedOffset)$/.test(k)).sort().join() }; }, null, { polling: 30 }).then((h) => h.jsonValue());
+      const br0 = (await T.brilhos(10500)).filter((x) => x.jan), l = br0.filter((x, i, a) => !i || x.t - a[i - 1].t > 300), v = l.slice(1).map((x, i) => x.t - l[i].t), c = await como;
+      check('passa ao abrir o perfil e volta a cada 4 segundos', l.length === 3 && v.every((x) => x > 3700 && x < 4700), JSON.stringify(v)); check('todos os selos da tela brilham juntos', c.selos > 1 && br0.filter((x) => x.t - br0[0].t < 100).length === c.selos, JSON.stringify(c));
+      check('leve: só CSS, só transform e opacity, uma vez por selo e acaba em 1 segundo', c.n === c.selos * 3 && c.css && c.fim && c.props === 'opacity,transform', JSON.stringify(c));
+      await T.pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); }); check('em segundo plano: para', !(await T.brilhos(5000)).length);
+      await T.pg.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }); check('de volta ao app: continua', (await T.brilhos(4800)).length > 0); await T.c.close(); }),
     um('reduzir movimento', async () => { const T = await tela(EU, { mov: 'reduce' }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id }); await T.pg.waitForSelector('.overlay .uname .ochk'); check('reduzir movimento: selo normal, sem animação', !(await T.brilhos(3000)).length && await T.pg.evaluate(() => !document.querySelector('.overlay .uname .ochk').getAnimations({ subtree: true }).length)); await T.c.close(); }),
     um('Fundador', async () => { const T = await tela(EU, { troca: ['cortesia:T', 'fundador:T'] }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id }); await T.pg.waitForSelector('.overlay .uname .ochk[aria-label^="Fundador"]'); check('Fundador: sem brilho', !(await T.brilhos(3000)).some((x) => x.jan)); await T.c.close(); }),
     um('computador', async () => { const T = await tela(EU, { desk: true }); await T.abre(); await T.pg.waitForSelector('main .ochk'); check('computador: como era, sem brilho', !(await T.brilhos(2500)).length); await T.c.close(); })]);
