@@ -5952,7 +5952,7 @@ function ring(v, size = 48) {
 }
 const THEME_KEY = 'unirad-tema';
 const getTheme = () => { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch { return 'auto'; } };
-/* TEMA DA RADIOLOGIA (só no celular, grátis para todos): muda o fundo, os cartões e o alto do app; o amarelo dos botões continua.
+/* TEMA DA RADIOLOGIA (só no celular, grátis para todos): muda o fundo, os cartões e o alto do app; os botões seguem a cor do tema.
    Fica guardado só neste aparelho e soma com o claro/escuro. As cores estão em styles.css ("TEMAS DA RADIOLOGIA").
    [chave, nome, explicação, cor da barra do sistema no claro, no escuro]. Padrão = sem marca nenhuma no html: o app de sempre */
 const COR_KEY = 'unirad-cor';
@@ -9956,7 +9956,7 @@ function modalGuide() {
   const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
   return sheet('Como usar o UniRad', `<p class="onbp gl">O UniRad é a rede da nossa categoria. Veja o que cada parte faz:</p>
     ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
-    ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, vaga, curso ou enquete. Para avisar os colegas, use o tipo Geral. Você pode publicar como anônimo.')}
+    ${it('plus', 'Publicar', 'O botão + cria um post, vaga, curso ou enquete. Para avisar os colegas, use o tipo Geral. Você pode publicar como anônimo.')}
     ${it('alert', 'Atrasos', 'Relate atraso de pagamento ou condições ruins de trabalho. Quanto mais relatos, mais força a categoria tem.')}
     ${it('shield', 'Direitos', 'O que a lei garante para você, as cobranças ao conselho e as avaliações dos conselhos regionais.')}
     ${it('users', 'Comunidades e Pessoas', 'Entre em grupos por assunto e siga colegas da sua região.')}
@@ -9971,7 +9971,7 @@ function modalGuideEst() {
   const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
   return sheet('Como usar o UniRad', `<p class="onbp gl">O UniRad é a rede da radiologia, e você já faz parte dela. Veja o que cada parte faz:</p>
     ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
-    ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, um curso ou uma enquete. Você pode publicar como “Estudante anônimo”.')}
+    ${it('plus', 'Publicar', 'O botão + cria um post, um curso ou uma enquete. Você pode publicar como “Estudante anônimo”.')}
     ${it('cap', 'Seu selo amarelo', 'Aparece ao lado do seu nome e mostra para todo mundo que você é estudante de radiologia.')}
     ${it('briefcase', 'Vagas', 'No Início, toque em Vagas para ver as oportunidades que os colegas divulgam.')}
     ${it('alert', 'Atrasos e Avaliações', 'Acompanhe o mural de atrasos e as avaliações dos locais de trabalho. Vale ouro para escolher onde trabalhar.')}

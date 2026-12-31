@@ -58,9 +58,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check(`${tag}: texto 16 px com respiro (linha 24 px)`, !!(m.body && m.body[0] === '16px' && m.body[1] === '24px'), JSON.stringify(m.body));
     check(`${tag}: ações agrupadas à esquerda (regra de 22/12, testes/ajustes-instagram.cjs), toque de 44 px`, !!(m.acts && ['flex-start', 'flow-start', 'start'].includes(m.acts[0]) && m.acts[1] >= 44), JSON.stringify(m.acts));
     check(`${tag}: 8 px entre um post e outro`, m.sep === '8px', m.sep);
-    check(`${tag}: status em círculos de 68 px, "+" azul`, m.stav === 68 && m.plus === 'rgb(31, 111, 235)', `${m.stav} ${m.plus}`);
+    check(`${tag}: status em círculos de 68 px, "+" azul`, m.stav === 68 && m.plus === 'rgb(10, 108, 255)', `${m.stav} ${m.plus}`);
     check(`${tag}: anel colorido para não visto, cinza para visto`, m.ring && /^rgb/.test(m.seen), `${m.ring} ${m.seen}`);
-    check(`${tag}: + amarelo de 56 px`, !!(m.np && m.np[0] === 56 && m.np[1] === 56 && m.np[2] === 'rgb(245, 179, 1)'), JSON.stringify(m.np));
+    check(`${tag}: + azul de 56 px`, !!(m.np && m.np[0] === 56 && m.np[1] === 56 && m.np[2] === 'rgb(10, 108, 255)'), JSON.stringify(m.np));
     check(`${tag}: sombra suave no topo e na barra`, m.navSh !== 'none' && m.topSh !== 'none', `${m.navSh.slice(0, 30)} | ${m.topSh.slice(0, 30)}`);
     check(`${tag}: fundo atrás da aba ativa`, m.pill === '""', m.pill);
     /* toque: a aba Perfil passa a ter o fundo */
