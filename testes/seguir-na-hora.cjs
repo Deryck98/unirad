@@ -1,7 +1,7 @@
 /* SEGUIR NA HORA e BRILHO DO SELO VERDE (ajuste dos movimentos pequenos):
    1) Seguir no perfil e nos cartões do Início: vira "Seguindo" no toque, com o brilho, sem círculo e sem esperar o servidor. Falhou: volta e
       avisa só "Não deu certo". Toques repetidos enquanto a resposta não volta não desfazem, e a tela segue livre.
-   2) O brilho do selo passa no perfil de todo selo verde, pago ou Cortesia (regra de 31/12/2026). Plus, Fundador, azul, amarelo e oficial: sem brilho.
+   2) O brilho do selo passa no perfil de todo selo verde, pago ou Cortesia (regra de 31/12/2026) e, desde a v372, no Fundador e no oficial. Plus, azul e amarelo: sem brilho.
    Contas inventadas. Antes: falha. Depois: passa.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/seguir-na-hora.cjs (CAP=pasta guarda as telas; TEMA=claro|escuro) */
 const { chromium, devices } = require('playwright');
@@ -88,7 +88,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   um('selos', async (V) => {
     const L = []; for (const s of SELOS) { const X = await conta('Amora Silvestre'); sql(`UPDATE users SET email_ok_at=1, ${s[1]} WHERE id = '${X.me.id}'`); L.push([...s, X]); }
     for (const tema of temas) { const T = await tela(V, { tema }); for (const [nome, , des, sim, X] of L) { await T.zera(); await abrePerfil(T, X.me.id); await sleep(1400); const r = await T.pg.evaluate((d) => ({ selo: d ? !!document.querySelector('.overlay .uname ' + d) : !document.querySelector('.overlay .uname :is(.vchk,.ochk,.schk)'), br: window.__an.filter((x) => x.ms === 700).length }), des); check(`${tema}: selo ${nome}: ${sim ? 'com' : 'sem'} brilho`, r.selo && (r.br > 0) === sim, JSON.stringify(r)); if (/assinante|azul/.test(nome)) { await sleep(1000); await foto(T, `selo-${sim ? 'assinante' : 'comum'}-${tema}`); } await T.pg.goBack(); await sleep(500); } check(tema + ': selos: sem erro na tela', !T.err.length, T.err.join()); await T.c.close(); }
-    const O = await tela(V); await O.zera(); await abrePerfil(O, 'unirad'); await sleep(1500); check('selo oficial do UniRad: sem brilho', !(await O.tudo()).some((x) => x.ms === 700)); await O.c.close();
+    const O = await tela(V); await O.zera(); await abrePerfil(O, 'unirad'); await sleep(1500); check('selo oficial do UniRad: também brilha (v372)', (await O.tudo()).some((x) => x.ms === 700)); await O.c.close();
     const [, , , , A] = L[0], M = await tela(A); await M.zera(); await M.pg.locator('.nav [data-t="perfil"]').first().tap(); await sleep(1500); check('meu perfil, assinante: com brilho', (await M.tudo()).some((x) => x.ms === 700)); await M.c.close();
     const q = await tela(V, { mov: 'reduce' }); await q.zera(); await abrePerfil(q, A.me.id); await sleep(1200); check('reduzir movimento: assinante sem animação', !(await q.tudo()).length); await q.c.close();
   });

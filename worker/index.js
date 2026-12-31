@@ -4,6 +4,7 @@ import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLi
 import { notify, textFor, getVapid, pushMany } from './notify.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { desafioDe, PLANTAO, PLANTAO_BG, usaLista } from '../semana.js';
+import { BRINCA_BG, bingoDe, bingoTexto, diaDe, diaTexto } from '../brincadeiras.js';
 import { incidenciaDe } from '../incidencias.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
@@ -2018,8 +2019,8 @@ async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 
 async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
 const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
 const RAD_PLUS = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10)$/; /* pacote extra: só Plus */
-const RAD_FIG = /^rad:(plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
-const RAD_GRATIS = /^rad:(plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…), as do Plantão (pl…) e 5 da radiologia */
+const RAD_FIG = /^rad:(bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+const RAD_GRATIS = /^rad:(bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…), as do Plantão (pl…), as do Bingo (bi…) e 5 da radiologia */
 const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 /* "Qual o motivo?" de perfil, post e comentário */
@@ -2361,11 +2362,15 @@ async function createStory(req, env, user) {
   const plt = b.plantao == null ? null : typeof b.plantao === 'string' && Object.prototype.hasOwnProperty.call(PLANTAO, b.plantao) ? b.plantao : '';
   if (plt === '' || (plt && (b.image || b.video || b.fromPost || b.vez || b.stickers || b.venda || b.resp || b.asOfc || user.rxId === OFC))) throw bad('Opção de plantão inválida.');
   if (plt) text = PLANTAO[plt].t;
+  /* Bingo do plantão e Raio-X do meu dia: só números conferidos aqui (brincadeiras.js); o texto e a cor são os do servidor */
+  const bng = b.bingo == null ? null : bingoDe(b.bingo), dia = b.dia == null ? null : diaDe(b.dia);
+  if ((b.bingo != null && !bng) || (b.dia != null && !dia) || ((bng || dia) && ((bng && dia) || b.plantao != null || b.image || b.video || b.fromPost || b.vez || b.stickers || b.venda || b.resp || b.inc != null || b.asOfc || user.rxId === OFC))) throw bad('Brincadeira inválida.');
+  if (bng || dia) text = bng ? bingoTexto(bng) : diaTexto(dia);
   /* incidência escolhida no Desafio da semana: só nomes da lista (incidencias.js), num status de texto da corrente. O texto é opcional */
   const inc = b.inc == null ? null : incidenciaDe(b.inc);
   if (b.inc != null && (!inc || !b.vez || plt || b.image || b.video || b.fromPost)) throw bad('Incidência inválida.');
   if (inc && !text) text = inc.n; /* só escolheu, sem escrever: o nome vira o texto (é o que aparece no chat) */
-  const bg = plt ? PLANTAO_BG : Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
+  const bg = plt ? PLANTAO_BG : bng ? BRINCA_BG.bingo : dia ? BRINCA_BG.dia : Math.max(0, Math.min(STORY_BGS - 1, Number(b.bg) | 0));
   if (b.fromPost) {
     const fid = String(b.fromPost);
     if (!/^[0-9a-f-]{36}$/.test(fid)) throw bad('Publicação inválida.');
@@ -2401,7 +2406,7 @@ async function createStory(req, env, user) {
   const venda = b.venda && typeof b.venda === 'object' ? await vendaDoStatus(env, user, b.venda, { bad, HttpError, linkSeguro, anon: !!b.anon, oficial: asOfc, foto: !!image && !postId }) : null;
   const id = cid || crypto.randomUUID();
   /* "Sua vez": entrar numa corrente (m = id do modelo; a pergunta é a do modelo, não a enviada) ou lançar uma nova */
-  let vez = null, stk = plt ? JSON.stringify({ w: 390, h: 693, items: [{ k: 'plt', p: plt, x: 0, y: 0, s: 1, r: 0, z: 0 }] }) : stickers;
+  let vez = null, stk = plt ? JSON.stringify({ w: 390, h: 693, items: [{ k: 'plt', p: plt, x: 0, y: 0, s: 1, r: 0, z: 0 }] }) : bng || dia ? JSON.stringify({ w: 390, h: 693, items: [{ k: bng ? 'bng' : 'dia', x: 0, y: 0, s: 1, r: 0, z: 0, ...(bng || dia) }] }) : stickers;
   if (b.vez && typeof b.vez === 'object') {
     if (postId) throw bad('O "Sua vez" não vai em publicação compartilhada.');
     if (!(await hasVez(env))) throw new HttpError(409, 'O "Sua vez" chega em breve.');

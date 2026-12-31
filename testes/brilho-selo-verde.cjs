@@ -1,6 +1,6 @@
 /* BRILHO DO SELO VERDE (decisão do fundador, 31/12/2026): um brilho curto passa a cada 4 segundos em toda conta que mostra o selo verde
    (plano Básico ou Cortesia, paga ou não), em todo lugar: feed, comentários, quem deu raio, busca, seguidores, conversas, status e perfil.
-   Sem brilho: azul, amarelo, oficial, Fundador e Plus. Anônimo: nenhum selo. "Reduzir movimento" e computador: nada anima.
+   Desde a v372 também no selo Fundador e no da conta oficial (UniRad). Sem brilho: azul, amarelo e Plus. Anônimo: nenhum selo. "Reduzir movimento" e computador: nada anima.
    Contas e textos inventados. Antes: falha. Depois: passa.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/brilho-selo-verde.cjs (CAP=pasta guarda as telas; TEMA=claro|escuro) */
 const { chromium, devices } = require('playwright');
@@ -42,7 +42,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
     const brilhos = async (ms) => { await pg.evaluate(() => { window.__br = []; }); await sleep(ms); return pg.evaluate(() => window.__br); };
     return { c, pg, err, abre, aperta, brilhos };
   };
-  const nomes = (l) => [...new Set(l.map((x) => x.l.split(' · ')[0]))].sort().join(' + '), DOIS = 'Cortesia UniRad + Plano Básico UniRad', um = async (nome, f) => { try { await f(); } catch (e) { check(nome + ': chegou ao fim', false, String(e.stack).replace(/\s+/g, ' ').slice(0, 400)); } };
+  const nomes = (l) => [...new Set(l.map((x) => x.l.split(' · ')[0]).filter((x) => x !== 'Conta oficial do UniRad'))].sort().join(' + '), DOIS = 'Cortesia UniRad + Plano Básico UniRad', um = async (nome, f) => { try { await f(); } catch (e) { check(nome + ': chegou ao fim', false, String(e.stack).replace(/\s+/g, ' ').slice(0, 400)); } };
   const temas = (process.env.TEMA || 'claro,escuro').split(',');
   /* foto no meio do brilho: para as animações do selo no instante pedido */
   const foto = async (T, nome, sel) => {
@@ -70,10 +70,11 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
     }),
     um(tema + ' perfil', async () => {
       const T = await tela(EU, { tema }), t = tema + ': '; await T.abre();
-      for (const [X, sim, q] of [[CO, true, 'Cortesia'], [BA, true, 'Básico'], [PL, false, 'Plus'], [AZ, false, 'azul'], [AM, false, 'amarelo'], [{ id: 'unirad' }, false, 'oficial']]) { await T.aperta({ action: 'view-user', id: X.id }); await T.pg.waitForSelector('.overlay :is(.ochk,.vchk,.schk)'); const l = (await T.brilhos(3400)).filter((x) => x.jan); check(`${t}perfil, selo ${q}: ${sim ? 'brilha ao abrir e de novo depois' : 'sem brilho'}`, sim ? l.length >= 2 : !l.length, JSON.stringify(l)); await foto(T, `perfil-${q}-${tema}`, sim ? '.overlay .uname .ochk' : ''); await T.pg.goBack(); await sleep(500); }
+      for (const [X, sim, q] of [[CO, true, 'Cortesia'], [BA, true, 'Básico'], [PL, false, 'Plus'], [AZ, false, 'azul'], [AM, false, 'amarelo'], [{ id: 'unirad' }, true, 'oficial']]) { await T.aperta({ action: 'view-user', id: X.id }); await T.pg.waitForSelector('.overlay :is(.ochk,.vchk,.schk)'); const l = (await T.brilhos(3400)).filter((x) => x.jan); check(`${t}perfil, selo ${q}: ${sim ? 'brilha ao abrir e de novo depois' : 'sem brilho'}`, sim ? l.length >= 2 : !l.length, JSON.stringify(l)); await foto(T, `perfil-${q}-${tema}`, sim ? (q === 'oficial' ? '.overlay .pname .ochk' : '.overlay .uname .ochk') : ''); await T.pg.goBack(); await sleep(500); }
       check(t + 'perfil: sem erro', !T.err.length, T.err.join()); await T.c.close(); const M = await tela(CO, { tema }); await M.abre(); await M.pg.locator('nav [data-t="perfil"]').first().tap(); await M.pg.waitForSelector('.phero .pname .ochk'); const l = await M.brilhos(2700); check(t + 'meu perfil, com Cortesia: brilha', nomes(l) === 'Cortesia UniRad', JSON.stringify(l)); await M.c.close();
     })];
-  for (const tema of temas) await Promise.all(lugares(tema));
+  const fundador = (tema) => um('Fundador ' + tema, async () => { const T = await tela(EU, { tema, troca: ['cortesia:T', 'fundador:T'] }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id }); await T.pg.waitForSelector('.overlay .uname .ochk[aria-label^="Fundador"]'); check(tema + ': Fundador: brilha ao abrir o perfil e de novo depois', (await T.brilhos(5200)).filter((x) => x.jan && /^Fundador/.test(x.l)).length >= 2); await foto(T, `perfil-Fundador-${tema}`, '.overlay .uname .ochk'); await T.c.close(); });
+  for (const tema of temas) await Promise.all([...lugares(tema), fundador(tema)]);
   if (temas.includes('claro')) await Promise.all([
     um('intervalo', async () => { const T = await tela(EU, { rapido: false }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id });
       const como = T.pg.waitForFunction(() => { const o = [...document.querySelectorAll('.overlay .ochk')].filter((e) => e.querySelector('.mvsl')); if (!o.length) return null; const a = o.flatMap((e) => e.getAnimations({ subtree: true })); return { selos: o.length, n: a.length, css: a.every((x) => x instanceof CSSAnimation), fim: a.every((x) => x.effect.getTiming().iterations === 1 && x.effect.getComputedTiming().endTime <= 1000), props: [...new Set(a.flatMap((x) => x.effect.getKeyframes().flatMap((k) => Object.keys(k))))].filter((k) => !/^(offset|easing|composite|computedOffset)$/.test(k)).sort().join() }; }, null, { polling: 30 }).then((h) => h.jsonValue());
@@ -83,7 +84,7 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
       await T.pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); }); check('em segundo plano: para', !(await T.brilhos(5000)).length);
       await T.pg.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }); check('de volta ao app: continua', (await T.brilhos(4800)).length > 0); await T.c.close(); }),
     um('reduzir movimento', async () => { const T = await tela(EU, { mov: 'reduce' }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id }); await T.pg.waitForSelector('.overlay .uname .ochk'); check('reduzir movimento: selo normal, sem animação', !(await T.brilhos(3000)).length && await T.pg.evaluate(() => !document.querySelector('.overlay .uname .ochk').getAnimations({ subtree: true }).length)); await T.c.close(); }),
-    um('Fundador', async () => { const T = await tela(EU, { troca: ['cortesia:T', 'fundador:T'] }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id }); await T.pg.waitForSelector('.overlay .uname .ochk[aria-label^="Fundador"]'); check('Fundador: sem brilho', !(await T.brilhos(3000)).some((x) => x.jan)); await T.c.close(); }),
+    um('oficial no feed', async () => { const T = await tela(EU, { troca: ['"official":false', '"official":true'] }); await T.abre(); await T.pg.waitForSelector('main article.post .ochk[data-action="ofc-info"]'); const l = await T.brilhos(4600); check('oficial: brilha nas publicações', l.some((x) => x.l === 'Conta oficial do UniRad'), JSON.stringify(l)); await T.c.close(); }),
     um('computador', async () => { const T = await tela(EU, { desk: true }); await T.abre(); await T.pg.waitForSelector('main .ochk'); check('computador: como era, sem brilho', !(await T.brilhos(2500)).length); await T.c.close(); })]);
   await br.close(); console.log(`\n${ok} OK, ${fail} FALHA`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error('ERRO', e.stack); process.exit(1); });
