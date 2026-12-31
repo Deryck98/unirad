@@ -1515,11 +1515,12 @@ function sinoVe() {
 /* 4) selo verde: um brilho curto passa de tempos em tempos em TODO selo verde de pessoa que está na tela (perfil, publicações, comentários, busca,
    listas, conversa, status), e logo ao abrir um perfil. Decisão do fundador (31/12/2026): não depende de plano pago, em dia, cortesia nem data.
    Sem brilho: azul, amarelo, oficial, Fundador e Plus. Quem marca o selo é gseal() (data-brilha); anônimo não tem selo, então não tem o que brilhar.
-   Nada fica animando parado: só os selos visíveis, por 1 segundo, com o app em primeiro plano. Só celular; "reduzir movimento": selo normal */
-const SELO_CADA = 8000;
+   Bateria: a animação é só CSS (transform e opacity, em styles.css) e um relógio só, a cada 4 s, serve para todos os selos, que brilham juntos.
+   Nada fica animando parado: só os selos visíveis, por 1 segundo; em segundo plano o relógio para. Só celular; "reduzir movimento": selo normal */
+const SELO_CADA = 4000;
 let selouK = null, seloT = 0;
 function seloBrilha() {
-  clearTimeout(seloT); seloT = setTimeout(seloBrilha, SELO_CADA); if (!movPode() || document.querySelector('.splash')) return;
+  clearTimeout(seloT); if (document.hidden) return; seloT = setTimeout(seloBrilha, SELO_CADA); if (!movPode() || document.querySelector('.splash')) return;
   const l = [];
   for (const e of document.querySelectorAll('.ochk[data-brilha]')) {
     const g = e.querySelector('svg'), q = g.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; if (!q.width || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
@@ -1527,15 +1528,14 @@ function seloBrilha() {
     if (l.length > 11) break;
   }
   const no = l.map(([e]) => e.getBoundingClientRect());
-  l.forEach(([e, g, q], i) => {
+  l.forEach(([e, , q], i) => {
     const d = document.createElement('div'), w = Math.round(q.width * 0.75); d.className = 'mvsl'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = `left:${q.left - no[i].left}px;top:${q.top - no[i].top}px;width:${q.width}px;height:${q.height}px`;
-    d.innerHTML = `<span><i></i></span><svg viewBox="0 0 24 24" width="${w}" height="${w}"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" fill="#f5b301"/></svg>`; e.appendChild(d); setTimeout(() => d.remove(), 1250);
-    g.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-in-out' });
-    d.querySelector('i').animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(230%) skewX(-14deg)' }], { duration: 700, easing: 'ease-in-out', fill: 'both' });
-    d.lastChild.animate([{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1) rotate(45deg)', opacity: 1, offset: 0.45 }, { transform: 'scale(0) rotate(90deg)', opacity: 0 }], { duration: 520, delay: 420, fill: 'both' });
+    d.innerHTML = `<span><i></i></span><svg viewBox="0 0 24 24" width="${w}" height="${w}"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" fill="#f5b301"/></svg>`; e.appendChild(d);
   });
+  if (l.length) setTimeout(() => document.querySelectorAll('.mvsl').forEach((d) => d.remove()), 1250);
 }
 seloT = setTimeout(seloBrilha, SELO_CADA);
+document.addEventListener('visibilitychange', () => { clearTimeout(seloT); if (!document.hidden) seloT = setTimeout(seloBrilha, SELO_CADA); });
 /* abriu um perfil (o de alguém ou o meu): brilha quando a janela termina de subir. Voltar de uma janela para o mesmo perfil não repete */
 function seloVe() {
   const u = ui.viewUser, noU = ui.modal === 'user' || (ui.stk || []).includes('user'), k = noU ? (u && !u.loading ? 'u' + u.id : null) : ui.tab === 'perfil' ? 'eu' : null;
