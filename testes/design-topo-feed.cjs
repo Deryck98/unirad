@@ -1,6 +1,6 @@
 /* Etapa 7, lote B, item 1: topo do feed mais leve no celular.
    Antes, "Em alta" e "Colegas que você pode conhecer" ficavam acima do feed e empurravam o primeiro post para baixo.
-   Agora o topo tem só Status, as abas (Minha região / Brasil todo...). Desde a v373 os atalhos ficam na busca;
+   Agora o topo tem só Status, as abas (Minha região / Brasil todo...). Os atalhos ficam na busca (v373) e numa linha fina logo abaixo dos status (v374);
    "Em alta" aparece como um cartão entre os posts (depois do 11º) e as sugestões de colegas depois do 13º.
    Roda igual antes e depois (antes: falha; depois: passa).
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/design-topo-feed.cjs */

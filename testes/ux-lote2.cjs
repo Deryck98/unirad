@@ -55,7 +55,7 @@ const CAP = process.env.CAPTURA, DIR = path.join(ROOT, 'previas', 'ux-lote2');
     let cs = await cartoes(T.pg);
     check(`${tag}: técnico: no Início, um cartão só, o de instalar, fino`, cs.length === 1 && /instbar/.test(cs[0].cls) && cs[0].h <= 56 && cs[0].linha, JSON.stringify(cs));
     const y1 = await primeiroPost(T.pg);
-    check(`${tag}: o 1º post começa no alto`, y1 > 0 && y1 <= 260, y1 + ' px');
+    check(`${tag}: o 1º post começa no alto`, y1 > 0 && y1 <= 300, y1 + ' px');
     await T.pg.evaluate(() => document.querySelector('.nav [data-t="atrasos"]').click()); await sleep(1000); cs = await cartoes(T.pg);
     check(`${tag}: aba Atrasos: o convite do atraso`, cs.length === 1 && /mconv/.test(cs[0].cls), JSON.stringify(cs));
     await T.tap('main .mconv [data-action="mconv-x"]'); check(`${tag}: fechou o convite do atraso`, (await cartoes(T.pg)).length === 0); await T.pg.evaluate(() => document.querySelector('.nav [data-t="inicio"]').click()); await sleep(900);

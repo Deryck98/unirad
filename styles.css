@@ -4562,7 +4562,8 @@ html:root .oitx{grid-area:1/1;display:block;width:100%;height:100%;min-height:0;
 @keyframes seloestrela{0%{transform:scale(0) rotate(0);opacity:0}45%{transform:scale(1) rotate(45deg);opacity:1}100%{transform:scale(0) rotate(90deg);opacity:0}}
 @keyframes selopulsa{45%{transform:scale(1.18)}}
 @media (max-width:1023px){.ochk[data-brilha]{position:relative}.stbar .stav.ring{isolation:isolate}
-.stbar .stav.ring:not(.seen)::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:50%;opacity:0;pointer-events:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47' fill='none' stroke='%23f5b301' stroke-width='5' stroke-linecap='round' stroke-dasharray='52 21.83'/%3E%3C/svg%3E") center/100% 100%}}
+.stbar .stav.ring:not(.seen)::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;opacity:0;pointer-events:none;background:inherit}
+html:root .stbar .stav.ring{padding:2px}}
 /* ===== TEMAS DA RADIOLOGIA (só no celular; Configurações › "Tema da radiologia"). Trocam as cores de fundo, cartões, linhas, textos e o alto do app.
    O amarelo dos botões, os status, o quiz e os selos continuam iguais. Sem data-cor no html = Padrão UniRad: nenhuma regra daqui vale =====
    Só background-color no alto: o desenho do Ano Novo é uma imagem por cima e continua */
@@ -4745,6 +4746,11 @@ html:root .nav .navplus{width:44px;height:32px;min-height:32px;border-radius:12p
 main.feed,main.prof{--card:var(--fb);--bg:var(--fb);--soft:var(--fs);--line:var(--fl);--line2:var(--fl2);background:var(--fb)}
 body:has(.shell main.feed),body:has(.shell main.prof){background:var(--fb)}
 html:root main.feed .stbar{border-bottom:1px solid var(--fl);padding-bottom:10px;box-shadow:none}
+/* linha fina de atalhos, abaixo dos status */
+.atlin{display:flex;overflow-x:auto;padding:0 6px;background:var(--fb);scrollbar-width:none;overscroll-behavior-x:contain}.atlin::-webkit-scrollbar{display:none}
+.atlin button{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 9px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;font-size:13.5px;font-weight:500;white-space:nowrap}
+.atlin svg{flex:none;stroke-width:1.5;color:var(--muted)}.atlin button:active{background:var(--fs)}
+.atlin [aria-pressed=true]{font-weight:650}.atlin [aria-pressed=true],.atlin [aria-pressed=true] svg{color:var(--blue)}
 main.feed .stname,main.feed .stname.b{font-weight:400;color:var(--muted)}
 main.feed .vtabs :is(button,label){font-weight:500;font-size:13.5px;padding-left:2px;padding-right:2px}main.feed .vtabs :is(button,label).on{font-weight:650;color:var(--text)}
 main.feed .vtabs.v4 .vmore{font-size:13px;padding:13px 10px 13px 2px;overflow:visible}
@@ -4761,6 +4767,10 @@ main.feed>:is(.idc,.retroinv,.oi){margin-top:12px;margin-bottom:12px}
 .atvt{flex:1;min-width:0;display:grid;gap:1px}.atvt small{font-size:12.5px;line-height:1.3;color:var(--muted)}.atvt b{font-size:14px;font-weight:550;letter-spacing:-.01em;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .atvb{flex:none;display:grid;place-items:center;min-height:34px;padding:0 11px;border-radius:10px;background:var(--fs);font-size:14px;font-weight:650}.atvg:active .atvb{filter:brightness(.94)}
 .atvx{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;background:none;color:var(--muted)}
+/* destaque: contorno e botão dourados, para o cartão não passar despercebido entre as publicações */
+.atv{margin:12px;border:1.5px solid var(--gold);border-radius:16px;background:color-mix(in srgb,var(--gold) 11%,var(--fb))}
+.atv .atvg>i{border:0;background:var(--gold);color:#0b1f3a}.atv .atvb{background:var(--gold);color:#0b1f3a}.atv .atvt small{font-weight:650;color:var(--text)}
+.sheet .atv{margin:8px 0 4px}
 .cdf .atvg>small{flex:1;max-width:84px;font-size:14px;line-height:1.3;color:var(--muted)}.cdn{flex:none;display:flex;gap:13px;margin-left:auto}.cdn>span{display:grid;justify-items:center;min-width:34px;overflow:hidden}
 .cdn b{font-size:25px;font-weight:200;line-height:1.15;font-variant-numeric:tabular-nums}.cdn small{font-size:11px;color:var(--muted)}
 /* janelas dos cartões */
