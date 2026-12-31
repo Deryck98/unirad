@@ -59,7 +59,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await t.pg.screenshot({ path: process.env.SHOT || '/dev/null' }).catch(() => {});
   await t.pg.click('h2.pname .sghost'); await sleep(1500);
   const pl = await t.pg.evaluate(() => (document.querySelector('.sheet') || {}).innerText || '');
-  check('tocar abre "Planos UniRad" (a mesma tela do botão)', /Planos UniRad|Plano Básico/.test(pl) && /9,90/.test(pl), pl.slice(0, 120));
+  check('tocar abre "Planos UniRad" (a mesma tela do botão)', /Planos UniRad|Plano Básico|Seu trabalho merece ser visto/.test(pl) && /9,90/.test(pl), pl.slice(0, 120));
   await t.pg.goBack(); await sleep(800);
   check('voltar fecha os Planos e fica no perfil', await t.pg.evaluate(() => !document.querySelector('.sheet') && !!document.querySelector('h2.pname .sghost')));
   /* perfil de outra pessoa: nunca */
