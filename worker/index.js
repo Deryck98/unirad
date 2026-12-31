@@ -1031,7 +1031,8 @@ async function listPosts(url, env, user) {
 }
 /* COMENTÁRIOS: as colunas (?1 = quem reage) e quem pode ver (?2 = eu). Escondido por denúncias e bloqueio (nos dois sentidos) ficam fora;
    comentário anônimo não é filtrado por bloqueio, porque sumir revelaria quem escreveu. */
-const CM_COLS = `c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole, CASE WHEN c.anon = 0 AND c.user_id != 'unirad' THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = c.user_id) END AS sel,
+/* função, e não texto pronto: o selo verde só entra na consulta depois que o servidor sabe que ele existe (senão o verde aparece azul) */
+const CM_COLS = () => `c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc, (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole, CASE WHEN c.anon = 0 AND c.user_id != 'unirad' THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = c.user_id) END AS sel,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id AND l.reaction = 'haha') AS hahas,
         (SELECT l.reaction FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?1) AS liked`;
@@ -1051,7 +1052,7 @@ async function comentariosPag(env, user, id, depois, n) {
   const r = await env.DB.prepare(
     `WITH v AS MATERIALIZED (SELECT c.* FROM comments c WHERE c.post_id = ?3 AND ${CM_VE}),
        t AS MATERIALIZED (SELECT id FROM v WHERE parent_id IS NULL AND (created_at, id) > (?4, ?5) ORDER BY created_at, id LIMIT ?6)
-     SELECT ${CM_COLS} FROM (SELECT v.*, (SELECT COUNT(*) FROM v) AS nc FROM v WHERE id IN (SELECT id FROM t) OR parent_id IN (SELECT id FROM t)) c ORDER BY c.created_at ASC, c.id ASC`
+     SELECT ${CM_COLS()} FROM (SELECT v.*, (SELECT COUNT(*) FROM v) AS nc FROM v WHERE id IN (SELECT id FROM t) OR parent_id IN (SELECT id FROM t)) c ORDER BY c.created_at ASC, c.id ASC`
   ).bind(user.rxId || user.id, user.id, id, m ? m.created_at : 0, m ? depois : '', n + 1).all();
   const tops = r.results.filter((c) => !c.parent_id), mais = tops.length > n, fora = mais ? tops[n].id : '', ult = tops[n - 1];
   const l = r.results.filter((c) => !fora || (c.id !== fora && c.parent_id !== fora));
@@ -1065,7 +1066,7 @@ let melhorOk = false;
 async function hasMelhor(env) { if (!melhorOk) { try { await env.DB.prepare('SELECT 1 FROM melhores LIMIT 0').all(); melhorOk = true; } catch { /* 0070 ainda não aplicada */ } } return melhorOk; }
 async function melhoresDe(env, user, ids, respostas) {
   const v = ids.map((_, i) => '?' + (i + 3)).join(','), M = `(SELECT comment_id FROM melhores WHERE post_id IN (${v}))`;
-  const r = await env.DB.prepare(`SELECT ${CM_COLS} FROM (SELECT c.*, 0 AS nc FROM comments c WHERE ${respostas ? `c.post_id IN (${v}) AND (c.id IN ${M} OR c.parent_id IN ${M})` : `c.id IN ${M}`} AND ${CM_VE}) c ORDER BY c.created_at, c.id`).bind(user.rxId || user.id, user.id, ...ids).all();
+  const r = await env.DB.prepare(`SELECT ${CM_COLS()} FROM (SELECT c.*, 0 AS nc FROM comments c WHERE ${respostas ? `c.post_id IN (${v}) AND (c.id IN ${M} OR c.parent_id IN ${M})` : `c.id IN ${M}`} AND ${CM_VE}) c ORDER BY c.created_at, c.id`).bind(user.rxId || user.id, user.id, ...ids).all();
   const out = await comentariosOut(env, user, r.results), por = new Map();
   r.results.forEach((c, i) => { if (!por.has(c.post_id)) por.set(c.post_id, []); por.get(c.post_id).push(out[i]); });
   return por;
@@ -1214,7 +1215,7 @@ async function listPosts0(url, env, user) {
     } else {
       const v = ids.map((_, i) => '?' + (i + 4)).join(',');
       const cm = await env.DB.prepare(
-        `SELECT ${CM_COLS}
+        `SELECT ${CM_COLS()}
          FROM (SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.post_id ORDER BY c.created_at, c.id) AS rn, COUNT(*) OVER (PARTITION BY c.post_id) AS nc
            FROM comments c WHERE c.post_id IN (${v}) AND ${CM_VE}) c
          WHERE c.rn <= ?3 ORDER BY c.created_at ASC, c.id ASC`
