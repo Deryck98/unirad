@@ -1,4 +1,4 @@
-const CACHE = 'unirad-v381';
+const CACHE = 'unirad-v382';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'svideo.js', 'temporadas.js', 'aniversario.js', 'raiox.js', 'vocesabia.js', 'semana.js', 'brincadeiras.js', 'incidencias.js', 'fig/rad/plhoje.svg', 'fig/rad/plnoite.svg', 'fig/rad/plfolga.svg', 'fig/rad/plvivi.svg', 'fig/rad/bicafe.svg', 'fig/rad/bichassi.svg', 'fig/rad/bilaudo.svg', 'fig/rad/biextra.svg', 'fig/rad/biposic.svg', 'fig/rad/bicolega.svg', 'fig/sabe/historia.webp', 'fig/sabe/funciona.webp', 'fig/sabe/protecao.webp', 'fig/sabe/anatomia.webp', 'fig/sabe/tomo.webp', 'fig/sabe/dia.webp', 'fig/sabe/profissao.webp', 'fig/sabe/mao-1895.webp', 'fig/sabe/anodo.webp', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda

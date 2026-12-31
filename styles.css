@@ -4911,6 +4911,11 @@ html:root .post .ptocu{display:flex;align-items:center;gap:12px;padding:16px 14p
 html:root .ptest.nao{color:var(--red,#c0262d)}.ptcapa img{display:block;width:100%;border-radius:14px}.ptcapa .ljcapa img{width:auto;border-radius:0}.pttx b{display:block}.pttx span{display:block;margin-top:2px}
 .ptbl{padding:14px 0 6px;border-top:1px solid var(--line);margin-top:14px}.ptcv{margin:10px 0 0}.ptcv small{display:block;font-size:13px;color:var(--muted)}.ptcv p{width:fit-content;max-width:88%;margin:6px 0 0 auto;padding:9px 12px;border-radius:14px 14px 4px 14px;background:#d9fdd3;color:#111b21;font-size:14.5px;line-height:1.35}html[data-theme=dark] .ptcv p{background:#005c4b;color:#e9edef}
 .ptpag .ptpl{padding:0}
+.ptsep{display:flex;flex-direction:column;gap:3px;margin:10px 0 0;font-size:13.5px;color:var(--muted)}.ptsep b{color:var(--text);font-weight:600}
+.svop.ptck em{flex:none;position:relative;border-radius:6px}.svop.ptck.on em{border:0;background:var(--rad,#f5b301)}.svop.ptck.on em:after{content:'';position:absolute;left:7px;top:3px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}.svop.ptck:disabled{opacity:.55}.svop.ptck.on:disabled{opacity:1}
+.ptso{color:var(--text);font-weight:600;font-size:14px}.svop.ptvid{margin-top:10px}.svop.ptvid .linkbtn{flex:none;width:auto;min-height:44px}.svop.ptvid>svg{flex:none;color:var(--muted)}.ptvv{background:#000;max-height:360px;object-fit:contain}
+.ptlj{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:22% 9% 0;background:linear-gradient(160deg,#0b1f3a,#143d73);color:#fff;text-align:center;overflow:hidden}.ptlj small{color:#f5b301;font-size:14px;font-weight:800;letter-spacing:.06em}.ptlj b{margin-top:14px;font-size:30px;line-height:1.18;font-weight:800}.ptlj img{margin-top:22px;height:38%;width:auto}
+.ptocst{flex:1;min-height:44px;border:0;background:none;color:#fff;font:inherit;font-size:14px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .ptmini.ptcp2{display:grid}.arow2 .pttira{flex:none;width:auto;margin:0;white-space:nowrap}
 /* Planos UniRad no celular (v380) */
 .sheet.plf{padding:0 20px;height:92vh;max-height:92vh;display:flex;flex-direction:column;position:relative;--plv:#1fa85a}
