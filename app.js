@@ -5795,7 +5795,7 @@ function atvVe() {
   if (atvIO) atvIO.disconnect(); atvIO = null; if (reduceMotion() || !window.IntersectionObserver) return;
   const chave = (e) => (e.closest('#gsheet') ? 'sino:' : '') + e.dataset.k, l = [...document.querySelectorAll('main .atv, #gsheet .atv')].filter((e) => !atvViu.has(chave(e))); if (!l.length) return;
   atvIO = new IntersectionObserver((v) => v.forEach((x) => { const e = x.target; if (!x.isIntersecting || document.hidden || atvViu.has(chave(e))) return; atvViu.add(chave(e)); e.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.3,1)' });
-    e.animate([{ boxShadow: '0 0 0 0 rgba(245,179,1,.55)' }, { boxShadow: '0 0 0 9px rgba(245,179,1,0)' }], { duration: 900, delay: 260, easing: 'ease-out', iterations: e.closest('#gsheet') ? 3 : 1 }); /* brilho dourado: um no feed, três na lista do raiozinho */ })); l.forEach((e) => atvIO.observe(e));
+    if (!e.matches('.cdf')) e.animate([{ boxShadow: '0 0 0 0 rgba(31,111,235,.5)' }, { boxShadow: '0 0 0 9px rgba(31,111,235,0)' }], { duration: 900, delay: 260, easing: 'ease-out', iterations: e.closest('#gsheet') ? 3 : 1 }); /* brilho azul: um no feed, três na lista do raiozinho */ })); l.forEach((e) => atvIO.observe(e));
 }
 function screenHome() {
   sabeBusca();

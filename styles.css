@@ -4767,10 +4767,10 @@ main.feed>:is(.idc,.retroinv,.oi){margin-top:12px;margin-bottom:12px}
 .atvt{flex:1;min-width:0;display:grid;gap:1px}.atvt small{font-size:12.5px;line-height:1.3;color:var(--muted)}.atvt b{font-size:14px;font-weight:550;letter-spacing:-.01em;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .atvb{flex:none;display:grid;place-items:center;min-height:34px;padding:0 11px;border-radius:10px;background:var(--fs);font-size:14px;font-weight:650}.atvg:active .atvb{filter:brightness(.94)}
 .atvx{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;background:none;color:var(--muted)}
-/* destaque: contorno e botão dourados, para o cartão não passar despercebido entre as publicações */
-.atv{margin:12px;border:1.5px solid var(--gold);border-radius:16px;background:color-mix(in srgb,var(--gold) 11%,var(--fb))}
-.atv .atvg>i{border:0;background:var(--gold);color:#0b1f3a}.atv .atvb{background:var(--gold);color:#0b1f3a}.atv .atvt small{font-weight:650;color:var(--text)}
-.sheet .atv{margin:8px 0 4px}
+/* destaque (atividades, no feed e na lista de avisos): azul do UniRad, para o cartão não passar despercebido. A contagem do ano fica sem contorno */
+.atv:not(.cdf){margin:12px;border:1.5px solid var(--blue);border-radius:16px;background:color-mix(in srgb,var(--blue) 7%,var(--fb))}
+.atv:not(.cdf) :is(.atvg>i,.atvb){border:0;background:var(--blue);color:#fff}.atv:not(.cdf) .atvt small{font-weight:650;color:var(--text)}
+.sheet .atv:not(.cdf){margin:8px 0 4px}
 .cdf .atvg>small{flex:1;max-width:84px;font-size:14px;line-height:1.3;color:var(--muted)}.cdn{flex:none;display:flex;gap:13px;margin-left:auto}.cdn>span{display:grid;justify-items:center;min-width:34px;overflow:hidden}
 .cdn b{font-size:25px;font-weight:200;line-height:1.15;font-variant-numeric:tabular-nums}.cdn small{font-size:11px;color:var(--muted)}
 /* janelas dos cartões */
