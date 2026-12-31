@@ -3,7 +3,7 @@
    2) cartão de atividade depois da 3ª e da 15ª publicação, um diferente do outro, trocando por dia; X vale pelo dia; quem já fez não vê;
    3) contagem do Ano Novo com segundos, que para com o app em segundo plano e some na virada;
    4) sino: Desafio da semana na segunda, no máximo um aviso de atividade por dia, sem aviso para quem já respondeu;
-   5) alto claro, ícones finos, conversa sem desenhos; "reduzir movimento"; computador igual a antes.
+   5) alto claro, ícones finos, conversa sem desenhos; "reduzir movimento"; computador com o mesmo Início (v383).
    Uso: node testes/inicio-limpo.cjs (TEMA=claro|escuro, LARGURA=390|360, PARTE=telas|sino, CAPTURA=pasta salva as imagens) */
 const { chromium, devices } = require('playwright'), { execSync } = require('child_process'), fs = require('fs'), path = require('path');
 const B = 'http://127.0.0.1:8787', ROOT = path.join(__dirname, '..'), sleep = (m) => new Promise((r) => setTimeout(r, m)), CAP = process.env.CAPTURA || '', W = Number(process.env.LARGURA || 390), DIA = 864e5;
@@ -99,8 +99,8 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
   const TEMAS = (process.env.TEMA || 'claro,escuro').split(',');
   const PARTE = process.env.PARTE || ''; if (PARTE !== 'sino') for (const t of TEMAS) { sql("DELETE FROM plantao_votou; DELETE FROM pw_log"); await parte(t); }
   if (PARTE !== 'telas') {
-    /* D) computador igual a antes */
-    const P = await tela('claro', { pc: true }); const d = await P.p.evaluate(() => ({ a: document.querySelectorAll('.atv').length, c: !!document.querySelector('.composer'), p: !!document.querySelector('.pills'), q: !!document.querySelector('.qzcard,.qzfaixa'), r: getComputedStyle(document.querySelector('.shell svg[stroke-width="2"]')).strokeWidth })); check('computador: igual a antes', d.a === 0 && d.c && d.p && d.q && d.r !== '1.6px', JSON.stringify(d)); await P.fim();
+    /* D) computador: desde a v383, o mesmo Início limpo, sem a contagem do ano */
+    const P = await tela('claro', { pc: true }); const d = await P.p.evaluate(() => ({ a: document.querySelectorAll('.atv').length, c: !!document.querySelector('.composer'), p: !!document.querySelector('.pills'), q: !!document.querySelector('.qzcard,.qzfaixa'), r: getComputedStyle(document.querySelector('.shell svg[stroke-width="2"]')).strokeWidth })); check('computador: cartões no meio do feed, sem barra de escrever, sem botões soltos e sem o cartão grande do quiz', d.a >= 1 && !d.c && !d.p && !d.q && d.r !== '1.6px' && !(await P.p.$('.cdf')), JSON.stringify(d)); await P.fim();
     /* E) sino: segunda-feira às 17h30 de Brasília */
     const br0 = new Date(agora - 3 * 36e5), seg = Date.UTC(br0.getUTCFullYear(), br0.getUTCMonth(), br0.getUTCDate() + ((8 - br0.getUTCDay()) % 7 || 7), 20, 30), cron = (t) => fetch(`${B}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('*/10 * * * *')}&time=${t}`).then(() => sleep(1500)), qtd = (u) => sql(`SELECT COUNT(*) AS n FROM notifications WHERE type='desafio' AND user_id='${u.id}'`)[0].n;
     const S = await import(path.join(ROOT, 'semana.js')), D = S.desafioDe(), prox = S.desafioDe(seg); sql("DELETE FROM notifications WHERE type='desafio'"); sql(`UPDATE users SET last_seen=${agora} WHERE id IN (${[A, ...G].map((x) => `'${x.id}'`).join()}); INSERT INTO notifications (id, user_id, type, ref, snippet, n, created_at, read) VALUES ('il-q-${st}', '${G[0].id}', 'quiz', 'quiz', '3', 1, ${seg - 18e5}, 0); UPDATE stories SET modelo_id='${D.id}' WHERE user_id='${G[1].id}'; UPDATE users SET last_seen=1 WHERE id='${G[2].id}'`); void prox;

@@ -1,6 +1,6 @@
 /* BRILHO DO SELO VERDE (decisão do fundador, 31/12/2026): um brilho curto passa a cada 4 segundos em toda conta que mostra o selo verde
    (plano Básico ou Cortesia, paga ou não), em todo lugar: feed, comentários, quem deu raio, busca, seguidores, conversas, status e perfil.
-   Desde a v372 também no selo Fundador e no da conta oficial (UniRad). Sem brilho: azul, amarelo e Plus. Anônimo: nenhum selo. "Reduzir movimento" e computador: nada anima.
+   Desde a v372 também no selo Fundador e no da conta oficial (UniRad). Sem brilho: azul, amarelo e Plus. Anônimo: nenhum selo. "Reduzir movimento": nada anima. Computador: igual ao celular (v383).
    Contas e textos inventados. Antes: falha. Depois: passa.
    Como rodar: npx wrangler dev --port 8787 (em outro terminal) e depois: node testes/brilho-selo-verde.cjs (CAP=pasta guarda as telas; TEMA=claro|escuro) */
 const { chromium, devices } = require('playwright');
@@ -85,6 +85,6 @@ const sql = (q) => execSync(`npx wrangler d1 execute unirad-db --local --command
       await T.pg.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }); check('de volta ao app: continua', (await T.brilhos(4800)).length > 0); await T.c.close(); }),
     um('reduzir movimento', async () => { const T = await tela(EU, { mov: 'reduce' }); await T.abre(); await T.aperta({ action: 'view-user', id: CO.id }); await T.pg.waitForSelector('.overlay .uname .ochk'); check('reduzir movimento: selo normal, sem animação', !(await T.brilhos(3000)).length && await T.pg.evaluate(() => !document.querySelector('.overlay .uname .ochk').getAnimations({ subtree: true }).length)); await T.c.close(); }),
     um('oficial no feed', async () => { const T = await tela(EU, { troca: ['"official":false', '"official":true'] }); await T.abre(); await T.pg.waitForSelector('main article.post .ochk[data-action="ofc-info"]'); const l = await T.brilhos(4600); check('oficial: brilha nas publicações', l.some((x) => x.l === 'Conta oficial do UniRad'), JSON.stringify(l)); await T.c.close(); }),
-    um('computador', async () => { const T = await tela(EU, { desk: true }); await T.abre(); await T.pg.waitForSelector('main .ochk'); check('computador: como era, sem brilho', !(await T.brilhos(2500)).length); await T.c.close(); })]);
+    um('computador', async () => { const T = await tela(EU, { desk: true }); await T.abre(); await T.pg.waitForSelector('main .ochk'); check('computador: o selo também brilha (v383)', (await T.brilhos(4800)).length > 0); await T.c.close(); })]);
   await br.close(); console.log(`\n${ok} OK, ${fail} FALHA`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error('ERRO', e.stack); process.exit(1); });

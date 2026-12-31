@@ -1539,7 +1539,7 @@ function oiDado(id) { postsDe(id).forEach((p) => { p.oi = true; }); document.que
 /* ---------- MOVIMENTOS PEQUENOS (só no celular) ----------
    Tudo aqui é enfeite por cima da tela: o que a pessoa fez já valeu antes. Só transform e opacity, cada um com começo e fim, e nada
    muda no servidor. "Reduzir movimento" ligado, app em segundo plano ou computador: nenhum movimento, só o estado final. */
-const movPode = () => celular() && !document.hidden && !reduceMotion() && !!document.body.animate;
+const movTela = () => !document.hidden && !reduceMotion() && !!document.body.animate, movPode = () => celular() && movTela(); /* movTela: também no computador (balão de avisos e brilho do selo) */
 const movFixo = (cls, css, html = '') => { const d = document.createElement('div'); d.className = cls; d.setAttribute('aria-hidden', 'true'); d.style.cssText = css; d.innerHTML = html; document.body.appendChild(d); return d; };
 /* presos num lugar da tela: se ela rolar, saem */
 window.addEventListener('scroll', () => document.querySelectorAll('.mvpr').forEach((e) => e.remove()), { passive: true, capture: true });
@@ -1619,31 +1619,33 @@ let balT = 0;
 const balaoN = () => (atuOn() || !ui.user ? 0 : (ui.user.novosC || 0) + (ui.user.novosR || 0));
 function balaoFim(ja) {
   clearTimeout(balT); balT = 0; document.body.classList.remove('combal'); const b = document.querySelector('.balao:not(.sai)'); if (!b) return;
-  if (ja || !movPode()) return b.remove();
+  if (ja || !movTela()) return b.remove();
   b.classList.add('sai'); b.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.3)', opacity: 0 }], { duration: 180, easing: 'ease-in', fill: 'forwards' }); setTimeout(() => b.remove(), 200);
 }
 function balao() {
   const n = balaoN(), k = sinoK() + 'b', v = lsN(k); lsSet(k, n); if (n <= v) return;
   /* navegando com o alto escondido pela rolagem: ele desce e fica enquanto o balão estiver na tela */
-  const h = document.querySelector('.top'), s = h && h.querySelector('[data-action="open-notifs"]'), q = s && s.getBoundingClientRect(); if (!q || !q.width) return;
+  const pc = wide(), h = document.querySelector(pc ? '.nav' : '.top'), s = h && h.querySelector('[data-action="open-notifs"]'), q = s && s.getBoundingClientRect(); if (!q || !q.width) return;
   const g = h.getBoundingClientRect(), base = q.bottom - g.top + Math.max(0, g.top); document.body.classList.remove('hh');
   balaoFim(true); const c = ui.user.novosC || 0, r = ui.user.novosR || 0, m = (x) => (x > 99 ? '99+' : x), b = document.createElement('button'), meio = q.left + q.width / 2;
   b.type = 'button'; b.className = 'balao'; b.dataset.action = 'open-notifs';
   b.setAttribute('aria-label', `Avisos: ${[c && `${c} ${c === 1 ? 'comentário novo' : 'comentários novos'}`, r && `${r} ${r === 1 ? 'raio novo' : 'raios novos'}`].filter(Boolean).join(' e ')}`);
   b.innerHTML = `${c ? `<span class="bc">${ic('msg', 17)}${m(c)}</span>` : ''}${r ? `<span class="br">${ic('bolt', 17)}${m(r)}</span>` : ''}`;
   document.body.appendChild(b); document.body.classList.add('combal');
-  const w = b.offsetWidth, x = Math.max(10, Math.min(innerWidth - w - 10, meio - w * 0.6)); b.style.left = x + 'px'; b.style.top = base + 1 + 'px'; b.style.setProperty('--px', meio - x + 'px');
-  if (movPode()) b.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'ease-out' });
+  if (pc) { b.classList.add('pc'); b.style.left = s.querySelector('span').getBoundingClientRect().right + 14 + 'px'; b.style.top = q.top + (q.height - b.offsetHeight) / 2 + 'px'; b.style.transformOrigin = '0 50%'; } /* no computador: ao lado de "Avisos", no menu */
+  const w = b.offsetWidth, x = Math.max(10, Math.min(innerWidth - w - 10, meio - w * 0.6)); if (!pc) { b.style.left = x + 'px'; b.style.top = base + 1 + 'px'; b.style.setProperty('--px', meio - x + 'px'); }
+  if (movTela()) b.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'ease-out' });
   balT = setTimeout(balaoFim, BALAO_MS);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && balT) balaoFim(true); });
 function sinoVe() {
-  if (!ui.user || Store.mode !== 'api' || !celular()) return;
+  if (!ui.user || Store.mode !== 'api') return;
   const n = bellN() || 0, k = sinoK(), v = lsN(k), b0 = lsN(k + 'b'), bn = balaoN(); if (!n) balaoFim();
   if (n <= v && bn <= b0) { if (n < v) lsSet(k, n); if (bn < b0) lsSet(k + 'b', bn); return; } /* nada novo (raio a mais no mesmo aviso não muda n, mas muda bn) */
 
   if (document.querySelector('.splash')) { clearTimeout(sinoT); sinoT = setTimeout(sinoVe, 800); return; } /* o app ainda está abrindo */
   if (ui.modal || ui.relog || document.hidden) return;
+  if (wide()) { lsSet(k, n); return balao(); }
   const b = document.querySelector('.top [data-action="open-notifs"]'), i = b && b.querySelector('svg'), num = b && b.querySelector('.bbadge'); if (!i || !num || num.hidden) return;
   lsSet(k, n); balao(); if (!movPode()) return;
   i.style.transformOrigin = '50% 0'; i.animate([0, 16, -14, 11, -8, 4, 0].map((g) => ({ transform: `rotate(${g}deg)` })), { duration: 800, delay: 120, easing: 'ease-in-out' });
@@ -1658,7 +1660,7 @@ function sinoVe() {
 const SELO_CADA = 4000;
 let selouK = null, seloT = 0;
 function seloBrilha() {
-  clearTimeout(seloT); if (document.hidden) return; seloT = setTimeout(seloBrilha, SELO_CADA); if (!movPode() || document.querySelector('.splash')) return;
+  clearTimeout(seloT); if (document.hidden) return; seloT = setTimeout(seloBrilha, SELO_CADA); if (!movTela() || document.querySelector('.splash')) return;
   const l = [];
   for (const e of document.querySelectorAll('.ochk[data-brilha]')) {
     const g = e.querySelector('svg'), q = g.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; if (!q.width || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
@@ -1839,7 +1841,7 @@ const sabeHoje = () => escolhe(lsJ(SABE_V), sabePainel());
 const sabeMarca = () => { const m = lsJ(SABE_V), n = viu(m, sabeHoje()); if (n !== m) lsSet(SABE_V, JSON.stringify(n)); };
 let sabeBusca0 = null, sabeEspera = false;
 function sabeBusca() {
-  if (sabeBusca0 || Store.mode !== 'api' || !celular()) return; const dia = diaManaus(), l = lsJ(SABE_L); if (l && l.dia === dia) return;
+  if (sabeBusca0 || Store.mode !== 'api') return; const dia = diaManaus(), l = lsJ(SABE_L); if (l && l.dia === dia) return;
   /* enquanto a lista não chega (até 3 s), o cartão espera: assim o texto não troca na frente da pessoa */
   sabeEspera = true; const solta = () => { if (sabeEspera) { sabeEspera = false; sabePinta(); } }, t = setTimeout(solta, 3000);
   sabeBusca0 = Store.curiosidades().then((r) => { lsSet(SABE_L, JSON.stringify({ dia, itens: r.itens || [] })); }).catch(() => { /* sem internet: valem as do app e as já guardadas */ }).finally(() => { clearTimeout(t); solta(); setTimeout(() => { sabeBusca0 = null; }, 10 * 6e4); });
@@ -1977,7 +1979,7 @@ const termoN = (r) => (r ? r[0] + r[1] + r[2] : 0);
 const termoPct = (r) => { const t = termoN(r); return r.map((n) => Math.round((n / t) * 100)); };
 /* "51% corrido"; empate mostra os dois */
 const termoFrase = (r) => { const m = Math.max(...r), p = termoPct(r); return TERMO.map((x, i) => (r[i] === m ? `${p[i]}% ${x[2].toLowerCase()}` : '')).filter(Boolean).join(' e '); };
-const inicioCheio = () => Store.mode === 'api' && !!ui.user && celular() && ui.cat === 'tudo';
+const inicioCheio = () => Store.mode === 'api' && !!ui.user && ui.cat === 'tudo';
 function termoCartao() {
   if (!inicioCheio() || !ui.user.termo) return '';
   const t = termoEst(), abre = `<section class="idc tmo" id="tmo" aria-label="Como foi o plantão hoje?"><div class="tmoh"><b>Como foi o plantão hoje?</b><small>${t.votei ? `${esc(regHoje())} · hoje` : 'Um voto por dia'}</small></div>`;
@@ -2288,8 +2290,7 @@ function muralConvite() {
     if (!ui.mconvAsk) { ui.mconvAsk = true; Store.muralRelatei().then((r) => { if (r && r.sim) lsSet(MCONV_OK, Date.now()); lsSet(MCONV_CHK, Date.now()); }).catch(() => {}).finally(() => { if (ui.tab === (wide() ? 'inicio' : 'atrasos') && !ui.modal) render(); }); }
     return '';
   }
-  if (!wide()) return `<section class="mconv tcard" aria-label="Convite para relatar atraso"><span class="mconvic">${ic('alert', 18)}</span><span class="tct"><b>Pagamento atrasou?</b> Relate anônimo</span><button class="btn sm" data-action="mconv-relatar">Relatar</button><button class="sgx" data-action="mconv-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
-  return `<section class="mconv" aria-label="Convite para relatar atraso"><span class="mconvic">${ic('alert', 20)}</span><span class="mconvt"><b>Seu pagamento já atrasou? Relate de forma anônima</b></span><button class="btn sm" data-action="mconv-relatar">Relatar atraso</button><button class="sgx" data-action="mconv-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
+  return `<section class="mconv tcard" aria-label="Convite para relatar atraso"><span class="mconvic">${ic('alert', 18)}</span><span class="tct"><b>Pagamento atrasou?</b> Relate anônimo</span><button class="btn sm" data-action="mconv-relatar">Relatar</button><button class="sgx" data-action="mconv-x" aria-label="Fechar convite">${ic('x', 14)}</button></section>`;
 }
 /* depois do relato: agradece e convida a compartilhar o mural */
 function modalDelayOk() {
@@ -3824,15 +3825,6 @@ function keepComments(op, np) {
   return { cnext: np.cnext };
 }
 
-function composer() {
-  const api = Store.mode === 'api', T = tmpDe();
-  return `<div class="composer"><div class="row gap8">
-    ${atuOn() ? `<span class="avofc">${logo(40, 'cmp')}</span>` : avatar(ui.user.name, ui.user.avatar, ui.user.avatar ? '' : '')}
-    <button class="fake" data-action="new-post">${T && tmpVirou(T) ? `Planos para ${T.ano}?` : 'Compartilhe algo…'}</button>
-    ${api ? `<button class="ghost" data-action="new-photo" aria-label="Postar foto">${ic('camera', 24)}</button><button class="ghost" data-action="new-poll" aria-label="Criar enquete">${ic('poll', 24)}</button>` : ''}
-  </div></div>`;
-}
-
 function sheet(title, inner, sl) {
   return `<div class="overlay" data-action="close-modal"><div class="sheet" role="dialog" aria-label="${esc(title)}" data-stop="1" id="gsheet">
     <div class="grab" id="grab"><i></i></div><div class="row between shh"><h3>${sl ? nomeSelo(title, sl) : esc(title)}</h3><button class="ghost" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${inner}</div></div>`;
@@ -4019,7 +4011,7 @@ function screenForgot() {
 const CEM_X = 'unirad_cem_x:';
 function emailCartao() {
   const u = ui.user; if (Store.mode !== 'api' || !u || u.emailOk !== false || atuOn() || Date.now() - lsN(CEM_X + u.id) < 7 * 86400000) return '';
-  return `<section class="mconv${wide() ? '' : ' tcard'} cemail" aria-label="Confirme seu e-mail"><span class="mconvic">${ic('mail', wide() ? 20 : 18)}</span><span class="${wide() ? 'mconvt' : 'tct'}"><b>Confirme seu e-mail</b></span><button class="btn sm" data-action="cem-reenviar">Reenviar</button><button class="sgx" data-action="cem-x" aria-label="Fechar aviso">${ic('x', 14)}</button></section>`;
+  return `<section class="mconv tcard cemail" aria-label="Confirme seu e-mail"><span class="mconvic">${ic('mail', 18)}</span><span class="tct"><b>Confirme seu e-mail</b></span><button class="btn sm" data-action="cem-reenviar">Reenviar</button><button class="sgx" data-action="cem-x" aria-label="Fechar aviso">${ic('x', 14)}</button></section>`;
 }
 const cemEnvia = (el) => faz(el, () => Store.emailReenviar(), 'Enviando…', (r) => (r.ja ? 'Seu e-mail já está confirmado.' : `Link enviado para ${r.email}. Olhe também o spam.`));
 /* tela do link que chega por e-mail (/?confirma=código): funciona em qualquer aparelho, com ou sem a conta aberta */
@@ -4137,20 +4129,9 @@ function screenSignup() {
 }
 
 const SHORTCUTS = [['tudo', 'users', 'Tudo'], ['vagas', 'briefcase', 'Vagas'], ['cursos', 'book', 'Cursos'], ['enquete', 'poll', 'Enquetes']];
-/* Lote 2 (celular): Pessoas, Cursos, Agenda, Comunidades e Vagas numa fileira só, com ícone, sem rolar para o lado.
-   Vagas filtra o feed (toque de novo volta a tudo). Convidar colegas fica no alto da janela Pessoas. */
-const ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cursos'], ['open-agenda', '📅', 'Agenda'], ['open-comms', '💬', 'Comunidades'], ['cat', '💼', 'Vagas']]; /* emojis coloridos (escolha do dono) */
+/* só no modo de demonstração; no app, os atalhos do Início são os de atalhosLinha() */
 function shortcuts() {
-  if (Store.mode === 'api' && !wide()) { /* computador: como antes */
-    const filtro = ui.cat === 'vagas' || ui.cat === 'concursos' ? ccAbas() : ui.cat !== 'tudo' ? `<div class="atfil"><span>Mostrando só <b>${esc((SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2])}</b></span><button type="button" class="linkname" data-action="cat" data-c="tudo">Ver tudo</button></div>` : '';
-    const atl = ui.user && ui.user.loja ? [...ATALHOS, ['lj-abrir', '🛍️', 'Loja']] : ATALHOS;
-    return `<div class="pills atal${atl.length > 5 ? ' seis' : ''}" role="group" aria-label="Atalhos">${atl.map(([a, i, l]) => {
-      const vg = a === 'cat', on = vg && (ui.cat === 'vagas' || ui.cat === 'concursos');
-      /* filtro ligado: anel azul discreto no círculo (tocar de novo desliga); o leitor de tela anuncia "filtro ligado" */
-      return `<button type="button" class="pill atb${on ? ' on' : ''}" data-action="${a}"${vg ? ` data-c="${on ? 'tudo' : 'vagas'}" aria-pressed="${on}"${on ? ` aria-label="${l}: filtro ligado. Toque para desligar"` : ''}` : a === 'cu-vitrine' ? ' data-c="cursos"' : ''}><span class="atic" aria-hidden="true">${i}</span><span class="atl">${l}</span></button>`;
-    }).join('')}</div>${filtro}`;
-  }
-  return `<div class="pills" role="group" aria-label="Filtrar publicações">${Store.mode === 'api' ? `<button type="button" class="pill comm" data-action="open-people">${ic('users', 16)}<span>Pessoas</span></button><button type="button" class="pill comm inv" data-action="invite">${ic('share', 16)}<span>Convidar colegas</span></button><button type="button" class="pill comm" data-action="open-comms">${ic('users', 16)}<span>Comunidades</span></button><button type="button" class="pill comm ag" data-action="open-agenda">${ic('book', 16)}<span>Agenda</span></button>` : ''}${SHORTCUTS.filter(([k]) => k !== 'enquete' || Store.mode === 'api').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k || (k === 'vagas' && ui.cat === 'concursos') ? 'on' : ''}" ${k === 'cursos' && Store.mode === 'api' ? 'data-action="cu-vitrine"' : 'data-action="cat"'} data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>${Store.mode === 'api' && (ui.cat === 'vagas' || ui.cat === 'concursos') ? ccAbas() : ''}`;
+  return `<div class="pills" role="group" aria-label="Filtrar publicações">${SHORTCUTS.filter(([k]) => k !== 'enquete').map(([k, i, l]) => `<button type="button" class="pill ${ui.cat === k || (k === 'vagas' && ui.cat === 'concursos') ? 'on' : ''}" ${k === 'cursos' && Store.mode === 'api' ? 'data-action="cu-vitrine"' : 'data-action="cat"'} data-c="${k}">${ic(i, 16)}<span>${k === 'tudo' ? 'Para você' : l}</span></button>`).join('')}</div>${Store.mode === 'api' && (ui.cat === 'vagas' || ui.cat === 'concursos') ? ccAbas() : ''}`;
 }
 
 /* ---------- Status (24 h) ---------- */
@@ -4161,8 +4142,7 @@ function storyBar() {
   const st = ui.stories, mine = st ? st.mine : { stories: [] }, off = mine.stories.length ? 1 : 0;
   const me = `<div class="stitem"><button class="stav ${mine.stories.length ? `ring${mine.stories.every((x) => x.seen) ? ' seen' : ''}` : 'add'}" ${mine.stories.length ? 'data-action="st-open" data-g="0" aria-label="Ver seu status"' : `data-action="view-user" data-id="${esc(ui.user.id)}" aria-label="Abrir seu perfil"`}>${avatar(ui.user.name, ui.user.avatar)}${pltLua(mine)}</button><button class="stplus out${mine.stories.length ? '' : ' novo'}" data-action="new-story" aria-label="${mine.stories.length ? 'Novo status' : 'Criar status'}">${ic('plus', 14)}</button><span class="stname">Seu status</span></div>`;
   const others = (st ? st.groups : []).map((g, i) => `<div class="stitem${svGr(g) ? ' svgr' : ''}"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}${svGr(g) ? ', patrocinado' : ''}${pltLua(g) ? ', no plantão' : ''}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : g.official ? `<span class="avofc">${logo(54, 'stb' + i)}</span>` : avatar(g.name, g.avatar)}${pltLua(g)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
-  const vs = !celular() && st && st.vezSemana, /* no celular ela é o cartão Desafio da semana */ sem = vs ? `<div class="stitem"><button class="stav vezsem" data-action="vez-semana" data-m="${esc(vs.id)}" aria-label="Sua vez da semana: ${esc(vs.q)}"><span class="avofc">${logo(54, 'vzs')}</span><i class="vezbdg">Sua vez</i></button><span class="stname b">Da semana</span></div>` : '';
-  return `<div class="stbar" role="group" aria-label="Status">${me}${sem}${others}</div>`;
+  return `<div class="stbar" role="group" aria-label="Status">${me}${others}</div>`;
 }
 /* ===== PLANTÃO (opções em semana.js) =====
    Novo status › Plantão: 4 opções prontas que viram um status de texto de 24 horas, com a figurinha. Quem está no plantão ganha
@@ -4417,7 +4397,7 @@ async function vezAcao(a, el) {
     if (c && c.s.image && v && v.m === m) { await vezComFoto(c.s, m, q); return true; } /* status com foto: o editor já abre com a mesma foto */
     vezEntra(m, q); return true;
   }
-  if (a === 'st-vez-mural' || a === 'vez-semana') { await abreVezMural(el.dataset.m); return true; }
+  if (a === 'st-vez-mural') { await abreVezMural(el.dataset.m); return true; }
   if (a === 'vez-abre') {
     const d = ui.vez && ui.vez.d, x = d && d.itens[Number(el.dataset.i)]; if (!x) return true;
     const st = { id: x.id, text: x.text, bg: x.bg, image: x.image, caption: x.caption, stickers: x.stickers, t: x.t, seen: true, mine: !!x.mine && !x.anon, anon: !!x.anon, postId: null, vezN: d.n, ...(x.video ? { video: x.video, vseg: x.vseg } : {}) };
@@ -5842,11 +5822,8 @@ function installBar() {
   if (Store.mode !== 'api' || standalone()) return '';
   let t = 0; try { t = Number(localStorage.getItem('unirad_inst_hide') || 0); } catch { /* ignorado */ }
   if (Date.now() < t) return '';
-  if (!wide()) return `<section class="instbar tcard" aria-label="Instalar o app"><span class="instic">${ic('download', 18)}</span><span class="tct"><b>Instale o UniRad</b> no celular</span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
-  return `<section class="instbar" aria-label="Instalar o app"><span class="instic">${ic('download', 22)}</span><span class="instt"><b>Instale o UniRad no celular</b><small>Abre como app, direto da tela inicial, e recebe avisos.</small></span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
+  return `<section class="instbar tcard" aria-label="Instalar o app"><span class="instic">${ic('download', 18)}</span><span class="tct"><b>Instale o UniRad</b> no celular</span><button class="btn sm" data-action="install">Instalar</button><button class="sgx" data-action="inst-hide" aria-label="Agora não">${ic('x', 14)}</button></section>`;
 }
-/* no computador, no topo do Início. No celular os avisos da conta vão para o feed (avisoCartao) */
-function topoCartao() { return emailCartao() + installBar() + muralConvite(); }
 function suggestBar() {
   if (Store.mode !== 'api' || ui.cat !== 'tudo' || atuOn()) return '';
   const l = sgList(); if (!l.length) return '';
@@ -6068,25 +6045,21 @@ function ofcSuggest() {
   try { if (localStorage.getItem(OFC_SG_KEY)) return ''; } catch { /* ignorado */ }
   return `<section class="ofcsg" aria-label="Sugestão: seguir o UniRad"><button class="ofcsgp" data-action="view-user" data-id="unirad"><span class="avofc">${logo(40, 'sg')}</span><span><b>UniRad${obadgeS()}</b><small class="muted">Siga a conta oficial para receber as novidades do app.</small></span></button><button class="btn small${ui.ofcSeg ? ' out' : ''}" data-action="ofc-follow">${ui.ofcSeg ? 'Seguindo' : 'Seguir'}</button><button class="ghost ofcsgx" data-action="ofc-sg-hide" aria-label="Dispensar sugestão">${ic('x', 16)}</button></section>`;
 }
-function feedCards(posts) {
-  if (!posts.length) return '';
-  if (celular()) return feedCel(posts);
-  const tr = trendBar(), sg = suggestBar(), of = ofcSuggest(), gs = gInicio(), at = (n) => Math.min(n, posts.length) - 1;
-  const ads = posts.filter((p) => p.ad); if (ads.length) posts = posts.filter((p) => !p.ad); const an = anJunto(ads);
-  return posts.map((p, i) => an(p) + postCard(p) + (i === 0 && gs ? `<div class="fins gfins">${gs}</div>` : '') + (i === at(1) && of ? `<div class="fins">${of}</div>` : '') + (i === at(3) && tr ? `<div class="fins">${tr}</div>` : '') + (i === at(6) && sg ? `<div class="fins">${sg}</div>` : '')).join('');
-}
-/* ===== INÍCIO LIMPO (celular): no topo só os status, as abas de região e as publicações =====
+const feedCards = (posts) => (posts.length ? feedCel(posts) : '');
+/* ===== INÍCIO LIMPO (celular; desde a v383, computador também): no topo só os status, as abas de região e as publicações =====
    Tudo o que era cartão no topo entra no meio do feed, um por vez. O número é a publicação depois da qual o cartão aparece */
 const avisoCartao = () => [oiConvite() || retroConvite(), emailCartao() || installBar()].filter(Boolean); /* no máximo dois, em lugares diferentes do feed */
+/* "Relatar atraso" no feed só no computador; no celular ele fica na aba Atrasos */
+const atrasoNoFeed = () => (wide() ? muralConvite() : '');
 function feedCel(posts) {
   const ads = posts.filter((p) => p.ad); if (ads.length) posts = posts.filter((p) => !p.ad); const an = anJunto(ads); /* anúncio não conta no lugar dos cartões */
   const n = posts.length, [a1, a2] = atvDoDia(), cd = cdCartao(), cx = (h, c = '') => (h ? `<div class="fins${c}">${h}</div>` : ''), L = {}, av = avisoCartao();
-  for (const [k, h] of [[1, cd], [cd ? 5 : 1, av[0]], [cd ? 9 : 5, av[1]], [3, atvCartao(a1)], [6, cx(ofcSuggest())], [7, regSemana()], [8, cx(gInicio(), ' gfins')], [10, niverConvite()], [11, cx(trendBar())], [13, cx(suggestBar())]]) if (h) L[Math.min(k, n)] = (L[Math.min(k, n)] || '') + h;
+  for (const [k, h] of [[1, cd], [cd ? 5 : 1, av[0]], [cd ? 9 : 5, av[1]], [3, atvCartao(a1)], [6, cx(ofcSuggest())], [7, regSemana()], [8, cx(gInicio(), ' gfins')], [10, niverConvite()], [11, cx(trendBar())], [12, atrasoNoFeed()], [13, cx(suggestBar())]]) if (h) L[Math.min(k, n)] = (L[Math.min(k, n)] || '') + h;
   if (n >= 15) L[15] = atvCartao(a2) + (L[15] || '');
   return posts.map((p, i) => an(p) + postCard(p) + (L[i + 1] || '')).join('');
 }
 /* sem nenhuma publicação para mostrar: os cartões vêm antes do convite para publicar */
-const feedNada = () => (celular() ? cdCartao() + avisoCartao().join('') + atvCartao(atvDoDia()[0]) : '') + (ui.view === 'seguindo' ? segVazio() : catEmpty());
+const feedNada = () => cdCartao() + avisoCartao().join('') + atvCartao(atvDoDia()[0]) + atrasoNoFeed() + (ui.view === 'seguindo' ? segVazio() : catEmpty());
 /* filtro ligado pela busca (Vagas): as abas e o "Ver tudo" ficam no alto do feed */
 /* atalhos do Início (celular): logo abaixo dos status, emoji colorido num círculo de traço fino, todos numa fileira só. Os mesmos da busca; a Loja só para quem já a via (user.loja).
    Vagas filtra as publicações; tocar de novo volta a tudo. */
@@ -6134,7 +6107,7 @@ const atvCartao = (k) => (!k || atvFora(k) || ATV[k].fez() ? '' : atvHtml(k, ...
    No máximo um aviso de atividade por dia, e o quiz tem prioridade: enquanto ele está na lista, o Desafio da semana que chegou hoje espera
    (aparece quando a pessoa joga ou dispensa o quiz). O lembrete da sequência (17h) já é o aviso do quiz: não repete; jogou, some também */
 const atvHoje = (n, k) => n.type === k && Math.floor((n.t - 4 * 36e5) / 864e5) === atvDia();
-const atvSinoOn = () => celular() && Store.mode === 'api' && !atuOn() && ui.nbox !== 'unirad';
+const atvSinoOn = () => Store.mode === 'api' && !atuOn() && ui.nbox !== 'unirad';
 function atvNoSino(d) {
   if (!atvSinoOn() || (d.items || []).some((n) => atvHoje(n, 'quiz'))) return '';
   const h = atvCartao(ATV.quiz.tem() ? 'quiz' : ''); return h && `<h4 class="ngrp">Para você hoje</h4>${h}`;
@@ -6169,24 +6142,13 @@ function atvVe() {
 }
 function screenHome() {
   sabeBusca();
-  if (celular()) return `<main class="feed">
+  return `<main class="feed">
     ${semNet('inicio')}${corrCard()}
     ${storyBar()}
     ${atalhosLinha()}
     ${niverInicio()}
     ${viewSwitch(Store.mode === 'api')}
     ${filtroInicio()}
-    ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || feedNada()}
-    ${moreHtml()}
-  </main>`;
-  return `<main class="feed">
-    ${semNet('inicio')}${corrCard()}
-    ${storyBar()}
-    ${quizCard()}
-    ${topoCartao()}
-    ${viewSwitch(Store.mode === 'api')}
-    ${shortcuts()}
-    ${composer()}
     ${!ui.posts ? espera('inicio') : feedCards(ui.posts) || feedNada()}
     ${moreHtml()}
   </main>`;
@@ -7138,11 +7100,11 @@ function plComp(d) {
 const plTodos = (d) => plFolha('Todos os benefícios', `<h2 class="pltit pl2">Todos os benefícios</h2><p class="pllg"><em class="pltag2">Plus</em> ${plTotal(d) || plAberto(d) ? 'faz parte do plano Plus' : 'só no Plus, que ainda não abriu'}</p>${PLG.map(([t, l]) => `<h3 class="plgt">${t}</h3><div class="plits">${l.map((x) => plItem(...x)).join('')}</div>`).join('')}${plTotal(d) ? '' : '<div class="pllk"><button type="button" data-action="pg-comp">Ver os dois planos</button></div>'}`, plPe(d));
 function plBen() {
   const i = ui.plI || 0;
-  return plFolha('Benefício', `<div class="pltr" id="pltr" tabindex="0" aria-label="Benefícios do Básico, passe para o lado">${PLB.map(([k, t, tx]) => `<section class="plsl" aria-label="${t}"><div class="plart" aria-hidden="true">${plArte[k]()}</div><h3>${t}</h3><ul>${tx.map((x) => `<li>${ic('tick', 18)}<span>${x}</span></li>`).join('')}</ul></section>`).join('')}</div><div class="pldots" aria-hidden="true">${PLB.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>`, '', 'plb');
+  return plFolha('Benefício', `<div class="pltr" id="pltr" tabindex="0" aria-label="Benefícios do Básico, passe para o lado">${PLB.map(([k, t, tx]) => `<section class="plsl" aria-label="${t}"><div class="plart" aria-hidden="true">${plArte[k]()}</div><h3>${t}</h3><ul>${tx.map((x) => `<li>${ic('tick', 18)}<span>${x}</span></li>`).join('')}</ul></section>`).join('')}</div><div class="pldots" aria-hidden="true">${PLB.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>${wide() ? [['a', -1, 'Benefício anterior'], ['p', 1, 'Próximo benefício']].map(([c, d, t]) => `<button type="button" class="plpasso ${c}" data-action="pg-passo" data-d="${d}" aria-label="${t}"${PLB[i + d] ? '' : ' hidden'}>${ic('chev', 20)}</button>`).join('') : ''}`, '', 'plb');
 }
 const plCom = (f) => () => { const P = ui.pg || {}; return P.err ? sheet('Planos UniRad', `<p class="muted">${esc(P.err)}</p>`) : !P.d ? plFolha('Planos UniRad', '<div class="plhero"></div><div class="plskel"><i></i><i></i><i></i></div>', '') : f(P.d); };
 for (const [k, f] of [['plcomp', plComp], ['pltodos', plTodos], ['plben', plBen]]) { MODAIS_EXTRA[k] = plCom(f); VOLTA_UM.add(k); }
-document.addEventListener('scroll', (e) => { const t = e.target; if (t.id !== 'pltr' || !t.clientWidth) return; const i = Math.round(t.scrollLeft / t.clientWidth); if (i === ui.plI) return; ui.plI = i; document.querySelectorAll('.pldots i').forEach((x, k) => x.classList.toggle('on', k === i)); }, { capture: true, passive: true });
+document.addEventListener('scroll', (e) => { const t = e.target; if (t.id !== 'pltr' || !t.clientWidth) return; const i = Math.round(t.scrollLeft / t.clientWidth); if (i === ui.plI) return; ui.plI = i; document.querySelectorAll('.pldots i').forEach((x, k) => x.classList.toggle('on', k === i)); document.querySelectorAll('.plpasso').forEach((x) => { x.hidden = !PLB[i + Number(x.dataset.d)]; }); }, { capture: true, passive: true });
 const PL_JAN = ['pagar', 'pltodos', 'plcomp'];
 const plGuarda = () => { const s = document.getElementById('gsheet'); if (s && PL_JAN.includes(ui.modal)) (ui.plY = ui.plY || {})[ui.modal] = s.scrollTop; };
 /* depois de desenhar: a janelinha fica no mesmo benefício e a tela de trás volta na altura em que estava */
@@ -7152,13 +7114,14 @@ function plPoe() {
   const y = ui.plY[ui.modal], s = document.getElementById('gsheet'); if (y != null) { delete ui.plY[ui.modal]; if (s) s.scrollTop = y; }
 }
 function plAcao(a, el) {
+  if (a === 'pg-passo') { const t = document.getElementById('pltr'); if (t) t.scrollBy({ left: Number(el.dataset.d) * t.clientWidth, behavior: reduceMotion() ? 'auto' : 'smooth' }); return true; } /* computador: setas no lugar do dedo */
   if (a === 'pg-comp') { plGuarda(); ui.plAba = 'basico'; openOver('plcomp'); return true; }
   if (a === 'pg-todos') { if ((ui.stk || []).slice(-1)[0] === 'pltodos') { ui.plY = null; closeModal(); return true; } plGuarda(); openOver('pltodos'); return true; }
   if (a === 'pg-aba') { ui.plAba = el.dataset.k === 'plus' ? 'plus' : 'basico'; render(); return true; }
   if (a === 'pg-ben') { plGuarda(); ui.plI = Math.max(0, PLB.findIndex((x) => x[0] === el.dataset.k)); openOver('plben'); return true; }
   return false;
 }
-MODAIS_EXTRA.pagar = () => { const P = ui.pg || {}; return P.plano === 'basico' && celular() && (!P.d || P.d.vitrine) ? plCom(plTela)() : modalPagar(ui.pg); }; MODAIS_EXTRA.pagplus = () => modalPagar(ui.pgP); MODAIS_EXTRA.pagpix = () => modalPagPix(); VOLTA_UM.add('pagar'); VOLTA_UM.add('pagplus'); VOLTA_UM.add('pagpix');
+MODAIS_EXTRA.pagar = () => { const P = ui.pg || {}; return P.plano === 'basico' && (!P.d || P.d.vitrine) ? plCom(plTela)() : modalPagar(ui.pg); }; MODAIS_EXTRA.pagplus = () => modalPagar(ui.pgP); MODAIS_EXTRA.pagpix = () => modalPagPix(); VOLTA_UM.add('pagar'); VOLTA_UM.add('pagplus'); VOLTA_UM.add('pagpix');
 async function pagAcao(a, el) {
   if (plAcao(a, el)) return true;
   const P = pagAtual();
@@ -8944,36 +8907,6 @@ async function loadQuiz(forca) {
 }
 const qzFeitas = () => (ui.qz.d.perguntas || []).filter((x) => x.resp);
 const qzPts = () => qzFeitas().filter((x) => x.resp.certo).length * 10;
-function quizCard() {
-  if (!qzOn()) return '';
-  const pl = ui.qz.d.placar, n = qzFeitas().length, fim = n >= 3, me = ui.qz.rank && ui.qz.rank.br && ui.qz.rank.br.eu;
-  const sub = fim ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'} · ${qzPts()} pts hoje${me ? `<br>${me.pos}º no Brasil esta semana` : ''}`
-    : `${pl.seq ? `🔥 ${pl.seq} ${pl.seq === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Comece a sua sequência 🔥'}<br>${3 - n} ${3 - n === 1 ? 'pergunta nova' : 'perguntas novas'} hoje`;
-  /* recolhido: faixa pequena no lugar do cartão (alinhada à direita), que rola junto com o Início */
-  if (qzRecolhido()) return `<div class="qzfaixa"><button type="button" class="qzselo${fim ? '' : ' pend'}${ui.qzAnim === 'fecha' ? ' entra' : ''}" data-action="qz-expandir" aria-label="Abrir o cartão do quiz. Sequência de ${pl.seq} ${pl.seq === 1 ? 'dia' : 'dias'}${fim ? '' : '. Você ainda não jogou hoje'}"><span aria-hidden="true">🩻</span><span class="qzselot">Que exame é esse?</span><span aria-hidden="true">🔥 ${pl.seq}</span>${ic('chev', 14)}${fim ? '' : '<i class="qzdot" aria-hidden="true"></i>'}</button></div>`;
-  return `<section class="qzcard qzfun${ui.qzAnim === 'abre' ? ' qzabre' : ''}" id="qzCard" aria-label="Que exame é esse?"><span class="qzic" aria-hidden="true">🩻</span><span class="qztx"><b>Que exame é esse?</b><small>${sub}</small></span><button type="button" class="qzbtn${fim ? ' out' : ''}" data-action="qz-abrir">${fim ? 'Volte amanhã' : 'Jogar agora'}</button><button type="button" class="qzrecolhe" data-action="qz-recolher" aria-label="Recolher o cartão do quiz">${ic('chev', 16)}</button></section>`;
-}
-/* cartão do quiz no Início: pode ser recolhido numa faixa pequena no próprio lugar (à direita, rola junto). A escolha vale pelo dia
-   (horário de Brasília) e fica só no aparelho. Sem escolha: aberto enquanto não jogou; recolhido depois de jogar. */
-const QZ_REC_K = 'unirad-quiz-recolhe';
-function qzRecolhido() {
-  const dia = ui.qz && ui.qz.d && ui.qz.d.dia, fim = qzFeitas().length >= 3;
-  let v = null; try { v = JSON.parse(localStorage.getItem(QZ_REC_K) || 'null'); } catch { v = null; }
-  if (v && v.dia === dia && typeof v.rec === 'boolean') return v.rec;
-  return fim;
-}
-function qzRecolhe(rec) { try { localStorage.setItem(QZ_REC_K, JSON.stringify({ dia: ui.qz.d.dia, rec })); } catch { /* sem espaço: vale só agora */ } }
-function qzRecolheAcao(a) {
-  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (a === 'qz-expandir') { qzRecolhe(false); ui.qzAnim = calmo ? null : 'abre'; render(); ui.qzAnim = null; return; }
-  const el = document.getElementById('qzCard');
-  const fecha = () => { qzRecolhe(true); ui.qzAnim = calmo ? null : 'fecha'; render(); ui.qzAnim = null; };
-  if (!el || calmo) return fecha();
-  /* sobe e encolhe suave (altura até zero), sem o Início pular */
-  el.style.height = el.offsetHeight + 'px'; el.classList.add('qzsobe'); void el.offsetHeight;
-  el.style.height = '0px';
-  setTimeout(fecha, 280);
-}
 function quizPerfil() {
   if (!qzOn()) return '';
   const pl = ui.qz.d.placar;
@@ -10641,6 +10574,7 @@ function nav() {
     + (api ? dk('open-search', 'search', 'Buscar', '', ui.modal === 'search') : '')
     + (api ? dk('open-inbox', 'send', 'Mensagens', badge('dmbadge2', atuOn() ? u.ofcDms || 0 : u.dms), ui.modal === 'inbox' || ui.modal === 'chat' || ui.modal === 'ofcmsg') : '')
     + (api ? dk('open-notifs', 'bolt', 'Avisos', badge('bbadge2', bellN()), ui.modal === 'notifs') : '')
+    + (api ? dk('invite', 'share', 'Convidar colegas') : '')
     + (api && u.admin ? dk('open-admin', 'chart', 'Painel do fundador', '', ui.modal === 'admin') : '');
   const thName = ({ claro: 'claro', escuro: 'escuro', auto: 'automático' })[getTheme()] || 'automático';
   const me = `<button class="dk navme" data-action="quick-theme" aria-label="Aparência: ${thName}. Toque para trocar">${atuOn() ? `<span class="avofc">${logo(36, 'nvm')}</span>` : avatar(u.name || '', u.avatar)}<span><b>${atuOn() ? 'UniRad' : esc(u.name || '')}</b><small>Tema: ${thName}</small></span></button>`;
@@ -12479,7 +12413,6 @@ async function cliques(ev) {
     if (a === 'qd-abrir') return qdAbrir(el.dataset.id);
     if (a.startsWith('qd-')) return qdAcao(a, el);
     if (a.startsWith('qzc-')) return qzcAcao(a, el);
-    if (a === 'qz-recolher' || a === 'qz-expandir') return qzRecolheAcao(a);
     if (a.startsWith('cz-')) return czAcao(a, el);
     if (a === 'plt-abre') { ui.plt = 'hoje'; return openOver('plantao'); }
     if (a === 'plt-op') { ui.plt = el.dataset.v; document.querySelectorAll('.pltop').forEach((b) => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
@@ -13741,7 +13674,7 @@ function rightCol() {
   if (Store.mode !== 'api' || !ui.user) return '';
   if (!ui.side) setTimeout(() => loadSide(), 0);
   const sd = ui.side || {}, wait = espera('side');
-  const ppl = (atuOn() ? [] : sgList()).slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b>${esc(p.name)}${selo(p)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
+  const ppl = (atuOn() ? [] : sgList()).slice(0, 3).map((p) => `<div class="rcp"><button class="rcpu" data-action="view-user" data-id="${p.id}">${avatar(p.name, p.avatar)}<span><b><i>${esc(p.name)}</i>${selo(p)}</b><small class="muted">${esc(p.why || p.role || '')}</small></span></button><button class="rcf" data-action="sg-follow" data-id="${p.id}">Seguir</button></div>`).join('');
   const nts = !sd.notifs ? wait : sd.notifs.length ? sd.notifs.slice(0, 3).map((n) => `<button class="rcn ${n.read ? '' : 'new'}" data-action="open-notifs"><span>${esc(n.text)}</span><small class="muted"> · ${agoA(n)}</small></button>`).join('') : '<p class="muted small">Nenhum aviso ainda.</p>';
   const evs = !sd.events ? wait : sd.events.length ? sd.events.slice(0, 2).map((e) => { const d = evDate(e.date); return `<button class="rce" data-action="open-agenda"><span class="rced"><b>${d.dia}</b>${d.mes}</span><span><b>${esc(e.title)}</b><small class="muted">${d.sem}${e.time ? ', ' + esc(e.time) : ''}${e.place ? ' · ' + esc(e.place) : ''}</small></span></button>`; }).join('') : `<p class="muted small">${atuOn() ? 'Nenhum evento no Brasil todo.' : 'Nenhum evento na sua região.'}</p>`;
   return `<aside class="rcol" aria-label="Coluna lateral">

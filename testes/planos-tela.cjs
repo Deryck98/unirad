@@ -1,5 +1,5 @@
 /* "Planos UniRad" no celular (v380): entrada, janelinhas dos benefícios, lista completa, Básico e Plus; mês grátis, assinante, conferência,
-   fundador e conta oficial. Só abre pelo toque. No computador, a janela de cartões continua. Nomes e chave Pix inventados.
+   fundador e conta oficial. Só abre pelo toque. No computador, a mesma janela, no meio da tela (v383). Nomes e chave Pix inventados.
    Uso: node testes/planos-tela.cjs (servidor local ligado). TEMA=claro|escuro, LARGURA=360|390, CAPTURA=pasta */
 const { chromium, devices } = require('playwright'), { execSync } = require('child_process'), path = require('path'), fs = require('fs');
 const B = 'http://127.0.0.1:8787', ROOT = path.join(__dirname, '..'), CAP = process.env.CAPTURA || '', DIA = 864e5, W = Number(process.env.LARGURA || 390), sleep = (m) => new Promise((r) => setTimeout(r, m));
@@ -59,7 +59,7 @@ if (CAP) fs.mkdirSync(CAP, { recursive: true });
     const ul = await F.c.request.post(B + '/api/ofc/unlock', { data: { password: 'senha12345' } }), mo = /unirad_ofc=([^;]+)/.exec(ul.headers()['set-cookie'] || '');
     p = await tela(F, tema, { atuar: 1, ck: mo ? [{ name: 'unirad_ofc', value: mo[1], url: B, secure: false }] : [] }); await p.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'pg-basico'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForSelector('.plits'); t = await p.txt(); check(T + 'conta oficial: sem preço e sem botão', /Conta oficial do UniRad/.test(t) && !/R\$/.test(t) && !(await p.$('.plpe')), t); await p.foto('11-oficial'); await p.context().close();
   }
-  if (!process.env.TEMA || process.env.TEMA === 'claro') { const p = await tela(S, 'claro', { pc: 1 }); await p.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'pg-basico'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForSelector('.pgcard'); check('computador: a janela de cartões continua igual', (await p.$$('.pgcard')).length === 2 && !(await p.$('.plf'))); await p.context().close(); }
+  if (!process.env.TEMA || process.env.TEMA === 'claro') { const p = await tela(S, 'claro', { pc: 1 }); await p.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'pg-basico'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForSelector('.plf .plits'); check('computador: a mesma janela nova, no lugar da de cartões (v383)', !(await p.$('.pgcard'))); await p.context().close(); }
   check('sem erro na página', !erros.length, erros);
   sql(`UPDATE users SET is_admin = 0, created_at = ${st} WHERE id = '${F.id}'${velho ? `; UPDATE users SET created_at = ${velho.c} WHERE id = '${velho.id}'` : ''}; ${pix ? `INSERT OR REPLACE INTO config (k, v) VALUES ('pix:chave', '${pix.v}')` : "DELETE FROM config WHERE k = 'pix:chave'"}`);
   console.log(`\n${ok} OK, ${ruim} falha(s)`); await br.close(); process.exit(ruim ? 1 : 0);
