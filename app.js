@@ -64,6 +64,8 @@ const ICONS = {
   fig: '<path d="M15 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h8l6-6V7a4 4 0 0 0-4-4z"/><path d="M15 21v-2a4 4 0 0 1 4-4h2"/><path d="M8.5 13a4.5 4.5 0 0 0 6 0"/><path d="M9 9h.01M14.5 9h.01"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+  sacola: '<path d="M5.5 8h13l1 13h-15z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/>',
+  calend: '<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 2.5v4M16 2.5v4"/>',
   cap: '<path d="M22 9 12 4 2 9l10 5 10-5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
@@ -632,7 +634,7 @@ function srhHtml() {
 }
 /* Lote 4: busca vazia que sugere: recentes, "Em alta" (o mesmo do Início) e atalhos. Custo zero no banco. */
 const SR_ATALHOS = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cursos'], ['vagas', '💼', 'Vagas'], ['open-comms', '💬', 'Comunidades'], ['open-agenda', '📅', 'Agenda']];
-/* no celular os atalhos saíram do Início e ficam no alto da busca, logo abaixo do campo; somem enquanto a pessoa escreve */
+/* no celular os atalhos ficam também no alto da busca (e na linha fina do Início), logo abaixo do campo; somem enquanto a pessoa escreve */
 const SR_ORDEM = ['open-people', 'cu-vitrine', 'open-agenda', 'open-comms', 'vagas', 'lj-abrir'];
 const srAtalhos = () => { const l = ui.user && ui.user.loja ? [...SR_ATALHOS, ['lj-abrir', '🛍️', 'Loja']] : SR_ATALHOS; return `<div class="sratal${celular() && l.length > 5 ? ' seis' : ''}" role="group" aria-label="Atalhos">${(celular() ? SR_ORDEM.map((k) => l.find((x) => x[0] === k)).filter(Boolean) : l).map(([a, e, t]) => `<button type="button" class="sratb" data-action="sr-atalho" data-to="${a}"><span class="atic" aria-hidden="true">${e}</span><span class="atl">${t}</span></button>`).join('')}</div>`; };
 const srTopo = () => (celular() && Store.mode === 'api' && !(ui.sr && ui.sr.volta) ? `<div class="srtopo" id="srtopo"${ui.sr && ui.sr.q.trim().length ? ' hidden' : ''}>${srAtalhos()}</div>` : '');
@@ -1619,7 +1621,7 @@ function titVe(l) {
 }
 const titRegra = (k) => TIT[k][2] + (k === 'plantao' && !ui.user.termo ? '. Chega em breve' : '');
 const titSabe = () => { if (ui.user && ui.user.titulos && !atuOn()) Store.tituloSabe().catch(() => {}); }; /* compartilhou a curiosidade do dia (nunca como anônimo) */
-/* 6) anel do status: enquanto houver status novo à vista no Início, dá uma volta devagar e descansa. É uma camada do próprio botão (::before),
+/* 6) anel do status: enquanto houver status novo à vista no Início, o próprio anel colorido gira duas voltas e descansa. É uma camada do botão (::before) com as mesmas cores,
    sem mexer na página; parou de aparecer (outra aba, janela aberta, app fora da tela), o relógio também para */
 let anelT = 0;
 const anelNovos = () => (ui.user && ui.tab === 'inicio' && !ui.modal && movPode() ? [...document.querySelectorAll('.stbar .stav.ring:not(.seen)')] : []);
@@ -1628,8 +1630,7 @@ function anelGira() {
   anelT = 0; const l = anelNovos(); if (!l.length) return;
   l.forEach((b) => {
     const q = b.getBoundingClientRect(); if (q.bottom < 60 || q.top > innerHeight || q.right < 0 || q.left > innerWidth) return;
-    b.animate([{ transform: 'rotate(0)', opacity: 0 }, { transform: 'rotate(36deg)', opacity: 1, offset: 0.1 }, { transform: 'rotate(324deg)', opacity: 1, offset: 0.9 }, { transform: 'rotate(360deg)', opacity: 0 }], { duration: 2400, pseudoElement: '::before' });
-    if (b.firstElementChild) b.firstElementChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(.94)', offset: 0.2 }, { transform: 'scale(.94)', offset: 0.8 }, { transform: 'scale(1)' }], { duration: 2400, easing: 'ease-in-out' });
+    b.animate([{ transform: 'rotate(0)', opacity: 1 }, { transform: 'rotate(720deg)', opacity: 1 }], { duration: 3200, easing: 'cubic-bezier(.45,.05,.35,1)', pseudoElement: '::before' });
   });
   anelT = setTimeout(anelGira, 5000);
 }
@@ -3888,7 +3889,7 @@ function modalDesafio(V) {
   return sheet('Desafio da semana', `<div class="desj"><p class="desq">${esc(d.q)}</p><p class="muted small">Não tem certo nem errado. ${terminaEm(d.fim)}. Cada resposta fica 24 horas no ar.</p>${corpo}</div><div class="stickybtns"><button type="button" class="btn big" data-action="des-vez">${ic('repeat', 20)} Sua vez</button></div>`);
 }
 async function desAbre() {
-  const a = desAtual(), V = ui.vez = { m: a.id, des: true, d: { id: a.id, q: a.q, fim: a.fim, n: a.n || 0, itens: null } }; openModal('vezmural');
+  const a = desAtual(), V = ui.vez = { m: a.id, des: true, d: { id: a.id, q: a.q, fim: a.fim, n: a.n || 0, itens: null } }; if (ui.modal) openOver('vezmural'); else openModal('vezmural'); /* aberto pela lista de avisos: o voltar volta para ela */
   try { const r = await Store.vezVer(a.id, true); V.d = { ...V.d, ...r, fim: a.fim }; if (ui.stories && ui.stories.desafio && ui.stories.desafio.id === a.id) ui.stories.desafio.n = r.n; } catch (e) { V.err = msgDe(e); }
   if (ui.vez === V && ui.modal === 'vezmural') render();
 }
@@ -5725,6 +5726,13 @@ function feedCel(posts) {
 /* sem nenhuma publicação para mostrar: os cartões vêm antes do convite para publicar */
 const feedNada = () => (celular() ? cdCartao() + avisoCartao().join('') + atvCartao(atvDoDia()[0]) : '') + (ui.view === 'seguindo' ? segVazio() : catEmpty());
 /* filtro ligado pela busca (Vagas): as abas e o "Ver tudo" ficam no alto do feed */
+/* linha fina de atalhos (celular): logo abaixo dos status, desliza para o lado. Os mesmos da busca; a Loja só para quem já a via (user.loja).
+   Vagas filtra as publicações; tocar de novo volta a tudo. */
+const ATL_LINHA = [['open-people', 'users', 'Pessoas'], ['cu-vitrine', 'cap', 'Cursos'], ['lj-abrir', 'sacola', 'Loja'], ['open-agenda', 'calend', 'Agenda'], ['open-comms', 'msg', 'Comunidades'], ['cat', 'briefcase', 'Vagas']];
+function atalhosLinha() {
+  if (Store.mode !== 'api' || !ui.user) return ''; const vg = ui.cat === 'vagas' || ui.cat === 'concursos';
+  return `<div class="atlin" role="group" aria-label="Atalhos">${ATL_LINHA.filter(([a]) => a !== 'lj-abrir' || ui.user.loja).map(([a, i, t]) => `<button type="button" data-action="${a}"${a === 'cat' ? ` data-c="${vg ? 'tudo' : 'vagas'}" aria-pressed="${vg}"` : a === 'cu-vitrine' ? ' data-c="cursos"' : ''}>${ic(i, 18)}<span>${t}</span></button>`).join('')}</div>`;
+}
 function filtroInicio() {
   if (Store.mode !== 'api') return shortcuts(); if (ui.cat === 'tudo') return '';
   const cc = ui.cat === 'vagas' || ui.cat === 'concursos', nome = ui.cat === 'concursos' ? 'Concursos' : (SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2];
@@ -5752,12 +5760,20 @@ const ATV = {
 };
 const ATV_ORDEM = ['desafio', 'quiz', 'sabe', 'termo'];
 /* [depois da 3ª, depois da 15ª]: nunca a mesma nas duas */
-function atvDoDia() {
-  if (!inicioCheio()) return ['', '']; const d = atvDia(), pega = (i, fora) => { for (let j = 0; j < 4; j++) { const k = ATV_ORDEM[(i + j) % 4]; if (k !== fora && ATV[k].tem()) return k; } return ''; }, a = pega(d, ''); return [a, pega(d + 2, a)];
+const atvDoDia = () => (inicioCheio() ? atvPar() : ['', '']);
+function atvPar() {
+  const d = atvDia(), pega = (i, fora) => { for (let j = 0; j < 4; j++) { const k = ATV_ORDEM[(i + j) % 4]; if (k !== fora && ATV[k].tem()) return k; } return ''; }, a = pega(d, ''); return [a, pega(d + 2, a)];
 }
 const atvX = `<button type="button" class="atvx" data-action="atv-x" aria-label="Dispensar por hoje">${ic('x', 16)}</button>`;
 const atvHtml = (k, t, d, b, a, i = k) => `<section class="atv" data-k="${k}" aria-label="${esc(t)}"><button type="button" class="atvg" data-action="${a}"><i>${atvTraco(ATV_IC[i])}</i><span class="atvt"><small>${esc(t)}</small><b>${esc(d)}</b></span><span class="atvb">${b}</span></button>${atvX}</section>`;
 const atvCartao = (k) => (!k || atvFora(k) || ATV[k].fez() ? '' : atvHtml(k, ...ATV[k].h()));
+/* na lista do raiozinho: a mesma atividade que hoje está depois da 3ª publicação, com o mesmo X. Uma por dia: se hoje já chegou
+   o aviso do quiz ou do desafio, ou se a pessoa já fez, não aparece. Montada no aparelho, sem gravar nada no banco */
+function atvNoSino(d) {
+  if (!celular() || Store.mode !== 'api' || atuOn() || ui.nbox === 'unirad') return '';
+  const dia = (t) => Math.floor((t - 4 * 36e5) / 864e5); if ((d.items || []).some((n) => (n.type === 'quiz' || n.type === 'desafio') && dia(n.t) === atvDia())) return '';
+  const h = atvCartao(atvPar()[0]); return h && `<h4 class="ngrp">Para você hoje</h4>${h}`;
+}
 /* algo mudou fora do desenho da tela (resposta do servidor): redesenha só se um cartão entrou ou saiu */
 function atvPinta() {
   if (ui.modal || ui.tab !== 'inicio' || !ui.posts || !inicioCheio()) return;
@@ -5770,20 +5786,23 @@ function atvFecha(el) {
   const c = el.closest('.atv'), k = c && c.dataset.k; if (!k) return; const x = lsJ(ATV_X()), d = atvDia(); if (k === 'sabe') sabeMarca();
   lsSet(ATV_X(), JSON.stringify({ d, k: [...new Set([...(x && x.d === d && Array.isArray(x.k) ? x.k : []), k])] }));
   if (reduceMotion()) return render(); c.classList.add('sai'); const h = c.offsetHeight + 'px', fim = () => { if (c.isConnected) c.remove(); render(); };
-  c.animate([{ opacity: 1, height: h }, { opacity: 0, height: h, offset: 0.5 }, { opacity: 0, height: '0px' }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).finished.then(fim, fim);
+  const g = getComputedStyle(c), m = { marginTop: g.marginTop, marginBottom: g.marginBottom };
+  c.animate([{ opacity: 1, height: h, ...m }, { opacity: 0, height: h, ...m, offset: 0.5 }, { opacity: 0, height: '0px', marginTop: '0px', marginBottom: '0px' }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).finished.then(fim, fim);
 }
 /* entrada: uma subida suave na primeira vez que o cartão aparece na tela (uma vez por abertura do app) */
 const atvViu = new Set(); let atvIO = null;
 function atvVe() {
   if (atvIO) atvIO.disconnect(); atvIO = null; if (reduceMotion() || !window.IntersectionObserver) return;
-  const l = [...document.querySelectorAll('main .atv')].filter((e) => !atvViu.has(e.dataset.k)); if (!l.length) return;
-  atvIO = new IntersectionObserver((v) => v.forEach((x) => { const e = x.target; if (!x.isIntersecting || document.hidden || atvViu.has(e.dataset.k)) return; atvViu.add(e.dataset.k); e.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.3,1)' }); })); l.forEach((e) => atvIO.observe(e));
+  const chave = (e) => (e.closest('#gsheet') ? 'sino:' : '') + e.dataset.k, l = [...document.querySelectorAll('main .atv, #gsheet .atv')].filter((e) => !atvViu.has(chave(e))); if (!l.length) return;
+  atvIO = new IntersectionObserver((v) => v.forEach((x) => { const e = x.target; if (!x.isIntersecting || document.hidden || atvViu.has(chave(e))) return; atvViu.add(chave(e)); e.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    if (!e.matches('.cdf')) e.animate([{ boxShadow: '0 0 0 0 rgba(31,111,235,.5)' }, { boxShadow: '0 0 0 9px rgba(31,111,235,0)' }], { duration: 900, delay: 260, easing: 'ease-out', iterations: e.closest('#gsheet') ? 3 : 1 }); /* brilho azul: um no feed, três na lista do raiozinho */ })); l.forEach((e) => atvIO.observe(e));
 }
 function screenHome() {
   sabeBusca();
   if (celular()) return `<main class="feed">
     ${semNet('inicio')}${corrCard()}
     ${storyBar()}
+    ${atalhosLinha()}
     ${niverInicio()}
     ${viewSwitch(Store.mode === 'api')}
     ${filtroInicio()}
@@ -9327,7 +9346,7 @@ function modalNotifs() {
   let old = '';
   if (box === 'unirad' && d.older && d.older.length) old = `<h4 class="ngrp">Últimos comentários nos posts do UniRad</h4>` + d.older.map((c) => { const w = c.authorId ? { id: c.authorId, name: c.author, avatar: c.avatar } : null; const act = `data-action="notif-cmt" data-id="${c.postId}" data-cid="${esc(c.id)}"`; return `<div class="nrow ni">${w ? `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}</button>` : `<span class="nav2 nanon">${ic('msg', 20)}</span>`}<div class="nmid"><button class="nbody" ${act}><span class="ntxt2"><b>${esc(c.author)}</b> comentou: “${esc(c.text.slice(0, 100))}” <span class="ntime">${t2(c)}</span></span></button><button class="nresp" ${act}>Responder</button></div>${thumbBox(c.thumb, c.post, false, 'o' + c.id, act)}</div>`; }).join('');
   const empty = box === 'unirad' ? emptyState('bolt', 'Nada na caixa do UniRad', 'Comentários nos posts do UniRad e respostas aos comentários do UniRad aparecem aqui.') : emptyState('bolt', 'Nenhuma notificação ainda', 'Quando alguém curtir, comentar ou seguir você, aparece aqui.');
-  return ntitle(`${semNet('notifs')}${tabs}${banner}${body}${old}${body || old ? '' : empty}`);
+  return ntitle(`${semNet('notifs')}${tabs}${banner}${atvNoSino(d)}${body}${old}${body || old ? '' : empty}`);
 }
 function updateBell() {
   const n = bellN();

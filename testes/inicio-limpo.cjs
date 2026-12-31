@@ -1,5 +1,5 @@
 /* Início limpo e traço fino (só no celular):
-   1) no topo do Início só os status, as abas de região e as publicações; atalhos no alto da busca; "Pagamento atrasou?" só na aba Atrasos;
+   1) no topo do Início só os status, a linha fina de atalhos (v374), as abas de região e as publicações; atalhos também na busca; "Pagamento atrasou?" só na aba Atrasos;
    2) cartão de atividade depois da 3ª e da 15ª publicação, um diferente do outro, trocando por dia; X vale pelo dia; quem já fez não vê;
    3) contagem do Ano Novo com segundos, que para com o app em segundo plano e some na virada;
    4) sino: Desafio da semana na segunda, no máximo um aviso de atividade por dia, sem aviso para quem já respondeu;
@@ -48,7 +48,7 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
       const h = await p.evaluate(() => [...document.querySelectorAll('main .atv')].map((e) => { const r = e.getBoundingClientRect(), x = e.querySelector('.atvx').getBoundingClientRect(); return [r.height, x.width, x.height, r.right]; })); check(`${t0}${a}: baixinho, cabe na tela e X de 44`, h.every((x) => x[0] < 84 && x[1] >= 44 && x[2] >= 44 && x[3] <= W), JSON.stringify(h));
       if (k === 0) {
         const o = await p.evaluate((s) => ({ topo: [...document.querySelector('main.feed').children].slice(0, 3).map((e) => e.className.split(' ')[0]).join(), sobra: [...document.querySelectorAll('main.feed')].flatMap((e) => [...e.querySelectorAll(s)]).map((e) => e.className).join('|'), y: document.querySelector('main article.post').getBoundingClientRect().top, larg: document.documentElement.scrollWidth }), NOVA);
-        check(`${t0}topo só com status, abas e publicações`, o.topo === 'stbar,vtabs,post' && !o.sobra, JSON.stringify(o)); check(`${t0}a primeira publicação começa no alto da tela`, o.y < 260 && o.larg === W, JSON.stringify(o)); await V.foto('1-inicio-topo');
+        check(`${t0}topo só com status, linha de atalhos, abas e publicações`, o.topo === 'stbar,atlin,vtabs' && !o.sobra, JSON.stringify(o)); check(`${t0}a primeira publicação começa no alto da tela`, o.y < 300 && o.larg === W, JSON.stringify(o)); await V.foto('1-inicio-topo');
         const f = await p.evaluate(() => { const c = (s) => getComputedStyle(document.querySelector(s)); const cv = document.createElement('canvas').getContext('2d'); cv.fillStyle = c('.top.topc').backgroundColor; return { topo: cv.fillStyle, card: c('main.feed').backgroundColor, risco: c('.act svg[stroke-width="2"], .bell svg[stroke-width="2"]').strokeWidth, barra: document.querySelector('meta[name=theme-color]').content }; });
         check(`${t0}alto claro e ícones finos`, f.topo === (tema === 'claro' ? '#ffffff' : '#0b0f18') && f.barra === f.topo && f.risco === '1.6px', JSON.stringify(f)); await V.foto('2-cartao-desafio', '.atv[data-k="desafio"]', 420);
         await p.locator('.atv[data-k="desafio"] .atvg').tap(); await p.waitForSelector('.desj'); check(`${t0}desafio: abre a janela de sempre`, true); await p.goBack(); await sleep(600); check(`${t0}desafio: abrir sem responder não tira o cartão`, 'desafio' in (await V.mapa()));
