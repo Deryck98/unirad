@@ -81,7 +81,8 @@ async function vez(env, user, h) {
   let l = todos.filter((a) => a.user_id !== user.id && !p.ocultos.includes(a.id) && !p.vistos.includes('f:' + a.user_id) && !p.vistos.includes('s:' + a.user_id) && (a.onde === 'BR' || a.onde.includes(`,${Number(user.region)},`)));
   if (l.some((a) => a.tipo === 'loja')) { const c = await compras(env, user.id); l = l.filter((a) => a.tipo !== 'loja' || !c.has(a.alvo)); }
   if (!l.length) return [];
-  const bl = new Set((await env.DB.prepare('SELECT blocked_id AS x FROM blocks WHERE blocker_id = ?1 UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?1').bind(user.id).all()).results.map((x) => x.x));
+  /* só os anunciantes da vez, pela chave da tabela: `blocks` não tem índice por blocked_id e seria lida inteira */
+  const bl = new Set((await env.DB.prepare('SELECT j.value AS x FROM json_each(?2) j WHERE EXISTS (SELECT 1 FROM blocks WHERE blocker_id = ?1 AND blocked_id = j.value) OR EXISTS (SELECT 1 FROM blocks WHERE blocker_id = j.value AND blocked_id = ?1)').bind(user.id, JSON.stringify([...new Set(l.map((a) => a.user_id))])).all()).results.map((x) => x.x));
   l = l.filter((a) => !bl.has(a.user_id));
   const out = [];
   for (const a of sorteia(l, falta, user.region)) {
