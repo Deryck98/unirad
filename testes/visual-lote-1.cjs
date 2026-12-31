@@ -54,7 +54,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.goto(B + '/'); await pg.waitForFunction(() => !document.querySelector('.splash') && document.querySelector('main.feed article.post'), null, { timeout: 20000 }); await sleep(1200);
     const m = await mede(pg);
     /* desde o pedido "Anel e foto viram botão": o anel colorido só aparece em quem tem status ativo (testes/anel-e-segurar.cjs) */
-    check(`${tag}: avatar do post 48 px (sem status: sem anel)`, !!(m.av && m.av[0] === 48 && !m.av[1]), JSON.stringify(m.av));
+    check(`${tag}: avatar do post 40 px (v377) (sem status: sem anel)`, !!(m.av && m.av[0] === 40 && !m.av[1]), JSON.stringify(m.av));
     check(`${tag}: texto 16 px com respiro (linha 24 px)`, !!(m.body && m.body[0] === '16px' && m.body[1] === '24px'), JSON.stringify(m.body));
     check(`${tag}: ações agrupadas à esquerda (regra de 22/12, testes/ajustes-instagram.cjs), toque de 44 px`, !!(m.acts && ['flex-start', 'flow-start', 'start'].includes(m.acts[0]) && m.acts[1] >= 44), JSON.stringify(m.acts));
     check(`${tag}: 8 px entre um post e outro`, m.sep === '8px', m.sep);
