@@ -94,6 +94,8 @@ export async function quizApi(req, env, user, p, m, url, h) {
       ON CONFLICT (user_id) DO UPDATE SET seq = excluded.seq, recorde = excluded.recorde, ultimo_dia = excluded.ultimo_dia, semana = excluded.semana, pts_semana = excluded.pts_semana, acertos = excluded.acertos, pontos = excluded.pontos, region = excluded.region`)
       .bind(user.id, pl.seq, pl.recorde, dia, sem, pl.pts_semana, pl.acertos, pl.pontos, user.region || 0).run();
     if (h.aoResponder) h.aoResponder(q, certo, pl); /* títulos */
+    /* terminou depois do lembrete das 17h: ele some da lista e não acende mais a bolinha (índice idx_notif_unread) */
+    if (ordem === POR_DIA && new Date(agora - BR).getUTCHours() >= 17) await env.DB.prepare("UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0 AND type = 'quiz'").bind(user.id).run().catch(() => {});
     return json({ ...perguntaOut(q, ordem, { escolha, certo }), placar: placarOut(pl, dia), ganhou: certo * PONTOS });
   }
   if (p === '/api/quiz/ranking' && m === 'GET') {
