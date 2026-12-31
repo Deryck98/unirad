@@ -1509,13 +1509,41 @@ const segLimpa = () => { if (ui.sugg && celular()) ui.sugg = ui.sugg.filter((p) 
    avisos não mexe. Com uma janela aberta, espera ela fechar */
 let sinoT = 0;
 const sinoK = () => `unirad_sino_${atuOn() ? 'u' : 'p'}_${ui.user.id}`;
+/* balão de avisos: quando chega comentário ou raio novo, sai um balãozinho do raio de Avisos com as quantidades, fica 4 segundos e some; sobra só a
+   bolinha. Vale ao abrir o app e também com a pessoa navegando. Só volta quando a soma aumenta (guardada no aparelho); com uma janela aberta, espera ela fechar. Toque: abre os Avisos. Nenhuma leitura nova: os números vêm com a conta do sino.
+   Só celular e só nos avisos da pessoa (não na caixa do UniRad). "Reduzir movimento": aparece e some sem animação */
+const BALAO_MS = 4000;
+let balT = 0;
+const balaoN = () => (atuOn() || !ui.user ? 0 : (ui.user.novosC || 0) + (ui.user.novosR || 0));
+function balaoFim(ja) {
+  clearTimeout(balT); balT = 0; document.body.classList.remove('combal'); const b = document.querySelector('.balao:not(.sai)'); if (!b) return;
+  if (ja || !movPode()) return b.remove();
+  b.classList.add('sai'); b.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.3)', opacity: 0 }], { duration: 180, easing: 'ease-in', fill: 'forwards' }); setTimeout(() => b.remove(), 200);
+}
+function balao() {
+  const n = balaoN(), k = sinoK() + 'b', v = lsN(k); lsSet(k, n); if (n <= v) return;
+  /* navegando com o alto escondido pela rolagem: ele desce e fica enquanto o balão estiver na tela */
+  const h = document.querySelector('.top'), s = h && h.querySelector('[data-action="open-notifs"]'), q = s && s.getBoundingClientRect(); if (!q || !q.width) return;
+  const g = h.getBoundingClientRect(), base = q.bottom - g.top + Math.max(0, g.top); document.body.classList.remove('hh');
+  balaoFim(true); const c = ui.user.novosC || 0, r = ui.user.novosR || 0, m = (x) => (x > 99 ? '99+' : x), b = document.createElement('button'), meio = q.left + q.width / 2;
+  b.type = 'button'; b.className = 'balao'; b.dataset.action = 'open-notifs';
+  b.setAttribute('aria-label', `Avisos: ${[c && `${c} ${c === 1 ? 'comentário novo' : 'comentários novos'}`, r && `${r} ${r === 1 ? 'raio novo' : 'raios novos'}`].filter(Boolean).join(' e ')}`);
+  b.innerHTML = `${c ? `<span class="bc">${ic('msg', 17)}${m(c)}</span>` : ''}${r ? `<span class="br">${ic('bolt', 17)}${m(r)}</span>` : ''}`;
+  document.body.appendChild(b); document.body.classList.add('combal');
+  const w = b.offsetWidth, x = Math.max(10, Math.min(innerWidth - w - 10, meio - w * 0.6)); b.style.left = x + 'px'; b.style.top = base + 1 + 'px'; b.style.setProperty('--px', meio - x + 'px');
+  if (movPode()) b.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'ease-out' });
+  balT = setTimeout(balaoFim, BALAO_MS);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && balT) balaoFim(true); });
 function sinoVe() {
   if (!ui.user || Store.mode !== 'api' || !celular()) return;
-  const n = bellN() || 0, k = sinoK(), v = lsN(k); if (n === v) return; if (n < v) return lsSet(k, n);
+  const n = bellN() || 0, k = sinoK(), v = lsN(k), b0 = lsN(k + 'b'), bn = balaoN(); if (!n) balaoFim();
+  if (n <= v && bn <= b0) { if (n < v) lsSet(k, n); if (bn < b0) lsSet(k + 'b', bn); return; } /* nada novo (raio a mais no mesmo aviso não muda n, mas muda bn) */
+
   if (document.querySelector('.splash')) { clearTimeout(sinoT); sinoT = setTimeout(sinoVe, 800); return; } /* o app ainda está abrindo */
   if (ui.modal || ui.relog || document.hidden) return;
   const b = document.querySelector('.top [data-action="open-notifs"]'), i = b && b.querySelector('svg'), num = b && b.querySelector('.bbadge'); if (!i || !num || num.hidden) return;
-  lsSet(k, n); if (!movPode()) return;
+  lsSet(k, n); balao(); if (!movPode()) return;
   i.style.transformOrigin = '50% 0'; i.animate([0, 16, -14, 11, -8, 4, 0].map((g) => ({ transform: `rotate(${g}deg)` })), { duration: 800, delay: 120, easing: 'ease-in-out' });
   num.animate([{ transform: 'translateY(6px) scale(0)', opacity: 0 }, { transform: 'translateY(-7px) scale(1.35)', opacity: 1, offset: 0.45 }, { transform: 'translateY(2px) scale(.9)', opacity: 1, offset: 0.72 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 420, easing: 'ease-out', fill: 'backwards' });
 }
@@ -1635,7 +1663,7 @@ function anelGira() {
   anelT = setTimeout(anelGira, 5000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { anelVe(); sinoVe(); conqVe(); } });
-function movVe() { sinoVe(); seloVe(); conqVe(); if (ui.user && ui.user.titNovos) { const l = ui.user.titNovos; ui.user.titNovos = ''; titVe(l); } anelVe(); }
+function movVe() { if (balT && (ui.modal || ui.relog)) balaoFim(true); sinoVe(); seloVe(); conqVe(); if (ui.user && ui.user.titNovos) { const l = ui.user.titNovos; ui.user.titNovos = ''; titVe(l); } anelVe(); }
 
 function retroConvite() {
   if (Store.mode !== 'api' || !ui.user || wide() || atuOn() || lsN(RETRO_X)) return '';
@@ -1936,7 +1964,9 @@ const TMP_OFF = 'unirad_efeitos_off', TMP_VISTO = 'unirad_feliz_visto';
 const tmpLigado = () => celular() && !lsN(TMP_OFF);
 function tmpDe() { try { return tmpLigado() ? temporadaDe() : null; } catch { return null; } }
 const tmpVirou = (T) => Date.now() >= T.vira;
-const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>`;
+/* estrelinhas em volta do logo (o desenho dele não muda): piscam a temporada toda, com ou sem toque */
+const tmpBrilho = '<path d="M12 0c1 8 4 11 12 12-8 1-11 4-12 12-1-8-4-11-12-12C8 11 11 8 12 0z"/>';
+const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
 /* cartão do feed (depois da 1ª publicação): dias, horas, minutos e segundos até a virada. Some sozinho quando o ano vira.
    Tocar abre o "Cartão de Ano Novo" (também em Configurações, em Efeitos de datas) */
 const cdPartes = (T) => { const n = Math.max(0, Math.ceil((T.vira - Date.now()) / 1000)); return [[Math.floor(n / 86400), 'dia', 'dias'], [Math.floor(n / 3600) % 24, 'hora', 'horas'], [Math.floor(n / 60) % 60, 'min', 'min'], [n % 60, 'seg', 'seg']].map(([v, u, p]) => [String(v).padStart(2, '0'), v === 1 ? u : p]); };
@@ -5726,12 +5756,13 @@ function feedCel(posts) {
 /* sem nenhuma publicação para mostrar: os cartões vêm antes do convite para publicar */
 const feedNada = () => (celular() ? cdCartao() + avisoCartao().join('') + atvCartao(atvDoDia()[0]) : '') + (ui.view === 'seguindo' ? segVazio() : catEmpty());
 /* filtro ligado pela busca (Vagas): as abas e o "Ver tudo" ficam no alto do feed */
-/* linha fina de atalhos (celular): logo abaixo dos status, desliza para o lado. Os mesmos da busca; a Loja só para quem já a via (user.loja).
+/* atalhos do Início (celular): logo abaixo dos status, emoji colorido num círculo de traço fino, todos numa fileira só. Os mesmos da busca; a Loja só para quem já a via (user.loja).
    Vagas filtra as publicações; tocar de novo volta a tudo. */
-const ATL_LINHA = [['open-people', 'users', 'Pessoas'], ['cu-vitrine', 'cap', 'Cursos'], ['lj-abrir', 'sacola', 'Loja'], ['open-agenda', 'calend', 'Agenda'], ['open-comms', 'msg', 'Comunidades'], ['cat', 'briefcase', 'Vagas']];
+const ATL_LINHA = [['open-people', '👥', 'Pessoas'], ['cu-vitrine', '🎓', 'Cursos'], ['lj-abrir', '🛍️', 'Loja'], ['open-agenda', '📅', 'Agenda'], ['open-comms', '💬', 'Comunidades'], ['cat', '💼', 'Vagas']];
 function atalhosLinha() {
   if (Store.mode !== 'api' || !ui.user) return ''; const vg = ui.cat === 'vagas' || ui.cat === 'concursos';
-  return `<div class="atlin" role="group" aria-label="Atalhos">${ATL_LINHA.filter(([a]) => a !== 'lj-abrir' || ui.user.loja).map(([a, i, t]) => `<button type="button" data-action="${a}"${a === 'cat' ? ` data-c="${vg ? 'tudo' : 'vagas'}" aria-pressed="${vg}"` : a === 'cu-vitrine' ? ' data-c="cursos"' : ''}>${ic(i, 18)}<span>${t}</span></button>`).join('')}</div>`;
+  const l = ATL_LINHA.filter(([a]) => a !== 'lj-abrir' || ui.user.loja);
+  return `<div class="atlin${l.length > 5 ? ' seis' : ''}" role="group" aria-label="Atalhos">${l.map(([a, i, t]) => `<button type="button" data-action="${a}"${a === 'cat' ? ` data-c="${vg ? 'tudo' : 'vagas'}" aria-pressed="${vg}"` : a === 'cu-vitrine' ? ' data-c="cursos"' : ''}><i aria-hidden="true">${i}</i><span>${t}</span></button>`).join('')}</div>`;
 }
 function filtroInicio() {
   if (Store.mode !== 'api') return shortcuts(); if (ui.cat === 'tudo') return '';
@@ -5921,7 +5952,7 @@ function ring(v, size = 48) {
 }
 const THEME_KEY = 'unirad-tema';
 const getTheme = () => { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch { return 'auto'; } };
-/* TEMA DA RADIOLOGIA (só no celular, grátis para todos): muda o fundo, os cartões e o alto do app; o amarelo dos botões continua.
+/* TEMA DA RADIOLOGIA (só no celular, grátis para todos): muda o fundo, os cartões e o alto do app; os botões seguem a cor do tema.
    Fica guardado só neste aparelho e soma com o claro/escuro. As cores estão em styles.css ("TEMAS DA RADIOLOGIA").
    [chave, nome, explicação, cor da barra do sistema no claro, no escuro]. Padrão = sem marca nenhuma no html: o app de sempre */
 const COR_KEY = 'unirad-cor';
@@ -7994,10 +8025,8 @@ const CH_NUVEM = '<path d="M3 3l18 18"/><path d="M8.5 8.6A6 6 0 0 0 7 19h10.5"/>
 const CH_MUDO = '<path d="M3 3l18 18"/><path d="M18 13V9a6 6 0 0 0-9.6-4.8"/><path d="M6 9v5l-2 3h13"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>';
 const CH_ALERTA = '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/>';
 const chPresTxt = (p) => (wide() ? presTxt(p) : !p ? '' : p.on ? 'online' : `visto por último há ${p.min !== undefined ? `${Math.max(5, p.min)} min` : `${p.h} h`}`);
-const chHoraLista = (t) => {
-  const d = new Date(t), dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000);
-  return dias <= 0 ? hm(t) : dias === 1 ? 'Ontem' : dias < 7 ? d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '') : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-};
+/* hora curta ao lado da última mensagem: agora, 5 min, 3 h, 2 d; depois de uma semana, a data */
+const chHoraCurta = (t) => { const m = Math.floor((Date.now() - t) / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24); return m < 1 ? 'agora' : m < 60 ? `${m} min` : h < 24 ? `${h} h` : d < 7 ? `${d} d` : new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); };
 const chFaixaRede = () => (wide() || navigator.onLine ? '' : `<div class="choff" role="status">${chSvg(CH_NUVEM, 16)}<span>Sem internet. O que você enviar sai quando ela voltar.</span></div>`);
 const chEsqLista = () => `<div class="cheskl" role="status" aria-label="Carregando">${[62, 44, 70, 52, 58, 40, 66].map((w) => `<div><i></i><span><b style="width:${w - 14}%"></b><b style="width:${w + 22}%"></b></span></div>`).join('')}</div>`;
 const chEsqMsgs = () => `<div class="cheskm" role="status" aria-label="Carregando">${[['ot', 58], ['ot', 40], ['me', 52], ['ot', 66], ['me', 34], ['me', 60], ['ot', 46]].map(([l, w]) => `<i class="${l}" style="width:${w}%"></i>`).join('')}</div>`;
@@ -8010,13 +8039,15 @@ function chatRowsCel() {
   const aba = c.aba === 'pedidos' || c.aba === 'naolidas' ? c.aba : 'conversas', lista = aba === 'pedidos' ? peds : aba === 'naolidas' ? nl : normais;
   const chip = (k, nome, n) => `<button type="button" role="tab" class="${aba === k ? 'on' : ''}" aria-selected="${aba === k}" data-action="chat-aba" data-k="${k}"><span>${nome}${n ? ` <i>${n}</i>` : ''}</span></button>`;
   const filtros = `<div class="chfil" role="tablist">${chip('conversas', 'Todas')}${chip('naolidas', 'Não lidas', nl.length)}${chip('pedidos', 'Pedidos', peds.length)}</div>`;
-  const itemPed = aba === 'conversas' && peds.length ? `<button class="chrow chpedi" data-action="chat-aba" data-k="pedidos"><span class="chpic">${ic('msg', 24)}</span><span class="chtx"><b>Pedidos de mensagem</b><small>${peds.length === 1 ? `${esc(peds[0].other.name)} quer conversar` : `${peds.length} pessoas querem conversar`}</small></span><span class="chmeta"><i class="chdot">${peds.length}</i></span></button>` : '';
+  const itemPed = aba === 'conversas' && peds.length ? `<button class="chrow chpedi" data-action="chat-aba" data-k="pedidos"><span class="chpic">${ic('msg', 24)}</span><span class="chtx"><b>Pedidos de mensagem</b><small>${peds.length === 1 ? `${esc(peds[0].other.name)} quer conversar` : `${peds.length} pessoas querem conversar`}</small></span><span class="chmeta"><i class="chdot"></i></span></button>` : '';
   const nota = aba === 'pedidos' && peds.length ? '<p class="chfnota">De quem você não segue e que não segue você. A pessoa só sabe que você viu depois que você aceitar.</p>' : '';
   const vazia = { conversas: 'Nenhuma conversa por aqui ainda.', naolidas: 'Tudo lido por aqui 👌', pedidos: 'Nenhum pedido de mensagem.' }[aba];
   const linha = (x) => {
     const l = x.last, meu = l && l.mine;
-    const tx = x.blocked ? 'Você bloqueou esta pessoa' : !l ? '' : l.deleted ? (meu ? 'Você apagou uma mensagem' : 'Mensagem apagada') : (meu ? 'Você: ' : '') + (l.fig ? 'Figurinha' : qdDoTexto(l.text) ? '⚔️ Desafio no Que exame é esse?' : esc(x.pedido === 'recebido' ? String(l.text || '').replace(/https?:\/\/\S+/gi, '🔒 link') : l.text));
-    return `<button class="chrow ${x.unread ? 'unr' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b><span>${esc(x.other.name)}</span>${chatBadge(x.other)}</b><small>${tx}</small></span><span class="chmeta"><time>${chHoraLista(x.t)}</time><span class="chsin">${x.muted ? chSvg(CH_MUDO, 15) : ''}${x.unread ? `<i class="chdot">${x.unread > 99 ? '99+' : x.unread}</i>` : ''}</span></span></button>`;
+    const re = !x.unread && !x.blocked && x.reagiu, n = !x.blocked && !x.pedido ? x.unread || 0 : 0, novo = !!(x.unread || (re && re.nova));
+    /* uma mensagem nova: o texto dela; duas ou mais: quantas são. Reação da outra pessoa à minha última mensagem também aparece */
+    const tx = re ? `Reagiu com ${esc(re.e)} à sua mensagem` : n > 4 ? 'Mais de 4 novas mensagens' : n > 1 ? `${n} novas mensagens` : x.blocked ? 'Você bloqueou esta pessoa' : !l ? '' : l.deleted ? (meu ? 'Você apagou uma mensagem' : 'Mensagem apagada') : (meu ? 'Você: ' : '') + (l.fig ? 'Figurinha' : qdDoTexto(l.text) ? '⚔️ Desafio no Que exame é esse?' : esc(x.pedido === 'recebido' ? String(l.text || '').replace(/https?:\/\/\S+/gi, '🔒 link') : l.text));
+    return `<button class="chrow ${novo ? 'unr' : ''}" data-action="chat-open" data-id="${x.id}" data-uid="${x.other.id}">${presAv(chatAv(x.other, ''), x.other.presence)}<span class="chtx"><b><span>${esc(x.other.name)}</span>${chatBadge(x.other)}</b><small><span class="chult">${tx}</span><time>\u00a0· ${chHoraCurta(re ? re.t : x.t)}</time></small></span><span class="chmeta"><span class="chsin">${x.muted ? chSvg(CH_MUDO, 15) : ''}${novo ? `<i class="chdot"><span class="sr-only">${x.unread ? `${x.unread} ${x.unread === 1 ? 'mensagem não lida' : 'mensagens não lidas'}` : 'Reação nova'}</span></i>` : ''}</span></span></button>`;
   };
   return filtros + itemPed + nota + (lista.map(linha).join('') || `<p class="chfnada">${vazia}</p>`);
 }
@@ -8278,7 +8309,7 @@ async function openChat(id, other) {
       c.cur.msgs.push({ id: q.id, mine: true, text: q.body.text || '', image: q.body.image || '', fig: q.body.kind === 'fig' ? q.body.ref : undefined, t: q.t, edited: false, deleted: false, falhou: true, reply: q.reply || null, reactions: [] });
     }
     /* contador de não lidas: desconta esta conversa sem pedir a lista de novo */
-    { const x = (c.list || []).find((y) => y.id === id); if (x) { if (ui.user && x.unread && !x.pedido) { setDms(Math.max(0, ((atuOn() ? ui.user.ofcDms : ui.user.dms) || 0) - x.unread)); updateDmBadge(); } x.unread = 0; } else refreshDmCount(); }
+    { const x = (c.list || []).find((y) => y.id === id); if (x) { if (ui.user && x.unread && !x.pedido) { setDms(Math.max(0, ((atuOn() ? ui.user.ofcDms : ui.user.dms) || 0) - x.unread)); updateDmBadge(); } x.unread = 0; if (x.reagiu && x.reagiu.nova) { x.reagiu.nova = false; Store.chatRead(id).catch(() => {}); } } else refreshDmCount(); }
     if (ui.modal === 'chat') { render(); }
   };
   try { await carrega(); } catch (e) {
@@ -9236,7 +9267,7 @@ async function loadNotifs() {
   if (!(await busca('notifs', () => Store.notifs(box, true), (d) => { ui.notifs = d; }, seModal('notifs'), box))) return;
   const d = ui.notifs; if (!d || !ui.user || (box === 'unirad') !== (ui.nbox === 'unirad')) return;
   if (d.unread) avPend = { box, n: d.unread, ate: d.agora, d };
-  if (box === 'unirad') ui.user.ofcUnread = 0; else ui.user.unread = 0; updateBell(); avSai();
+  if (box === 'unirad') ui.user.ofcUnread = 0; else ui.user.unread = ui.user.novosC = ui.user.novosR = 0; updateBell(); avSai();
 }
 /* Lote 3: junta os "seguiu você de volta" do mesmo período (Hoje, Esta semana, Anteriores) numa linha só.
    Só junta quem tem nome (anônimo nunca aparece aqui) e só quando são 2 ou mais. Não muda nada no servidor. */
@@ -9465,7 +9496,7 @@ async function pollUnread() {
     /* mensagens: o servidor só recalcula quando a hora da conversa mais recente mudou (a cada 5 min, recalcula de qualquer jeito) */
     const dl = ui.dmsDl && Date.now() - (ui.dmsAt || 0) < 300000 ? ui.dmsDl : 0;
     const r = await Store.unread(dl); if (r.dl !== undefined) ui.dmsDl = r.dl; if (r.dms !== undefined) ui.dmsAt = Date.now();
-    if (ui.user) { ui.user.unread = avFora('eu', r.unread); if (r.ofcUnread !== undefined) ui.user.ofcUnread = avFora('unirad', r.ofcUnread); if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); titVe(r.titNovos); } } catch { /* ignorado */ }
+    if (ui.user) { ui.user.unread = avFora('eu', r.unread); ui.user.novosC = ui.user.unread ? r.novosC || 0 : 0; ui.user.novosR = ui.user.unread ? r.novosR || 0 : 0; if (r.ofcUnread !== undefined) ui.user.ofcUnread = avFora('unirad', r.ofcUnread); if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); titVe(r.titNovos); } } catch { /* ignorado */ }
 }
 setInterval(pollUnread, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); } });
@@ -9925,7 +9956,7 @@ function modalGuide() {
   const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
   return sheet('Como usar o UniRad', `<p class="onbp gl">O UniRad é a rede da nossa categoria. Veja o que cada parte faz:</p>
     ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
-    ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, vaga, curso ou enquete. Para avisar os colegas, use o tipo Geral. Você pode publicar como anônimo.')}
+    ${it('plus', 'Publicar', 'O botão + cria um post, vaga, curso ou enquete. Para avisar os colegas, use o tipo Geral. Você pode publicar como anônimo.')}
     ${it('alert', 'Atrasos', 'Relate atraso de pagamento ou condições ruins de trabalho. Quanto mais relatos, mais força a categoria tem.')}
     ${it('shield', 'Direitos', 'O que a lei garante para você, as cobranças ao conselho e as avaliações dos conselhos regionais.')}
     ${it('users', 'Comunidades e Pessoas', 'Entre em grupos por assunto e siga colegas da sua região.')}
@@ -9940,7 +9971,7 @@ function modalGuideEst() {
   const it = (i, t, d) => `<div class="gitem"><span class="nic">${ic(i, 20)}</span><span><b>${t}</b><small class="muted">${d}</small></span></div>`;
   return sheet('Como usar o UniRad', `<p class="onbp gl">O UniRad é a rede da radiologia, e você já faz parte dela. Veja o que cada parte faz:</p>
     ${it('home', 'Início', 'O feed com as publicações dos colegas. Filtre por Vagas, Cursos e Enquetes e escolha entre Minha região e Brasil todo.')}
-    ${it('plus', 'Publicar', 'O botão amarelo (+) cria um post, um curso ou uma enquete. Você pode publicar como “Estudante anônimo”.')}
+    ${it('plus', 'Publicar', 'O botão + cria um post, um curso ou uma enquete. Você pode publicar como “Estudante anônimo”.')}
     ${it('cap', 'Seu selo amarelo', 'Aparece ao lado do seu nome e mostra para todo mundo que você é estudante de radiologia.')}
     ${it('briefcase', 'Vagas', 'No Início, toque em Vagas para ver as oportunidades que os colegas divulgam.')}
     ${it('alert', 'Atrasos e Avaliações', 'Acompanhe o mural de atrasos e as avaliações dos locais de trabalho. Vale ouro para escolher onde trabalhar.')}
@@ -13128,7 +13159,7 @@ window.addEventListener('scroll', () => {
   if (!ui.user || ui.modal) return;
   const y = window.scrollY, d = y - lastY;
   if (Math.abs(d) < 8) return;
-  document.body.classList.toggle('hh', d > 0 && y > 120);
+  document.body.classList.toggle('hh', d > 0 && y > 120 && !balT);
   lastY = y;
 }, { passive: true });
 

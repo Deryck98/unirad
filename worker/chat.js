@@ -142,9 +142,11 @@ export async function chatApi(req, env, user, p, m, h) {
          CASE WHEN c.pedido = 0 THEN 0 WHEN c.pedido = (CASE WHEN c.user_a = ?1 THEN 1 ELSE 2 END) THEN 1 ELSE 2 END AS ped
        FROM convs c WHERE (c.user_a = ?1 OR c.user_b = ?1) AND EXISTS (SELECT 1 FROM messages x WHERE x.conv_id = c.id AND x.created_at > (CASE WHEN c.user_a = ?1 THEN c.a_clear ELSE c.b_clear END))
        ORDER BY c.last_at DESC LIMIT 60)
-       SELECT cv.id AS cid, cv.last_at, cv.muted, cv.oid, cv.ped, u.id, u.name, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde${pres},
+       SELECT cv.id AS cid, cv.last_at, cv.myread, cv.muted, cv.oid, cv.ped, u.id, u.name, u.avatar, u.verified, (u.role = 'Estudante de Radiologia') AS est, ${VERDE('u')} AS verde${pres},
          lm.sender_id AS l_sender, lm.text AS l_text, lm.image AS l_image, lm.kind AS l_kind, lm.created_at AS l_at, lm.deleted_at AS l_del,
          (SELECT COUNT(*) FROM messages x WHERE x.conv_id = cv.id AND x.sender_id != ?1 AND x.deleted_at IS NULL AND x.created_at > cv.myread AND x.created_at > cv.myclear) AS unr,
+         /* reação da outra pessoa à última mensagem, quando a última é minha (chave message_id + user_id: 1 linha) */
+         CASE WHEN lm.sender_id = ?1 AND lm.deleted_at IS NULL THEN (SELECT r.created_at || ' ' || r.emoji FROM msg_reactions r WHERE r.message_id = lm.id AND r.user_id = cv.oid) END AS rea,
          EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = ?1 AND k.blocked_id = cv.oid) AS blk
        FROM cv LEFT JOIN users u ON u.id = cv.oid
        LEFT JOIN messages lm ON lm.id = (SELECT y.id FROM messages y WHERE y.conv_id = cv.id AND y.created_at > cv.myclear ORDER BY y.created_at DESC LIMIT 1)
@@ -153,7 +155,7 @@ export async function chatApi(req, env, user, p, m, h) {
     const out = rows.results.filter((r) => r.id || r.oid === OFC).map((r) => {
       const has = r.l_at != null;
       /* nas Mensagens do UniRad: etiqueta "Plano" para quem tem plano (o selo verde já vem nesta linha: 0 leitura a mais) */
-      return { id: r.cid, ...(r.ped === 1 ? { pedido: 'recebido' } : r.ped === 2 ? { pedido: 'enviado' } : {}), ...(user.id === OFC && r.oid !== OFC && r.verde ? { plano: true } : {}), other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, ...(r.est ? { student: true } : {}), presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : r.l_kind === 'fig' ? 'Figurinha' : '')).slice(0, 80), deleted: !!r.l_del, ...(r.l_kind === 'fig' && !r.l_del ? { fig: true } : {}) } : null, t: has ? r.l_at : r.last_at, unread: r.unr, blocked: !!r.blk, muted: !!r.muted };
+      return { id: r.cid, ...(r.ped === 1 ? { pedido: 'recebido' } : r.ped === 2 ? { pedido: 'enviado' } : {}), ...(user.id === OFC && r.oid !== OFC && r.verde ? { plano: true } : {}), other: r.oid === OFC ? OFC_OTHER : comVerde({ id: r.id, name: r.name, avatar: r.avatar || '', verified: !!r.verified, ...(r.est ? { student: true } : {}), presence: presenceFromRow(user, r) }, r.verde), last: has ? { mine: r.l_sender === user.id, text: r.l_del ? '' : (r.l_text || (r.l_image ? '📷 Foto' : r.l_kind === 'profile' ? '👤 Perfil compartilhado' : r.l_kind === 'post' ? '📰 Publicação' : r.l_kind === 'story' ? '⚡ Status' : r.l_kind === 'fig' ? 'Figurinha' : '')).slice(0, 80), deleted: !!r.l_del, ...(r.l_kind === 'fig' && !r.l_del ? { fig: true } : {}) } : null, t: has ? r.l_at : r.last_at, unread: r.unr, ...(r.rea && !r.blk ? { reagiu: { e: r.rea.slice(r.rea.indexOf(' ') + 1), t: parseInt(r.rea, 10), nova: parseInt(r.rea, 10) > r.myread } } : {}), blocked: !!r.blk, muted: !!r.muted };
     });
     return json({ chats: out, unread: await unreadDms(env, user.id) });
   }
