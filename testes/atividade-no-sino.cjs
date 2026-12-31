@@ -1,5 +1,5 @@
 /* Atividade do dia também na lista do raiozinho, e cartão de destaque no feed (celular):
-   a mesma que está depois da 3ª publicação, uma por dia; anel do status novo gira colorido; some para quem já fez, para quem tocou no X e se o aviso do quiz ou do desafio
+   desde a v376, na lista é sempre o quiz do dia (o cartão fixo depois da 3ª publicação); anel do status novo gira colorido; some para quem já fez, para quem tocou no X e se o aviso do quiz ou do desafio
    já chegou hoje; o voltar volta para a lista; nada é gravado no banco; computador igual a antes.
    Uso: node testes/atividade-no-sino.cjs (TEMA=claro|escuro, LARGURA=390|360, CAPTURA=pasta salva as imagens) */
 const { chromium, devices } = require('playwright'), { execSync } = require('child_process'), fs = require('fs'), path = require('path');
@@ -34,22 +34,21 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
       foto: async (nome, sel, y = 200) => { if (!CAP) return; if (sel) await p.evaluate(([s, y]) => { const e = document.querySelector(s); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY - y); }, [sel, y]); await sleep(700); fs.mkdirSync(CAP, { recursive: true }); await p.screenshot({ path: `${CAP}/${nome}-${tema}${W === 390 ? '' : '-' + W}.jpg`, type: 'jpeg', quality: 82 }); } };
   };
   const meia = (t) => Math.floor((t - 4 * 36e5) / DIA), agora = Date.now(); /* um dia comum (fora do Ano Novo) em que a atividade do dia é a pedida: 0 desafio, 1 quiz, 2 você sabia, 3 plantão */
-  const base = Date.UTC(2027, 1, 1, 15), dia = (k) => base + ((k - (meia(base) % 4) + 4) % 4) * DIA, ORD = ['desafio', 'quiz', 'sabe', 'termo'];
+  const base = Date.UTC(2027, 1, 1, 15), dia = (k) => base + (([0, 0, 1, 2][k] - (meia(base) % 3) + 3) % 3) * DIA, ORD = ['desafio', 'quiz', 'sabe', 'termo'];
   const uid = A.id, sino = async (p) => { await p.evaluate(() => scrollTo(0, 0)); await p.locator('.top [data-action="open-notifs"]').tap(); await p.waitForSelector('#gsheet .ntitle'); await sleep(1300); }, tem = (p) => p.evaluate(() => [...document.querySelectorAll('#gsheet .atv')].map((e) => e.dataset.k).join());
-  const antes = () => sql(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${uid}'`)[0].n, NOME = { desafio: '.desj', quiz: '.overlay', sabe: '.sabej', termo: '.tmoj' };
+  const antes = () => sql(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${uid}'`)[0].n;
   const caso = async (tema) => {
     const t0 = `${tema} ${W}: `, n0 = antes();
     await Promise.all([0, 1, 2, 3].map(async (k) => {
       const a = ORD[k], V = await tela(tema, { quando: dia(k), calmo: k === 3 }), p = V.p;
       const e = await p.evaluate((a) => { const c = document.querySelector(`main .atv[data-k="${a}"]`); if (!c) return null; const g = getComputedStyle(c), b = getComputedStyle(c.querySelector('.atvb')), r = c.getBoundingClientRect(); return { borda: g.borderTopColor, raio: g.borderTopLeftRadius, botao: b.backgroundColor, l: r.left, d: innerWidth - r.right, h: r.height, larg: document.documentElement.scrollWidth, x: c.querySelector('.atvx').offsetWidth }; }, a);
       check(`${t0}${a}: cartão com contorno e botão azuis, inteiro na tela`, e && /10, 108, 255/.test(e.borda) && /10, 108, 255/.test(e.botao) && e.raio === '16px' && e.l === 12 && e.d === 12 && e.h < 90 && e.larg === W && e.x >= 44, JSON.stringify(e)); await V.foto(`d${k}-feed-${a}`, `main .atv[data-k="${a}"]`, 420);
-      await sino(p); const l = await tem(p); check(`${t0}${a}: aparece na lista do raiozinho, e só ela`, l === a, l); await V.foto(`d${k}-sino-${a}`); if (!l) { await V.fim(); return; }
+      await sino(p); const l = await tem(p); check(`${t0}${a}: na lista do raiozinho, todo dia, só o quiz`, l === 'quiz', l); await V.foto(`d${k}-sino-${a}`); if (!l) { await V.fim(); return; }
       { const an = await p.evaluate(() => document.querySelector('#gsheet .atv').getAnimations().length + (window.__an || 0)); check(`${t0}${a}: ${k === 3 ? '"reduzir movimento": sem brilho' : 'brilho azul ao abrir a lista'}`, k === 3 ? !an : an >= 1, an); }
       check(`${t0}${a}: fica no alto da lista`, await p.evaluate(() => { const y = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect().top : 9999; }; return y('#gsheet .atv') < y('#gsheet .nrow'); }));
-      await p.locator('#gsheet .atv .atvg').tap(); await sleep(1200); check(`${t0}${a}: tocar abre a atividade`, a === 'quiz' ? /Que exame é esse/i.test(await p.textContent('.overlay')) && !(await p.$('.ntitle')) : !!(await p.$(NOME[a]))); await p.goBack(); await sleep(900); check(`${t0}${a}: o voltar volta para a lista`, !!(await p.$('.ntitle')));
-      if (a === 'sabe') check(`${t0}sabe: leu, sai da lista e não entra outra no lugar`, (await tem(p)) === '');
+      await p.locator('#gsheet .atv .atvg').tap(); await sleep(1200); check(`${t0}${a}: tocar abre a atividade`, /Que exame é esse/i.test(await p.textContent('.overlay')) && !(await p.$('.ntitle'))); await p.goBack(); await sleep(900); check(`${t0}${a}: o voltar volta para a lista`, !!(await p.$('.ntitle')));
       if (a === 'desafio') {
-        check(`${t0}desafio: abrir sem responder não tira`, (await tem(p)) === a); await p.locator('#gsheet .atv .atvx').tap(); await sleep(800); check(`${t0}X na lista: some da lista e do feed`, (await tem(p)) === '' && !(await V.mapa()).desafio && !!(await p.$('.ntitle')));
+        check(`${t0}quiz: abrir sem jogar não tira`, (await tem(p)) === 'quiz'); await p.locator('#gsheet .atv .atvx').tap(); await sleep(800); check(`${t0}X na lista: some da lista e do feed`, (await tem(p)) === '' && !(await V.mapa()).quiz && !!(await p.$('.ntitle')));
       }
       if (a === 'quiz') { /* o aviso do dia já está na lista: não repete */
         await p.route(/\/api\/notif/, async (r) => { const x = await r.fetch(), d = await x.json().catch(() => null); if (d && d.items) d.items.unshift({ id: 'zz1', type: 'quiz', t: dia(1), snippet: '6', read: true }); await r.fulfill({ response: x, json: d }); }); await V.abre(); await sino(p); check(`${t0}aviso do quiz já chegou hoje: não repete na lista`, (await tem(p)) === '' && /vai acabar hoje/.test(await p.textContent('#gsheet')));

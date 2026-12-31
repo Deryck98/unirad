@@ -1649,19 +1649,25 @@ function titVe(l) {
 }
 const titRegra = (k) => TIT[k][2] + (k === 'plantao' && !ui.user.termo ? '. Chega em breve' : '');
 const titSabe = () => { if (ui.user && ui.user.titulos && !atuOn()) Store.tituloSabe().catch(() => {}); }; /* compartilhou a curiosidade do dia (nunca como anônimo) */
-/* 6) anel do status: enquanto houver status novo à vista no Início, o próprio anel colorido gira duas voltas e descansa. É uma camada do botão (::before) com as mesmas cores,
-   sem mexer na página; parou de aparecer (outra aba, janela aberta, app fora da tela), o relógio também para */
-let anelT = 0;
-const anelNovos = () => (ui.user && ui.tab === 'inicio' && !ui.modal && movPode() ? [...document.querySelectorAll('.stbar .stav.ring:not(.seen)')] : []);
-function anelVe() { if (!anelT && anelNovos().length) anelT = setTimeout(anelGira, 900); }
-function anelGira() {
-  anelT = 0; const l = anelNovos(); if (!l.length) return;
-  l.forEach((b) => {
-    const q = b.getBoundingClientRect(); if (q.bottom < 60 || q.top > innerHeight || q.right < 0 || q.left > innerWidth) return;
-    b.animate([{ transform: 'rotate(0)', opacity: 1 }, { transform: 'rotate(720deg)', opacity: 1 }], { duration: 3200, easing: 'cubic-bezier(.45,.05,.35,1)', pseudoElement: '::before' });
-  });
-  anelT = setTimeout(anelGira, 5000);
+/* 6) anel do status novo: o próprio anel colorido gira ao abrir o Início (ou ao voltar para ele) e repete um giro curto a cada 6 segundos, enquanto
+   houver status novo à vista. É uma camada do botão (::before) com as mesmas cores, sem mexer na página. Um relógio só para todos os anéis; ele para
+   com o app em segundo plano, em outra aba ou com uma janela aberta. "Reduzir movimento": não gira */
+const ANEL_CADA = 6000, ANEL_GIRO = 1900;
+let anelT = 0, anelEm = 0;
+const anelNovos = () => (ui.user && ui.tab === 'inicio' && !ui.modal && movPode() && !document.querySelector('.splash') ? [...document.querySelectorAll('.stbar .stav.ring:not(.seen)')] : []);
+function anelVe() {
+  if (!anelNovos().length) { clearTimeout(anelT); anelT = 0; return; } /* nada para girar: o relógio para */
+  if (!anelT) anelT = setTimeout(anelGira, 60); else if (Date.now() - anelEm < ANEL_GIRO) anelPoe(Date.now() - anelEm); /* a fileira foi redesenhada no meio do giro: continua de onde estava */
 }
+function anelJa() { clearTimeout(anelT); anelT = 0; anelVe(); }
+function anelPoe(de) {
+  anelNovos().forEach((b) => {
+    const q = b.getBoundingClientRect(); if (q.bottom < 60 || q.top > innerHeight || q.right < 0 || q.left > innerWidth || (de && b.anelG === anelEm)) return; b.anelG = anelEm;
+    const g = b.animate([{ transform: 'rotate(0)', opacity: 1 }, { transform: 'rotate(720deg)', opacity: 1 }], { duration: ANEL_GIRO, easing: 'cubic-bezier(.45,.05,.35,1)', pseudoElement: '::before' }); if (de) g.currentTime = de;
+  });
+}
+function anelGira() { anelT = 0; if (!anelNovos().length) return; anelEm = Date.now(); anelPoe(0); anelT = setTimeout(anelGira, ANEL_CADA); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(anelT); anelT = 0; } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { anelVe(); sinoVe(); conqVe(); } });
 function movVe() { if (balT && (ui.modal || ui.relog)) balaoFim(true); sinoVe(); seloVe(); conqVe(); if (ui.user && ui.user.titNovos) { const l = ui.user.titNovos; ui.user.titNovos = ''; titVe(l); } anelVe(); }
 
@@ -1972,11 +1978,17 @@ const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1
 const cdPartes = (T) => { const n = Math.max(0, Math.ceil((T.vira - Date.now()) / 1000)); return [[Math.floor(n / 86400), 'dia', 'dias'], [Math.floor(n / 3600) % 24, 'hora', 'horas'], [Math.floor(n / 60) % 60, 'min', 'min'], [n % 60, 'seg', 'seg']].map(([v, u, p]) => [String(v).padStart(2, '0'), v === 1 ? u : p]); };
 function cdCartao() {
   const T = inicioCheio() && tmpDe(); if (!T || !T.contagem || T.fase === 1 || tmpVirou(T) || atvFora('ano')) return '';
-  return `<section class="atv cdf" id="cdf" data-k="ano" aria-label="Contagem para ${T.ano}"><button type="button" class="atvg" data-action="tmp-cartao" aria-label="Contagem para ${T.ano}. Toque para criar seu cartão"><small>Faltam para ${T.ano}</small><span class="cdn">${cdPartes(T).map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('')}</span></button>${atvX}</section>`;
+  return `<section class="atv cdf" id="cdf" data-k="ano" aria-label="Contagem para ${T.ano}"><button type="button" class="atvg" data-action="tmp-cartao" aria-label="Contagem para ${T.ano}. Criar meu cartão de ${T.ano}: toque e veja o que dá para postar"><small>Faltam para ${T.ano}</small><span class="cdn">${cdPartes(T).map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('')}</span><span class="cdc" aria-hidden="true"><span class="cdb">Criar meu cartão de ${T.ano}${ic('chev', 15)}</span><small>Veja o que dá para postar</small></span></button>${atvX}</section>`;
+}
+/* o convite brilha de 6 em 6 segundos (uma luzinha lenta), no mesmo relógio da contagem: para em segundo plano, com janela aberta, fora da tela
+   e com "reduzir movimento". Só transform, como o brilho do selo */
+function cdBrilha(e) {
+  if (Math.floor(Date.now() / 1000) % 6 || ui.modal || !movPode()) return; const b = e.querySelector('.cdb'), q = b.getBoundingClientRect(); if (q.bottom < 60 || q.top > innerHeight) return;
+  b.animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(330%) skewX(-14deg)' }], { duration: 1700, easing: 'ease-in-out', pseudoElement: '::after' });
 }
 /* só troca o número que mudou, com uma passagem curta */
 function cdAnda(T) {
-  const e = document.getElementById('cdf'); if (!e || tmpVirou(T)) return; const l = e.querySelectorAll('.cdn>span');
+  const e = document.getElementById('cdf'); if (!e || tmpVirou(T)) return; const l = e.querySelectorAll('.cdn>span'); cdBrilha(e);
   cdPartes(T).forEach(([v, u], i) => { const b = l[i].firstChild, s = l[i].lastChild; if (s.textContent !== u) s.textContent = u; if (b.textContent === v) return; b.textContent = v; if (!reduceMotion()) b.animate([{ transform: 'translateY(-30%)', opacity: 0.15 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' }); });
 }
 /* relógio: de segundo em segundo só com o cartão na tela do Início (senão, de minuto em minuto; no último minuto, sempre), só com o app
@@ -2641,7 +2653,7 @@ async function recomeca() { ui.user = null; try { sessionStorage.removeItem(ATU_
 async function relogEntrou(u) {
   const R = ui.relog;
   if (u.id !== R.uid) return recomeca();
-  Object.assign(ui.user, u); ui.relog = null; R.d.remove();
+  Object.assign(ui.user, u); ui.relog = null; R.d.remove(); pollUnread(true);
   $app.inert = document.getElementById('modalRoot').inert = false; document.body.classList.remove('dark-welcome');
   ui.skipPop = 1; history.go(-R.n);
   try { localStorage.removeItem(voltaK()); } catch { /* ignorado */ }
@@ -5769,8 +5781,8 @@ function filtroInicio() {
   const cc = ui.cat === 'vagas' || ui.cat === 'concursos', nome = ui.cat === 'concursos' ? 'Concursos' : (SHORTCUTS.find(([k]) => k === ui.cat) || [, , ui.cat])[2];
   return `${cc ? ccAbas() : ''}<div class="atfil"><span>Mostrando só <b>${esc(nome)}</b></span><button type="button" class="linkname" data-action="cat" data-c="tudo">Ver tudo</button></div>`;
 }
-/* ===== CARTÃO DE ATIVIDADE (celular): baixinho, depois da 3ª publicação e outro, diferente, depois da 15ª =====
-   A atividade do dia troca à meia-noite de Manaus. O X vale pelo dia (só neste aparelho). Quem já fez não vê o cartão */
+/* ===== CARTÃO DE ATIVIDADE (celular): baixinho. Depois da 3ª publicação, TODO DIA, o quiz "Que exame é esse?" (decisão do dono, v376).
+   Depois da 15ª, uma das outras: Desafio da semana, Você sabia? e Como foi o plantão?, uma por dia. A atividade do dia troca à meia-noite de Manaus. O X vale pelo dia (só neste aparelho). Quem já fez não vê o cartão */
 const ATV_X = () => 'unirad_atv_x:' + ui.user.id, DES_OK = () => 'unirad_des_ok:' + ui.user.id;
 const atvDia = () => Math.floor((Date.now() - 4 * 36e5) / 864e5);
 const atvFora = (k) => { const x = lsJ(ATV_X()); return !!(x && x.d === atvDia() && Array.isArray(x.k) && x.k.includes(k)); };
@@ -5789,21 +5801,28 @@ const ATV = {
   sabe: { tem: () => true, fez: () => sabeEspera || lsN(SABE_OK) === diaManaus(), h: () => ['Você sabia?', sabeHoje().texto, 'Ver', 'atv-sabe'] },
   termo: { tem: () => !!ui.user.termo, fez: () => termoEst().votei, h: () => ['Como foi o plantão hoje?', 'Um toque. O voto é secreto', 'Votar', 'atv-termo'] },
 };
-const ATV_ORDEM = ['desafio', 'quiz', 'sabe', 'termo'];
-/* [depois da 3ª, depois da 15ª]: nunca a mesma nas duas */
+const ATV_ORDEM = ['desafio', 'sabe', 'termo'];
+/* [depois da 3ª, depois da 15ª] */
 const atvDoDia = () => (inicioCheio() ? atvPar() : ['', '']);
 function atvPar() {
-  const d = atvDia(), pega = (i, fora) => { for (let j = 0; j < 4; j++) { const k = ATV_ORDEM[(i + j) % 4]; if (k !== fora && ATV[k].tem()) return k; } return ''; }, a = pega(d, ''); return [a, pega(d + 2, a)];
+  const d = atvDia(), l = ATV_ORDEM.map((_, j) => ATV_ORDEM[(d + j) % 3]); return [ATV.quiz.tem() ? 'quiz' : '', l.find((k) => ATV[k].tem()) || ''];
 }
 const atvX = `<button type="button" class="atvx" data-action="atv-x" aria-label="Dispensar por hoje">${ic('x', 16)}</button>`;
 const atvHtml = (k, t, d, b, a, i = k) => `<section class="atv" data-k="${k}" aria-label="${esc(t)}"><button type="button" class="atvg" data-action="${a}"><i>${atvTraco(ATV_IC[i])}</i><span class="atvt"><small>${esc(t)}</small><b>${esc(d)}</b></span><span class="atvb">${b}</span></button>${atvX}</section>`;
 const atvCartao = (k) => (!k || atvFora(k) || ATV[k].fez() ? '' : atvHtml(k, ...ATV[k].h()));
-/* na lista do raiozinho: a mesma atividade que hoje está depois da 3ª publicação, com o mesmo X. Uma por dia: se hoje já chegou
-   o aviso do quiz ou do desafio, ou se a pessoa já fez, não aparece. Montada no aparelho, sem gravar nada no banco */
+/* na lista do raiozinho: o quiz do dia, TODO DIA, para quem ainda não jogou (mesmo X do feed); jogou, some. Montado no aparelho: nada é gravado.
+   No máximo um aviso de atividade por dia, e o quiz tem prioridade: enquanto ele está na lista, o Desafio da semana que chegou hoje espera
+   (aparece quando a pessoa joga ou dispensa o quiz). O lembrete da sequência (17h) já é o aviso do quiz: não repete; jogou, some também */
+const atvHoje = (n, k) => n.type === k && Math.floor((n.t - 4 * 36e5) / 864e5) === atvDia();
+const atvSinoOn = () => celular() && Store.mode === 'api' && !atuOn() && ui.nbox !== 'unirad';
 function atvNoSino(d) {
-  if (!celular() || Store.mode !== 'api' || atuOn() || ui.nbox === 'unirad') return '';
-  const dia = (t) => Math.floor((t - 4 * 36e5) / 864e5); if ((d.items || []).some((n) => (n.type === 'quiz' || n.type === 'desafio') && dia(n.t) === atvDia())) return '';
-  const h = atvCartao(atvPar()[0]); return h && `<h4 class="ngrp">Para você hoje</h4>${h}`;
+  if (!atvSinoOn() || (d.items || []).some((n) => atvHoje(n, 'quiz'))) return '';
+  const h = atvCartao(ATV.quiz.tem() ? 'quiz' : ''); return h && `<h4 class="ngrp">Para você hoje</h4>${h}`;
+}
+function atvItens(d) {
+  const l = d.items || []; if (!atvSinoOn()) return l;
+  const jogou = !!qzOn() && ATV.quiz.fez(), quiz = !!atvNoSino(d) || (!jogou && l.some((n) => atvHoje(n, 'quiz')));
+  return l.filter((n) => !(jogou && atvHoje(n, 'quiz')) && !(quiz && atvHoje(n, 'desafio')));
 }
 /* algo mudou fora do desenho da tela (resposta do servidor): redesenha só se um cartão entrou ou saiu */
 function atvPinta() {
@@ -8495,11 +8514,14 @@ async function chatSendImage(file) {
    voltar volta um passo), atalho no Perfil. Grátis para todos. A resposta certa só chega depois de responder (servidor).
    Sem perguntas cadastradas, nada aparece. A conta do UniRad não joga. */
 const qzOn = () => Store.mode === 'api' && ui.user && !atuOn() && ui.qz && ui.qz.d && ui.qz.d.on;
+let qzIndo = null; /* uma leitura por vez, mesmo com o Início e a lista de avisos pedindo juntos */
+const qzDiaBr = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
 async function loadQuiz(forca) {
   if (Store.mode !== 'api' || !ui.user || atuOn()) return;
   const q = ui.qz || (ui.qz = {});
-  if (!forca && q.d && Date.now() - q.at < 600000) return;
-  try { q.d = await Store.quiz(); q.at = Date.now(); if (q.d.on && !q.rank) qzRank(false); if (!ui.modal && (ui.tab === 'inicio' || ui.tab === 'perfil')) render(); } catch { /* o quiz é opcional */ }
+  if (!forca && q.d && Date.now() - q.at < 600000 && (!q.d.on || q.cli === qzDiaBr())) return; /* virou o dia: pega as perguntas novas */
+  if (qzIndo === q) return; qzIndo = q; const cli = qzDiaBr();
+  try { q.d = await Store.quiz(); q.at = Date.now(); q.cli = cli; if (q.d.on && !q.rank) qzRank(false); if ((!ui.modal && (ui.tab === 'inicio' || ui.tab === 'perfil')) || (ui.modal === 'notifs' && ui.notifs)) render(); } catch { /* o quiz é opcional */ } finally { if (qzIndo === q) qzIndo = null; }
 }
 const qzFeitas = () => (ui.qz.d.perguntas || []).filter((x) => x.resp);
 const qzPts = () => qzFeitas().filter((x) => x.resp.certo).length * 10;
@@ -9263,7 +9285,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) avSai
 window.addEventListener('pagehide', () => avSai(true));
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
-  avSai(); if (avIndo) await avIndo; /* a leitura anterior termina antes de ler de novo */
+  loadQuiz(); avSai(); if (avIndo) await avIndo; /* a leitura anterior termina antes de ler de novo */
   if (!(await busca('notifs', () => Store.notifs(box, true), (d) => { ui.notifs = d; }, seModal('notifs'), box))) return;
   const d = ui.notifs; if (!d || !ui.user || (box === 'unirad') !== (ui.nbox === 'unirad')) return;
   if (d.unread) avPend = { box, n: d.unread, ate: d.agora, d };
@@ -9370,7 +9392,7 @@ function modalNotifs() {
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), D = 86400000;
   const grp = (t) => (t >= t0 ? 'Hoje' : t >= t0 - 6 * D ? 'Esta semana' : 'Anteriores');
   let last = '', body = '';
-  for (const n of agrupaVolta(d.items, grp)) { const g = grp(n.t); if (g !== last) { body += `<h4 class="ngrp">${g}</h4>`; last = g; } body += row(n); }
+  for (const n of agrupaVolta(atvItens(d), grp)) { const g = grp(n.t); if (g !== last) { body += `<h4 class="ngrp">${g}</h4>`; last = g; } body += row(n); }
   const adm = ui.user.admin && Store.mode === 'api', box = ui.nbox === 'unirad' && adm ? 'unirad' : 'eu';
   const nb = (n) => (n ? `<b class="ntb">${n > 9 ? '9+' : n}</b>` : '');
   const tabs = adm ? `<div class="segtabs ntabs" role="tablist" aria-label="Caixa de notificações"><button role="tab" aria-selected="${box === 'eu'}" class="${box === 'eu' ? 'on' : ''}" data-action="nbox" data-v="eu">Você${nb(box === 'eu' ? 0 : ui.user.unread)}</button><button role="tab" aria-selected="${box === 'unirad'}" class="${box === 'unirad' ? 'on' : ''}" data-action="nbox" data-v="unirad">UniRad${obadgeS()}${nb(box === 'unirad' ? 0 : ui.user.ofcUnread)}</button></div>` : '';
@@ -9490,16 +9512,35 @@ async function initPush() {
   if (!pushSupported() || Notification.permission !== 'granted') return;
   try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) { await Store.pushSub(sub.toJSON()); ui.pushOn = true; } } catch { /* ignorado */ }
 }
-async function pollUnread() {
+/* contadores do alto (avisos e mensagens). Na abertura já vêm com a conta (/me); ao ENTRAR (login) e ao voltar do segundo plano o app pergunta na hora,
+   em paralelo com o resto; depois, de 30 em 30 segundos. Uma pergunta por vez: dois sinais juntos (voltou, reabriu) valem por um */
+let puIndo = null, puEm = 0;
+function pollUnread(ja) {
+  if (puIndo && puIndo.u === ui.user) return puIndo.p;
+  if (!ja && Date.now() - puEm < 1000) return; const x = { u: ui.user }; puIndo = x;
+  return (x.p = pollUnreadJa().finally(() => { if (puIndo === x) puIndo = null; }));
+}
+/* quem ENTRA agora (login, cadastro, senha nova) recebe do servidor só o básico da conta: sem os contadores e sem a marca da Loja, que
+   só vinham ao abrir o app de novo. Busca a conta completa uma vez, em paralelo com o Início (sem tela de espera) */
+async function contaCheia() {
+  const u = ui.user; if (Store.mode !== 'api' || !u) return;
+  ui.dmsDe = u.id; ui.dmsDl = 0; ui.dmsAt = 0; u.oiB = true; /* a mesma resposta serve ao "Diga oi": uma leitura só */
+  try {
+    const m = await Store.meNow(); if (ui.user !== u || !m || m.id !== u.id) return;
+    Object.assign(u, m); puEm = Date.now(); updateBell(); updateDmBadge(); if (ui.tab === 'inicio' && !ui.modal) render();
+  } catch { u.oiB = false; if (ui.user === u) pollUnread(true); }
+}
+async function pollUnreadJa() {
   if (!ui.user || document.hidden || Store.mode !== 'api') return;
+  const u = ui.user; puEm = Date.now(); if (ui.dmsDe !== u.id) { ui.dmsDe = u.id; ui.dmsDl = 0; ui.dmsAt = 0; } /* outra conta: a hora da última conversa não serve */
   try {
     /* mensagens: o servidor só recalcula quando a hora da conversa mais recente mudou (a cada 5 min, recalcula de qualquer jeito) */
-    const dl = ui.dmsDl && Date.now() - (ui.dmsAt || 0) < 300000 ? ui.dmsDl : 0;
-    const r = await Store.unread(dl); if (r.dl !== undefined) ui.dmsDl = r.dl; if (r.dms !== undefined) ui.dmsAt = Date.now();
+    const dl = ui.dmsDl && u.dms !== undefined && Date.now() - (ui.dmsAt || 0) < 300000 ? ui.dmsDl : 0;
+    const r = await Store.unread(dl); if (ui.user !== u) return; if (r.dl !== undefined) ui.dmsDl = r.dl; if (r.dms !== undefined) ui.dmsAt = Date.now();
     if (ui.user) { ui.user.unread = avFora('eu', r.unread); ui.user.novosC = ui.user.unread ? r.novosC || 0 : 0; ui.user.novosR = ui.user.unread ? r.novosR || 0 : 0; if (r.ofcUnread !== undefined) ui.user.ofcUnread = avFora('unirad', r.ofcUnread); if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); titVe(r.titNovos); } } catch { /* ignorado */ }
 }
-setInterval(pollUnread, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); } });
+setInterval(() => pollUnread(), 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); if (qzOn() && ui.qz.cli !== qzDiaBr()) loadQuiz(); } }); /* voltou em outro dia: o quiz é outro */
 
 function modalNews() {
   /* dois tipos: Notícia (com fonte, como sempre) e Novidade do UniRad (do próprio app: sem fonte, imagem opcional) */
@@ -12640,7 +12681,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { ui.user = await Store.signup({ kind: 'estudante', name, email, password, course: String(d.get('course') || ''), school: String(d.get('school')).trim(), mat, decl: true, idade: true, region: ui.regionPick, anon: false, website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
-      ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; ui.sdEst = false; window.scrollTo(0, 0);
+      ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; ui.sdEst = false; window.scrollTo(0, 0); contaCheia();
       await refresh(); startOnb(); return;
     }
     if (kind === 'signup') {
@@ -12651,7 +12692,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { ui.user = await Store.signup({ name, email, password, crtr, role: String(d.get('role')), idade: true, region: ui.regionPick, anon: !!d.get('anon'), website: ui.sd.website || '', fill: ui.t0 ? Date.now() - ui.t0 : Math.round(performance.now()) }); }
       finally { busy(f, false); }
-      ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; window.scrollTo(0, 0);
+      ui.tab = 'inicio'; ui.view = 'mine'; ui.sd = {}; window.scrollTo(0, 0); contaCheia();
       await refresh(); startOnb(); return;
     }
     if (kind === 'forgot') {
@@ -12669,7 +12710,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { ui.user = await Store.resetPassword(ui.resetToken, password); }
       finally { busy(f, false); }
-      ui.resetToken = null; ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
+      ui.resetToken = null; ui.tab = 'inicio'; ui.view = 'mine'; abaLembra(); contaCheia();
       feito('Senha nova salva. Você já está dentro.');
       await refresh(); return voltaAbre();
     }
@@ -12680,6 +12721,7 @@ document.addEventListener('submit', async (ev) => {
       finally { busy(f, false); }
       if (ui.relog) return relogEntrou(u);
       ui.user = u; ui.tab = 'inicio'; ui.view = 'mine'; abaLembra();
+      contaCheia();
       await refresh(); return voltaAbre();
     }
     if (kind === 'mopedido') {
@@ -12976,7 +13018,7 @@ function showSplash() {
   if (!reduce) { startSmil(svg, { snake: 1.26 / F, text: 1.8 / F }); if (F !== 1) requestAnimationFrame(() => { try { el.getAnimations({ subtree: true }).forEach((a) => { a.playbackRate = F; }); } catch { /* navegador antigo: velocidade normal */ } }); }
   const t0 = Date.now(), MIN = reduce ? 700 : primeira ? 2600 : 1500, MAX = reduce ? 1500 : primeira ? 3200 : 2500;
   let done = false, pronto = false;
-  const close = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => { el.remove(); verPinta(); verConfere(); }, 400); };
+  const close = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => { el.remove(); verPinta(); verConfere(); clearTimeout(sinoT); sinoVe(); anelJa(); }, 400); /* o balão dos avisos e o giro dos anéis começam junto com o Início */ };
   const talvez = () => { if (pronto && Date.now() - t0 >= MIN) close(); };
   el.addEventListener('click', close);
   setTimeout(talvez, MIN); setTimeout(close, MAX);
@@ -13118,6 +13160,9 @@ window.addEventListener('online', () => {
   new Set([...document.querySelectorAll('.naocar [data-k]')].map((b) => b.dataset.k)).forEach((k) => tentaDeNovo(k));
 });
 document.addEventListener('resume', chatOnResume);
+/* alguns celulares devolvem o app sem avisar que ele voltou a aparecer */
+document.addEventListener('resume', () => pollUnread());
+window.addEventListener('pageshow', (ev) => { if (ev.persisted) pollUnread(); });
 let hiddenAt = 0, contaEm = Date.now();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
@@ -13127,7 +13172,6 @@ document.addEventListener('visibilitychange', () => {
   if (away < 120000) return;
   if (Date.now() - contaEm > 864e5) { contaEm = Date.now(); Store.init().catch(() => {}); } /* app aberto há dias sem recarregar: também renova a sessão */
   try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignorado */ }
-  pollUnread();
   atrResumo();
   if (ui.modal === 'chat' || ui.modal === 'cmenu') pollChat(true);
   else if (ui.modal === 'inbox' && chatState().view === 'list') loadInbox();
