@@ -25,6 +25,7 @@ import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
 const ipHash = async (req) => (await sha256('cvi|' + (req.headers.get('cf-connecting-ip') || 'x'))).slice(0, 24);
 import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX, VENDA_DIA_MAX } from '../limites.js';
 import { hasAnuncio, AD_OK, vendaDoStatus, vendaOut, anunciosDaVez, tocouVenda, numerosVenda, denunciaVenda } from './anuncio.js';
+import { hasAnuncios, anunciosApi, linkDoStatus, lojaDoStatus, filtroStatus, statusVisto, statusTocado, statusDenunciado, postEditado, postSai, contaSai as anunciosContaSai } from './anuncios.js';
 import { hasVideo, videoRota, videoDoStatus, serveVideo, tiraVideo, videosDaConta, limpaVideos } from './statusvideo.js';
 import { hasColab, colabsDos, ehColab, temColab, estadosDe, estadoDo, colabPurge, colabBloqueio, convidar, colabApi, colabPessoas } from './colab.js';
 import { lojaApi, hasLoja, lojaAberta } from './loja.js';
@@ -673,6 +674,7 @@ async function deleteAccount(req, env, user) {
   await apagaTermo(env, id);
   await apagaNiver(env, id);
   if (await hasColab(env)) await env.DB.prepare('DELETE FROM colaboradores WHERE user_id = ?').bind(id).run(); /* sai das publicações em que colaborava; as dela saem com os posts */
+  await anunciosContaSai(env, id); /* anúncios, totais, o que viu e as denúncias que fez */
   if (await hasLoja(env)) { await env.DB.prepare('DELETE FROM loja_compras WHERE user_id = ?').bind(id).run(); await env.DB.prepare('DELETE FROM config WHERE k >= ? AND k < ?').bind(`loja:cot:${id}:`, `loja:cot:${id};`).run(); } /* Loja: o pedido pago fica na fila, sem acesso */
   /* denúncias: o que foi denunciado fica no painel como prova (posts e comentários dela, e comentários nos posts dela) */
   await keepReportedComments(env, 'SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?)', [id, id], 'Apagado junto com a conta');
@@ -1554,7 +1556,7 @@ async function eventRoutes(req, env, user, p, m) {
 function postPurge(env, idsSql, ...a) {
   const P = `(${idsSql})`;
   return [
-    ...colabPurge(env, P, a),
+    ...colabPurge(env, P, a), ...postSai(env, P, a),
     env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('like', 'haha', 'repost', 'mention', 'comment', 'reply') AND ref IN ${P}`).bind(...a),
     env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('clike', 'chaha') AND ref IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
     env.DB.prepare(`UPDATE stories SET text = '' WHERE post_id IN ${P}`).bind(...a),
@@ -2189,17 +2191,18 @@ async function storyRings(env, user, only = null) {
 const withRing = (list, rings, key = 'id') => list.map((x) => (rings.has(x[key]) ? { ...x, ring: rings.get(x[key]) } : x));
 /* status com nome de uma pessoa, para abrir pelo anel da foto (nunca traz status anônimo) */
 async function userStories(env, user, uid) {
-  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers,${(await hasVideo(env)) ? ' s.video, s.video_seg,' : ''}${(await hasAnuncio(env)) ? ` ${AD_OK(Date.now())} AS adok,` : ''} u.name, u.avatar, ${SELO_COL('u')} AS sel,
+  const r = await env.DB.prepare(`SELECT s.id, s.text, s.bg, s.image, s.created_at, s.post_id, s.caption, s.stickers,${(await hasVideo(env)) ? ' s.video, s.video_seg,' : ''}${(await hasAnuncio(env)) ? ` ${AD_OK(Date.now())} AS adok, s.anuncio_onde AS aonde,` : ''} s.user_id, u.name, u.avatar, ${SELO_COL('u')} AS sel,
       (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
       ${P_AUTOR} AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, ${P_AVATAR} AS p_av,
       (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND ${VIEWER_OK}) AS views, (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.zap > 0 AND ${VIEWER_OK}) AS zaps,
       EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?5) AS seen, (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?5) AS zapped
     FROM stories s LEFT JOIN users u ON u.id = s.user_id WHERE ${RING_WHERE} AND s.user_id = ?4 ORDER BY s.created_at ASC LIMIT 50`).bind(user.id, Date.now() - STORY_TTL, user.region, uid, eu(user)).all();
+  { const fora = await filtroStatus(env, user, r.results.map((x) => ({ ...x, pri: 1 }))); r.results = r.results.filter((x) => !fora({ ...x, pri: 1 })); }
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...vendaOut(x) };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...vendaOut({ ...x, meu: own }) };
     if (x.post_id && x.p_author) { const poll = enqDe(x.p_poll); st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -2217,7 +2220,7 @@ async function listStories(env, user, ctx, brasil = false) {
   /* anúncios (quem tem o Destaque dos cursos): os que valem para a minha região, até 5 anunciantes por vez. Atuando como UniRad, não entram */
   const adOn = await hasAnuncio(env), ads = adOn && user.rxId !== OFC ? await anunciosDaVez(env, user, ctx, since, NOBLK) : null;
   const rows = await env.DB.prepare(
-    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,${vid}${adOn ? ` ${AD_OK(now)} AS adok, s.region AS sreg,` : ''}
+    `SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, s.caption, s.stickers, s.pri,${vid}${adOn ? ` ${AD_OK(now)} AS adok, s.anuncio_onde AS aonde, s.region AS sreg,` : ''}
        (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
        ${P_AUTOR} AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, ${P_AVATAR} AS p_av,
        (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll,
@@ -2253,13 +2256,15 @@ async function listStories(env, user, ctx, brasil = false) {
   const related = new Set(rel.results.map((x) => (x.follower_id === user.id ? x.followee_id : x.follower_id)));
   const mine = { userId: user.id, name: user.name, avatar: user.avatar || null, anon: false, mine: true, stories: [] };
   const groups = new Map(); const anon = { userId: null, name: 'Anônimo', avatar: null, anon: true, mine: false, stories: [] };
+  const fora = await filtroStatus(env, user, rows.results);
   for (const r of rows.results) {
+    if (fora(r)) continue;
     const isMine = r.user_id === user.id;
     /* anúncio de quem não sigo: só o que está numa das vagas agora (e vale para a minha região) */
     const vaga = !!ads && ads.has(r.id), tier = r.pri === 1.5 ? (vaga ? 1.5 : r.sreg === user.region ? 2 : 3) : r.pri;
     if (ads && r.adok && !isMine && r.pri !== 1 && !vaga) continue;
     /* status anônimo de outra pessoa: só a hora cheia (o minuto exato não sai do servidor, como nos posts anônimos) */
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}), ...vendaOut(r) };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}), ...vendaOut({ ...r, meu: isMine }) };
     if (r.post_id && r.p_author) {
       const poll = enqDe(r.p_poll);
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -2435,7 +2440,8 @@ async function createStory(req, env, user) {
   await rateLimit(env, 'stories', user.id, 20, DAY);
   if (b.video && (postId || !image)) throw bad('O vídeo precisa da imagem de capa.');
   const video = b.video ? await videoDoStatus(env, user, owner, b.video, HttpError) : null;
-  const venda = b.venda && typeof b.venda === 'object' ? await vendaDoStatus(env, user, b.venda, { bad, HttpError, linkSeguro, anon: !!b.anon, oficial: asOfc, foto: !!image && !postId }) : null;
+  let venda = b.venda && typeof b.venda === 'object' ? asOfc && b.venda.d === 'loja' && image && !postId ? await lojaDoStatus(env, b.venda, { bad, HttpError }) : await vendaDoStatus(env, user, b.venda, { bad, HttpError, linkSeguro, anon: !!b.anon, oficial: asOfc, foto: !!image && !postId }) : null;
+  if (venda && !asOfc && (await hasAnuncios(env))) venda = await linkDoStatus(env, user, venda); /* endereço novo: o status sai comum e espera a conferência */
   const id = cid || crypto.randomUUID();
   /* "Sua vez": entrar numa corrente (m = id do modelo; a pergunta é a do modelo, não a enviada) ou lançar uma nova */
   let vez = null, stk = plt ? JSON.stringify({ w: 390, h: 693, items: [{ k: 'plt', p: plt, x: 0, y: 0, s: 1, r: 0, z: 0 }] }) : bng || dia ? JSON.stringify({ w: 390, h: 693, items: [{ k: bng ? 'bng' : 'dia', x: 0, y: 0, s: 1, r: 0, z: 0, ...(bng || dia) }] }) : stickers;
@@ -2498,11 +2504,12 @@ async function createStory(req, env, user) {
     if (vez.fixo) st.push(env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(VEZ_SEMANA, vez.m));
     await env.DB.batch(st);
   } else await ins.run();
+  if (venda && venda.espera) await venda.espera();
   if (vez && vez.m === desCont.id) desCont.t = 0; /* o cartão do desafio já conta a resposta nova */
   if (respId) await env.DB.prepare('UPDATE story_perguntas SET estado = 1 WHERE id = ?').bind(respId).run();
   if (!(!asOfc && b.anon)) await marcaUso(env, user); /* anônimo não conta como uso (presença) */
   if (stickers) await avisaMarcados(env, user, { id, user_id: owner, anon: !asOfc && b.anon ? 1 : 0, region: asOfc ? 0 : user.region }, JSON.parse(stickers).men || []);
-  return json({ id }, 201);
+  return json({ id, ...(venda && venda.espera ? { espera: true } : {}) }, 201);
 }
 
 /* PR 7b: quem pode ver um status (as mesmas regras da fileira): o UniRad, todos; anônimo, só a mesma região (sem conferir
@@ -2665,7 +2672,7 @@ async function storyAction(env, user0, id, action, m, req) {
     /* botão de venda: o dono e a conta oficial não contam */
     if (storyOwner(user, st.user_id) || user.rxId === OFC || !(await hasAnuncio(env)) || !st.anuncio_onde) return json({ ok: true });
     if (!(await podeVerStory(env, user.id, st))) throw new HttpError(404, 'Este status não está mais disponível.');
-    await tocouVenda(env, user, st);
+    if (await tocouVenda(env, user, st)) await statusTocado(env, st);
     return json({ ok: true });
   }
   if (action === 'comments' || action.startsWith('comments/')) return await stComentarios(env, user, id, st, action.slice(9), m, req);
@@ -2683,6 +2690,7 @@ async function storyAction(env, user0, id, action, m, req) {
       if (c.user_id === user.id) throw new HttpError(403, 'Você não denuncia o próprio comentário.');
       await denuncia(env, user, `Comentário de status denunciado (${mot}): “${c.text}” (comentário ${c.id}, status ${id})`);
     } else await denuncia(env, user, `Status denunciado (${mot}): status ${id}${st.anon ? ' (anônimo)' : ''}`);
+    if (!b.comentario && (await statusDenunciado(env, user, st))) return json({ ok: true });
     if (!b.comentario && b.motivo === 'golpe' && (await denunciaVenda(env, user, st))) {
       /* 3 pessoas: o botão saiu sozinho; o fundador recebe no sino e pode desligar o botão da pessoa em Painel › Cursos */
       const q = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(st.user_id).first(), adms = await env.DB.prepare('SELECT id FROM users WHERE is_admin = 1 AND suspended = 0').all();
@@ -2780,7 +2788,8 @@ async function storyAction(env, user0, id, action, m, req) {
   }
   if (action === 'view' && m === 'POST') {
     /* fundador na conta pessoal que já tinha visto como UniRad (zap -1): agora conta como visto por ele */
-    await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0) ON CONFLICT (story_id, user_id) DO UPDATE SET zap = 0, created_at = excluded.created_at WHERE story_views.zap < 0').bind(id, user.id, Date.now()).run();
+    const vw = await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0) ON CONFLICT (story_id, user_id) DO UPDATE SET zap = 0, created_at = excluded.created_at WHERE story_views.zap < 0').bind(id, user.id, Date.now()).run();
+    if (st.anuncio_onde && vw.meta && vw.meta.changes) await statusVisto(env, user, st);
     return json({ ok: true });
   }
   if (action === 'zap' && m === 'POST') {
@@ -3767,6 +3776,9 @@ async function handle(req, env, ctx) {
       { const tc = p.match(/^\/api\/cursos\/([0-9a-f-]{36})\/turbo$/); if (tc && m === 'POST') return await turbinarCurso(env, user, tc[1]); }
       const cursoRes = await cursosApi(req, env, user, p, m, url, { temPlano, planoAberto, json, bad, readJson, str, HttpError, pwAllow, ownUpload, soltaFoto: async (k) => { if (!(await imageInUse(env, k))) await dropImage(env, k); } });
       if (cursoRes) return cursoRes;
+      { const ar = await anunciosApi(req, env, user, p, m, { json, bad, readJson, HttpError, pwAllow, linkSeguro, acting: () => actingOfc(req, env, user),
+        umPost: async (id) => { const u = new URL('/api/posts?tb=1&one=' + id, url); const r = await listPosts0(u, env, user).catch(() => null); return r && r.status === 200 ? (await r.json()).posts[0] || null : null; },
+        denuncia: async (mot, t) => { if (!DEN_MOTIVOS[mot]) throw bad('Escolha o motivo.'); await denuncia(env, user, t.replace('%s', DEN_MOTIVOS[mot])); } }); if (ar) return ar; }
       if (p.startsWith('/api/quiz/desafio')) { if (await actingOfc(req, env, user)) throw new HttpError(403, 'A conta do UniRad não joga o quiz.'); const dr = await desafioApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, origin: env.origin, limite: (k) => limit(env, k, user.id) }); if (dr) return dr; }
       if (p === '/api/quiz' || p.startsWith('/api/quiz/')) { const qr = await quizApi(req, env, user, p, m, url, { json, bad, readJson, HttpError, asOfc: await actingOfc(req, env, user), desafio: await hasDesafio(env),
         aoResponder: (q, certo, pl) => tituloEv(env, notify, user.id, [...(certo ? ['olho'] : []), ...(certo && ehTorax(q) ? ['torax'] : []), ...(pl.seq === pl.recorde ? ['tremer'] : [])]) }); if (qr) return qr; }
@@ -4492,6 +4504,7 @@ async function handle(req, env, ctx) {
           if (text.length < 3) throw bad('Escreva algo na publicação.');
           const bu = await hasBusca(env), r = await env.DB.prepare(`UPDATE posts SET text = ?, edited_at = ?${bu ? ', busca = ?' : ''} WHERE id = ? AND user_id = ?`).bind(text, Date.now(), ...(bu ? [semAcento(text)] : []), id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
+          await postEditado(env, id, user.id); /* era anúncio: volta para a conferência */
           const inComm = await env.DB.prepare('SELECT community_id AS c, anon, official FROM posts WHERE id = ?').bind(id).first();
           if (!inComm || !inComm.c) await saveTags(env, id, text, Date.now());
           if (inComm) await saveMentions(env, user, id, text, b.mentions, inComm.official ? 'UniRad' : inComm.anon ? null : user.name, !!inComm.official, true);

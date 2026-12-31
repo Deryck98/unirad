@@ -23,6 +23,15 @@ const ENCURTA = ['bit.ly', 'bitly.com', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly'
 export const linkCurto = (u) => { let h = ''; try { h = new URL(u).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, ''); } catch { return false; } return ENCURTA.some((d) => h === d || h.endsWith('.' + d)); };
 /* WhatsApp digitado (DDD e número, com ou sem +55) -> só os números com o 55; vazio se não parece um telefone */
 export const zapNumero = (v) => { let n = String(v || '').replace(/\D/g, '').replace(/^0+/, ''); if (n.length >= 12 && n.startsWith('55')) n = n.slice(2); return /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(n) ? '55' + n : ''; };
+/* "Chamar no WhatsApp": quem anuncia dá só o número; o app monta o endereço com a mensagem pronta. n = número com 55 ou https://wa.me/número */
+/* número do botão de anúncio: só números (com ou sem parênteses, espaço e traço), no tamanho do Brasil; vazio = "Número inválido" */
+export const zapVenda = (v) => { const t = String(v || '').replace(/^https:\/\/wa\.me\//, ''); return /^[\d\s()+.-]+$/.test(t) ? zapNumero(t) : ''; };
+export const ZAP_OI = 'Olá! Vi seu anúncio no UniRad e gostaria de saber mais.';
+export const zapLink = (n) => `https://wa.me/${String(n).replace(/^https:\/\/wa\.me\//, '').split('?')[0]}?text=${encodeURIComponent(ZAP_OI)}`;
+/* Anúncio de CURSO: o botão abre a página do curso no UniRad. RESERVADO para a Fase 2 (compra dentro do app): com COMPRA_LIGADA = true
+   todo anúncio de curso, inclusive os que já estão no ar, passa a mostrar BOTAO_COMPRA. Ainda não existe compra: não ligue antes dela. */
+export const BOTAO_COMPRA = 'Comprar agora', COMPRA_LIGADA = false;
+export const botaoAnuncio = (tipo, botao, ligada = COMPRA_LIGADA) => (tipo === 'curso' && ligada ? BOTAO_COMPRA : botao);
 /* REGISTRO DE FALHAS: a mensagem de um erro pode trazer texto de alguém. Só passam as frases conhecidas do navegador, com nomes de peças
    do código; o resto vira "Erro sem detalhe". O app limpa antes de mandar e o servidor limpa de novo antes de guardar. */
 const PECA = '[A-Za-z_$][\\w$]{0,30}(?:\\.[\\w$]{1,30}){0,4}';
