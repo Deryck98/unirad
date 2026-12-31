@@ -4534,6 +4534,12 @@ html[data-theme=dark]:root .cemlink .infocard b{color:#eef3ff}html[data-theme=da
 .tmpfa{position:fixed;z-index:60;pointer-events:none}.tmpfa i{position:absolute;left:-1.5px;top:-4.5px;width:3px;height:9px;border-radius:2px;background:#f5b301;transform:rotate(var(--a)) translateY(-10px);animation:tmpfa .6s ease-out forwards}
 @keyframes tmpfa{60%{opacity:1}to{transform:rotate(var(--a)) translateY(-32px) scaleY(.4);opacity:0}}
 @media (prefers-reduced-motion:reduce){.tmpfa i{animation:none}}
+/* Ano Novo: estrelinhas que piscam em volta do logo. Só tamanho e transparência; param com o app em segundo plano e voltam sozinhas */
+.tmpb{position:absolute;width:12px;height:12px;fill:#f5b301;filter:drop-shadow(0 0 3px rgba(245,179,1,.7));pointer-events:none;animation:tmpb 1.6s ease-in-out infinite}
+html[data-theme=dark] .tmpb{fill:#ffd45a;filter:drop-shadow(0 0 4px #f5b301)}
+.tmpb.a{left:-9px;top:-7px}.tmpb.b{left:21px;top:-9px;width:9px;height:9px;animation-delay:.5s}.tmpb.c{left:-13px;top:24px;width:9px;height:9px;animation-delay:.9s}.tmpb.d{left:100%;top:-6px;animation-delay:.3s}
+html.tmpfora .tmpb{animation-play-state:paused}@media (prefers-reduced-motion:reduce){.tmpb{animation:none}}
+@keyframes tmpb{50%{transform:scale(.4) rotate(45deg);opacity:.3}}
 
 .sxfigl>.figtemp{flex:0 0 100%;margin-bottom:-4px}
 

@@ -1964,7 +1964,9 @@ const TMP_OFF = 'unirad_efeitos_off', TMP_VISTO = 'unirad_feliz_visto';
 const tmpLigado = () => celular() && !lsN(TMP_OFF);
 function tmpDe() { try { return tmpLigado() ? temporadaDe() : null; } catch { return null; } }
 const tmpVirou = (T) => Date.now() >= T.vira;
-const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>`;
+/* estrelinhas em volta do logo (o desenho dele não muda): piscam a temporada toda, com ou sem toque */
+const tmpBrilho = '<path d="M12 0c1 8 4 11 12 12-8 1-11 4-12 12-1-8-4-11-12-12C8 11 11 8 12 0z"/>';
+const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
 /* cartão do feed (depois da 1ª publicação): dias, horas, minutos e segundos até a virada. Some sozinho quando o ano vira.
    Tocar abre o "Cartão de Ano Novo" (também em Configurações, em Efeitos de datas) */
 const cdPartes = (T) => { const n = Math.max(0, Math.ceil((T.vira - Date.now()) / 1000)); return [[Math.floor(n / 86400), 'dia', 'dias'], [Math.floor(n / 3600) % 24, 'hora', 'horas'], [Math.floor(n / 60) % 60, 'min', 'min'], [n % 60, 'seg', 'seg']].map(([v, u, p]) => [String(v).padStart(2, '0'), v === 1 ? u : p]); };
