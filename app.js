@@ -13984,3 +13984,18 @@ document.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - ringL
 document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-action="ring-open"]')) e.preventDefault(); });
 document.addEventListener('change', (e) => { const t = e.target; if (t && t.matches && t.matches('[data-action="nr-pick"]')) { ui.nrPick = Number(t.value) || 0; render(); } });
 document.addEventListener('change', (e) => { const t = e.target; if (t && t.id === 'murR' && ui.adm) { ui.adm.murR = Number(t.value) || 0; ui.adm.mur = null; render(); admLoad('mur'); } });
+/* ---- toque x teclado (v381) ----
+   Tocou ou clicou: a marca de foco some (html[data-toque]). Apertou Tab: ela volta. Sem isso, o navegador a acende num item só tocado
+   quando a pessoa digita algo. data-ap marca o item apertado agora; a ampliada (ou o escurecer, com "reduzir movimento") é do CSS. */
+(() => {
+  const raiz = document.documentElement, SEL = '.homebtn,.atlin button,.atb,.pill.comm,.stav,.vtabs button,.vtabs label,.top .ghost,.nav button,.btn'; let ap = null, t0 = 0;
+  const solta = (min) => { const e = ap; ap = null; if (!e) return; const tira = () => { if (e !== ap) delete e.dataset.ap; }, falta = min - (Date.now() - t0); if (falta > 0) setTimeout(tira, falta); else tira(); };
+  document.addEventListener('pointerdown', (ev) => {
+    raiz.dataset.toque = '1'; solta(0); const e = ev.target.closest && ev.target.closest(SEL); if (!e || e.disabled) return;
+    ap = e; t0 = Date.now(); e.dataset.ap = '1';
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerup', () => solta(140), { capture: true, passive: true }); /* toque bem rápido também dá para ver */
+  document.addEventListener('pointercancel', () => solta(0), { capture: true, passive: true }); /* virou rolagem */
+  window.addEventListener('blur', (ev) => { if (ev.target === window) solta(0); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Tab') delete raiz.dataset.toque; }, true);
+})();
