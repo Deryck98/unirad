@@ -390,7 +390,8 @@ const bluebadge = () => `<span class="vchk" role="img" title="CRTR verificado" a
 const OFC_SVG = (sz) => `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const seloTxt = (g) => { const [pl, t] = String(g || '').split(':'); return `${pl === 'fundador' ? 'Fundador UniRad' : pl === 'cortesia' ? 'Cortesia UniRad' : pl === 'plus' ? 'Plano Plus UniRad' : 'Plano Básico UniRad'} · ${t === 'N' ? 'Tecnólogo' : 'Técnico'} verificado`; };
 /* tap: vira botão (toque mostra a explicação); fora disso é só a imagem (dentro de linhas que já são botões) */
-const gseal = (g, tap, sz = 15) => { const l = esc(seloTxt(g)); return tap ? `<button type="button" class="ochk" data-action="selo-info" data-v="${esc(g)}" aria-label="${l}">${OFC_SVG(sz)}</button>` : `<span class="ochk" role="img" aria-label="${l}" title="${l}">${OFC_SVG(sz)}</span>`; };
+/* data-brilha: o brilho de tempos em tempos (seloBrilha). Fundador e Plus: sem brilho */
+const gseal = (g, tap, sz = 15) => { const l = esc(seloTxt(g)), br = /^(basico|cortesia):/.test(g) ? ' data-brilha' : ''; return tap ? `<button type="button" class="ochk"${br} data-action="selo-info" data-v="${esc(g)}" aria-label="${l}">${OFC_SVG(sz)}</button>` : `<span class="ochk"${br} role="img" aria-label="${l}" title="${l}">${OFC_SVG(sz)}</span>`; };
 const greenbadge = () => `<span class="ochk" role="img" aria-label="Selo verde UniRad">${OFC_SVG(15)}</span>`;
 const vbadge = (v, g, tap, sz) => (!v ? '' : g ? gseal(g, tap, sz) : bluebadge());
 /* PRÉVIA estudante: selo amarelo (sem CRTR). Nunca junto com o azul. */
@@ -1511,24 +1512,35 @@ function sinoVe() {
   i.style.transformOrigin = '50% 0'; i.animate([0, 16, -14, 11, -8, 4, 0].map((g) => ({ transform: `rotate(${g}deg)` })), { duration: 800, delay: 120, easing: 'ease-in-out' });
   num.animate([{ transform: 'translateY(6px) scale(0)', opacity: 0 }, { transform: 'translateY(-7px) scale(1.35)', opacity: 1, offset: 0.45 }, { transform: 'translateY(2px) scale(.9)', opacity: 1, offset: 0.72 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 420, easing: 'ease-out', fill: 'backwards' });
 }
-/* 4) selo: um brilho passa uma vez ao abrir o perfil (o de alguém ou o meu) de quem PAGA um plano. Voltar de uma janela para o mesmo perfil não repete.
-   Decisão do fundador (30/12/2026): Cortesia e Fundador têm o selo verde, mas não assinam: sem brilho, como o azul, o amarelo e o oficial.
-   O valor vem do servidor e some sozinho no vencimento */
-const seloPago = (u) => !!u && !u.official && /^(basico|plus):/.test(u.verde || '');
-let selouK = null;
+/* 4) selo verde: um brilho curto passa de tempos em tempos em TODO selo verde de pessoa que está na tela (perfil, publicações, comentários, busca,
+   listas, conversa, status), e logo ao abrir um perfil. Decisão do fundador (31/12/2026): não depende de plano pago, em dia, cortesia nem data.
+   Sem brilho: azul, amarelo, oficial, Fundador e Plus. Quem marca o selo é gseal() (data-brilha); anônimo não tem selo, então não tem o que brilhar.
+   Nada fica animando parado: só os selos visíveis, por 1 segundo, com o app em primeiro plano. Só celular; "reduzir movimento": selo normal */
+const SELO_CADA = 8000;
+let selouK = null, seloT = 0;
+function seloBrilha() {
+  clearTimeout(seloT); seloT = setTimeout(seloBrilha, SELO_CADA); if (!movPode() || document.querySelector('.splash')) return;
+  const l = [];
+  for (const e of document.querySelectorAll('.ochk[data-brilha]')) {
+    const g = e.querySelector('svg'), q = g.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; if (!q.width || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    const h = document.elementFromPoint(x, y); if (h && (h.contains(e) || e.contains(h) || (e.closest('#stv') && h.closest('#stv')))) l.push([e, g, q]); /* atrás de uma janela, da conversa ou do topo: não brilha */
+    if (l.length > 11) break;
+  }
+  const no = l.map(([e]) => e.getBoundingClientRect());
+  l.forEach(([e, g, q], i) => {
+    const d = document.createElement('div'), w = Math.round(q.width * 0.75); d.className = 'mvsl'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = `left:${q.left - no[i].left}px;top:${q.top - no[i].top}px;width:${q.width}px;height:${q.height}px`;
+    d.innerHTML = `<span><i></i></span><svg viewBox="0 0 24 24" width="${w}" height="${w}"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" fill="#f5b301"/></svg>`; e.appendChild(d); setTimeout(() => d.remove(), 1250);
+    g.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-in-out' });
+    d.querySelector('i').animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(230%) skewX(-14deg)' }], { duration: 700, easing: 'ease-in-out', fill: 'both' });
+    d.lastChild.animate([{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1) rotate(45deg)', opacity: 1, offset: 0.45 }, { transform: 'scale(0) rotate(90deg)', opacity: 0 }], { duration: 520, delay: 420, fill: 'both' });
+  });
+}
+seloT = setTimeout(seloBrilha, SELO_CADA);
+/* abriu um perfil (o de alguém ou o meu): brilha quando a janela termina de subir. Voltar de uma janela para o mesmo perfil não repete */
 function seloVe() {
   const u = ui.viewUser, noU = ui.modal === 'user' || (ui.stk || []).includes('user'), k = noU ? (u && !u.loading ? 'u' + u.id : null) : ui.tab === 'perfil' ? 'eu' : null;
-  if (k === selouK || (k && ui.modal && ui.modal !== 'user')) return; selouK = k; if (!k || !movPode() || !seloPago(k === 'eu' ? !atuOn() && ui.user : u)) return;
-  const vai = (y, n) => { /* só depois que a janela parou de subir */
-    if (selouK !== k || !movPode() || (ui.modal && ui.modal !== 'user')) return;
-    const e = document.querySelector(k === 'eu' ? '.phero .pname .ochk' : '.overlay .uname .ochk'), g = e && (e.querySelector('svg') || e), q = g && g.getBoundingClientRect(); if (!q || !q.width) return;
-    if (q.top !== y) { if (n < 60) requestAnimationFrame(() => vai(q.top, n + 1)); return; } if (q.top < 60) return;
-    const d = movFixo('mvpr mvsl', `left:${q.left}px;top:${q.top}px;width:${q.width}px;height:${q.height}px`, '<span><i></i></span><svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" fill="#f5b301"/></svg>');
-    g.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'scale(1)' }], { duration: 700, delay: 200, easing: 'ease-in-out' });
-    d.querySelector('i').animate([{ transform: 'translateX(-130%) skewX(-14deg)' }, { transform: 'translateX(230%) skewX(-14deg)' }], { duration: 700, delay: 200, easing: 'ease-in-out', fill: 'both' });
-    d.lastChild.animate([{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1) rotate(45deg)', opacity: 1, offset: 0.45 }, { transform: 'scale(0) rotate(90deg)', opacity: 0 }], { duration: 520, delay: 620, fill: 'both' }).onfinish = () => d.remove();
-  };
-  setTimeout(vai, 450, null, 0);
+  if (k === selouK || (k && ui.modal && ui.modal !== 'user')) return; selouK = k; if (!k) return;
+  clearTimeout(seloT); seloT = setTimeout(seloBrilha, 700);
 }
 /* 5) conquistas (25 raios, 10 publicações…): a mesma faixa com confete da primeira publicação, uma vez cada. As que a pessoa já tinha quando esta
    versão chegou ao aparelho só são anotadas. A lista já vem na conta ao abrir o app: nada novo é lido */
