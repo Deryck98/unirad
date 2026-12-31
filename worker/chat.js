@@ -4,6 +4,7 @@ import { presenceFromRow, PRESENCE_COLS, quando } from './presence.js';
 import { VERDE, comVerde, temPlano, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
 import { figErro, figSnippet } from './figs.js';
 import { escolher } from './listas.js';
+import { estadosDe, estadoDo, colabBloqueio } from './colab.js';
 
 const REPORT_WHY = ['Ofensa ou assédio', 'Perfil falso', 'Dados de paciente', 'Outro'];
 const MAX_TEXT = 1000;
@@ -281,7 +282,7 @@ export async function chatApi(req, env, user, p, m, h) {
       }
     }
     const lk = (k) => [...lnk.values()].filter((v) => v.k === k).map((v) => v.ref);
-    const pRefs = [...new Set([...uniq('profile'), ...lk('profile')])].slice(0, 40), poRefs = [...new Set([...uniq('post'), ...lk('post')])].slice(0, 40), sRefs = [...new Set([...uniq('story'), ...uniq('stre')])].slice(0, 40);
+    const pRefs = [...new Set([...uniq('profile'), ...lk('profile')])].slice(0, 40), cbRefs = uniq('colab'), poRefs = [...new Set([...cbRefs, ...uniq('post'), ...lk('post')])].slice(0, 40), sRefs = [...new Set([...uniq('story'), ...uniq('stre')])].slice(0, 40);
     const J = JSON.stringify, IN = 'IN (SELECT value FROM json_each(?))';
     const none = { results: [] };
     const [rx, rep, pu, po, so] = await Promise.all([
@@ -296,6 +297,12 @@ export async function chatApi(req, env, user, p, m, h) {
         FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id ${IN}`).bind(user.id, J(sRefs)).all() : none
     ]);
     for (const r of rep.results) byId.set(r.id, r);
+    /* convite de colaborador: o estado (chave da tabela) e a prévia da publicação, já lida acima. O autor convidou esta pessoa: ela vê a prévia mesmo com o perfil dele privado */
+    const cbSt = await estadosDe(env, [user.id, other], cbRefs).catch(() => new Map()), cbPo = new Map(po.results.map((x) => [x.id, x]));
+    const convite = (x) => { /* convite retirado, bloqueio ou publicação apagada: sem a prévia */
+      const q = cbPo.get(x.ref), st = !q || q.anon || q.official || q.user_id !== x.sender_id ? 'canc' : estadoDo(cbSt.get(`${x.ref}|${x.sender_id === user.id ? other : user.id}`), x.created_at);
+      return { st, post: st === 'canc' ? null : { id: q.id, author: q.name, text: String(q.text || '').slice(0, 200), image: q.image || '' } };
+    };
     /* bloqueio (nos dois sentidos) e "sigo?" de todos os autores dos cartões, de uma vez.
        Post anônimo ou oficial não passa pelo bloqueio (não revela quem escreveu), igual ao feed. */
     const people = [...new Set([...pu.results.map((u) => u.id), ...po.results.filter((x) => !x.anon && !x.official).map((x) => x.user_id), ...so.results.filter((x) => !x.anon).map((x) => x.user_id)])].filter((id) => id !== user.id);
@@ -341,6 +348,7 @@ export async function chatApi(req, env, user, p, m, h) {
           card: !x.deleted_at && x.kind === 'profile' ? (cards.get(x.ref) || { gone: true, why: 'unavailable' }) : null,
           post: !x.deleted_at && x.kind === 'post' ? (pcards.get(x.ref) || { gone: true, why: 'deleted' }) : null,
           story: !x.deleted_at && (x.kind === 'story' || x.kind === 'stre') ? (scards.get(x.ref) || { gone: true, why: 'expired' }) : null,
+          ...(x.kind === 'colab' && !x.deleted_at ? { colab: convite(x) } : {}),
           ...(x.kind === 'fig' && !x.deleted_at ? { fig: x.ref } : {}), /* figurinha: grande, sem balão */
           ...(x.kind === 'stre' && !x.deleted_at ? { stre: true } : {}), /* reação ou resposta a um status: miniatura + texto */
           reactions: x.deleted_at ? [] : Object.entries(counts).map(([e, n]) => ({ e, n })), myReaction: mine ? mine.emoji : ''
@@ -537,6 +545,7 @@ export async function chatApi(req, env, user, p, m, h) {
         env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(user.id, other, Date.now()),
         env.DB.prepare('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)').bind(user.id, other, other, user.id),
       ]);
+      await colabBloqueio(env, user.id, other);
       return json({ ok: true });
     }
     if (m === 'DELETE') { await env.DB.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(user.id, other).run(); return json({ ok: true }); }
