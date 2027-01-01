@@ -3,13 +3,15 @@
    Cada título ganho é 1 linha em "titulos". A primeira conferência de cada pessoa ("_base") entrega sem festa o que ela já tinha.
    Depois disso, cada ação confere só os títulos dela que ainda faltam. Sem a tabela ou a coluna, tudo aqui fica desligado. */
 import { norm } from './quizimport.js';
+import { hasPropostas } from './censo.js';
 const DAY = 86400000, HORA = 3600000, SETE = 7 * DAY;
 export const TITULOS = {
   plantao: ['Sobrevivente de plantão', 10], torax: ['Rei ou Rainha do tórax', 20], olho: ['Olho de raio-X', 50], tremer: ['Sem tremer', 7],
   tira: ['Tira-dúvidas', 3], mestre: ['Mestre do posicionamento', 10], ouro: ['Pergunta de ouro', 10], coruja: ['Coruja do plantão', 3],
-  anfitriao: ['Anfitrião da região', 10], curioso: ['Curioso de carteirinha', 5], papo: ['Bom de papo', 50], turma: ['Primeira turma', 1]
+  anfitriao: ['Anfitrião da região', 10], curioso: ['Curioso de carteirinha', 5], papo: ['Bom de papo', 50], turma: ['Primeira turma', 1],
+  voz: ['Voz da categoria', 1] /* proposta com o nome que virou votação. Só com o mural de propostas (0078) */
 };
-const IDS = Object.keys(TITULOS), temT = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const TODOS = Object.keys(TITULOS), idsDe = async (env) => ((await hasPropostas(env)) ? TODOS : TODOS.filter((k) => k !== 'voz')), temT = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 let ok = false;
 export async function hasTitulos(env) {
   if (!ok) { try { await env.DB.prepare('SELECT ganho_em FROM titulos LIMIT 0').all(); await env.DB.prepare('SELECT titulo FROM users LIMIT 0').all(); ok = true; } catch { /* 0071 ainda não aplicada */ } }
@@ -32,6 +34,7 @@ async function contar(env, u, ids, linhas) {
   if (quer('olho') || quer('tremer')) vai(q('SELECT acertos, recorde FROM quiz_placar WHERE user_id = ?', id).first(), (r) => { n.olho = (r && r.acertos) || 0; n.tremer = (r && r.recorde) || 0; });
   if (quer('torax')) vai(q('SELECT p.ops, p.certa, p.enunciado, COUNT(*) AS c FROM quiz_respostas r JOIN quiz_perguntas p ON p.id = r.pergunta_id WHERE r.user_id = ? AND r.certo = 1 GROUP BY p.id', id).all(), (r) => { n.torax = r.results.reduce((s, x) => s + (ehTorax(x) ? x.c : 0), 0); });
   if (quer('tira') || quer('mestre')) vai(q('SELECT COUNT(*) AS n FROM melhores WHERE user_id = ?', id).first(), (r) => { n.tira = n.mestre = r.n; });
+  if (quer('voz')) vai(q("SELECT COUNT(*) AS n FROM censo_propostas WHERE user_id = ? AND estado = 'ok' AND anon = 0", id).first(), (r) => { n.voz = r.n; });
   if (quer('ouro')) vai(q("SELECT MAX(x) AS n FROM (SELECT (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id AND c.user_id != p.user_id) AS x FROM posts p INDEXED BY idx_posts_user WHERE p.user_id = ? AND p.cat = 'duvida' AND p.anon = 0 AND p.official = 0)", id).first(), (r) => { n.ouro = r.n || 0; });
   if (quer('papo')) vai(q('SELECT COUNT(*) AS n FROM comments WHERE user_id = ? AND anon = 0', id).first(), (r) => { n.papo = r.n; });
   if (quer('coruja')) vai(q(`SELECT COUNT(DISTINCT (t - ${fusoDe(u.region)}) / ${DAY}) AS n FROM (SELECT created_at AS t FROM comments WHERE user_id = ?1 AND anon = 0 UNION ALL SELECT created_at FROM posts WHERE user_id = ?1 AND anon = 0 AND official = 0) WHERE (t - ${fusoDe(u.region)}) % ${DAY} < ${6 * HORA}`, id).first(), (r) => { n.coruja = r.n; });
@@ -45,7 +48,7 @@ async function contar(env, u, ids, linhas) {
    Festa = aviso no sino (o app solta o confete quando vê o aviso). Na primeira conferência só tem festa o que acabou de ser completado agora. */
 async function conferir(env, uid, avisa, quais) {
   const rs = (await env.DB.prepare('SELECT id, n, ganho_em FROM titulos WHERE user_id = ?').bind(uid).all()).results, linhas = new Map(rs.map((r) => [r.id, r])), base = linhas.has('_base');
-  const falta = IDS.filter((k) => !(linhas.get(k) || {}).ganho_em && (!base || !quais || quais.includes(k)));
+  const falta = (await idsDe(env)).filter((k) => !(linhas.get(k) || {}).ganho_em && (!base || !quais || quais.includes(k)));
   const ganhos = new Map(rs.filter((r) => r.ganho_em && temT(TITULOS, r.id)).map((r) => [r.id, r.ganho_em]));
   let n = {};
   if (falta.length) {
@@ -61,7 +64,8 @@ async function conferir(env, uid, avisa, quais) {
   if (!base) await env.DB.prepare("INSERT OR IGNORE INTO titulos (user_id, id, n) VALUES (?, '_base', 1)").bind(uid).run();
   return { n, ganhos };
 }
-const avisador = (env, notify) => (to, id, nome) => notify(env, { to, type: 'titulo', ref: id, snippet: nome, push: false });
+/* "Voz da categoria" não avisa no sino: o Censo tem um aviso só por semana, o da votação */
+const avisador = (env, notify) => (to, id, nome) => id !== 'voz' && notify(env, { to, type: 'titulo', ref: id, snippet: nome, push: false });
 /* depois de uma ação: roda em segundo plano e nunca atrapalha a resposta */
 export function tituloEv(env, notify, uid, quais) {
   if (!uid || uid === 'unirad' || !quais.length) return;
@@ -73,7 +77,7 @@ export async function titulosApi(req, env, user, p, m, { json, bad, readJson, Ht
   if (!(await hasTitulos(env))) { if (m === 'GET') return json({ on: false }); throw new HttpError(409, 'Os títulos chegam em breve.'); }
   if (p === '/api/titulos' && m === 'GET') {
     const { n, ganhos } = await conferir(env, user.id, avisador(env, notify));
-    return json({ on: true, titulo: user.titulo || null, itens: IDS.map((k) => ({ id: k, n: Math.min(ganhos.has(k) ? TITULOS[k][1] : n[k] || 0, TITULOS[k][1]), meta: TITULOS[k][1], ganho: ganhos.has(k) })) });
+    return json({ on: true, titulo: user.titulo || null, itens: (await idsDe(env)).map((k) => ({ id: k, n: Math.min(ganhos.has(k) ? TITULOS[k][1] : n[k] || 0, TITULOS[k][1]), meta: TITULOS[k][1], ganho: ganhos.has(k) })) });
   }
   if (p === '/api/titulos/usar' && m === 'POST') {
     const v = (await readJson(req)).id;

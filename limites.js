@@ -38,3 +38,20 @@ const PECA = '[A-Za-z_$][\\w$]{0,30}(?:\\.[\\w$]{1,30}){0,4}';
 const ERROS = [`Cannot (?:read|set) propert(?:y|ies) of (?:undefined|null) \\((?:reading|setting) '${PECA}'\\)`, `${PECA} is not (?:a function|defined|iterable|a constructor)`, `(?:undefined|null) is not an object \\(evaluating '${PECA}'\\)`,
   `Can't find variable: ${PECA}`, 'Maximum call stack size exceeded', 'Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource\\.?', 'Invalid regular expression', 'Out of memory', 'The quota has been exceeded\\.?', 'Importing a module script failed\\.?'].map((r) => new RegExp(`^(?:Uncaught )?(?:[A-Z][A-Za-z]{2,24}Error: )?(${r})$`));
 export const erroLimpo = (m) => { const t = String(m || '').slice(0, 200).trim(); for (const r of ERROS) { const x = r.exec(t); if (x) return x[1].slice(0, 120); } return 'Erro sem detalhe'; };
+
+/* Mural de propostas do Censo: as regras de conteúdo, iguais no app e no servidor. Devolve o aviso, ou '' quando está tudo certo.
+   Pega o que dá para reconhecer no texto; o resto é conferido pelo fundador antes de virar votação */
+const PROP_COMUM = new Set('Brasil Região Regiões Regional Federal Nacional Norte Nordeste Sul Sudeste Oeste Centro Conselho Conselhos Conselheiro Radiologia Radiografia Tomografia Ressonância Magnética Mamografia Medicina Nuclear Radioterapia Proteção Radiológica Técnico Técnicos Técnica Técnicas Tecnólogo Tecnólogos Tecnóloga Tecnólogas Estudante Estudantes Raio Raios Censo Termo Responsabilidade Plano Radioproteção Saúde Ministério Trabalho Você Vocês Na No Nas Nos Em O A Os As Um Uma Seu Sua Sim Não Consulta Pergunta Oficial'.split(' '));
+export function propConfere(v) {
+  const t = String(v || ''), s = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), N = '(?:\\s+(?:de|da|do|das|dos|e|o|a|sao|santa|santo))*\\s+', prop = (x) => x && /^\p{Lu}/u.test(x) && !PROP_COMUM.has(x);
+  if (/r\$|\d\s*reais\b|\d\s*%|por cento/.test(s)) return 'Não use valores nem porcentagens. Pergunte sem números.';
+  if (/@|https?:|www\.|\.(com|br|org|net)\b|\d[\d\s().-]{7,}\d/.test(s)) return 'Não use link, telefone, e-mail nem @.';
+  if (/\b(ilegal|ilegais|ilicit[oa]s?|irregular(es)?|crime|criminos[oa]s?|proibid[oa]s?|fora da lei|por lei|e lei|a lei (diz|garante|manda|obriga|preve|proibe)|(e|sao|esta|estao) lega(l|is)|(e|sao) obrigatori[oa]s?|(temos|tem|e) direito)\b/.test(s)) return 'Não afirme o que é ou não é lei. Pergunte, ou peça uma consulta ao conselho.';
+  if (/\bpiso\b(?: \w+){0,4} (e|foi|vale|subiu|esta|deve ser|tem que ser) (de|em|baix|ilegal|o|um|menor|maior|\d)/.test(s)) return 'Não afirme qual é o piso. Pergunte, ou peça uma consulta ao conselho.';
+  const inst = new RegExp(`(?:hospital|hospitais|clínica|laboratório|policlínica|maternidade|pronto[- ]socorro|upa|ubs|instituto|faculdade|universidade|escola|colégio|empresa|cooperativa|grupo|rede|prefeitura|secretaria)${N}([\\p{L}]+)`, 'giu');
+  for (const m of t.matchAll(inst)) if (prop(m[1])) return 'Não cite nome de hospital, empresa ou escola.';
+  if (/\b(santa casa|ltda|cnpj|s\/a)\b/.test(s)) return 'Não cite nome de hospital, empresa ou escola.';
+  for (const m of t.matchAll(/(?:^|[^\p{L}])(?:dra?|srª|sra?|doutora?|presidente|presidenta|diretora?|prefeit[oa]|governadora?|deputad[oa]|vereadora?|senadora?|secretári[oa]|coordenadora?|chefe)\.?\s+(\p{L}+)/giu)) if (prop(m[1])) return 'Não cite nome de pessoa.';
+  for (const m of t.matchAll(/(\p{Lu}\p{Ll}+)\s+(?:(?:de|da|do|dos|das|e)\s+)?(?=(\p{Lu}\p{Ll}+))/gu)) if (prop(m[1]) && prop(m[2])) return `"${m[1]} ${m[2]}" parece nome próprio. Não cite pessoa, hospital nem empresa.`;
+  return '';
+}
