@@ -3914,7 +3914,7 @@ function modalAdmin() {
   }
   if (A.tab === 'censo') body = csPainel();
   if (wide()) return sheet('Painel do fundador', `${tabs}${A.tab === 'avi' ? `<div class="acols">${body}</div>` : body}`).replace('class="sheet"', 'class="sheet adm2"');
-  return sheet('Painel do fundador', `${tabs}${body}`);
+  return sheet('Painel do fundador', `${tabs}${body}`).replace('class="sheet"', 'class="sheet admc"');
 }
 /* ---------- Relatos e Locais: tudo do mural, mesmo abaixo de 2 pessoas (só o fundador vê) ---------- */
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['mur', 'Relatos']); /* aba antes de "Mais" */
@@ -7110,9 +7110,9 @@ const DR_DIA = [
 ];
 /* "Onde denunciar" (seção 11 do guia): cada problema com o seu canal oficial; só links, nada é enviado à UniRad */
 const DR_DEN = [
-  { p: 'Exercício ilegal, profissional sem registro, estágio irregular, ética', c: 'CRTR da sua região', n: 'Em Manaus: CRTR da 19ª Região (AM/RR). Denúncia de exercício ilegal pode ser anônima; denúncia ética exige identificação.', l: ['crtr19', 'conter'] },
+  { p: 'Exercício ilegal, profissional sem registro, estágio irregular, ética', c: 'CRTR da sua região', n: 'Denúncia de exercício ilegal pode ser anônima; denúncia ética exige identificação.', crtr: 1, l: ['conter'] },
   { p: 'Irregularidade do próprio CRTR', c: 'CONTER', n: 'Pelo site do CONTER.', l: ['conter'] },
-  { p: 'Falta de dosímetro, de laudo radiométrico, higiene ou segurança', c: 'Vigilância Sanitária', n: 'Do seu município ou estado.', e: 'Link da Vigilância Sanitária de Manaus: em verificação.' },
+  { p: 'Falta de dosímetro, de laudo radiométrico, higiene ou segurança', c: 'Vigilância Sanitária', n: 'Do seu município ou estado.' },
   { p: 'Falta de EPI, jornada excessiva, assédio, violações trabalhistas', c: 'MPT', n: 'Plataforma de denúncias do MPT.', l: ['mpt'] },
   { p: 'Falta de contrato, salário pago irregular, jornada abusiva', c: 'MTE', n: 'Pelo site do MTE.', e: 'Telefone 158: em verificação.', l: ['mte'] },
   { p: 'Salário, horas extras, convenção não cumprida', c: 'Sindicato da categoria', n: 'O sindicato da sua região intermedia com MTE, CRTR, CONTER e MPT.' },
@@ -7223,7 +7223,15 @@ async function nrLoad() {
   catch { ui.nr = { status: 'err' }; }
   if (ui.tab === 'direitos') render();
 }
+/* o CRTR da região de cada pessoa (perfil ou a escolhida no bloco "Na sua região"); sem região, só o caminho pelo site do CONTER */
+function drCrtr() {
+  const reg = Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0, f = REGIONS.find((x) => x.id === reg);
+  if (!f) return { t: 'No site do CONTER você encontra o CRTR da sua região.', l: '' };
+  const r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}, est = r.estados || f.states;
+  return { t: `Na sua região: CRTR da ${f.name}${est ? ` (${est})` : ''}.${r.crtr_site ? '' : ' O contato está no site do CONTER.'}`, l: r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : '' };
+}
 function screenRights() {
+  const meuC = drCrtr();
   return `<main class="pad drpage">${pageHead('Direitos', 'O que a lei diz e o que vale para você, em linguagem de plantão.')}
     <section class="drhero" aria-label="Resumo">
       <b class="drh">Em 1 minuto</b>
@@ -7240,7 +7248,7 @@ function screenRights() {
     <h3 class="usec" id="dr-denunciar">Onde denunciar</h3>
     <div class="drwarn"><p><b>Denunciar fiscaliza e pune, mas não paga o que é devido.</b> Para receber, é reclamação trabalhista (com sindicato ou advogado), que pode correr ao mesmo tempo.</p>
       <p>A UniRad não recebe denúncias nem dados pessoais (CRTR, CPF, holerite). Denuncie direto no canal oficial.</p></div>
-    <div class="drlist">${DR_DEN.map((x) => `<div class="drden"><b>${esc(x.p)}</b><span class="drch">${esc(x.c)}</span><p>${esc(x.n)}</p>${x.e ? drPend(x.e) : ''}${x.l ? `<div class="drlinks">${x.l.map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>` : ''}</div>`).join('')}</div>
+    <div class="drlist">${DR_DEN.map((x) => `<div class="drden"><b>${esc(x.p)}</b><span class="drch">${esc(x.c)}</span><p>${x.crtr ? `${esc(meuC.t)} ` : ''}${esc(x.n)}</p>${x.e ? drPend(x.e) : ''}${x.l ? `<div class="drlinks">${x.crtr ? meuC.l : ''}${x.l.map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>` : ''}</div>`).join('')}</div>
     <div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://www.conter.gov.br"><span>CONTER e CRTRs<br><span class="muted small">No site do CONTER você encontra o CRTR da sua região.</span></span>${ic('chev', 18)}</a></div>
     <div class="drlist"><button type="button" class="drcard drconsc" data-action="open-cons"><span><b>Conselhos: quem faz o quê</b><small>CONTER, CRTR, quem decide e de onde vem o dinheiro.</small></span>${ic('chev', 18)}</button></div>
     ${conselhoSection()}
@@ -7582,7 +7590,7 @@ function ljAcoes(x, d) {
   if (!x.vende || !d.chave) return `<button class="btn big ljbt" disabled>Em breve</button>${am}`;
   return `<button class="btn big ljbt" data-action="lj-comprar" data-id="${esc(x.id)}">Desbloquear</button>${am}`;
 }
-const ljErro = (t) => { const L = ui.lj || {}; return L.err ? sheet(t, `<p class="muted">${esc(L.err)}</p>`) : !L.d ? sheet(t, loadingBox) : null; };
+const ljErro = (t) => { const L = ui.lj || {}; return L.err ? sheet(t, naoCarregou('loja')) : !L.d ? sheet(t, loadingBox) : null; };
 function modalLjVit() {
   const e = ljErro('Loja UniRad'); if (e) return e;
   const L = ui.lj, d = L.d, cat = L.cat || 'tudo';
@@ -7634,7 +7642,7 @@ MODAIS_EXTRA.ljvit = modalLjVit; MODAIS_EXTRA.ljprod = modalLjProd; MODAIS_EXTRA
 for (const m of ['ljprod', 'ljpix', 'ljmeus', 'ljtermos']) VOLTA_UM.add(m);
 async function ljCarrega() {
   const L = ui.lj || (ui.lj = {});
-  try { L.d = await Store.loja(); L.err = null; } catch (e) { if (!L.d) L.err = msgDe(e); }
+  try { L.d = await Store.loja(); L.err = null; zera('loja'); } catch (e) { if (!L.d) { L.err = msgDe(e); falha('loja', e, ljCarrega, () => { if (String(ui.modal || '').startsWith('lj')) render(); }); } }
   if (String(ui.modal || '').startsWith('lj')) render();
 }
 async function ljAcao(a, el) {
@@ -8571,7 +8579,7 @@ function updateDmBadge() {
 function chatRowsHtml() {
   if (!wide() && !atuOn()) return chatRowsCel();
   const c = chatState();
-  if (!c.list) return loadingBox;
+  if (!c.list) return espera('inbox');
   if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Puxe conversa com um colega', 'Mande um oi para quem você segue: pode ser uma dúvida de plantão, uma vaga ou só para trocar ideia.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
   /* pedidos de mensagem (de quem não segue você nem é seguido por você): ficam na aba Pedidos, fora da lista principal */
@@ -8848,7 +8856,7 @@ const chEsqMsgs = () => `<div class="cheskm" role="status" aria-label="Carregand
 
 function chatRowsCel() {
   const c = chatState();
-  if (!c.list) return chEsqLista();
+  if (!c.list) return falhas.inbox ? naoCarregou('inbox') : chEsqLista();
   if (!c.list.length) return `<div class="chvazio"><span class="chvic">${ic('send', 34)}</span><b>Comece uma conversa</b><p>Mande um oi para um colega: pode ser uma dúvida, uma vaga ou só para trocar ideia.</p><button class="btn gold" data-action="chat-new">Nova conversa</button></div>`;
   const peds = c.list.filter((x) => x.pedido === 'recebido'), normais = c.list.filter((x) => x.pedido !== 'recebido'), nl = normais.filter((x) => x.unread);
   const aba = c.aba === 'pedidos' || c.aba === 'naolidas' ? c.aba : 'conversas', lista = aba === 'pedidos' ? peds : aba === 'naolidas' ? nl : normais;
@@ -9134,14 +9142,20 @@ async function openChat(id, other) {
 }
 const setDms = (n) => { if (ui.user) ui.user[atuOn() ? 'ofcDms' : 'dms'] = n; };
 async function refreshDmCount() { try { const r = await Store.chats(); if (ui.user) { setDms(r.unread); updateDmBadge(); } return r; } catch { return null; } }
+function pintaInbox() {
+  const c = chatState();
+  if ((ui.modal === 'inbox' || (wide() && ui.modal === 'chat')) && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
+}
 async function loadInbox() {
   const c = chatState();
-  try { const r = await Store.chats(); c.list = r.chats; setDms(r.unread); } catch (e) {
+  if (falhas.inbox && !falhas.inbox.busy) { zera('inbox'); pintaInbox(); } /* abriu de novo: começa do "carregando" */
+  try { const r = await Store.chats(); c.list = r.chats; setDms(r.unread); zera('inbox'); } catch (e) {
     /* a confirmação de 24 h do modo UniRad venceu: volta à conta pessoal (igual ao resto do app), sem mostrar lista vazia */
     if (atuOn() && /Confirme a sua senha/.test(e.message || '')) { atuSet(false); ui.modal = null; ui.stk = []; render(); toast('A confirmação para atuar como UniRad venceu. Você voltou à sua conta pessoal.'); return; }
-    c.list = c.list || []; toast(msgDe(e));
+    /* já há conversas na tela: ficam, com o aviso curto. Sem nenhuma: "Não carregou", e nunca "Comece uma conversa" */
+    if (c.list && c.list.length) toast(msgDe(e)); else { c.list = null; falha('inbox', e, loadInbox, pintaInbox); }
   }
-  if ((ui.modal === 'inbox' || (wide() && ui.modal === 'chat')) && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
+  pintaInbox();
   updateDmBadge();
 }
 /* cada leitura da conversa ganha um número; só a mais recente atualiza a tela (resposta antiga atrasada é ignorada) */
