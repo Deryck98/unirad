@@ -5147,3 +5147,9 @@ html:root .cpab{display:flex;gap:8px;margin:10px 0 8px}html:root #gsheet .cpab>.
   .admc>div[style="height:16px"]{display:none}
   .admc .acard>.arow2:last-child{border-bottom:0;padding-bottom:0}
 }
+/* "Conselhos e leis" (v392), em Direitos */
+.clseu{padding:12px 14px;border-bottom:1px solid var(--line);font-size:var(--fs2);line-height:1.45}
+.clseu>b{display:block;color:var(--text)}.clseu p{margin:2px 0 0;color:var(--muted)}
+.clbloco .clbt{margin:12px 0 2px;text-decoration:none}
+.clbloco .drbtn{min-height:44px;white-space:normal}
+.clrod{margin:8px 2px 14px}

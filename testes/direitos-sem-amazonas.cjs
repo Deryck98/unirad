@@ -8,7 +8,7 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
   execSync('npx wrangler d1 execute unirad-db --local --command "DELETE FROM pw_log"', { cwd: ROOT, stdio: 'pipe' });
   const br = await chromium.launch(); let n = 0;
   const conta = async (nome, region) => { const c = await br.newContext(); let r; for (let i = 0; i < 6; i++) { r = await c.request.post(B + '/api/signup', { data: { idade: true, name: nome, email: `da${st}x${n++}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 8e4)) + 'T', role: 'Técnico em Radiologia', region, password: 'segredo123', consent: true, fill: 5000, anon: false } }); if (r.status() < 300) break; } const ck = /unirad_session=([^;]+)/.exec(r.headers()['set-cookie'])[1]; await c.close(); return ck; };
-  const sete = await conta('Celeste Moringa', 7), am = await conta('Nadir Cupuaçu', 19);
+  const sete = await conta('Celeste Moringa', 8), am = await conta('Nadir Cupuaçu', 19);
   const ver = async (ck, w, tema, semRegiao, escolhe) => {
     const c = await br.newContext({ ...devices['iPhone 13'], viewport: { width: w, height: 800 }, deviceScaleFactor: 1, serviceWorkers: 'block', reducedMotion: 'reduce' }); await c.addCookies([{ name: 'unirad_session', value: ck, url: B }]); c.setDefaultTimeout(9000);
     await c.addInitScript((t) => { const o = { 'unirad-tema': t, 'unirad-onb': '1', 'unirad-push-ask': String(Date.now()), unirad_feliz_visto: '2027', unirad_retro2026_x: '1' }; for (const k in o) localStorage.setItem(k, o[k]); }, tema);
@@ -29,8 +29,8 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
   const textos = (n, r) => check(`${n}: textos aprovados em A, B e C`, r.A.includes('O CRTR fiscaliza o exercício da profissão, mas não cobra salário: a cobrança de valores segue as vias trabalhistas.') && r.B.includes('Se na sua região não há sindicato registrado para a categoria, estes são os passos, resumidos:') && r.C.includes('Atraso é infração trabalhista (CLT, art. 459).') && /planalto/.test(r.C) && r.lado <= 0 && !r.erros.length, r);
   const combos = [[390, 'claro'], [390, 'escuro'], [360, 'claro'], [360, 'escuro']];
   const R7 = [], RA = []; for (const [w, t] of combos) { const [a, b] = await Promise.all([ver(sete, w, t), ver(am, w, t)]); R7.push(a); RA.push(b); }
-  combos.forEach(([w, t], i) => { const n = `${w} ${t}`; outras(`${n}, 7ª Região`, R7[i]); textos(`${n}, 7ª Região`, R7[i]); textos(`${n}, 19ª Região`, RA[i]); check(`${n}, 19ª Região: vê o aviso da convenção do Amazonas`, RA[i].D.includes(AVISO), RA[i].D);
-    regOutra(`${n}, 7ª Região`, R7[i], 'Na sua região, o registro é no CRTR da 7ª Região (AL e SE).'); reg19(`${n}, 19ª Região`, RA[i]); });
+  combos.forEach(([w, t], i) => { const n = `${w} ${t}`; outras(`${n}, 8ª Região`, R7[i]); textos(`${n}, 8ª Região`, R7[i]); textos(`${n}, 19ª Região`, RA[i]); check(`${n}, 19ª Região: vê o aviso da convenção do Amazonas`, RA[i].D.includes(AVISO), RA[i].D);
+    regOutra(`${n}, 8ª Região`, R7[i], 'Na sua região, o registro é no CRTR da 8ª Região (BA, AL e SE).'); reg19(`${n}, 19ª Região`, RA[i]); });
   const [s0, s19] = await Promise.all([ver(sete, 390, 'claro', true), ver(sete, 390, 'claro', true, 19)]);
   outras('sem região', s0); check('sem região, escolheu a 19ª na lista: passa a ver o aviso', s19.D.includes(AVISO), s19.D); regOutra('sem região', s0, 'O registro é feito no CRTR da sua região.'); reg19('sem região, escolheu a 19ª na lista', s19);
   console.log(`\n${ok} OK, ${ruim} falha(s)`); await br.close(); process.exit(ruim ? 1 : 0);

@@ -10,6 +10,7 @@ export const CENSO_META = 5000, CENSO_MIN = 10;
 export const CENSO_TEMAS = ['fisc', 'rt', 'prot', 'jorn', 'sal', 'reg', 'form'];
 /* fora as faixas de valor, a resposta é sempre uma destas duas */
 export const DUAS = { sim: ['Sim', 'Não'], conc: ['Concordo', 'Não concordo'] };
+import { regHoje } from './regioes.js';
 const DAY = 86400000, MEMO = 5 * 60000, G = 'censo', REGS = 19, SINO_K = 'censo_sino', SINO_CADA = 7 * DAY;
 let ok = false;
 export async function hasCenso(env) {
@@ -92,7 +93,7 @@ export async function censoApi(req, env, user, p, m, D) {
   if (p === '/api/censo' && m === 'GET') {
     if (!on) return json({ on: false });
     const l = [...(await votacoes(env)).values()].slice(0, 12), ids = l.map((v) => v.post_id), vt = await votados(env, user, ids), g = await gente(env), s = await soma(env, G), regs = {};
-    for (let r = 1; r <= REGS; r++) regs[r] = total(s[r]);
+    for (let r = 1; r <= REGS; r++) if (regHoje(r) === r) regs[r] = total(s[r]);
     return json({ on, ...((await hasPropostas(env)) ? { prop: true } : {}), gente: g, meta: CENSO_META, regs, vots: await Promise.all(l.map((v) => saida(env, user, v, vt.has(v.post_id), g, D, true))) });
   }
   if (p !== '/api/censo/voto' || m !== 'POST') return null;

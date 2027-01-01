@@ -9,7 +9,7 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
   const br = await chromium.launch(); let n = 0; sql('DELETE FROM pw_log');
   const conta = async (nome, region) => { const c = await br.newContext(); let r; for (let i = 0; i < 6; i++) { r = await c.request.post(B + '/api/signup', { data: { idade: true, name: nome, email: `pd${st}${W}${TEMA}x${n++}@exemplo.com`, crtr: String(10000 + Math.floor(Math.random() * 8e4)) + 'T', role: 'Técnico em Radiologia', region, password: 'segredo123', consent: true, fill: 5000, anon: false } }); if (r.status() < 300) break; } const ck = /unirad_session=([^;]+)/.exec(r.headers()['set-cookie'])[1], id = (await r.json()).user.id; await c.clearCookies(); await c.addCookies([{ name: 'unirad_session', value: ck, url: B }]);
     return { id, ck, post: async (u, d) => (await c.request.post(B + '/api' + u, { data: d || {} })).json().catch(() => ({})) }; };
-  const eu = await conta('Celeste Moringa', 7), par = await conta('Bento Graviola', 14), man = await conta('Nadir Cupuaçu', 19);
+  const eu = await conta('Celeste Moringa', 8), par = await conta('Bento Graviola', 14), man = await conta('Nadir Cupuaçu', 19);
   sql(`UPDATE users SET verified = 1, email_ok_at = 1 WHERE id IN ('${eu.id}','${par.id}','${man.id}'); UPDATE users SET is_admin = 1 WHERE id = '${eu.id}'`);
   const cur = `pd-${st}-${W}-${TEMA}`; sql(`INSERT INTO cursos (id, slug, user_id, titulo, descricao, modalidade, preco, link, estado, created_at, updated_at) VALUES ('${cur}', '${cur}', '${eu.id}', 'Posicionamento radiográfico sem medo para iniciantes', 'Curso de exemplo.', 'online', 9700, 'https://exemplo.com.br/curso', 'aprovado', ${st}, ${st})`);
   await par.post(`/users/${eu.id}/follow`); await eu.post(`/users/${par.id}/follow`); const cid = (await eu.post('/chats', { userId: par.id })).id; await eu.post(`/chats/${cid}/messages`, { text: 'Troca o plantão de sábado?' });
@@ -21,7 +21,7 @@ let ok = 0, ruim = 0; const check = (n, c, x = '') => { if (c) ok++; else ruim++
   /* A) Onde denunciar */
   const den = async (Q, x) => { const p = await abre(Q, x); await p.click('.nav [data-t=direitos]'); await p.waitForSelector('.drden'); await sleep(900); const r = await p.evaluate(() => { const e = [...document.querySelectorAll('.drden')], d = e[0]; return { t: d.textContent, l: [...d.querySelectorAll('a')].map((a) => a.href), todos: e.map((y) => y.textContent).join(' ') }; }); r.erros = p.erros; await p.context().close(); return r; };
   const [a7, a14, a19, a0] = await Promise.all([den(eu), den(par), den(man), den(eu, true)]);
-  check('7ª Região: mostra o CRTR da 7ª e nada da 19ª', /CRTR da 7ª Região \(AL e SE\)/.test(a7.t) && !/19|Manaus/.test(a7.todos) && a7.l.length === 1 && /conter\.gov\.br/.test(a7.l[0]), a7);
+  check('8ª Região: mostra o CRTR da 8ª e nada da 19ª', /CRTR da 8ª Região \(BA, AL e SE\)/.test(a7.t) && !/19|Manaus/.test(a7.todos) && a7.l.length === 2 && /crtr08\.org\.br/.test(a7.l[0]) && /conter\.gov\.br/.test(a7.l[1]), a7);
   check('14ª Região: mostra o site do CRTR 14', /CRTR da 14ª Região/.test(a14.t) && a14.l.some((l) => /crtr14/.test(l)) && !a14.l.some((l) => /crtr19/.test(l)), a14);
   check('19ª Região: continua com o site do CRTR 19', /CRTR da 19ª Região/.test(a19.t) && a19.l.some((l) => /crtr19/.test(l)), a19);
   check('sem região: só o caminho pelo CONTER', /No site do CONTER você encontra o CRTR da sua região/.test(a0.t) && !/\dª|undefined|null/.test(a0.t) && a0.l.length === 1, a0);
