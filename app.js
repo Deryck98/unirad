@@ -5,7 +5,7 @@ import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, V
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
-import { temporadaDe, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
+import { sabadoCarnaval, temporadaDe, arteFeliz, arteCartao, arteCarnaval, confetes, mascaraSvg, fogos, fogosLogos } from './temporadas.js';
 import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG, usaLista } from './semana.js';
 import { BINGO, BRINCA_BG, DIA_BARRAS, DIA_INICIO, DIA_LAUDOS, bingoCartela, bingoDia, bingoFalta, bingoFeitas, bingoTem, bingoTexto, diaDe, diaFrase, diaTexto } from './brincadeiras.js';
 import { INCIDENCIAS, incidenciaDe } from './incidencias.js';
@@ -2072,16 +2072,29 @@ function regPoe() {
    "Reduzir movimento" do celular: o enfeite aparece parado, sem fogos. Qualquer erro aqui = app normal. */
 const TMP_OFF = 'unirad_efeitos_off', TMP_VISTO = 'unirad_feliz_visto';
 const tmpLigado = () => celular() && !lsN(TMP_OFF);
-function tmpDe() { try { return tmpLigado() ? temporadaDe() : null; } catch { return null; } }
+/* VER A TEMPORADA ANTES DA HORA: o link /?festa=2027-02-06 (ou ...T11:59) muda só o relógio do enfeite, só para quem administra e só até recarregar o app. Nada é gravado */
+const tmpAgora = () => Date.now() + (ui.festa && ui.user && ui.user.admin ? ui.festa : 0);
+function tmpFesta(v) { const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?$/.exec(v || ''); if (!m) return; const d = new Date(+m[1], m[2] - 1, +m[3], m[4] ? +m[4] : 10, +m[5] || 0); ui.festa = d.getTime() - Date.now(); }
+function tmpDe() { try { return tmpLigado() ? temporadaDe(tmpAgora()) : null; } catch { return null; } }
+const tmpNome = () => ((tmpDe() || {}).id === 'carnaval' ? 'Carnaval' : 'Ano Novo'), ehCarn = (T) => !!T && T.efeito === 'confete';
 const tmpVirou = (T) => Date.now() >= T.vira;
 /* estrelinhas em volta do logo (o desenho dele não muda): piscam a temporada toda, com ou sem toque */
 const tmpBrilho = '<path d="M12 0c1 8 4 11 12 12-8 1-11 4-12 12-1-8-4-11-12-12C8 11 11 8 12 0z"/>';
-const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
+/* Carnaval: a máscara pendurada no fim do nome, duas serpentinas e confete em volta. O logo não muda */
+const carnTopo = (T) => `<span class="tmpnome cnn">${esc(T.topo)}</span>${mascaraSvg('tmpb cnm')}<svg class="cns e" viewBox="0 0 12 40" aria-hidden="true"><path d="M6 1q7 5 0 10t0 10 0 10 0 8"/></svg>${['a', 'b', 'c', 'd', 'e'].map((k) => `<i class="tmpb cnp ${k}" aria-hidden="true"></i>`).join('')}`;
+/* cartão do Carnaval no feed, no lugar da contagem do Ano Novo. O X vale pelo dia */
+function carnCartao(T) {
+  if (!inicioCheio() || atvFora('carnaval')) return ''; const [a, b] = T.fase === 1 ? ['Vem aí o Carnaval', 'Já dá para criar seu cartão'] : T.fase === 3 ? ['É Carnaval!', 'Crie seu cartão para postar'] : ['Último dia de confete', 'Ainda dá para criar um cartão'];
+  return `<section class="atv cdf cnf" data-k="carnaval" aria-label="${a}"><button type="button" class="atvg" data-action="tmp-cartao" aria-label="${a}. ${b}"><span class="cnch" aria-hidden="true">${mascaraSvg()}</span><span class="atvt"><b>${a}</b><small>${b}</small></span><span class="atvb">Criar</span></button>${atvX}</section>`;
+}
+/* enfeite do cartão do Desafio e do Plantão no feed: só o desenho; o toque e a função não mudam */
+const carnEnf = (k) => ((k === 'desafio' || k === 'termo') && ehCarn(tmpDe()) ? '<svg class="cne" viewBox="0 0 120 20" aria-hidden="true"><path d="M2 4q8 9 16 2t16 2 16-2 16 3" stroke="#ff4d8d"/><path d="M62 10q7-9 14-2t14-3 14 4" stroke="#ffb300"/><g stroke="none"><rect x="106" y="3" width="6" height="4" rx="1" fill="#37d67a" transform="rotate(28 109 5)"/><circle cx="52" cy="3" r="2.2" fill="#35b6ff"/><rect x="82" y="13" width="6" height="4" rx="1" fill="#8b3ddb" transform="rotate(-24 85 15)"/><circle cx="116" cy="14" r="2.2" fill="#ff4d8d"/></g></svg>' : '');
+const tmpTopo = (T) => ehCarn(T) ? carnTopo(T) : `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
 /* cartão do feed (depois da 1ª publicação): dias, horas, minutos e segundos até a virada. Some sozinho quando o ano vira.
    Tocar abre o "Cartão de Ano Novo" (também em Configurações, em Efeitos de datas) */
 const cdPartes = (T) => { const n = Math.max(0, Math.ceil((T.vira - Date.now()) / 1000)); return [[Math.floor(n / 86400), 'dia', 'dias'], [Math.floor(n / 3600) % 24, 'hora', 'horas'], [Math.floor(n / 60) % 60, 'min', 'min'], [n % 60, 'seg', 'seg']].map(([v, u, p]) => [String(v).padStart(2, '0'), v === 1 ? u : p]); };
 function cdCartao() {
-  const T = inicioCheio() && tmpDe(); if (!T || !T.contagem || T.fase === 1 || tmpVirou(T) || atvFora('ano')) return '';
+  const T = inicioCheio() && tmpDe(); if (ehCarn(T)) return carnCartao(T); if (!T || !T.contagem || T.fase === 1 || tmpVirou(T) || atvFora('ano')) return '';
   return `<section class="atv cdf" id="cdf" data-k="ano" aria-label="Contagem para ${T.ano}"><button type="button" class="atvg" data-action="tmp-cartao" aria-label="Contagem para ${T.ano}. Criar meu cartão de ${T.ano}: toque e veja o que dá para postar"><small>Faltam para ${T.ano}</small><span class="cdn">${cdPartes(T).map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('')}</span><span class="cdc" aria-hidden="true"><span class="cdb">Criar meu cartão de ${T.ano}${ic('chev', 15)}</span><small>Veja o que dá para postar</small></span></button>${atvX}</section>`;
 }
 /* o convite brilha de 6 em 6 segundos (uma luzinha lenta), no mesmo relógio da contagem: para em segundo plano, com janela aberta, fora da tela
@@ -2112,7 +2125,7 @@ function tmpTique() {
 document.addEventListener('visibilitychange', () => { document.documentElement.classList.toggle('tmpfora', document.hidden); if (document.hidden) clearTimeout(tmpT); else if (ui.user && tmpDe()) tmpTique(); });
 /* "Feliz 2027!": uma vez por aparelho, na virada ou na primeira abertura do dia 1º; só no Início, no alto da página e sem nada aberto */
 function tmpTalvez() {
-  const T = ui.user && tmpDe(); if (!T || T.fase !== 3 || !tmpVirou(T) || lsN(TMP_VISTO) === T.ano) return;
+  const T = ui.user && tmpDe(); if (!T || T.fase !== 3 || ehCarn(T) || !tmpVirou(T) || lsN(TMP_VISTO) === T.ano) return;
   if (ui.modal || ui.rootModal || ui.relog || ui.sair || ui.motivo || ui.tab !== 'inicio' || !ui.posts || window.scrollY > 200 || ui.pendingPost || ui.pendingUser || document.hidden) return;
   lsSet(TMP_VISTO, T.ano); tmpFeliz(T);
 }
@@ -2136,13 +2149,14 @@ function tmpLogoParado(host, g, src) { if (host.querySelector('.tmplgp')) return
 /* a cada 3 toques no logo, um foguete explode em logos (os fogos comuns continuam) */
 let tmpToques = 0;
 function tmpToque() {
-  tmpSolta(); if (reduceMotion() || !tmpDe() || ++tmpToques % 3 || document.querySelector('.tmpltela')) return;
+  tmpSolta(); if (reduceMotion() || !tmpDe() || ehCarn(tmpDe()) || ++tmpToques % 3 || document.querySelector('.tmpltela')) return;
   tmpLogo().then((src) => { const h = document.createElement('div'); h.className = 'tmpltela'; document.body.appendChild(h); fogosLogos(h, { src, focos: [[0.5, 0.36, 0]], fim: () => h.remove() }); }).catch(() => {});
 }
 /* fogos por cima da tela: não recebem toque e somem sozinhos */
 function tmpSolta(focos, ms) {
   if (reduceMotion() || !tmpDe() || document.querySelector('.tmpfogos')) return;
   const c = document.createElement('canvas'); c.className = 'tmpfogos'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c);
+  if (ehCarn(tmpDe())) { try { confetes(c, { ms: 2600, fim: () => c.remove() }); } catch { c.remove(); } return; }
   try { fogos(c, { ms, focos, claro: document.documentElement.dataset.theme !== 'dark' && ui.modal !== 'tmpfeliz', fim: () => c.remove() }); } catch { c.remove(); }
 }
 /* faíscas douradas: só depois que o ⚡ já acendeu; não mexem no botão nem no envio */
@@ -2150,14 +2164,15 @@ function tmpFaisca(id) {
   if (reduceMotion() || !tmpDe()) return;
   requestAnimationFrame(() => {
     const b = [...likeBtns(id)].find((x) => { const q = x.getBoundingClientRect(); return q.width && q.bottom > 0 && q.top < innerHeight; }), i = b && (b.querySelector('svg') || b); if (!i) return;
-    const q = i.getBoundingClientRect(), d = document.createElement('div'); d.className = 'tmpfa'; d.setAttribute('aria-hidden', 'true'); d.style.left = q.left + q.width / 2 + 'px'; d.style.top = q.top + q.height / 2 + 'px';
+    const q = i.getBoundingClientRect(), d = document.createElement('div'); d.className = ehCarn(tmpDe()) ? 'tmpfa cnfa' : 'tmpfa'; d.setAttribute('aria-hidden', 'true'); d.style.left = q.left + q.width / 2 + 'px'; d.style.top = q.top + q.height / 2 + 'px';
     d.innerHTML = Array.from({ length: 9 }, (_, n) => `<i style="--a:${n * 40}deg"></i>`).join(''); document.body.appendChild(d); setTimeout(() => d.remove(), 700);
   });
 }
 /* status publicado com o cartão: os fogos são soltos na hora por quem abre (a foto guardada é parada) */
-const tmpStFx = (s) => (s && s.image && s.stickers && s.stickers.fx === 'fogos' ? `<canvas class="tmpst"${tmpLigado() && !reduceMotion() ? '' : ' data-p="1"'} aria-hidden="true"></canvas>` : '');
+const tmpStFx = (s) => (s && s.image && s.stickers && ['fogos', 'confete'].includes(s.stickers.fx) ? `<canvas class="tmpst"${s.stickers.fx === 'confete' ? ' data-c="1"' : ''}${tmpLigado() && !reduceMotion() ? '' : ' data-p="1"'} aria-hidden="true"></canvas>` : '');
 function tmpStAnda(raiz) {
   const c = raiz && raiz.querySelector('canvas.tmpst'); if (!c || c.dataset.on) return; c.dataset.on = '1';
+  if (c.dataset.c) { if (c.dataset.p) return c.remove(); try { confetes(c, { repete: true, parado: () => raiz.classList.contains('paused') }); } catch { c.remove(); } return; }
   const host = c.parentElement, parado = () => raiz.classList.contains('paused'), T = celular() && temporadaDe(), img = host.querySelector('#stzone img') || host.querySelector('img');
   const segue = () => { if (!c.isConnected) return; if (c.dataset.p) return c.remove(); try { fogos(c, c.dataset.f ? { ms: 4100, focos: [[0.2, 0.2, 0], [0.8, 0.3, 350], [0.5, 0.14, 800], [0.15, 0.4, 1300], [0.85, 0.16, 1800], [0.35, 0.3, 2300], [0.65, 0.2, 2600]], parado, fim: () => c.remove() } : { repete: true, parado }); } catch { c.remove(); } };
   if (!T || !img || (ui.modal === 'tmpcartao' && !c.dataset.p && ui.tmpLgs === img.src)) return c.dataset.f ? c.remove() : segue(); /* no cartão: uma vez por desenho */
@@ -2167,7 +2182,7 @@ function tmpStAnda(raiz) {
 /* ---- cartão de Ano Novo: status (9:16) ou feed (4:5), com a frase do UniRad ou a da pessoa ---- */
 async function tmpAbreCartao() {
   const T = tmpDe(); if (!T) return;
-  ui.tmpc = { T, frase: T.frase, fmt: 'status' }; ui.shareOut = { id: 'tmp', url: SITE, alt: T.topo, outro: 'do UniRad', arq: `unirad-${T.ano}.jpg`, tx: T.topo, st: Store.mode === 'api', fx: 'fogos' };
+  ui.tmpc = { T, frase: T.frase, fmt: 'status' }; ui.shareOut = { id: 'tmp', url: SITE, alt: T.topo, outro: 'do UniRad', arq: `unirad-${ehCarn(T) ? 'carnaval-' : ''}${T.ano}.jpg`, tx: T.topo, st: Store.mode === 'api', fx: T.efeito };
   if (ui.modal === 'tmpfeliz') ui.modal = 'tmpcartao'; else openOver('tmpcartao'); /* da tela "Feliz 2027!": o cartão entra no lugar dela (voltar vai para o Início) */
   await tmpDesenha();
 }
@@ -2175,7 +2190,7 @@ async function tmpDesenha() {
   const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return; const n = c.n = (c.n || 0) + 1; s.err = ''; s.alt = `${c.T.topo}! ${c.mostra ? `${c.idade} anos. ` : ''}${c.frase}`; if (s.src) URL.revokeObjectURL(s.src); s.src = s.blob = s.file = null; render();
   try {
     const marca = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 200, text: false })));
-    const cv = c.niver ? arteNiver({ frase: c.frase, formato: c.fmt, marca, idade: c.mostra && c.idade >= IDADE_CARTAO ? c.idade : 0 }) : arteCartao({ ano: c.T.ano, frase: c.frase, formato: c.fmt, marca }), b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    const cv = c.niver ? arteNiver({ frase: c.frase, formato: c.fmt, marca, idade: c.mostra && c.idade >= IDADE_CARTAO ? c.idade : 0 }) : (ehCarn(c.T) ? arteCarnaval : arteCartao)({ ano: c.T.ano, frase: c.frase, formato: c.fmt, marca }), b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para gerar a imagem neste aparelho.');
     if (c.n !== n) return; /* já pediram outro */
     b._w = cv.width; b._h = cv.height; s.blob = b; s.file = new File([b], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(b); s.feed = c.niver ? `${c.mostra ? `Hoje faço ${c.idade} anos` : 'Hoje é meu aniversário'}! 🎂 ${c.frase}` : `${c.T.topo}! ${c.frase}`;
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
@@ -2186,16 +2201,16 @@ function modalTmpCartao() {
   const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return ''; const fd = c.fmt === 'feed';
   const img = s.err ? `<div class="naocar"><p><b>Não deu certo.</b>${esc(s.err)}</p><button class="btn" data-action="tmp-denovo">Tentar de novo</button></div>`
     : !s.src ? `<div class="tmpcv ${fd ? 'fd' : ''} indo" role="status"><i class="bspin" aria-hidden="true"></i> Montando seu cartão…</div>`
-    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}">${c.niver ? '' : `<canvas class="tmpst"${fd ? ' data-f="1"' : ''}${reduceMotion() ? ' data-p="1"' : ''} aria-hidden="true"></canvas>`}</div>`;
+    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}">${c.niver ? '' : `<canvas class="tmpst"${ehCarn(c.T) ? ' data-c="1"' : ''}${fd ? ' data-f="1"' : ''}${reduceMotion() ? ' data-p="1"' : ''} aria-hidden="true"></canvas>`}</div>`;
   const off = s.src && !s.stBusy ? '' : ' disabled';
-  return sheet(c.niver ? 'Cartão de aniversário' : 'Cartão de Ano Novo', `<div class="sobox tmpc${c.niver ? ' nvc' : ''}"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
+  return sheet(c.niver ? 'Cartão de aniversário' : ehCarn(c.T) ? 'Cartão de Carnaval' : 'Cartão de Ano Novo', `<div class="sobox tmpc${c.niver ? ' nvc' : ''}"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
     ${img}<button type="button" class="btn out sm tmptr" data-action="tmp-frase">${ic('edit', 18)} Trocar a frase</button>${c.niver && c.idade >= IDADE_CARTAO ? `<label class="lrow nvid"><span>Mostrar minha idade no cartão</span><input type="checkbox" class="sw" data-action="niver-idade" ${c.mostra ? 'checked' : ''}></label>` : ''}
     ${s.st ? (fd ? `<button class="btn big" data-action="so-feed"${off}>${ic('plus', 20)} Publicar no feed</button>` : `<button class="btn big" data-action="so-status"${off}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>`) : ''}
     <button class="btn big out" data-action="retro-share"${off}>${ic('out', 20)} Compartilhar fora do app</button></div>`);
 }
 function modalTmpFrase() {
   const c = ui.tmpc; if (!c) return '';
-  return sheet('Trocar a frase', `<div class="sobox"><textarea id="tmpfr" class="input" rows="3" maxlength="80" aria-label="Sua frase" enterkeyhint="done">${esc(c.frase)}</textarea><p class="muted small tmpct"><span>Aparece no cartão</span><span id="tmpfrn">${c.frase.length}/80</span></p>
+  return sheet('Trocar a frase', `<div class="sobox">${c.T.frases ? `<div class="cnfs" role="group" aria-label="Frases prontas">${c.T.frases.map((f, i) => `<button type="button" class="${f === c.frase ? 'on' : ''}" aria-pressed="${f === c.frase}" data-action="tmp-fr" data-i="${i}">${esc(f)}</button>`).join('')}</div><p class="muted small cnou">Ou escreva a sua:</p>` : ''}<textarea id="tmpfr" class="input" rows="3" maxlength="80" aria-label="Sua frase" enterkeyhint="done">${esc(c.frase)}</textarea><p class="muted small tmpct"><span>Aparece no cartão</span><span id="tmpfrn">${c.frase.length}/80</span></p>
     <button class="btn big" data-action="tmp-usar">Usar esta frase</button><button class="btn big out" data-action="tmp-padrao">Usar a frase do UniRad</button></div>`);
 }
 document.addEventListener('input', (e) => { if (e.target.id === 'tmpfr') { const n = document.getElementById('tmpfrn'); if (n) n.textContent = `${e.target.value.length}/80`; } });
@@ -2266,7 +2281,9 @@ function niverLe(d) {
 }
 async function niverGuarda(v) { const r = await Store.niverSalva(v); ui.niv = { nasc: v }; if (ui.user) ui.user.niver = r.niver; }
 MODAIS_EXTRA.nivfeliz = () => modalNivFeliz(); VOLTA_UM.add('nivfeliz');
-const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Brilhos e fogos em dias especiais, como o Ano Novo.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>${tmpDe() ? `<button type="button" class="lrow tmpcfg" data-action="tmp-cartao"><span>Criar cartão de Ano Novo</span>${ic('chev', 18)}</button>` : ''}`;
+const TMP_MES = ['jan', 'fev', 'mar'], tmpLista = () => { const h = new Date(tmpAgora()), T = temporadaDe(+h), s0 = sabadoCarnaval(h.getFullYear()), s = h > new Date(s0.getFullYear(), s0.getMonth(), s0.getDate() + 4, 12) ? sabadoCarnaval(h.getFullYear() + 1) : s0, d = (n) => { const x = new Date(s.getFullYear(), s.getMonth(), s.getDate() + n); return `${x.getDate()} ${TMP_MES[x.getMonth()]}`; }, off = !!lsN(TMP_OFF);
+  return `<ul class="tmpls${off ? ' off' : ''}">${[['carnaval', mascaraSvg(), 'Carnaval', `${d(-3)} a ${d(4)}`], ['ano-novo', `<svg viewBox="0 0 24 24" aria-hidden="true" fill="#f5b301">${tmpBrilho}</svg>`, 'Ano Novo', '29 dez a 2 jan']].map(([k, i, n, q]) => `<li>${i}<span>${n}<small class="muted">${q}</small></span>${T && T.id === k && !off ? '<em>Agora</em>' : ''}</li>`).join('')}</ul>`; };
+const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Enfeites em dias especiais. Liga e desliga sozinho.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>${tmpLista()}${tmpDe() ? `<button type="button" class="lrow tmpcfg" data-action="tmp-cartao"><span>Criar cartão de ${tmpNome()}</span>${ic('chev', 18)}</button>` : ''}`;
 /* abre "Relatar atraso" (do mural, de um local ou do convite do Início) */
 async function abreRelato() {
   ui.dsel = {}; ui.dy = new Date().getFullYear();
@@ -4768,9 +4785,9 @@ const radLivre = (k) => temPlanoC() || FIG_TEMP_T.some((x) => x[0] === k) || RAD
 /* figurinhas no chat e nos comentários: 6 grátis para todos (as 5 do status + Café e contraste); as outras com cadeado.
    O servidor confere o plano de novo (worker/figs.js). */
 /* figurinhas da temporada: grátis para todos; só aparecem na bandeja durante a data. As já enviadas continuam aparecendo */
-const FIG_TEMP = { 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_PLT = [['plhoje', 'No plantão hoje'], ['plnoite', 'Plantão noturno (coruja)'], ['plfolga', 'Folga: avental descansando'], ['plvivi', 'Sobrevivi ao plantão (bateria)']], /* pacote Plantão: grátis para todos, o ano todo */ FIG_BNG = [['bicafe', 'O café esfriou'], ['bichassi', 'Chassi sumiu'], ['bilaudo', 'Cadê o laudo? (esperando)'], ['biextra', 'Plantão extra'], ['biposic', 'Posição perfeita de primeira'], ['bicolega', 'Colega salvou o dia']], /* pacote Bingo do plantão: também grátis */ FIG_TEMP_T = [...Object.values(FIG_TEMP).flat(), ...FIG_PLT, ...FIG_BNG];
+const FIG_TEMP = { carnaval: [['cvchapa', 'Raio-X do Carnaval'], ['cvbloco', 'Bloco do raio-X'], ['cvpula', 'Inspira, segura e pula'], ['cvavental', 'Fantasia do dia: avental'], ['cvconfete', 'É confete, não artefato'], ['cvplantao', 'Plantão de Carnaval'], ['cvfolga', 'Folga de Carnaval'], ['cvquarta', 'Quarta-feira: cadê o café?']], 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_PLT = [['plhoje', 'No plantão hoje'], ['plnoite', 'Plantão noturno (coruja)'], ['plfolga', 'Folga: avental descansando'], ['plvivi', 'Sobrevivi ao plantão (bateria)']], /* pacote Plantão: grátis para todos, o ano todo */ FIG_BNG = [['bicafe', 'O café esfriou'], ['bichassi', 'Chassi sumiu'], ['bilaudo', 'Cadê o laudo? (esperando)'], ['biextra', 'Plantão extra'], ['biposic', 'Posição perfeita de primeira'], ['bicolega', 'Colega salvou o dia']], /* pacote Bingo do plantão: também grátis */ FIG_TEMP_T = [...Object.values(FIG_TEMP).flat(), ...FIG_PLT, ...FIG_BNG];
 const figTemp = () => { const T = tmpDe(); return (T && FIG_TEMP[T.id]) || []; };
-const figTempH = (cls, a, d) => [['Ano Novo', figTemp()], ['Plantão', FIG_PLT], ['Bingo do plantão', FIG_BNG]].map(([t, l]) => (l.length ? `<h4 class="sxradh figtemp">${t} <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : '')).join('');
+const figTempH = (cls, a, d) => [[tmpNome(), figTemp()], ['Plantão', FIG_PLT], ['Bingo do plantão', FIG_BNG]].map(([t, l]) => (l.length ? `<h4 class="sxradh figtemp">${t} <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : '')).join('');
 const FIG6 = [...RAD_GRATIS, 'cafe'];
 const figLivre = (k) => FIG_TEMP_T.some((x) => x[0] === k) || FIG6.includes(k) || (RAD_FIGS.some((x) => x[0] === k) ? temPlanoC() : temPlusC());
 const figKey = (t) => { const m = /^\[fig:([a-z0-9]{2,20})\]$/.exec(String(t || '')); return m && radNome(m[1]) ? m[1] : ''; };
@@ -6121,7 +6138,7 @@ function atvPar() {
   const d = atvDia(), l = ATV_ORDEM.map((_, j) => ATV_ORDEM[(d + j) % 3]); return [ATV.quiz.tem() ? 'quiz' : '', l.find((k) => ATV[k].tem()) || ''];
 }
 const atvX = `<button type="button" class="atvx" data-action="atv-x" aria-label="Dispensar por hoje">${ic('x', 16)}</button>`;
-const atvHtml = (k, t, d, b, a, i = k) => `<section class="atv" data-k="${k}" aria-label="${esc(t)}"><button type="button" class="atvg" data-action="${a}"><i>${atvTraco(ATV_IC[i])}</i><span class="atvt"><small>${esc(t)}</small><b>${esc(d)}</b></span><span class="atvb">${b}</span></button>${atvX}</section>`;
+const atvHtml = (k, t, d, b, a, i = k) => `<section class="atv" data-k="${k}" aria-label="${esc(t)}">${carnEnf(k)}<button type="button" class="atvg" data-action="${a}"><i>${atvTraco(ATV_IC[i])}</i><span class="atvt"><small>${esc(t)}</small><b>${esc(d)}</b></span><span class="atvb">${b}</span></button>${atvX}</section>`;
 const atvCartao = (k) => (!k || atvFora(k) || ATV[k].fez() ? '' : atvHtml(k, ...ATV[k].h()));
 /* na lista do raiozinho: o quiz do dia, TODO DIA, para quem ainda não jogou (mesmo X do feed); jogou, some. Montado no aparelho: nada é gravado.
    No máximo um aviso de atividade por dia, e o quiz tem prioridade: enquanto ele está na lista, o Desafio da semana que chegou hoje espera
@@ -7350,7 +7367,7 @@ function cvCartao(cv, foto) {
     ${cv.disponivel ? `<div class="cvdisp">${ic('check', 14)} Disponível para o mercado</div>` : ''}${cv.resumo ? `<p class="cvres">${esc(cv.resumo)}</p>` : ''}${cv.bio ? `<p class="cvbio">${esc(cv.bio)}</p>` : ''}${sec('Formação', cv.formacao || [])}${sec('Locais de trabalho', cv.locais || [])}
     ${!(cv.formacao || []).length && !(cv.locais || []).length && !cv.bio && !cv.resumo ? '<p class="muted small">Nada marcado para mostrar ainda.</p>' : ''}`;
 }
-async function abreCvMeu() {
+async function abrehCarnMeu() {
   ui.cvm = null; if (ui.modal) openOver('cvmeu'); else openModal('cvmeu');
   try { ui.cvm = await Store.cvMeu(); } catch (e) { ui.cvm = { err: msgDe(e) }; }
   if (ui.modal === 'cvmeu') render();
@@ -7443,14 +7460,14 @@ function modalTurbo() {
 }
 MODAIS_EXTRA.turbo = () => modalTurbo(); MODAIS_EXTRA.cvint = () => modalCvInt(); MODAIS_EXTRA.cvped = () => modalCvPed(); MODAIS_EXTRA.cvpeds = () => modalCvPeds();
 VOLTA_UM.add('cvint'); VOLTA_UM.add('cvped'); VOLTA_UM.add('cvpeds'); VOLTA_UM.add('turbo');
-async function abreCv(slug) {
+async function abrehCarn(slug) {
   ui.cvv = {}; if (ui.modal) openOver('cv'); else openModal('cv');
   try { ui.cvv.cv = (await Store.cvVer(slug)).cv; } catch (e) { ui.cvv.err = msgDe(e); }
   if (ui.modal === 'cv') render();
 }
 MODAIS_EXTRA.cvmeu = () => modalCvMeu(); MODAIS_EXTRA.cv = () => modalCv(); VOLTA_UM.add('cvmeu'); VOLTA_UM.add('cv');
 async function cvAcao(a, el) {
-  if (a === 'cv-meu') { await abreCvMeu(); return true; }
+  if (a === 'cv-meu') { await abrehCarnMeu(); return true; }
   if (a === 'cv-copiar' || a === 'cv-share') {
     const url = cvLink(el.dataset.s || (ui.cvm && ui.cvm.slug));
     if (a === 'cv-share' && navigator.share) { try { await navigator.share({ title: 'Meu currículo no UniRad', url }); } catch { /* cancelado */ } return true; }
@@ -10602,7 +10619,7 @@ function nav() {
   return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && atrN() ? '' : 'hidden'}>${api && atrN() ? (atrN() > 9 ? '9+' : atrN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || avUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
 }
 function header() {
-  const api = Store.mode === 'api', T = tmpDe();
+  const api = Store.mode === 'api', T0 = tmpDe(), T = ehCarn(T0) && ui.tab !== 'inicio' ? null : T0; /* Carnaval: só no Início. Atrasos, Direitos e o resto ficam sérios */
   return `<header class="top topc${T ? ` tmp f${T.fase}` : ''}"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b>${T ? tmpTopo(T) : ''}</button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${bellN() ? '' : 'hidden'}>${bellN() > 9 ? '9+' : bellN() || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms && !atuOn() ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
 }
 /* ---- botão voltar do celular: volta uma tela dentro do app ---- */
@@ -11100,7 +11117,7 @@ async function openGo(go) {
   if (k === 'meuscursos') { ui.cuMeus = null; ui.cuDel = null; openModal('meuscursos'); return cuMeusCarrega(); }
   if (k === 'loja' && /^[a-z0-9-]{1,80}$/.test(id || '')) return abreLoja(id);
   if (k === 'curso' && /^[a-z0-9-]{1,80}$/.test(id || '')) { ui.pubCurso = null; return abreCurso(id); }
-  if (k === 'cv' && /^[a-z0-9-]{1,60}$/.test(id || '')) { ui.pubCv = null; return abreCv(id); }
+  if (k === 'cv' && /^[a-z0-9-]{1,60}$/.test(id || '')) { ui.pubCv = null; return abrehCarn(id); }
   if (k === 'nota' && /^(conter|crtr-\d{1,2})$/.test(id || '')) {
     /* nota do conselho: o CRTR de outra região não aparece para quem é de outra; mostra a nota do seu */
     if (!ui.councils) { try { ui.councils = (await Store.councils()).councils; } catch { return; } }
@@ -12148,6 +12165,7 @@ async function cliques(ev) {
     if (a === 'niver-inicio') { const n = 1 + (ui.stk || []).length; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); render(); if (ui.tab !== 'inicio') { ui.tab = 'inicio'; render(); refresh({ quiet: true }); } return; }
     if (a === 'niver-apagar') { el.disabled = true; try { await niverGuarda(''); } catch (e) { el.disabled = false; toast(msgDe(e)); return; } const f = el.closest('form'); if (ui.formIni && ui.formIni.k === 'editprofile') { const o = ['nd', 'nm', 'na'], j = JSON.parse(ui.formIni.v); o.forEach((k) => { f[k].value = ''; if (k in j) j[k] = ''; }); ui.formIni.v = JSON.stringify(j); } if (ui.pfDraft) for (const k of ['nd', 'nm', 'na']) ui.pfDraft[k] = ''; el.disabled = false; el.hidden = true; toast('Data apagada.'); return; }
     if (a === 'tmp-cartao') return tmpAbreCartao();
+    if (a === 'tmp-fr') { const t = document.getElementById('tmpfr'), c = ui.tmpc; if (!t || !c) return; t.value = c.T.frases[+el.dataset.i]; t.dispatchEvent(new Event('input', { bubbles: true })); for (const b of el.parentElement.children) { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); } return; }
     if (a === 'tmp-denovo') return tmpDesenha();
     if (a === 'tmp-fmt') { if (!ui.tmpc || ui.tmpc.fmt === el.dataset.k) return; ui.tmpc.fmt = el.dataset.k; return tmpDesenha(); }
     if (a === 'tmp-frase') return openOver('tmpfrase');
@@ -13425,6 +13443,7 @@ let SPLASH = null;
   try { const cm = location.pathname.match(/^\/curso\/([a-z0-9-]{1,80})\/?$/); if (cm) { ui.pendingGo = 'curso:' + cm[1]; ui.pubCurso = { slug: cm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const sm = location.pathname.match(/^\/s\/([0-9a-f-]{36})$/); if (sm) { ui.pendingPost = sm[1]; ui.pubView = { id: sm[1] }; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const pp = new URLSearchParams(location.search).get('post'); if (pp) { if (/^[0-9a-f-]{36}$/.test(pp)) ui.pendingPost = pp; history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
+  try { const f = new URLSearchParams(location.search).get('festa'); if (f) { tmpFesta(f); history.replaceState(null, '', '/'); } } catch { /* ignorado */ }
   try { const g = new URLSearchParams(location.search).get('go'); if (g) { ui.pendingGo = g; history.replaceState(null, '', location.pathname); } } catch { /* ignorado */ }
   try { rt = new URLSearchParams(location.search).get('reset'); if (rt) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }
   let cf = ''; try { cf = new URLSearchParams(location.search).get('confirma') || ''; if (cf) history.replaceState(null, '', location.pathname); } catch { /* ignorado */ }

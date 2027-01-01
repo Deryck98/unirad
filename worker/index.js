@@ -2035,8 +2035,8 @@ async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1 
 async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
 const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
 const RAD_PLUS = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10)$/; /* pacote extra: só Plus */
-const RAD_FIG = /^rad:(bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
-const RAD_GRATIS = /^rad:(bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…), as do Plantão (pl…), as do Bingo (bi…) e 5 da radiologia */
+const RAD_FIG = /^rad:(cvchapa|cvbloco|cvpula|cvavental|cvconfete|cvplantao|cvfolga|cvquarta|bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+const RAD_GRATIS = /^rad:(cvchapa|cvbloco|cvpula|cvavental|cvconfete|cvplantao|cvfolga|cvquarta|bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…), as do Plantão (pl…), as do Bingo (bi…) e 5 da radiologia */
 const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
 /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
 /* "Qual o motivo?" de perfil, post e comentário */
@@ -2385,14 +2385,14 @@ function storyStickers(b, foto, post = false) {
   }
   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
   if (!out.length && !men.length) return null;
-  const js = JSON.stringify({ w: num(b.w, 100, 4000), h: num(b.h, 100, 8000), items: out, ...(men.length ? { men } : {}), ...(foto && b.fx === 'fogos' ? { fx: 'fogos' } : {}), ...(foto && b.rev ? { rev: 1 } : {}) }); /* rev: "Revelar a chapa" (quem vê segura para a foto aparecer) */ /* fx: cartão de data especial; o app solta os fogos por cima da foto */
+  const js = JSON.stringify({ w: num(b.w, 100, 4000), h: num(b.h, 100, 8000), items: out, ...(men.length ? { men } : {}), ...(foto && ['fogos', 'confete'].includes(b.fx) ? { fx: b.fx } : {}), ...(foto && b.rev ? { rev: 1 } : {}) }); /* rev: "Revelar a chapa" (quem vê segura para a foto aparecer) */ /* fx: cartão de data especial; o app solta os fogos por cima da foto */
   if (js.length > STK_MAX) throw bad('Adesivos demais neste status.');
   return js;
 }
 /* o que a tela recebe: os adesivos sem a lista de marcados */
 function stickersOut(v) {
   if (!v) return null;
-  try { const o = JSON.parse(v); const it = o && Array.isArray(o.items) ? o.items.filter((x) => x.k !== 'venda') : []; /* o botão de venda sai à parte, e só com o plano valendo (vendaOut) */ return it.length ? { w: o.w, h: o.h, items: it, ...(o.fx === 'fogos' ? { fx: o.fx } : {}), ...(o.rev ? { rev: 1 } : {}) } : null; } catch { return null; }
+  try { const o = JSON.parse(v); const it = o && Array.isArray(o.items) ? o.items.filter((x) => x.k !== 'venda') : []; /* o botão de venda sai à parte, e só com o plano valendo (vendaOut) */ return it.length ? { w: o.w, h: o.h, items: it, ...(['fogos', 'confete'].includes(o.fx) ? { fx: o.fx } : {}), ...(o.rev ? { rev: 1 } : {}) } : null; } catch { return null; }
 }
 
 async function createStory(req, env, user) {
