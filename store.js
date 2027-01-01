@@ -295,6 +295,7 @@ const api = {
   anuncios() { return call('GET', '/anuncios'); },
   anVistos(ids, l) { return call('POST', '/anuncios/vistos', { ids, ...(l ? { l } : {}) }); },
   anToque(id, l) { return call('POST', `/anuncios/${id}/toque`, l ? { l } : {}); },
+  anInterage(id) { return call('POST', `/anuncios/${id}/interagiu`); },
   anOculta(id, v) { return call('POST', `/anuncios/${id}/ocultar`, { v }); },
   anDenuncia(id, motivo) { return call('POST', `/anuncios/${id}/denunciar`, { motivo }); },
   anMeus() { return call('GET', '/anuncios/meus'); },
