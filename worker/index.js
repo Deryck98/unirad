@@ -2205,7 +2205,7 @@ async function userStories(env, user, uid) {
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...vendaOut({ ...x, meu: own }) };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...vendaOut({ ...x, meu: own, minhaReg: user.region }) };
     if (x.post_id && x.p_author) { const poll = enqDe(x.p_poll); st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -2267,7 +2267,7 @@ async function listStories(env, user, ctx, brasil = false) {
     const vaga = !!ads && ads.has(r.id), tier = r.pri === 1.5 ? (vaga ? 1.5 : r.sreg === user.region ? 2 : 3) : r.pri;
     if (ads && r.adok && !isMine && r.pri !== 1 && !vaga) continue;
     /* status anônimo de outra pessoa: só a hora cheia (o minuto exato não sai do servidor, como nos posts anônimos) */
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}), ...vendaOut({ ...r, meu: isMine }) };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}), ...vendaOut({ ...r, meu: isMine, minhaReg: user.region }) };
     if (r.post_id && r.p_author) {
       const poll = enqDe(r.p_poll);
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };

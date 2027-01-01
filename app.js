@@ -663,7 +663,7 @@ function menuSheet() {
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
   const mv = m.mover ? `<button class="mi ccmi" data-action="cc-mover"><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Mover para Concursos</b><small class="muted">Muda o tipo, sem apagar nada</small></span></button>` : '';
   const adp = (!m.mine || m.ad) && m.kind === 'post' && (findPost((x) => x.id === m.id) || {}).ad;
-  const items = adp ? it('pt-porque', 'alert', 'Por que estou vendo isso?') + it('pt-oculta', 'eyeoff', 'Ocultar anúncio') + (adp.meu ? it('pt-painel', 'chart', 'Ir ao painel do anunciante') : it('pt-den', 'flag', 'Denunciar', 'danger')) : mv + (m.mine
+  const items = adp ? ptMenu(adp.meu) : mv + (m.mine
     ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' && !(m.kind === 'comment' && figKey(m.text)) ? it('menu-edit', 'edit', 'Editar') : '') + (m.turbo ? it('menu-turbo', 'bolt', m.turbo === 'on' ? 'Em destaque agora' : 'Turbinar post (Plus)') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
     : (cbDe(findPost((x) => x.id === m.id)).some((x) => x.me) ? it('cb-sair', 'sair', 'Sair da colaboração') : '') + it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
@@ -2726,7 +2726,8 @@ function ptBloco(x) {
   const [i, t, c] = PT_EST[x.estado] || PT_EST.fila, lk = x.tipo === 'link', b = x.botao, tit = lk ? 'Botão do status: ' + ptDest(x.u || x.alvo) : x.titulo;
   return `<section class="ptbl" data-id="${esc(x.id)}"><div class="ptad">${ptMini(x, x.tipo)}<span><b>${esc(tit)}</b><small>${{ post: 'Publicação', curso: 'Curso', loja: 'Produto da Loja', video: 'Vídeo', link: 'Endereço conferido uma vez' }[x.tipo]}${lk ? '' : ` · ${ptOnde(x)} · ${x.br ? 'Brasil todo' : 'Minha região'}`}</small><em class="ptest${c}">${ic(i, 14)} ${x.cursoFora && x.estado === 'ar' ? 'Fora do ar: o curso saiu da vitrine' : t}</em></span></div>
     ${x.motivo && x.estado === 'recusado' ? `<p class="ptnota"><span>Motivo: ${esc(x.motivo)}</span></p>` : ''}${x.estado === 'fila' ? '<p class="ptnota"><span>O UniRad confere antes de entrar no ar. Você recebe um aviso no sino.</span></p>' : ''}
-    <h4 class="pth">Últimos 7 dias</h4><div class="ptk"><div><b>${nMil(x.vistas)}</b><small>${x.vistas === 1 ? 'aparição' : 'aparições'}</small></div><div><b>${nMil(x.toques)}</b><small>${x.toques === 1 ? 'toque' : 'toques'} em "${esc(b)}"</small></div><div><b>${ptCem(x)}</b><small>toques a cada 100 aparições</small></div></div>${lk || !x.ni ? '' : `<p class="ptsep">${x.inicio || x.ni[0] ? `<span>${ptN('Início:', x.ni)}</span>` : ''}${x.status || x.ns[0] ? `<span>${ptN('Status:', x.ns)}</span>` : ''}</p>`}
+    <h4 class="pth">Últimos 7 dias</h4><div class="ptres">${ic('chart', 24)}<span><b>${nMil(x.toques)}</b> ${x.toques === 1 ? 'toque' : 'toques'}<small>No botão "${esc(b)}"</small></span></div>
+    <div class="ptk">${[['alc', x.vistas && !x.alc ? '–' : nMil(x.alc || 0), 'Alcance', 'pessoas diferentes'], ['vis', nMil(x.vistas), 'Aparições', 'vezes que apareceu'], ['freq', x.vistas && !x.alc ? '–' : (x.freq || 0).toLocaleString('pt-BR'), 'Frequência média', 'aparições por pessoa'], ['cem', ptCem(x), 'Toques', 'a cada 100 aparições']].map(([k, n, t, s]) => `<div data-k="${k}"><b>${n}</b><small><strong>${t}</strong>${s}</small></div>`).join('')}</div>${x.desde ? `<p class="ptdesde">${ic('clock', 15)}<span>Alcance e frequência contam desde ${esc(x.desde)}.</span></p>` : x.vistas && !x.alc ? `<p class="ptdesde">${ic('clock', 15)}<span>Alcance e frequência começam a contar na próxima aparição.</span></p>` : ''}${lk || !x.ni ? '' : `<p class="ptsep">${x.inicio || x.ni[0] ? `<span>${ptN('Início:', x.ni)}</span>` : ''}${x.status || x.ns[0] ? `<span>${ptN('Status:', x.ns)}</span>` : ''}</p>`}
     <div class="ptbts">${lk || (ui.ptD && !ui.ptD.destaque) ? '' : `<button type="button" class="btn out" data-action="pt-edita" data-id="${esc(x.id)}">Editar</button>`}${!lk && (x.estado === 'ar' || x.estado === 'pausado') ? `<button type="button" class="btn out" data-action="pt-pausa" data-id="${esc(x.id)}" data-v="${x.estado === 'ar' ? 1 : 0}">${x.estado === 'ar' ? 'Pausar' : 'Voltar ao ar'}</button>` : ''}<button type="button" class="btn out danger" data-action="pt-exclui" data-id="${esc(x.id)}">Excluir</button></div></section>`;
 }
 function modalPtPainel() {
@@ -2734,7 +2735,7 @@ function modalPtPainel() {
   const pr = (ui.cuMeus || {}).preco, no = D.anuncios;
   const topo = D.desligado ? '<p class="ptin">Seus anúncios foram desligados pelo UniRad.</p>' : D.destaque ? '' : `<p class="ptin">${no.length ? 'Seu plano Destaque não está ativo: seus anúncios ficam fora do ar até ele voltar.' : `Anunciar faz parte do plano <b>Destaque</b>${pr != null ? `: ${cuPreco(pr)} por mês` : ''}, com o 1º mês grátis.`} Peça na tela anterior, em Meus cursos.</p>`;
   return sheet('Painel do anunciante', `${topo}${D.poucos && D.destaque && !D.desligado ? ptPoucos() : ''}
-    ${D.destaque && !D.desligado ? `<button type="button" class="btn ptnovo" data-action="pt-criar">${ic('plus', 18)} Criar anúncio</button>` : ''}
+    ${D.destaque && !D.desligado ? `<button type="button" class="btn ptnovo" data-action="pt-criar">${ic('plus', 18)} Criar anúncio</button>` : ''}${no.length && !D.oficial ? '<p class="ptmeu">O que você vê ou toca nos seus anúncios não entra nestes números.</p>' : ''}
     ${no.length ? no.map(ptBloco).join('') : D.destaque ? emptyState('chart', 'Nenhum anúncio ainda', 'Crie o primeiro: o UniRad confere e ele entra no ar.') : ''}
     ${D.oficial ? '<h4 class="pth">Regras destes anúncios</h4><ul class="ptreg"><li>Quem já comprou a Colinha não vê o anúncio dela.</li><li>Quem só passa vê um anúncio do UniRad por dia, somando o Início, o status e as duas Colinhas. Quem abre ou toca no botão pode ver o mesmo até 3 vezes.</li><li>Você também vê estes anúncios, e isso não entra nos números.</li><li>Mesmo peso de um plano Destaque comum: a conta oficial não passa na frente de ninguém.</li></ul>' : ''}`);
 }
@@ -2775,13 +2776,29 @@ function modalPtCriar() {
 }
 document.addEventListener('input', (e) => { const c = ui.ptC, i = e.target && e.target.id; if (!c || (i !== 'ptZap' && i !== 'ptLink')) return; c[i === 'ptZap' ? 'zap' : 'link'] = e.target.value; c.err = ''; const x = document.getElementById('ptErr'); if (x) x.textContent = ''; });
 MODAIS_EXTRA.ptpainel = () => modalPtPainel(); MODAIS_EXTRA.ptcriar = () => modalPtCriar();
-MODAIS_EXTRA.ptporque = () => {
-  const p = ui.ptW, d = p && p.ad; if (!d) return sheet('Por que estou vendo isso?', '');
-  return sheet('Por que estou vendo isso?', `<p class="ptin">${p.official ? `O <b>UniRad</b> está divulgando ${d.tipo === 'loja' ? 'um produto da Loja' : 'esta publicação'}.` : `<b>${esc(p.author)}</b> tem um plano para mostrar ${d.tipo === 'curso' ? 'este curso' : 'esta publicação'} a mais pessoas.`} Você viu porque:</p>
-    <ul class="ptreg"><li>O anúncio é para ${d.br ? '<b>todo o Brasil</b>' : `a <b>sua região</b> (${esc(svReg(ui.user.region))})`}.</li><li>Você é da área de <b>radiologia</b>.</li>${d.tipo === 'loja' ? '<li>Você <b>ainda não tem</b> esta Colinha.</li>' : ''}<li>${d.volta ? 'Você <b>curtiu, comentou ou abriu</b> este anúncio hoje. Por isso ele pode voltar, até 3 vezes no dia.' : 'Você ainda não tinha visto este anúncio hoje.'}</li>${d.meu ? '<li>Este anúncio é <b>seu</b>. O que você vê ou toca não entra nos números do painel.</li>' : ''}</ul>
-    <p class="ptdica">Quem anuncia vê só os totais. Não recebe seu nome, seus dados nem o que você publica como anônimo.</p>
-    <button type="button" class="btn out" data-action="pt-oculta">${ic('eyeoff', 18)} Ocultar anúncio</button>`);
-};
+/* ⋮ do anúncio, igual no Início e no status */
+const ptMenu = (meu, oculta = true) => [['pt-porque', 'alert', 'Por que estou vendo este anúncio?'], ...(oculta ? [['pt-oculta', 'eyeoff', 'Ocultar este anúncio']] : []), meu ? ['pt-painel', 'chart', 'Ir ao painel do anunciante'] : ['pt-den', 'flag', 'Denunciar', ' danger']].map(([a, i, t, c = '']) => `<button class="mi${c}" data-action="${a}">${ic(i, 22)}<span>${t}</span></button>`).join('');
+const PT_CONTA = { 'Técnico em Radiologia': ['técnicos', 'técnico'], 'Tecnólogo em Radiologia': ['tecnólogos', 'tecnólogo'], 'Estudante de Radiologia': ['estudantes', 'estudante'] };
+const ptLi = (i, t, tx) => `<li>${ic(i, 22)}<span><b>${t}</b><small>${tx}</small></span></li>`;
+/* d.pub: tipos de conta do anúncio, quando ele tiver; d.q = 'seg': status de quem a pessoa segue, de outra região */
+function modalPtPorque() {
+  const p = ui.ptW, d = p && p.ad; if (!d) return sheet('Por que este anúncio?', '');
+  const pub = (d.pub || []).filter((k) => PT_CONTA[k]), eu = PT_CONTA[ui.user.role], tipos = pub.map((k) => PT_CONTA[k][0]);
+  return sheet('Por que este anúncio?', `<p class="ptin">${p.official ? 'O <b>UniRad</b>' : `<b>${esc(p.author)}</b>`} está divulgando este anúncio no UniRad. Você viu porque:</p>
+    <ul class="ptpq">${d.q === 'seg' ? ptLi('user', 'Você segue esta conta', 'Os status de quem você segue sempre aparecem') : d.br ? ptLi('pin', 'É para todo o Brasil', 'Todas as regiões do CRTR podem ver') : ptLi('pin', `Você é da ${esc(svReg(ui.user.region))}`, 'E este anúncio é para toda a região')}
+    ${pub.length && eu ? ptLi('users', `É para ${tipos.length > 1 ? `${tipos.slice(0, -1).join(', ')} e ${tipos[tipos.length - 1]}` : tipos[0]}`, `No seu cadastro, você é ${eu[1]}`) : ''}
+    ${d.tipo === 'loja' ? ptLi('sacola', 'Você ainda não tem este produto', 'Quem já comprou não vê') : ''}
+    ${d.ed ? ptLi('clock', 'É um status', 'Sai do ar sozinho em 24 horas') : d.volta ? ptLi('clock', 'Você tocou, curtiu ou comentou nele hoje', 'Por isso ele pode voltar, até 3 vezes no dia') : ptLi('clock', 'Você ainda não tinha visto hoje', 'Quem só passa vê uma vez por dia')}
+    ${d.meu ? ptLi('chart', 'Este anúncio é seu', 'O que você vê ou toca não entra nos números do painel') : ''}</ul>
+    <p class="ptpriv">${ic('lock', 18)}<span>Usamos só ${pub.length ? 'a região e o tipo de conta' : 'a região'} do seu cadastro. Quem anuncia vê só totais, nunca quem viu. Nada é vendido, e o que você faz como anônimo fica de fora.</span></p>
+    <div class="ptpqb">${d.semId ? '' : `<button type="button" class="btn out" data-action="pt-oculta">${ic('eyeoff', 18)} Ocultar este anúncio</button>`}${d.meu ? '' : `<button type="button" class="btn out danger" data-action="pt-den">${ic('flag', 18)} Denunciar</button>`}</div>`);
+}
+MODAIS_EXTRA.ptporque = () => modalPtPorque();
+/* ⋮ de um anúncio no status. O status fica parado por baixo; "voltar" volta para ele */
+MODAIS_EXTRA.stpt = () => { const d = (ui.ptW || {}).ad || {}; return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${ptMenu(d.meu, !d.semId)}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`; };
+VOLTA_UM.add('stpt');
+/* s.an: anúncio do Painel; senão, status feito no editor com botão (o anúncio dele, para ocultar, vem em venda.a) */
+function ptDoStatus(g, s) { const v = s.venda, id = s.an ? s.id : v.a; return { author: g.name, official: !!g.official, ad: { id, st: s.id, tipo: s.an ? s.tipo : v.d, br: s.an ? s.br : v.q === 'br', q: v.q, volta: s.volta, meu: s.meu, ...(s.an ? {} : { ed: true }), ...(id ? {} : { semId: true }) } }; }
 ['ptpainel', 'ptcriar', 'ptporque'].forEach((k) => VOLTA_UM.add(k));
 const ptAnuncio = (id) => (ui.posts || []).find((p) => p.ad && p.ad.id === id);
 const PT_MOT = { golpe: 'Golpe ou spam', falso: 'Informação falsa', paciente: 'Dados de paciente', ofensivo: 'Ofensa', outro: 'Outro' };
@@ -2794,6 +2811,10 @@ async function ptAcao(a, el) {
     if (d.u && d.u.startsWith('https://wa.me/')) return abreZap(d.u);
     ui.stLinkAbre = linkOk(d.u); ui.stLinkVenda = true; if (ui.stLinkAbre) openModal('stlink'); return;
   }
+  const noSt = (ui.modal === 'stpt' || ui.modal === 'ptporque') && ui.ptW && ui.ptW.ad.st; /* veio do status: troca a folha, sem fechar nada por baixo */
+  if (noSt && a === 'pt-porque') { ui.modal = 'ptporque'; return render(); }
+  if (noSt && a === 'pt-den') { ui.modal = 'stden'; return render(); }
+  if (noSt && a === 'pt-oculta') { if (await faz(el, () => Store.anOculta(ui.ptW.ad.id, true), 'Ocultando…', 'Anúncio oculto.')) { anTiraStatus(noSt); closeModal(); } return; }
   if (a === 'pt-porque') { ui.ptW = findPost((x) => x.id === ui.menu.id); closeModal(); return void setTimeout(() => abre('ptporque'), 350); }
   if (a === 'pt-oculta' || a === 'pt-den') {
     const p = ui.modal === 'menu' ? findPost((x) => x.id === ui.menu.id) : ui.ptW; if (!p || !p.ad) return; const d = p.ad; closeModal();
@@ -2803,7 +2824,7 @@ async function ptAcao(a, el) {
     return;
   }
   if (a === 'pt-volta') { const p = ptAnuncio(id); if (!p) return; p.ad.oculto = false; render(); try { await Store.anOculta(id, false); } catch (e) { p.ad.oculto = true; render(); toast(msgDe(e)); } return; }
-  if (a === 'pt-painel' && (ui.modal === 'menu' || ui.modal === 'stden')) { closeModal(); return void setTimeout(() => ptAcao(a, el), 350); }
+  if (a === 'pt-painel' && (ui.modal === 'menu' || ui.modal === 'stpt')) { closeModal(); return void setTimeout(() => ptAcao(a, el), 350); }
   if (a === 'pt-painel') { ui.ptD = null; abre('ptpainel'); return ptCarrega(); }
   if (a === 'pt-criar') {
     const of = atuOn(); ui.ptC = { q: of ? 'loja' : 'post', i: '', t: 0, o: of ? 'br' : 'meu', li: true, ls: true, uv: '', vid: null, link: '', zap: '', err: '' }; ui.ptO = null; abre('ptcriar');
@@ -4555,7 +4576,7 @@ function modalStory() {
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv${s.video ? ' tv' : ''}" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
-    <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="${s.meu ? 'Mais opções' : 'Denunciar'}">${ic('dots', 22)}</button>` : ''}${s.video ? stVidBotoes() : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
+    <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="${s.venda ? 'Mais opções' : 'Denunciar'}">${ic('dots', 22)}</button>` : ''}${s.video ? stVidBotoes() : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stcanvas sb${s.image ? 'x' : s.bg}${stRevDe(s) && !sv.revOk ? ' rvp' : ''}" id="stcanvas">${blur}${stRevDe(s) && !sv.revOk ? '<div class="strvb" aria-hidden="true"></div>' : ''}<div class="stzone" id="stzone">${body}</div>${stRevDe(s) && !sv.revOk ? stRevHtml() : ''}${tmpStFx(s)}<div class="stsombra" aria-hidden="true"></div>
     ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}${s.video ? `<button type="button" class="stvplay" data-action="st-vpausa" aria-label="Continuar o vídeo">${vic('toca', 44)}</button>` : ''}</div>${s.venda ? svBotao(s.venda) : ''}${s.video ? stVidBarra(s) : ''}${!s.mine && !s.an && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
 }
@@ -4730,7 +4751,6 @@ function modalStLink() {
 const DEN_OPC = [['ofensivo', 'Ofensivo ou discriminatório'], ['assedio', 'Assédio ou ameaça'], ['paciente', 'Expõe paciente ou dado de saúde'], ['golpe', 'Golpe ou spam'], ['falso', 'Informação falsa'], ['outro', 'Outro motivo']];
 function modalStDen() {
   const D = ui.stDen || {}, coms = D.coms || [];
-  if (D.meu) return sheet('Seu anúncio', `<p class="muted small">O que você vê aqui não entra nos números do painel.</p><div class="stdenmot"><button type="button" class="lrow" data-action="pt-painel"><span>Ir ao painel do anunciante</span>${ic('chev', 18)}</button></div>`);
   const alvo = coms.length ? `<p class="muted small">O que você quer denunciar?</p><div class="stdenalvo"><button type="button" class="chip2${D.com ? '' : ' on'}" data-action="st-den-alvo" data-id="">Este status</button>${coms.map((c) => `<button type="button" class="chip2${D.com === c.id ? ' on' : ''}" data-action="st-den-alvo" data-id="${esc(c.id)}">Comentário: ${esc(c.text.slice(0, 40))}</button>`).join('')}</div>` : '';
   return sheet('Denunciar', `${alvo}<p class="muted small">Escolha o motivo. Quem publicou não fica sabendo quem denunciou.</p><div class="stdenmot">${DEN_OPC.map(([k, l]) => `<button type="button" class="lrow" data-action="st-den-mot" data-m="${k}"><span>${l}</span>${ic('chev', 18)}</button>`).join('')}</div>`);
 }
@@ -5146,7 +5166,7 @@ async function stFaseAcao(a, el) {
   }
   if (a === 'st-sld-lista') { const sv = ui.sv; if (!sv) return true; if (!sv.panel) { const b = document.querySelector('#stv [data-action="st-views"]'); if (b) b.click(); } setTimeout(() => { const t = document.querySelector('#stv .stpanel .stsldlista'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); return true; }
   if (a === 'st-link') { ui.stLinkVenda = false; ui.stLinkAbre = linkOk(el.dataset.u); if (!ui.stLinkAbre) return true; openOver('stlink'); return true; }
-  if (a === 'st-den') { if (!c) return true; ui.stDen = { id: c.s.id, an: !!c.s.an, meu: !!c.s.meu, com: '', coms: (c.s.coms || []).filter((x) => !x.eu) }; openOver('stden'); return true; }
+  if (a === 'st-den') { if (!c) return true; ui.stDen = { id: c.s.id, an: !!c.s.an, com: '', coms: (c.s.coms || []).filter((x) => !x.eu) }; if (c.s.venda) { ui.ptW = ptDoStatus(c.g, c.s); openOver('stpt'); } else openOver('stden'); return true; }
   if (a === 'st-den-alvo') { ui.stDen.com = el.dataset.id || ''; render(); return true; }
   if (a === 'st-den-mot') {
     const D = ui.stDen; if (!D || D.env) return true; D.env = true;
