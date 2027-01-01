@@ -2,7 +2,7 @@ import { buscaDoPost } from './busca.js';
 /* Pergunta do dia: enquete oficial do UniRad, publicada todo dia de manhã (horário de Manaus).
    Só perguntas com faixas de resposta: rápido de votar e ninguém se expõe. */
 export const PERGUNTAS = [
-  ['Quanto você recebe por plantão de 12h?', ['Menos de R$ 150', 'R$ 150 a R$ 250', 'R$ 250 a R$ 400', 'Mais de R$ 400']],
+  ['O que você recebe por plantão de 12h é justo?', ['Sim, é justo', 'Quase justo', 'É pouco', 'Prefiro não dizer']],
   ['Seu pagamento costuma atrasar?', ['Nunca atrasa', 'Às vezes (poucos dias)', 'Quase todo mês', 'Estou sem receber']],
   ['Como você é contratado hoje?', ['Carteira assinada (CLT)', 'PJ / nota fiscal', 'Concurso / estatutário', 'Sem contrato']],
   ['Quantas horas você trabalha por semana?', ['Até 24 horas', '24 a 36 horas', '36 a 48 horas', 'Mais de 48 horas']],
