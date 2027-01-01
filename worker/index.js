@@ -8,6 +8,7 @@ import { BRINCA_BG, bingoDe, bingoTexto, diaDe, diaTexto } from '../brincadeiras
 import { incidenciaDe } from '../incidencias.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
+import { censoApi, censoAdmin, censoNosPosts, censoInicio, ehVotacao, apagaVotacao, apagaCenso } from './censo.js';
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
 import { niverDe, niverApi, niverCron, apagaNiver } from './aniversario.js';
 import { hasTitulos, titulosApi, tituloEv, deMadrugada, ehTorax } from './titulos.js';
@@ -672,6 +673,7 @@ async function deleteAccount(req, env, user) {
   await apagarGostos(env, id);
   if (await hasTitulos(env)) await env.DB.prepare('DELETE FROM titulos WHERE user_id = ?').bind(id).run();
   await apagaTermo(env, id);
+  await apagaCenso(env, id);
   await apagaNiver(env, id);
   if (await hasColab(env)) await env.DB.prepare('DELETE FROM colaboradores WHERE user_id = ?').bind(id).run(); /* sai das publicações em que colaborava; as dela saem com os posts */
   await anunciosContaSai(env, id); /* anúncios, totais, o que viu e as denúncias que fez */
@@ -1259,6 +1261,7 @@ async function listPosts0(url, env, user) {
       }
     }
   }
+  await censoNosPosts(env, user, posts, { ROLE_EST }).catch(() => {}); /* votações do Censo: sem elas o post sai como texto, nunca derruba o feed */
   const cbBy = await colabsDos(env, user, posts).catch(() => new Map());
   const menBy = new Map();
   if (posts.length) {
@@ -1276,7 +1279,7 @@ async function listPosts0(url, env, user) {
       author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null, ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}),
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
-      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), ...(cnext !== undefined ? { cnext } : {}), poll: p.pollOut || null, mentions: menBy.get(p.id) || [], ...(prim.has(p.id) ? { prim: true, oi: prim.get(p.id) } : {}), ...(p.atit && !p.anon && !p.official ? { authorTitulo: p.atit } : {}), ...(cbBy.get(p.id) || {}), ...(p.cat === 'duvida' ? { melhor: melBy.get(p.id) || null, escolhe: p.user_id === user.id && melhorOk } : {})
+      likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), ...(cnext !== undefined ? { cnext } : {}), poll: p.pollOut || null, ...(p.censoOut ? { censo: p.censoOut } : {}), mentions: menBy.get(p.id) || [], ...(prim.has(p.id) ? { prim: true, oi: prim.get(p.id) } : {}), ...(p.atit && !p.anon && !p.official ? { authorTitulo: p.atit } : {}), ...(cbBy.get(p.id) || {}), ...(p.cat === 'duvida' ? { melhor: melBy.get(p.id) || null, escolhe: p.user_id === user.id && melhorOk } : {})
     })),
     more, ...(segue === null ? {} : { segue })
   });
@@ -1853,7 +1856,7 @@ async function gravarPost(env, user, v, id) {
   if (!anon && !official && deMadrugada(user, nowT)) tituloEv(env, notify, user.id, ['coruja']);
   if (!community) await saveTags(env, id, text, nowT);
   await saveMentions(env, user, id, text, v.mentions, official ? 'UniRad' : anon ? null : user.name, official);
-  if (official) { try { await notifyOfficial(env, id, text, user.id); } catch { /* aviso é opcional */ } }
+  if (official && !v.semAviso) { try { await notifyOfficial(env, id, text, user.id); } catch { /* aviso é opcional */ } }
   if (cat === 'vagas') {
     const job = (async () => {
       /* só quem ligou "Avisar de vagas" naquela região: lê pelo índice idx_users_jobalert (region, job_alert), sem varrer a tabela de pessoas */
@@ -2840,6 +2843,11 @@ async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
   if (p === '/api/admin/curiosidades' || p.startsWith('/api/admin/curiosidades/')) { const cu = await curioAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, dropImage, imageInUse }); if (cu) return cu; }
   if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
+  if (p === '/api/admin/censo' || p.startsWith('/api/admin/censo/')) {
+    const ce = await censoAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, PAY_POLL, avisar: (id, text) => notifyOfficial(env, id, text, user.id),
+      gravar: (id, text) => gravarPost(env, user, { cat: 'geral', scope: 'brasil', text, poll: null, image: null, official: true, anon: 0, community: null, place: null, salary: null, semAviso: true }, id) });
+    if (ce) return ce;
+  }
   /* "Pedir correção": pedido com motivo, lista "Aguardando correção" e as ações do fundador */
   const corrD = { notify, sendMail, esc: escHtml, HttpError, bad, setSuspended, ROLE_EST };
   if (p === '/api/admin/correcoes' && m === 'GET') return json(await corrLista(env));
@@ -3304,6 +3312,7 @@ async function deletePost(env, user, id) {
     if (any && any.community_id && (await env.DB.prepare("SELECT 1 AS x FROM community_members WHERE community_id = ? AND user_id = ? AND role = 'admin'").bind(any.community_id, user.id).first())) own = any;
   }
   if (!own) throw new HttpError(404, 'Publicação não encontrada.');
+  if (user.is_admin) await apagaVotacao(env, id);
   const byAuthor = !!(await env.DB.prepare('SELECT 1 AS x FROM posts WHERE id = ? AND user_id = ?').bind(id, user.id).first());
   await hasMelhor(env); await hasColab(env);
   await keepReportedComments(env, 'SELECT id FROM comments WHERE post_id = ?', [id], 'Apagado junto com a publicação');
@@ -3789,7 +3798,8 @@ async function handle(req, env, ctx) {
         aoResponder: (q, certo, pl) => tituloEv(env, notify, user.id, [...(certo ? ['olho'] : []), ...(certo && ehTorax(q) ? ['torax'] : []), ...(pl.seq === pl.recorde ? ['tremer'] : [])]) }); if (qr) return qr; }
       if (p === '/api/aniversario') { const nv = await niverApi(req, env, user, m, { json, bad, readJson, HttpError, notify, limite: (k) => limit(env, k, user.id) }); if (nv) return nv; }
       if (p === '/api/curiosidades' && m === 'GET') return curioApi(env, json);
-      if (p === '/api/termometro') { const tm = await termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify }); if (tm) return tm; }
+      if (p === '/api/termometro') { const tm = await termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify, censoInicio: (e, u) => censoInicio(e, u, ROLE_EST) }); if (tm) return tm; }
+      if (p === '/api/censo' || p === '/api/censo/voto') { const cs = await censoApi(req, env, user, p, m, { json, bad, readJson, HttpError, ROLE_EST }); if (cs) return cs; }
       if (p === '/api/titulos' || p.startsWith('/api/titulos/')) { const tr = await titulosApi(req, env, user, p, m, { json, bad, readJson, HttpError, notify }); if (tr) return tr; }
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,
         dropOwnImage: async (key, uid) => { if ((await env.DB.prepare('SELECT 1 AS x FROM uploads WHERE key = ? AND user_id = ?').bind(key, uid).first()) && !(await imageInUse(env, key))) await dropImage(env, key); } });
@@ -4507,6 +4517,7 @@ async function handle(req, env, ctx) {
           const b = await readJson(req);
           const text = str(b.text, 800);
           if (text.length < 3) throw bad('Escreva algo na publicação.');
+          if (user.is_admin && await ehVotacao(env, id)) throw new HttpError(409, 'A pergunta de uma votação não muda depois de publicada.');
           const bu = await hasBusca(env), r = await env.DB.prepare(`UPDATE posts SET text = ?, edited_at = ?${bu ? ', busca = ?' : ''} WHERE id = ? AND user_id = ?`).bind(text, Date.now(), ...(bu ? [semAcento(text)] : []), id, user.id).run();
           if (!r.meta.changes) throw new HttpError(404, 'Publicação não encontrada.');
           await postEditado(env, id, user.id); /* era anúncio: volta para a conferência */

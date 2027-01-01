@@ -35,6 +35,7 @@ async function pede(method, path, body, ctl) {
   try {
     res = await fetch('/api' + path, {
       method,
+      ...(path === '/censo/voto' ? { keepalive: true } : {}), /* o voto sai mesmo se o app for fechado */
       credentials: 'same-origin',
       headers: body || atuar ? { ...(body ? { 'content-type': 'application/json' } : {}), ...(atuar ? { 'x-atuar': 'unirad' } : {}) } : undefined,
       body: body ? JSON.stringify(body) : undefined,
@@ -446,6 +447,11 @@ const api = {
   niver() { return call('GET', '/aniversario'); },
   niverSalva(nasc) { return nasc ? call('PUT', '/aniversario', { nasc }) : call('DELETE', '/aniversario'); },
   termometro() { return call('GET', '/termometro'); },
+  censo() { return call('GET', '/censo'); },
+  censoVota(id, opt) { return call('POST', '/censo/voto', { id, opt }); },
+  adminCenso() { return call('GET', '/admin/censo'); },
+  adminCensoAbre(b) { return call('POST', '/admin/censo', b); },
+  adminCensoEncerra(id) { return call('POST', `/admin/censo/${id}/encerrar`); },
   termoVota(v) { return call('POST', '/termometro', { v }); },
   titulos() { return call('GET', '/titulos'); },
   tituloUsar(id) { return call('POST', '/titulos/usar', { id }); },

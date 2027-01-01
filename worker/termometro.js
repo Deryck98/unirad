@@ -30,11 +30,11 @@ async function semana(env) {
 }
 export async function apagaTermo(env, id) { if (await hasTermo(env)) await env.DB.prepare('DELETE FROM plantao_votou WHERE user_id = ?').bind(id).run(); }
 /* GET /api/termometro: já votei hoje?, a soma da minha região e a região da semana · POST { v: 0, 1 ou 2 }: um voto por dia */
-export async function termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify }) {
+export async function termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify, censoInicio }) {
   const on = await hasTermo(env), dia = diaDe(user.region);
   if (m === 'GET') {
-    const [vt, res, sm] = await Promise.all([on ? env.DB.prepare('SELECT 1 AS x FROM plantao_votou WHERE user_id = ? AND dia = ?').bind(user.id, dia).first() : null, on ? soma(env, dia, user.region) : null, semana(env).catch(() => null)]);
-    return json({ on, semana: sm, ...(on ? { dia, votei: !!vt, res } : {}) });
+    const [vt, res, sm, cs] = await Promise.all([on ? env.DB.prepare('SELECT 1 AS x FROM plantao_votou WHERE user_id = ? AND dia = ?').bind(user.id, dia).first() : null, on ? soma(env, dia, user.region) : null, semana(env).catch(() => null), censoInicio ? censoInicio(env, user).catch(() => null) : null]);
+    return json({ on, semana: sm, ...(cs ? { censo: cs } : {}), ...(on ? { dia, votei: !!vt, res } : {}) });
   }
   if (m !== 'POST') return null;
   if (!on) throw new HttpError(409, 'O Termômetro chega em breve.');

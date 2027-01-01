@@ -626,8 +626,8 @@ function postCard(p) {
       ${p.pinned ? `<div class="pintag">${ic('pin', 13)} Fixado no perfil</div>` : ''}${cbEspera(p)}
       ${p.cat === 'concursos' ? ccCartao(p) : p.cat !== 'geral' ? `<span class="chip c-${p.cat}${p.official && p.cat === 'aviso' ? ' ofc' : ''}">${CATS[p.cat]}</span>` : ''}
       ${p.cat === 'aviso' ? '<div class="avbox">' : ''}${p.image ? postImg(p) : ''}
-      <p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}${seloPost(p)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>
-      ${p.ad ? ptBotao(p) : ''}${pollHtml(p)}${cvPost(p)}
+      ${p.censo ? '' : `<p class="body${p.image || p.cat === 'aviso' ? ' leg' : ' leg l5'}" data-action="leg-mais">${p.image && p.cat !== 'aviso' ? `<span class="legnome">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}${seloPost(p)}</button>` : p.official ? 'UniRad' : esc(p.author)}</span>` : ''}${richText(semNotaLink(p.text), (p.mentions || []).map((x) => x.name), p.mentions)}<button class="legmais" data-action="leg-mais" aria-expanded="false" aria-label="Ver mais">mais</button></p>`}
+      ${p.ad ? ptBotao(p) : ''}${pollHtml(p)}${csPost(p)}${cvPost(p)}
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       ${p.ad ? '' : duvFaixa(p) + oiMarca(p)}<div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
@@ -2004,7 +2004,7 @@ async function termoCarrega() {
     const r = await Store.termometro(); if (ui.user !== u) return;
     if (r.on && !u.termo) u.termo = true;
     if (r.on && vez === termoVez) { const t = termoEst(); if (t.dia === r.dia) { t.res = r.res; if (t.votei !== r.votei) { t.votei = r.votei; if (!r.votei) t.v = null; } termoGuarda(t); } }
-    ui.regsem = r.semana || null; termoPinta(); atvPinta(); regPoe();
+    ui.regsem = r.semana || null; ui.csI = r.censo || null; termoPinta(); atvPinta(); regPoe(); csPoe();
   } catch { termoEm = 0; /* sem internet: fica como está; tenta na próxima */ }
 }
 async function termoVota(v) {
@@ -2066,6 +2066,219 @@ function regSemana() {
 function regPoe() {
   if (document.getElementById('rgs') || ui.tab !== 'inicio' || !ui.posts) return; const h = regSemana(), p = [...document.querySelectorAll('main.feed>.post')], a = p[Math.min(7, p.length) - 1];
   if (h && a && a.getBoundingClientRect().bottom > innerHeight - 60) a.insertAdjacentHTML('afterend', h);
+}
+/* ===== CENSO DA RADIOLOGIA (migração 0077): votação da conta oficial, mapa por região do CRTR e cartão 9:16 =====
+   Voto secreto: o servidor guarda só que a pessoa votou e a soma da região. "Seu voto" fica marcado só neste aparelho e sai ao sair da conta.
+   O toque mostra o resultado na hora; o voto só é enviado depois do tempo de "Desfazer" (ou ao sair do app). Falhou: volta e avisa.
+   c = o que o servidor manda de cada votação (p.censo no feed; ui.cs.vots na janela). Região com menos de 10 votos vem só com o número */
+const CS_K = 'unirad_censo', CS_MIN = 10, CS_ESPERA = 6000, csL = new Map(), csFeito = new Set(), csAba = new Map(), csTent = new Map();
+const CS_UF = ['', 'DF', 'CE', 'MG', 'RJ', 'SP', 'RS', 'AL e SE', 'BA', 'GO e TO', 'PR', 'SC', 'MS e MT', 'ES', 'AP e PA', 'PE', 'PB e RN', 'MA e PI', 'AC e RO', 'AM e RR'];
+const csN = (n) => Number(n || 0).toLocaleString('pt-BR'), csVotos = (n) => `${csN(n)} ${n === 1 ? 'voto' : 'votos'}`, csReg = (r) => `${r}ª Região`, csTodos = () => [...postLs().flatMap((l) => l || []), ui.srPost].map((p) => p && p.censo).concat((ui.cs && ui.cs.vots) || []).filter(Boolean);
+const csDe = (id) => csTodos().find((c) => c.id === id);
+function csMarcas() { let g = null; try { g = JSON.parse(localStorage.getItem(CS_K)); } catch { /* sem marcas */ } return g && ui.user && g.u === ui.user.id && g.v ? g : { u: ui.user && ui.user.id, v: {} }; }
+const csLinha = (v, m) => `<span class="cslin" role="img" aria-label="${csN(v)} de ${csN(m)}"><i style="width:${Math.min(100, Math.max(2, (v / m) * 100)).toFixed(1)}%"></i></span>`;
+const csFaixa = (g, m, v = 'mapa') => `<button type="button" class="csfx" data-action="cs-abrir" data-v="${v}"><span><b>Censo da Radiologia 2027</b><em>${csN(g)} de ${csN(m)} colegas</em></span>${csLinha(g, m)}</button>`;
+/* porcentagens inteiras que somam 100 */
+function csInt(x) { const p = x.map(Math.floor); let f = 100 - p.reduce((a, n) => a + n, 0); x.map((n, i) => i).sort((a, b) => x[b] - p[b] - (x[a] - p[a])).forEach((i) => { if (f-- > 0) p[i]++; }); return p; }
+const csMaisUm = (r, i) => (!r ? r : { ...r, n: r.n + 1, ...(r.p ? { p: csInt(r.p.map((x, j) => (x * r.n + (i === j ? 100 : 0)) / (r.n + 1))) } : {}) });
+/* o que aparece agora: o que veio do servidor mais o toque que ainda não foi confirmado */
+function csVe(c) {
+  const l = csL.get(c.id), votei = c.votei || csFeito.has(c.id), eu = l ? l.v : csMarcas().v[c.id], v = { ...c, votou: votei || !!l, eu: eu === undefined ? -1 : eu, des: !!l && !l.foi };
+  if (l && !votei) { if (ui.user.student) v.est = csMaisUm(c.est, l.v); else { v.mine = csMaisUm(c.mine, l.v); v.br = csMaisUm(c.br, l.v); } }
+  return v;
+}
+/* participantes: o maior número já visto (a memória do servidor pode estar uns minutos atrás) */
+function csGente(g) {
+  ui.csG = Math.max(ui.csG || 0, g || 0); const l = csTodos().filter((c) => c.censo);
+  return ui.csG + (l.some((c) => csL.has(c.id)) && !l.some((c) => c.votei) ? 1 : 0); /* primeiro voto no Censo, ainda a caminho */
+}
+function csBarras(c, r, eu, off) {
+  const cls = (i) => `opt res${i === eu ? ' mine' : ''}${off ? ' off' : ''}`, s = (i) => (i === eu ? ' <small class="cseu">seu voto</small>' : '');
+  if (r.q !== undefined) return c.o.map((t, i) => `<div class="${cls(i)}">${pollBar(i === r.q ? 95 : 0)}<span>${esc(t)}${s(i)}</span><b>${i === r.q ? 'mais de 90%' : ''}</b></div>`).join('');
+  return c.o.map((t, i) => `<div class="${cls(i)}">${pollBar(r.p[i])}<span>${esc(t)}${s(i)}</span><b>${r.p[i]}%</b></div>`).join('');
+}
+const csTem = (r) => !!r && (r.p !== undefined || r.q !== undefined);
+const csAberta = (c) => !!c.aberta && (!c.fim || c.fim > Date.now()); /* fim 0 = sem prazo */
+function csFim(c) { if (!csAberta(c)) return 'Votação encerrada'; if (!c.fim) return ''; const d = Math.ceil((c.fim - Date.now()) / 864e5); return d <= 1 ? 'Termina em menos de 1 dia' : `Termina em ${d} dias`; }
+/* a votação não é uma enquete comum: cartão próprio, com faixa azul-marinho, pergunta grande e por que ela importa */
+const CS_URNA = '<svg class="csur" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M11 13V4h10v9M13.6 8l1.7 1.7L18.6 6.4M7 13h18l3 6v8H4v-8zM4 19h24M12 16h8"/></svg>';
+/* votação só existe para levar um pedido ao conselho: o tema vem desta lista e o pedido aparece para quem vota (os mesmos códigos do servidor) */
+const CS_TEMAS = [['fisc', 'Fiscalização'], ['rt', 'Responsabilidade técnica'], ['prot', 'Proteção radiológica'], ['jorn', 'Jornada e escala'], ['sal', 'Salário e contratação'], ['reg', 'Registro e anuidade'], ['form', 'Formação e estágio']], csTema = (k) => (CS_TEMAS.find((t) => t[0] === k) || ['', ''])[1];
+const csTopo = (c, h = 'h3') => `<header class="cscab">${CS_URNA}<small>${c.censo ? 'Censo da Radiologia 2027' : 'Votação da categoria'}</small>${csFim(c) ? `<em>${csFim(c)}</em>` : ''}<span class="cstem">${esc(csTema(c.tema))}</span><${h}>${esc(c.t)}</${h}><p><b>Para levar ao conselho:</b> ${esc(c.pedido)}</p></header>`;
+const csCorpo = (c) => `${csTopo(c)}<div class="cscor">${csMiolo(c)}</div>`;
+function csMiolo(c0) {
+  const c = csVe(c0), aberta = csAberta(c), fx = c.censo ? csFaixa(csGente(c.gente), c.meta) : '';
+  if (aberta && !c.votou && c.pode) return `<div class="poll${c.o.length === 2 ? ' csduo' : ''}">${c.o.map((t, i) => `<button type="button" class="opt" data-action="cs-voto" data-id="${esc(c.id)}" data-i="${i}">${pollBar(0)}<span>${esc(t)}</span><b></b></button>`).join('')}<div class="muted small cspe">${ic('lock', 14)}<span>Voto secreto: só a soma da região aparece.</span></div></div>${fx}`;
+  const ab = csAba.get(c.id) || (!csTem(c.mine) && csTem(c.br) ? 'br' : 'mine'), r = ab === 'mine' ? c.mine : c.br, onde = ab === 'mine' ? `na ${csReg(c.reg)} (${CS_UF[c.reg]})` : 'no Brasil';
+  return `<div class="segtabs csab" role="group" aria-label="Ver resultado">${[['mine', 'Minha região'], ['br', 'Brasil']].map(([a, t]) => `<button type="button" class="${ab === a ? 'on' : ''}" aria-pressed="${ab === a}" data-action="cs-aba" data-id="${esc(c.id)}" data-v="${a}">${t}</button>`).join('')}</div>
+    <div class="poll">${csTem(r) ? csBarras(c, r, c.eu, !c.pode) : `<div class="cspc" role="status">${ic('lock', 20)}<span><b>Ainda são poucos votos ${ab === 'mine' ? 'na sua região' : 'no Brasil'}</b>${ab === 'mine' ? 'Para ninguém ser identificado, o resultado aparece com' : 'O resultado aparece quando houver votos suficientes, com'} ${CS_MIN} votos ou mais.${c.eu >= 0 ? ` Seu voto: ${esc(c.o[c.eu])}.` : ''}</span></div>`}
+    <div class="muted small">${csVotos(r.n)} ${onde}${c.pode ? '' : ` · ${ic('cap', 13)} votar em pergunta de salário e escala: ${CRTR_ONLY}`}</div>${ab === 'br' && csTem(c.est) ? `<div class="csest"><b>Estudantes</b> <span class="muted small">${csVotos(c.est.n)}, fora dos números acima</span><p>${c.est.q !== undefined ? `${esc(c.o[c.est.q])}: mais de 90%` : c.o.map((t, i) => `${esc(t)}: ${c.est.p[i]}%`).join(' · ')}</p></div>` : ''}</div>
+    ${c.des ? `<div class="csdes" role="status"><span>${ic('check', 16)} Votou. Tocou errado?</span><button type="button" class="linkbtn" data-action="cs-desfaz" data-id="${esc(c.id)}">Desfazer</button></div>` : ''}
+    <div class="row gap8 csbt"><button type="button" class="btn small out" data-action="cs-abrir" data-v="mapa" data-id="${esc(c.id)}">Ver por região</button><button type="button" class="btn small" data-action="cs-share" data-v="votei" data-id="${esc(c.id)}">${ic('out', 16)} ${c.votou ? 'Eu votei!' : 'Convidar'}</button></div>${fx}`;
+}
+const csPost = (p) => (p.censo && ui.user ? `<div class="cs" data-cs="${esc(p.censo.id)}">${csCorpo(p.censo)}</div>` : '');
+/* redesenha só as votações que estão na tela; o resto não pisca */
+function csPinta(anda) {
+  document.querySelectorAll('[data-cs]').forEach((e) => {
+    const c = csDe(e.dataset.cs); if (!c) return; const h = csCorpo(c), tinha = !!e.querySelector('.res'); if (e._h === h) return; e.innerHTML = e._h = h;
+    if (anda && !tinha && !matchMedia('(prefers-reduced-motion: reduce)').matches) e.querySelectorAll('.pbar').forEach((b) => b.animate([{ transform: 'scaleX(0)', transformOrigin: 'left' }, { transform: 'none', transformOrigin: 'left' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' }));
+  });
+  const f = document.querySelector('#csin'); if (f) { const h = csInicio(); if (h) f.outerHTML = h; }
+}
+function csRecebe(n) {
+  const mx = (a, b) => (a && b && a.n > b.n ? a : b); csGente(n.gente);
+  csTodos().filter((c) => c.id === n.id).forEach((c) => { Object.assign(c, n, { mine: mx(c.mine, n.mine), br: mx(c.br, n.br) }); });
+  if (ui.csI && !csTodos().some((c) => c.aberta && c.pode && !c.votei)) ui.csI.falta = null;
+  if (ui.cs && n.censo) ui.cs.velho = true; /* o mapa é lido de novo na próxima vez */
+}
+function csVota(id, i) {
+  const c = csDe(id); if (!c || csL.has(id) || c.votei || csFeito.has(id) || !c.o[i]) return csPinta();
+  if (atuOn()) return toast('Saia do modo UniRad para votar.');
+  csL.set(id, { v: i, u: ui.user.id, tm: setTimeout(() => csManda(id), CS_ESPERA) }); csPinta(true);
+}
+function csDesfaz(id) { const l = csL.get(id); if (!l || l.foi) return; clearTimeout(l.tm); csL.delete(id); csPinta(); }
+async function csManda(id) {
+  const l = csL.get(id); if (!l || l.foi) return; clearTimeout(l.tm); l.foi = true; csPinta();
+  try {
+    const r = await Store.censoVota(id, l.v); csL.delete(id); if (!ui.user || ui.user.id !== l.u) return; csFeito.add(id);
+    /* já tinha votado em outro aparelho: não dá para saber em quê */
+    if (!r.ja || csTent.get(id) === l.v) { const g = csMarcas(); g.v[id] = l.v; lsSet(CS_K, JSON.stringify(g)); } else toast('Você já tinha votado nesta votação.');
+    csTent.delete(id); csRecebe(r.censo); csPinta();
+  } catch (e) { csL.delete(id); csTent.set(id, l.v); if (!ui.user) return; csPinta(); toast([400, 403, 404, 409].includes(e.status) ? msgDe(e) : 'Não deu certo', true); }
+}
+/* saindo do app ou da conta: o que foi tocado é enviado já */
+const csTudo = () => Promise.all([...csL.keys()].map(csManda));
+document.addEventListener('visibilitychange', () => { if (document.hidden) csTudo(); }); window.addEventListener('pagehide', () => { csTudo(); });
+/* contador do Início: só enquanto há votação do Censo aberta e ela não está entre as primeiras publicações */
+function csInicio() {
+  const c = ui.csI; if (!c || !inicioCheio() || ui.view === 'seguindo' || (ui.posts || []).slice(0, 6).some((p) => p.censo && p.censo.censo)) return '';
+  const f = c.falta; if (!f) return `<section class="idc csin" id="csin" aria-label="Censo da Radiologia 2027">${csFaixa(csGente(c.gente), c.meta)}</section>`;
+  /* ainda não votou: convite com o mesmo desenho da votação. Votou: vira só a linha fina */
+  return `<section class="cs csconv" id="csin" aria-label="Censo da Radiologia 2027">${csTopo({ ...f, censo: true, aberta: true }, 'b')}<div class="cscor"><button type="button" class="btn" data-action="cs-abrir" data-v="vot">Votar agora</button><div class="muted small cspe">${ic('lock', 14)}<span>Voto secreto, leva segundos.</span></div>${csFaixa(csGente(c.gente), c.meta)}</div></section>`;
+}
+/* chegou depois das publicações: entra só se o lugar dele ainda estiver abaixo da tela */
+function csPoe() {
+  const j = document.getElementById('csin'); if (j) { const h = csInicio(); if (h) j.outerHTML = h; else j.remove(); return; } if (ui.tab !== 'inicio' || !ui.posts) return;
+  const h = csInicio(), p = [...document.querySelectorAll('main.feed>.post')], a = p[Math.min(2, p.length) - 1]; if (h && a && a.getBoundingClientRect().bottom > innerHeight - 60) a.insertAdjacentHTML('afterend', h);
+}
+/* ----- janela do Censo: Votações e Mapa ----- */
+async function csAbre(aba, id) {
+  ui.csT = aba === 'mapa' ? 'mapa' : 'vot'; if (id) ui.csQ = id; if (ui.modal === 'censo') render(); else openOver('censo');
+  if (ui.cs && !ui.cs.velho && !ui.cs.err && Date.now() - ui.cs.em < 60000 && ui.cs.u === ui.user.id && ui.csMapa) return;
+  const u = ui.user.id; try { const [r, m] = await Promise.all([Store.censo(), ui.csMapa || import('./mapa.js').then((x) => x.MAPA)]); if (!ui.user || ui.user.id !== u) return; ui.csMapa = m; ui.cs = r.on ? { ...r, u, em: Date.now() } : { err: 'As votações chegam em breve.', vots: [] }; if (r.on) csGente(r.gente); }
+  catch (e) { ui.cs = { err: msgDe(e), vots: [] }; }
+  if (ui.modal === 'censo' || ui.modal === 'censoreg') render();
+}
+const csNiv = (n) => (n < CS_MIN ? 0 : n < 50 ? 1 : n < 100 ? 2 : 3), csRn = (r) => (ui.cs.regs && ui.cs.regs[r]) || 0;
+function csMapaHtml() {
+  const C = ui.cs, l = Object.keys(C.regs).map(Number).sort((a, b) => csRn(b) - csRn(a) || a - b), g = csGente(C.gente);
+  return `<div class="csmeta"><div><b>${csN(g)}</b><span>${g === 1 ? 'colega já participou' : 'colegas já participaram'}</span></div>${csLinha(g, C.meta)}<small>Meta: ${csN(C.meta)}</small></div>
+    <p class="muted small csdica">Toque no mapa para ver o resultado da região do CRTR.</p>
+    <svg class="csmp" viewBox="0 0 380 384" role="group" aria-label="Mapa da participação por região do CRTR">
+      <defs><pattern id="csh" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" class="n0"/><path d="M0 0V5" class="cshl"/></pattern></defs>
+      ${ui.csMapa.map((m) => `<path d="${m.d}" class="csuf n${csNiv(csRn(m.reg))}" data-action="cs-reg" data-v="${m.reg}" role="button" tabindex="0" aria-label="${csReg(m.reg)} (${m.uf}): ${csN(csRn(m.reg))} participantes"/>`).join('')}
+      ${ui.csMapa.map((m) => `<text x="${m.lx}" y="${m.ly + 3}" class="t${csNiv(csRn(m.reg))}${['AL', 'SE', 'DF'].includes(m.uf) ? ' p' : ''}">${m.uf}</text>`).join('')}</svg>
+    <div class="csleg" aria-label="Legenda, em participantes">${[['0', 'menos de 10'], ['1', '10 a 49'], ['2', '50 a 99'], ['3', '100 ou mais']].map(([n, t]) => `<span><i class="c${n}"></i>${t}</span>`).join('')}</div>
+    <h4 class="csh4">${ui.csTd ? 'As 19 regiões' : 'Regiões com mais participantes'}</h4>${l.slice(0, ui.csTd ? 19 : 5).map((r) => `<button type="button" class="lrow cslr" data-action="cs-reg" data-v="${r}"><span>${csReg(r)} <small class="muted">${CS_UF[r]}</small></span><b>${csN(csRn(r))}</b></button>`).join('')}${ui.csTd ? '' : '<button type="button" class="linkbtn cstod" data-action="cs-todas">Ver as 19 regiões</button>'}`;
+}
+function csVotsHtml() {
+  const l = ui.cs.vots; if (!l.length) return `<p class="muted center csnd">Nenhuma votação aberta agora.</p>`;
+  const cartao = (c) => `<section class="csq"><div class="cs semfx" data-cs="${esc(c.id)}">${csCorpo(c)}</div></section>`;
+  return l.map(cartao).join('');
+}
+MODAIS_EXTRA.censo = () => { const C = ui.cs; return sheet('Censo da Radiologia 2027', `<div class="segtabs cstb" role="group" aria-label="Partes do Censo">${[['vot', 'Votações'], ['mapa', 'Mapa']].map(([k, t]) => `<button type="button" class="${ui.csT === k ? 'on' : ''}" aria-pressed="${ui.csT === k}" data-action="cs-abrir" data-v="${k}">${t}</button>`).join('')}</div>${!C || !ui.csMapa ? (C && C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : '<div class="csvz" role="status" aria-label="Abrindo"></div>') : C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : ui.csT === 'mapa' ? csMapaHtml() : csVotsHtml()}`); };
+const csSel = () => { const l = (ui.cs && ui.cs.vots) || []; return l.find((c) => c.id === ui.csQ) || l[0]; };
+MODAIS_EXTRA.censoreg = () => {
+  const r = ui.csR, c = csSel(), t = `${csReg(r)} · ${CS_UF[r]}`; if (!c) return sheet(t, '<p class="muted center csnd">Ainda não há votação.</p>');
+  const v = csVe(c), minha = r === Number(c.reg), x = minha ? v.mine : (c.rs && c.rs[r]) || { n: 0 };
+  return sheet(t, `<label class="muted small cslb">Votação<select class="csselb" id="csSel">${ui.cs.vots.map((k) => `<option value="${esc(k.id)}"${k.id === c.id ? ' selected' : ''}>${esc(k.t)}</option>`).join('')}</select></label>
+  ${csTem(x) ? `<div class="csbig"><b>${csN(x.n)}</b><span>colegas votaram nesta região</span></div><h4 class="cspg">${esc(c.t)}</h4><div class="poll">${csBarras(c, x, minha ? v.eu : -1)}</div><button type="button" class="btn out cssp" data-action="cs-share" data-v="reg" data-id="${esc(c.id)}">${ic('out', 18)} Compartilhar resultado</button><p class="muted small">Levantamento voluntário entre usuários do UniRad, não é pesquisa científica.</p>`
+    : `<div class="cspou" role="status">${ic('lock', 26)}<b>Ainda são poucos votos aqui</b><p>Para ninguém ser identificado, o resultado da região só aparece com ${CS_MIN} votos ou mais.</p>${csLinha(x.n, CS_MIN)}<small><b>${csN(x.n)}</b> de ${CS_MIN} votos</small></div><button type="button" class="btn" data-action="cs-share" data-v="votei" data-id="${esc(c.id)}">${ic('out', 18)} Chamar colegas de ${CS_UF[r]}</button>${c.censo ? '<p class="muted small">Estes votos já contam no total de participantes do Brasil.</p>' : ''}`}`);
+};
+VOLTA_UM.add('censo'); VOLTA_UM.add('censoreg');
+document.addEventListener('change', (e) => { if (e.target.id === 'csSel') { ui.csQ = e.target.value; render(); } });
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('csuf')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+/* ----- cartão 9:16, no estilo do Mural de atrasos. Nunca diz em que a pessoa votou nem quem ela é ----- */
+async function csImagem(d, dark) {
+  const W = 1080, H = 1920, k = document.createElement('canvas'); k.width = W; k.height = H; const x = k.getContext('2d'); if (!x) return null; const F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const C = dark ? ['#0b1f3a', '#05080f', '#161e2f', '#e6ebf5', '#93a1bb', '#27324a', '#7aadff'] : ['#0b1f3a', '#1f6feb', '#ffffff', '#14213a', '#5f6b80', '#e3e8f0', '#1f6feb'];
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
+  const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C[0]); g.addColorStop(1, C[1]); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 250, 84, 0, 7); x.fill(); if (em) x.drawImage(em, W / 2 - 80, 170, 160, 160); x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 416);
+  const V = d.k === 'votei', CX = 72, CW = W - 144, tit = V ? d.tit : 'O que a região respondeu'; let t = 136; do { t -= 4; x.font = `800 ${t}px ${F}`; } while (x.measureText(tit).width > W - 130); x.fillText(tit, W / 2, V ? 620 : 580);
+  x.font = `700 48px ${F}`; const Q = V ? [] : wrapLines(x, d.t, CW - 128), ini = 104 + Q.length * 62 + 50, CY = V ? 720 : 660, alt = V ? 800 : ini + d.o.length * 112 + 20;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, alt, 44); x.fillStyle = C[2]; x.fill(); x.restore();
+  const bar = (v, yy) => { rrect(x, CX + 64, yy, CW - 128, 26, 13); x.fillStyle = C[5]; x.fill(); if (v > 0) { rrect(x, CX + 64, yy, Math.max(26, (CW - 128) * Math.min(1, v)), 26, 13); x.fillStyle = C[6]; x.fill(); } };
+  const tx = (s, px, cor, yy, w = 600, al = 'center') => { x.font = `${w} ${px}px ${F}`; x.fillStyle = cor; x.textAlign = al; x.fillText(s, al === 'center' ? W / 2 : CX + 64, yy); };
+  if (V) { tx(d.censo ? 'CENSO DA RADIOLOGIA 2027' : 'VOTAÇÃO DO UNIRAD', 38, C[4], CY + 100); tx('Já somos', 56, C[3], CY + 230); tx(csN(d.n), 210, C[6], CY + 430, 800); tx(d.n === 1 ? 'colega no Brasil' : 'colegas no Brasil', 52, C[3], CY + 520); if (d.censo) { bar(d.n / d.meta, CY + 600); tx(`Meta: ${csN(d.meta)}`, 40, C[4], CY + 700, 500); } }
+  else { x.font = `700 48px ${F}`; x.fillStyle = C[3]; x.textAlign = 'left'; Q.forEach((l, i) => x.fillText(l, CX + 64, CY + 104 + i * 62)); d.o.forEach((o, i) => { const yy = CY + ini + i * 112, v = d.r.q !== undefined ? (i === d.r.q ? 95 : 0) : d.r.p[i]; tx(o, 38, C[3], yy, 600, 'left'); x.textAlign = 'right'; x.fillText(d.r.q !== undefined ? (i === d.r.q ? '+ de 90%' : '') : v + '%', CX + CW - 64, yy); bar(v / 100, yy + 20); }); }
+  tx(V ? 'E você? O voto é secreto e leva segundos.' : `${csReg(d.reg)} (${CS_UF[d.reg]}) · ${csVotos(d.r.n)}`, 38, 'rgba(255,255,255,.88)', 1640, 500); tx('unirad.app.br', 60, '#fff', 1722, 800); x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1752, 120, 8); if (!V) tx('Levantamento voluntário, não é pesquisa científica', 28, 'rgba(255,255,255,.78)', 1830, 400);
+  return await new Promise((res) => k.toBlob((b) => res(b), 'image/jpeg', 0.92)); /* JPEG: cabe no limite de envio de foto do status */
+}
+async function csShare(k, id) {
+  const c = k === 'reg' ? csSel() : csDe(id) || csSel(); if (!c) return; const v = csVe(c), d = { k: k === 'reg' ? 'reg' : 'votei', censo: c.censo, meta: c.meta, t: c.t, o: c.o };
+  if (d.k === 'reg') { d.reg = ui.csR; d.r = d.reg === Number(c.reg) ? v.mine : c.rs && c.rs[d.reg]; if (!csTem(d.r)) return; } else { d.n = c.censo ? csGente(c.gente) : v.br.n; d.tit = v.votou ? 'Eu votei!' : 'Vote você também!'; }
+  const nome = c.censo ? 'do Censo da Radiologia 2027' : 'da votação do UniRad', tx = d.k === 'reg' ? `O que a ${csReg(d.reg)} (${CS_UF[d.reg]}) respondeu: ${c.t}` : `${v.votou ? 'Eu participei' : 'Participe'} ${nome}! Já somos ${csN(d.n)}.`;
+  const s = ui.shareOut = { id: 'censo', termo: true, url: SITE, alt: esc(tx), outro: 'do UniRad', arq: 'unirad-censo.jpg', wa: `${tx} ${d.k === 'reg' ? '' : 'O voto é secreto e leva segundos. E você? '}${SITE}`, st: Store.mode === 'api' };
+  soCopy(s); openOver('shareout');
+  try {
+    const blob = await csImagem(d, document.documentElement.dataset.theme === 'dark'); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
+    s.blob = blob; s.file = new File([blob], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
+    try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  if (ui.shareOut === s && ui.modal === 'shareout') render();
+}
+/* ----- Painel do fundador › Censo ----- */
+const csNova = () => ({ tipo: 'sim', tema: '', pedido: '', q: '', o: ['', '', ''], crtr: false, censo: true, sino: true, dias: 0 }), csDia = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+/* a mesma lista do servidor: pergunta de salário ou escala é só para quem tem CRTR */
+const CS_CRTR = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[oõ]es|escala|jornada|\bhoras?\b|folga|intervalo|hora extra|insalubridade|v[ií]nculo|contratad/i;
+function csPainel() {
+  const A = ui.adm.cs; if (!A) return espera('adm'); if (A.err) return `<p class="muted center" role="status">${esc(A.err)}</p>`; if (!A.on) return '<div class="acard"><b>Censo da Radiologia</b><p class="muted small">As tabelas ainda não foram criadas no banco. Enquanto isso, o app continua igual.</p></div>';
+  return `<div class="acard"><b>Censo da Radiologia 2027</b><div class="csmeta csad"><div><b>${csN(A.gente)}</b><span>de ${csN(A.meta)} colegas</span></div>${csLinha(A.gente, A.meta)}</div><button type="button" class="btn" data-action="cs-criar">${ic('plus', 18)} Abrir votação</button></div>
+    ${A.vots.map((v) => `<div class="acard csav"><div class="muted small">${v.aberta ? (v.fim ? `Aberta até ${csDia(v.fim)}` : 'Aberta, sem prazo') : `Encerrada em ${csDia(v.fim)}`}</div><b>${esc(v.t)}</b><p class="muted small">${csVotos(v.n)}${v.est ? ` · ${csN(v.est)} de estudantes` : ''} · ${v.regs} de 19 regiões com ${CS_MIN} ou mais</p>${v.aberta ? `<button type="button" class="btn out small" data-action="cs-encerra" data-id="${esc(v.id)}">Encerrar agora</button>` : ''}</div>`).join('') || '<p class="muted small center">Nenhuma votação aberta ainda.</p>'}`;
+}
+const csTrava = (N) => N.tipo === 'valor' || N.tema === 'sal' || N.tema === 'jorn' || CS_CRTR.test(N.q);
+MODAIS_EXTRA.censonova = () => {
+  const N = ui.csNv = ui.csNv || csNova(), val = N.tipo === 'valor', trava = csTrava(N), sino = ((ui.adm && ui.adm.cs) || {}).sino || 0, seg = (a, l, cur) => `<div class="segtabs">${l.map(([v, t]) => `<button type="button" class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-action="${a}" data-v="${v}">${t}</button>`).join('')}</div>`;
+  const chave = (k, t, s, on, dis) => `<label class="csopc"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="sw" data-csn="${k}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
+  return sheet('Abrir votação', `<div class="csquem">${logo(34, 'csq')}<span><b>UniRad</b><small class="muted">Você está abrindo como a conta oficial</small></span></div>
+  <p class="muted small csaj">Votação é só para tema que vai virar pedido ao conselho. Para o resto, use a enquete.</p>
+  <div class="cslb2">Tema</div><div class="cstms" role="group" aria-label="Tema">${CS_TEMAS.map(([k, t]) => `<button type="button" class="chip2${N.tema === k ? ' on' : ''}" aria-pressed="${N.tema === k}" data-action="cs-tema" data-v="${k}">${t}</button>`).join('')}</div>
+  <label class="cslb2">O que vamos pedir ao conselho?<textarea rows="2" maxlength="140" data-csn="pedido" placeholder="Ex.: Uma consulta oficial à categoria sobre este tema">${esc(N.pedido)}</textarea></label>
+  <div class="cslb2">Respostas</div><div class="cstms" role="group" aria-label="Respostas">${[['sim', 'Sim / Não'], ['conc', 'Concordo / Não concordo'], ['valor', 'Valor em faixas']].map(([k, t]) => `<button type="button" class="chip2${N.tipo === k ? ' on' : ''}" aria-pressed="${N.tipo === k}" data-action="cs-tipo" data-v="${k}">${t}</button>`).join('')}</div>
+  <label class="cslb2">Pergunta<textarea rows="2" maxlength="140" data-csn="q" placeholder="${val ? 'Ex.: Quanto estão oferecendo de salário na sua região?' : 'Ex.: Você concorda com uma consulta oficial sobre este tema?'}">${esc(N.q)}</textarea></label>${val ? '<p class="muted small csaj">Pergunte sempre o que estão oferecendo, nunca quanto deveria ser.</p>' : ''}
+  ${!val ? '' : `<div class="cslb2">Faixas</div>${N.o.map((x, i) => `<input class="csinp" value="${esc(x)}" maxlength="40" data-csn="o${i}" aria-label="Faixa ${i + 1}" placeholder="Faixa ${i + 1}">`).join('')}${N.o.length < 5 ? `<button type="button" class="linkbtn csmop" data-action="cs-mais">${ic('plus', 16)} Mais uma faixa</button>` : ''}`}
+  ${chave('crtr', 'Só quem tem CRTR vota', trava ? 'Ligado sozinho: pergunta de salário ou escala' : 'Estudantes veem o resultado, mas não votam', trava || N.crtr, trava)}${chave('censo', 'Faz parte do Censo 2027', 'Conta para a meta de participantes', N.censo)}${chave('sino', 'Avisar no sino', sino ? `Já saiu um aviso nesta semana. O próximo pode sair em ${csDia(sino)}` : 'No máximo um aviso de votação por semana', N.sino && !sino, !!sino)}
+  <div class="cslb2">Prazo <small class="muted">opcional</small></div>${seg('cs-dias', [[0, 'Sem prazo'], [15, '15 dias'], [30, '30 dias'], [90, '90 dias']], N.dias)}${N.dias ? '' : '<p class="muted small csaj">Fica aberta até você tocar em Encerrar agora.</p>'}<p class="muted small csaj">Depois de publicada, a pergunta e as respostas não mudam.</p><button type="button" class="btn" data-action="cs-publica">Publicar votação</button>`);
+};
+VOLTA_UM.add('censonova');
+document.addEventListener('input', (e) => {
+  const k = e.target.dataset && e.target.dataset.csn, N = ui.csNv; if (!k || !N) return; if (k[0] === 'o') { N.o[+k[1]] = e.target.value; return; } if (k === 'pedido') { N.pedido = e.target.value; return; } if (k !== 'q') { N[k] = e.target.checked; return; }
+  const era = csTrava(N); N.q = e.target.value; if (era !== csTrava(N)) { const s = document.querySelector('[data-csn="crtr"]'), on = csTrava(N); if (s) { s.disabled = on; s.checked = on || N.crtr; s.closest('label').querySelector('small').textContent = on ? 'Ligado sozinho: pergunta de salário ou escala' : 'Estudantes veem o resultado, mas não votam'; } }
+});
+async function csClique(a, el) {
+  const id = el.dataset.id, v = el.dataset.v, N = ui.csNv;
+  if (a === 'cs-voto') return csVota(id, Number(el.dataset.i));
+  if (a === 'cs-desfaz') return csDesfaz(id);
+  if (a === 'cs-aba') { csAba.set(id, v); return csPinta(); }
+  if (a === 'cs-abrir') return void csAbre(v, id);
+  if (a === 'cs-reg') { ui.csR = Number(v); return openOver('censoreg'); }
+  if (a === 'cs-todas') { ui.csTd = true; return render(); }
+  if (a === 'cs-share') return csShare(v, id);
+  if (a === 'cs-criar') { ui.csNv = ui.csNv || csNova(); return openOver('censonova'); }
+  if (a === 'cs-tipo') { N.tipo = v; return render(); }
+  if (a === 'cs-tema') { N.tema = v; return render(); }
+  if (a === 'cs-dias') { N.dias = Number(v); return render(); }
+  if (a === 'cs-mais') { if (N.o.length < 5) N.o.push(''); return render(); }
+  if (a === 'cs-publica') {
+    if (N.vai) return; N.vai = true; el.disabled = true; const sino = ((ui.adm && ui.adm.cs) || {}).sino || 0;
+    try { const val = N.tipo === 'valor', b = { tipo: val ? 'valor' : 'opiniao', ...(val ? { o: N.o } : { par: N.tipo }), tema: N.tema, pedido: N.pedido, q: N.q, crtr: N.crtr, censo: N.censo, sino: N.sino && !sino, dias: N.dias }; await Store.adminCensoAbre({ ...b, cid: cidDe('censo', b) }); tent.delete('censo'); ui.csNv = null; ui.cs = null; toast('Votação aberta'); closeModal(); admLoad('censo'); return; }
+    catch (e) { N.vai = false; el.disabled = false; return toast(msgDe(e)); }
+  }
+  if (a === 'cs-encerra') {
+    if (!(await janelinha('Encerrar votação', '<b>Encerrar esta votação agora?</b><p class="envtx">Ninguém mais vota. O resultado continua aparecendo.</p><button type="button" class="btn big" data-why="ok">Encerrar</button><button type="button" class="btn big out" data-why="">Voltar</button>'))) return;
+    await Store.adminCensoEncerra(id); ui.cs = null; csTodos().filter((c) => c.id === id).forEach((c) => { c.aberta = false; }); toast('Votação encerrada'); return admLoad('censo');
+  }
 }
 /* ===== DATAS ESPECIAIS (temporadas.js): o app se enfeita sozinho e volta ao normal sozinho. Hoje: Ano Novo =====
    Só no celular. Sem banco: a data decide. Desliga em Configurações › "Efeitos de datas" (fica guardado neste aparelho).
@@ -3538,12 +3751,14 @@ function modalAdmin() {
       <div class="acard"><b>Comunidades</b>${!A.ct ? espera('adm') : A.ct.communities.map((c) => `<div class="arow2"><span><b>${esc(c.name)}</b><small class="muted"> ${c.members} membros · ${c.posts} posts · de ${esc(c.owner)}</small></span><button class="btn out sm" data-action="adm-delc" data-id="${c.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma comunidade criada.</p>'}</div>
       <div class="acard"><b>Eventos da agenda</b>${!A.ct ? espera('adm') : A.ct.events.map((e) => `<div class="arow2"><span><b>${esc(e.title)}</b><small class="muted"> ${esc(e.kind)} · ${esc(e.date)} · de ${esc(e.author)}</small></span><button class="btn out sm" data-action="adm-dele" data-id="${e.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhum evento à vista.</p>'}</div>`;
   }
+  if (A.tab === 'censo') body = csPainel();
   if (wide()) return sheet('Painel do fundador', `${tabs}${A.tab === 'avi' ? `<div class="acols">${body}</div>` : body}`).replace('class="sheet"', 'class="sheet adm2"');
   return sheet('Painel do fundador', `${tabs}${body}`);
 }
 /* ---------- Relatos e Locais: tudo do mural, mesmo abaixo de 2 pessoas (só o fundador vê) ---------- */
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['mur', 'Relatos']); /* aba antes de "Mais" */
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['cur', 'Cursos']); /* aba antes de "Mais" */
+ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['censo', 'Censo']); /* aba antes de "Mais" */
 function muralPanel(A) {
   const M = A.mur; if (!M) return espera('adm');
   if (M.err) return `<p class="muted">${esc(M.err)}</p>`;
@@ -3617,6 +3832,7 @@ async function admLoad(tab) {
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'cur') { try { [A.cur, A.an] = await Promise.all([Store.adminCursos(), Store.anAdmin().catch(() => null)]); } catch (e) { A.cur = { err: msgDe(e) }; } }
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: msgDe(e) }; } }
+    else if (tab === 'censo') { try { A.cs = await Store.adminCenso(); } catch (e) { A.cs = { err: msgDe(e) }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'fal') { const f = A.fal = await Store.adminFalhas(); pagina('fal', f.next, (n) => Store.adminFalhas(n), poeEm(f, 'itens'), pintaModal('admin')); }
     else if (tab === 'loj') await ljAdmCarrega();
@@ -6091,7 +6307,7 @@ const atrasoNoFeed = () => (wide() ? muralConvite() : '');
 function feedCel(posts) {
   const ads = posts.filter((p) => p.ad); if (ads.length) posts = posts.filter((p) => !p.ad); const an = anJunto(ads); /* anúncio não conta no lugar dos cartões */
   const n = posts.length, [a1, a2] = atvDoDia(), cd = cdCartao(), cx = (h, c = '') => (h ? `<div class="fins${c}">${h}</div>` : ''), L = {}, av = avisoCartao();
-  for (const [k, h] of [[1, cd], [cd ? 5 : 1, av[0]], [cd ? 9 : 5, av[1]], [3, atvCartao(a1)], [6, cx(ofcSuggest())], [7, regSemana()], [8, cx(gInicio(), ' gfins')], [10, niverConvite()], [11, cx(trendBar())], [12, atrasoNoFeed()], [13, cx(suggestBar())]]) if (h) L[Math.min(k, n)] = (L[Math.min(k, n)] || '') + h;
+  for (const [k, h] of [[1, cd], [cd ? 5 : 1, av[0]], [cd ? 9 : 5, av[1]], [2, csInicio()], [3, atvCartao(a1)], [6, cx(ofcSuggest())], [7, regSemana()], [8, cx(gInicio(), ' gfins')], [10, niverConvite()], [11, cx(trendBar())], [12, atrasoNoFeed()], [13, cx(suggestBar())]]) if (h) L[Math.min(k, n)] = (L[Math.min(k, n)] || '') + h;
   if (n >= 15) L[15] = atvCartao(a2) + (L[15] || '');
   return posts.map((p, i) => an(p) + postCard(p) + (L[i + 1] || '')).join('');
 }
@@ -12178,6 +12394,7 @@ async function cliques(ev) {
     if (a === 'sabe-abre') return sabeAbre();
     if (a === 'termo-voto') return termoVota(Number(el.dataset.v));
     if (a === 'termo-share') return termoShare();
+    if (a.startsWith('cs-')) return await csClique(a, el);
     if (a === 'rgs-ver') { ui.view = Number(el.dataset.v); window.scrollTo(0, 0); return refresh(); }
     if (a === 'retro-share') {
       const s = ui.shareOut; if (!s || !s.file) return;
@@ -12959,7 +13176,7 @@ async function cliques(ev) {
     }
     if (a === 'report') return denunciaMotivo('post', el.dataset.id);
     if (a === 'delete-post') { const id = el.dataset.id; if (await apagaPergunta(false, () => Store.deletePost(id), 'Post apagado.')) dropPost(id); return; }
-    if (a === 'logout') { Store.logout(); resetSession(); await clearLocalData(); return render(); }
+    if (a === 'logout') { if (csL.size) await Promise.race([csTudo(), new Promise((f) => setTimeout(f, 2000))]); Store.logout(); resetSession(); await clearLocalData(); return render(); }
   } catch (e) { toast(msgDe(e)); } finally { if (tk) travaTira(tk); }
 }
 
@@ -12972,11 +13189,12 @@ async function clearLocalData(comRasc) { /* comRasc: mantém os rascunhos (cada 
   if (!comRasc) rascLimpa(); ui.formIni = null; tent.clear();
   try { if (window.caches) { /* os arquivos do app (sem nada da pessoa) ficam: sem eles o app não abriria sem internet depois de sair */
     for (const k of await caches.keys()) { if (!/^unirad-v\d+$/.test(k)) { await caches.delete(k); continue; } const c = await caches.open(k); for (const r of await c.keys()) if (/^\/(api|p|s|cv)\//.test(new URL(r.url).pathname)) await c.delete(r); } } } catch { /* ignorado */ }
-  try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); localStorage.removeItem(TERMO_K); } catch { /* ignorado */ }
+  try { localStorage.removeItem(SG_KEY); localStorage.removeItem(RXH); localStorage.removeItem(LJ_SALVOS); localStorage.removeItem(TERMO_K); localStorage.removeItem(CS_K); } catch { /* ignorado */ }
 }
 function resetSession() {
   atuSet(false); /* sair da conta desliga o modo UniRad */
   guardado.clear(); zera(...Object.keys(falhas), ...Object.keys(buscas));
+  csL.forEach((l) => clearTimeout(l.tm)); csL.clear(); csFeito.clear(); csTent.clear(); csAba.clear(); ui.cs = ui.csI = ui.csNv = ui.csG = null;
   ui.user = null; ui.screen = 'welcome'; ui.regionPick = null; ui.regionQuery = ''; ui.modal = null; ui.tab = 'inicio'; ui.view = 'mine'; ui.stats = null; ui.posts = null; ui.side = null;
 }
 
