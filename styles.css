@@ -5118,3 +5118,32 @@ html:root .cnf .atvg .atvt b{font-size:15.5px;font-weight:750}html:root .cnf .at
 html:root .cpab{display:flex;gap:8px;margin:10px 0 8px}html:root #gsheet .cpab>.btn{flex:1;height:48px;min-height:48px;margin:0}html:root #gsheet .cpab>.btn:not(.out){flex:1.5}.cpmeta{display:flex;align-items:center;gap:10px;margin:10px 0 4px;font-size:var(--fs2)}.cpmeta label{flex:1;margin:0;font-weight:400}html:root .cpmeta input{width:84px;min-height:44px;margin:0;padding:8px 10px;text-align:center;border:1px solid var(--line2);border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-size:16px}html:root .cpmeta .btn{width:auto;min-height:44px;margin:0}
 /* status: os três pontos ficam colados no X (antes, os dois dividiam o espaço vazio da barra) */
 @media (max-width:1023px){.stv .sthead .stmais+.stx{margin-left:-10px}}
+/* Direitos, conversas e Painel (v391), só no celular. Chat: o aviãozinho das dicas era branco sobre azul-claro */
+@media (max-width:1023px){
+  html:not([data-theme=dark]) .chtip .chtic{background:var(--rad);color:var(--rado)}
+  /* Painel do fundador: todas as abas à vista, sem rolar para o lado */
+  html:root #gsheet.admc .utabs.adm{display:flex;flex-wrap:wrap;gap:8px;overflow:visible;border-bottom:0;margin:10px 0 16px}
+  html:root .admc .utabs.adm button{flex:1 0 auto;min-height:44px;padding:0 12px;border-radius:999px;background:var(--soft);font-size:var(--fs2);font-weight:600;color:var(--text)}
+  html:root .admc .utabs.adm button.on{background:var(--navy);color:#fff}
+  html[data-theme=dark]:root .admc .utabs.adm button.on{background:var(--rad);color:var(--rado)}
+  html:root .admc .utabs.adm button.on::after{display:none}
+  /* campos soltos nos cartões: os mesmos dos formulários */
+  html:root .admc .acard :is(input:not([type=checkbox],[type=file]),select,textarea){box-sizing:border-box;min-width:0;min-height:48px;padding:10px 12px;font-family:inherit!important;font-size:var(--fs3);color:var(--text);border:1px solid var(--line2);border-radius:var(--r)}
+  html:root .admc .acard #murR{flex:0 1 auto;max-width:60%;font-size:var(--fs2)}
+  html:root .admc .acard .row .btn{flex:none;width:auto;min-height:48px;padding:0 18px}
+  /* curso do vendedor: nome, situação embaixo e o botão ao lado */
+  .admc .cuvend .arow2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
+  .admc .cuvend .arow2>span,.admc .cuvend .arow2>small{grid-column:1}
+  .admc .arow2 b{overflow-wrap:anywhere}
+  .admc .arow2 .linkbtn{grid-column:2;grid-row:1/3;width:auto;margin:0;white-space:nowrap}
+  html[data-theme=dark]:root .admc .linkbtn.danger{color:#ff8a80}
+  /* mesmos espaços em todas as abas */
+  .admc .acard,.admc .agrid,.admc .aqs{margin-bottom:12px}
+  .admc .aqs{gap:12px}.admc .aqs .acard{margin-bottom:0}
+  .admc .agrid{gap:12px}
+  .admc .agrid>.astat:last-child:nth-child(odd):not(:only-child):not(.aq3>*){grid-column:1/-1}
+  .admc h4{margin:20px 0 8px!important;font-size:var(--fs3);color:var(--text);font-weight:700}
+  .admc h4+p.muted{margin:0 0 12px!important}
+  .admc>div[style="height:16px"]{display:none}
+  .admc .acard>.arow2:last-child{border-bottom:0;padding-bottom:0}
+}

@@ -3914,7 +3914,7 @@ function modalAdmin() {
   }
   if (A.tab === 'censo') body = csPainel();
   if (wide()) return sheet('Painel do fundador', `${tabs}${A.tab === 'avi' ? `<div class="acols">${body}</div>` : body}`).replace('class="sheet"', 'class="sheet adm2"');
-  return sheet('Painel do fundador', `${tabs}${body}`);
+  return sheet('Painel do fundador', `${tabs}${body}`).replace('class="sheet"', 'class="sheet admc"');
 }
 /* ---------- Relatos e Locais: tudo do mural, mesmo abaixo de 2 pessoas (só o fundador vê) ---------- */
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['mur', 'Relatos']); /* aba antes de "Mais" */
@@ -7063,7 +7063,7 @@ const DR_TRAM = 'Em tramitação, ainda não é lei';
 const DIREITOS = [
   { id: 'registro', t: 'Registro no CRTR', s: 'Sem registro, não pode trabalhar.',
     o: 'A inscrição no CRTR da região onde você trabalha é obrigatória para auxiliar, técnico e tecnólogo em radiologia. Protocolo não autoriza: trabalhar só com o protocolo é exercício ilegal.',
-    v: ['Recém-formado: existe registro provisório de 180 dias, prorrogável por igual período, com a declaração de conclusão e o histórico.', 'O CRTR tem 45 dias para decidir o pedido. Se negar, você pode recorrer ao CONTER em até 30 dias.', 'Mudou de estado? Precisa de transferência ou inscrição secundária. Trabalho eventual de até 90 dias por ano em outra região dispensa a secundária, mas ficar mais de 30 dias deve ser comunicado ao CRTR.', 'Em Manaus, o registro é no CRTR da 19ª Região (AM/RR).'],
+    v: ['Recém-formado: existe registro provisório de 180 dias, prorrogável por igual período, com a declaração de conclusão e o histórico.', 'O CRTR tem 45 dias para decidir o pedido. Se negar, você pode recorrer ao CONTER em até 30 dias.', 'Mudou de estado? Precisa de transferência ou inscrição secundária. Trabalho eventual de até 90 dias por ano em outra região dispensa a secundária, mas ficar mais de 30 dias deve ser comunicado ao CRTR.', () => (drReg() === 19 ? 'Em Manaus, o registro é no CRTR da 19ª Região (AM/RR).' : drNome() ? `Na sua região, o registro é no CRTR da ${drNome()}.` : 'O registro é feito no CRTR da sua região.')],
     f: ['dec', 'res14', 'faq', 'crtr19'] },
   { id: 'jornada', t: 'Jornada de 24 horas por semana', s: 'O direito mais firme da categoria.',
     o: 'A Lei 7.394/1985, no art. 14, fixa a jornada de 24 horas semanais. Os CRTRs e a Justiça reafirmam essa regra.',
@@ -7075,8 +7075,8 @@ const DIREITOS = [
     r: 1, f: ['clt'] },
   { id: 'salario', t: 'Salário até o 5º dia útil', s: 'Atrasou, é infração trabalhista.',
     o: 'Pela CLT (art. 459, §1º), o salário de quem é CLT deve ser pago até o 5º dia útil do mês seguinte ao trabalhado.',
-    v: ['Atraso é infração trabalhista, como lembrou o CRTR da 19ª Região em novembro de 2026.', 'Quem cobra salário não é o CRTR: é o sindicato, o MTE, o MPT e a Justiça do Trabalho. Veja “Onde denunciar”.'],
-    f: ['clt', 'crtr19'] },
+    v: ['Atraso é infração trabalhista (CLT, art. 459).', 'Quem cobra salário não é o CRTR: é o sindicato, o MTE, o MPT e a Justiça do Trabalho. Veja “Onde denunciar”.'],
+    f: ['clt'] },
   { id: 'adicionais', t: 'Adicional de 40% e outros adicionais', s: 'Risco de vida e insalubridade: 40%.',
     o: 'A Lei 7.394/1985 (art. 16) e a Súmula 358 do TST garantem 40% de adicional de risco de vida e insalubridade. A base sobre a qual os 40% incidem é discutida na Justiça desde a ADPF 151 do STF (liminar de 2011).',
     v: ['Confira no contracheque se os 40% aparecem.', 'Para a atividade própria da categoria, o TST entende que não precisa de perícia: vale a lei especial.', 'Insalubridade e periculosidade (30%) não se somam: você fica com o mais favorável (CLT, art. 193, §2º).', 'Adicional noturno: 20% das 22h às 5h, com hora noturna de 52min30s (CLT, art. 73). A convenção pode prever mais.', 'Adicionais entram no cálculo de férias + 1/3, 13º, FGTS e INSS.'],
@@ -7084,7 +7084,7 @@ const DIREITOS = [
   { id: 'piso', t: 'Piso salarial', s: 'Não existe um valor único para o Brasil.',
     o: 'A lei de 1985 ligava o piso ao salário mínimo, mas o STF (ADPF 151, liminar de 2011) proibiu essa ligação. A base ficou congelada no valor de 2011 até que uma lei federal, uma convenção coletiva ou uma lei estadual fixe outra.',
     v: ['Vale o piso da convenção coletiva (CCT/ACT) da sua região, dentro da vigência dela.', 'Onde não há convenção nem lei estadual, as fontes divergem. Leitura 1: o CRTR da 14ª Região corrige a base de 2011 pelo IPCA todo ano, como referência orientativa só para quem não tem convenção nem lei estadual. Leitura 2: o TRT-7, em decisão de 2026, entendeu que a base continua congelada no valor de 2011 e só convenção ou lei atualiza.', 'Atenção: em algumas convenções o piso já inclui os 40%; em outras, os 40% são pagos por cima do piso.', 'No seu caso, confirme com o sindicato ou com um advogado trabalhista.'],
-    p: 'Convenção coletiva da radiologia no Amazonas: em verificação.', r: 1, f: ['lei', 'crtr14'] },
+    p: 'Convenção coletiva da radiologia no Amazonas: em verificação.', pr: 19, r: 1, f: ['lei', 'crtr14'] },
   { id: 'ferias', t: 'Férias', s: 'Depende do seu regime.',
     o: 'A lei da radiologia não traz regra própria de férias: esse trecho foi vetado em 1985. Por isso, verifique seu regime (CLT, servidor federal ou CCT).',
     v: ['CLT: 30 dias a cada 12 meses trabalhados, com 1/3 a mais, salvo regra da convenção.', 'Servidor da União ou de autarquia que opera raios X: a Lei 1.234/1950 prevê 20 dias por semestre.', 'Convenção coletiva: pode trazer regra própria.'],
@@ -7103,16 +7103,16 @@ const DIREITOS = [
     p: 'Andamento atual dos projetos: em verificação.', f: ['pls'] }
 ];
 const DR_DIA = [
-  { t: 'Meu salário atrasou', b: ['Passou do 5º dia útil, é infração trabalhista (CLT, art. 459).', 'Guarde contracheques, extratos e mensagens com você. Não poste nem envie esses documentos aqui.', 'Para fiscalizar: MTE. Para receber o que é devido: sindicato ou advogado, com reclamação na Justiça do Trabalho.', 'O CRTR 19 fez visita sobre atrasos em novembro de 2026, mas ele mesmo avisa: a cobrança de valores segue as vias trabalhistas.'] },
+  { t: 'Meu salário atrasou', b: ['Passou do 5º dia útil, é infração trabalhista (CLT, art. 459).', 'Guarde contracheques, extratos e mensagens com você. Não poste nem envie esses documentos aqui.', 'Para fiscalizar: MTE. Para receber o que é devido: sindicato ou advogado, com reclamação na Justiça do Trabalho.', 'O CRTR fiscaliza o exercício da profissão, mas não cobra salário: a cobrança de valores segue as vias trabalhistas.'] },
   { t: 'Faço mais de 24 horas por semana', b: ['A lei fixa 24 horas semanais. O que passar disso precisa estar de acordo com a convenção e ser pago como hora extra.', DR_REGIAO, 'Anote os horários. Jornada excessiva pode ser denunciada ao MPT e ao MTE.'] },
   { t: 'Me contrataram como PJ', b: ['PJ não é sempre legal nem sempre ilegal: depende da realidade do trabalho.', 'A Justiça olha sinais como: só você pode fazer o serviço, ordens e escala impostas, um único tomador, uniforme e ponto da empresa, integração total à rotina.', 'Já houve casos com vínculo reconhecido e casos em que o STF cassou esse reconhecimento. Para o seu caso, procure sindicato ou advogado.', 'Como PJ, o registro no CRTR continua obrigatório. A empresa prestadora de radiologia também precisa de registro.'] },
   { t: 'Como funciona o plantão', b: ['Escala é definida pela convenção coletiva e pelo contrato, não por uma tabela nacional.', 'Plantão noturno tem adicional noturno (no mínimo 20% pela CLT; a convenção pode prever mais).', DR_REGIAO] }
 ];
 /* "Onde denunciar" (seção 11 do guia): cada problema com o seu canal oficial; só links, nada é enviado à UniRad */
 const DR_DEN = [
-  { p: 'Exercício ilegal, profissional sem registro, estágio irregular, ética', c: 'CRTR da sua região', n: 'Em Manaus: CRTR da 19ª Região (AM/RR). Denúncia de exercício ilegal pode ser anônima; denúncia ética exige identificação.', l: ['crtr19', 'conter'] },
+  { p: 'Exercício ilegal, profissional sem registro, estágio irregular, ética', c: 'CRTR da sua região', n: 'Denúncia de exercício ilegal pode ser anônima; denúncia ética exige identificação.', crtr: 1, l: ['conter'] },
   { p: 'Irregularidade do próprio CRTR', c: 'CONTER', n: 'Pelo site do CONTER.', l: ['conter'] },
-  { p: 'Falta de dosímetro, de laudo radiométrico, higiene ou segurança', c: 'Vigilância Sanitária', n: 'Do seu município ou estado.', e: 'Link da Vigilância Sanitária de Manaus: em verificação.' },
+  { p: 'Falta de dosímetro, de laudo radiométrico, higiene ou segurança', c: 'Vigilância Sanitária', n: 'Do seu município ou estado.' },
   { p: 'Falta de EPI, jornada excessiva, assédio, violações trabalhistas', c: 'MPT', n: 'Plataforma de denúncias do MPT.', l: ['mpt'] },
   { p: 'Falta de contrato, salário pago irregular, jornada abusiva', c: 'MTE', n: 'Pelo site do MTE.', e: 'Telefone 158: em verificação.', l: ['mte'] },
   { p: 'Salário, horas extras, convenção não cumprida', c: 'Sindicato da categoria', n: 'O sindicato da sua região intermedia com MTE, CRTR, CONTER e MPT.' },
@@ -7145,9 +7145,9 @@ function modalConselhos() {
 function drCard(d) {
   return `<details class="drcard" id="dr-${d.id}"><summary><span><b>${esc(d.t)}</b><small>${esc(d.s)}</small></span>${ic('chev', 18)}</summary><div class="drbody">
     <h5>O que é</h5><p>${esc(d.o)}</p>
-    <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(x).replace(esc(DR_TRAM), `<span class="drtram">${esc(DR_TRAM)}</span>`)}</li>`).join('')}</ul>
-    ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p ? drPend(d.p) : ''}
-    <div class="drsrc"><span>Fonte:</span>${d.f.map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
+    <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(typeof x === 'function' ? x() : x).replace(esc(DR_TRAM), `<span class="drtram">${esc(DR_TRAM)}</span>`)}</li>`).join('')}</ul>
+    ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p && (!d.pr || d.pr === drReg()) ? drPend(d.p) : ''}
+    <div class="drsrc"><span>Fonte:</span>${d.f.filter((k) => k !== 'crtr19' || drReg() === 19).map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
 }
 /* Bloco "Na sua região" (aba Direitos): dados em regioes.json (raiz do repo), editável pelo lápis do GitHub; 0 leituras do D1.
    Cada pessoa vê só a região do perfil; sem região, uma lista que não salva nada. Nunca mostra valor de piso (R$).
@@ -7223,7 +7223,19 @@ async function nrLoad() {
   catch { ui.nr = { status: 'err' }; }
   if (ui.tab === 'direitos') render();
 }
+/* a região da pessoa: a do perfil ou a escolhida no bloco "Na sua região" (0 = não sabemos). Nos cartões, pr = só quem é dessa região vê o aviso p */
+const drReg = () => Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0;
+/* "7ª Região (AL e SE)", ou vazio quando não sabemos a região */
+const drNome = () => { const reg = drReg(), f = REGIONS.find((x) => x.id === reg), r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}, est = f && (r.estados || f.states); return f ? f.name + (est ? ` (${est})` : '') : ''; };
+/* o CRTR da região de cada pessoa (perfil ou a escolhida no bloco "Na sua região"); sem região, só o caminho pelo site do CONTER */
+function drCrtr() {
+  const reg = drReg();
+  if (!drNome()) return { t: 'No site do CONTER você encontra o CRTR da sua região.', l: '' };
+  const r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {};
+  return { t: `Na sua região: CRTR da ${drNome()}.${r.crtr_site ? '' : ' O contato está no site do CONTER.'}`, l: r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : '' };
+}
 function screenRights() {
+  const meuC = drCrtr();
   return `<main class="pad drpage">${pageHead('Direitos', 'O que a lei diz e o que vale para você, em linguagem de plantão.')}
     <section class="drhero" aria-label="Resumo">
       <b class="drh">Em 1 minuto</b>
@@ -7240,7 +7252,7 @@ function screenRights() {
     <h3 class="usec" id="dr-denunciar">Onde denunciar</h3>
     <div class="drwarn"><p><b>Denunciar fiscaliza e pune, mas não paga o que é devido.</b> Para receber, é reclamação trabalhista (com sindicato ou advogado), que pode correr ao mesmo tempo.</p>
       <p>A UniRad não recebe denúncias nem dados pessoais (CRTR, CPF, holerite). Denuncie direto no canal oficial.</p></div>
-    <div class="drlist">${DR_DEN.map((x) => `<div class="drden"><b>${esc(x.p)}</b><span class="drch">${esc(x.c)}</span><p>${esc(x.n)}</p>${x.e ? drPend(x.e) : ''}${x.l ? `<div class="drlinks">${x.l.map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>` : ''}</div>`).join('')}</div>
+    <div class="drlist">${DR_DEN.map((x) => `<div class="drden"><b>${esc(x.p)}</b><span class="drch">${esc(x.c)}</span><p>${x.crtr ? `${esc(meuC.t)} ` : ''}${esc(x.n)}</p>${x.e ? drPend(x.e) : ''}${x.l ? `<div class="drlinks">${x.crtr ? meuC.l : ''}${x.l.map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>` : ''}</div>`).join('')}</div>
     <div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://www.conter.gov.br"><span>CONTER e CRTRs<br><span class="muted small">No site do CONTER você encontra o CRTR da sua região.</span></span>${ic('chev', 18)}</a></div>
     <div class="drlist"><button type="button" class="drcard drconsc" data-action="open-cons"><span><b>Conselhos: quem faz o quê</b><small>CONTER, CRTR, quem decide e de onde vem o dinheiro.</small></span>${ic('chev', 18)}</button></div>
     ${conselhoSection()}
@@ -7250,7 +7262,7 @@ function screenRights() {
       <p class="small">${ui.union.mine ? 'Seu apoio já conta.' : 'Seu apoio conta.'} Ninguém vê seu nome.</p>
       <button class="btn ${ui.union.mine ? 'out' : 'gold'}" data-action="union">${ui.union.mine ? 'Apoiando (tocar para retirar)' : 'Quero apoiar'}</button></div>` : ''}
     <div class="unioncard how plain"><b>Como criar um sindicato</b>
-      <p>Não encontramos sindicato registrado para a categoria no Amazonas. Estes são os passos, resumidos:</p>
+      <p>Se na sua região não há sindicato registrado para a categoria, estes são os passos, resumidos:</p>
       <ol class="steps4">
         <li><span>1</span><div><b>Reunir a categoria.</b> Quanto mais gente apoiar, mais força. O contador acima ajuda.</div></li>
         <li><span>2</span><div><b>Assembleia de fundação.</b> Com aviso público no Diário Oficial da União e em jornal.</div></li>
@@ -7582,7 +7594,7 @@ function ljAcoes(x, d) {
   if (!x.vende || !d.chave) return `<button class="btn big ljbt" disabled>Em breve</button>${am}`;
   return `<button class="btn big ljbt" data-action="lj-comprar" data-id="${esc(x.id)}">Desbloquear</button>${am}`;
 }
-const ljErro = (t) => { const L = ui.lj || {}; return L.err ? sheet(t, `<p class="muted">${esc(L.err)}</p>`) : !L.d ? sheet(t, loadingBox) : null; };
+const ljErro = (t) => { const L = ui.lj || {}; return L.err ? sheet(t, naoCarregou('loja')) : !L.d ? sheet(t, loadingBox) : null; };
 function modalLjVit() {
   const e = ljErro('Loja UniRad'); if (e) return e;
   const L = ui.lj, d = L.d, cat = L.cat || 'tudo';
@@ -7634,7 +7646,7 @@ MODAIS_EXTRA.ljvit = modalLjVit; MODAIS_EXTRA.ljprod = modalLjProd; MODAIS_EXTRA
 for (const m of ['ljprod', 'ljpix', 'ljmeus', 'ljtermos']) VOLTA_UM.add(m);
 async function ljCarrega() {
   const L = ui.lj || (ui.lj = {});
-  try { L.d = await Store.loja(); L.err = null; } catch (e) { if (!L.d) L.err = msgDe(e); }
+  try { L.d = await Store.loja(); L.err = null; zera('loja'); } catch (e) { if (!L.d) { L.err = msgDe(e); falha('loja', e, ljCarrega, () => { if (String(ui.modal || '').startsWith('lj')) render(); }); } }
   if (String(ui.modal || '').startsWith('lj')) render();
 }
 async function ljAcao(a, el) {
@@ -8571,7 +8583,7 @@ function updateDmBadge() {
 function chatRowsHtml() {
   if (!wide() && !atuOn()) return chatRowsCel();
   const c = chatState();
-  if (!c.list) return loadingBox;
+  if (!c.list) return espera('inbox');
   if (!c.list.length) return atuOn() ? emptyState('send', 'Nenhuma conversa do UniRad ainda', 'Toque no lápis para mandar mensagem como UniRad para qualquer pessoa.', 'chat-new', 'Nova conversa') : emptyState('send', 'Puxe conversa com um colega', 'Mande um oi para quem você segue: pode ser uma dúvida de plantão, uma vaga ou só para trocar ideia.', 'chat-new', 'Nova conversa');
   const w2 = wide(), curId = w2 && (ui.modal === 'chat' || ui.modal === 'cmenu') && c.cur ? c.cur.id : '';
   /* pedidos de mensagem (de quem não segue você nem é seguido por você): ficam na aba Pedidos, fora da lista principal */
@@ -8848,7 +8860,7 @@ const chEsqMsgs = () => `<div class="cheskm" role="status" aria-label="Carregand
 
 function chatRowsCel() {
   const c = chatState();
-  if (!c.list) return chEsqLista();
+  if (!c.list) return falhas.inbox ? naoCarregou('inbox') : chEsqLista();
   if (!c.list.length) return `<div class="chvazio"><span class="chvic">${ic('send', 34)}</span><b>Comece uma conversa</b><p>Mande um oi para um colega: pode ser uma dúvida, uma vaga ou só para trocar ideia.</p><button class="btn gold" data-action="chat-new">Nova conversa</button></div>`;
   const peds = c.list.filter((x) => x.pedido === 'recebido'), normais = c.list.filter((x) => x.pedido !== 'recebido'), nl = normais.filter((x) => x.unread);
   const aba = c.aba === 'pedidos' || c.aba === 'naolidas' ? c.aba : 'conversas', lista = aba === 'pedidos' ? peds : aba === 'naolidas' ? nl : normais;
@@ -9134,14 +9146,20 @@ async function openChat(id, other) {
 }
 const setDms = (n) => { if (ui.user) ui.user[atuOn() ? 'ofcDms' : 'dms'] = n; };
 async function refreshDmCount() { try { const r = await Store.chats(); if (ui.user) { setDms(r.unread); updateDmBadge(); } return r; } catch { return null; } }
+function pintaInbox() {
+  const c = chatState();
+  if ((ui.modal === 'inbox' || (wide() && ui.modal === 'chat')) && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
+}
 async function loadInbox() {
   const c = chatState();
-  try { const r = await Store.chats(); c.list = r.chats; setDms(r.unread); } catch (e) {
+  if (falhas.inbox && !falhas.inbox.busy) { zera('inbox'); pintaInbox(); } /* abriu de novo: começa do "carregando" */
+  try { const r = await Store.chats(); c.list = r.chats; setDms(r.unread); zera('inbox'); } catch (e) {
     /* a confirmação de 24 h do modo UniRad venceu: volta à conta pessoal (igual ao resto do app), sem mostrar lista vazia */
     if (atuOn() && /Confirme a sua senha/.test(e.message || '')) { atuSet(false); ui.modal = null; ui.stk = []; render(); toast('A confirmação para atuar como UniRad venceu. Você voltou à sua conta pessoal.'); return; }
-    c.list = c.list || []; toast(msgDe(e));
+    /* já há conversas na tela: ficam, com o aviso curto. Sem nenhuma: "Não carregou", e nunca "Comece uma conversa" */
+    if (c.list && c.list.length) toast(msgDe(e)); else { c.list = null; falha('inbox', e, loadInbox, pintaInbox); }
   }
-  if ((ui.modal === 'inbox' || (wide() && ui.modal === 'chat')) && c.view === 'list') { const b = document.getElementById('chlist'); if (b) b.innerHTML = chatRowsHtml(); }
+  pintaInbox();
   updateDmBadge();
 }
 /* cada leitura da conversa ganha um número; só a mais recente atualiza a tela (resposta antiga atrasada é ignorada) */
