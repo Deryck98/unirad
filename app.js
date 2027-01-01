@@ -7063,7 +7063,7 @@ const DR_TRAM = 'Em tramitação, ainda não é lei';
 const DIREITOS = [
   { id: 'registro', t: 'Registro no CRTR', s: 'Sem registro, não pode trabalhar.',
     o: 'A inscrição no CRTR da região onde você trabalha é obrigatória para auxiliar, técnico e tecnólogo em radiologia. Protocolo não autoriza: trabalhar só com o protocolo é exercício ilegal.',
-    v: ['Recém-formado: existe registro provisório de 180 dias, prorrogável por igual período, com a declaração de conclusão e o histórico.', 'O CRTR tem 45 dias para decidir o pedido. Se negar, você pode recorrer ao CONTER em até 30 dias.', 'Mudou de estado? Precisa de transferência ou inscrição secundária. Trabalho eventual de até 90 dias por ano em outra região dispensa a secundária, mas ficar mais de 30 dias deve ser comunicado ao CRTR.', 'Em Manaus, o registro é no CRTR da 19ª Região (AM/RR).'],
+    v: ['Recém-formado: existe registro provisório de 180 dias, prorrogável por igual período, com a declaração de conclusão e o histórico.', 'O CRTR tem 45 dias para decidir o pedido. Se negar, você pode recorrer ao CONTER em até 30 dias.', 'Mudou de estado? Precisa de transferência ou inscrição secundária. Trabalho eventual de até 90 dias por ano em outra região dispensa a secundária, mas ficar mais de 30 dias deve ser comunicado ao CRTR.', () => (drReg() === 19 ? 'Em Manaus, o registro é no CRTR da 19ª Região (AM/RR).' : drNome() ? `Na sua região, o registro é no CRTR da ${drNome()}.` : 'O registro é feito no CRTR da sua região.')],
     f: ['dec', 'res14', 'faq', 'crtr19'] },
   { id: 'jornada', t: 'Jornada de 24 horas por semana', s: 'O direito mais firme da categoria.',
     o: 'A Lei 7.394/1985, no art. 14, fixa a jornada de 24 horas semanais. Os CRTRs e a Justiça reafirmam essa regra.',
@@ -7145,9 +7145,9 @@ function modalConselhos() {
 function drCard(d) {
   return `<details class="drcard" id="dr-${d.id}"><summary><span><b>${esc(d.t)}</b><small>${esc(d.s)}</small></span>${ic('chev', 18)}</summary><div class="drbody">
     <h5>O que é</h5><p>${esc(d.o)}</p>
-    <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(x).replace(esc(DR_TRAM), `<span class="drtram">${esc(DR_TRAM)}</span>`)}</li>`).join('')}</ul>
+    <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(typeof x === 'function' ? x() : x).replace(esc(DR_TRAM), `<span class="drtram">${esc(DR_TRAM)}</span>`)}</li>`).join('')}</ul>
     ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p && (!d.pr || d.pr === drReg()) ? drPend(d.p) : ''}
-    <div class="drsrc"><span>Fonte:</span>${d.f.map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
+    <div class="drsrc"><span>Fonte:</span>${d.f.filter((k) => k !== 'crtr19' || drReg() === 19).map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
 }
 /* Bloco "Na sua região" (aba Direitos): dados em regioes.json (raiz do repo), editável pelo lápis do GitHub; 0 leituras do D1.
    Cada pessoa vê só a região do perfil; sem região, uma lista que não salva nada. Nunca mostra valor de piso (R$).
@@ -7225,12 +7225,14 @@ async function nrLoad() {
 }
 /* a região da pessoa: a do perfil ou a escolhida no bloco "Na sua região" (0 = não sabemos). Nos cartões, pr = só quem é dessa região vê o aviso p */
 const drReg = () => Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0;
+/* "7ª Região (AL e SE)", ou vazio quando não sabemos a região */
+const drNome = () => { const reg = drReg(), f = REGIONS.find((x) => x.id === reg), r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}, est = f && (r.estados || f.states); return f ? f.name + (est ? ` (${est})` : '') : ''; };
 /* o CRTR da região de cada pessoa (perfil ou a escolhida no bloco "Na sua região"); sem região, só o caminho pelo site do CONTER */
 function drCrtr() {
-  const reg = drReg(), f = REGIONS.find((x) => x.id === reg);
-  if (!f) return { t: 'No site do CONTER você encontra o CRTR da sua região.', l: '' };
-  const r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}, est = r.estados || f.states;
-  return { t: `Na sua região: CRTR da ${f.name}${est ? ` (${est})` : ''}.${r.crtr_site ? '' : ' O contato está no site do CONTER.'}`, l: r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : '' };
+  const reg = drReg();
+  if (!drNome()) return { t: 'No site do CONTER você encontra o CRTR da sua região.', l: '' };
+  const r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {};
+  return { t: `Na sua região: CRTR da ${drNome()}.${r.crtr_site ? '' : ' O contato está no site do CONTER.'}`, l: r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : '' };
 }
 function screenRights() {
   const meuC = drCrtr();
