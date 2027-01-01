@@ -35,7 +35,7 @@ async function pede(method, path, body, ctl) {
   try {
     res = await fetch('/api' + path, {
       method,
-      ...(path === '/censo/voto' ? { keepalive: true } : {}), /* o voto sai mesmo se o app for fechado */
+      ...(path === '/censo/voto' || path.endsWith('/apoio') ? { keepalive: true } : {}), /* o voto e o apoio saem mesmo se o app for fechado */
       credentials: 'same-origin',
       headers: body || atuar ? { ...(body ? { 'content-type': 'application/json' } : {}), ...(atuar ? { 'x-atuar': 'unirad' } : {}) } : undefined,
       body: body ? JSON.stringify(body) : undefined,
@@ -451,6 +451,14 @@ const api = {
   censoVota(id, opt) { return call('POST', '/censo/voto', { id, opt }); },
   adminCenso() { return call('GET', '/admin/censo'); },
   adminCensoAbre(b) { return call('POST', '/admin/censo', b); },
+  censoProps() { return call('GET', '/censo/propostas'); },
+  propEnvia(b) { return call('POST', '/censo/propostas', b); },
+  propApoia(id, on) { return call('POST', `/censo/propostas/${id}/apoio`, { on }); },
+  propDenuncia(id, motivo) { return call('POST', `/censo/propostas/${id}/denunciar`, { motivo }); },
+  propApaga(id) { return call('DELETE', `/censo/propostas/${id}`); },
+  adminProps() { return call('GET', '/admin/censo/propostas'); },
+  adminPropMeta(meta) { return call('POST', '/admin/censo/propostas/meta', { meta }); },
+  adminProp(id, b) { return call('POST', `/admin/censo/propostas/${id}`, b); },
   adminCensoEncerra(id) { return call('POST', `/admin/censo/${id}/encerrar`); },
   termoVota(v) { return call('POST', '/termometro', { v }); },
   titulos() { return call('GET', '/titulos'); },

@@ -7,14 +7,20 @@
    Sem as tabelas, nada disto aparece e o app fica igual a antes. */
 export const CENSO_META = 5000, CENSO_MIN = 10;
 /* os mesmos do app (CS_TEMAS) */
-const CENSO_TEMAS = ['fisc', 'rt', 'prot', 'jorn', 'sal', 'reg', 'form'];
+export const CENSO_TEMAS = ['fisc', 'rt', 'prot', 'jorn', 'sal', 'reg', 'form'];
 /* fora as faixas de valor, a resposta é sempre uma destas duas */
-const DUAS = { sim: ['Sim', 'Não'], conc: ['Concordo', 'Não concordo'] };
+export const DUAS = { sim: ['Sim', 'Não'], conc: ['Concordo', 'Não concordo'] };
 const DAY = 86400000, MEMO = 5 * 60000, G = 'censo', REGS = 19, SINO_K = 'censo_sino', SINO_CADA = 7 * DAY;
 let ok = false;
 export async function hasCenso(env) {
   if (!ok) { try { await env.DB.batch(['SELECT post_id, tipo, tema, pedido, opcoes, crtr, censo, fim, criada_em FROM censo_votacoes LIMIT 0', 'SELECT user_id, post_id FROM censo_votou LIMIT 0', 'SELECT n FROM censo_soma LIMIT 0'].map((q) => env.DB.prepare(q))); ok = true; } catch { /* 0077 ainda não aplicada */ } }
   return ok;
+}
+/* mural de propostas (0078, em propostas.js) */
+let okP = false;
+export async function hasPropostas(env) {
+  if (!okP && (await hasCenso(env))) { try { await env.DB.batch(['SELECT id, user_id, anon, tema, par, q, pedido, estado, motivo, den, post_id, criada_em FROM censo_propostas LIMIT 0', 'SELECT user_id, prop_id, region FROM censo_apoiou LIMIT 0', 'SELECT prop_id, region, n FROM censo_apoios LIMIT 0', 'SELECT user_id, prop_id, motivo FROM censo_prop_den LIMIT 0'].map((q) => env.DB.prepare(q))); okP = true; } catch { /* 0078 ainda não aplicada */ } }
+  return okP;
 }
 /* ---- memória do servidor: a lista de votações (poucas linhas) e as somas, por 5 minutos ---- */
 let lista = null; const somas = new Map();
@@ -67,7 +73,7 @@ export async function censoNosPosts(env, user, posts, D) {
 /* contador do Início: a votação aberta mais nova do Censo. Vai junto com o que o Início já pede (/api/termometro) */
 export async function censoInicio(env, user, ROLE_EST) {
   if (!(await hasCenso(env))) return null;
-  const l = [...(await votacoes(env)).values()].filter(aberta).slice(0, 12); if (!l.some((x) => x.censo)) return null;
+  const l = [...(await votacoes(env)).values()].filter(aberta).slice(0, 12), prop = await hasPropostas(env); if (!l.some((x) => x.censo)) return prop ? { gente: await gente(env), meta: CENSO_META, falta: null, prop: true } : null; /* sem votação aberta: a linha fina leva ao mural */
   const pode = l.filter((v) => !(v.crtr && user.role === ROLE_EST)), vt = await votados(env, user, pode.map((v) => v.post_id)), f = pode.find((v) => !vt.has(v.post_id));
   return { gente: await gente(env), meta: CENSO_META, falta: f ? { id: f.post_id, t: f.t, tema: f.tema, pedido: f.pedido, fim: f.fim } : null }; /* falta: a mais nova em que a pessoa ainda pode votar */
 }
@@ -87,7 +93,7 @@ export async function censoApi(req, env, user, p, m, D) {
     if (!on) return json({ on: false });
     const l = [...(await votacoes(env)).values()].slice(0, 12), ids = l.map((v) => v.post_id), vt = await votados(env, user, ids), g = await gente(env), s = await soma(env, G), regs = {};
     for (let r = 1; r <= REGS; r++) regs[r] = total(s[r]);
-    return json({ on, gente: g, meta: CENSO_META, regs, vots: await Promise.all(l.map((v) => saida(env, user, v, vt.has(v.post_id), g, D, true))) });
+    return json({ on, ...((await hasPropostas(env)) ? { prop: true } : {}), gente: g, meta: CENSO_META, regs, vots: await Promise.all(l.map((v) => saida(env, user, v, vt.has(v.post_id), g, D, true))) });
   }
   if (p !== '/api/censo/voto' || m !== 'POST') return null;
   if (!on) throw new HttpError(409, 'As votações chegam em breve.');
@@ -107,32 +113,37 @@ export async function censoApi(req, env, user, p, m, D) {
 }
 
 /* ---- Painel do fundador › Censo ---- */
-const sinoDe = async (env) => { const c = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(SINO_K).first(), t = Number(c && c.v) || 0; return t && t + SINO_CADA > Date.now() ? t + SINO_CADA : 0; };
+export const sinoDe = async (env) => { const c = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(SINO_K).first(), t = Number(c && c.v) || 0; return t && t + SINO_CADA > Date.now() ? t + SINO_CADA : 0; };
+/* abre a votação: pelo Painel ou por uma proposta aprovada, com as mesmas regras */
+export async function abreVotacao(env, b, D) {
+  const { bad, HttpError, PAY_POLL, gravar, avisar } = D;
+  const pedido = String(b.pedido || '').replace(/\s+/g, ' ').trim(), q = String(b.q || '').replace(/\s+/g, ' ').trim(), tipo = b.tipo === 'valor' ? 'valor' : 'opiniao', o = tipo === 'valor' ? (Array.isArray(b.o) ? b.o : []).map((x) => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean) : DUAS[b.par] || [];
+  const id = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(b.cid || '')) ? b.cid : crypto.randomUUID(); if (await ehVotacao(env, id)) return { id, dup: true };
+  if (!CENSO_TEMAS.includes(b.tema)) throw bad('Escolha o tema que será levado ao conselho.');
+  if (pedido.length < 15 || pedido.length > 140) throw bad('Escreva o que vamos pedir ao conselho, com 15 a 140 letras.');
+  if (q.length < 10 || q.length > 140) throw bad('Escreva a pergunta, com 10 a 140 letras.');
+  if (tipo !== 'valor' && !o.length) throw bad('Escolha Sim ou não, ou Concordo ou não concordo.');
+  if (o.length < 2 || o.length > 5) throw bad('Escreva de 2 a 5 faixas.'); if (o.some((x) => x.length > 40)) throw bad('Cada faixa pode ter até 40 letras.');
+  if (new Set(o.map((x) => x.toLowerCase())).size !== o.length) throw bad('Há duas faixas iguais.');
+  if (tipo === 'valor' && !/oferec/i.test(q)) throw bad('Pergunta de valor é sobre o que estão oferecendo. Use a palavra "oferecendo" na pergunta.');
+  if (![0, 15, 30, 90].includes(b.dias)) throw bad('Escolha o prazo da votação.'); /* 0 = sem prazo */
+  const crtr = tipo === 'valor' || b.tema === 'sal' || b.tema === 'jorn' || PAY_POLL.test(q) || b.crtr === true, agora = Date.now();
+  if (b.sino === true && (await sinoDe(env))) throw new HttpError(409, 'Já saiu um aviso de votação nesta semana. Desligue "Avisar no sino" para publicar agora.');
+  await env.DB.prepare('INSERT INTO censo_votacoes (post_id, tipo, tema, pedido, opcoes, crtr, censo, fim, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, tipo, b.tema, pedido, JSON.stringify(o), crtr ? 1 : 0, b.censo === false ? 0 : 1, b.dias ? agora + b.dias * DAY : 0, agora).run();
+  try { await gravar(id, q); } catch (e) { await env.DB.prepare('DELETE FROM censo_votacoes WHERE post_id = ?').bind(id).run(); throw e; } /* sem a publicação, a votação não fica */
+  lista = null;
+  if (b.sino === true) { await env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(SINO_K, String(agora)).run(); try { await avisar(id, `Votação para levar ao conselho: ${q}`); } catch { /* o aviso é opcional */ } }
+  return { id };
+}
 export async function censoAdmin(req, env, user, p, m, D) {
-  const { json, bad, readJson, HttpError, PAY_POLL, gravar, avisar } = D;
+  const { json, readJson, HttpError } = D;
   if (!(await hasCenso(env))) { if (m === 'GET') return json({ on: false }); throw new HttpError(409, 'As tabelas do Censo ainda não foram criadas.'); }
   if (p === '/api/admin/censo' && m === 'GET') {
     lista = null; somas.clear(); const l = [...(await votacoes(env)).values()].slice(0, 30);
     return json({ on: true, gente: await gente(env), meta: CENSO_META, sino: await sinoDe(env), vots: await Promise.all(l.map(async (v) => { const s = await soma(env, v.post_id); let n = 0, regs = 0; for (let r = 1; r <= REGS; r++) { const t = total(s[r]); n += t; if (t >= CENSO_MIN) regs++; } return { id: v.post_id, t: v.t, fim: v.fim, aberta: aberta(v), n, est: total(s[0]), regs }; })) });
   }
   if (p === '/api/admin/censo' && m === 'POST') {
-    const b = await readJson(req), pedido = String(b.pedido || '').replace(/\s+/g, ' ').trim(), q = String(b.q || '').replace(/\s+/g, ' ').trim(), tipo = b.tipo === 'valor' ? 'valor' : 'opiniao', o = tipo === 'valor' ? (Array.isArray(b.o) ? b.o : []).map((x) => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean) : DUAS[b.par] || [];
-    const id = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(b.cid || '')) ? b.cid : crypto.randomUUID(); if (await ehVotacao(env, id)) return json({ id, dup: true });
-    if (!CENSO_TEMAS.includes(b.tema)) throw bad('Escolha o tema que será levado ao conselho.');
-    if (pedido.length < 15 || pedido.length > 140) throw bad('Escreva o que vamos pedir ao conselho, com 15 a 140 letras.');
-    if (q.length < 10 || q.length > 140) throw bad('Escreva a pergunta, com 10 a 140 letras.');
-    if (tipo !== 'valor' && !o.length) throw bad('Escolha Sim ou não, ou Concordo ou não concordo.');
-    if (o.length < 2 || o.length > 5) throw bad('Escreva de 2 a 5 faixas.'); if (o.some((x) => x.length > 40)) throw bad('Cada faixa pode ter até 40 letras.');
-    if (new Set(o.map((x) => x.toLowerCase())).size !== o.length) throw bad('Há duas faixas iguais.');
-    if (tipo === 'valor' && !/oferec/i.test(q)) throw bad('Pergunta de valor é sobre o que estão oferecendo. Use a palavra "oferecendo" na pergunta.');
-    if (![0, 15, 30, 90].includes(b.dias)) throw bad('Escolha o prazo da votação.'); /* 0 = sem prazo */
-    const crtr = tipo === 'valor' || b.tema === 'sal' || b.tema === 'jorn' || PAY_POLL.test(q) || b.crtr === true, agora = Date.now();
-    if (b.sino === true && (await sinoDe(env))) throw new HttpError(409, 'Já saiu um aviso de votação nesta semana. Desligue "Avisar no sino" para publicar agora.');
-    await env.DB.prepare('INSERT INTO censo_votacoes (post_id, tipo, tema, pedido, opcoes, crtr, censo, fim, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, tipo, b.tema, pedido, JSON.stringify(o), crtr ? 1 : 0, b.censo === false ? 0 : 1, b.dias ? agora + b.dias * DAY : 0, agora).run();
-    try { await gravar(id, q); } catch (e) { await env.DB.prepare('DELETE FROM censo_votacoes WHERE post_id = ?').bind(id).run(); throw e; } /* sem a publicação, a votação não fica */
-    lista = null;
-    if (b.sino === true) { await env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(SINO_K, String(agora)).run(); try { await avisar(id, `Votação para levar ao conselho: ${q}`); } catch { /* o aviso é opcional */ } }
-    return json({ id }, 201);
+    const r = await abreVotacao(env, await readJson(req), D); return json(r, r.dup ? 200 : 201);
   }
   const f = p.match(/^\/api\/admin\/censo\/([0-9a-f-]{36})\/encerrar$/);
   if (f && m === 'POST') { const r = await env.DB.prepare('UPDATE censo_votacoes SET fim = ? WHERE post_id = ? AND (fim = 0 OR fim > ?)').bind(Date.now(), f[1], Date.now()).run(); lista = null; if (!r.meta.changes) throw new HttpError(404, 'Esta votação já terminou.'); return json({ ok: true }); }

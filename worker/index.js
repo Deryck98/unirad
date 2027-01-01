@@ -8,6 +8,7 @@ import { BRINCA_BG, bingoDe, bingoTexto, diaDe, diaTexto } from '../brincadeiras
 import { incidenciaDe } from '../incidencias.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
+import { propostasApi, propostasAdmin, apagaPropostas } from './propostas.js';
 import { censoApi, censoAdmin, censoNosPosts, censoInicio, ehVotacao, apagaVotacao, apagaCenso } from './censo.js';
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
 import { niverDe, niverApi, niverCron, apagaNiver } from './aniversario.js';
@@ -674,6 +675,7 @@ async function deleteAccount(req, env, user) {
   if (await hasTitulos(env)) await env.DB.prepare('DELETE FROM titulos WHERE user_id = ?').bind(id).run();
   await apagaTermo(env, id);
   await apagaCenso(env, id);
+  await apagaPropostas(env, id);
   await apagaNiver(env, id);
   if (await hasColab(env)) await env.DB.prepare('DELETE FROM colaboradores WHERE user_id = ?').bind(id).run(); /* sai das publicações em que colaborava; as dela saem com os posts */
   await anunciosContaSai(env, id); /* anúncios, totais, o que viu e as denúncias que fez */
@@ -2844,8 +2846,9 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/curiosidades' || p.startsWith('/api/admin/curiosidades/')) { const cu = await curioAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, dropImage, imageInUse }); if (cu) return cu; }
   if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
   if (p === '/api/admin/censo' || p.startsWith('/api/admin/censo/')) {
-    const ce = await censoAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, PAY_POLL, avisar: (id, text) => notifyOfficial(env, id, text, user.id),
-      gravar: (id, text) => gravarPost(env, user, { cat: 'geral', scope: 'brasil', text, poll: null, image: null, official: true, anon: 0, community: null, place: null, salary: null, semAviso: true }, id) });
+    const ceD = { json, bad, readJson, HttpError, PAY_POLL, avisar: (id, text) => notifyOfficial(env, id, text, user.id),
+      gravar: (id, text) => gravarPost(env, user, { cat: 'geral', scope: 'brasil', text, poll: null, image: null, official: true, anon: 0, community: null, place: null, salary: null, semAviso: true }, id), titulo: (uid) => tituloEv(env, notify, uid, ['voz']) };
+    const ce = (await propostasAdmin(req, env, user, p, m, ceD)) || (await censoAdmin(req, env, user, p, m, ceD));
     if (ce) return ce;
   }
   /* "Pedir correção": pedido com motivo, lista "Aguardando correção" e as ações do fundador */
@@ -3799,6 +3802,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/aniversario') { const nv = await niverApi(req, env, user, m, { json, bad, readJson, HttpError, notify, limite: (k) => limit(env, k, user.id) }); if (nv) return nv; }
       if (p === '/api/curiosidades' && m === 'GET') return curioApi(env, json);
       if (p === '/api/termometro') { const tm = await termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify, censoInicio: (e, u) => censoInicio(e, u, ROLE_EST) }); if (tm) return tm; }
+      if (p === '/api/censo/propostas' || p.startsWith('/api/censo/propostas/')) { const pr = await propostasApi(req, env, user, p, m, { json, bad, readJson, HttpError, ROLE_EST }); if (pr) return pr; }
       if (p === '/api/censo' || p === '/api/censo/voto') { const cs = await censoApi(req, env, user, p, m, { json, bad, readJson, HttpError, ROLE_EST }); if (cs) return cs; }
       if (p === '/api/titulos' || p.startsWith('/api/titulos/')) { const tr = await titulosApi(req, env, user, p, m, { json, bad, readJson, HttpError, notify }); if (tr) return tr; }
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,

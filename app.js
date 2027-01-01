@@ -1,7 +1,7 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
 import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ApiError } from './store.js';
 import { emblem, startSmil } from './emblem.js';
-import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, zapVenda, ZAP_OI, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo } from './limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, zapVenda, ZAP_OI, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo, propConfere } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
 import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
 import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
@@ -1705,8 +1705,11 @@ const TIT = {
   plantao: ['🛡️', 'Sobrevivente de plantão', 'Responda “Como foi o plantão hoje?”, no Início, em 10 dias', 'a'], torax: ['🫁', 'Rei ou Rainha do tórax', 'Acerte 20 perguntas de tórax no quiz', 'b'], tira: ['💡', 'Tira-dúvidas', 'Tenha 3 respostas escolhidas como a melhor', 'c'],
   olho: ['🩻', 'Olho de raio-X', 'Acerte 50 perguntas no quiz “Que exame é esse?”', 'd'], tremer: ['🎯', 'Sem tremer', 'Jogue o quiz 7 dias seguidos', 'e'], mestre: ['📐', 'Mestre do posicionamento', 'Tenha 10 respostas escolhidas como a melhor', 'b'],
   coruja: ['🦉', 'Coruja do plantão', 'Publique ou comente em 3 madrugadas (de 0h a 5h59)', 'f'], anfitriao: ['👋', 'Anfitrião da região', 'Dê boas-vindas a 10 colegas, no botão “Dar oi”', 'a'], ouro: ['🏆', 'Pergunta de ouro', 'Faça uma dúvida que receba 10 respostas', 'c'],
-  curioso: ['🔎', 'Curioso de carteirinha', 'Compartilhe 5 curiosidades do “Você sabia?”', 'd'], papo: ['💬', 'Bom de papo', 'Escreva 50 comentários', 'e'], turma: ['🚀', 'Primeira turma', 'Crie a sua conta em 2026, o ano de lançamento do app', 'f']
+  curioso: ['🔎', 'Curioso de carteirinha', 'Compartilhe 5 curiosidades do “Você sabia?”', 'd'], papo: ['💬', 'Bom de papo', 'Escreva 50 comentários', 'e'], turma: ['🚀', 'Primeira turma', 'Crie a sua conta em 2026, o ano de lançamento do app', 'f'],
+  voz: ['📢', 'Voz da categoria', 'Tenha uma proposta sua, com o seu nome, aprovada para virar votação no Censo', 'a']
 };
+/* "Voz da categoria" só entra na coleção quando o servidor já tem o mural de propostas */
+const titIds = () => { const l = ui.col && ui.col.itens; return Object.keys(TIT).filter((k) => k !== 'voz' || (l && l.some((x) => x.id === k))); };
 const CONQS = [['primeiro', '📝', 'Primeira publicação', 'Faça a sua primeira publicação'], ['dez', '📣', '10 publicações', 'Faça 10 publicações'], ['raios', '⚡', '25 raios', 'Receba 25 raios nas suas publicações'], ['seguidores', '👥', '10 seguidores', 'Tenha 10 seguidores'], ['veterano', '🎖️', 'Veterano', 'Complete 3 meses no UniRad']];
 const titTem = (id) => Object.prototype.hasOwnProperty.call(TIT, id), titNome = (v) => (v === 'torax' ? 'Rei do tórax' : v === 'torax:f' ? 'Rainha do tórax' : titTem(String(v)) ? TIT[v][1] : '');
 const titSelo = (v) => { const n = v && titNome(v); return n ? `<span class="titp">${n}</span>` : ''; };
@@ -1719,12 +1722,12 @@ function colPinta() { if (ui.modal === 'atalho' && ui.atl && ui.atl.t === 'conq'
 const colBola = (e, tem, cor, tam) => `<i aria-hidden="true">${e}${tem ? '' : `<em>${ic('lock', tam)}</em>`}</i>`;
 function modalColecao() {
   const C = ui.col, us = titSelo(ui.user.titulo), tem = new Set((ui.user.badges || []).map((x) => x.id)), P = C && new Map(C.itens.map((x) => [x.id, x]));
-  const ts = P ? `<h4>Títulos <small>${C.itens.filter((x) => x.ganho).length} de ${C.itens.length}</small></h4><div class="colg">${Object.keys(TIT).map((k) => { const x = P.get(k) || { n: 0, meta: 1 }, t = TIT[k]; return `<button type="button" class="colb ${x.ganho ? 'ok c' + t[3] : 'fec'}" data-action="tit-ver" data-id="${k}">${colBola(t[0], x.ganho, t[3], 13)}<b>${t[1]}</b><small>${x.ganho ? 'Ganho' : `${x.n} de ${x.meta}`}</small></button>`; }).join('')}</div>`
+  const ts = P ? `<h4>Títulos <small>${C.itens.filter((x) => x.ganho).length} de ${C.itens.length}</small></h4><div class="colg">${titIds().map((k) => { const x = P.get(k) || { n: 0, meta: 1 }, t = TIT[k]; return `<button type="button" class="colb ${x.ganho ? 'ok c' + t[3] : 'fec'}" data-action="tit-ver" data-id="${k}">${colBola(t[0], x.ganho, t[3], 13)}<b>${t[1]}</b><small>${x.ganho ? 'Ganho' : `${x.n} de ${x.meta}`}</small></button>`; }).join('')}</div>`
     : `<h4>Títulos</h4>${falhas.col ? naoCarregou('col') : '<p class="muted small" role="status">Carregando os títulos…</p>'}`;
   const cq = CONQS.map(([id, e, n]) => `<span class="colb ${tem.has(id) ? 'ok ca' : 'fec'}">${colBola(e, tem.has(id), 'a', 12)}<b>${n}</b></span>`).join('');
   const regra = (e, n, r) => `<li><i aria-hidden="true">${e}</i><span><b>${n}</b><small>${r}.</small></span></li>`;
   return sheet('Minha coleção', `<div class="col3x"><div class="colt"><span>Título ao lado do nome</span>${us ? `<span class="colt3">${us}<button type="button" class="linkbtn" data-action="tit-tira">Tirar</button></span>` : '<span class="muted">Nenhum escolhido</span>'}</div>${ts}<h4>Conquistas <small>${CONQS.filter((c) => tem.has(c[0])).length} de ${CONQS.length}</small></h4><div class="colg c5">${cq}</div>
-    <h4>Como ganhar</h4><ul class="colr">${Object.keys(TIT).map((k) => regra(TIT[k][0], TIT[k][1], titRegra(k))).join('')}${CONQS.map((c) => regra(c[1], c[2], c[3])).join('')}</ul><p class="muted small colp">O que você faz como anônimo nunca conta aqui, para não revelar quem foi. Só você vê a sua coleção: os colegas veem apenas o título que você escolher.</p></div>`);
+    <h4>Como ganhar</h4><ul class="colr">${titIds().map((k) => regra(TIT[k][0], TIT[k][1], titRegra(k))).join('')}${CONQS.map((c) => regra(c[1], c[2], c[3])).join('')}</ul><p class="muted small colp">O que você faz como anônimo nunca conta aqui, para não revelar quem foi. Só você vê a sua coleção: os colegas veem apenas o título que você escolher.</p></div>`);
 }
 MODAIS_EXTRA.titver = () => {
   const k = ui.titK, t = TIT[k], x = ui.col && ui.col.itens.find((y) => y.id === k); if (!t || !x) return '';
@@ -2077,7 +2080,7 @@ const csN = (n) => Number(n || 0).toLocaleString('pt-BR'), csVotos = (n) => `${c
 const csDe = (id) => csTodos().find((c) => c.id === id);
 function csMarcas() { let g = null; try { g = JSON.parse(localStorage.getItem(CS_K)); } catch { /* sem marcas */ } return g && ui.user && g.u === ui.user.id && g.v ? g : { u: ui.user && ui.user.id, v: {} }; }
 const csLinha = (v, m) => `<span class="cslin" role="img" aria-label="${csN(v)} de ${csN(m)}"><i style="width:${Math.min(100, Math.max(2, (v / m) * 100)).toFixed(1)}%"></i></span>`;
-const csFaixa = (g, m, v = 'mapa') => `<button type="button" class="csfx" data-action="cs-abrir" data-v="${v}"><span><b>Censo da Radiologia 2027</b><em>${csN(g)} de ${csN(m)} colegas</em></span>${csLinha(g, m)}</button>`;
+const csFaixa = (g, m, v = 'mapa') => `<button type="button" class="csfx" data-action="cs-abrir" data-v="${v}"><span><b>Censo da Radiologia 2027</b><em>${v === 'prop' && !g ? 'Veja as propostas' : `${csN(g)} de ${csN(m)} colegas`}</em></span>${csLinha(g, m)}</button>`;
 /* porcentagens inteiras que somam 100 */
 function csInt(x) { const p = x.map(Math.floor); let f = 100 - p.reduce((a, n) => a + n, 0); x.map((n, i) => i).sort((a, b) => x[b] - p[b] - (x[a] - p[a])).forEach((i) => { if (f-- > 0) p[i]++; }); return p; }
 const csMaisUm = (r, i) => (!r ? r : { ...r, n: r.n + 1, ...(r.p ? { p: csInt(r.p.map((x, j) => (x * r.n + (i === j ? 100 : 0)) / (r.n + 1))) } : {}) });
@@ -2152,7 +2155,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) csTud
 /* contador do Início: só enquanto há votação do Censo aberta e ela não está entre as primeiras publicações */
 function csInicio() {
   const c = ui.csI; if (!c || !inicioCheio() || ui.view === 'seguindo' || (ui.posts || []).slice(0, 6).some((p) => p.censo && p.censo.censo)) return '';
-  const f = c.falta; if (!f) return `<section class="idc csin" id="csin" aria-label="Censo da Radiologia 2027">${csFaixa(csGente(c.gente), c.meta)}</section>`;
+  const f = c.falta; if (!f) return `<section class="idc csin" id="csin" aria-label="Censo da Radiologia 2027">${csFaixa(csGente(c.gente), c.meta, c.prop ? 'prop' : 'mapa')}</section>`;
   /* ainda não votou: convite com o mesmo desenho da votação. Votou: vira só a linha fina */
   return `<section class="cs csconv" id="csin" aria-label="Censo da Radiologia 2027">${csTopo({ ...f, censo: true, aberta: true }, 'b')}<div class="cscor"><button type="button" class="btn" data-action="cs-abrir" data-v="vot">Votar agora</button><div class="muted small cspe">${ic('lock', 14)}<span>Voto secreto, leva segundos.</span></div>${csFaixa(csGente(c.gente), c.meta)}</div></section>`;
 }
@@ -2163,7 +2166,7 @@ function csPoe() {
 }
 /* ----- janela do Censo: Votações e Mapa ----- */
 async function csAbre(aba, id) {
-  ui.csT = aba === 'mapa' ? 'mapa' : 'vot'; if (id) ui.csQ = id; if (ui.modal === 'censo') render(); else openOver('censo');
+  ui.csT = aba === 'mapa' || aba === 'prop' ? aba : 'vot'; if (ui.csT === 'prop') cpCarrega(); if (id) ui.csQ = id; if (ui.modal === 'censo') render(); else openOver('censo');
   if (ui.cs && !ui.cs.velho && !ui.cs.err && Date.now() - ui.cs.em < 60000 && ui.cs.u === ui.user.id && ui.csMapa) return;
   const u = ui.user.id; try { const [r, m] = await Promise.all([Store.censo(), ui.csMapa || import('./mapa.js').then((x) => x.MAPA)]); if (!ui.user || ui.user.id !== u) return; ui.csMapa = m; ui.cs = r.on ? { ...r, u, em: Date.now() } : { err: 'As votações chegam em breve.', vots: [] }; if (r.on) csGente(r.gente); }
   catch (e) { ui.cs = { err: msgDe(e), vots: [] }; }
@@ -2186,7 +2189,7 @@ function csVotsHtml() {
   const cartao = (c) => `<section class="csq"><div class="cs semfx" data-cs="${esc(c.id)}">${csCorpo(c)}</div></section>`;
   return l.map(cartao).join('');
 }
-MODAIS_EXTRA.censo = () => { const C = ui.cs; return sheet('Censo da Radiologia 2027', `<div class="segtabs cstb" role="group" aria-label="Partes do Censo">${[['vot', 'Votações'], ['mapa', 'Mapa']].map(([k, t]) => `<button type="button" class="${ui.csT === k ? 'on' : ''}" aria-pressed="${ui.csT === k}" data-action="cs-abrir" data-v="${k}">${t}</button>`).join('')}</div>${!C || !ui.csMapa ? (C && C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : '<div class="csvz" role="status" aria-label="Abrindo"></div>') : C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : ui.csT === 'mapa' ? csMapaHtml() : csVotsHtml()}`); };
+MODAIS_EXTRA.censo = () => { const C = ui.cs; return sheet('Censo da Radiologia 2027', `<div class="segtabs cstb" role="group" aria-label="Partes do Censo">${[['vot', 'Votações'], ['mapa', 'Mapa'], ...((C && C.prop) || (!C && ui.csT === 'prop') ? [['prop', 'Propostas']] : [])].map(([k, t]) => `<button type="button" class="${ui.csT === k ? 'on' : ''}" aria-pressed="${ui.csT === k}" data-action="cs-abrir" data-v="${k}">${t}</button>`).join('')}</div>${ui.csT === 'prop' ? cpMural() : !C || !ui.csMapa ? (C && C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : '<div class="csvz" role="status" aria-label="Abrindo"></div>') : C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : ui.csT === 'mapa' ? csMapaHtml() : csVotsHtml()}`); };
 const csSel = () => { const l = (ui.cs && ui.cs.vots) || []; return l.find((c) => c.id === ui.csQ) || l[0]; };
 MODAIS_EXTRA.censoreg = () => {
   const r = ui.csR, c = csSel(), t = `${csReg(r)} · ${CS_UF[r]}`; if (!c) return sheet(t, '<p class="muted center csnd">Ainda não há votação.</p>');
@@ -2205,21 +2208,24 @@ async function csImagem(d, dark) {
   try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ }
   const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
   const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C[0]); g.addColorStop(1, C[1]); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 250, 84, 0, 7); x.fill(); if (em) x.drawImage(em, W / 2 - 80, 170, 160, 160); x.textAlign = 'center'; x.font = '800 76px UniBrand, Georgia, serif'; x.fillText('UniRad', W / 2, 416);
-  const V = d.k === 'votei', CX = 72, CW = W - 144, tit = V ? d.tit : 'O que a região respondeu'; let t = 136; do { t -= 4; x.font = `800 ${t}px ${F}`; } while (x.measureText(tit).width > W - 130); x.fillText(tit, W / 2, V ? 620 : 580);
-  x.font = `700 48px ${F}`; const Q = V ? [] : wrapLines(x, d.t, CW - 128), ini = 104 + Q.length * 62 + 50, CY = V ? 720 : 660, alt = V ? 800 : ini + d.o.length * 112 + 20;
+  const P = d.k === 'prop', V = d.k === 'votei', CX = 72, CW = W - 144, tit = V ? d.tit : 'O que a região respondeu'; let t = 136; if (P) { x.font = `800 80px ${F}`; x.fillText('Ajude esta proposta a', W / 2, 560); x.fillText('virar votação!', W / 2, 652); } else { do { t -= 4; x.font = `800 ${t}px ${F}`; } while (x.measureText(tit).width > W - 130); x.fillText(tit, W / 2, V ? 620 : 580); }
+  x.font = `700 48px ${F}`; const Q = V ? [] : wrapLines(x, d.t, CW - 128), ini = 104 + Q.length * 62 + 50, CY = V ? 720 : P ? 740 : 660, alt = V ? 800 : P ? ini + 400 : ini + d.o.length * 112 + 20;
   x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 40; x.shadowOffsetY = 14; rrect(x, CX, CY, CW, alt, 44); x.fillStyle = C[2]; x.fill(); x.restore();
   const bar = (v, yy) => { rrect(x, CX + 64, yy, CW - 128, 26, 13); x.fillStyle = C[5]; x.fill(); if (v > 0) { rrect(x, CX + 64, yy, Math.max(26, (CW - 128) * Math.min(1, v)), 26, 13); x.fillStyle = C[6]; x.fill(); } };
   const tx = (s, px, cor, yy, w = 600, al = 'center') => { x.font = `${w} ${px}px ${F}`; x.fillStyle = cor; x.textAlign = al; x.fillText(s, al === 'center' ? W / 2 : CX + 64, yy); };
   if (V) { tx(d.censo ? 'CENSO DA RADIOLOGIA 2027' : 'VOTAÇÃO DO UNIRAD', 38, C[4], CY + 100); tx('Já somos', 56, C[3], CY + 230); tx(csN(d.n), 210, C[6], CY + 430, 800); tx(d.n === 1 ? 'colega no Brasil' : 'colegas no Brasil', 52, C[3], CY + 520); if (d.censo) { bar(d.n / d.meta, CY + 600); tx(`Meta: ${csN(d.meta)}`, 40, C[4], CY + 700, 500); } }
-  else { x.font = `700 48px ${F}`; x.fillStyle = C[3]; x.textAlign = 'left'; Q.forEach((l, i) => x.fillText(l, CX + 64, CY + 104 + i * 62)); d.o.forEach((o, i) => { const yy = CY + ini + i * 112, v = d.r.q !== undefined ? (i === d.r.q ? 95 : 0) : d.r.p[i]; tx(o, 38, C[3], yy, 600, 'left'); x.textAlign = 'right'; x.fillText(d.r.q !== undefined ? (i === d.r.q ? '+ de 90%' : '') : v + '%', CX + CW - 64, yy); bar(v / 100, yy + 20); }); }
-  tx(V ? 'E você? O voto é secreto e leva segundos.' : `${csReg(d.reg)} (${CS_UF[d.reg]}) · ${csVotos(d.r.n)}`, 38, 'rgba(255,255,255,.88)', 1640, 500); tx('unirad.app.br', 60, '#fff', 1722, 800); x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1752, 120, 8); if (!V) tx('Levantamento voluntário, não é pesquisa científica', 28, 'rgba(255,255,255,.78)', 1830, 400);
+  else { x.font = `700 48px ${F}`; x.fillStyle = C[3]; x.textAlign = 'left'; Q.forEach((l, i) => x.fillText(l, CX + 64, CY + 104 + i * 62)); if (P) { const y = CY + ini; tx(`${csN(d.n)}/${csN(d.meta)}`, 170, C[6], y + 140, 800); bar(d.n / d.meta, y + 210); tx(d.n === 1 ? 'apoio' : 'apoios', 44, C[4], y + 310, 500); } else d.o.forEach((o, i) => { const yy = CY + ini + i * 112, v = d.r.q !== undefined ? (i === d.r.q ? 95 : 0) : d.r.p[i]; tx(o, 38, C[3], yy, 600, 'left'); x.textAlign = 'right'; x.fillText(d.r.q !== undefined ? (i === d.r.q ? '+ de 90%' : '') : v + '%', CX + CW - 64, yy); bar(v / 100, yy + 20); }); }
+  tx(V ? 'E você? O voto é secreto e leva segundos.' : P ? 'Um toque já ajuda. Ninguém vê quem apoiou.' : `${csReg(d.reg)} (${CS_UF[d.reg]}) · ${csVotos(d.r.n)}`, 38, 'rgba(255,255,255,.88)', 1640, 500); tx('unirad.app.br', 60, '#fff', 1722, 800); x.fillStyle = '#f5b301'; x.fillRect(W / 2 - 60, 1752, 120, 8); if (!V && !P) tx('Levantamento voluntário, não é pesquisa científica', 28, 'rgba(255,255,255,.78)', 1830, 400);
   return await new Promise((res) => k.toBlob((b) => res(b), 'image/jpeg', 0.92)); /* JPEG: cabe no limite de envio de foto do status */
 }
 async function csShare(k, id) {
   const c = k === 'reg' ? csSel() : csDe(id) || csSel(); if (!c) return; const v = csVe(c), d = { k: k === 'reg' ? 'reg' : 'votei', censo: c.censo, meta: c.meta, t: c.t, o: c.o };
   if (d.k === 'reg') { d.reg = ui.csR; d.r = d.reg === Number(c.reg) ? v.mine : c.rs && c.rs[d.reg]; if (!csTem(d.r)) return; } else { d.n = c.censo ? csGente(c.gente) : v.br.n; d.tit = v.votou ? 'Eu votei!' : 'Vote você também!'; }
   const nome = c.censo ? 'do Censo da Radiologia 2027' : 'da votação do UniRad', tx = d.k === 'reg' ? `O que a ${csReg(d.reg)} (${CS_UF[d.reg]}) respondeu: ${c.t}` : `${v.votou ? 'Eu participei' : 'Participe'} ${nome}! Já somos ${csN(d.n)}.`;
-  const s = ui.shareOut = { id: 'censo', termo: true, url: SITE, alt: esc(tx), outro: 'do UniRad', arq: 'unirad-censo.jpg', wa: `${tx} ${d.k === 'reg' ? '' : 'O voto é secreto e leva segundos. E você? '}${SITE}`, st: Store.mode === 'api' };
+  return csCartao(d, tx, `${tx} ${d.k === 'reg' ? '' : 'O voto é secreto e leva segundos. E você? '}${SITE}`);
+}
+async function csCartao(d, tx, wa) {
+  const s = ui.shareOut = { id: 'censo', termo: true, url: SITE, alt: esc(tx), outro: 'do UniRad', arq: 'unirad-censo.jpg', wa, st: Store.mode === 'api' };
   soCopy(s); openOver('shareout');
   try {
     const blob = await csImagem(d, document.documentElement.dataset.theme === 'dark'); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
@@ -2228,14 +2234,123 @@ async function csShare(k, id) {
   } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
+/* ----- MURAL DE PROPOSTAS (migração 0078): a categoria propõe e apoia; com a meta, o UniRad confere e abre a votação -----
+   Apoio na hora: muda na tela e manda depois; falhou, volta. Quem apoiou não aparece para ninguém; região com menos de 10 apoios só vem somada.
+   Proposta anônima: o servidor não manda o autor, só marca "mine" para a própria pessoa */
+const cpVai = new Map(), cpDe = (id) => ((ui.cp && ui.cp.lista) || []).find((x) => x.id === id), cpData = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const CP_DEN = [['nome', 'Cita hospital, empresa ou pessoa'], ['lei', 'Afirma o que é lei ou qual é o piso'], ['ofensivo', 'É ofensiva'], ['outro', 'Outro motivo']];
+const CP_REC = { nome: 'Cita hospital, empresa ou pessoa', lei: 'Afirma o que é lei ou qual é o piso', igual: 'Já existe uma votação parecida', tema: 'Não é tema para o conselho' };
+async function cpCarrega(ja) {
+  if (!ja && ui.cp && ui.cp.u === ui.user.id && !ui.cp.err && Date.now() - ui.cp.em < 60000) return; const u = ui.user.id;
+  try { const c = await Store.censoProps(); if (!ui.user || ui.user.id !== u) return; /* o que está a caminho continua como a pessoa deixou */ for (const x of c.lista || []) { const v = cpVai.get(x.id); if (v && !!x.apoio !== v.p.apoio) { x.apoio = v.p.apoio; x.n += x.apoio ? 1 : -1; } if (v) v.p = x; } ui.cp = { ...c, u, em: Date.now() }; } catch (e) { if (!ui.cp || ui.cp.u !== u || ui.cp.err) ui.cp = { err: msgDe(e), u, em: 0 }; }
+  if ((ui.modal === 'censo' && ui.csT === 'prop') || ui.modal === 'cpver') render();
+}
+const cpQuem = (p) => `<div class="cpq muted small">${p.autor ? `<button type="button" class="linkname" data-action="view-user" data-id="${esc(p.autor.id)}">${esc(p.autor.name)}</button>${p.autor.voz ? '<span class="titp">Voz da categoria</span>' : ''}` : `Profissional anônimo${p.mine ? ' (você)' : ''}`}<span>· ${p.dias < 1 ? 'hoje' : p.dias === 1 ? 'há 1 dia' : `há ${p.dias} dias`}</span>${p.mob ? `<span class="cpmob">Mobilização ${csReg(p.mob)}</span>` : ''}</div>`;
+const cpPlacar = (p) => `<b>${csN(p.n)}</b> de ${csN(ui.cp.meta)} ${ui.cp.meta === 1 ? 'apoio' : 'apoios'}`;
+const cpSit = (p) => (p.estado === 'ok' ? 'Virou votação' : p.estado === 'nao' ? `Não seguiu: ${(CP_REC[p.motivo] || 'não segue as regras do mural').replace(/^./, (x) => x.toLowerCase())}` : p.estado === 'den' ? 'Fora do mural enquanto o UniRad confere as denúncias' : p.n >= ui.cp.meta ? 'Chegou à meta. O UniRad está conferindo' : '');
+const cpBotao = (p, g) => `<button type="button" class="${g ? `btn${p.apoio ? ' out' : ''}` : `chip2${p.apoio ? ' on' : ''}`}" aria-pressed="${!!p.apoio}" data-action="cs-apoia" data-id="${esc(p.id)}">${p.apoio ? `${g ? `${ic('check', 18)} ` : ''}Você apoia` : 'Apoiar'}</button>`;
+function cpCartao(p) {
+  const s = cpSit(p), vivo = p.estado === 'ap';
+  return `${cpQuem(p)}<button type="button" class="cpt" data-action="cs-prop" data-id="${esc(p.id)}"><small>${esc(csTema(p.tema))}</small><b>${esc(p.q)}</b></button>${csLinha(p.n, ui.cp.meta)}<div class="cppe"><span>${cpPlacar(p)}</span><span class="cpbt"><button type="button" class="linkbtn" data-action="cs-prop" data-id="${esc(p.id)}">Abrir</button>${vivo ? cpBotao(p) : ''}</span></div>${s ? `<p class="cpsit">${ic(p.estado === 'nao' || p.estado === 'den' ? 'lock' : 'check', 15)}<span>${esc(s)}</span></p>` : ''}`;
+}
+function cpMural() {
+  const C = ui.cp; if (!C || C.u !== ui.user.id) return '<div class="csvz" role="status" aria-label="Abrindo"></div>';
+  if (C.err || !C.on) return `<p class="muted center csnd" role="status">${esc(C.err || 'As propostas chegam em breve.')}</p>${C.err ? '<button type="button" class="btn out" data-action="cs-recarrega">Tentar de novo</button>' : ''}`;
+  const v = ui.cpV === 'novas' || (ui.cpV === 'minhas' && C.minhas.length) ? ui.cpV : 'alta', l = C[v].map(cpDe).filter(Boolean);
+  const topo = C.pode ? (C.espera ? `<p class="cpavi">${ic('clock', 16)}<span>Você já fez uma proposta nesta semana. A próxima pode sair em ${cpData(C.espera)}.</span></p>` : `<button type="button" class="btn cpnv" data-action="cs-propor">${ic('plus', 18)} Fazer uma proposta</button>`) : `<p class="cpavi">${ic(C.est ? 'cap' : 'user', 16)}<span>${C.est ? 'Seu apoio conta! Propor é para técnicos e tecnólogos com selo azul.' : atuOn() ? 'Você está como UniRad: dá para ver, mas não para apoiar nem propor.' : 'Você pode apoiar. Para propor, é preciso ter o selo azul.'}</span></p>`;
+  return `${topo}<div class="cptabs" role="group" aria-label="Ordem das propostas">${[['alta', 'Em alta'], ['novas', 'Novas'], ...(C.minhas.length ? [['minhas', 'Minhas']] : [])].map(([k, t]) => `<button type="button" class="chip2${v === k ? ' on' : ''}" aria-pressed="${v === k}" data-action="cs-pv" data-v="${k}">${t}</button>`).join('')}</div><p class="muted small cpdica">Com ${csN(C.meta)} ${C.meta === 1 ? 'apoio' : 'apoios'}, o UniRad confere as regras e abre a votação.</p>
+    ${l.map((p) => `<article class="dcard cpc" data-cp="${esc(p.id)}">${cpCartao(p)}</article>`).join('') || '<p class="muted center cpnada">Nenhuma proposta ainda.<br>A primeira pode ser a sua ou a de um colega.</p>'}`;
+}
+function cpAberta(p) {
+  const mx = Math.max(...p.regs.map((x) => x[1]), p.resto, 1), li = (a, b, n) => `<div class="cpor"><span>${a} <small class="muted">${b}</small></span>${csLinha(n, mx)}<b>${csN(n)}</b></div>`, s = cpSit(p);
+  return `${cpQuem(p)}<h4 class="cspg">${esc(p.q)}</h4><p class="cpped"><b>Para levar ao conselho:</b> ${esc(p.pedido)}</p><p class="muted small cptm">${esc(csTema(p.tema))} · respostas: ${p.par === 'conc' ? 'Concordo ou Não concordo' : 'Sim ou Não'}</p>
+    <div class="csbig"><b>${csN(p.n)}</b><span>de ${csN(ui.cp.meta)} ${ui.cp.meta === 1 ? 'apoio' : 'apoios'}</span></div>${csLinha(p.n, ui.cp.meta)}${s ? `<p class="cpsit">${ic(p.estado === 'nao' || p.estado === 'den' ? 'lock' : 'check', 15)}<span>${esc(s)}</span></p>` : ''}
+    ${p.estado === 'ap' ? `<div class="row gap8 csbt">${cpBotao(p, true)}<button type="button" class="btn out" data-action="cs-pede" data-id="${esc(p.id)}">${ic('out', 18)} Pedir apoio</button></div>` : p.estado === 'ok' ? '<button type="button" class="btn cssp" data-action="cs-abrir" data-v="vot">Ver as votações</button>' : ''}
+    <h4 class="csh4">De onde vêm os apoios</h4>${p.regs.map(([r, n]) => li(csReg(r), CS_UF[r], n)).join('')}${p.resto > 0 ? li(p.regs.length ? 'Outras regiões' : 'Regiões do CRTR', `menos de ${CS_MIN} cada`, p.resto) : ''}${p.n ? '' : '<p class="muted small">Ainda sem apoios.</p>'}
+    <p class="muted small cpfim">Ninguém vê quem apoiou. A região aparece a partir de ${CS_MIN} apoios.</p>${p.mine ? (p.estado === 'ok' ? '' : `<button type="button" class="linkbtn cpden" data-action="cs-papaga" data-id="${esc(p.id)}">${ic('trash', 16)} Apagar minha proposta</button>`) : p.estado === 'ap' ? `<button type="button" class="linkbtn cpden" data-action="cs-pden" data-id="${esc(p.id)}">${ic('flag', 16)} Denunciar proposta</button>` : ''}`;
+}
+MODAIS_EXTRA.cpver = () => { const p = cpDe(ui.cpId); return sheet('Proposta', p ? `<div data-cp="${esc(p.id)}" data-cpv="1">${cpAberta(p)}</div>` : '<p class="muted center csnd">Esta proposta não está mais no mural.</p>'); };
+/* só a proposta tocada é redesenhada; o resto da lista não pisca */
+function cpPinta(id) { const p = cpDe(id); if (!p) return; document.querySelectorAll(`[data-cp="${CSS.escape(id)}"]`).forEach((e) => { const f = e.contains(document.activeElement) && document.activeElement.dataset.action; e.innerHTML = e.dataset.cpv ? cpAberta(p) : cpCartao(p); const b = f && e.querySelector(`[data-action="${f}"]`); if (b) b.focus({ preventScroll: true }); }); }
+function cpPoe(p, on) { const r = Number(ui.user.region), x = p.regs.find((k) => k[0] === r), d = on ? 1 : -1; p.apoio = on; p.n += d; if (x) x[1] += d; else p.resto = Math.max(0, p.resto + d); }
+function cpApoia(id) {
+  const p = cpDe(id); if (!p || p.estado !== 'ap') return; if (atuOn()) return toast('Saia do modo UniRad para apoiar.');
+  const era = !!p.apoio; cpPoe(p, !era); cpPinta(id); if (cpVai.has(id)) return; const v = { p, tem: era }; cpVai.set(id, v);
+  (async () => { try { while (!!v.p.apoio !== v.tem) { const w = !!v.p.apoio; await Store.propApoia(id, w); v.tem = w; } } catch (e) { cpVai.delete(id); if (!!v.p.apoio !== v.tem) cpPoe(v.p, v.tem); if (ui.user) { cpPinta(id); toast([400, 403, 404, 429].includes(e.status) ? msgDe(e) : 'Não deu certo', true); } } finally { cpVai.delete(id); } })();
+}
+function cpPede(id) { const p = cpDe(id); if (!p) return; const tx = `Ajude esta proposta a virar votação! ${csN(p.n)} de ${csN(ui.cp.meta)} apoios: ${p.q}`; return csCartao({ k: 'prop', t: p.q, n: p.n, meta: ui.cp.meta, o: [] }, tx, `${tx} Um toque já ajuda. ${SITE}`); }
+/* ----- fazer uma proposta: o mesmo formato da votação ----- */
+const cpNovo = () => ({ tema: '', par: 'sim', q: '', pedido: '', anon: false, er: '' });
+MODAIS_EXTRA.cpnova = () => {
+  const N = ui.cpN = ui.cpN || cpNovo(), ch = (a, l, cur) => `<div class="cstms">${l.map(([k, t]) => `<button type="button" class="chip2${cur === k ? ' on' : ''}" aria-pressed="${cur === k}" data-action="${a}" data-v="${k}">${t}</button>`).join('')}</div>`;
+  return sheet('Fazer uma proposta', `<div class="cslb2 cpl1">Tema</div>${ch('cs-ntema', CS_TEMAS, N.tema)}
+  <label class="cslb2">Qual pergunta você quer fazer à categoria?<textarea rows="2" maxlength="140" data-cpn="q" placeholder="Ex.: Na sua região, a escala chega com antecedência?">${esc(N.q)}</textarea></label>
+  <div class="cslb2">Respostas</div>${ch('cs-npar', [['sim', 'Sim / Não'], ['conc', 'Concordo / Não concordo']], N.par)}
+  <label class="cslb2">O que vamos pedir ao conselho?<textarea rows="2" maxlength="140" data-cpn="pedido" placeholder="Ex.: Uma consulta oficial à categoria sobre este tema">${esc(N.pedido)}</textarea></label>
+  <div class="cslb2">Quem aparece</div><div class="segtabs">${[['', 'Com meu nome'], ['1', 'Anônimo']].map(([k, t]) => `<button type="button" class="${!!k === N.anon ? 'on' : ''}" aria-pressed="${!!k === N.anon}" data-action="cs-nanon" data-v="${k}">${t}</button>`).join('')}</div><p class="muted small csaj">${N.anon ? 'Ninguém vê que foi você, nem o UniRad no Painel. Por isso, o título "Voz da categoria" não entra na sua coleção.' : 'Se virar votação, você ganha o título "Voz da categoria".'}</p>
+  <ul class="cprg"><li>${ic('check', 16)} Pergunta sobre o trabalho da categoria</li><li>${ic('x', 16)} Sem nome de hospital, empresa ou pessoa</li><li>${ic('x', 16)} Sem dizer o que é lei ou qual é o piso</li></ul><p class="cper" id="cpEr" role="alert">${esc(N.er)}</p><button type="button" class="btn" data-action="cs-penvia">Enviar proposta</button><p class="muted small cpfim">Uma proposta por semana. Depois de enviada, o texto não muda.</p>`);
+};
+for (const k of ['cpver', 'cpnova']) VOLTA_UM.add(k);
+document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.cpn; if (k && ui.cpN) { ui.cpN[k] = e.target.value; ui.cpN.er = ''; const x = document.getElementById('cpEr'); if (x) x.textContent = ''; } });
+function cpFalta(N) { const q = N.q.trim(), p = N.pedido.trim(); return !N.tema ? 'Escolha o tema.' : q.length < 10 ? 'Escreva a pergunta, com 10 letras ou mais.' : p.length < 15 ? 'Escreva o que vamos pedir ao conselho, com 15 letras ou mais.' : propConfere(q) || propConfere(p); }
+async function cpClique(a, el) {
+  const id = el.dataset.id, v = el.dataset.v, N = ui.cpN;
+  if (a === 'cs-apoia') return cpApoia(id);
+  if (a === 'cs-prop') { ui.cpId = id; return openOver('cpver'); }
+  if (a === 'cs-pv') { ui.cpV = v; return render(); }
+  if (a === 'cs-recarrega') return cpCarrega(true);
+  if (a === 'cs-pede') return cpPede(id);
+  if (a === 'cs-propor') return openOver('cpnova');
+  if (a === 'cs-ntema') { N.tema = v; N.er = ''; return render(); }
+  if (a === 'cs-npar') { N.par = v; return render(); }
+  if (a === 'cs-nanon') { N.anon = !!v; return render(); }
+  if (a === 'cs-penvia') {
+    if (N.vai) return; const diz = (t) => { N.er = t; const x = document.getElementById('cpEr'); if (x) { x.textContent = t; x.scrollIntoView({ block: 'center' }); } }, f = cpFalta(N); if (f) return diz(f);
+    N.vai = true; el.disabled = true; const b = { tema: N.tema, par: N.par, q: N.q, pedido: N.pedido, anon: N.anon };
+    try { await Store.propEnvia({ ...b, cid: cidDe('prop', b) }); tent.delete('prop'); ui.cpN = null; ui.cpV = 'minhas'; toast('Proposta no mural'); closeModal(); return void cpCarrega(true); } catch (e) { N.vai = false; el.disabled = false; return diz(msgDe(e)); }
+  }
+  if (a === 'cs-pden') {
+    const m = await janelinha('Denunciar proposta', `<b>O que há de errado?</b><p class="envtx">Ninguém fica sabendo que foi você.</p>${CP_DEN.map(([k, t]) => `<button type="button" class="lrow" data-why="${k}">${t}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>`); if (!m) return;
+    if (!(await faz(el, () => Store.propDenuncia(id, m), 'Enviando…'))) return; const C = ui.cp; for (const k of ['alta', 'novas']) C[k] = C[k].filter((x) => x !== id); toast('Denúncia enviada. Obrigado.'); if (ui.modal === 'cpver') closeModal(); else render(); return;
+  }
+  if (a === 'cs-papaga') {
+    if (!(await janelinha('Apagar proposta', '<b>Apagar a sua proposta?</b><p class="envtx">Os apoios dela somem junto. A próxima continua valendo só depois de uma semana.</p><button type="button" class="btn big" data-why="ok">Apagar</button><button type="button" class="btn big out" data-why="">Voltar</button>'))) return;
+    if (!(await faz(el, () => Store.propApaga(id), 'Apagando…'))) return; const C = ui.cp; C.lista = C.lista.filter((x) => x.id !== id); for (const k of ['alta', 'novas', 'minhas']) C[k] = C[k].filter((x) => x !== id); toast('Proposta apagada'); if (ui.modal === 'cpver') closeModal(); else render(); return;
+  }
+  return cpPainelClique(a, el, id);
+}
 /* ----- Painel do fundador › Censo ----- */
 const csNova = () => ({ tipo: 'sim', tema: '', pedido: '', q: '', o: ['', '', ''], crtr: false, censo: true, sino: true, dias: 0 }), csDia = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 /* a mesma lista do servidor: pergunta de salário ou escala é só para quem tem CRTR */
 const CS_CRTR = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[oõ]es|escala|jornada|\bhoras?\b|folga|intervalo|hora extra|insalubridade|v[ií]nculo|contratad/i;
 function csPainel() {
   const A = ui.adm.cs; if (!A) return espera('adm'); if (A.err) return `<p class="muted center" role="status">${esc(A.err)}</p>`; if (!A.on) return '<div class="acard"><b>Censo da Radiologia</b><p class="muted small">As tabelas ainda não foram criadas no banco. Enquanto isso, o app continua igual.</p></div>';
-  return `<div class="acard"><b>Censo da Radiologia 2027</b><div class="csmeta csad"><div><b>${csN(A.gente)}</b><span>de ${csN(A.meta)} colegas</span></div>${csLinha(A.gente, A.meta)}</div><button type="button" class="btn" data-action="cs-criar">${ic('plus', 18)} Abrir votação</button></div>
+  return `<div class="acard"><b>Censo da Radiologia 2027</b><div class="csmeta csad"><div><b>${csN(A.gente)}</b><span>de ${csN(A.meta)} colegas</span></div>${csLinha(A.gente, A.meta)}</div><button type="button" class="btn" data-action="cs-criar">${ic('plus', 18)} Abrir votação</button></div>${cpPainel()}
     ${A.vots.map((v) => `<div class="acard csav"><div class="muted small">${v.aberta ? (v.fim ? `Aberta até ${csDia(v.fim)}` : 'Aberta, sem prazo') : `Encerrada em ${csDia(v.fim)}`}</div><b>${esc(v.t)}</b><p class="muted small">${csVotos(v.n)}${v.est ? ` · ${csN(v.est)} de estudantes` : ''} · ${v.regs} de 19 regiões com ${CS_MIN} ou mais</p>${v.aberta ? `<button type="button" class="btn out small" data-action="cs-encerra" data-id="${esc(v.id)}">Encerrar agora</button>` : ''}</div>`).join('') || '<p class="muted small center">Nenhuma votação aberta ainda.</p>'}`;
+}
+/* propostas no Painel: quem chegou à meta, as denunciadas e as abertas. A anônima aparece como anônima também aqui */
+function cpPainel() {
+  const P = ui.adm.cp; if (!P || !P.on) return ''; const S = ui.cpSino === undefined ? true : ui.cpSino, o = (p) => p.regs.slice(0, 2).map((x) => csReg(x[0])).join(' e ');
+  const quem = (p) => `${p.autor ? esc(p.autor.name) : 'Profissional anônimo'} · ${csN(p.n)} ${p.n === 1 ? 'apoio' : 'apoios'}${p.regs.length ? ` · mais fortes na ${o(p)}` : ''}`, txt = (p) => `<p class="cppq">${esc(p.q)}</p><p class="small cppd"><b>Para levar ao conselho:</b> ${esc(p.pedido)}</p><div class="muted small">${esc(csTema(p.tema))} · ${quem(p)}</div>`;
+  const bt = (ac, t, p, c = ' out') => `<button type="button" class="btn${c}" data-action="cs-adm" data-v="${ac}" data-id="${esc(p.id)}">${t}</button>`, cab = (t, n) => `<div class="row between"><b>${t}</b><span class="cpn">${n}</span></div>`;
+  return `${P.prontas.length ? `<div class="acard">${cab(`Chegaram a ${csN(P.meta)} ${P.meta === 1 ? 'apoio' : 'apoios'}`, P.prontas.length)}<p class="muted small cpconf">Confira antes de aprovar: sem nome de hospital, empresa ou pessoa, e sem afirmar piso nem o que é lei.</p>
+      <label class="csopc"><span><b>Avisar no sino</b><small>${P.sino ? `Já saiu um aviso nesta semana. O próximo pode sair em ${csDia(P.sino)}` : 'No máximo um aviso do Censo por semana'}</small></span><input type="checkbox" class="sw" id="cpSino"${S && !P.sino ? ' checked' : ''}${P.sino ? ' disabled' : ''}></label>
+      ${P.prontas.map((p) => `<div class="cpap">${txt(p)}<div class="cpab">${bt('recusar', 'Recusar', p)}${bt('aprovar', 'Aprovar e abrir', p, '')}</div></div>`).join('')}</div>` : ''}
+    ${P.denunciadas.length ? `<div class="acard">${cab('Propostas denunciadas', P.denunciadas.length)}<p class="muted small cpconf">Saíram do mural com 3 denúncias.</p>${P.denunciadas.map((p) => `<div class="cpap">${txt(p)}<div class="cpab">${bt('apagar', 'Apagar', p)}${bt('voltar', 'Voltar ao mural', p, '')}</div></div>`).join('')}</div>` : ''}
+    <div class="acard"><b>Mural de propostas</b><div class="cpmeta"><label for="cpMeta">Meta de apoios</label><input id="cpMeta" type="number" inputmode="numeric" min="1" max="5000" value="${P.meta}"><button type="button" class="btn out small" data-action="cs-adm" data-v="meta">Salvar</button></div>
+      ${P.abertas.length ? `<button type="button" class="linkbtn cstod" data-action="cs-adm" data-v="lista" aria-expanded="${!!ui.cpAb}">${ui.cpAb ? 'Esconder' : 'Ver'} as ${P.abertas.length === 1 ? 'proposta aberta' : `${csN(P.abertas.length)} propostas abertas`}</button>${ui.cpAb ? P.abertas.map((p) => `<div class="cpap">${txt(p)}<div class="cpab">${bt('apagar', 'Apagar', p)}</div></div>`).join('') : ''}` : '<p class="muted small">Nenhuma proposta recebendo apoios agora.</p>'}</div>`;
+}
+document.addEventListener('change', (e) => { if (e.target.id === 'cpSino') ui.cpSino = e.target.checked; });
+async function cpPainelClique(a, el, id) {
+  if (a !== 'cs-adm') return; const v = el.dataset.v, P = ui.adm.cp, p = [...P.prontas, ...P.denunciadas, ...P.abertas].find((x) => x.id === id), fim = (t) => { ui.cp = null; toast(t); return admLoad('censo'); };
+  if (v === 'lista') { ui.cpAb = !ui.cpAb; return render(); }
+  if (v === 'meta') { const n = Number(document.getElementById('cpMeta').value); if (!Number.isInteger(n) || n < 1 || n > 5000) return toast('A meta vai de 1 a 5.000 apoios.'); if (!(await faz(el, () => Store.adminPropMeta(n), 'Salvando…'))) return; return fim('Meta salva'); }
+  if (!p || el.disabled) return; let b = { acao: v };
+  if (v === 'recusar') { const m = await janelinha('Recusar proposta', `<b>Por que não segue?</b><p class="envtx">Quem propôs vê o motivo na própria proposta.</p>${Object.entries(CP_REC).map(([k, t]) => `<button type="button" class="lrow" data-why="${k}">${t}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>`); if (!m) return; b.motivo = m; }
+  if (v === 'apagar' && !(await janelinha('Apagar proposta', '<b>Apagar esta proposta?</b><p class="envtx">Ela e os apoios somem de vez. Quem propôs pode enviar outra.</p><button type="button" class="btn big" data-why="ok">Apagar</button><button type="button" class="btn big out" data-why="">Voltar</button>'))) return;
+  if (v === 'aprovar') { const s = document.getElementById('cpSino'); b.sino = !!(s && s.checked && !s.disabled); }
+  el.disabled = true; try { await Store.adminProp(id, b); } catch (e) { el.disabled = false; return toast(msgDe(e)); }
+  if (v === 'aprovar') ui.cs = null; return fim({ aprovar: 'Votação aberta', recusar: 'Proposta recusada', apagar: 'Proposta apagada', voltar: 'De volta ao mural' }[v]);
 }
 const csTrava = (N) => N.tipo === 'valor' || N.tema === 'sal' || N.tema === 'jorn' || CS_CRTR.test(N.q);
 MODAIS_EXTRA.censonova = () => {
@@ -2279,6 +2394,7 @@ async function csClique(a, el) {
     if (!(await janelinha('Encerrar votação', '<b>Encerrar esta votação agora?</b><p class="envtx">Ninguém mais vota. O resultado continua aparecendo.</p><button type="button" class="btn big" data-why="ok">Encerrar</button><button type="button" class="btn big out" data-why="">Voltar</button>'))) return;
     await Store.adminCensoEncerra(id); ui.cs = null; csTodos().filter((c) => c.id === id).forEach((c) => { c.aberta = false; }); toast('Votação encerrada'); return admLoad('censo');
   }
+  return cpClique(a, el);
 }
 /* ===== DATAS ESPECIAIS (temporadas.js): o app se enfeita sozinho e volta ao normal sozinho. Hoje: Ano Novo =====
    Só no celular. Sem banco: a data decide. Desliga em Configurações › "Efeitos de datas" (fica guardado neste aparelho).
@@ -3864,7 +3980,7 @@ async function admLoad(tab) {
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'cur') { try { [A.cur, A.an] = await Promise.all([Store.adminCursos(), Store.anAdmin().catch(() => null)]); } catch (e) { A.cur = { err: msgDe(e) }; } }
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: msgDe(e) }; } }
-    else if (tab === 'censo') { try { A.cs = await Store.adminCenso(); } catch (e) { A.cs = { err: msgDe(e) }; } }
+    else if (tab === 'censo') { try { [A.cs, A.cp] = await Promise.all([Store.adminCenso(), Store.adminProps().catch(() => null)]); } catch (e) { A.cs = { err: msgDe(e) }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'fal') { const f = A.fal = await Store.adminFalhas(); pagina('fal', f.next, (n) => Store.adminFalhas(n), poeEm(f, 'itens'), pintaModal('admin')); }
     else if (tab === 'loj') await ljAdmCarrega();
