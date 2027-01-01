@@ -66,9 +66,13 @@ const marca = (p, id) => {
 let alcC = null, alcT = 0;
 async function alcances(env) {
   if (alcC && Date.now() < alcT) return alcC;
-  const r = await env.DB.prepare(`SELECT substr(j.value, 3, 8) AS id, SUM(CAST(substr(j.value, 12, 5) AS INTEGER) > ?) AS alc, MIN(CAST(substr(j.value, 18, 5) AS INTEGER)) AS de, SUM(CAST(substr(j.value, 24) AS INTEGER)) AS n
-    FROM anuncio_pessoas p, json_each(p.ocultos) j WHERE p.ocultos LIKE '%"a:%' AND substr(j.value, 1, 2) = 'a:' GROUP BY 1`).bind(diaDe() - 7).all();
-  alcC = new Map(r.results.map((x) => [x.id, x])); alcT = Date.now() + (((r.meta && r.meta.rows_read) || 0) > 2000 ? 900000 : 60000); return alcC;
+  /* soma aqui, e não com json_each no banco: assim é 1 leitura por pessoa, e não uma por marca */
+  const ult = diaDe() - 7, r = await env.DB.prepare(`SELECT ocultos FROM anuncio_pessoas WHERE dia > ? AND ocultos LIKE '%"a:%'`).bind(ult).all(), m = new Map();
+  for (const l of r.results) for (const x of ler(l.ocultos)) {
+    if (!x.startsWith('a:')) continue; const id = x.slice(2, 10), de = Number(x.slice(17, 22)), t = m.get(id) || { alc: 0, de, n: 0 };
+    if (Number(x.slice(11, 16)) > ult) { t.alc++; t.n += Number(x.slice(23)) || 0; t.de = Math.min(t.de, de); } m.set(id, t);
+  }
+  alcC = m; alcT = Date.now() + (((r.meta && r.meta.rows_read) || 0) > 2000 ? 900000 : 60000); return alcC;
 }
 /* alcance e frequência para o painel. Anúncio mais antigo que a contagem: a frequência usa só as aparições contadas, e vai junto o dia em que começou */
 function alcanceDe(A, a, vistas) {
