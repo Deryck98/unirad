@@ -38,7 +38,7 @@ const ddmm = (d) => new Date(d * DIA).toISOString().slice(5, 10).split('-').reve
     await viu(bento, a, 's'); const depois = sql("SELECT (SELECT COUNT(*) FROM anuncio_pessoas) AS p, (SELECT COUNT(*) FROM anuncio_dias) AS d")[0];
     check('uma aparição: a linha da pessoa (a mesma) e a soma do dia, 2 gravações como antes', antes.p === 1 && depois.p === 1 && antes.d === 1 && depois.d === 2, [antes, depois]);
     check('a marca passa de um dia para o outro: último dia, primeiro dia e vezes', marcas(bento.id).join() === `a:${a.slice(0, 8)}:${HOJE}:${HOJE - 1}:2`, marcas(bento.id));
-    await viu(bento, a); check('repetir no mesmo dia não conta (frequência igual)', marcas(bento.id).join().endsWith(':2'), marcas(bento.id));
+    await viu(bento, a, 's'); check('repetir no mesmo dia e no mesmo lugar não conta (frequência igual)', marcas(bento.id).join().endsWith(':2'), marcas(bento.id));
     await viu(iris, a); await viu(celeste, a); await viu(celeste, a, 's'); check('o que o dono vê não deixa marca', !marcas(celeste.id).length, marcas(celeste.id));
     await viu(bento, b); await viu(iris, b); sql(`INSERT INTO anuncio_dias (anuncio_id, dia, vistas, toques) VALUES ('${b}', ${HOJE - 3}, 98, 4)`); /* b já aparecia antes de a conta começar */
     sql(`INSERT INTO anuncio_pessoas (user_id, dia, vistos, ocultos) VALUES ('${caio.id}', ${HOJE - 8}, '[]', '["a:${c.slice(0, 8)}:${HOJE - 8}:${HOJE - 9}:2","a:00000000:${HOJE - 31}:${HOJE - 40}:5"]')`);

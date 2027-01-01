@@ -84,9 +84,9 @@ const OI = 'https://wa.me/5592900000000?text=' + encodeURIComponent('Olá! Vi se
     let m = (await meus(lia)).find((x) => x.id === id); check('painel: 1 aparição e 1 toque (repetir não conta)', m && m.vistas === 1 && m.toques === 1, m);
     check('tocou no botão: este anúncio pode voltar (v384)', (await vez(beto)).length === 1);
     check('o painel só tem totais, sem nome de quem viu', !JSON.stringify(await meus(lia)).includes(beto.id) && !JSON.stringify(await meus(lia)).includes('Beto'));
-    const s0 = (await status(lia, { t: 'Ver oferta', d: 'curso', c: cid, onde: 'br' })).d.id; let s = await ve(beto, s0); check('status de quem já apareceu no feed hoje não entra de novo', !s, s);
+    const s0 = (await status(lia, { t: 'Ver oferta', d: 'curso', c: cid, onde: 'br' })).d.id; let s = await ve(beto, s0); check('status de quem já apareceu no feed hoje entra: conta separado', !!s, s);
     zeraPessoas(); s = await ve(beto, s0); check('status de curso aprovado entra direto', s && s.venda && s.venda.d === 'curso', s);
-    await beto.q('POST', `/api/stories/${s0}/view`); check('viu no status: o anunciante não aparece no feed hoje', !(await vez(beto)).length);
+    await beto.q('POST', `/api/stories/${s0}/view`); check('viu no status: o Início conta separado', (await vez(beto)).length === 1);
     sql('UPDATE anuncio_pessoas SET dia = dia - 1'); check('no dia seguinte aparece de novo', (await vez(beto)).length === 1);
     for (const [q, d] of [[beto.id, lia.id], [lia.id, beto.id]]) { sql(`INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES ('${q}', '${d}', ${st})`); check(q === beto.id ? 'bloqueou quem anuncia: não vê o anúncio' : 'foi bloqueado por quem anuncia: também não vê', !(await vez(beto)).length); sql(`DELETE FROM blocks WHERE blocker_id = '${q}' AND blocked_id = '${d}'`); }
     await beto.q('POST', `/api/anuncios/${id}/ocultar`, { v: true }); check('ocultou: não vê mais', !(await vez(beto)).length); await beto.q('POST', `/api/anuncios/${id}/ocultar`, { v: false }); check('desfez: volta', (await vez(beto)).length === 1);

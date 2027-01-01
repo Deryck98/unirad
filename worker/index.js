@@ -2799,7 +2799,7 @@ async function storyAction(env, user0, id, action, m, req) {
   if (action === 'view' && m === 'POST') {
     /* fundador na conta pessoal que já tinha visto como UniRad (zap -1): agora conta como visto por ele */
     const vw = await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, 0) ON CONFLICT (story_id, user_id) DO UPDATE SET zap = 0, created_at = excluded.created_at WHERE story_views.zap < 0').bind(id, user.id, Date.now()).run();
-    if (st.anuncio_onde && vw.meta && vw.meta.changes) await statusVisto(env, user, st);
+    if (st.anuncio_onde && vw.meta && vw.meta.changes && !(await readJson(req).catch(() => ({}))).rapido) await statusVisto(env, user, st); /* passou voando: entra em "quem viu", mas não conta como anúncio visto */
     return json({ ok: true });
   }
   if (action === 'zap' && m === 'POST') {
