@@ -5,6 +5,7 @@
      apareceu menos). A contagem é por amostra (1 em cada 20 aberturas, valendo 20) e só quando há mais anunciantes que vagas.
    Custo no D1: ao abrir a fileira, 1 consulta que lê só os anúncios no ar (idx_stories_anuncio) e, para cada um, o vendedor,
    a pessoa, se segue, se bloqueou e se já viu, sempre pela chave. Toque no botão: 1 gravação por pessoa por status. */
+import { regHoje } from './regioes.js';
 import { VENDA_TEXTOS, VENDA_REGIOES_MAX, linkCurto, zapVenda, zapLink } from '../limites.js';
 export const VAGAS = 5;
 const AMOSTRA = 20, DEN_MAX = 3;
@@ -18,11 +19,11 @@ export async function hasAnuncio(env) {
 /* anúncio valendo agora (s = stories) */
 export const AD_OK = (now) => `(s.anuncio_onde IS NOT NULL AND (s.user_id = 'unirad' OR EXISTS (SELECT 1 FROM vendedores vd WHERE vd.user_id = s.user_id AND vd.destaque_ate > ${Number(now)} AND vd.botao_off = 0)))`; /* a conta oficial não tem plano: o status dela só é anúncio com um produto da Loja aprovado */
 
-/* onde aparece: 'br', 'meu' ou lista de regiões do CRTR (1 a 19) -> texto guardado no banco */
+/* onde aparece: 'br', 'meu' ou lista de regiões do CRTR -> texto guardado no banco */
 export function ondeDe(v, region, bad) {
   if (v === 'br') return 'BR';
   if (v === 'meu') return `,${Number(region)},`;
-  const l = Array.isArray(v) ? [...new Set(v.map(Number))] : [];
+  const l = Array.isArray(v) ? [...new Set(v.map((x) => regHoje(Number(x))))] : [];
   if (!l.length || l.some((r) => !Number.isInteger(r) || r < 1 || r > 19)) throw bad('Escolha onde o anúncio aparece.');
   if (l.length > VENDA_REGIOES_MAX) throw bad(`Escolha no máximo ${VENDA_REGIOES_MAX} regiões.`);
   return `,${l.join(',')},`;

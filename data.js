@@ -10,8 +10,9 @@ export const CONFIG = {
   hideHospitalBelow: 3 // só mostra "hospitais mais citados" com pelo menos N relatos
 };
 
-/* Regiões do CRTR. Confirmadas: 1,2,3,4,5,6,7,8,10,14,16,17,18,19 (dez/2026: 7ª = AL e SE; 8ª = só BA).
-   Marcadas com `check: true` ainda precisam ter os estados conferidos no site do CONTER. */
+/* Regiões do CRTR pela lista do CONTER (conferida em 01/01/2027): são 17. A 7ª e a 18ª não constam mais:
+   Alagoas e Sergipe são da 8ª; Rondônia e Acre, da 9ª. regHoje leva quem ainda estiver nelas para a região certa. */
+export const regHoje = (r) => ({ 7: 8, 18: 9 })[r] || r;
 export const REGIONS = [
   { id: 1,  name: '1ª Região',  states: 'Distrito Federal' },
   { id: 2,  name: '2ª Região',  states: 'Ceará' },
@@ -19,9 +20,8 @@ export const REGIONS = [
   { id: 4,  name: '4ª Região',  states: 'Rio de Janeiro' },
   { id: 5,  name: '5ª Região',  states: 'São Paulo' },
   { id: 6,  name: '6ª Região',  states: 'Rio Grande do Sul' },
-  { id: 7,  name: '7ª Região',  states: 'Alagoas e Sergipe' },
-  { id: 8,  name: '8ª Região',  states: 'Bahia' },
-  { id: 9,  name: '9ª Região',  states: '', check: true },
+  { id: 8,  name: '8ª Região',  states: 'Bahia, Alagoas e Sergipe' },
+  { id: 9,  name: '9ª Região',  states: 'Goiás, Tocantins, Rondônia e Acre' },
   { id: 10, name: '10ª Região', states: 'Paraná' },
   { id: 11, name: '11ª Região', states: '', check: true },
   { id: 12, name: '12ª Região', states: '', check: true },
@@ -30,12 +30,11 @@ export const REGIONS = [
   { id: 15, name: '15ª Região', states: '', check: true },
   { id: 16, name: '16ª Região', states: 'Rio Grande do Norte e Paraíba' },
   { id: 17, name: '17ª Região', states: 'Maranhão e Piauí' },
-  { id: 18, name: '18ª Região', states: 'Rondônia e Acre' },
   { id: 19, name: '19ª Região', states: 'Amazonas e Roraima' }
 ];
 
 export const regionLabel = (id) => {
-  const r = REGIONS.find((x) => x.id === Number(id));
+  const r = REGIONS.find((x) => x.id === regHoje(Number(id)));
   if (!r) return 'Região não informada';
   return r.states ? `${r.name} · ${r.states}` : r.name;
 };

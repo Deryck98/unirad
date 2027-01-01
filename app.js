@@ -1,4 +1,4 @@
-import { CONFIG, REGIONS, DELAY_TYPES, regionLabel } from './data.js';
+import { CONFIG, REGIONS, DELAY_TYPES, regionLabel, regHoje as regDe } from './data.js';
 import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ApiError } from './store.js';
 import { emblem, startSmil } from './emblem.js';
 import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, zapVenda, ZAP_OI, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo, propConfere } from './limites.js';
@@ -2075,8 +2075,8 @@ function regPoe() {
    O toque mostra o resultado na hora; o voto só é enviado depois do tempo de "Desfazer" (ou ao sair do app). Falhou: volta e avisa.
    c = o que o servidor manda de cada votação (p.censo no feed; ui.cs.vots na janela). Região com menos de 10 votos vem só com o número */
 const CS_K = 'unirad_censo', CS_MIN = 10, CS_ESPERA = 6000, csL = new Map(), csFeito = new Set(), csAba = new Map(), csTent = new Map();
-const CS_UF = ['', 'DF', 'CE', 'MG', 'RJ', 'SP', 'RS', 'AL e SE', 'BA', 'GO e TO', 'PR', 'SC', 'MS e MT', 'ES', 'AP e PA', 'PE', 'PB e RN', 'MA e PI', 'AC e RO', 'AM e RR'];
-const csN = (n) => Number(n || 0).toLocaleString('pt-BR'), csVotos = (n) => `${csN(n)} ${n === 1 ? 'voto' : 'votos'}`, csReg = (r) => `${r}ª Região`, csTodos = () => [...postLs().flatMap((l) => l || []), ui.srPost].map((p) => p && p.censo).concat((ui.cs && ui.cs.vots) || []).filter(Boolean);
+const CS_UF = ['', 'DF', 'CE', 'MG', 'RJ', 'SP', 'RS', '', 'BA, AL e SE', 'GO, TO, RO e AC', 'PR', 'SC', 'MS e MT', 'ES', 'AP e PA', 'PE', 'PB e RN', 'MA e PI', '', 'AM e RR'];
+const csN = (n) => Number(n || 0).toLocaleString('pt-BR'), csVotos = (n) => `${csN(n)} ${n === 1 ? 'voto' : 'votos'}`, csReg = (r) => `${regDe(r)}ª Região`, csTodos = () => [...postLs().flatMap((l) => l || []), ui.srPost].map((p) => p && p.censo).concat((ui.cs && ui.cs.vots) || []).filter(Boolean);
 const csDe = (id) => csTodos().find((c) => c.id === id);
 function csMarcas() { let g = null; try { g = JSON.parse(localStorage.getItem(CS_K)); } catch { /* sem marcas */ } return g && ui.user && g.u === ui.user.id && g.v ? g : { u: ui.user && ui.user.id, v: {} }; }
 const csLinha = (v, m) => `<span class="cslin" role="img" aria-label="${csN(v)} de ${csN(m)}"><i style="width:${Math.min(100, Math.max(2, (v / m) * 100)).toFixed(1)}%"></i></span>`;
@@ -2174,7 +2174,7 @@ async function csAbre(aba, id) {
 }
 const csNiv = (n) => (n < CS_MIN ? 0 : n < 50 ? 1 : n < 100 ? 2 : 3), csRn = (r) => (ui.cs.regs && ui.cs.regs[r]) || 0;
 function csMapaHtml() {
-  const C = ui.cs, l = Object.keys(C.regs).map(Number).sort((a, b) => csRn(b) - csRn(a) || a - b), g = csGente(C.gente);
+  const C = ui.cs, l = Object.keys(C.regs).map(Number).filter((r) => regDe(r) === r).sort((a, b) => csRn(b) - csRn(a) || a - b), g = csGente(C.gente);
   return `<div class="csmeta"><div><b>${csN(g)}</b><span>${g === 1 ? 'colega já participou' : 'colegas já participaram'}</span></div>${csLinha(g, C.meta)}<small>Meta: ${csN(C.meta)}</small></div>
     <p class="muted small csdica">Toque no mapa para ver o resultado da região do CRTR.</p>
     <svg class="csmp" viewBox="0 0 380 384" role="group" aria-label="Mapa da participação por região do CRTR">
@@ -2182,7 +2182,7 @@ function csMapaHtml() {
       ${ui.csMapa.map((m) => `<path d="${m.d}" class="csuf n${csNiv(csRn(m.reg))}" data-action="cs-reg" data-v="${m.reg}" role="button" tabindex="0" aria-label="${csReg(m.reg)} (${m.uf}): ${csN(csRn(m.reg))} participantes"/>`).join('')}
       ${ui.csMapa.map((m) => `<text x="${m.lx}" y="${m.ly + 3}" class="t${csNiv(csRn(m.reg))}${['AL', 'SE', 'DF'].includes(m.uf) ? ' p' : ''}">${m.uf}</text>`).join('')}</svg>
     <div class="csleg" aria-label="Legenda, em participantes">${[['0', 'menos de 10'], ['1', '10 a 49'], ['2', '50 a 99'], ['3', '100 ou mais']].map(([n, t]) => `<span><i class="c${n}"></i>${t}</span>`).join('')}</div>
-    <h4 class="csh4">${ui.csTd ? 'As 19 regiões' : 'Regiões com mais participantes'}</h4>${l.slice(0, ui.csTd ? 19 : 5).map((r) => `<button type="button" class="lrow cslr" data-action="cs-reg" data-v="${r}"><span>${csReg(r)} <small class="muted">${CS_UF[r]}</small></span><b>${csN(csRn(r))}</b></button>`).join('')}${ui.csTd ? '' : '<button type="button" class="linkbtn cstod" data-action="cs-todas">Ver as 19 regiões</button>'}`;
+    <h4 class="csh4">${ui.csTd ? `As ${REGIONS.length} regiões` : 'Regiões com mais participantes'}</h4>${l.slice(0, ui.csTd ? REGIONS.length : 5).map((r) => `<button type="button" class="lrow cslr" data-action="cs-reg" data-v="${r}"><span>${csReg(r)} <small class="muted">${CS_UF[r]}</small></span><b>${csN(csRn(r))}</b></button>`).join('')}${ui.csTd ? '' : '<button type="button" class="linkbtn cstod" data-action="cs-todas">Ver as ${REGIONS.length} regiões</button>'}`;
 }
 function csVotsHtml() {
   const l = ui.cs.vots; if (!l.length) return `<p class="muted center csnd">Nenhuma votação aberta agora.</p>`;
@@ -2326,7 +2326,7 @@ const CS_CRTR = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[oõ
 function csPainel() {
   const A = ui.adm.cs; if (!A) return espera('adm'); if (A.err) return `<p class="muted center" role="status">${esc(A.err)}</p>`; if (!A.on) return '<div class="acard"><b>Censo da Radiologia</b><p class="muted small">As tabelas ainda não foram criadas no banco. Enquanto isso, o app continua igual.</p></div>';
   return `<div class="acard"><b>Censo da Radiologia 2027</b><div class="csmeta csad"><div><b>${csN(A.gente)}</b><span>de ${csN(A.meta)} colegas</span></div>${csLinha(A.gente, A.meta)}</div><button type="button" class="btn" data-action="cs-criar">${ic('plus', 18)} Abrir votação</button></div>${cpPainel()}
-    ${A.vots.map((v) => `<div class="acard csav"><div class="muted small">${v.aberta ? (v.fim ? `Aberta até ${csDia(v.fim)}` : 'Aberta, sem prazo') : `Encerrada em ${csDia(v.fim)}`}</div><b>${esc(v.t)}</b><p class="muted small">${csVotos(v.n)}${v.est ? ` · ${csN(v.est)} de estudantes` : ''} · ${v.regs} de 19 regiões com ${CS_MIN} ou mais</p>${v.aberta ? `<button type="button" class="btn out small" data-action="cs-encerra" data-id="${esc(v.id)}">Encerrar agora</button>` : ''}</div>`).join('') || '<p class="muted small center">Nenhuma votação aberta ainda.</p>'}`;
+    ${A.vots.map((v) => `<div class="acard csav"><div class="muted small">${v.aberta ? (v.fim ? `Aberta até ${csDia(v.fim)}` : 'Aberta, sem prazo') : `Encerrada em ${csDia(v.fim)}`}</div><b>${esc(v.t)}</b><p class="muted small">${csVotos(v.n)}${v.est ? ` · ${csN(v.est)} de estudantes` : ''} · ${v.regs} de ${REGIONS.length} regiões com ${CS_MIN} ou mais</p>${v.aberta ? `<button type="button" class="btn out small" data-action="cs-encerra" data-id="${esc(v.id)}">Encerrar agora</button>` : ''}</div>`).join('') || '<p class="muted small center">Nenhuma votação aberta ainda.</p>'}`;
 }
 /* propostas no Painel: quem chegou à meta, as denunciadas e as abertas. A anônima aparece como anônima também aqui */
 function cpPainel() {
@@ -4888,7 +4888,7 @@ MODAIS_EXTRA.stlink = () => modalStLink(); MODAIS_EXTRA.stden = () => modalStDen
 const DRAW_CORES = ['#ffffff', '#111111', '#f5b301', '#e53935', '#1d9e75', '#2e5fbf'], DRAW_ESP = [4, 8, 14];
 /* ---------- Status para quem vende: botão de venda, "Patrocinado" e onde o anúncio aparece ----------
    Só para quem tem o Destaque dos cursos (o servidor confere ao publicar e a cada entrega do status). s.venda só chega com o
-   plano valendo: sem ela, não há botão, etiqueta nem anel dourado. A região é a do CRTR (1 a 19), a única que o app guarda.
+   plano valendo: sem ela, não há botão, etiqueta nem anel dourado. A região é a do CRTR (lista do CONTER), a única que o app guarda.
    A escolha de onde aparece (svOnde) é a mesma no botão do status (ui.svO) e no cadastro do curso (ui.cuO). */
 const PAT = 'Patrocinado', SV_ZAP = VENDA_TEXTOS.length - 1;
 const svGr = (g) => !g.anon && g.stories.some((x) => x.venda);
@@ -7053,6 +7053,11 @@ const DRL = {
   reg: ['Regimentos do CONTER', 'https://conter.gov.br/regimentos/'],
   pls: ['Projetos de lei (CONTER)', 'https://conter.gov.br/projetosdelei'],
   conter: ['Site do CONTER', 'https://conter.gov.br/'],
+  ccon: ['Contato', 'https://conter.gov.br/contato/'],
+  couv: ['Ouvidoria', 'https://conter.gov.br/ouvidoria/'],
+  cden: ['Denúncia', 'https://conter.gov.br/denuncia/'],
+  csic: ['Pedido de informação (SIC)', 'https://conter.gov.br/sic/'],
+  pl5631: ['PL 5631/2026 (Senado)', 'https://www25.senado.leg.br/web/atividade/materias/-/materia/176019'],
   mpt: ['Ministério Público do Trabalho', 'https://mpt.mp.br/'],
   mte: ['Ministério do Trabalho e Emprego', 'https://www.gov.br/trabalho-e-emprego/pt-br'],
   decpl: ['Decreto 92.790/1986 (Planalto)', 'https://www.planalto.gov.br/ccivil_03/decreto/d92790.htm']
@@ -7190,7 +7195,7 @@ function nrBlock() {
   if (!ui.nr) setTimeout(nrLoad, 0); /* aba aberta direto (link, volta ao app): busca os dados também */
   const st = ui.nr || {};
   const head = '<h3 class="usec" id="dr-regiao">Na sua região</h3>';
-  const reg = Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0;
+  const reg = drReg();
   if (st.status === 'err') return `${head}<div class="nrcard nrmsg"><p>Não foi possível carregar os dados da sua região agora.</p><button class="btn out small" data-action="nr-retry">Tentar de novo</button></div>`;
   if (st.status !== 'ok') return `${head}<div class="nrcard nrmsg" aria-busy="true"><span class="nrsk"></span><span class="nrsk s"></span><span class="nrsk"></span><p class="muted small">Carregando os dados da sua região…</p></div>`;
   const d = st.data;
@@ -7224,7 +7229,7 @@ async function nrLoad() {
   if (ui.tab === 'direitos') render();
 }
 /* a região da pessoa: a do perfil ou a escolhida no bloco "Na sua região" (0 = não sabemos). Nos cartões, pr = só quem é dessa região vê o aviso p */
-const drReg = () => Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0;
+const drReg = () => regDe(Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0);
 /* "7ª Região (AL e SE)", ou vazio quando não sabemos a região */
 const drNome = () => { const reg = drReg(), f = REGIONS.find((x) => x.id === reg), r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}, est = f && (r.estados || f.states); return f ? f.name + (est ? ` (${est})` : '') : ''; };
 /* o CRTR da região de cada pessoa (perfil ou a escolhida no bloco "Na sua região"); sem região, só o caminho pelo site do CONTER */
@@ -7233,6 +7238,41 @@ function drCrtr() {
   if (!drNome()) return { t: 'No site do CONTER você encontra o CRTR da sua região.', l: '' };
   const r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {};
   return { t: `Na sua região: CRTR da ${drNome()}.${r.crtr_site ? '' : ' O contato está no site do CONTER.'}`, l: r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : '' };
+}
+/* "Conselhos e leis" (v392): só texto, 0 leituras do D1. Conferido em 01/01/2027: lista de regiões e canais no site do CONTER;
+   PL 5631/2026 no texto oficial e na página do Senado. Sem nome de pessoa, sem opinião e sem prometer resultado.
+   Quando o projeto andar, troque aqui o texto e CL_DATA. */
+const CL_DATA = '1/jan/2027';
+const CL_QUEM = [
+  ['CONTER e CRTR', 'Cuidam do registro, da ética, da fiscalização do exercício da profissão, das regras nacionais e da anuidade. Não fixam salário nem jornada.'],
+  ['Congresso Nacional', 'Faz as leis federais, como a da jornada e a que regula a profissão.'],
+  ['Assembleia do seu estado', 'Pode aprovar um piso regional, proposto pelo governo do estado, para quem não tem piso em lei federal, convenção ou acordo (Lei Complementar 103/2000).'],
+  ['Sindicato', 'Negocia a convenção coletiva: piso, reajuste e outras regras da sua região.'],
+  ['Justiça do Trabalho', 'Julga atraso de salário e descumprimento da lei ou da convenção.']
+];
+const CL_PL = [
+  ['Jornada', 'Mantém a jornada de 24 horas semanais para quem trabalha exposto à radiação ionizante. Ela não vale para quem faz só radiologia industrial, só imaginologia (imagem sem radiação ionizante) ou só radioinspeção de segurança.'],
+  ['Técnico', 'Orienta e posiciona o paciente, opera o equipamento, escolhe a técnica e o protocolo, processa as imagens e faz o controle de qualidade.'],
+  ['Tecnólogo', 'Faz tudo isso e também supervisiona as técnicas e a proteção radiológica, coordena equipes e serviços, ensina e pesquisa.'],
+  ['Para trabalhar', 'Exige curso autorizado e reconhecido, ensino médio completo, estágio supervisionado e registro no CRTR.'],
+  ['Lei que sai', 'Revoga a Lei 10.508/2002.'],
+  ['O que não está no projeto', 'Ele não trata de piso salarial nem de insalubridade.']
+];
+function clBloco() {
+  const reg = drReg(), nome = drNome(), site = ((((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}).crtr_site;
+  const bt = (u, t) => `<a class="btn clbt" target="_blank" rel="noopener noreferrer" href="${esc(u)}">${esc(t)} ${ic('link', 16)}</a>`;
+  const cx = (id, t, s, b) => `<details class="drcard" id="cl-${id}"><summary><span><b>${t}</b><small>${s}</small></span>${ic('chev', 18)}</summary><div class="drbody">${b}</div></details>`;
+  const li = (l) => `<ul>${l.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ul>`;
+  return `<h3 class="usec" id="dr-leis">Conselhos e leis</h3>
+    <div class="drlist clbloco"><div class="clseu" id="cl-seu"><b>Seu conselho</b>
+      <p>${nome ? `CRTR da ${esc(nome)}.${site ? '' : ' O contato dele está no site do CONTER.'}` : 'É o CRTR da região onde você trabalha. No site do CONTER você encontra qual é.'}</p>
+      ${nome && site ? bt(site, `Abrir o site do CRTR ${reg}`) : bt(DRL.conter[1], 'Abrir o site do CONTER')}</div>
+    ${cx('quem', 'Quem decide o quê', 'Conselho, Congresso, estado, sindicato e Justiça.', `${li(CL_QUEM)}<div class="drsrc"><span>Fonte:</span>${drLink('lei')}${drLink('dec')}</div>`)}
+    ${cx('pl', 'Leis em andamento', 'PL 5631/2026: o que muda na profissão.', `<p><span class="drtram">Ainda não é lei</span></p><p>O PL 5631/2026 está em tramitação no Senado, na Comissão de Assuntos Sociais, aguardando relator. Hoje continua valendo a Lei 7.394/1985.</p>
+      <h5>O que o texto diz</h5>${li(CL_PL)}<p>O texto ainda pode mudar.</p><div class="drsrc"><span>Fonte:</span>${drLink('pl5631')}<small>Atualizado em ${CL_DATA}</small></div>`)}
+    ${cx('canais', 'Canais do CONTER', 'Contato, ouvidoria, denúncia e pedido de informação.', `<ul><li><b>Contato:</b> dúvidas e orientação.</li><li><b>Ouvidoria:</b> reclamação, sugestão, elogio ou solicitação.</li><li><b>Denúncia:</b> pede que você se identifique e que já tenha denunciado antes no CRTR da sua região.</li><li><b>SIC:</b> pedido de informação ao conselho.</li></ul>
+      <div class="drlinks">${['ccon', 'couv', 'cden', 'csic'].map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>`)}</div>
+    <p class="muted small clrod">Informação geral, não é orientação jurídica. Confira sempre o site oficial.</p>`;
 }
 function screenRights() {
   const meuC = drCrtr();
@@ -7253,6 +7293,7 @@ function screenRights() {
     <div class="drwarn"><p><b>Denunciar fiscaliza e pune, mas não paga o que é devido.</b> Para receber, é reclamação trabalhista (com sindicato ou advogado), que pode correr ao mesmo tempo.</p>
       <p>A UniRad não recebe denúncias nem dados pessoais (CRTR, CPF, holerite). Denuncie direto no canal oficial.</p></div>
     <div class="drlist">${DR_DEN.map((x) => `<div class="drden"><b>${esc(x.p)}</b><span class="drch">${esc(x.c)}</span><p>${x.crtr ? `${esc(meuC.t)} ` : ''}${esc(x.n)}</p>${x.e ? drPend(x.e) : ''}${x.l ? `<div class="drlinks">${x.crtr ? meuC.l : ''}${x.l.map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>` : ''}</div>`).join('')}</div>
+    ${clBloco()}
     <div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://www.conter.gov.br"><span>CONTER e CRTRs<br><span class="muted small">No site do CONTER você encontra o CRTR da sua região.</span></span>${ic('chev', 18)}</a></div>
     <div class="drlist"><button type="button" class="drcard drconsc" data-action="open-cons"><span><b>Conselhos: quem faz o quê</b><small>CONTER, CRTR, quem decide e de onde vem o dinheiro.</small></span>${ic('chev', 18)}</button></div>
     ${conselhoSection()}
@@ -7322,8 +7363,8 @@ function profileForm(u) {
       <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Salvar</button></div>
     </form>`;
 }
-/* Trocar região: lista das 19 regiões com os estados por extenso, confirmação e limite de 1 troca a cada 30 dias (o servidor confere) */
-const TR_NOMES = { 1: 'Distrito Federal', 2: 'Ceará', 3: 'Minas Gerais', 4: 'Rio de Janeiro', 5: 'São Paulo', 6: 'Rio Grande do Sul', 7: 'Alagoas e Sergipe', 8: 'Bahia', 9: 'Goiás e Tocantins', 10: 'Paraná', 11: 'Santa Catarina', 12: 'Mato Grosso do Sul e Mato Grosso', 13: 'Espírito Santo', 14: 'Pará e Amapá', 15: 'Pernambuco', 16: 'Rio Grande do Norte e Paraíba', 17: 'Maranhão e Piauí', 18: 'Rondônia e Acre', 19: 'Amazonas e Roraima' };
+/* Trocar região: lista das regiões com os estados por extenso, confirmação e limite de 1 troca a cada 30 dias (o servidor confere) */
+const TR_NOMES = { 1: 'Distrito Federal', 2: 'Ceará', 3: 'Minas Gerais', 4: 'Rio de Janeiro', 5: 'São Paulo', 6: 'Rio Grande do Sul', 8: 'Bahia, Alagoas e Sergipe', 9: 'Goiás, Tocantins, Rondônia e Acre', 10: 'Paraná', 11: 'Santa Catarina', 12: 'Mato Grosso do Sul e Mato Grosso', 13: 'Espírito Santo', 14: 'Pará e Amapá', 15: 'Pernambuco', 16: 'Rio Grande do Norte e Paraíba', 17: 'Maranhão e Piauí', 19: 'Amazonas e Roraima' };
 const trLabel = (r) => `${r}ª Região · ${TR_NOMES[r] || ''}`;
 /* estudante que já tem CRTR: vira técnico ou tecnólogo na própria conta (mesmas regras do cadastro; sem volta) */
 /* ---------- Selo verde e Cortesia UniRad (sem cobrança nesta etapa) ---------- */
@@ -7995,7 +8036,7 @@ function modalCrtr() {
 function modalRegPick() {
   const cur = Number(ui.user.region);
   return sheet('Trocar região', `<p class="muted small" style="margin:0 0 8px">Escolha a região do CRTR onde você está registrado. A região define o que aparece em "Minha região" e no bloco "Na sua região".</p>
-    <div class="list">${Array.from({ length: 19 }, (_, i) => i + 1).map((r) => `<button type="button" class="lrow" data-action="tr-pick" data-v="${r}" ${r === cur ? 'aria-current="true"' : ''}><span><b>${r}ª Região</b><small class="muted">${esc(TR_NOMES[r])}</small></span>${r === cur ? '<span class="badge2">Atual</span>' : ic('chev', 18)}</button>`).join('')}</div>`);
+    <div class="list">${REGIONS.map((x) => x.id).map((r) => `<button type="button" class="lrow" data-action="tr-pick" data-v="${r}" ${r === cur ? 'aria-current="true"' : ''}><span><b>${r}ª Região</b><small class="muted">${esc(TR_NOMES[r])}</small></span>${r === cur ? '<span class="badge2">Atual</span>' : ic('chev', 18)}</button>`).join('')}</div>`);
 }
 function modalRegConf() {
   const to = ui.trTo, from = Number(ui.user.region);

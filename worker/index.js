@@ -2,6 +2,7 @@ import { presenceFor, presenceReady, SEEN_EVERY, presencaLista, perguntadaReady,
 import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiaoGostos, apagarGostos, sugestoes } from './gostos.js';
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
 import { notify, textFor, getVapid, pushMany } from './notify.js';
+import { regHoje } from './regioes.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { desafioDe, PLANTAO, PLANTAO_BG, usaLista } from '../semana.js';
 import { BRINCA_BG, bingoDe, bingoTexto, diaDe, diaTexto } from '../brincadeiras.js';
@@ -172,6 +173,7 @@ async function currentUser(req, env) {
   /* último uso: no máximo 1 gravação a cada 5 min, aproveitando a chamada que o app já fez.
      Publicar (post, comentário, status) não conta aqui: só conta depois, se NÃO for anônimo (marcaUso). */
   /* vídeo de status: assistir nunca grava no banco, e enviar não marca presença (o status pode ser anônimo) */
+  if (row) row.region = regHoje(row.region); /* 7ª e 18ª: a 8ª e a 9ª de hoje */
   if (row && !criaConteudo(req) && !new URL(req.url).pathname.startsWith('/api/status-video')) await marcaUso(env, row);
   return row || null;
 }
@@ -201,7 +203,7 @@ function checkOrigin(req, url) {
 
 function scopeClause(scope) {
   if (scope === 'brasil') return { sql: "p.community_id IS NULL AND p.scope = 'brasil'", args: [] };
-  const r = Number(scope);
+  const r = regHoje(Number(scope));
   if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.');
   return { sql: 'p.community_id IS NULL AND p.region = ?', args: [r], region: r };
 }
@@ -289,7 +291,7 @@ async function signup(req, env) {
   const email = str(b.email, 120).toLowerCase();
   const crtrRaw = str(b.crtr, 12).toUpperCase();
   const role = str(b.role, 40);
-  const region = Number(b.region);
+  const region = regHoje(Number(b.region));
   const password = String(b.password ?? '');
   const sip = req.headers.get('cf-connecting-ip') || 'x';
   /* anti-robô: campo-isca escondido (pessoa nunca preenche) e tempo mínimo de preenchimento */
@@ -361,7 +363,7 @@ async function signup(req, env) {
 }
 /* Estudante que já tem CRTR vira técnico ou tecnólogo na própria conta (sem volta).
    Mesmas regras do cadastro: número com 3 a 6 dígitos, letra T (técnico) ou N (tecnólogo) que define a função,
-   região de 1 a 19, CRTR que já existe na região é recusado sem dizer de quem é. Limite por pessoa e por rede.
+   região da lista do CONTER, CRTR que já existe na região é recusado sem dizer de quem é. Limite por pessoa e por rede.
    Uma gravação na linha do próprio usuário (nenhuma linha nova): matrícula, escola e curso continuam guardados. */
 const CRTR_DUP = 'Não foi possível usar esse CRTR. Confira o número, a letra e a região. Se acha que alguém usa o seu CRTR, fale com a equipe do UniRad.';
 async function becomeCrtr(req, env, user) {
@@ -371,7 +373,7 @@ async function becomeCrtr(req, env, user) {
   const b = await readJson(req);
   const m = /^(\d{3,6})([TN])$/.exec(str(b.crtr, 12).toUpperCase().replace(/[\s.\-\/]/g, ''));
   if (!m) throw bad('Digite o número do CRTR (só os números) e escolha T (técnico) ou N (tecnólogo).');
-  const region = Number(b.region);
+  const region = regHoje(Number(b.region));
   if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
   const crtr = m[1].padStart(5, '0') + m[2], role = m[2] === 'N' ? 'Tecnólogo em Radiologia' : 'Técnico em Radiologia';
   if (await env.DB.prepare('SELECT 1 AS x FROM users WHERE region = ? AND crtr = ?').bind(region, crtr).first()) throw new HttpError(409, CRTR_DUP);
@@ -396,7 +398,7 @@ async function corrigeCrtr(req, env, user, m) {
   const b = await readJson(req);
   const mm = /^(\d{3,6})([TN])$/.exec(str(b.crtr, 12).toUpperCase().replace(/[\s.\-\/]/g, ''));
   if (!mm) throw bad('Digite o número do CRTR (só os números) e escolha a função.');
-  const region = Number(b.region);
+  const region = regHoje(Number(b.region));
   if (!Number.isInteger(region) || region < 1 || region > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
   const crtr = mm[1].padStart(5, '0') + mm[2], role = mm[2] === 'N' ? 'Tecnólogo em Radiologia' : 'Técnico em Radiologia';
   if (crtr === atual.crtr && region === atual.region) throw bad('Esse já é o CRTR da sua conta.');
@@ -759,7 +761,7 @@ async function stats(url, env) {
   let dWhere = '1=1';
   const args = [];
   if (scope !== 'brasil') {
-    const r = Number(scope);
+    const r = regHoje(Number(scope));
     if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.');
     members = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE region = ? AND role <> '${ROLE_EST}'`).bind(r).first()).n;
     dWhere = 'region = ?'; args.push(r);
@@ -2922,7 +2924,7 @@ async function adminApi(req, env, user, p, m, url) {
       reports: await n1('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)') + await n1('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => 0),
       loginFails: await n1("SELECT COUNT(*) AS n FROM pw_log WHERE k LIKE 'lfi:%' AND t > ?", now - DAY),
       adminFails: await n1("SELECT COUNT(*) AS n FROM pw_log p JOIN users u ON p.k = 'lfe:' || u.email WHERE u.is_admin = 1 AND p.t > ?", now - DAY),
-      series, regions: reg.results.map((r) => ({ region: r.region, n: r.n }))
+      series, regions: [...reg.results.reduce((m, r) => m.set(regHoje(r.region), (m.get(regHoje(r.region)) || 0) + r.n), new Map())].map(([region, n]) => ({ region, n })).sort((a, b) => b.n - a.n)
     });
   }
   if (p === '/api/admin/msg-reports' && m === 'GET') {
@@ -3475,7 +3477,7 @@ async function muralRotas(req, env, user, p, m, url) {
 /* Painel > Relatos: tudo, mesmo abaixo de 2 pessoas (só o fundador vê); juntar nomes; aprovar pedidos de inclusão */
 async function muralAdmin(req, env, user, p, m, url) {
   if (p === '/api/admin/mural' && m === 'GET') {
-    const r = Number(url.searchParams.get('r') || 0);
+    const r = regHoje(Number(url.searchParams.get('r') || 0));
     const w = Number.isInteger(r) && r >= 1 && r <= REGION_MAX ? 'WHERE d.region = ?' : '';
     const rel = await env.DB.prepare(`SELECT COALESCE(d.batch_id, d.id) AS b, d.region, MAX(d.hospital) AS hospital, MAX(pl.name) AS place, MAX(co.name) AS company, d.type, MAX(d.days) AS days, MIN(d.month) AS month, COUNT(*) AS months, MAX(d.created_at) AS t
       FROM delays d LEFT JOIN places pl ON pl.id = d.place_id LEFT JOIN companies co ON co.id = d.company_id ${w} GROUP BY COALESCE(d.batch_id, d.id) ORDER BY t DESC LIMIT 100`).bind(...(w ? [r] : [])).all();
@@ -3823,8 +3825,8 @@ async function handle(req, env, ctx) {
         const b = await readJson(req);
         if ('region' in b) {
           /* Trocar região: 1 gravação na linha do usuário, nenhuma linha nova. Sem pedir o CRTR de novo: só confere se ele já existe na região nova. */
-          const r = Number(b.region);
-          if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Escolha uma região de 1 a 19.');
+          const r = regHoje(Number(b.region));
+          if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Escolha a região do seu CRTR.');
           if (r === Number(user.region)) throw bad(`Você já está na ${r}ª Região.`);
           if (!(await regionReady(env))) throw new HttpError(503, 'A troca de região ainda não está disponível. Tente de novo mais tarde.');
           const now = Date.now(), blk = regionBlock(user.region_changed_at, now);
@@ -4042,7 +4044,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/places' && m === 'GET') {
         const sc = url.searchParams.get('scope') || 'brasil';
         let where = '1=1'; const a = [];
-        if (sc !== 'brasil') { const r = Number(sc); if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.'); where = 'region = ?'; a.push(r); }
+        if (sc !== 'brasil') { const r = regHoje(Number(sc)); if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.'); where = 'region = ?'; a.push(r); }
         if (await hasMural(env)) where += ' AND merged_into IS NULL'; /* nome juntado a outro some da lista */
         /* só locais com 2 pessoas diferentes ou mais (a mesma regra do Mural): com 1 pessoa, o local não aparece na lista */
         const pl = await env.DB.prepare(`SELECT * FROM (SELECT id, name, kind, region, created_at, (SELECT COUNT(DISTINCT user_id) FROM place_rates r WHERE r.place_id = places.id) AS raters FROM places WHERE ${where}) WHERE raters >= ? ORDER BY raters DESC, created_at DESC LIMIT 60`).bind(...a, MURAL_MIN).all();

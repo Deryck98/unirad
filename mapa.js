@@ -21,10 +21,10 @@ const A = {
 /* estado: [região do CRTR, divisas em volta (- = ao contrário), ponto da sigla] */
 const E = {
   AP: [14, 'oi_ap ap_pa ap_n', '-52,1.6'], PA: [14, 'pa_c pa_ma pa_to pa_mt pa_am pa_rr pa_n -ap_pa', '-52.8,-4.3'], RR: [19, 'rr_n rr_am pa_rr', '-61.3,2.1'], AM: [19, 'am_o am_ac am_ro am_mt pa_am -rr_am', '-64.6,-4.6'],
-  AC: [18, 'am_ac ac_s', '-70.6,-9'], RO: [18, 'am_ro ro_mt ro_s', '-63,-10.9'], MT: [12, 'am_mt -pa_mt mt_to mt_go mt_ms mt_o -ro_mt', '-55.8,-13'], MS: [12, 'mt_ms -ms_o -ms_pr -ms_sp -ms_mg -ms_go', '-54.8,-20.6'],
+  AC: [9, 'am_ac ac_s', '-70.6,-9'], RO: [9, 'am_ro ro_mt ro_s', '-63,-10.9'], MT: [12, 'am_mt -pa_mt mt_to mt_go mt_ms mt_o -ro_mt', '-55.8,-13'], MS: [12, 'mt_ms -ms_o -ms_pr -ms_sp -ms_mg -ms_go', '-54.8,-20.6'],
   GO: [9, 'go_to go_ba go_mg -ms_go -mt_go', '-50.3,-16.4'], TO: [9, 'to_ma to_pi to_ba -go_to -mt_to -pa_to', '-48.2,-10.3'], MA: [17, 'ma_c ma_pi -to_ma -pa_ma', '-45.2,-5'], PI: [17, 'pi_c pi_ce pi_pe pi_ba -to_pi -ma_pi', '-42.5,-8'],
   CE: [2, 'ce_c ce_rn ce_pb ce_pe -pi_ce', '-39.6,-5.2'], RN: [16, 'rn_c rn_pb -ce_rn', '-36.6,-5.75'], PB: [16, 'pb_c pb_pe -ce_pb -rn_pb', '-36.1,-7.15'], PE: [15, 'pe_c pe_al pe_ba -pi_pe -ce_pe -pb_pe', '-37.9,-8.45'],
-  AL: [7, 'al_c al_se al_ba -pe_al', '-36.6,-9.7'], SE: [7, 'se_c se_ba -al_se', '-37.3,-10.6'], BA: [8, 'ba_c ba_es ba_mg -go_ba -to_ba -pi_ba -pe_ba -al_ba -se_ba', '-41.9,-12.4'], ES: [13, 'es_c es_rj es_mg -ba_es', '-40.6,-19.6'],
+  AL: [8, 'al_c al_se al_ba -pe_al', '-36.6,-9.7'], SE: [8, 'se_c se_ba -al_se', '-37.3,-10.6'], BA: [8, 'ba_c ba_es ba_mg -go_ba -to_ba -pi_ba -pe_ba -al_ba -se_ba', '-41.9,-12.4'], ES: [13, 'es_c es_rj es_mg -ba_es', '-40.6,-19.6'],
   MG: [3, 'ba_mg -es_mg -rj_mg mg_sp -ms_mg -go_mg', '-44.6,-18.5'], RJ: [4, 'rj_c rj_sp rj_mg -es_rj', '-42.6,-22.3'], SP: [5, 'sp_c sp_pr -ms_sp -mg_sp -rj_sp', '-48.8,-22.2'], PR: [10, 'pr_c pr_sc pr_o -ms_pr -sp_pr', '-51.6,-24.7'],
   SC: [11, 'sc_c sc_rs sc_o -pr_sc', '-50.5,-27.2'], RS: [6, 'rs_c -sc_rs', '-53.6,-29.8'], DF: [1, 'df', '-47.8,-15.8'],
 };

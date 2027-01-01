@@ -78,9 +78,9 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
 
   /* ---- troca com T (técnico) ---- */
   const CE = num();
-  const ok1 = await api(E.pg, 'POST', '/api/me/crtr', { crtr: CE + 'T', region: 7 });
+  const ok1 = await api(E.pg, 'POST', '/api/me/crtr', { crtr: CE + 'T', region: 8 });
   const me1 = (await api(E.pg, 'GET', '/api/me')).d.user || {};
-  check('troca com T: vira Técnico em Radiologia na hora', ok1.s === 200 && me1.role === 'Técnico em Radiologia' && me1.region === 7, ok1.s + ' ' + JSON.stringify({ role: me1.role, region: me1.region }));
+  check('troca com T: vira Técnico em Radiologia na hora', ok1.s === 200 && me1.role === 'Técnico em Radiologia' && me1.region === 8, ok1.s + ' ' + JSON.stringify({ role: me1.role, region: me1.region }));
   check('selo amarelo sai e não ganha o azul', me1.student === false && me1.verified === false, JSON.stringify({ s: me1.student, v: me1.verified }));
   const db1 = rows(`SELECT crtr, est_mat, est_school, est_course, verified FROM users WHERE id = '${E.me.id}'`)[0] || {};
   check('CRTR guardado com a letra e matrícula, escola e curso mantidos', db1.crtr === CE.padStart(5, '0') + 'T' && db1.est_mat === MAT && db1.est_school === 'Escola Técnica Teste' && db1.est_course === 'Técnico em Radiologia' && db1.verified === 0, JSON.stringify(db1));
@@ -107,7 +107,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   check('post anônimo antigo passa a "Profissional anônimo" (sem mexer no dado antigo)', !!(fa && fa.author === 'Profissional anônimo' && !fa.authorId), JSON.stringify(fa && fa.author));
 
   /* ---- sem volta ---- */
-  const volta = await api(E.pg, 'POST', '/api/me/crtr', { crtr: num() + 'T', region: 7 });
+  const volta = await api(E.pg, 'POST', '/api/me/crtr', { crtr: num() + 'T', region: 8 });
   await api(E.pg, 'PATCH', '/api/me', { role: 'Estudante de Radiologia', student: true });
   const me3 = (await api(E.pg, 'GET', '/api/me')).d.user || {};
   check('sem volta: não troca de novo nem vira estudante', volta.s === 403 && me3.role === 'Técnico em Radiologia' && !me3.student, volta.s + ' ' + me3.role);
