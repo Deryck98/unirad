@@ -98,6 +98,14 @@ const ddmm = (d) => new Date(d * DIA).toISOString().slice(5, 10).split('-').reve
       }
       check(T + 'status sem erro', !p.erros.length, p.erros); await p.context().close();
 
+      /* status feito no editor, com botão (sem passar pelo Painel do anunciante): o mesmo menu, sem "Ocultar este anúncio" */
+      await noAr([a]); await celeste.q('POST', `/api/anuncios/${a}/pausa`, { pausar: true }); const ed = crypto.randomUUID();
+      sql(`DELETE FROM stories; INSERT INTO stories (id, user_id, text, bg, region, created_at, stickers, anuncio_onde) VALUES ('${ed}', '${nadir.id}', 'Plantão de dúvidas hoje.', 2, 19, ${Date.now() - 60000}, '{"items":[{"k":"venda","x":50,"y":80,"t":0,"d":"link","u":"${U}"}]}', ',19,')`);
+      p = await abre(bento); await p.evaluate(() => window.scrollTo(0, 0)); await p.click('.sitem:has-text("Nadir") [data-action=st-open], [data-action=st-open][aria-label*="Nadir"]'); await p.waitForSelector('#stv .svbot'); await p.click('#stv .stmais');
+      const me = await p.waitForSelector('#msheet [data-action=pt-porque]', { timeout: 4000 }).then(() => 1, () => 0); check(T + 'status do editor com botão, ⋮: o motivo e Denunciar', !!me && (await itens(p)) === 'Por que estou vendo este anúncio?|Denunciar', me && (await itens(p)));
+      if (me) { await p.click('#msheet [data-action=pt-porque]'); await p.waitForSelector('.ptpq'); const t = await p.textContent('#gsheet'); check(T + 'status do editor: explica a região e as 24 horas', /19ª Região/.test(t) && /24 horas/.test(t) && !/Ocultar/.test(t), t); await p.click('#gsheet [data-action=pt-den]'); await p.click('[data-action=st-den-mot]'); await sleep(900); check(T + 'status do editor: a denúncia chega', /Denúncia enviada/.test(await p.textContent('#toast')), await p.textContent('#toast')); }
+      check(T + 'status do editor sem erro', !p.erros.length, p.erros); await p.context().close(); sql('DELETE FROM stories');
+
       /* painel com números de exemplo: 52 pessoas no anúncio novo; o antigo com a conta começada há 2 dias; o outro ainda sem conta */
       const alc = (id, n, de, v) => Array.from({ length: n }, (_, i) => `('x-${id.slice(0, 4)}-${i}', ${HOJE - 1}, '[]', '["a:${id.slice(0, 8)}:${HOJE - 1}:${HOJE - de}:${i < v ? 2 : 1}"]')`).join(',');
       sql(`DELETE FROM anuncio_pessoas; DELETE FROM anuncio_dias; UPDATE anuncios SET user_id = '${celeste.id}' WHERE id = '${b}'; INSERT INTO anuncio_dias (anuncio_id, dia, vistas, toques) VALUES ('${a}', ${HOJE - 1}, 48, 4), ('${a}:s', ${HOJE - 1}, 25, 2), ('${b}', ${HOJE - 4}, 300, 12), ('${b}', ${HOJE - 1}, 24, 3), ('${c}', ${HOJE - 5}, 40, 1); INSERT INTO anuncio_pessoas (user_id, dia, vistos, ocultos) VALUES ${alc(a, 52, 2, 21)}, ${alc(b, 20, 2, 4)}`);
