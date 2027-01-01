@@ -14,6 +14,14 @@ export const FIG_NOMES = {
   anmeia: 'Meia-noite',
   anbrinde: 'Um brinde',
   anvirada: 'Plantão na virada',
+  cvchapa: 'Raio-X do Carnaval',
+  cvbloco: 'Bloco do raio-X',
+  cvpula: 'Inspira, segura e pula',
+  cvavental: 'Fantasia do dia: avental',
+  cvconfete: 'É confete, não artefato',
+  cvplantao: 'Plantão de Carnaval',
+  cvfolga: 'Folga de Carnaval',
+  cvquarta: 'Quarta-feira: cadê o café?',
   anpiso: 'Meta 2027: piso justo',
   anvida: 'Ano novo, vida nova',
   anconta: '3, 2, 1…',
@@ -25,7 +33,7 @@ export const FIG_NOMES = {
   plhoje: 'No plantão hoje', plnoite: 'Plantão noturno (coruja)', plfolga: 'Folga: avental descansando', plvivi: 'Sobrevivi ao plantão (bateria)', /* pacote Plantão */
   bicafe: 'O café esfriou', bichassi: 'Chassi sumiu', bilaudo: 'Cadê o laudo? (esperando)', biextra: 'Plantão extra', biposic: 'Posição perfeita de primeira', bicolega: 'Colega salvou o dia', /* pacote Bingo do plantão */
 };
-export const FIG_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe', 'anfeliz', 'anchapa', 'anfogos', 'anmeia', 'anbrinde', 'anvirada', 'anpiso', 'anvida', 'anconta', 'anestrela', 'anprimeiro', 'anpaz', 'anrespira', 'anfolga', 'plhoje', 'plnoite', 'plfolga', 'plvivi', 'bicafe', 'bichassi', 'bilaudo', 'biextra', 'biposic', 'bicolega'];
+export const FIG_GRATIS = ['cvchapa', 'cvbloco', 'cvpula', 'cvavental', 'cvconfete', 'cvplantao', 'cvfolga', 'cvquarta', 'plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe', 'anfeliz', 'anchapa', 'anfogos', 'anmeia', 'anbrinde', 'anvirada', 'anpiso', 'anvida', 'anconta', 'anestrela', 'anprimeiro', 'anpaz', 'anrespira', 'anfolga', 'plhoje', 'plnoite', 'plfolga', 'plvivi', 'bicafe', 'bichassi', 'bilaudo', 'biextra', 'biposic', 'bicolega'];
 export const FIG_PLUS = ['chassi', 'kvmas', 'rosa', 'avental', 'fratura', 'repete', 'noturno', 'colega', 'marcador', 'nota10'];
 /* comentário com figurinha: guardado no próprio texto do comentário como [fig:chave] (sem coluna nova no banco) */
 export const FIG_MARCA = /^\[fig:([a-z0-9]{2,20})\]$/;

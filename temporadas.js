@@ -9,17 +9,31 @@
      efeito qual enfeite usar. Sem efeito (null), a temporada fica só na lista: nada muda no app */
 export const TEMPORADAS = [
   { id: 'ano-novo', dia: '12-31', dias: 2, de: '12-29', ate: '01-02', meio: 1, contagem: true, efeito: 'fogos', topo: 'Feliz {ano}', frase: 'Um ano de paz e conquistas para toda a radiologia.' },
+  /* Carnaval: a data muda todo ano, então ela é calculada pela Páscoa. Dias contados a partir do sábado. Liga e desliga pelo relógio do celular.
+     2027: liga quarta 3/2 à meia-noite; dias de Carnaval 6 a 9/2; desliga na quarta-feira de cinzas, 10/2, ao meio-dia */
+  { id: 'carnaval', pascoa: true, de: -3, dias: 4, ate: 4.5, efeito: 'confete', topo: 'Carnaval {ano}', frase: 'Neste bloco, quem puxa é o raio-X.', frases: ['Neste bloco, quem puxa é o raio-X.', 'O bloco passa, o plantão continua.', 'Minha fantasia de hoje: avental de chumbo.', 'Um Carnaval de alegria e bom descanso para todos.'] },
   /* exemplos: entram na lista, mas ainda não têm efeito */
   { id: 'natal', dia: '12-25', dias: 1, de: '12-01', ate: '12-27', meio: 7, efeito: null, topo: 'Feliz Natal', frase: '' },
   { id: 'festa-junina', dia: '06-24', dias: 1, de: '06-01', ate: '06-30', meio: 7, efeito: null, topo: 'Arraiá do UniRad', frase: '' },
 ];
 const DIA = 864e5, MANAUS = 4 * 36e5;
 const data = (md, ano) => Date.UTC(ano, +md.slice(0, 2) - 1, +md.slice(3)) + MANAUS; /* meia-noite de Manaus */
+/* sábado de Carnaval: 50 dias antes da Páscoa (conta gregoriana) */
+export function sabadoCarnaval(a) {
+  const c = Math.floor(a / 100), g = a % 19, h = (c - (c >> 2) - Math.floor((8 * c + 13) / 25) + 19 * g + 15) % 30, i = h - Math.floor(h / 28) * (1 - Math.floor(29 / (h + 1)) * Math.floor((21 - g) / 11)), j = (a + (a >> 2) + i + 2 - c + (c >> 2)) % 7, l = i - j, m = 3 + Math.floor((l + 40) / 44), d = l + 28 - 31 * (m >> 2);
+  return new Date(a, m - 1, d - 50);
+}
+const local = (s, n) => new Date(s.getFullYear(), s.getMonth(), s.getDate() + Math.floor(n), (n % 1 + 1) % 1 * 24).getTime(); /* relógio do celular */
+function movel(t, agora) {
+  const ano = new Date(agora).getFullYear(), s = sabadoCarnaval(ano), de = local(s, t.de), ate = local(s, t.ate); if (agora < de || agora >= ate) return null;
+  return { ...t, topo: t.topo.replace('{ano}', ano), ano, fase: agora >= local(s, t.dias) ? 4 : agora >= s.getTime() ? 3 : 1, vira: 0, ate, chave: `${t.id}-${ano}` };
+}
 /* a temporada de agora, ou null. fase: 1 começo, 2 contagem, 3 dia principal, 4 despedida. ano: o ano que chega (no Ano Novo) */
 export function temporadaDe(agora = Date.now(), lista = TEMPORADAS) {
+  for (const t of lista) if (t.pascoa && t.efeito && !t.desligada) { const q = movel(t, agora); if (q) return q; }
   const hoje = new Date(agora - MANAUS).getUTCFullYear();
   for (const base of [hoje, hoje - 1]) for (const t of lista) {
-    if (!t.efeito || t.desligada) continue;
+    if (!t.efeito || t.desligada || t.pascoa) continue;
     const dia = data(t.dia, base), fim = data(t.ate, t.ate < t.de ? base + 1 : base) + DIA;
     if (agora < data(t.de, base) || agora >= fim) continue;
     const ano = base + 1, fase = agora >= dia + t.dias * DIA ? 4 : agora >= dia ? 3 : agora >= dia - t.meio * DIA ? 2 : 1;
@@ -149,4 +163,63 @@ export function fogosLogos(host, { src, focos = [[0.27, 0.27, 0], [0.75, 0.2, 90
   host.appendChild(c); let on = true;
   const vigia = parado && setInterval(() => { if (!c.isConnected) { clearInterval(vigia); return A.forEach((a) => a.cancel()); } const p = parado(); if (p === on) { on = !p; A.forEach((a) => (p ? a.pause() : a.playState === 'paused' && a.play())); } }, 100);
   Promise.all(A.map((a) => a.finished)).catch(() => {}).then(() => { clearInterval(vigia); c.remove(); if (fim) fim(); }); return c;
+}
+
+
+/* ===== CARNAVAL: confete, serpentina e a máscara na chapa. Tudo desenhado por código ===== */
+export const CVC = ['#ffc21a', '#ff4d8d', '#37d67a', '#35b6ff', '#8b3ddb'];
+export const MASCARA = 'M-60-14Q-34-32 0-12Q34-32 60-14Q63 22 34 27Q13 29 0 9Q-13 29-34 27Q-63 22-60-14Z';
+export const PENAS = [[-44, -34, 36], [44, 34, 36], [-24, -18, 42], [24, 18, 42], [0, 0, 46]];
+const pena = (h) => `M0 0Q-13-${h * 0.55} 0-${h}Q13-${h * 0.55} 0 0z`;
+/* máscara pequena, para o topo e os cartões */
+export const mascaraSvg = (cls = '') => `<svg class="${cls}" viewBox="-72 -74 144 108" aria-hidden="true">${PENAS.map(([x, r, h], i) => `<path transform="translate(${x} -16) rotate(${r})" d="${pena(h)}" fill="${['#ffc21a', '#ffc21a', '#37d67a', '#37d67a', '#ff4d8d'][i]}"/>`).join('')}<path d="${MASCARA}" fill="#8b3ddb"/><ellipse cx="-30" cy="4" rx="14" ry="9" fill="#fff"/><ellipse cx="30" cy="4" rx="14" ry="9" fill="#fff"/></svg>`;
+function serpentina(x, px, py, comp, amp, volta, cor, larg) {
+  x.save(); x.lineCap = 'round'; x.lineWidth = larg; x.strokeStyle = cor; x.beginPath();
+  for (let i = 0; i <= 80; i++) { const k = i / 80, a = k * volta * 6.283, X = px + Math.sin(a) * amp * (0.5 + k * 0.5), Y = py + k * comp + Math.cos(a) * amp * 0.45; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }
+  x.stroke(); x.strokeStyle = 'rgba(255,255,255,.28)'; x.lineWidth = larg * 0.28; x.stroke(); x.restore();
+}
+function confeteParado(x, W, H, n, s, livre) {
+  const q = sorte(s); for (let i = 0; i < n; i++) { const X = q() * W, Y = q() * H, t = W * (0.008 + q() * 0.009), g = q() * 6.3, c = ['#ffc21a', '#ffffff', '#37d67a', '#5ad1ff', '#ff9ac4'][i % 5]; if (livre(X, Y)) continue; x.save(); x.translate(X, Y); x.rotate(g); x.fillStyle = c; if (i % 3) x.fillRect(-t, -t * 0.55, t * 2, t * 1.1); else { x.beginPath(); x.arc(0, 0, t * 0.8, 0, 7); x.fill(); } x.restore(); }
+}
+/* a chapa: a máscara "radiografada", com o marcador de lado */
+function chapa(x, cx, cy, w, ang) {
+  const h = w * 0.8, k = w / 190; x.save(); x.translate(cx, cy); x.rotate(ang); x.shadowColor = 'rgba(20,4,50,.5)'; x.shadowBlur = w * 0.06; x.shadowOffsetY = w * 0.025;
+  x.fillStyle = '#071426'; x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, w * 0.045); x.fill(); x.shadowColor = 'transparent'; x.lineWidth = w * 0.012; x.strokeStyle = '#e9f5ff'; x.stroke();
+  const g = x.createRadialGradient(0, 0, 0, 0, 0, w * 0.5); g.addColorStop(0, 'rgba(110,180,235,.38)'); g.addColorStop(1, 'rgba(110,180,235,0)'); x.fillStyle = g; x.fillRect(-w / 2, -h / 2, w, h);
+  x.fillStyle = '#f2fbff'; x.textAlign = 'left'; x.font = `800 ${w * 0.075}px ${SANS}`; x.fillText('D', -w * 0.44, -h * 0.36);
+  x.scale(k, k); x.translate(0, 16); x.lineJoin = 'round';
+  for (const [a, r, b] of PENAS) { x.save(); x.translate(a, -16); x.rotate(r * Math.PI / 180); const p = new Path2D(pena(b)), q = x.createLinearGradient(0, 0, 0, -b); q.addColorStop(0, 'rgba(200,232,255,.15)'); q.addColorStop(1, 'rgba(200,232,255,.5)'); x.fillStyle = q; x.fill(p); x.strokeStyle = 'rgba(225,244,255,.85)'; x.lineWidth = 1.6; x.stroke(p); x.beginPath(); x.moveTo(0, -4); x.lineTo(0, -b + 6); x.lineWidth = 1.1; x.stroke(); x.restore(); }
+  const m = new Path2D(MASCARA), q = x.createLinearGradient(0, -25, 0, 28); q.addColorStop(0, 'rgba(238,249,255,.9)'); q.addColorStop(1, 'rgba(150,200,240,.5)'); x.fillStyle = '#071426'; x.fill(m); x.fillStyle = q; x.fill(m); x.strokeStyle = '#fff'; x.lineWidth = 2.4; x.stroke(m);
+  for (const e of [-30, 30]) { x.beginPath(); x.ellipse(e, 4, 14, 9, 0, 0, 7); x.fillStyle = '#071426'; x.fill(); x.lineWidth = 1.6; x.stroke(); } x.restore();
+}
+/* o cartão de Carnaval: mesmos tamanhos do de Ano Novo. Nenhum dado da pessoa: só a frase */
+export function arteCarnaval({ ano, frase, formato, marca }) {
+  const fd = formato === 'feed', W = 1080, H = fd ? 1350 : 1920, [c, x] = tela(W, H), cx = W / 2, Y = fd ? [390, 800, 925, 1030, 1210] : [610, 1110, 1262, 1390, 1620], w = fd ? 620 : 740;
+  const g = x.createLinearGradient(0, 0, W * 0.5, H); g.addColorStop(0, '#3a1280'); g.addColorStop(0.55, '#a5156f'); g.addColorStop(1, '#d8432a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const lz = x.createRadialGradient(cx, Y[0], 0, cx, Y[0], W * 0.75); lz.addColorStop(0, 'rgba(255,170,220,.4)'); lz.addColorStop(1, 'rgba(255,170,220,0)'); x.fillStyle = lz; x.fillRect(0, 0, W, H);
+  const a = fd ? 0.72 : 1; serpentina(x, 90, -30, 760 * a, 46, 5, '#ffc21a', 20); serpentina(x, 250, -40, 300 * a, 36, 2.6, '#35b6ff', 17); serpentina(x, W - 90, -30, 690 * a, 46, 4.6, '#37d67a', 20); serpentina(x, W - 260, -40, 260 * a, 36, 2.3, '#ff7eb0', 17);
+  confeteParado(x, W, H, fd ? 130 : 180, 29, (X, Y0) => Y0 > Y[1] - 160 && Y0 < Y[4] + 80 && X > 110 && X < W - 110);
+  chapa(x, cx, Y[0], w, -0.05);
+  x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(40,5,60,.55)'; x.shadowBlur = 18; x.font = `900 ${fd ? 160 : 186}px ${SANS}`; x.fillText('Carnaval', cx, Y[1]); x.fillStyle = '#ffd84d'; x.font = `900 ${fd ? 118 : 138}px ${SANS}`; x.fillText(String(ano), cx, Y[2]);
+  const { l, f } = linhas(x, frase, 720, fd ? 48 : 56); x.fillStyle = '#fff'; l.forEach((s, i) => x.fillText(s, cx, Y[3] + i * f * 1.3));
+  x.font = `700 34px ${SANS}`; const lg = x.measureText('unirad.app.br').width, b = cx - (lg + 72) / 2; if (marca) x.drawImage(marca, b, Y[4], 56, 56); x.textAlign = 'left'; x.fillText('unirad.app.br', b + 72, Y[4] + 40); return c;
+}
+/* confete e serpentina em movimento: um desenho só, até 120 papéis. Estoura do logo (uma vez) ou cai sem parar (status aberto).
+   Para sozinho no fim, quando sai da tela e com o status pausado, como os fogos */
+export function confetes(cv, { ms = 2600, repete = false, parado = null, fim = null } = {}) {
+  const W = cv.clientWidth, H = cv.clientHeight, x = cv.getContext('2d'), k = Math.min(2, window.devicePixelRatio || 1); if (!W || !H || !x) return fim && fim();
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k); x.scale(k, k); let t = 0, antes = 0; const r = Math.random, z = Math.max(0.5, Math.min(1, W / 390)), n = repete ? Math.round(34 * z) : 120;
+  const p = Array.from({ length: n }, (_, i) => ({ c: CVC[i % 5], t: (4 + r() * 4) * z, g: r() * 6.3, vg: (r() - 0.5) * 0.02, b: r() * 6.3, x: repete ? r() * W : W / 2 + (r() - 0.5) * 90, y: repete ? -r() * H * 1.1 : 50, vx: (r() - 0.5) * 1.15, vy: repete ? 0.07 + r() * 0.06 : -0.1 + r() * 0.75, f: i % 3 }));
+  const fitas = repete ? [] : [[0.1, 0], [0.9, 120], [0.3, 320], [0.72, 420]].map(([a, at], i) => ({ x: a * W, at, c: CVC[(i * 2 + 1) % 5] }));
+  const quadro = (agora) => {
+    if (!cv.isConnected) return; const dt = antes ? Math.min(60, agora - antes) : 0; antes = agora; if (parado && parado()) return requestAnimationFrame(quadro);
+    t += dt; x.clearRect(0, 0, W, H); if (!repete && t > ms) return fim && fim(); const some = repete ? 1 : Math.min(1, (ms - t) / 500), a = (1 - Math.exp(-t * 0.0035)) / 0.0035;
+    x.globalAlpha = some; for (const s of fitas) { const e = t - s.at; if (e > 0) serpentina(x, s.x + Math.sin(e / 300) * 6, -140 + e * 0.16, Math.min(190, e * 0.3), 15, 3.4, s.c, 7); }
+    for (const q of p) {
+      const X = repete ? q.x + Math.sin(t / 500 + q.b) * 14 : q.x + q.vx * a + Math.sin(t / 260 + q.b) * 7, Y = repete ? ((q.y + q.vy * t + H * 1.1) % (H * 1.1)) - H * 0.05 : q.y + q.vy * a + 0.00006 * t * t;
+      x.save(); x.translate(X, Y); x.rotate(q.g + q.vg * t); x.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(t / 190 + q.b))); x.fillStyle = q.c; if (q.f) x.fillRect(-q.t, -q.t * 0.55, q.t * 2, q.t * 1.1); else { x.beginPath(); x.arc(0, 0, q.t * 0.75, 0, 7); x.fill(); } x.restore();
+    }
+    requestAnimationFrame(quadro);
+  };
+  requestAnimationFrame(quadro);
 }
