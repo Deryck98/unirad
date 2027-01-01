@@ -35,7 +35,7 @@ async function pede(method, path, body, ctl) {
   try {
     res = await fetch('/api' + path, {
       method,
-      ...(path === '/censo/voto' || path.endsWith('/apoio') ? { keepalive: true } : {}), /* o voto e o apoio saem mesmo se o app for fechado */
+      ...(path === '/censo/voto' || path.endsWith('/apoio') || path.endsWith('/view') ? { keepalive: true } : {}), /* o voto, o apoio e o "visto" do status saem mesmo se o app for fechado */
       credentials: 'same-origin',
       headers: body || atuar ? { ...(body ? { 'content-type': 'application/json' } : {}), ...(atuar ? { 'x-atuar': 'unirad' } : {}) } : undefined,
       body: body ? JSON.stringify(body) : undefined,
@@ -289,7 +289,7 @@ const api = {
   adminCorrPedir(userId, motivo, nota) { return call('POST', '/admin/correcao', { userId, motivo, nota }); },
   adminCorrAcao(id, acao) { return call('POST', `/admin/correcao/${id}`, { acao }); },
   quizAdminImporta(texto, gravar, de, ate) { return call('POST', '/admin/quiz/importar', gravar ? { texto, gravar: true, de, ate } : { texto }); },
-  viewStory(id) { return call('POST', `/stories/${id}/view`); },
+  viewStory(id, rapido) { return call('POST', `/stories/${id}/view`, rapido ? { rapido } : undefined); }, /* rapido: passou voando por um status patrocinado */
   async userStories(id) { return (await call('GET', `/stories/user/${id}`)).group; },
   zapStory(id, reaction, on) { return call('POST', `/stories/${id}/zap`, { reaction, on }); },
   /* Patrocinado: anúncios do Início e do status (l: 's') e Painel do anunciante */

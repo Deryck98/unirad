@@ -2786,28 +2786,41 @@ async function anCarrega() {
   }
 }
 async function anVisto(id) {
-  const A = ui.an; if (!A || A.vistos.has(id)) return; A.vistos.add(id); A.falta.push(id); anSaiDoStatus((A.l.find((d) => d.id === id) || {}).dono);
-  const ids = A.falta.splice(0); try { anResta(await anManda(() => Store.anVistos(ids))); } catch { A.falta.push(...ids); }
+  const A = ui.an; if (!A || A.vistos.has(id)) return; A.vistos.add(id); A.falta.push(id);
+  const ids = A.falta.splice(0); try { anResta(await anManda(() => Store.anVistos(ids))); } catch { A.falta.push(...ids.filter((x) => { const d = A.l.find((k) => k.id === x) || {}; return !d.volta && !d.inter; })); } /* quem interagiu: sem resposta, não manda de novo (contaria 2 vezes) */
 }
 /* chegou no limite do dia: o que ainda não apareceu sai da fileira e do feed (só o que está abaixo da tela, para nada pular) */
 function anResta(r) {
-  if (!r || r.resta !== 0) return; anSaiDoStatus(null);
+  if (!r || r.resta !== 0) return; anSaiDoStatus();
   const A = ui.an; if (!A) return; const sai = new Set(A.l.filter((d) => !A.vistos.has(d.id)).map((d) => d.id)); if (!sai.size) return;
   A.l = A.l.filter((d) => !sai.has(d.id)); if (!ui.posts) return;
   const n = ui.posts.length; ui.posts = ui.posts.filter((p) => { if (!p.ad || !sai.has(p.ad.id)) return true; const e = cardEl(p.id); return e && e.getBoundingClientRect().top <= innerHeight; });
   if (ui.posts.length !== n && ui.tab === 'inicio' && !ui.modal) render();
 }
-/* visto num lugar, sai do outro (o servidor confere também; quem interagiu recebe de novo na próxima abertura). dono null: todos */
-function anSaiDoStatus(dono) {
-  const S = ui.stories; if (!S || dono === undefined || ui.sv || !S.groups.some((g) => (!dono || g.userId === dono) && g.stories.some((x) => x.an && !x.seen))) return;
-  for (const g of S.groups) if (!dono || g.userId === dono) { g.stories = g.stories.filter((x) => !x.an || x.seen); g.seen = g.stories.every((x) => x.seen); }
+/* com um status aberto, só mexe nas bolinhas que vêm depois dele */
+function anSaiDoStatus() {
+  const S = ui.stories, fixo = ui.modal === 'story' && ui.sv ? storyList().slice(0, ui.sv.g + 1) : []; if (!S || !S.groups.some((g) => !fixo.includes(g) && g.stories.some((x) => x.an && !x.seen))) return;
+  for (const g of S.groups) if (!fixo.includes(g)) { g.stories = g.stories.filter((x) => !x.an || x.seen); g.seen = g.stories.every((x) => x.seen); }
   S.groups = S.groups.filter((g) => g.stories.length); stFaixaPinta();
 }
-function anVistoNoStatus(s, g) {
-  anManda(() => Store.anVistos([s.id], 's')).then(anResta).catch(() => {});
-  const A = ui.an; if (!A) return; const sai = A.l.filter((d) => d.dono === g.userId && !A.vistos.has(d.id)).map((d) => d.id); if (!sai.length) return;
-  A.l = A.l.filter((d) => !sai.includes(d.id)); if (ui.posts) ui.posts = ui.posts.filter((p) => !(p.ad && sai.includes(p.ad.id)));
+/* status patrocinado: só conta depois de 2,5 s na tela, com a imagem carregada (Início e status contam separados). Passou antes: o anúncio
+   não conta nada; o status feito no editor só fica com o anel cinza e em "quem viu", como sempre. Um pedido por status, nunca dois */
+const SV_VIU = 2500; let svVe = null;
+function svOlha(s) {
+  svLarga(); const o = svVe = { s, ms: 0 }, falta = Math.min(SV_VIU, s.video && s.vseg ? s.vseg * 800 : SV_VIU);
+  o.t = setInterval(() => {
+    const c = curStory(); if (!c || c.s.id !== s.id || (ui.modal !== 'story' && !(ui.stk || []).includes('story'))) return svLarga();
+    if (ui.modal !== 'story' || document.hidden) return; const im = [...document.querySelectorAll('#stv img.stad-img,#stv .stad-img img,#stv .stimg')]; if (document.querySelector('#stv .espera') || (im.length && !im.some((i) => i.complete && i.naturalWidth))) return;
+    if ((o.ms += 250) >= falta) svReal(s);
+  }, 250);
 }
+function svLarga() { const o = svVe; if (!o) return; svVe = null; clearInterval(o.t); if (!o.s.an) Store.viewStory(o.s.id, true).catch(() => {}); }
+/* viu de verdade: ficou o tempo ou tocou no botão / reagiu */
+function svReal(s) {
+  if (!svVe || svVe.s.id !== s.id) return s.vP || Promise.resolve(); clearInterval(svVe.t); svVe = null; s.vOk = true;
+  return (s.vP = (s.an ? anManda(() => Store.anVistos([s.id], 's')).then(anResta) : Store.viewStory(s.id)).catch(() => {}));
+}
+window.addEventListener('pagehide', svLarga);
 /* ocultou ou denunciou no status: sai da fileira na hora */
 function anTiraStatus(id) { const S = ui.stories; if (!S) return; for (const g of S.groups) g.stories = g.stories.filter((x) => x.id !== id); S.groups = S.groups.filter((g) => g.stories.length); }
 const ptBotao = (p) => `<button type="button" class="ptcta" data-action="pt-vai" data-id="${esc(p.ad.id)}"><span>${esc(p.ad.t)}</span>${ic('chev', 20)}</button>`;
@@ -2831,7 +2844,7 @@ async function ptLoja(id) { ui.lj = { cat: 'tudo', id }; openModal('ljprod'); aw
 
 /* ---------- Painel do anunciante ---------- */
 const ptEntrada = () => `<button type="button" class="ptent" data-action="pt-painel"><i>${ic('chart', 22)}</i><span><b>Painel do anunciante</b><small>Veja como estão os seus anúncios</small></span>${ic('chev', 18)}</button>`;
-const ptPoucos = () => `<div class="ptpou" role="note">${ic('users', 20)}<span><b>Poucos anunciantes por enquanto: seu anúncio aparece bastante.</b><small>Quem só passa por ele vê uma vez por dia. Quem curte, comenta ou abre pode ver até 3 vezes. Aparecer não garante venda.</small></span></div>`;
+const ptPoucos = () => `<div class="ptpou" role="note">${ic('users', 20)}<span><b>Poucos anunciantes por enquanto: seu anúncio aparece bastante.</b><small>Quem só passa por ele vê uma vez por dia no Início e uma no status. Quem curte, comenta ou abre pode ver até 3 vezes. Aparecer não garante venda.</small></span></div>`;
 const ptMini = (x, tipo) => (x && x.imagem ? `<img class="ptmini" src="${esc(imgUrl(x.imagem))}" alt="">` : `<span class="ptmini ptcp2">${ic(tipo === 'link' ? 'link' : tipo === 'post' ? 'msg' : 'book', 24)}</span>`);
 const PT_EST = { fila: ['clock', 'Em conferência', ' pz'], ar: ['check', 'No ar', ''], pausado: ['clock', 'Pausado', ' pz'], recusado: ['alert', 'Não aprovado', ' nao'] };
 const ptCem = (x) => (x.vistas ? (x.toques * 100 / x.vistas).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '0');
@@ -2853,7 +2866,7 @@ function modalPtPainel() {
   return sheet('Painel do anunciante', `${topo}${D.poucos && D.destaque && !D.desligado ? ptPoucos() : ''}
     ${D.destaque && !D.desligado ? `<button type="button" class="btn ptnovo" data-action="pt-criar">${ic('plus', 18)} Criar anúncio</button>` : ''}${no.length && !D.oficial ? '<p class="ptmeu">O que você vê ou toca nos seus anúncios não entra nestes números.</p>' : ''}
     ${no.length ? no.map(ptBloco).join('') : D.destaque ? emptyState('chart', 'Nenhum anúncio ainda', 'Crie o primeiro: o UniRad confere e ele entra no ar.') : ''}
-    ${D.oficial ? '<h4 class="pth">Regras destes anúncios</h4><ul class="ptreg"><li>Quem já comprou a Colinha não vê o anúncio dela.</li><li>Quem só passa vê um anúncio do UniRad por dia, somando o Início, o status e as duas Colinhas. Quem abre ou toca no botão pode ver o mesmo até 3 vezes.</li><li>Você também vê estes anúncios, e isso não entra nos números.</li><li>Mesmo peso de um plano Destaque comum: a conta oficial não passa na frente de ninguém.</li></ul>' : ''}`);
+    ${D.oficial ? '<h4 class="pth">Regras destes anúncios</h4><ul class="ptreg"><li>Quem já comprou a Colinha não vê o anúncio dela.</li><li>Quem só passa vê um anúncio do UniRad por dia no Início e um no status, somando as duas Colinhas. Quem abre ou toca no botão pode ver o mesmo até 3 vezes.</li><li>Você também vê estes anúncios, e isso não entra nos números.</li><li>Mesmo peso de um plano Destaque comum: a conta oficial não passa na frente de ninguém.</li></ul>' : ''}`);
 }
 async function ptCarrega() { try { ui.ptD = await Store.anMeus(); } catch (e) { ui.ptD = { err: msgDe(e, 'Não deu para carregar agora.') }; } if (ui.modal === 'ptpainel') render(); }
 /* ---------- Criar anúncio ---------- */
@@ -2904,7 +2917,7 @@ function modalPtPorque() {
     <ul class="ptpq">${d.q === 'seg' ? ptLi('user', 'Você segue esta conta', 'Os status de quem você segue sempre aparecem') : d.br ? ptLi('pin', 'É para todo o Brasil', 'Todas as regiões do CRTR podem ver') : ptLi('pin', `Você é da ${esc(svReg(ui.user.region))}`, 'E este anúncio é para toda a região')}
     ${pub.length && eu ? ptLi('users', `É para ${tipos.length > 1 ? `${tipos.slice(0, -1).join(', ')} e ${tipos[tipos.length - 1]}` : tipos[0]}`, `No seu cadastro, você é ${eu[1]}`) : ''}
     ${d.tipo === 'loja' ? ptLi('sacola', 'Você ainda não tem este produto', 'Quem já comprou não vê') : ''}
-    ${d.ed ? ptLi('clock', 'É um status', 'Sai do ar sozinho em 24 horas') : d.volta ? ptLi('clock', 'Você tocou, curtiu ou comentou nele hoje', 'Por isso ele pode voltar, até 3 vezes no dia') : ptLi('clock', 'Você ainda não tinha visto hoje', 'Quem só passa vê uma vez por dia')}
+    ${d.ed ? ptLi('clock', 'É um status', 'Sai do ar sozinho em 24 horas') : d.volta ? ptLi('clock', 'Você tocou, curtiu ou comentou nele hoje', 'Por isso ele pode voltar, até 3 vezes no dia') : ptLi('clock', 'Ainda não tinha aparecido aqui hoje', 'Quem só passa vê uma vez por dia no Início e uma no status')}
     ${d.meu ? ptLi('chart', 'Este anúncio é seu', 'O que você vê ou toca não entra nos números do painel') : ''}</ul>
     <p class="ptpriv">${ic('lock', 18)}<span>Usamos só ${pub.length ? 'a região e o tipo de conta' : 'a região'} do seu cadastro. Quem anuncia vê só totais, nunca quem viu. Nada é vendido, e o que você faz como anônimo fica de fora.</span></p>
     <div class="ptpqb">${d.semId ? '' : `<button type="button" class="btn out" data-action="pt-oculta">${ic('eyeoff', 18)} Ocultar este anúncio</button>`}${d.meu ? '' : `<button type="button" class="btn out danger" data-action="pt-den">${ic('flag', 18)} Denunciar</button>`}</div>`);
@@ -4980,7 +4993,7 @@ const svPedido = () => { const v = svNoEd(); return v ? { venda: { t: VENDA_TEXT
 async function svAcao(a, el) {
   if (a === 'sv-toca') {
     const c = curStory(), v = c && c.s.venda; if (!v) return;
-    if (!c.s.mine && !c.s.svTocou) { c.s.svTocou = true; (c.s.an ? anManda(() => Store.anToque(c.s.id, 's')).then(() => { if (ui.an) ui.an.volta = true; }) : Store.storyToque(c.s.id)).catch(() => { c.s.svTocou = false; }); }
+    if (!c.s.mine && !c.s.svTocou) { c.s.svTocou = true; const vi = svReal(c.s); (c.s.an ? anManda(() => Store.anToque(c.s.id, 's')).then(() => { if (ui.an) ui.an.volta = true; }) : vi.then(() => Store.storyToque(c.s.id))).catch(() => { c.s.svTocou = false; }); }
     if (v.d === 'curso') return abreCurso(v.c);
     if (v.d === 'zap') return abreZap(v.u);
     if (v.d === 'loja') { closeModal(); return void setTimeout(() => ptLoja(v.p), 400); }
@@ -5560,7 +5573,8 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', () =
 function showStory(first) {
   const list = storyList(), sv = ui.sv; if (!sv) return;
   const g = list[sv.g], s = g && g.stories[sv.i]; if (!s) return closeModal();
-  if (!s.seen) { s.seen = true; g.seen = g.stories.every((x) => x.seen); if (s.an) anVistoNoStatus(s, g); else Store.viewStory(s.id).catch(() => {}); } /* atuando como UniRad, o servidor guarda na conta UniRad, sem entrar em "quem viu" */ /* o próprio status também: o anel fica cinza depois de visto */
+  const novo = !s.seen; if (novo) { s.seen = true; g.seen = g.stories.every((x) => x.seen); }
+  if (s.an ? !s.vOk : novo && s.venda && !s.mine) svOlha(s); else { svLarga(); if (novo) Store.viewStory(s.id).catch(() => {}); } /* atuando como UniRad, o servidor guarda na conta UniRad, sem entrar em "quem viu" */ /* o próprio status também: o anel fica cinza depois de visto */
   sv.del = false; sv.cta = false; sv.com = false; sv.cjan = false; sv.comDel = null; clearTimeout(sv.ctaT);
   sv.revOk = false; sv.vpausa = false; sv.varr = false; stVidSolta(); /* outro status (ou o mesmo de novo): o vídeo começa do zero */
   if (first) return;
@@ -8270,7 +8284,7 @@ function visObserva() {
   if (!vis.io) vis.io = new IntersectionObserver((es) => {
     for (const e of es) {
       const el = e.target, ok = e.isIntersecting && (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= innerHeight * 0.5);
-      if (ok && !vis.tm.has(el)) vis.tm.set(el, setTimeout(() => { vis.tm.delete(el); if (el.isConnected && visAVista(el)) { if (el.dataset.ad) anVisto(el.dataset.ad); if (!el.dataset.pid.startsWith('ad-')) visMarca(el.dataset.pid); } }, 1000));
+      if (ok && !vis.tm.has(el)) vis.tm.set(el, setTimeout(() => { vis.tm.delete(el); if (el.isConnected && visAVista(el)) { if (el.dataset.ad && !document.hidden) anVisto(el.dataset.ad); if (!el.dataset.pid.startsWith('ad-')) visMarca(el.dataset.pid); } }, 1000));
       else if (!ok && vis.tm.has(el)) { clearTimeout(vis.tm.get(el)); vis.tm.delete(el); }
     }
   }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
@@ -10729,7 +10743,7 @@ function reactStory(s, g, r) {
     document.querySelectorAll('#stv [data-action="st-zap"]').forEach((b) => { const on = stDe(s) === b.dataset.r; b.classList.toggle('on', on); b.classList.remove('rxpop'); if (anim && on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } });
   };
   poe(want); pinta(true); if (want) vibra();
-  return rxManda(rxK('st', s.id), sv, want, (x, on) => Store.zapStory(s.id, x, on), (x) => { poe(x); pinta(); }, (x) => {
+  return rxManda(rxK('st', s.id), sv, want, (x, on) => svReal(s).then(() => Store.zapStory(s.id, x, on)), (x) => { poe(x); pinta(); }, (x) => {
     /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
     if (x && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: x === 'haha' ? '😂' : '⚡' })).catch(() => { s.zapMsg = false; }); }
   });

@@ -54,9 +54,9 @@ const U = 'https://exemplo.com.br/turma', TUDO = ['inicio', 'status'];
     check('sem criar status no banco (não vence em 24 horas)', !sql('SELECT 1 FROM stories').length);
     check('fora da região não aparece; quem anuncia vê o próprio (v384)', !(await fileira(rui)).length && (await fileira(lia)).length === 1);
     await beto.q('POST', '/api/anuncios/vistos', { ids: [id], l: 's' });
-    check('viu no status: some do Início e do status até amanhã', !(await feed(beto)).length && !(await fileira(beto)).length); await beto.q('POST', `/api/anuncios/${id}/toque`, { l: 's' });
+    check('viu no status: some do status até amanhã e continua no Início', (await feed(beto)).length === 1 && !(await fileira(beto)).length); await beto.q('POST', `/api/anuncios/${id}/toque`, { l: 's' });
     await beto.q('POST', '/api/anuncios/vistos', { ids: [id] }); await nina.q('POST', '/api/anuncios/vistos', { ids: [id] });
-    check('viu no Início: some do status', !(await fileira(nina)).length);
+    check('viu no Início: continua no status', (await fileira(nina)).length === 1);
     let m = (await meus(lia)).find((x) => x.id === id); check('painel: um anúncio só, com a soma e os dois lugares separados (quem tocou viu de novo no Início: v384)', m.vistas === 3 && m.toques === 1 && m.ni.join() === '2,0' && m.ns.join() === '1,1', m);
     amanha(); check('no outro dia volta', (await fileira(beto)).length === 1);
     r = await cria(lia, { id, botao: 'Chamar no WhatsApp', destino: '(92) 90000-0000', onde: 'meu', lugares: ['inicio'] }); check('desmarcou Status: continua no ar, só no Início', r.d.estado === 'ar' && (await feed(beto)).length === 1 && !(await fileira(beto)).length, r);
@@ -73,7 +73,7 @@ const U = 'https://exemplo.com.br/turma', TUDO = ['inicio', 'status'];
     sql(`INSERT INTO anuncios (id, user_id, tipo, alvo, botao, destino, onde, estado, criado_em) VALUES ('${crypto.randomUUID()}', '${lia.id}', 'link', '${U}', 'Saiba mais', '${U}', 'BR', 'ar', ${st})`);
     const velho = (await lia.q('POST', '/api/stories', { image: await sobe(lia), bg: 0, venda: { t: 'Saiba mais', d: 'link', u: U, onde: 'br' } })).d.id; s = await fileira(beto);
     check('quem já tem um status com botão no ar não aparece duas vezes', s.length === 1 && s[0].id === velho, s.map((x) => x.id));
-    await beto.q('POST', `/api/stories/${velho}/view`); check('viu esse status: o Início também espera amanhã', !(await feed(beto)).length); sql('DELETE FROM stories'); amanha();
+    await beto.q('POST', `/api/stories/${velho}/view`); check('viu esse status: o Início conta separado', (await feed(beto)).length === 1); sql('DELETE FROM stories'); amanha();
 
     console.log('\n== limites ==');
     sql('DELETE FROM pw_log'); r = []; for (let i = 0; i < 4; i++) r.push((await cria(lia, { tipo: 'post', alvo: await post(lia, 'Texto de exemplo ' + i), botao: 'Saiba mais', destino: U, onde: 'br', lugares: TUDO })).s); check('até 3 com status por dia por anunciante', r.join() === '201,201,201,429', r);
@@ -135,10 +135,10 @@ const U = 'https://exemplo.com.br/turma', TUDO = ['inicio', 'status'];
       /* status e Início */
       const ver = async (q, nome) => { const p = await abre(q, tema); await p.waitForSelector('.svgr'); await p.foto(nome + '-fileira'); await p.click('.svgr [data-action=st-open]'); await p.waitForSelector('#stv .svbot'); await sleep(500); return p; };
       p = await abre(beto, tema); await p.waitForSelector('article[data-ad]', { state: 'attached' }); check(T + 'mesmo anúncio no Início e na fileira', (await p.$$('.svgr')).length === 1); await p.click('.svgr [data-action=st-open]'); await p.waitForSelector('#stv .svbot'); await p.foto('06-status-imagem');
-      check(T + 'status: "Patrocinado" embaixo do nome, sem comentários nem raio', (await p.textContent('.sthead small')) === 'Patrocinado' && !(await p.$('#stv .stcomb, #stv .stzap')) && !!(await p.$('#stv .ptocst'))); await sleep(500);
-      await p.click('#stv [data-action=close-modal]'); await sleep(600); check(T + 'visto no status: sai do Início na mesma hora', !(await p.$('article[data-ad]'))); check(T + 'status sem erro', !p.erros.length, p.erros); await p.context().close();
+      check(T + 'status: "Patrocinado" embaixo do nome, sem comentários nem raio', (await p.textContent('.sthead small')) === 'Patrocinado' && !(await p.$('#stv .stcomb, #stv .stzap')) && !!(await p.$('#stv .ptocst'))); await sleep(2900); /* só conta depois de 2,5 s */
+      if (await p.$('#stv')) await p.click('#stv [data-action=close-modal]'); await sleep(600); check(T + 'visto no status: continua no Início', !!(await p.$('article[data-ad]'))); check(T + 'status sem erro', !p.erros.length, p.erros); await p.context().close();
       let m = (await meus(lia)).find((x) => x.id === id); check(T + 'contou 1 no status', m.ns[0] === 1 && m.ni[0] === 0, m);
-      p = await abre(nina, tema); await p.waitForSelector('article[data-ad]', { state: 'attached' }); await p.evaluate(() => document.querySelector('article[data-ad]').scrollIntoView({ block: 'center' })); await sleep(1700); check(T + 'visto no Início: sai da fileira de status', !(await p.$('.svgr'))); await p.foto('07-inicio'); await p.context().close();
+      p = await abre(nina, tema); await p.waitForSelector('article[data-ad]', { state: 'attached' }); await p.evaluate(() => document.querySelector('article[data-ad]').scrollIntoView({ block: 'center' })); await sleep(1700); check(T + 'visto no Início: continua na fileira de status', !!(await p.$('.svgr'))); await p.foto('07-inicio'); await p.context().close();
       { const d = Math.floor((Date.now() - 3 * 36e5) / DIA); sql(`INSERT OR REPLACE INTO anuncio_dias (anuncio_id, dia, vistas, toques) VALUES ('${id}', ${d - 1}, 820, 21), ('${id}:s', ${d - 1}, 410, 15)`); }
       p = await abre(lia, tema); await vai(p, 'pt-painel'); await p.waitForSelector('.ptsep'); const L = p.locator(`.ptbl[data-id="${id}"]`); await L.scrollIntoViewIfNeeded(); const tx = (await L.textContent()).replace(/\s+/g, ' '); check(T + 'painel: soma e separado', /1\.232/.test(tx) && /Início: 821 aparições, 21 toques/.test(tx) && /Status: 411 aparições, 15 toques/.test(tx), tx); await L.evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.foto('08-painel');
       await L.locator('[data-action=pt-edita]').click(); await p.waitForSelector('.ptck'); check(T + 'Editar traz o que já estava', (await p.inputValue('#ptLink')) === U && (await p.$$('.ptck[aria-checked=true]')).length === 2); await p.foto('09-editar'); await p.click('[data-k=ls]'); await p.click('[data-action=pt-envia]'); await p.waitForFunction(() => /Só no Início/.test(document.querySelector('#gsheet').textContent)); check(T + 'desmarcar Status vale na hora', (await meus(lia)).find((x) => x.id === id).estado === 'ar'); await p.context().close();

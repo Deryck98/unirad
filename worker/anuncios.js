@@ -6,8 +6,9 @@
      (é o caso dos anúncios criados antes). Vídeo: tipo 'video', alvo "vídeo|capa|segundos"; na Loja, destino "loja:<produto>".
      Em anuncio_dias, "<id>" soma o Início e "<id>:s" soma o status.
    - Nada entra no ar sem o UniRad aprovar. Editou a publicação ou mudou o destino: volta para a fila.
-   - Cada pessoa: até 5 aparições de anúncio por dia, somando Início e status, e nunca o que ocultou. Só viu e passou: o mesmo anunciante
-     uma vez por dia. Curtiu, comentou, abriu ou tocou no botão: aquele anúncio pode aparecer até 3 vezes no dia.
+   - Cada pessoa: até 5 aparições de anúncio por dia, somando Início e status, e nunca o que ocultou. Só viu: o mesmo anunciante
+     uma vez por dia no Início e uma no status, contados em separado. Curtiu, comentou, abriu ou tocou no botão: aquele anúncio pode aparecer até 3 vezes no dia, somando os dois.
+   - Só conta quem viu de verdade (medido no aparelho, app.js): metade do cartão na tela por 1 s no Início; 2,5 s no status.
    - Quem anuncia também vê o próprio anúncio, no mesmo sorteio (a conta UniRad, atuando como UniRad, também). O que o dono vê ou toca
      não soma em anuncio_dias: o painel só conta gente de fora.
    - Status com botão feito no editor: soma nas 5, mas segue a regra da fileira (até 5 anunciantes por vez, anuncio.js), não some por causa delas.
@@ -41,13 +42,18 @@ export async function hasAnuncios(env) {
   return pronto;
 }
 const ler = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) ? v : []; } catch { return []; } };
-/* o que esta pessoa já viu hoje. vistos: f:conta (feed), s:conta (status), t:anúncio (já contei o toque de hoje) e i:anúncio:N (curtiu,
+/* o que esta pessoa já viu hoje. vistos: f:conta:anúncio (Início), s:conta:anúncio (status; sem o anúncio = status feito no editor), t:anúncio (já contei o toque de hoje) e i:anúncio:N (curtiu,
    comentou, abriu ou tocou; N = quantas vezes ele já apareceu) */
-const viu = (p, conta) => p.vistos.includes('f:' + conta) || p.vistos.includes('s:' + conta);
+const viu = (p, conta, L) => p.vistos.some((x) => x === L + conta || x.startsWith(`${L}${conta}:`)); /* L: 'f:' Início, 's:' status */
+const lugares = (p, id) => p.vistos.filter((x) => /^[fs]:/.test(x) && x.endsWith(':' + id.slice(0, 8))).length; /* em quantos dos dois lugares foi ESTE anúncio */
 const vezes = (p, id) => { const m = p.vistos.find((x) => x.startsWith(`i:${id}:`)); return m ? Number(m.slice(39)) || 1 : p.vistos.includes('t:' + id) ? 1 : 0; }; /* 0 = não interagiu */
 const poeVezes = (p, id, n) => { p.vistos = [...p.vistos.filter((x) => !x.startsWith(`i:${id}:`)), `i:${id}:${n}`]; };
-const aparicoes = (p) => p.vistos.reduce((s, x) => s + (/^[fs]:/.test(x) ? 1 : x.startsWith('i:') ? Math.max(0, (Number(x.slice(39)) || 1) - 1) : 0), 0);
-const podeVoltar = (p, a) => { if (!viu(p, a.user_id)) return true; const n = vezes(p, a.id); return n > 0 && n < VEZES; };
+/* uma por marca de lugar, mais as voltas de quem interagiu (o que passa das marcas daquele anúncio) */
+const aparicoes = (p) => p.vistos.reduce((s, x) => s + (/^[fs]:/.test(x) ? 1 : x.startsWith('i:') ? Math.max(0, (Number(x.slice(39)) || 1) - Math.max(1, lugares(p, x.slice(2, 38)))) : 0), 0);
+const podeVoltar = (p, a, L) => { const n = vezes(p, a.id); return n ? n < VEZES : !viu(p, a.user_id, L); };
+/* soma uma aparição: a marca do lugar e, para quem interagiu, o total do anúncio (interagiu antes de contar a 1ª: continua 1) */
+const aparece = (p, a, L) => { const n = vezes(p, a.id), antes = lugares(p, a.id), novo = !viu(p, a.user_id, L); if (novo) p.vistos.push(`${L}${a.user_id}:${a.id.slice(0, 8)}`); if (n) poeVezes(p, a.id, novo && !antes && n === 1 ? 1 : n + 1); };
+const interage = (p, id) => poeVezes(p, id, Math.max(1, lugares(p, id)));
 /* passou de 60: os toques saem primeiro (só evitam contar duas vezes), depois o mais antigo */
 const cabe = (v) => { let sobra = v.length - 60; if (sobra > 0) v = v.filter((x) => !(sobra > 0 && x.startsWith('t:') && sobra--)); return v.slice(-60); };
 async function pessoa(env, uid) {
@@ -128,10 +134,10 @@ const autor = (a) => (a.user_id === OFC ? { author: 'UniRad', official: true } :
 const porque = (a) => ({ br: reg(a) === 'BR' });
 /* quem está olhando: a pessoa ou, atuando como UniRad, a conta UniRad (com a própria linha em anuncio_pessoas) */
 const quem = (user) => (user.rxId === OFC ? OFC : user.id);
-/* anúncios no ar que ESTA pessoa pode ver agora (o dela também): não ocultou, não viu este anunciante hoje (ou interagiu com este anúncio e
+/* anúncios no ar que ESTA pessoa pode ver agora (o dela também): não ocultou, não viu este anunciante hoje neste lugar (ou interagiu com este anúncio e
    ele ainda pode voltar), vale para a região dela, não tem o produto e ninguém bloqueou ninguém */
-async function podeVer(env, user, p, l) {
-  const eu = quem(user); l = l.filter((a) => !p.ocultos.includes(a.id) && podeVoltar(p, a) && (reg(a) === 'BR' || a.onde.includes(`,${Number(user.region)},`)));
+async function podeVer(env, user, p, l, L) {
+  const eu = quem(user); l = l.filter((a) => !p.ocultos.includes(a.id) && podeVoltar(p, a, L) && (reg(a) === 'BR' || a.onde.includes(`,${Number(user.region)},`)));
   if (l.some(daLoja)) { const c = await compras(env, eu); l = l.filter((a) => !c.has(daLoja(a))); }
   if (!l.length) return [];
   /* só os anunciantes da vez, pela chave da tabela: `blocks` não tem índice por blocked_id e seria lida inteira */
@@ -144,12 +150,12 @@ const aindaNoAr = async (env, l) => new Set((await env.DB.prepare("SELECT a.id F
 async function vez(env, user, h) {
   const todos = (await noAr(env)).filter(noInicio); if (!todos.length) return [];
   const eu = quem(user), p = await pessoa(env, eu), falta = POR_DIA - aparicoes(p); if (falta <= 0) return [];
-  const l = sorteia(await podeVer(env, user, p, todos), falta, user.region); if (!l.length) return [];
+  const l = sorteia(await podeVer(env, user, p, todos, 'f:'), falta, user.region); if (!l.length) return [];
   const out = [];
   const vale = await aindaNoAr(env, l);
-  for (const a of l.sort((x, y) => viu(p, x.user_id) - viu(p, y.user_id))) { /* os que voltam vão depois dos novos */
+  for (const a of l.sort((x, y) => viu(p, x.user_id, 'f:') - viu(p, y.user_id, 'f:'))) { /* os que voltam vão depois dos novos */
     if (!vale.has(a.id)) continue;
-    const base = { id: a.id, dono: a.user_id, ...(a.user_id === eu ? { meu: true } : {}), ...(viu(p, a.user_id) ? { volta: true } : {}), tipo: a.tipo, t: botaoAnuncio(a.tipo, a.botao), ...porque(a), ...(a.destino ? { u: a.destino } : {}) };
+    const base = { id: a.id, dono: a.user_id, ...(a.user_id === eu ? { meu: true } : {}), ...(viu(p, a.user_id, 'f:') ? { volta: true } : {}), tipo: a.tipo, t: botaoAnuncio(a.tipo, a.botao), ...porque(a), ...(a.destino ? { u: a.destino } : {}) };
     if (a.tipo === 'post') { const post = await h.umPost(a.alvo); if (post) out.push({ ...base, post }); }
     else if (a.tipo === 'curso') out.push({ ...base, slug: a.slug, titulo: a.titulo, texto: a.descricao, ...(a.imagem ? { imagem: a.imagem } : {}), ...autor(a) });
     else out.push({ ...base, produto: a.alvo, titulo: a.produto, texto: String(a.pdesc || '').split('\n')[0], ...autor(a) });
@@ -174,9 +180,9 @@ export async function daFileira(env, user, ja) {
   if (!(await hasAnuncios(env))) return [];
   const eu = quem(user), vagas = VAGAS - ja.size, todos = (await noAr(env)).filter((a) => noStatus(a) && !ja.has(a.user_id)); if (vagas <= 0 || !todos.length) return [];
   const p = await pessoa(env, eu), n = Math.min(vagas, POR_DIA - aparicoes(p)); if (n <= 0) return [];
-  const l = sorteia(await podeVer(env, user, p, todos), n, user.region, sorteFixa(eu + diaDe())); if (!l.length) return [];
+  const l = sorteia(await podeVer(env, user, p, todos, 's:'), n, user.region, sorteFixa(eu + diaDe())); if (!l.length) return [];
   const vale = await aindaNoAr(env, l);
-  return l.filter((a) => vale.has(a.id)).map((a) => ({ userId: a.user_id, name: a.user_id === OFC ? 'UniRad' : a.name, avatar: a.user_id === OFC || a.is_private ? null : a.avatar || null, official: a.user_id === OFC, ...(a.user_id === OFC ? {} : seloDe(a.sel)), story: { ...comoStatus(a), ...(a.user_id === eu ? { meu: true } : {}), ...(viu(p, a.user_id) ? { volta: true } : {}) } }));
+  return l.filter((a) => vale.has(a.id)).map((a) => ({ userId: a.user_id, name: a.user_id === OFC ? 'UniRad' : a.name, avatar: a.user_id === OFC || a.is_private ? null : a.avatar || null, official: a.user_id === OFC, ...(a.user_id === OFC ? {} : seloDe(a.sel)), story: { ...comoStatus(a), ...(a.user_id === eu ? { meu: true } : {}), ...(viu(p, a.user_id, 's:') ? { volta: true } : {}) } }));
 }
 
 /* ---------- status: o endereço do botão é conferido uma vez; a aprovação vale só para ele ---------- */
@@ -202,18 +208,18 @@ export async function lojaDoStatus(env, b, { bad, HttpError }) {
   if (!a || a.estado !== 'ar') throw bad('Primeiro o anúncio deste produto precisa estar no ar.');
   return { item: { k: 'venda', t: 0, d: 'loja', p: a.alvo, a: a.id }, onde: 'BR' };
 }
-/* status de anúncio que esta pessoa não deve ver: Loja que já comprou ou ocultou, e anunciante já visto no feed hoje */
+/* status de anúncio que esta pessoa não deve ver: Loja que já comprou ou ocultou, e anunciante já visto no status hoje */
 export async function filtroStatus(env, user, linhas) {
   if (!(await hasAnuncios(env)) || user.rxId === OFC) return () => false;
   const ads = linhas.filter((r) => r.adok && r.user_id !== user.id); if (!ads.length) return () => false;
   const loja = ads.some((r) => r.user_id === OFC), p = await pessoa(env, user.id), c = loja ? await compras(env, user.id) : null;
-  const vez = new Map(); /* um status novo de cada anunciante por dia, já descontando o que a pessoa viu no Início ou no status */
+  const vez = new Map(); /* um status novo de cada anunciante por dia, já descontando o que a pessoa viu no status */
   const some = (r) => {
     if (!r.adok || r.user_id === user.id) return false; const it = itemDe(r.stickers); if (!it) return false;
     if (it.d === 'loja' && c && c.has(it.p)) return true;
     if (it.a && p.ocultos.includes(it.a)) return true;
     if (r.seen || (r.pri === 1 && r.user_id !== OFC)) return false; /* quem eu sigo nunca some por causa do limite */
-    if (viu(p, r.user_id)) return true;
+    if (viu(p, r.user_id, 's:')) return true;
     if (!vez.has(r.user_id)) vez.set(r.user_id, r.id);
     return vez.get(r.user_id) !== r.id;
   };
@@ -223,7 +229,7 @@ export async function filtroStatus(env, user, linhas) {
 export async function statusVisto(env, user, st) {
   const it = st.anuncio_onde ? itemDe(st.stickers) : null; if (!it || !(await hasAnuncios(env)) || user.rxId === OFC) return;
   const p = await pessoa(env, user.id), k = 's:' + st.user_id, job = [];
-  if (!p.vistos.includes(k) || it.a) { if (!p.vistos.includes(k)) p.vistos.push(k); if (it.a) marca(p, it.a); job.push(guarda(env, user.id, p)); }
+  const ja = viu(p, st.user_id, 's:'); if (!ja || it.a) { if (!ja) p.vistos.push(k); if (it.a) marca(p, it.a); job.push(guarda(env, user.id, p)); }
   if (it.a) job.push(soma(env, it.a + ':s', 1, 0));
   if (job.length) await env.DB.batch(job);
 }
@@ -273,8 +279,8 @@ export async function anunciosApi(req, env, user, p, m, h) {
     if (!ids.length) return json({ n: 0 });
     const r = await env.DB.prepare("SELECT id, user_id FROM anuncios WHERE id IN (SELECT value FROM json_each(?)) AND estado = 'ar' AND tipo <> 'link'").bind(JSON.stringify(ids)).all(), q = await pessoa(env, dono), job = []; let n = 0;
     for (const a of r.results) {
-      if (aparicoes(q) >= POR_DIA || !podeVoltar(q, a)) continue; /* somando os dois lugares */
-      if (viu(q, a.user_id)) poeVezes(q, a.id, vezes(q, a.id) + 1); else q.vistos.push(L + a.user_id);
+      if (aparicoes(q) >= POR_DIA || !podeVoltar(q, a, L)) continue; /* somando os dois lugares */
+      aparece(q, a, L);
       n++; if (a.user_id !== dono && !ofc) marca(q, a.id), job.push(soma(env, a.id + (st ? ':s' : ''), 1, 0)); /* o dono e a conta UniRad não entram nos números */
     }
     if (n) await env.DB.batch([...job, guarda(env, dono, q)]);
@@ -381,13 +387,13 @@ export async function anunciosApi(req, env, user, p, m, h) {
   if (acao === 'toque' && m === 'POST') {
     if (a.estado !== 'ar') return json({ ok: true });
     const b = await readJson(req).catch(() => ({})), q = await pessoa(env, dono), k = 't:' + id, conta = a.user_id !== dono && !ofc;
-    if (!q.vistos.includes(k)) { if (!vezes(q, id)) poeVezes(q, id, 1); q.vistos.push(k); await env.DB.batch([guarda(env, dono, q), ...(conta ? [soma(env, id + (b && b.l === 's' ? ':s' : ''), 0, 1)] : [])]); }
+    if (!q.vistos.includes(k)) { if (!vezes(q, id)) interage(q, id); q.vistos.push(k); await env.DB.batch([guarda(env, dono, q), ...(conta ? [soma(env, id + (b && b.l === 's' ? ':s' : ''), 0, 1)] : [])]); }
     return json({ ok: true });
   }
   /* curtiu, comentou ou abriu: este anúncio pode voltar hoje. Não entra em número nenhum do painel */
   if (acao === 'interagiu' && m === 'POST') {
     if (a.estado !== 'ar' || a.tipo === 'link') return json({ ok: true });
-    const q = await pessoa(env, dono); if (!vezes(q, id)) { poeVezes(q, id, 1); await guarda(env, dono, q).run(); }
+    const q = await pessoa(env, dono); if (!vezes(q, id)) { interage(q, id); await guarda(env, dono, q).run(); }
     return json({ ok: true });
   }
   if (acao === 'ocultar' && m === 'POST') {
