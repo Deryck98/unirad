@@ -1,0 +1,417 @@
+diff --git a/app.js b/app.js
+index 5301d5f..a79eb53 100644
+--- a/app.js
++++ b/app.js
+@@ -5,7 +5,7 @@ import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, V
+ import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
+ import { arteParabens, arteNiver, confeteFixo, chuva } from './aniversario.js';
+ import { IC_RAIOX, chapa, chapaFoto } from './raiox.js';
+-import { temporadaDe, arteFeliz, arteCartao, fogos, fogosLogos } from './temporadas.js';
++import { sabadoCarnaval, temporadaDe, arteFeliz, arteCartao, arteCarnaval, confetes, mascaraSvg, fogos, fogosLogos } from './temporadas.js';
+ import { desafioDe, terminaEm, PLANTAO, PLANTAO_BG, usaLista } from './semana.js';
+ import { BINGO, BRINCA_BG, DIA_BARRAS, DIA_INICIO, DIA_LAUDOS, bingoCartela, bingoDia, bingoFalta, bingoFeitas, bingoTem, bingoTexto, diaDe, diaFrase, diaTexto } from './brincadeiras.js';
+ import { INCIDENCIAS, incidenciaDe } from './incidencias.js';
+@@ -2073,15 +2073,24 @@ function regPoe() {
+ const TMP_OFF = 'unirad_efeitos_off', TMP_VISTO = 'unirad_feliz_visto';
+ const tmpLigado = () => celular() && !lsN(TMP_OFF);
+ function tmpDe() { try { return tmpLigado() ? temporadaDe() : null; } catch { return null; } }
++const tmpNome = () => ((tmpDe() || {}).id === 'carnaval' ? 'Carnaval' : 'Ano Novo'), eCv = (T) => !!T && T.efeito === 'confete';
+ const tmpVirou = (T) => Date.now() >= T.vira;
+ /* estrelinhas em volta do logo (o desenho dele não muda): piscam a temporada toda, com ou sem toque */
+ const tmpBrilho = '<path d="M12 0c1 8 4 11 12 12-8 1-11 4-12 12-1-8-4-11-12-12C8 11 11 8 12 0z"/>';
+-const tmpTopo = (T) => `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
++/* Carnaval: a máscara pendurada no fim do nome, duas serpentinas e confete em volta. O logo não muda */
++const cvTopo = (T) => `<span class="tmpnome cnn">${esc(T.topo)}</span>${mascaraSvg('tmpb cnm')}<svg class="cns e" viewBox="0 0 12 40" aria-hidden="true"><path d="M6 1q7 5 0 10t0 10 0 10 0 8"/></svg>${['a', 'b', 'c', 'd', 'e'].map((k) => `<i class="tmpb cnp ${k}" aria-hidden="true"></i>`).join('')}`;
++/* cartão do Carnaval no feed, no lugar da contagem do Ano Novo. O X vale pelo dia */
++function carnCartao(T) {
++  if (!inicioCheio() || atvFora('carnaval')) return ''; const [a, b] = T.fase === 1 ? ['Vem aí o Carnaval', 'Já dá para criar seu cartão'] : T.fase === 3 ? ['É Carnaval!', 'Crie seu cartão para postar'] : ['Último dia de confete', 'Ainda dá para criar um cartão'];
++  return `<section class="atv cdf cnf" data-k="carnaval" aria-label="${a}"><button type="button" class="atvg" data-action="tmp-cartao" aria-label="${a}. ${b}"><span class="cnch" aria-hidden="true">${mascaraSvg()}</span><span class="atvt"><b>${a}</b><small>${b}</small></span><span class="atvb">Criar</span></button>${atvX}</section>`;
++}
++const cvEnf = () => (eCv(tmpDe()) ? '<svg class="cne" viewBox="0 0 120 20" aria-hidden="true"><path d="M2 4q8 9 16 2t16 2 16-2 16 3" stroke="#ff4d8d"/><path d="M62 10q7-9 14-2t14-3 14 4" stroke="#ffb300"/><g stroke="none"><rect x="106" y="3" width="6" height="4" rx="1" fill="#37d67a" transform="rotate(28 109 5)"/><circle cx="52" cy="3" r="2.2" fill="#35b6ff"/><rect x="82" y="13" width="6" height="4" rx="1" fill="#8b3ddb" transform="rotate(-24 85 15)"/><circle cx="116" cy="14" r="2.2" fill="#ff4d8d"/></g></svg>' : '');
++const tmpTopo = (T) => eCv(T) ? cvTopo(T) : `<span class="tmpnome">${esc(T.topo)}</span>${(T.fase > 1 ? 'abcd' : 'ab').split('').map((k) => `<svg class="tmpb ${k}" viewBox="0 0 24 24" aria-hidden="true">${tmpBrilho}</svg>`).join('')}`;
+ /* cartão do feed (depois da 1ª publicação): dias, horas, minutos e segundos até a virada. Some sozinho quando o ano vira.
+    Tocar abre o "Cartão de Ano Novo" (também em Configurações, em Efeitos de datas) */
+ const cdPartes = (T) => { const n = Math.max(0, Math.ceil((T.vira - Date.now()) / 1000)); return [[Math.floor(n / 86400), 'dia', 'dias'], [Math.floor(n / 3600) % 24, 'hora', 'horas'], [Math.floor(n / 60) % 60, 'min', 'min'], [n % 60, 'seg', 'seg']].map(([v, u, p]) => [String(v).padStart(2, '0'), v === 1 ? u : p]); };
+ function cdCartao() {
+-  const T = inicioCheio() && tmpDe(); if (!T || !T.contagem || T.fase === 1 || tmpVirou(T) || atvFora('ano')) return '';
++  const T = inicioCheio() && tmpDe(); if (eCv(T)) return carnCartao(T); if (!T || !T.contagem || T.fase === 1 || tmpVirou(T) || atvFora('ano')) return '';
+   return `<section class="atv cdf" id="cdf" data-k="ano" aria-label="Contagem para ${T.ano}"><button type="button" class="atvg" data-action="tmp-cartao" aria-label="Contagem para ${T.ano}. Criar meu cartão de ${T.ano}: toque e veja o que dá para postar"><small>Faltam para ${T.ano}</small><span class="cdn">${cdPartes(T).map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('')}</span><span class="cdc" aria-hidden="true"><span class="cdb">Criar meu cartão de ${T.ano}${ic('chev', 15)}</span><small>Veja o que dá para postar</small></span></button>${atvX}</section>`;
+ }
+ /* o convite brilha de 6 em 6 segundos (uma luzinha lenta), no mesmo relógio da contagem: para em segundo plano, com janela aberta, fora da tela
+@@ -2112,7 +2121,7 @@ function tmpTique() {
+ document.addEventListener('visibilitychange', () => { document.documentElement.classList.toggle('tmpfora', document.hidden); if (document.hidden) clearTimeout(tmpT); else if (ui.user && tmpDe()) tmpTique(); });
+ /* "Feliz 2027!": uma vez por aparelho, na virada ou na primeira abertura do dia 1º; só no Início, no alto da página e sem nada aberto */
+ function tmpTalvez() {
+-  const T = ui.user && tmpDe(); if (!T || T.fase !== 3 || !tmpVirou(T) || lsN(TMP_VISTO) === T.ano) return;
++  const T = ui.user && tmpDe(); if (!T || T.fase !== 3 || eCv(T) || !tmpVirou(T) || lsN(TMP_VISTO) === T.ano) return;
+   if (ui.modal || ui.rootModal || ui.relog || ui.sair || ui.motivo || ui.tab !== 'inicio' || !ui.posts || window.scrollY > 200 || ui.pendingPost || ui.pendingUser || document.hidden) return;
+   lsSet(TMP_VISTO, T.ano); tmpFeliz(T);
+ }
+@@ -2136,13 +2145,14 @@ function tmpLogoParado(host, g, src) { if (host.querySelector('.tmplgp')) return
+ /* a cada 3 toques no logo, um foguete explode em logos (os fogos comuns continuam) */
+ let tmpToques = 0;
+ function tmpToque() {
+-  tmpSolta(); if (reduceMotion() || !tmpDe() || ++tmpToques % 3 || document.querySelector('.tmpltela')) return;
++  tmpSolta(); if (reduceMotion() || !tmpDe() || eCv(tmpDe()) || ++tmpToques % 3 || document.querySelector('.tmpltela')) return;
+   tmpLogo().then((src) => { const h = document.createElement('div'); h.className = 'tmpltela'; document.body.appendChild(h); fogosLogos(h, { src, focos: [[0.5, 0.36, 0]], fim: () => h.remove() }); }).catch(() => {});
+ }
+ /* fogos por cima da tela: não recebem toque e somem sozinhos */
+ function tmpSolta(focos, ms) {
+   if (reduceMotion() || !tmpDe() || document.querySelector('.tmpfogos')) return;
+   const c = document.createElement('canvas'); c.className = 'tmpfogos'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c);
++  if (eCv(tmpDe())) { try { confetes(c, { ms: 2600, fim: () => c.remove() }); } catch { c.remove(); } return; }
+   try { fogos(c, { ms, focos, claro: document.documentElement.dataset.theme !== 'dark' && ui.modal !== 'tmpfeliz', fim: () => c.remove() }); } catch { c.remove(); }
+ }
+ /* faíscas douradas: só depois que o ⚡ já acendeu; não mexem no botão nem no envio */
+@@ -2150,14 +2160,15 @@ function tmpFaisca(id) {
+   if (reduceMotion() || !tmpDe()) return;
+   requestAnimationFrame(() => {
+     const b = [...likeBtns(id)].find((x) => { const q = x.getBoundingClientRect(); return q.width && q.bottom > 0 && q.top < innerHeight; }), i = b && (b.querySelector('svg') || b); if (!i) return;
+-    const q = i.getBoundingClientRect(), d = document.createElement('div'); d.className = 'tmpfa'; d.setAttribute('aria-hidden', 'true'); d.style.left = q.left + q.width / 2 + 'px'; d.style.top = q.top + q.height / 2 + 'px';
++    const q = i.getBoundingClientRect(), d = document.createElement('div'); d.className = eCv(tmpDe()) ? 'tmpfa cnfa' : 'tmpfa'; d.setAttribute('aria-hidden', 'true'); d.style.left = q.left + q.width / 2 + 'px'; d.style.top = q.top + q.height / 2 + 'px';
+     d.innerHTML = Array.from({ length: 9 }, (_, n) => `<i style="--a:${n * 40}deg"></i>`).join(''); document.body.appendChild(d); setTimeout(() => d.remove(), 700);
+   });
+ }
+ /* status publicado com o cartão: os fogos são soltos na hora por quem abre (a foto guardada é parada) */
+-const tmpStFx = (s) => (s && s.image && s.stickers && s.stickers.fx === 'fogos' ? `<canvas class="tmpst"${tmpLigado() && !reduceMotion() ? '' : ' data-p="1"'} aria-hidden="true"></canvas>` : '');
++const tmpStFx = (s) => (s && s.image && s.stickers && ['fogos', 'confete'].includes(s.stickers.fx) ? `<canvas class="tmpst"${s.stickers.fx === 'confete' ? ' data-c="1"' : ''}${tmpLigado() && !reduceMotion() ? '' : ' data-p="1"'} aria-hidden="true"></canvas>` : '');
+ function tmpStAnda(raiz) {
+   const c = raiz && raiz.querySelector('canvas.tmpst'); if (!c || c.dataset.on) return; c.dataset.on = '1';
++  if (c.dataset.c) { if (c.dataset.p) return c.remove(); try { confetes(c, { repete: true, parado: () => raiz.classList.contains('paused') }); } catch { c.remove(); } return; }
+   const host = c.parentElement, parado = () => raiz.classList.contains('paused'), T = celular() && temporadaDe(), img = host.querySelector('#stzone img') || host.querySelector('img');
+   const segue = () => { if (!c.isConnected) return; if (c.dataset.p) return c.remove(); try { fogos(c, c.dataset.f ? { ms: 4100, focos: [[0.2, 0.2, 0], [0.8, 0.3, 350], [0.5, 0.14, 800], [0.15, 0.4, 1300], [0.85, 0.16, 1800], [0.35, 0.3, 2300], [0.65, 0.2, 2600]], parado, fim: () => c.remove() } : { repete: true, parado }); } catch { c.remove(); } };
+   if (!T || !img || (ui.modal === 'tmpcartao' && !c.dataset.p && ui.tmpLgs === img.src)) return c.dataset.f ? c.remove() : segue(); /* no cartão: uma vez por desenho */
+@@ -2167,7 +2178,7 @@ function tmpStAnda(raiz) {
+ /* ---- cartão de Ano Novo: status (9:16) ou feed (4:5), com a frase do UniRad ou a da pessoa ---- */
+ async function tmpAbreCartao() {
+   const T = tmpDe(); if (!T) return;
+-  ui.tmpc = { T, frase: T.frase, fmt: 'status' }; ui.shareOut = { id: 'tmp', url: SITE, alt: T.topo, outro: 'do UniRad', arq: `unirad-${T.ano}.jpg`, tx: T.topo, st: Store.mode === 'api', fx: 'fogos' };
++  ui.tmpc = { T, frase: T.frase, fmt: 'status' }; ui.shareOut = { id: 'tmp', url: SITE, alt: T.topo, outro: 'do UniRad', arq: `unirad-${T.chave}.jpg`, tx: T.topo, st: Store.mode === 'api', fx: T.efeito };
+   if (ui.modal === 'tmpfeliz') ui.modal = 'tmpcartao'; else openOver('tmpcartao'); /* da tela "Feliz 2027!": o cartão entra no lugar dela (voltar vai para o Início) */
+   await tmpDesenha();
+ }
+@@ -2175,7 +2186,7 @@ async function tmpDesenha() {
+   const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return; const n = c.n = (c.n || 0) + 1; s.err = ''; s.alt = `${c.T.topo}! ${c.mostra ? `${c.idade} anos. ` : ''}${c.frase}`; if (s.src) URL.revokeObjectURL(s.src); s.src = s.blob = s.file = null; render();
+   try {
+     const marca = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 200, text: false })));
+-    const cv = c.niver ? arteNiver({ frase: c.frase, formato: c.fmt, marca, idade: c.mostra && c.idade >= IDADE_CARTAO ? c.idade : 0 }) : arteCartao({ ano: c.T.ano, frase: c.frase, formato: c.fmt, marca }), b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para gerar a imagem neste aparelho.');
++    const cv = c.niver ? arteNiver({ frase: c.frase, formato: c.fmt, marca, idade: c.mostra && c.idade >= IDADE_CARTAO ? c.idade : 0 }) : (eCv(c.T) ? arteCarnaval : arteCartao)({ ano: c.T.ano, frase: c.frase, formato: c.fmt, marca }), b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para gerar a imagem neste aparelho.');
+     if (c.n !== n) return; /* já pediram outro */
+     b._w = cv.width; b._h = cv.height; s.blob = b; s.file = new File([b], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(b); s.feed = c.niver ? `${c.mostra ? `Hoje faço ${c.idade} anos` : 'Hoje é meu aniversário'}! 🎂 ${c.frase}` : `${c.T.topo}! ${c.frase}`;
+     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
+@@ -2186,16 +2197,16 @@ function modalTmpCartao() {
+   const c = ui.tmpc, s = ui.shareOut; if (!c || !s) return ''; const fd = c.fmt === 'feed';
+   const img = s.err ? `<div class="naocar"><p><b>Não deu certo.</b>${esc(s.err)}</p><button class="btn" data-action="tmp-denovo">Tentar de novo</button></div>`
+     : !s.src ? `<div class="tmpcv ${fd ? 'fd' : ''} indo" role="status"><i class="bspin" aria-hidden="true"></i> Montando seu cartão…</div>`
+-    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}">${c.niver ? '' : `<canvas class="tmpst"${fd ? ' data-f="1"' : ''}${reduceMotion() ? ' data-p="1"' : ''} aria-hidden="true"></canvas>`}</div>`;
++    : `<div class="tmpcv ${fd ? 'fd' : ''}"><img src="${s.src}" alt="${esc(s.alt)}">${c.niver ? '' : `<canvas class="tmpst"${eCv(c.T) ? ' data-c="1"' : ''}${fd ? ' data-f="1"' : ''}${reduceMotion() ? ' data-p="1"' : ''} aria-hidden="true"></canvas>`}</div>`;
+   const off = s.src && !s.stBusy ? '' : ' disabled';
+-  return sheet(c.niver ? 'Cartão de aniversário' : 'Cartão de Ano Novo', `<div class="sobox tmpc${c.niver ? ' nvc' : ''}"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
++  return sheet(c.niver ? 'Cartão de aniversário' : eCv(c.T) ? 'Cartão de Carnaval' : 'Cartão de Ano Novo', `<div class="sobox tmpc${c.niver ? ' nvc' : ''}"><div class="segtabs" role="group" aria-label="Onde publicar">${[['status', 'Status'], ['feed', 'Feed']].map(([k, t]) => `<button type="button" class="${c.fmt === k ? 'on' : ''}" aria-pressed="${c.fmt === k}" data-action="tmp-fmt" data-k="${k}">${t}</button>`).join('')}</div>
+     ${img}<button type="button" class="btn out sm tmptr" data-action="tmp-frase">${ic('edit', 18)} Trocar a frase</button>${c.niver && c.idade >= IDADE_CARTAO ? `<label class="lrow nvid"><span>Mostrar minha idade no cartão</span><input type="checkbox" class="sw" data-action="niver-idade" ${c.mostra ? 'checked' : ''}></label>` : ''}
+     ${s.st ? (fd ? `<button class="btn big" data-action="so-feed"${off}>${ic('plus', 20)} Publicar no feed</button>` : `<button class="btn big" data-action="so-status"${off}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>`) : ''}
+     <button class="btn big out" data-action="retro-share"${off}>${ic('out', 20)} Compartilhar fora do app</button></div>`);
+ }
+ function modalTmpFrase() {
+   const c = ui.tmpc; if (!c) return '';
+-  return sheet('Trocar a frase', `<div class="sobox"><textarea id="tmpfr" class="input" rows="3" maxlength="80" aria-label="Sua frase" enterkeyhint="done">${esc(c.frase)}</textarea><p class="muted small tmpct"><span>Aparece no cartão</span><span id="tmpfrn">${c.frase.length}/80</span></p>
++  return sheet('Trocar a frase', `<div class="sobox">${c.T.frases ? `<div class="cnfs" role="group" aria-label="Frases prontas">${c.T.frases.map((f, i) => `<button type="button" class="${f === c.frase ? 'on' : ''}" aria-pressed="${f === c.frase}" data-action="tmp-fr" data-i="${i}">${esc(f)}</button>`).join('')}</div><p class="muted small cnou">Ou escreva a sua:</p>` : ''}<textarea id="tmpfr" class="input" rows="3" maxlength="80" aria-label="Sua frase" enterkeyhint="done">${esc(c.frase)}</textarea><p class="muted small tmpct"><span>Aparece no cartão</span><span id="tmpfrn">${c.frase.length}/80</span></p>
+     <button class="btn big" data-action="tmp-usar">Usar esta frase</button><button class="btn big out" data-action="tmp-padrao">Usar a frase do UniRad</button></div>`);
+ }
+ document.addEventListener('input', (e) => { if (e.target.id === 'tmpfr') { const n = document.getElementById('tmpfrn'); if (n) n.textContent = `${e.target.value.length}/80`; } });
+@@ -2266,7 +2277,9 @@ function niverLe(d) {
+ }
+ async function niverGuarda(v) { const r = await Store.niverSalva(v); ui.niv = { nasc: v }; if (ui.user) ui.user.niver = r.niver; }
+ MODAIS_EXTRA.nivfeliz = () => modalNivFeliz(); VOLTA_UM.add('nivfeliz');
+-const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Brilhos e fogos em dias especiais, como o Ano Novo.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>${tmpDe() ? `<button type="button" class="lrow tmpcfg" data-action="tmp-cartao"><span>Criar cartão de Ano Novo</span>${ic('chev', 18)}</button>` : ''}`;
++const TMP_MES = ['jan', 'fev', 'mar'], tmpLista = () => { const T = temporadaDe(), h = new Date(), s0 = sabadoCarnaval(h.getFullYear()), s = h > new Date(s0.getFullYear(), s0.getMonth(), s0.getDate() + 4, 12) ? sabadoCarnaval(h.getFullYear() + 1) : s0, d = (n) => { const x = new Date(s.getFullYear(), s.getMonth(), s.getDate() + n); return `${x.getDate()} ${TMP_MES[x.getMonth()]}`; }, off = !!lsN(TMP_OFF);
++  return `<ul class="tmpls${off ? ' off' : ''}">${[['carnaval', mascaraSvg(), 'Carnaval', `${d(-3)} a ${d(4)}`], ['ano-novo', `<svg viewBox="0 0 24 24" aria-hidden="true" fill="#f5b301">${tmpBrilho}</svg>`, 'Ano Novo', '29 dez a 2 jan']].map(([k, i, n, q]) => `<li>${i}<span>${n}<small class="muted">${q}</small></span>${T && T.id === k && !off ? '<em>Agora</em>' : ''}</li>`).join('')}</ul>`; };
++const tmpChave = () => `<label class="lrow"><span>Efeitos de datas<small class="muted">${reduceMotion() ? 'Seu celular está com "reduzir movimento" ligado: o enfeite aparece, sem animação.' : 'Enfeites em dias especiais. Liga e desliga sozinho.'}</small></span><input type="checkbox" class="sw" data-action="toggle-efeitos" ${lsN(TMP_OFF) ? '' : 'checked'}></label>${tmpLista()}${tmpDe() ? `<button type="button" class="lrow tmpcfg" data-action="tmp-cartao"><span>Criar cartão de ${tmpNome()}</span>${ic('chev', 18)}</button>` : ''}`;
+ /* abre "Relatar atraso" (do mural, de um local ou do convite do Início) */
+ async function abreRelato() {
+   ui.dsel = {}; ui.dy = new Date().getFullYear();
+@@ -4768,9 +4781,9 @@ const radLivre = (k) => temPlanoC() || FIG_TEMP_T.some((x) => x[0] === k) || RAD
+ /* figurinhas no chat e nos comentários: 6 grátis para todos (as 5 do status + Café e contraste); as outras com cadeado.
+    O servidor confere o plano de novo (worker/figs.js). */
+ /* figurinhas da temporada: grátis para todos; só aparecem na bandeja durante a data. As já enviadas continuam aparecendo */
+-const FIG_TEMP = { 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_PLT = [['plhoje', 'No plantão hoje'], ['plnoite', 'Plantão noturno (coruja)'], ['plfolga', 'Folga: avental descansando'], ['plvivi', 'Sobrevivi ao plantão (bateria)']], /* pacote Plantão: grátis para todos, o ano todo */ FIG_BNG = [['bicafe', 'O café esfriou'], ['bichassi', 'Chassi sumiu'], ['bilaudo', 'Cadê o laudo? (esperando)'], ['biextra', 'Plantão extra'], ['biposic', 'Posição perfeita de primeira'], ['bicolega', 'Colega salvou o dia']], /* pacote Bingo do plantão: também grátis */ FIG_TEMP_T = [...Object.values(FIG_TEMP).flat(), ...FIG_PLT, ...FIG_BNG];
++const FIG_TEMP = { carnaval: [['cvchapa', 'Raio-X do Carnaval'], ['cvbloco', 'Bloco do raio-X'], ['cvpula', 'Inspira, segura e pula'], ['cvavental', 'Fantasia do dia: avental'], ['cvconfete', 'É confete, não artefato'], ['cvplantao', 'Plantão de Carnaval'], ['cvfolga', 'Folga de Carnaval'], ['cvquarta', 'Quarta-feira: cadê o café?']], 'ano-novo': [['anfeliz', 'Feliz 2027'], ['anchapa', 'Raio-X de 2027'], ['anfogos', 'Fogos de 2027'], ['anmeia', 'Meia-noite'], ['anbrinde', 'Um brinde'], ['anvirada', 'Plantão na virada'], ['anpiso', 'Meta 2027: piso justo'], ['anvida', 'Ano novo, vida nova'], ['anconta', '3, 2, 1…'], ['anestrela', 'Faça um pedido'], ['anprimeiro', 'Primeiro plantão de 2027'], ['anpaz', 'Paz e conquistas para toda a radiologia'], ['anrespira', 'Respira, 2027 chegou'], ['anfolga', 'Virada de folga']] }, FIG_PLT = [['plhoje', 'No plantão hoje'], ['plnoite', 'Plantão noturno (coruja)'], ['plfolga', 'Folga: avental descansando'], ['plvivi', 'Sobrevivi ao plantão (bateria)']], /* pacote Plantão: grátis para todos, o ano todo */ FIG_BNG = [['bicafe', 'O café esfriou'], ['bichassi', 'Chassi sumiu'], ['bilaudo', 'Cadê o laudo? (esperando)'], ['biextra', 'Plantão extra'], ['biposic', 'Posição perfeita de primeira'], ['bicolega', 'Colega salvou o dia']], /* pacote Bingo do plantão: também grátis */ FIG_TEMP_T = [...Object.values(FIG_TEMP).flat(), ...FIG_PLT, ...FIG_BNG];
+ const figTemp = () => { const T = tmpDe(); return (T && FIG_TEMP[T.id]) || []; };
+-const figTempH = (cls, a, d) => [['Ano Novo', figTemp()], ['Plantão', FIG_PLT], ['Bingo do plantão', FIG_BNG]].map(([t, l]) => (l.length ? `<h4 class="sxradh figtemp">${t} <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : '')).join('');
++const figTempH = (cls, a, d) => [[tmpNome(), figTemp()], ['Plantão', FIG_PLT], ['Bingo do plantão', FIG_BNG]].map(([t, l]) => (l.length ? `<h4 class="sxradh figtemp">${t} <small>grátis para todos</small></h4><div class="sxrad${cls}">${l.map(([k, n]) => `<button type="button" class="sxradb" data-action="${a}" ${d(k)} aria-label="${esc(n)}"><img src="/fig/rad/${k}.svg" alt="" loading="lazy"></button>`).join('')}</div>` : '')).join('');
+ const FIG6 = [...RAD_GRATIS, 'cafe'];
+ const figLivre = (k) => FIG_TEMP_T.some((x) => x[0] === k) || FIG6.includes(k) || (RAD_FIGS.some((x) => x[0] === k) ? temPlanoC() : temPlusC());
+ const figKey = (t) => { const m = /^\[fig:([a-z0-9]{2,20})\]$/.exec(String(t || '')); return m && radNome(m[1]) ? m[1] : ''; };
+@@ -6121,7 +6134,7 @@ function atvPar() {
+   const d = atvDia(), l = ATV_ORDEM.map((_, j) => ATV_ORDEM[(d + j) % 3]); return [ATV.quiz.tem() ? 'quiz' : '', l.find((k) => ATV[k].tem()) || ''];
+ }
+ const atvX = `<button type="button" class="atvx" data-action="atv-x" aria-label="Dispensar por hoje">${ic('x', 16)}</button>`;
+-const atvHtml = (k, t, d, b, a, i = k) => `<section class="atv" data-k="${k}" aria-label="${esc(t)}"><button type="button" class="atvg" data-action="${a}"><i>${atvTraco(ATV_IC[i])}</i><span class="atvt"><small>${esc(t)}</small><b>${esc(d)}</b></span><span class="atvb">${b}</span></button>${atvX}</section>`;
++const atvHtml = (k, t, d, b, a, i = k) => `<section class="atv" data-k="${k}" aria-label="${esc(t)}">${cvEnf()}<button type="button" class="atvg" data-action="${a}"><i>${atvTraco(ATV_IC[i])}</i><span class="atvt"><small>${esc(t)}</small><b>${esc(d)}</b></span><span class="atvb">${b}</span></button>${atvX}</section>`;
+ const atvCartao = (k) => (!k || atvFora(k) || ATV[k].fez() ? '' : atvHtml(k, ...ATV[k].h()));
+ /* na lista do raiozinho: o quiz do dia, TODO DIA, para quem ainda não jogou (mesmo X do feed); jogou, some. Montado no aparelho: nada é gravado.
+    No máximo um aviso de atividade por dia, e o quiz tem prioridade: enquanto ele está na lista, o Desafio da semana que chegou hoje espera
+@@ -10602,7 +10615,7 @@ function nav() {
+   return `<nav class="nav" aria-label="Menu principal">${desk}${t('inicio', 'home', 'Início')}${t('atrasos', 'alert', 'Atrasos').replace('</button>', `<b class="nbadge nbt" id="bbadge3" ${api && atrN() ? '' : 'hidden'}>${api && atrN() ? (atrN() > 9 ? '9+' : atrN()) : ''}</b></button>`)}<button class="navplus" data-action="new-post" aria-label="Nova publicação">${ic('plus', 26)}<span class="dkl">Publicar</span></button>${t('direitos', 'shield', 'Direitos')}${t('perfil', 'user', 'Perfil').replace('</button>', api && u.avatar && !atuOn() ? `<img class="navav" src="${avTrim.get(u.avatar) || avUrl(u.avatar)}" alt="" decoding="async"></button>` : '</button>')}${atu}${me}</nav>`;
+ }
+ function header() {
+-  const api = Store.mode === 'api', T = tmpDe();
++  const api = Store.mode === 'api', T0 = tmpDe(), T = eCv(T0) && ui.tab !== 'inicio' ? null : T0; /* Carnaval: só no Início. Atrasos, Direitos e o resto ficam sérios */
+   return `<header class="top topc${T ? ` tmp f${T.fase}` : ''}"><div class="tl">${api ? `<button class="ghost bell" data-action="open-search" aria-label="Buscar">${ic('search', 24)}</button>` : `<button class="ghost" data-action="invite" aria-label="Convidar colegas">${ic('share', 22)}</button>`}</div><button class="homebtn" data-action="go-home" aria-label="Ir para o início">${logo(28)}<b class="brand">UniRad</b>${T ? tmpTopo(T) : ''}</button><div class="tr">${api ? `<button class="ghost bell" data-action="open-notifs" aria-label="Avisos">${ic('bolt', 25)}<span class="bbadge" id="bbadge" ${bellN() ? '' : 'hidden'}>${bellN() > 9 ? '9+' : bellN() || ''}</span></button><button class="ghost bell" data-action="open-inbox" aria-label="Mensagens">${ic('send', 23)}<span class="bbadge" id="dmbadge" ${ui.user.dms && !atuOn() ? '' : 'hidden'}>${ui.user.dms > 9 ? '9+' : ui.user.dms || ''}</span></button>` : ''}</div></header>`;
+ }
+ /* ---- botão voltar do celular: volta uma tela dentro do app ---- */
+@@ -12148,6 +12161,7 @@ async function cliques(ev) {
+     if (a === 'niver-inicio') { const n = 1 + (ui.stk || []).length; ui.modal = null; ui.stk = []; ui.skipPop = 1; history.go(-n); render(); if (ui.tab !== 'inicio') { ui.tab = 'inicio'; render(); refresh({ quiet: true }); } return; }
+     if (a === 'niver-apagar') { el.disabled = true; try { await niverGuarda(''); } catch (e) { el.disabled = false; toast(msgDe(e)); return; } const f = el.closest('form'); if (ui.formIni && ui.formIni.k === 'editprofile') { const o = ['nd', 'nm', 'na'], j = JSON.parse(ui.formIni.v); o.forEach((k) => { f[k].value = ''; if (k in j) j[k] = ''; }); ui.formIni.v = JSON.stringify(j); } if (ui.pfDraft) for (const k of ['nd', 'nm', 'na']) ui.pfDraft[k] = ''; el.disabled = false; el.hidden = true; toast('Data apagada.'); return; }
+     if (a === 'tmp-cartao') return tmpAbreCartao();
++    if (a === 'tmp-fr') { const t = document.getElementById('tmpfr'), c = ui.tmpc; if (!t || !c) return; t.value = c.T.frases[+el.dataset.i]; t.dispatchEvent(new Event('input', { bubbles: true })); for (const b of el.parentElement.children) { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); } return; }
+     if (a === 'tmp-denovo') return tmpDesenha();
+     if (a === 'tmp-fmt') { if (!ui.tmpc || ui.tmpc.fmt === el.dataset.k) return; ui.tmpc.fmt = el.dataset.k; return tmpDesenha(); }
+     if (a === 'tmp-frase') return openOver('tmpfrase');
+diff --git a/fig/rad/cvavental.svg b/fig/rad/cvavental.svg
+new file mode 100644
+index 0000000..fa30454
+--- /dev/null
++++ b/fig/rad/cvavental.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#a8f0c9"/><stop offset="1" stop-color="#149a6a"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(4 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><path d="M40 54q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#14213d" stroke-width="9" stroke-linecap="round"/><path d="M40 54q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#ff4d8d" stroke-width="5" stroke-linecap="round"/><path d="M180 58q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#14213d" stroke-width="9" stroke-linecap="round"/><path d="M180 58q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#ffc21a" stroke-width="5" stroke-linecap="round"/><path d="M78 42l32-16 32 16" fill="none" stroke="#14213d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(110 78) scale(0.92)"><path d="M-30-40q8 20 30 20t30-20l14 6q-4 20 4 32l3 54H-51l3-54q8-12 4-32z" fill="#2456b8" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M-40 18h80" stroke="#ffc21a" stroke-width="7"/></g><path d="M84 44l10 14 16-10 16 10 10-14" fill="#ffc21a" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="92" cy="76" r="3.4" fill="#ffc21a"/><rect x="124.5" y="71.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(47 128 74)"/><rect x="106.5" y="83.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(94 110 86)"/><circle cx="84" cy="108" r="3.4" fill="#5ad1ff"/><rect x="130.5" y="105.8" width="8" height="5" rx="1.2" fill="#ff7eb0" transform="rotate(8 134 108)"/><rect x="106.5" y="107.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(55 110 110)"/><path d="M20 132h180l-8 17.0 8 17.0H20l8 -17.0z" fill="#ff4d8d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="155" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="15.5" fill="#fff" stroke="#14213d" stroke-width="4">FANTASIA DO DIA:</text><text x="110" y="188" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="23" fill="#ffe27a" stroke="#14213d" stroke-width="6">AVENTAL</text></g></svg>
+\ No newline at end of file
+diff --git a/fig/rad/cvbloco.svg b/fig/rad/cvbloco.svg
+new file mode 100644
+index 0000000..72789b0
+--- /dev/null
++++ b/fig/rad/cvbloco.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#8fe3ff"/><stop offset="1" stop-color="#1278c9"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(3 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><circle cx="46" cy="70" r="3.4" fill="#ffc21a"/><rect x="54.5" y="45.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(47 58 48)"/><rect x="164.5" y="47.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(94 168 50)"/><circle cx="180" cy="76" r="3.4" fill="#5ad1ff"/><rect x="32.5" y="95.8" width="8" height="5" rx="1.2" fill="#ff7eb0" transform="rotate(8 36 98)"/><rect x="182.5" y="101.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(55 186 104)"/><circle cx="150" cy="34" r="3.4" fill="#fff"/><rect x="70.5" y="29.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(149 74 32)"/><path d="M110 20v150" stroke="#14213d" stroke-width="10" stroke-linecap="round"/><path d="M66 40h88" stroke="#14213d" stroke-width="10" stroke-linecap="round"/><path d="M70 42h80v78l-40 22-40-22z" fill="#ff4d8d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M77 49h66v67l-33 18-33-18z" fill="none" stroke="#ffe27a" stroke-width="3.5"/><circle cx="110" cy="84" r="25" fill="#ffc21a" stroke="#14213d" stroke-width="4"/><path d="M106.5 77.9L99.8 66.2A20.5 20.5 0 0 1 120.2 66.2L113.5 77.9A7.0 7.0 0 0 0 106.5 77.9z" fill="#14213d"/><path d="M117.0 84.0L130.5 84.0A20.5 20.5 0 0 1 120.2 101.8L113.5 90.1A7.0 7.0 0 0 0 117.0 84.0z" fill="#14213d"/><path d="M106.5 90.1L99.8 101.8A20.5 20.5 0 0 1 89.5 84.0L103.0 84.0A7.0 7.0 0 0 0 106.5 90.1z" fill="#14213d"/><circle cx="110" cy="84" r="4.2" fill="#14213d"/><circle cx="110" cy="20" r="7" fill="#ffc21a" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M20 140h180l-8 16.0 8 16.0H20l8 -16.0z" fill="#14213d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="163" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="19" fill="#fff" stroke="#14213d" stroke-width="6">BLOCO DO</text><text x="110" y="192" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="23" fill="#ffe27a" stroke="#14213d" stroke-width="6">RAIO-X</text></g></svg>
+\ No newline at end of file
+diff --git a/fig/rad/cvchapa.svg b/fig/rad/cvchapa.svg
+new file mode 100644
+index 0000000..cea6c67
+--- /dev/null
++++ b/fig/rad/cvchapa.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#ff9ac4"/><stop offset="1" stop-color="#c2186f"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(-4 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><path d="M38 58q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#14213d" stroke-width="9" stroke-linecap="round"/><path d="M38 58q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#ffc21a" stroke-width="5" stroke-linecap="round"/><path d="M182 62q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#14213d" stroke-width="9" stroke-linecap="round"/><path d="M182 62q9 6.5 0 13q-9 6.5 0 13q9 6.5 0 13q-9 6.5 0 13" fill="none" stroke="#37d67a" stroke-width="5" stroke-linecap="round"/><rect x="52" y="30" width="116" height="100" rx="9" fill="#071426" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M78 30v-7h16v7M126 30v-7h16v7" fill="#cfd8e6" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g transform="translate(110 88) scale(.72)"><path transform="translate(-44 -16) rotate(-34)" d="M0 0Q-13 -19.8 0 -36Q13 -19.8 0 0z" fill="#bfe6ff" fill-opacity=".28" stroke="#d9f1ff" stroke-width="3"/><path transform="translate(44 -16) rotate(34)" d="M0 0Q-13 -19.8 0 -36Q13 -19.8 0 0z" fill="#bfe6ff" fill-opacity=".28" stroke="#d9f1ff" stroke-width="3"/><path transform="translate(-24 -16) rotate(-18)" d="M0 0Q-13 -23.1 0 -42Q13 -23.1 0 0z" fill="#bfe6ff" fill-opacity=".28" stroke="#d9f1ff" stroke-width="3"/><path transform="translate(24 -16) rotate(18)" d="M0 0Q-13 -23.1 0 -42Q13 -23.1 0 0z" fill="#bfe6ff" fill-opacity=".28" stroke="#d9f1ff" stroke-width="3"/><path transform="translate(0 -16) rotate(0)" d="M0 0Q-13 -25.3 0 -46Q13 -25.3 0 0z" fill="#bfe6ff" fill-opacity=".28" stroke="#d9f1ff" stroke-width="3"/><path d="M-60-14Q-34-32 0-12Q34-32 60-14Q63 22 34 27Q13 29 0 9Q-13 29-34 27Q-63 22-60-14Z" fill="#bfe6ff" fill-opacity=".55" stroke="#f2fbff" stroke-width="4"/><ellipse cx="-30" cy="4" rx="14" ry="9" fill="#071426"/><ellipse cx="30" cy="4" rx="14" ry="9" fill="#071426"/></g><text x="64" y="50" font-family="Arial" font-weight="700" font-size="13" fill="#f2fbff">D</text><path d="M20 132h180l-8 18.0 8 18.0H20l8 -18.0z" fill="#8b3ddb" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="158" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="19.5" fill="#fff" stroke="#14213d" stroke-width="6">RAIO-X DO</text><text x="110" y="188" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="21" fill="#ffe27a" stroke="#14213d" stroke-width="6">CARNAVAL</text></g></svg>
+\ No newline at end of file
+diff --git a/fig/rad/cvconfete.svg b/fig/rad/cvconfete.svg
+new file mode 100644
+index 0000000..628dfb1
+--- /dev/null
++++ b/fig/rad/cvconfete.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#b99bff"/><stop offset="1" stop-color="#5b2ac0"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(-4 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><rect x="56" y="28" width="108" height="92" rx="10" fill="#071426" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M110 38v72M84 52q26-10 52 0M80 68q30-11 60 0M80 84q30-11 60 0M84 100q26-10 52 0" fill="none" stroke="#bfe6ff" stroke-width="6" stroke-linecap="round" opacity=".75"/><circle cx="72" cy="46" r="3.4" fill="#ffc21a"/><rect x="142.5" y="57.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(47 146 60)"/><rect x="92.5" y="57.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(94 96 60)"/><circle cx="128" cy="92" r="3.4" fill="#5ad1ff"/><rect x="66.5" y="89.8" width="8" height="5" rx="1.2" fill="#ff7eb0" transform="rotate(8 70 92)"/><rect x="146.5" y="101.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(55 150 104)"/><circle cx="106" cy="76" r="3.4" fill="#fff"/><rect x="128.5" y="41.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(149 132 44)"/><rect x="36.5" y="63.8" width="8" height="5" rx="1.2" fill="#5ad1ff" transform="rotate(16 40 66)"/><circle cx="182" cy="76" r="3.4" fill="#ff7eb0"/><rect x="32.5" y="95.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(110 36 98)"/><rect x="182.5" y="101.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(157 186 104)"/><path d="M20 126h180l-8 17.0 8 17.0H20l8 -17.0z" fill="#ffc21a" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="150" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="21" fill="#fff" stroke="#14213d" stroke-width="6">É CONFETE,</text><text x="110" y="178" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="16.5" fill="#ffe27a" stroke="#14213d" stroke-width="5">NÃO ARTEFATO</text></g></svg>
+\ No newline at end of file
+diff --git a/fig/rad/cvfolga.svg b/fig/rad/cvfolga.svg
+new file mode 100644
+index 0000000..81a3921
+--- /dev/null
++++ b/fig/rad/cvfolga.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#9fe0ff"/><stop offset="1" stop-color="#2a7fe0"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(-3 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><g transform="translate(16 6) scale(.75)"><circle cx="52" cy="62" r="17" fill="#ffc21a" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M52 34v6M28 46l5 4M24 66h6M76 46l-5 4" stroke="#ffc21a" stroke-width="5" stroke-linecap="round"/></g><path d="M110 44v66" stroke="#14213d" stroke-width="8" stroke-linecap="round"/><path d="M52 82q6-46 58-48 52 2 58 48-10-9-20 0-10-9-19 0-9-9-19 0-10-9-19 0-10-9-20 0-10-9-19 0z" fill="#ff4d8d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M91 82q0-34 19-48 19 14 19 48-9-9-19 0-10-9-19 0z" fill="#ffe27a" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M34 122q20-14 38 0t38 0 38 0 38 0v10H34z" fill="#ffe7ad" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="172" cy="54" r="3.4" fill="#ffc21a"/><rect x="180.5" y="77.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(47 184 80)"/><rect x="152.5" y="31.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(94 156 34)"/><circle cx="36" cy="92" r="3.4" fill="#5ad1ff"/><rect x="146.5" y="103.8" width="8" height="5" rx="1.2" fill="#ff7eb0" transform="rotate(8 150 106)"/><rect x="68.5" y="103.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(55 72 106)"/><path d="M20 128h180l-8 17.0 8 17.0H20l8 -17.0z" fill="#14213d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="152" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="20" fill="#fff" stroke="#14213d" stroke-width="6">FOLGA DE</text><text x="110" y="183" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="22" fill="#ffe27a" stroke="#14213d" stroke-width="6">CARNAVAL</text></g></svg>
+\ No newline at end of file
+diff --git a/fig/rad/cvplantao.svg b/fig/rad/cvplantao.svg
+new file mode 100644
+index 0000000..6c14388
+--- /dev/null
++++ b/fig/rad/cvplantao.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#35508f"/><stop offset="1" stop-color="#0e1730"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(3 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><circle cx="50" cy="60" r="3.4" fill="#ffc21a"/><rect x="66.5" y="33.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(47 70 36)"/><rect x="146.5" y="31.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(94 150 34)"/><circle cx="172" cy="62" r="3.4" fill="#5ad1ff"/><rect x="34.5" y="89.8" width="8" height="5" rx="1.2" fill="#ff7eb0" transform="rotate(8 38 92)"/><rect x="180.5" y="93.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(55 184 96)"/><path d="M78 64h64v34a24 24 0 0 1-24 24h-16a24 24 0 0 1-24-24z" fill="#fff" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M142 74q22 2 0 26" fill="none" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M96 52q-6-8 0-15M112 52q-6-8 0-15M128 52q-6-8 0-15" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".8"/><g transform="translate(110 84) scale(0.52)"><path d="M-60-14Q-34-32 0-12Q34-32 60-14Q63 22 34 27Q13 29 0 9Q-13 29-34 27Q-63 22-60-14Z" fill="#ff4d8d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="-30" cy="4" rx="15" ry="11" fill="#fff"/><ellipse cx="30" cy="4" rx="15" ry="11" fill="#fff"/><circle cx="-28" cy="5" r="6" fill="#14213d"/><circle cx="32" cy="5" r="6" fill="#14213d"/></g><path d="M103 103q7 7 14 0z" fill="#ff4d6d" stroke="#14213d" stroke-width="3.5" stroke-linejoin="round"/><path d="M20 128h180l-8 17.0 8 17.0H20l8 -17.0z" fill="#8b3ddb" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="152" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="20" fill="#fff" stroke="#14213d" stroke-width="6">PLANTÃO DE</text><text x="110" y="183" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="22" fill="#ffe27a" stroke="#14213d" stroke-width="6">CARNAVAL</text></g></svg>
+\ No newline at end of file
+diff --git a/fig/rad/cvpula.svg b/fig/rad/cvpula.svg
+new file mode 100644
+index 0000000..50fddda
+--- /dev/null
++++ b/fig/rad/cvpula.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ff8a1a"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(-3 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><circle cx="44" cy="66" r="3.4" fill="#ffc21a"/><rect x="172.5" y="55.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(47 176 58)"/><rect x="30.5" y="93.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(94 34 96)"/><circle cx="188" cy="92" r="3.4" fill="#5ad1ff"/><rect x="156.5" y="33.8" width="8" height="5" rx="1.2" fill="#ff7eb0" transform="rotate(8 160 36)"/><rect x="58.5" y="35.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(55 62 38)"/><path d="M82 92q-26-8-30-32M138 92q26-8 30-32" fill="none" stroke="#14213d" stroke-width="13" stroke-linecap="round"/><path d="M82 92q-26-8-30-32M138 92q26-8 30-32" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M110 40c-14-10-34 2-36 30-2 22 2 42 16 44 10 1 14-8 20-8s10 9 20 8c14-2 18-22 16-44-2-28-22-40-36-30z" fill="#ff8fb5" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M110 24v24" stroke="#14213d" stroke-width="12" stroke-linecap="round"/><path d="M110 25v22" stroke="#cfe9ff" stroke-width="5" stroke-linecap="round"/><g transform="translate(110 72) scale(0.5)"><path d="M-60-14Q-34-32 0-12Q34-32 60-14Q63 22 34 27Q13 29 0 9Q-13 29-34 27Q-63 22-60-14Z" fill="#8b3ddb" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="-30" cy="4" rx="15" ry="11" fill="#fff"/><ellipse cx="30" cy="4" rx="15" ry="11" fill="#fff"/><circle cx="-28" cy="5" r="6" fill="#14213d"/><circle cx="32" cy="5" r="6" fill="#14213d"/></g><path d="M102 92q8 9 16 0z" fill="#fff" stroke="#14213d" stroke-width="3.5" stroke-linejoin="round"/><path d="M18 122h184l-8 14.0 8 14.0H18l8 -14.0z" fill="#14213d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="142" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="14.5" fill="#fff" stroke="#14213d" stroke-width="4">INSPIRA, SEGURA…</text><text x="110" y="181" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="31" fill="#fff" stroke="#14213d" stroke-width="8">E PULA!</text></g></svg>
+\ No newline at end of file
+diff --git a/fig/rad/cvquarta.svg b/fig/rad/cvquarta.svg
+new file mode 100644
+index 0000000..e386af3
+--- /dev/null
++++ b/fig/rad/cvquarta.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220"><defs><radialGradient id="g" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#ffc9a3"/><stop offset="1" stop-color="#e0592a"/></radialGradient><pattern id="h" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.6" fill="#fff" fill-opacity=".18"/></pattern><filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="6" result="o"/><feFlood flood-color="#fff"/><feComposite in2="o" operator="in" result="b"/><feGaussianBlur in="o" stdDeviation="4" result="s"/><feOffset in="s" dy="5" result="s2"/><feFlood flood-color="#000" flood-opacity=".3"/><feComposite in2="s2" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#d)" transform="rotate(4 110 110)"><circle cx="110" cy="110" r="98" fill="url(#g)" stroke="#14213d" stroke-width="6"/><circle cx="110" cy="110" r="98" fill="url(#h)"/><rect x="68" y="30" width="84" height="88" rx="10" fill="#fff" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M68 40a10 10 0 0 1 10-10h64a10 10 0 0 1 10 10v14H68z" fill="#ff4d8d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M88 24v12M132 24v12" stroke="#14213d" stroke-width="7" stroke-linecap="round"/><path d="M92 76h12M116 76h12" stroke="#14213d" stroke-width="5" stroke-linecap="round"/><path d="M103 94q7-6 14 0" fill="none" stroke="#14213d" stroke-width="4.5" stroke-linecap="round"/><path d="M130 84q6 8 0 11-6-3 0-11z" fill="#5ad1ff" stroke="#14213d" stroke-width="2.5"/><path d="M150 42q8 6.0 0 12q-8 6.0 0 12q8 6.0 0 12q-8 6.0 0 12q8 6.0 0 12" fill="none" stroke="#14213d" stroke-width="9" stroke-linecap="round"/><path d="M150 42q8 6.0 0 12q-8 6.0 0 12q8 6.0 0 12q-8 6.0 0 12q8 6.0 0 12" fill="none" stroke="#37d67a" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="112" r="3.4" fill="#ffc21a"/><rect x="58.5" y="116.8" width="8" height="5" rx="1.2" fill="#fff" transform="rotate(47 62 119)"/><rect x="40.5" y="95.8" width="8" height="5" rx="1.2" fill="#37d67a" transform="rotate(94 44 98)"/><circle cx="174" cy="114" r="3.4" fill="#5ad1ff"/><rect x="162.5" y="95.8" width="8" height="5" rx="1.2" fill="#ff7eb0" transform="rotate(8 166 98)"/><rect x="178.5" y="89.8" width="8" height="5" rx="1.2" fill="#ffc21a" transform="rotate(55 182 92)"/><path d="M20 126h180l-8 17.0 8 17.0H20l8 -17.0z" fill="#14213d" stroke="#14213d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><text x="110" y="149" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="17" fill="#fff" stroke="#14213d" stroke-width="4">QUARTA-FEIRA:</text><text x="110" y="179" font-family="'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round" letter-spacing="-.5" font-size="17.5" fill="#ffe27a" stroke="#14213d" stroke-width="5">CADÊ O CAFÉ?</text></g></svg>
+\ No newline at end of file
+diff --git a/styles.css b/styles.css
+index 6335989..0c71357 100644
+--- a/styles.css
++++ b/styles.css
+@@ -5057,3 +5057,18 @@ main.feed>.idc,main.feed>:is(.retroinv,.oi){margin:14px 18px}main.feed .atfil{pa
+ .sheet.plf{width:480px;max-width:480px;height:auto;max-height:min(92vh,780px);border-radius:24px;overflow:hidden auto}.sheet.plf .grab{display:none}.sheet.plf .plpe{margin-top:8px}.plhero,.plart{border-radius:24px 24px 0 0}
+ .plpasso{position:absolute;top:92px;z-index:4;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--card);color:var(--text);box-shadow:0 2px 8px rgba(10,20,40,.25)}.plpasso.a{left:14px}.plpasso.a svg{transform:rotate(180deg)}.plpasso.p{right:14px}.plpasso[hidden]{display:none!important}
+ }
++
++/* ===== CARNAVAL (temporadas.js): só enfeite, só no celular e só na temporada ===== */
++.tmpnome.cnn{color:#b0166a}html[data-theme=dark] .tmpnome.cnn{color:#ff8fc4}
++html:root .tmpb.cnm{filter:none;left:calc(100% - 1px);top:-9px;width:25px;height:19px;filter:none;animation:cnm 2.4s ease-in-out infinite}
++.cns{position:absolute;left:-15px;top:-7px;width:11px;height:38px;fill:none;stroke:#ff4d8d;stroke-width:2.4;stroke-linecap:round;pointer-events:none}
++html:root .tmpb.cnp{width:5px;height:4px;border-radius:1px;filter:none;background:#37d67a}html:root .tmpb.cnp.a{left:-4px;top:-8px;transform:rotate(30deg)}html:root .tmpb.cnp.b{left:30px;top:-9px;width:4px;height:4px;border-radius:50%;background:#35b6ff}html:root .tmpb.cnp.c{left:-20px;top:34px;background:#ffb300}html:root .tmpb.cnp.d{left:62px;top:-8px;background:#8b3ddb}html:root .tmpb.cnp.e{left:calc(100% + 28px);top:14px;width:4px;height:4px;border-radius:50%;background:#ff4d8d;animation-delay:.7s}
++@keyframes cnm{50%{transform:rotate(9deg) translateY(1px)}}@media (prefers-reduced-motion:reduce){.tmpb.cnm{animation:none}}
++html:root main.feed .cnf{margin:12px;border:0;border-radius:16px;color:#fff;background:radial-gradient(circle at 12% 88%,#ffc21a 0 2.5px,transparent 3px),radial-gradient(circle at 47% 9%,#5ad1ff 0 2.5px,transparent 3px),radial-gradient(circle at 72% 90%,#37d67a 0 2.5px,transparent 3px),radial-gradient(circle at 93% 84%,#ffc21a 0 2px,transparent 2.5px),radial-gradient(circle at 4% 14%,#ff9ac4 0 2.5px,transparent 3px),linear-gradient(100deg,#4a1690,#a5156f 70%,#c22f4a)}
++.cnf .atvg{flex-wrap:nowrap;padding:12px 0 12px 12px}.cnch{flex:none;display:grid;place-items:center;width:52px;height:44px;border-radius:7px;background:#071426;border:1.5px solid #e9f5ff;transform:rotate(-5deg)}.cnch svg{width:40px}.cnch svg path{fill:#cfeaff;stroke:#071426;stroke-width:3}.cnch svg ellipse{fill:#071426}
++html:root .cnf .atvg .atvt b{font-size:15.5px;font-weight:750}html:root .cnf .atvg .atvt small{max-width:none;color:#fff;font-size:13px}html:root .cnf .atvb{background:#fff;color:#7a1266}html:root .cnf .atvx{align-self:center;margin:0;color:#fff}
++.atv:has(>.cne){position:relative}.cne{position:absolute;right:46px;top:-9px;width:108px;height:18px;fill:none;stroke-width:2.6;stroke-linecap:round;pointer-events:none}
++.tmpfa.cnfa i:nth-child(3n){background:#ff4d8d}.tmpfa.cnfa i:nth-child(3n+1){background:#37d67a}
++.cnfs{display:grid;gap:8px}.cnfs button{min-height:48px;padding:10px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-size:15px;line-height:1.3;text-align:left}.cnfs button.on{border:2px solid var(--blue);padding:9px 13px;font-weight:650}.cnou{margin:2px 2px -6px}
++.tmpls{list-style:none;margin:0;padding:2px 0 10px;border-bottom:1px solid var(--line)}.tmpls li{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px}.tmpls svg{flex:none;width:28px;height:22px}.tmpls span{flex:1}.tmpls small{display:block;font-size:13px}.tmpls em{padding:3px 10px;border-radius:12px;background:var(--blue);color:#fff;font-size:12.5px;font-weight:650;font-style:normal}.tmpls.off{opacity:.5}
++@media (max-width:374px){html:root .tmpb.cnp.e{display:none}}
+diff --git a/temporadas.js b/temporadas.js
+index 2cce769..a6565d3 100644
+--- a/temporadas.js
++++ b/temporadas.js
+@@ -9,17 +9,31 @@
+      efeito qual enfeite usar. Sem efeito (null), a temporada fica só na lista: nada muda no app */
+ export const TEMPORADAS = [
+   { id: 'ano-novo', dia: '12-31', dias: 2, de: '12-29', ate: '01-02', meio: 1, contagem: true, efeito: 'fogos', topo: 'Feliz {ano}', frase: 'Um ano de paz e conquistas para toda a radiologia.' },
++  /* Carnaval: a data muda todo ano, então ela é calculada pela Páscoa. Dias contados a partir do sábado. Liga e desliga pelo relógio do celular.
++     2027: liga quarta 3/2 à meia-noite; dias de Carnaval 6 a 9/2; desliga na quarta-feira de cinzas, 10/2, ao meio-dia */
++  { id: 'carnaval', pascoa: true, de: -3, dias: 4, ate: 4.5, efeito: 'confete', topo: 'Carnaval {ano}', frase: 'Neste bloco, quem puxa é o raio-X.', frases: ['Neste bloco, quem puxa é o raio-X.', 'O bloco passa, o plantão continua.', 'Minha fantasia de hoje: avental de chumbo.', 'Um Carnaval de alegria e bom descanso para todos.'] },
+   /* exemplos: entram na lista, mas ainda não têm efeito */
+   { id: 'natal', dia: '12-25', dias: 1, de: '12-01', ate: '12-27', meio: 7, efeito: null, topo: 'Feliz Natal', frase: '' },
+   { id: 'festa-junina', dia: '06-24', dias: 1, de: '06-01', ate: '06-30', meio: 7, efeito: null, topo: 'Arraiá do UniRad', frase: '' },
+ ];
+ const DIA = 864e5, MANAUS = 4 * 36e5;
+ const data = (md, ano) => Date.UTC(ano, +md.slice(0, 2) - 1, +md.slice(3)) + MANAUS; /* meia-noite de Manaus */
++/* sábado de Carnaval: 50 dias antes da Páscoa (conta gregoriana) */
++export function sabadoCarnaval(a) {
++  const c = Math.floor(a / 100), g = a % 19, h = (c - (c >> 2) - Math.floor((8 * c + 13) / 25) + 19 * g + 15) % 30, i = h - Math.floor(h / 28) * (1 - Math.floor(29 / (h + 1)) * Math.floor((21 - g) / 11)), j = (a + (a >> 2) + i + 2 - c + (c >> 2)) % 7, l = i - j, m = 3 + Math.floor((l + 40) / 44), d = l + 28 - 31 * (m >> 2);
++  return new Date(a, m - 1, d - 50);
++}
++const local = (s, n) => new Date(s.getFullYear(), s.getMonth(), s.getDate() + Math.floor(n), (n % 1 + 1) % 1 * 24).getTime(); /* relógio do celular */
++function movel(t, agora) {
++  const ano = new Date(agora).getFullYear(), s = sabadoCarnaval(ano), de = local(s, t.de), ate = local(s, t.ate); if (agora < de || agora >= ate) return null;
++  return { ...t, topo: t.topo.replace('{ano}', ano), ano, fase: agora >= local(s, t.dias) ? 4 : agora >= s.getTime() ? 3 : 1, vira: 0, ate, chave: `${t.id}-${ano}` };
++}
+ /* a temporada de agora, ou null. fase: 1 começo, 2 contagem, 3 dia principal, 4 despedida. ano: o ano que chega (no Ano Novo) */
+ export function temporadaDe(agora = Date.now(), lista = TEMPORADAS) {
++  for (const t of lista) if (t.pascoa && t.efeito && !t.desligada) { const q = movel(t, agora); if (q) return q; }
+   const hoje = new Date(agora - MANAUS).getUTCFullYear();
+   for (const base of [hoje, hoje - 1]) for (const t of lista) {
+-    if (!t.efeito || t.desligada) continue;
++    if (!t.efeito || t.desligada || t.pascoa) continue;
+     const dia = data(t.dia, base), fim = data(t.ate, t.ate < t.de ? base + 1 : base) + DIA;
+     if (agora < data(t.de, base) || agora >= fim) continue;
+     const ano = base + 1, fase = agora >= dia + t.dias * DIA ? 4 : agora >= dia ? 3 : agora >= dia - t.meio * DIA ? 2 : 1;
+@@ -150,3 +164,62 @@ export function fogosLogos(host, { src, focos = [[0.27, 0.27, 0], [0.75, 0.2, 90
+   const vigia = parado && setInterval(() => { if (!c.isConnected) { clearInterval(vigia); return A.forEach((a) => a.cancel()); } const p = parado(); if (p === on) { on = !p; A.forEach((a) => (p ? a.pause() : a.playState === 'paused' && a.play())); } }, 100);
+   Promise.all(A.map((a) => a.finished)).catch(() => {}).then(() => { clearInterval(vigia); c.remove(); if (fim) fim(); }); return c;
+ }
++
++
++/* ===== CARNAVAL: confete, serpentina e a máscara na chapa. Tudo desenhado por código ===== */
++export const CVC = ['#ffc21a', '#ff4d8d', '#37d67a', '#35b6ff', '#8b3ddb'];
++export const MASCARA = 'M-60-14Q-34-32 0-12Q34-32 60-14Q63 22 34 27Q13 29 0 9Q-13 29-34 27Q-63 22-60-14Z';
++export const PENAS = [[-44, -34, 36], [44, 34, 36], [-24, -18, 42], [24, 18, 42], [0, 0, 46]];
++const pena = (h) => `M0 0Q-13-${h * 0.55} 0-${h}Q13-${h * 0.55} 0 0z`;
++/* máscara pequena, para o topo e os cartões */
++export const mascaraSvg = (cls = '') => `<svg class="${cls}" viewBox="-72 -74 144 108" aria-hidden="true">${PENAS.map(([x, r, h], i) => `<path transform="translate(${x} -16) rotate(${r})" d="${pena(h)}" fill="${['#ffc21a', '#ffc21a', '#37d67a', '#37d67a', '#ff4d8d'][i]}"/>`).join('')}<path d="${MASCARA}" fill="#8b3ddb"/><ellipse cx="-30" cy="4" rx="14" ry="9" fill="#fff"/><ellipse cx="30" cy="4" rx="14" ry="9" fill="#fff"/></svg>`;
++function serpentina(x, px, py, comp, amp, volta, cor, larg) {
++  x.save(); x.lineCap = 'round'; x.lineWidth = larg; x.strokeStyle = cor; x.beginPath();
++  for (let i = 0; i <= 80; i++) { const k = i / 80, a = k * volta * 6.283, X = px + Math.sin(a) * amp * (0.5 + k * 0.5), Y = py + k * comp + Math.cos(a) * amp * 0.45; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }
++  x.stroke(); x.strokeStyle = 'rgba(255,255,255,.28)'; x.lineWidth = larg * 0.28; x.stroke(); x.restore();
++}
++function confeteParado(x, W, H, n, s, livre) {
++  const q = sorte(s); for (let i = 0; i < n; i++) { const X = q() * W, Y = q() * H, t = W * (0.008 + q() * 0.009), g = q() * 6.3, c = ['#ffc21a', '#ffffff', '#37d67a', '#5ad1ff', '#ff9ac4'][i % 5]; if (livre(X, Y)) continue; x.save(); x.translate(X, Y); x.rotate(g); x.fillStyle = c; if (i % 3) x.fillRect(-t, -t * 0.55, t * 2, t * 1.1); else { x.beginPath(); x.arc(0, 0, t * 0.8, 0, 7); x.fill(); } x.restore(); }
++}
++/* a chapa: a máscara "radiografada", com o marcador de lado */
++function chapa(x, cx, cy, w, ang) {
++  const h = w * 0.8, k = w / 190; x.save(); x.translate(cx, cy); x.rotate(ang); x.shadowColor = 'rgba(20,4,50,.5)'; x.shadowBlur = w * 0.06; x.shadowOffsetY = w * 0.025;
++  x.fillStyle = '#071426'; x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, w * 0.045); x.fill(); x.shadowColor = 'transparent'; x.lineWidth = w * 0.012; x.strokeStyle = '#e9f5ff'; x.stroke();
++  const g = x.createRadialGradient(0, 0, 0, 0, 0, w * 0.5); g.addColorStop(0, 'rgba(110,180,235,.38)'); g.addColorStop(1, 'rgba(110,180,235,0)'); x.fillStyle = g; x.fillRect(-w / 2, -h / 2, w, h);
++  x.fillStyle = '#f2fbff'; x.textAlign = 'left'; x.font = `800 ${w * 0.075}px ${SANS}`; x.fillText('D', -w * 0.44, -h * 0.36);
++  x.scale(k, k); x.translate(0, 16); x.lineJoin = 'round';
++  for (const [a, r, b] of PENAS) { x.save(); x.translate(a, -16); x.rotate(r * Math.PI / 180); const p = new Path2D(pena(b)), q = x.createLinearGradient(0, 0, 0, -b); q.addColorStop(0, 'rgba(200,232,255,.15)'); q.addColorStop(1, 'rgba(200,232,255,.5)'); x.fillStyle = q; x.fill(p); x.strokeStyle = 'rgba(225,244,255,.85)'; x.lineWidth = 1.6; x.stroke(p); x.beginPath(); x.moveTo(0, -4); x.lineTo(0, -b + 6); x.lineWidth = 1.1; x.stroke(); x.restore(); }
++  const m = new Path2D(MASCARA), q = x.createLinearGradient(0, -25, 0, 28); q.addColorStop(0, 'rgba(238,249,255,.9)'); q.addColorStop(1, 'rgba(150,200,240,.5)'); x.fillStyle = '#071426'; x.fill(m); x.fillStyle = q; x.fill(m); x.strokeStyle = '#fff'; x.lineWidth = 2.4; x.stroke(m);
++  for (const e of [-30, 30]) { x.beginPath(); x.ellipse(e, 4, 14, 9, 0, 0, 7); x.fillStyle = '#071426'; x.fill(); x.lineWidth = 1.6; x.stroke(); } x.restore();
++}
++/* o cartão de Carnaval: mesmos tamanhos do de Ano Novo. Nenhum dado da pessoa: só a frase */
++export function arteCarnaval({ ano, frase, formato, marca }) {
++  const fd = formato === 'feed', W = 1080, H = fd ? 1350 : 1920, [c, x] = tela(W, H), cx = W / 2, Y = fd ? [390, 800, 925, 1030, 1210] : [610, 1110, 1262, 1390, 1620], w = fd ? 620 : 740;
++  const g = x.createLinearGradient(0, 0, W * 0.5, H); g.addColorStop(0, '#3a1280'); g.addColorStop(0.55, '#a5156f'); g.addColorStop(1, '#d8432a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
++  const lz = x.createRadialGradient(cx, Y[0], 0, cx, Y[0], W * 0.75); lz.addColorStop(0, 'rgba(255,170,220,.4)'); lz.addColorStop(1, 'rgba(255,170,220,0)'); x.fillStyle = lz; x.fillRect(0, 0, W, H);
++  const a = fd ? 0.72 : 1; serpentina(x, 90, -30, 760 * a, 46, 5, '#ffc21a', 20); serpentina(x, 250, -40, 300 * a, 36, 2.6, '#35b6ff', 17); serpentina(x, W - 90, -30, 690 * a, 46, 4.6, '#37d67a', 20); serpentina(x, W - 260, -40, 260 * a, 36, 2.3, '#ff7eb0', 17);
++  confeteParado(x, W, H, fd ? 130 : 180, 29, (X, Y0) => Y0 > Y[1] - 160 && Y0 < Y[4] + 80 && X > 110 && X < W - 110);
++  chapa(x, cx, Y[0], w, -0.05);
++  x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(40,5,60,.55)'; x.shadowBlur = 18; x.font = `900 ${fd ? 160 : 186}px ${SANS}`; x.fillText('Carnaval', cx, Y[1]); x.fillStyle = '#ffd84d'; x.font = `900 ${fd ? 118 : 138}px ${SANS}`; x.fillText(String(ano), cx, Y[2]);
++  const { l, f } = linhas(x, frase, 720, fd ? 48 : 56); x.fillStyle = '#fff'; l.forEach((s, i) => x.fillText(s, cx, Y[3] + i * f * 1.3));
++  x.font = `700 34px ${SANS}`; const lg = x.measureText('unirad.app.br').width, b = cx - (lg + 72) / 2; if (marca) x.drawImage(marca, b, Y[4], 56, 56); x.textAlign = 'left'; x.fillText('unirad.app.br', b + 72, Y[4] + 40); return c;
++}
++/* confete e serpentina em movimento: um desenho só, até 120 papéis. Estoura do logo (uma vez) ou cai sem parar (status aberto).
++   Para sozinho no fim, quando sai da tela e com o status pausado, como os fogos */
++export function confetes(cv, { ms = 2600, repete = false, parado = null, fim = null } = {}) {
++  const W = cv.clientWidth, H = cv.clientHeight, x = cv.getContext('2d'), k = Math.min(2, window.devicePixelRatio || 1); if (!W || !H || !x) return fim && fim();
++  cv.width = Math.round(W * k); cv.height = Math.round(H * k); x.scale(k, k); let t = 0, antes = 0; const r = Math.random, z = Math.max(0.5, Math.min(1, W / 390)), n = repete ? Math.round(34 * z) : 120;
++  const p = Array.from({ length: n }, (_, i) => ({ c: CVC[i % 5], t: (4 + r() * 4) * z, g: r() * 6.3, vg: (r() - 0.5) * 0.02, b: r() * 6.3, x: repete ? r() * W : W / 2 + (r() - 0.5) * 90, y: repete ? -r() * H * 1.1 : 50, vx: (r() - 0.5) * 1.15, vy: repete ? 0.07 + r() * 0.06 : -0.1 + r() * 0.75, f: i % 3 }));
++  const fitas = repete ? [] : [[0.1, 0], [0.9, 120], [0.3, 320], [0.72, 420]].map(([a, at], i) => ({ x: a * W, at, c: CVC[(i * 2 + 1) % 5] }));
++  const quadro = (agora) => {
++    if (!cv.isConnected) return; const dt = antes ? Math.min(60, agora - antes) : 0; antes = agora; if (parado && parado()) return requestAnimationFrame(quadro);
++    t += dt; x.clearRect(0, 0, W, H); if (!repete && t > ms) return fim && fim(); const some = repete ? 1 : Math.min(1, (ms - t) / 500), a = (1 - Math.exp(-t * 0.0035)) / 0.0035;
++    x.globalAlpha = some; for (const s of fitas) { const e = t - s.at; if (e > 0) serpentina(x, s.x + Math.sin(e / 300) * 6, -140 + e * 0.16, Math.min(190, e * 0.3), 15, 3.4, s.c, 7); }
++    for (const q of p) {
++      const X = repete ? q.x + Math.sin(t / 500 + q.b) * 14 : q.x + q.vx * a + Math.sin(t / 260 + q.b) * 7, Y = repete ? ((q.y + q.vy * t + H * 1.1) % (H * 1.1)) - H * 0.05 : q.y + q.vy * a + 0.00006 * t * t;
++      x.save(); x.translate(X, Y); x.rotate(q.g + q.vg * t); x.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(t / 190 + q.b))); x.fillStyle = q.c; if (q.f) x.fillRect(-q.t, -q.t * 0.55, q.t * 2, q.t * 1.1); else { x.beginPath(); x.arc(0, 0, q.t * 0.75, 0, 7); x.fill(); } x.restore();
++    }
++    requestAnimationFrame(quadro);
++  };
++  requestAnimationFrame(quadro);
++}
+diff --git a/worker/figs.js b/worker/figs.js
+index b462d6d..467ec82 100644
+--- a/worker/figs.js
++++ b/worker/figs.js
+@@ -14,6 +14,14 @@ export const FIG_NOMES = {
+   anmeia: 'Meia-noite',
+   anbrinde: 'Um brinde',
+   anvirada: 'Plantão na virada',
++  cvchapa: 'Raio-X do Carnaval',
++  cvbloco: 'Bloco do raio-X',
++  cvpula: 'Inspira, segura e pula',
++  cvavental: 'Fantasia do dia: avental',
++  cvconfete: 'É confete, não artefato',
++  cvplantao: 'Plantão de Carnaval',
++  cvfolga: 'Folga de Carnaval',
++  cvquarta: 'Quarta-feira: cadê o café?',
+   anpiso: 'Meta 2027: piso justo',
+   anvida: 'Ano novo, vida nova',
+   anconta: '3, 2, 1…',
+@@ -25,7 +33,7 @@ export const FIG_NOMES = {
+   plhoje: 'No plantão hoje', plnoite: 'Plantão noturno (coruja)', plfolga: 'Folga: avental descansando', plvivi: 'Sobrevivi ao plantão (bateria)', /* pacote Plantão */
+   bicafe: 'O café esfriou', bichassi: 'Chassi sumiu', bilaudo: 'Cadê o laudo? (esperando)', biextra: 'Plantão extra', biposic: 'Posição perfeita de primeira', bicolega: 'Colega salvou o dia', /* pacote Bingo do plantão */
+ };
+-export const FIG_GRATIS = ['plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe', 'anfeliz', 'anchapa', 'anfogos', 'anmeia', 'anbrinde', 'anvirada', 'anpiso', 'anvida', 'anconta', 'anestrela', 'anprimeiro', 'anpaz', 'anrespira', 'anfolga', 'plhoje', 'plnoite', 'plfolga', 'plvivi', 'bicafe', 'bichassi', 'bilaudo', 'biextra', 'biposic', 'bicolega'];
++export const FIG_GRATIS = ['cvchapa', 'cvbloco', 'cvpula', 'cvavental', 'cvconfete', 'cvplantao', 'cvfolga', 'cvquarta', 'plantao', 'raiox', 'tomografia', 'ressonancia', 'unida', 'cafe', 'anfeliz', 'anchapa', 'anfogos', 'anmeia', 'anbrinde', 'anvirada', 'anpiso', 'anvida', 'anconta', 'anestrela', 'anprimeiro', 'anpaz', 'anrespira', 'anfolga', 'plhoje', 'plnoite', 'plfolga', 'plvivi', 'bicafe', 'bichassi', 'bilaudo', 'biextra', 'biposic', 'bicolega'];
+ export const FIG_PLUS = ['chassi', 'kvmas', 'rosa', 'avental', 'fratura', 'repete', 'noturno', 'colega', 'marcador', 'nota10'];
+ /* comentário com figurinha: guardado no próprio texto do comentário como [fig:chave] (sem coluna nova no banco) */
+ export const FIG_MARCA = /^\[fig:([a-z0-9]{2,20})\]$/;
+diff --git a/worker/index.js b/worker/index.js
+index d6ca6b2..41fdff8 100644
+--- a/worker/index.js
++++ b/worker/index.js
+@@ -2035,8 +2035,8 @@ async function hasSld(env) { if (!sldOk) { try { await env.DB.prepare('SELECT 1
+ async function hasCnt(env) { if (!cntOk) { try { await env.DB.prepare('SELECT 1 FROM story_contagem_avisos LIMIT 0').all(); cntOk = true; } catch { /* 0052 ainda não aplicada */ } } return cntOk; }
+ const SLD_OFF = 'O deslizante de emoji ainda não está disponível.', CNT_OFF = 'A contagem regressiva ainda não está disponível.', CNT_MAX = 90 * 86400000;
+ const RAD_PLUS = /^rad:(chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10)$/; /* pacote extra: só Plus */
+-const RAD_FIG = /^rad:(bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
+-const RAD_GRATIS = /^rad:(bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…), as do Plantão (pl…), as do Bingo (bi…) e 5 da radiologia */
++const RAD_FIG = /^rad:(cvchapa|cvbloco|cvpula|cvavental|cvconfete|cvplantao|cvfolga|cvquarta|bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|chassi|kvmas|rosa|avental|fratura|repete|noturno|colega|marcador|nota10|plantao|raiox|tomografia|ressonancia|unida|piso|protecao|tecnico|cafe|naosemexa|respira|dosimetro|sobrevivi|posicionamento|sextou|orgulho|folga|laudo|bora|segunda)$/; /* figurinhas da radiologia: só com plano (conferido em createStory) */
++const RAD_GRATIS = /^rad:(cvchapa|cvbloco|cvpula|cvavental|cvconfete|cvplantao|cvfolga|cvquarta|bicafe|bichassi|bilaudo|biextra|biposic|bicolega|plhoje|plnoite|plfolga|plvivi|anfeliz|anchapa|anfogos|anmeia|anbrinde|anvirada|anpiso|anvida|anconta|anestrela|anprimeiro|anpaz|anrespira|anfolga|plantao|raiox|tomografia|ressonancia|unida)$/; /* liberadas para todo mundo: as de Ano Novo (an…), as do Plantão (pl…), as do Bingo (bi…) e 5 da radiologia */
+ const emoOk = (v) => { const e = typeof v === 'string' ? v.trim() : ''; if (RAD_FIG.test(e)) return e; return e && e.length <= 16 && !/[<>&"'\s]/.test(e) && /\p{Extended_Pictographic}/u.test(e) ? e : ''; };
+ /* denúncia (status, comentário, pergunta): motivos fixos, sem texto livre; vai para o Painel (Problemas e sugestões) como "denuncia" */
+ /* "Qual o motivo?" de perfil, post e comentário */
+@@ -2385,14 +2385,14 @@ function storyStickers(b, foto, post = false) {
+   }
+   const men = [...new Set((Array.isArray(b.men) ? b.men : []).filter((y) => typeof y === 'string' && UUID_RE.test(y)))].slice(0, 10);
+   if (!out.length && !men.length) return null;
+-  const js = JSON.stringify({ w: num(b.w, 100, 4000), h: num(b.h, 100, 8000), items: out, ...(men.length ? { men } : {}), ...(foto && b.fx === 'fogos' ? { fx: 'fogos' } : {}), ...(foto && b.rev ? { rev: 1 } : {}) }); /* rev: "Revelar a chapa" (quem vê segura para a foto aparecer) */ /* fx: cartão de data especial; o app solta os fogos por cima da foto */
++  const js = JSON.stringify({ w: num(b.w, 100, 4000), h: num(b.h, 100, 8000), items: out, ...(men.length ? { men } : {}), ...(foto && ['fogos', 'confete'].includes(b.fx) ? { fx: b.fx } : {}), ...(foto && b.rev ? { rev: 1 } : {}) }); /* rev: "Revelar a chapa" (quem vê segura para a foto aparecer) */ /* fx: cartão de data especial; o app solta os fogos por cima da foto */
+   if (js.length > STK_MAX) throw bad('Adesivos demais neste status.');
+   return js;
+ }
+ /* o que a tela recebe: os adesivos sem a lista de marcados */
+ function stickersOut(v) {
+   if (!v) return null;
+-  try { const o = JSON.parse(v); const it = o && Array.isArray(o.items) ? o.items.filter((x) => x.k !== 'venda') : []; /* o botão de venda sai à parte, e só com o plano valendo (vendaOut) */ return it.length ? { w: o.w, h: o.h, items: it, ...(o.fx === 'fogos' ? { fx: o.fx } : {}), ...(o.rev ? { rev: 1 } : {}) } : null; } catch { return null; }
++  try { const o = JSON.parse(v); const it = o && Array.isArray(o.items) ? o.items.filter((x) => x.k !== 'venda') : []; /* o botão de venda sai à parte, e só com o plano valendo (vendaOut) */ return it.length ? { w: o.w, h: o.h, items: it, ...(['fogos', 'confete'].includes(o.fx) ? { fx: o.fx } : {}), ...(o.rev ? { rev: 1 } : {}) } : null; } catch { return null; }
+ }
+ 
+ async function createStory(req, env, user) {
