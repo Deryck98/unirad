@@ -2620,11 +2620,15 @@ async function abreLoja(id) {
 }
 /* ===== PATROCINADO =====
    Feed: o 1º anúncio depois do 4º post e os próximos a cada 11, até 5 por dia, somando o status (quem escolhe é o servidor). Sem anúncio, o espaço não existe.
+   Região com 1 a 4 publicações (a lista acaba antes do lugar dele): um anúncio só, logo depois da última. O que volta continua precisando das 10.
    Anúncio que volta (d.volta: a pessoa curtiu, comentou, abriu ou tocou) fica depois de 10 publicações, no mínimo. Quem anuncia vê o próprio (d.meu).
    Publicação anunciada entra na lista como o post que é (curtir e comentar funcionam); curso e produto da Loja viram um cartão próprio, com p.ad. */
 const anK = () => ui.user && (atuOn() ? 'unirad' : ui.user.id), anTem = () => Store.mode === 'api' && ui.user && ui.cat === 'tudo';
 const anDoFeed = (d) => ({ ...(d.post ? { ...d.post, ad: { ...d, post: true } } : { id: 'ad-' + d.id, ad: d, author: d.author, authorId: d.authorId, authorAvatar: d.avatar, authorVerified: d.verified, authorVerde: d.verde, official: d.official, text: '', comments: [], cat: 'geral', t: 0 }) });
 const anJunto = (ads) => (p) => ads.filter((x) => x.ad.antes === p.id).map(postCard).join('');
+const AN_LUGAR = 4; /* quantas publicações vêm antes do 1º anúncio */
+/* a lista inteira da região cabe antes do lugar do anúncio (1 a 4 publicações e mais nada para carregar) */
+const anCurta = () => { const n = ui.posts.filter((p) => !p.ad).length; return !ui.more && ui.view !== 'seguindo' && n > 0 && n <= AN_LUGAR; };
 /* põe na lista os anúncios que ainda não têm lugar. de: só daqui para baixo; novo: a lista acabou de chegar (nada na tela ainda) */
 function anPoe(de = 0, novo = false) {
   const A = ui.an; if (!anTem() || !A || A.k !== anK() || !ui.posts) return 0;
@@ -2632,8 +2636,15 @@ function anPoe(de = 0, novo = false) {
   for (const d of A.l) {
     const ja = L().findIndex((p) => p.ad && p.ad.id === d.id); if (ja >= 0) { pos = ja + 12; continue; }
     if (A.vistos.has(d.id)) continue;
-    let k = Math.max(pos || (d.volta ? 10 : 4), de); while (k < L().length && (!longe(L()[k].id) || L()[k].ad)) k++;
-    if (k >= L().length) break;
+    let k = Math.max(pos || (d.volta ? 10 : AN_LUGAR), de); while (k < L().length && (!longe(L()[k].id) || L()[k].ad)) k++;
+    if (k >= L().length) {
+      if (pos || d.volta || !anCurta()) break;
+      const u = L()[L().length - 1], c = anDoFeed(d), j = L().findIndex((p) => p.id === c.id);
+      if (!novo && scrollY > 10 && !longe(u.id)) break; /* já está lendo o fim da lista: nada pula na tela, entra na próxima abertura */
+      if (j === 0 || (j > 0 && !longe(c.id))) continue;
+      if (j > 0) L().splice(j, 1);
+      c.ad.antes = null; L().push(c); pos = L().length + 11; n++; continue; /* antes null = depois da última publicação */
+    }
     const c = anDoFeed(d), j = L().findIndex((p) => p.id === c.id); /* a mesma publicação já está no feed: ela é que vira o anúncio */
     if (j >= 0) { if (j === 0 || j < de || !longe(c.id)) continue; if (j === k) k++; if (k >= L().length) break; L().splice(j, 1); if (j < k) k--; }
     c.ad.antes = L()[k].id; L().splice(k, 0, c); pos = k + 12; n++;
@@ -6298,7 +6309,7 @@ function ofcSuggest() {
   try { if (localStorage.getItem(OFC_SG_KEY)) return ''; } catch { /* ignorado */ }
   return `<section class="ofcsg" aria-label="Sugestão: seguir o UniRad"><button class="ofcsgp" data-action="view-user" data-id="unirad"><span class="avofc">${logo(40, 'sg')}</span><span><b>UniRad${obadgeS()}</b><small class="muted">Siga a conta oficial para receber as novidades do app.</small></span></button><button class="btn small${ui.ofcSeg ? ' out' : ''}" data-action="ofc-follow">${ui.ofcSeg ? 'Seguindo' : 'Seguir'}</button><button class="ghost ofcsgx" data-action="ofc-sg-hide" aria-label="Dispensar sugestão">${ic('x', 16)}</button></section>`;
 }
-const feedCards = (posts) => (posts.length ? feedCel(posts) : '');
+const feedCards = (posts) => (posts.some((p) => !p.ad) ? feedCel(posts) : '');
 /* ===== INÍCIO LIMPO (celular; desde a v383, computador também): no topo só os status, as abas de região e as publicações =====
    Tudo o que era cartão no topo entra no meio do feed, um por vez. O número é a publicação depois da qual o cartão aparece */
 const avisoCartao = () => [oiConvite() || retroConvite(), emailCartao() || installBar()].filter(Boolean); /* no máximo dois, em lugares diferentes do feed */
@@ -6309,7 +6320,7 @@ function feedCel(posts) {
   const n = posts.length, [a1, a2] = atvDoDia(), cd = cdCartao(), cx = (h, c = '') => (h ? `<div class="fins${c}">${h}</div>` : ''), L = {}, av = avisoCartao();
   for (const [k, h] of [[1, cd], [cd ? 5 : 1, av[0]], [cd ? 9 : 5, av[1]], [2, csInicio()], [3, atvCartao(a1)], [6, cx(ofcSuggest())], [7, regSemana()], [8, cx(gInicio(), ' gfins')], [10, niverConvite()], [11, cx(trendBar())], [12, atrasoNoFeed()], [13, cx(suggestBar())]]) if (h) L[Math.min(k, n)] = (L[Math.min(k, n)] || '') + h;
   if (n >= 15) L[15] = atvCartao(a2) + (L[15] || '');
-  return posts.map((p, i) => an(p) + postCard(p) + (L[i + 1] || '')).join('');
+  return posts.map((p, i) => an(p) + postCard(p) + (i === n - 1 ? an({ id: null }) : '') + (L[i + 1] || '')).join('');
 }
 /* sem nenhuma publicação para mostrar: os cartões vêm antes do convite para publicar */
 const feedNada = () => cdCartao() + avisoCartao().join('') + atvCartao(atvDoDia()[0]) + atrasoNoFeed() + (ui.view === 'seguindo' ? segVazio() : catEmpty());
