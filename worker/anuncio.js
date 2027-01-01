@@ -60,8 +60,10 @@ const itemDe = (stickers) => { if (!stickers || !stickers.includes('"venda"')) r
 export function vendaOut(r) {
   if (!r.adok && r.meu && !r.anon && r.aonde === null) { const e = itemDe(r.stickers); return e && e.o ? { vendaEspera: true } : {}; } /* só o dono sabe que o endereço espera conferência */
   const x = r.adok && !r.anon ? itemDe(r.stickers) : null; if (!x) return {};
-  if (x.d === 'loja') return { venda: { t: 'Ver na Loja', d: 'loja', p: x.p } };
-  return { venda: { t: VENDA_TEXTOS[x.t] || VENDA_TEXTOS[0], d: x.d, ...(x.d === 'curso' ? { c: x.c } : { u: x.d === 'zap' ? zapLink(x.u) : x.u }) } };
+  /* q: por que a pessoa está vendo ("Por que estou vendo este anúncio?"); a: o anúncio, para ocultar */
+  const pq = r.meu ? {} : { q: r.aonde === 'BR' ? 'br' : valeEm(r.aonde, r.minhaReg) ? 'reg' : 'seg', ...(x.a ? { a: x.a } : {}) };
+  if (x.d === 'loja') return { venda: { t: 'Ver na Loja', d: 'loja', p: x.p, ...pq } };
+  return { venda: { ...pq, t: VENDA_TEXTOS[x.t] || VENDA_TEXTOS[0], d: x.d, ...(x.d === 'curso' ? { c: x.c } : { u: x.d === 'zap' ? zapLink(x.u) : x.u }) } };
 }
 
 /* anunciantes que aparecem agora para esta pessoa, fora os que ela segue: Set com os ids dos status */

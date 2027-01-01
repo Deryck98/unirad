@@ -13,9 +13,12 @@
    - Status com botão feito no editor: soma nas 5, mas segue a regra da fileira (até 5 anunciantes por vez, anuncio.js), não some por causa delas.
    - Sorteio: atividade, região e denúncias mudam um pouco a chance; com 3 anunciantes ou mais, ninguém passa de 4 em cada 10
      aparições; 1 em cada 5 vagas é de quem apareceu menos hoje. A conta oficial entra nas mesmas regras.
+   - Alcance (pessoas diferentes): na linha da própria pessoa, junto de `ocultos`, "a:anúncio:último dia:primeiro dia:vezes", por 30 dias.
+     Vai na mesma gravação da aparição. O painel só recebe a soma.
    - Quem anuncia vê só totais. O que a pessoa publica como anônima não entra em conta nenhuma.
    Custo no D1: a lista de anúncios no ar (idx_anuncios_estado) fica 3 minutos na memória. Por abertura do feed: 1 linha da pessoa,
-   os bloqueios e os cartões (tudo pela chave); a fileira de status faz a mesma conta. Cada anúncio visto: 2 gravações (a linha da pessoa e o total do dia); toque: 2; curtir, comentar ou abrir: 1, só na primeira vez. */
+   os bloqueios e os cartões (tudo pela chave); a fileira de status faz a mesma conta. Painel do anunciante: uma leitura de anuncio_pessoas
+   (1 linha por pessoa que já viu anúncio) serve a todos e fica até 15 minutos na memória. Cada anúncio visto: 2 gravações (a linha da pessoa e o total do dia); toque: 2; curtir, comentar ou abrir: 1, só na primeira vez. */
 import { VENDA_TEXTOS, VENDA_DIA_MAX, linkCurto, zapVenda, zapLink, botaoAnuncio } from '../limites.js';
 import { SELO_COL, seloDe } from './selo.js';
 import { notify } from './notify.js';
@@ -49,10 +52,30 @@ const podeVoltar = (p, a) => { if (!viu(p, a.user_id)) return true; const n = ve
 const cabe = (v) => { let sobra = v.length - 60; if (sobra > 0) v = v.filter((x) => !(sobra > 0 && x.startsWith('t:') && sobra--)); return v.slice(-60); };
 async function pessoa(env, uid) {
   const r = await env.DB.prepare('SELECT dia, vistos, ocultos FROM anuncio_pessoas WHERE user_id = ?').bind(uid).first(), hoje = diaDe();
-  return { vistos: r && r.dia === hoje ? ler(r.vistos) : [], ocultos: r ? ler(r.ocultos) : [] };
+  const o = r ? ler(r.ocultos) : [], alc = (x) => x.startsWith('a:');
+  return { vistos: r && r.dia === hoje ? ler(r.vistos) : [], ocultos: o.filter((x) => !alc(x)), alc: o.filter(alc) };
 }
 const guarda = (env, uid, p) => env.DB.prepare('INSERT INTO anuncio_pessoas (user_id, dia, vistos, ocultos) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET dia = excluded.dia, vistos = excluded.vistos, ocultos = excluded.ocultos')
-  .bind(uid, diaDe(), JSON.stringify(cabe(p.vistos)), JSON.stringify(p.ocultos.slice(-60)));
+  .bind(uid, diaDe(), JSON.stringify(cabe(p.vistos)), JSON.stringify([...p.ocultos.slice(-60), ...p.alc.slice(-60)]));
+/* alcance: esta pessoa viu este anúncio hoje (só quando a aparição entra nos números). Os dias têm 5 dígitos; o que passou de 30 dias sai */
+const marca = (p, id) => {
+  const k = `a:${id.slice(0, 8)}:`, hoje = diaDe(), vale = p.alc.filter((x) => Number(x.slice(11, 16)) > hoje - 30), m = vale.find((x) => x.startsWith(k));
+  p.alc = [...vale.filter((x) => x !== m), `${k}${hoje}:${m ? m.slice(17, 22) : hoje}:${m ? (Number(m.slice(23)) || 0) + 1 : 1}`];
+};
+/* pessoas diferentes de cada anúncio nos últimos 7 dias: uma leitura para todos os anunciantes. Pouca gente ainda: memória de 1 minuto */
+let alcC = null, alcT = 0;
+async function alcances(env) {
+  if (alcC && Date.now() < alcT) return alcC;
+  const r = await env.DB.prepare(`SELECT substr(j.value, 3, 8) AS id, SUM(CAST(substr(j.value, 12, 5) AS INTEGER) > ?) AS alc, MIN(CAST(substr(j.value, 18, 5) AS INTEGER)) AS de, SUM(CAST(substr(j.value, 24) AS INTEGER)) AS n
+    FROM anuncio_pessoas p, json_each(p.ocultos) j WHERE p.ocultos LIKE '%"a:%' AND substr(j.value, 1, 2) = 'a:' GROUP BY 1`).bind(diaDe() - 7).all();
+  alcC = new Map(r.results.map((x) => [x.id, x])); alcT = Date.now() + (((r.meta && r.meta.rows_read) || 0) > 2000 ? 900000 : 60000); return alcC;
+}
+/* alcance e frequência para o painel. Anúncio mais antigo que a contagem: a frequência usa só as aparições contadas, e vai junto o dia em que começou */
+function alcanceDe(A, a, vistas) {
+  const x = A.get(a.id.slice(0, 8)); if (!x || !x.alc) return { alc: 0, freq: 0 };
+  const meio = x.de > diaDe() - 7 && diaDe(a.criado_em) < x.de && x.n < vistas;
+  return { alc: x.alc, freq: Math.round((meio ? x.n : Math.max(vistas, x.alc)) * 10 / x.alc) / 10, ...(meio ? { desde: new Date(x.de * DAY).toISOString().slice(5, 10).split('-').reverse().join('/') } : {}) };
+}
 const soma = (env, id, v, t) => env.DB.prepare('INSERT INTO anuncio_dias (anuncio_id, dia, vistas, toques) VALUES (?, ?, ?, ?) ON CONFLICT (anuncio_id, dia) DO UPDATE SET vistas = vistas + excluded.vistas, toques = toques + excluded.toques').bind(id, diaDe(), v, t);
 const compras = async (env, uid) => new Set((await env.DB.prepare('SELECT c.produto_id AS id, p.upgrade_de AS up FROM loja_compras c LEFT JOIN loja_produtos p ON p.id = c.produto_id WHERE c.user_id = ?').bind(uid).all()).results.flatMap((x) => [x.id, x.up]).filter(Boolean)); /* quem tem a Completa também não vê a Essencial */
 
@@ -134,7 +157,7 @@ async function vez(env, user, h) {
    ja: anunciantes que já têm um status com botão na lista (feito no editor): não ganham outro. Até 5 anunciantes na fileira. */
 const curto = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 function comoStatus(a) {
-  const st = { id: a.id, an: true, text: '', bg: 0, image: null, t: Date.now(), seen: false, zapped: false, zrx: null, mine: false, anon: false, postId: null, caption: '', stickers: null }, pr = daLoja(a), t = botaoAnuncio(a.tipo, a.botao);
+  const st = { id: a.id, an: true, tipo: a.tipo, ...porque(a), text: '', bg: 0, image: null, t: Date.now(), seen: false, zapped: false, zrx: null, mine: false, anon: false, postId: null, caption: '', stickers: null }, pr = daLoja(a), t = botaoAnuncio(a.tipo, a.botao);
   st.venda = pr ? { t, d: 'loja', p: pr } : a.tipo === 'curso' ? { t, d: 'curso', c: a.slug } : { t, d: String(a.destino).startsWith('https://wa.me/') ? 'zap' : 'link', u: a.destino };
   if (a.tipo === 'video') { const v = video(a); Object.assign(st, { image: v.capa, video: v.key, vseg: v.seg }); }
   else if (a.tipo === 'loja') st.loja = a.produto;
@@ -149,7 +172,7 @@ export async function daFileira(env, user, ja) {
   const p = await pessoa(env, eu), n = Math.min(vagas, POR_DIA - aparicoes(p)); if (n <= 0) return [];
   const l = sorteia(await podeVer(env, user, p, todos), n, user.region, sorteFixa(eu + diaDe())); if (!l.length) return [];
   const vale = await aindaNoAr(env, l);
-  return l.filter((a) => vale.has(a.id)).map((a) => ({ userId: a.user_id, name: a.user_id === OFC ? 'UniRad' : a.name, avatar: a.user_id === OFC || a.is_private ? null : a.avatar || null, official: a.user_id === OFC, ...(a.user_id === OFC ? {} : seloDe(a.sel)), story: { ...comoStatus(a), ...(a.user_id === eu ? { meu: true } : {}) } }));
+  return l.filter((a) => vale.has(a.id)).map((a) => ({ userId: a.user_id, name: a.user_id === OFC ? 'UniRad' : a.name, avatar: a.user_id === OFC || a.is_private ? null : a.avatar || null, official: a.user_id === OFC, ...(a.user_id === OFC ? {} : seloDe(a.sel)), story: { ...comoStatus(a), ...(a.user_id === eu ? { meu: true } : {}), ...(viu(p, a.user_id) ? { volta: true } : {}) } }));
 }
 
 /* ---------- status: o endereço do botão é conferido uma vez; a aprovação vale só para ele ---------- */
@@ -196,7 +219,7 @@ export async function filtroStatus(env, user, linhas) {
 export async function statusVisto(env, user, st) {
   const it = st.anuncio_onde ? itemDe(st.stickers) : null; if (!it || !(await hasAnuncios(env)) || user.rxId === OFC) return;
   const p = await pessoa(env, user.id), k = 's:' + st.user_id, job = [];
-  if (!p.vistos.includes(k)) { p.vistos.push(k); job.push(guarda(env, user.id, p)); }
+  if (!p.vistos.includes(k) || it.a) { if (!p.vistos.includes(k)) p.vistos.push(k); if (it.a) marca(p, it.a); job.push(guarda(env, user.id, p)); }
   if (it.a) job.push(soma(env, it.a + ':s', 1, 0));
   if (job.length) await env.DB.batch(job);
 }
@@ -248,7 +271,7 @@ export async function anunciosApi(req, env, user, p, m, h) {
     for (const a of r.results) {
       if (aparicoes(q) >= POR_DIA || !podeVoltar(q, a)) continue; /* somando os dois lugares */
       if (viu(q, a.user_id)) poeVezes(q, a.id, vezes(q, a.id) + 1); else q.vistos.push(L + a.user_id);
-      n++; if (a.user_id !== dono && !ofc) job.push(soma(env, a.id + (st ? ':s' : ''), 1, 0)); /* o dono e a conta UniRad não entram nos números */
+      n++; if (a.user_id !== dono && !ofc) marca(q, a.id), job.push(soma(env, a.id + (st ? ':s' : ''), 1, 0)); /* o dono e a conta UniRad não entram nos números */
     }
     if (n) await env.DB.batch([...job, guarda(env, dono, q)]);
     return json({ n, resta: Math.max(0, POR_DIA - aparicoes(q)) });
@@ -260,12 +283,12 @@ export async function anunciosApi(req, env, user, p, m, h) {
         (SELECT COALESCE(SUM(d.vistas), 0) || ',' || COALESCE(SUM(d.toques), 0) FROM anuncio_dias d WHERE d.anuncio_id = a.id || ':s' AND d.dia > ?1) AS ns
       FROM anuncios a LEFT JOIN posts p ON a.tipo = 'post' AND p.id = a.alvo LEFT JOIN cursos c ON a.tipo = 'curso' AND c.id = a.alvo LEFT JOIN loja_produtos lp ON lp.id = ${PRODUTO}
       WHERE a.user_id = ?2 ORDER BY a.criado_em DESC LIMIT 50`).bind(diaDe() - 7, dono).all();
-    const v = ofc ? null : await env.DB.prepare('SELECT destaque_ate, botao_off FROM vendedores WHERE user_id = ?').bind(user.id).first();
+    const v = ofc ? null : await env.DB.prepare('SELECT destaque_ate, botao_off FROM vendedores WHERE user_id = ?').bind(user.id).first(), A = r.results.length ? await alcances(env) : null;
     return json({ oficial: ofc, destaque: ofc || !!(v && v.destaque_ate > now), ...(v && v.botao_off ? { desligado: true } : {}), poucos: await poucos(env), estudante: !ofc && user.role === ESTUDANTE,
       anuncios: r.results.map((a) => {
         const [vi, to] = String(a.n || '0,0').split(',').map(Number), [vs, ts] = String(a.ns || '0,0').split(',').map(Number), lk = a.tipo === 'link', pr = daLoja(a), v = a.tipo === 'video' ? video(a) : null, img = v ? v.capa : a.pimg || a.cimg;
         return { id: a.id, tipo: a.tipo, alvo: a.alvo, titulo: lk ? a.alvo : v ? `Vídeo${pr ? `: ${a.nome || 'Loja'}` : ''}` : a.ptexto || a.titulo || a.nome || 'Anúncio', botao: botaoAnuncio(a.tipo, a.botao), ...(a.destino && !(v && pr) ? { u: a.destino } : {}), ...(pr ? { loja: pr } : {}), br: reg(a) === 'BR', estado: a.estado, ...(a.motivo ? { motivo: a.motivo } : {}), ...(img ? { imagem: img } : {}),
-          vistas: vi + vs, toques: to + ts, ...(lk ? {} : { inicio: noInicio(a), status: noStatus(a), ni: [vi, to], ns: [vs, ts] }), ...(a.tipo === 'curso' && a.cest !== 'aprovado' ? { cursoFora: true } : {}) };
+          vistas: vi + vs, toques: to + ts, ...alcanceDe(A, a, vi + vs), ...(lk ? {} : { inicio: noInicio(a), status: noStatus(a), ni: [vi, to], ns: [vs, ts] }), ...(a.tipo === 'curso' && a.cest !== 'aprovado' ? { cursoFora: true } : {}) };
       }) });
   }
   /* o que dá para anunciar: publicações com o meu nome, cursos aprovados ou, na conta oficial, os produtos à venda */
