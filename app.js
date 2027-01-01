@@ -7075,8 +7075,8 @@ const DIREITOS = [
     r: 1, f: ['clt'] },
   { id: 'salario', t: 'Salário até o 5º dia útil', s: 'Atrasou, é infração trabalhista.',
     o: 'Pela CLT (art. 459, §1º), o salário de quem é CLT deve ser pago até o 5º dia útil do mês seguinte ao trabalhado.',
-    v: ['Atraso é infração trabalhista, como lembrou o CRTR da 19ª Região em novembro de 2026.', 'Quem cobra salário não é o CRTR: é o sindicato, o MTE, o MPT e a Justiça do Trabalho. Veja “Onde denunciar”.'],
-    f: ['clt', 'crtr19'] },
+    v: ['Atraso é infração trabalhista (CLT, art. 459).', 'Quem cobra salário não é o CRTR: é o sindicato, o MTE, o MPT e a Justiça do Trabalho. Veja “Onde denunciar”.'],
+    f: ['clt'] },
   { id: 'adicionais', t: 'Adicional de 40% e outros adicionais', s: 'Risco de vida e insalubridade: 40%.',
     o: 'A Lei 7.394/1985 (art. 16) e a Súmula 358 do TST garantem 40% de adicional de risco de vida e insalubridade. A base sobre a qual os 40% incidem é discutida na Justiça desde a ADPF 151 do STF (liminar de 2011).',
     v: ['Confira no contracheque se os 40% aparecem.', 'Para a atividade própria da categoria, o TST entende que não precisa de perícia: vale a lei especial.', 'Insalubridade e periculosidade (30%) não se somam: você fica com o mais favorável (CLT, art. 193, §2º).', 'Adicional noturno: 20% das 22h às 5h, com hora noturna de 52min30s (CLT, art. 73). A convenção pode prever mais.', 'Adicionais entram no cálculo de férias + 1/3, 13º, FGTS e INSS.'],
@@ -7084,7 +7084,7 @@ const DIREITOS = [
   { id: 'piso', t: 'Piso salarial', s: 'Não existe um valor único para o Brasil.',
     o: 'A lei de 1985 ligava o piso ao salário mínimo, mas o STF (ADPF 151, liminar de 2011) proibiu essa ligação. A base ficou congelada no valor de 2011 até que uma lei federal, uma convenção coletiva ou uma lei estadual fixe outra.',
     v: ['Vale o piso da convenção coletiva (CCT/ACT) da sua região, dentro da vigência dela.', 'Onde não há convenção nem lei estadual, as fontes divergem. Leitura 1: o CRTR da 14ª Região corrige a base de 2011 pelo IPCA todo ano, como referência orientativa só para quem não tem convenção nem lei estadual. Leitura 2: o TRT-7, em decisão de 2026, entendeu que a base continua congelada no valor de 2011 e só convenção ou lei atualiza.', 'Atenção: em algumas convenções o piso já inclui os 40%; em outras, os 40% são pagos por cima do piso.', 'No seu caso, confirme com o sindicato ou com um advogado trabalhista.'],
-    p: 'Convenção coletiva da radiologia no Amazonas: em verificação.', r: 1, f: ['lei', 'crtr14'] },
+    p: 'Convenção coletiva da radiologia no Amazonas: em verificação.', pr: 19, r: 1, f: ['lei', 'crtr14'] },
   { id: 'ferias', t: 'Férias', s: 'Depende do seu regime.',
     o: 'A lei da radiologia não traz regra própria de férias: esse trecho foi vetado em 1985. Por isso, verifique seu regime (CLT, servidor federal ou CCT).',
     v: ['CLT: 30 dias a cada 12 meses trabalhados, com 1/3 a mais, salvo regra da convenção.', 'Servidor da União ou de autarquia que opera raios X: a Lei 1.234/1950 prevê 20 dias por semestre.', 'Convenção coletiva: pode trazer regra própria.'],
@@ -7103,7 +7103,7 @@ const DIREITOS = [
     p: 'Andamento atual dos projetos: em verificação.', f: ['pls'] }
 ];
 const DR_DIA = [
-  { t: 'Meu salário atrasou', b: ['Passou do 5º dia útil, é infração trabalhista (CLT, art. 459).', 'Guarde contracheques, extratos e mensagens com você. Não poste nem envie esses documentos aqui.', 'Para fiscalizar: MTE. Para receber o que é devido: sindicato ou advogado, com reclamação na Justiça do Trabalho.', 'O CRTR 19 fez visita sobre atrasos em novembro de 2026, mas ele mesmo avisa: a cobrança de valores segue as vias trabalhistas.'] },
+  { t: 'Meu salário atrasou', b: ['Passou do 5º dia útil, é infração trabalhista (CLT, art. 459).', 'Guarde contracheques, extratos e mensagens com você. Não poste nem envie esses documentos aqui.', 'Para fiscalizar: MTE. Para receber o que é devido: sindicato ou advogado, com reclamação na Justiça do Trabalho.', 'O CRTR fiscaliza o exercício da profissão, mas não cobra salário: a cobrança de valores segue as vias trabalhistas.'] },
   { t: 'Faço mais de 24 horas por semana', b: ['A lei fixa 24 horas semanais. O que passar disso precisa estar de acordo com a convenção e ser pago como hora extra.', DR_REGIAO, 'Anote os horários. Jornada excessiva pode ser denunciada ao MPT e ao MTE.'] },
   { t: 'Me contrataram como PJ', b: ['PJ não é sempre legal nem sempre ilegal: depende da realidade do trabalho.', 'A Justiça olha sinais como: só você pode fazer o serviço, ordens e escala impostas, um único tomador, uniforme e ponto da empresa, integração total à rotina.', 'Já houve casos com vínculo reconhecido e casos em que o STF cassou esse reconhecimento. Para o seu caso, procure sindicato ou advogado.', 'Como PJ, o registro no CRTR continua obrigatório. A empresa prestadora de radiologia também precisa de registro.'] },
   { t: 'Como funciona o plantão', b: ['Escala é definida pela convenção coletiva e pelo contrato, não por uma tabela nacional.', 'Plantão noturno tem adicional noturno (no mínimo 20% pela CLT; a convenção pode prever mais).', DR_REGIAO] }
@@ -7146,7 +7146,7 @@ function drCard(d) {
   return `<details class="drcard" id="dr-${d.id}"><summary><span><b>${esc(d.t)}</b><small>${esc(d.s)}</small></span>${ic('chev', 18)}</summary><div class="drbody">
     <h5>O que é</h5><p>${esc(d.o)}</p>
     <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(x).replace(esc(DR_TRAM), `<span class="drtram">${esc(DR_TRAM)}</span>`)}</li>`).join('')}</ul>
-    ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p ? drPend(d.p) : ''}
+    ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p && (!d.pr || d.pr === drReg()) ? drPend(d.p) : ''}
     <div class="drsrc"><span>Fonte:</span>${d.f.map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
 }
 /* Bloco "Na sua região" (aba Direitos): dados em regioes.json (raiz do repo), editável pelo lápis do GitHub; 0 leituras do D1.
@@ -7223,9 +7223,11 @@ async function nrLoad() {
   catch { ui.nr = { status: 'err' }; }
   if (ui.tab === 'direitos') render();
 }
+/* a região da pessoa: a do perfil ou a escolhida no bloco "Na sua região" (0 = não sabemos). Nos cartões, pr = só quem é dessa região vê o aviso p */
+const drReg = () => Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0;
 /* o CRTR da região de cada pessoa (perfil ou a escolhida no bloco "Na sua região"); sem região, só o caminho pelo site do CONTER */
 function drCrtr() {
-  const reg = Number(ui.user && ui.user.region) || Number(ui.nrPick) || 0, f = REGIONS.find((x) => x.id === reg);
+  const reg = drReg(), f = REGIONS.find((x) => x.id === reg);
   if (!f) return { t: 'No site do CONTER você encontra o CRTR da sua região.', l: '' };
   const r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}, est = r.estados || f.states;
   return { t: `Na sua região: CRTR da ${f.name}${est ? ` (${est})` : ''}.${r.crtr_site ? '' : ' O contato está no site do CONTER.'}`, l: r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : '' };
@@ -7258,7 +7260,7 @@ function screenRights() {
       <p class="small">${ui.union.mine ? 'Seu apoio já conta.' : 'Seu apoio conta.'} Ninguém vê seu nome.</p>
       <button class="btn ${ui.union.mine ? 'out' : 'gold'}" data-action="union">${ui.union.mine ? 'Apoiando (tocar para retirar)' : 'Quero apoiar'}</button></div>` : ''}
     <div class="unioncard how plain"><b>Como criar um sindicato</b>
-      <p>Não encontramos sindicato registrado para a categoria no Amazonas. Estes são os passos, resumidos:</p>
+      <p>Se na sua região não há sindicato registrado para a categoria, estes são os passos, resumidos:</p>
       <ol class="steps4">
         <li><span>1</span><div><b>Reunir a categoria.</b> Quanto mais gente apoiar, mais força. O contador acima ajuda.</div></li>
         <li><span>2</span><div><b>Assembleia de fundação.</b> Com aviso público no Diário Oficial da União e em jornal.</div></li>
