@@ -74,15 +74,15 @@ const OI = 'https://wa.me/5592900000000?text=' + encodeURIComponent('Olá! Vi se
     { const x = (await fila()).fila.find((y) => y.id === id); await lia.q('PATCH', `/api/posts/${pid}`, { text: 'Turma de janeiro aberta: tomografia do zero, vagas abertas.' }); r = await adm.q('POST', `/api/anuncios/${id}/decisao`, { acao: 'aprovar', v: x.v }); check('mudou enquanto conferia: pede para olhar de novo', r.s === 409, r); }
     r = await aprova(id); check('aprovado', r.s === 200, r);
     let v = await vez(beto); check('aparece para quem é da região, com o post inteiro e o botão', v.length === 1 && v[0].post && v[0].post.id === pid && v[0].u === OI && v[0].t === 'Chamar no WhatsApp', v);
-    check('fora da região não aparece', !(await vez(rui)).length); check('quem anuncia não vê o próprio', !(await vez(lia)).length);
+    check('fora da região não aparece', !(await vez(rui)).length); { const l = await vez(lia); check('quem anuncia também vê o próprio (v384)', l.length === 1 && l[0].meu === true, l); }
     r = await lia.q('POST', '/api/anuncios', A); check('o mesmo número de novo: continua no ar', r.d.estado === 'ar', r);
     sql(`UPDATE anuncios SET destino = 'https://wa.me/5592900000000?text=outra' WHERE id = '${id}'`); r = await lia.q('POST', '/api/anuncios', A); check('só a frase mudou: continua no ar', r.d.estado === 'ar', r);
     r = await lia.q('POST', '/api/anuncios', { ...A, destino: '(92) 91111-0000' }); check('o número mudou: volta para a fila', r.d.estado === 'fila' && !(await vez(beto)).length, r); await lia.q('POST', '/api/anuncios', A); await aprova(id);
 
     console.log('\n== limites por pessoa e números ==');
-    for (let i = 0; i < 2; i++) await beto.q('POST', '/api/anuncios/vistos', { ids: [id] }); for (let i = 0; i < 3; i++) await beto.q('POST', `/api/anuncios/${id}/toque`);
+    for (let i = 0; i < 2; i++) await beto.q('POST', '/api/anuncios/vistos', { ids: [id] }); check('já viu hoje: o mesmo anunciante não volta', !(await vez(beto)).length); for (let i = 0; i < 3; i++) await beto.q('POST', `/api/anuncios/${id}/toque`);
     let m = (await meus(lia)).find((x) => x.id === id); check('painel: 1 aparição e 1 toque (repetir não conta)', m && m.vistas === 1 && m.toques === 1, m);
-    check('já viu hoje: o mesmo anunciante não volta', !(await vez(beto)).length);
+    check('tocou no botão: este anúncio pode voltar (v384)', (await vez(beto)).length === 1);
     check('o painel só tem totais, sem nome de quem viu', !JSON.stringify(await meus(lia)).includes(beto.id) && !JSON.stringify(await meus(lia)).includes('Beto'));
     const s0 = (await status(lia, { t: 'Ver oferta', d: 'curso', c: cid, onde: 'br' })).d.id; let s = await ve(beto, s0); check('status de quem já apareceu no feed hoje não entra de novo', !s, s);
     zeraPessoas(); s = await ve(beto, s0); check('status de curso aprovado entra direto', s && s.venda && s.venda.d === 'curso', s);
@@ -140,7 +140,7 @@ const OI = 'https://wa.me/5592900000000?text=' + encodeURIComponent('Olá! Vi se
     const LAR = Number(process.env.LARGURA) || 0, PC = LAR >= 1024;
     const abre = async (q, tema, mais = {}) => {
       const c = await br.newContext({ ...(PC ? { viewport: { width: LAR, height: 850 } } : { ...devices['iPhone 13'], ...(LAR ? { viewport: { width: LAR, height: 664 } } : {}) }), defaultBrowserType: undefined, locale: 'pt-BR', serviceWorkers: 'block', reducedMotion: 'reduce', deviceScaleFactor: CAP ? 2 : 1 }); await c.addCookies([q.ck, ...(q.ck2 || [])]);
-      await c.addInitScript(([t, m]) => { for (const [a, v] of Object.entries(m)) try { sessionStorage.setItem(a, v); } catch {} for (const [a, v] of Object.entries({ 'unirad-tema': t, 'unirad-theme': t, 'unirad-install-x': '1', ...m })) try { localStorage.setItem(a, v); } catch {} const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('unirad-exame-visto') ? '1' : g.call(this, k); }; }, [tema, mais]);
+      await c.addInitScript(([t, m]) => { for (const [a, v] of Object.entries(m)) try { sessionStorage.setItem(a, v); } catch {} for (const [a, v] of Object.entries({ 'unirad-tema': t, 'unirad-theme': t, 'unirad-install-x': '1', unirad_feliz_visto: '2027', ...m })) try { localStorage.setItem(a, v); } catch {} const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('unirad-exame-visto') ? '1' : g.call(this, k); }; }, [tema, mais]);
       const p = await c.newPage(); p.setDefaultTimeout(9000); p.erros = []; p.on('pageerror', (e) => p.erros.push(e.message)); await p.goto(B + '/'); await p.waitForFunction(() => document.querySelector('article.post') && !document.querySelector('.splash')); await p.evaluate((t) => { document.documentElement.dataset.theme = t === 'escuro' ? 'dark' : 'light'; }, tema); await sleep(700);
       p.foto = async (n) => { if (CAP) { await sleep(450); await p.screenshot({ path: path.join(CAP, `${n}-${tema}.png`), animations: n.includes('status') ? 'allow' : 'disabled' }); } }; return p;
     };

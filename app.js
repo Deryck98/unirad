@@ -662,8 +662,8 @@ function menuSheet() {
   const m = ui.menu;
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
   const mv = m.mover ? `<button class="mi ccmi" data-action="cc-mover"><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Mover para Concursos</b><small class="muted">Muda o tipo, sem apagar nada</small></span></button>` : '';
-  const adp = !m.mine && m.kind === 'post' && (findPost((x) => x.id === m.id) || {}).ad;
-  const items = adp ? it('pt-porque', 'alert', 'Por que estou vendo isso?') + it('pt-oculta', 'eyeoff', 'Ocultar anúncio') + it('pt-den', 'flag', 'Denunciar', 'danger') : mv + (m.mine
+  const adp = (!m.mine || m.ad) && m.kind === 'post' && (findPost((x) => x.id === m.id) || {}).ad;
+  const items = adp ? it('pt-porque', 'alert', 'Por que estou vendo isso?') + it('pt-oculta', 'eyeoff', 'Ocultar anúncio') + (adp.meu ? it('pt-painel', 'chart', 'Ir ao painel do anunciante') : it('pt-den', 'flag', 'Denunciar', 'danger')) : mv + (m.mine
     ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' && !(m.kind === 'comment' && figKey(m.text)) ? it('menu-edit', 'edit', 'Editar') : '') + (m.turbo ? it('menu-turbo', 'bolt', m.turbo === 'on' ? 'Em destaque agora' : 'Turbinar post (Plus)') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
     : (cbDe(findPost((x) => x.id === m.id)).some((x) => x.me) ? it('cb-sair', 'sair', 'Sair da colaboração') : '') + it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
@@ -2389,9 +2389,10 @@ async function abreLoja(id) {
   if (ui.modal === 'loja') render();
 }
 /* ===== PATROCINADO =====
-   Feed: o 1º anúncio depois do 4º post e os próximos a cada 11, até 3 por dia (quem escolhe é o servidor). Sem anúncio, o espaço não existe.
+   Feed: o 1º anúncio depois do 4º post e os próximos a cada 11, até 5 por dia, somando o status (quem escolhe é o servidor). Sem anúncio, o espaço não existe.
+   Anúncio que volta (d.volta: a pessoa curtiu, comentou, abriu ou tocou) fica depois de 10 publicações, no mínimo. Quem anuncia vê o próprio (d.meu).
    Publicação anunciada entra na lista como o post que é (curtir e comentar funcionam); curso e produto da Loja viram um cartão próprio, com p.ad. */
-const anK = () => ui.user && ui.user.id, anTem = () => Store.mode === 'api' && ui.user && !atuOn() && ui.cat === 'tudo';
+const anK = () => ui.user && (atuOn() ? 'unirad' : ui.user.id), anTem = () => Store.mode === 'api' && ui.user && ui.cat === 'tudo';
 const anDoFeed = (d) => ({ ...(d.post ? { ...d.post, ad: { ...d, post: true } } : { id: 'ad-' + d.id, ad: d, author: d.author, authorId: d.authorId, authorAvatar: d.avatar, authorVerified: d.verified, authorVerde: d.verde, official: d.official, text: '', comments: [], cat: 'geral', t: 0 }) });
 const anJunto = (ads) => (p) => ads.filter((x) => x.ad.antes === p.id).map(postCard).join('');
 /* põe na lista os anúncios que ainda não têm lugar. de: só daqui para baixo; novo: a lista acabou de chegar (nada na tela ainda) */
@@ -2401,7 +2402,7 @@ function anPoe(de = 0, novo = false) {
   for (const d of A.l) {
     const ja = L().findIndex((p) => p.ad && p.ad.id === d.id); if (ja >= 0) { pos = ja + 12; continue; }
     if (A.vistos.has(d.id)) continue;
-    let k = Math.max(pos || 4, de); while (k < L().length && (!longe(L()[k].id) || L()[k].ad)) k++;
+    let k = Math.max(pos || (d.volta ? 10 : 4), de); while (k < L().length && (!longe(L()[k].id) || L()[k].ad)) k++;
     if (k >= L().length) break;
     const c = anDoFeed(d), j = L().findIndex((p) => p.id === c.id); /* a mesma publicação já está no feed: ela é que vira o anúncio */
     if (j >= 0) { if (j === 0 || j < de || !longe(c.id)) continue; if (j === k) k++; if (k >= L().length) break; L().splice(j, 1); if (j < k) k--; }
@@ -2409,28 +2410,44 @@ function anPoe(de = 0, novo = false) {
   }
   return n;
 }
+/* uma gravação de cada vez, na ordem: é a mesma linha no banco, e duas juntas apagariam uma à outra */
+let anUlt = Promise.resolve();
+const anManda = (f) => (anUlt = anUlt.then(f, f));
+/* curtiu, comentou ou abriu um anúncio do Início (1 gravação, só na primeira vez) */
+function anInterage(pid) {
+  const A = ui.an, p = A && (ui.posts || []).find((x) => x.id === pid && x.ad), d = p && p.ad; if (!d || d.oculto || d.inter || d.volta) return;
+  d.inter = true; anVisto(d.id); anManda(() => Store.anInterage(d.id)).then(() => { A.volta = true; }, () => { d.inter = false; });
+}
 async function anCarrega() {
   const A = ui.an, k = anK(); if (!anTem() || (A && A.k === k && A.busy)) return;
-  if (A && A.k === k && A.l.some((d) => !A.vistos.has(d.id))) return; /* ainda tem anúncio para mostrar */
+  if (A && A.k === k && !A.volta && A.l.some((d) => !A.vistos.has(d.id))) return; /* ainda tem anúncio para mostrar */
   const N = ui.an = { k, l: [], vistos: new Set(A && A.k === k ? A.vistos : []), falta: [], busy: true };
-  try { N.l = (await Store.anuncios()).anuncios || []; } catch { /* sem anúncio, o feed fica como é */ } N.busy = false;
+  try { await Promise.race([anUlt.catch(() => {}), new Promise((r) => setTimeout(r, 2000))]); N.l = (await Store.anuncios()).anuncios || []; for (const d of N.l) if (d.volta) N.vistos.delete(d.id); } catch { /* sem anúncio, o feed fica como é */ } N.busy = false;
   for (let i = 0; i < 40 && N.l.length && ui.an === N; i++) { /* com outra tela por cima, espera ela sair */
     if (ui.tab === 'inicio' && !ui.modal && ui.posts) { if (anPoe()) render(); return; }
     await new Promise((r) => setTimeout(r, 1500));
   }
 }
 async function anVisto(id) {
-  const A = ui.an; if (!A || A.vistos.has(id) || atuOn()) return; A.vistos.add(id); A.falta.push(id); anSaiDoStatus((A.l.find((d) => d.id === id) || {}).dono);
-  const ids = A.falta.splice(0); try { await Store.anVistos(ids); } catch { A.falta.push(...ids); }
+  const A = ui.an; if (!A || A.vistos.has(id)) return; A.vistos.add(id); A.falta.push(id); anSaiDoStatus((A.l.find((d) => d.id === id) || {}).dono);
+  const ids = A.falta.splice(0); try { anResta(await anManda(() => Store.anVistos(ids))); } catch { A.falta.push(...ids); }
 }
-/* cada anunciante aparece 1 vez por dia, somando Início e status: visto num lugar, sai do outro (o servidor confere também) */
+/* chegou no limite do dia: o que ainda não apareceu sai da fileira e do feed (só o que está abaixo da tela, para nada pular) */
+function anResta(r) {
+  if (!r || r.resta !== 0) return; anSaiDoStatus(null);
+  const A = ui.an; if (!A) return; const sai = new Set(A.l.filter((d) => !A.vistos.has(d.id)).map((d) => d.id)); if (!sai.size) return;
+  A.l = A.l.filter((d) => !sai.has(d.id)); if (!ui.posts) return;
+  const n = ui.posts.length; ui.posts = ui.posts.filter((p) => { if (!p.ad || !sai.has(p.ad.id)) return true; const e = cardEl(p.id); return e && e.getBoundingClientRect().top <= innerHeight; });
+  if (ui.posts.length !== n && ui.tab === 'inicio' && !ui.modal) render();
+}
+/* visto num lugar, sai do outro (o servidor confere também; quem interagiu recebe de novo na próxima abertura). dono null: todos */
 function anSaiDoStatus(dono) {
-  const S = ui.stories; if (!S || !dono || ui.sv || !S.groups.some((g) => g.userId === dono && g.stories.some((x) => x.an && !x.seen))) return;
-  for (const g of S.groups) if (g.userId === dono) { g.stories = g.stories.filter((x) => !x.an || x.seen); g.seen = g.stories.every((x) => x.seen); }
+  const S = ui.stories; if (!S || dono === undefined || ui.sv || !S.groups.some((g) => (!dono || g.userId === dono) && g.stories.some((x) => x.an && !x.seen))) return;
+  for (const g of S.groups) if (!dono || g.userId === dono) { g.stories = g.stories.filter((x) => !x.an || x.seen); g.seen = g.stories.every((x) => x.seen); }
   S.groups = S.groups.filter((g) => g.stories.length); stFaixaPinta();
 }
 function anVistoNoStatus(s, g) {
-  Store.anVistos([s.id], 's').catch(() => {});
+  anManda(() => Store.anVistos([s.id], 's')).then(anResta).catch(() => {});
   const A = ui.an; if (!A) return; const sai = A.l.filter((d) => d.dono === g.userId && !A.vistos.has(d.id)).map((d) => d.id); if (!sai.length) return;
   A.l = A.l.filter((d) => !sai.includes(d.id)); if (ui.posts) ui.posts = ui.posts.filter((p) => !(p.ad && sai.includes(p.ad.id)));
 }
@@ -2457,7 +2474,7 @@ async function ptLoja(id) { ui.lj = { cat: 'tudo', id }; openModal('ljprod'); aw
 
 /* ---------- Painel do anunciante ---------- */
 const ptEntrada = () => `<button type="button" class="ptent" data-action="pt-painel"><i>${ic('chart', 22)}</i><span><b>Painel do anunciante</b><small>Veja como estão os seus anúncios</small></span>${ic('chev', 18)}</button>`;
-const ptPoucos = () => `<div class="ptpou" role="note">${ic('users', 20)}<span><b>Poucos anunciantes por enquanto: seu anúncio aparece bastante.</b><small>Cada pessoa vê o seu no máximo uma vez por dia, no Início ou no status. Aparecer não garante venda.</small></span></div>`;
+const ptPoucos = () => `<div class="ptpou" role="note">${ic('users', 20)}<span><b>Poucos anunciantes por enquanto: seu anúncio aparece bastante.</b><small>Quem só passa por ele vê uma vez por dia. Quem curte, comenta ou abre pode ver até 3 vezes. Aparecer não garante venda.</small></span></div>`;
 const ptMini = (x, tipo) => (x && x.imagem ? `<img class="ptmini" src="${esc(imgUrl(x.imagem))}" alt="">` : `<span class="ptmini ptcp2">${ic(tipo === 'link' ? 'link' : tipo === 'post' ? 'msg' : 'book', 24)}</span>`);
 const PT_EST = { fila: ['clock', 'Em conferência', ' pz'], ar: ['check', 'No ar', ''], pausado: ['clock', 'Pausado', ' pz'], recusado: ['alert', 'Não aprovado', ' nao'] };
 const ptCem = (x) => (x.vistas ? (x.toques * 100 / x.vistas).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '0');
@@ -2478,7 +2495,7 @@ function modalPtPainel() {
   return sheet('Painel do anunciante', `${topo}${D.poucos && D.destaque && !D.desligado ? ptPoucos() : ''}
     ${D.destaque && !D.desligado ? `<button type="button" class="btn ptnovo" data-action="pt-criar">${ic('plus', 18)} Criar anúncio</button>` : ''}
     ${no.length ? no.map(ptBloco).join('') : D.destaque ? emptyState('chart', 'Nenhum anúncio ainda', 'Crie o primeiro: o UniRad confere e ele entra no ar.') : ''}
-    ${D.oficial ? '<h4 class="pth">Regras destes anúncios</h4><ul class="ptreg"><li>Quem já comprou a Colinha não vê o anúncio dela.</li><li>Cada pessoa vê no máximo um anúncio do UniRad por dia, somando o Início, o status e as duas Colinhas.</li><li>Mesmo peso de um plano Destaque comum: a conta oficial não passa na frente de ninguém.</li></ul>' : ''}`);
+    ${D.oficial ? '<h4 class="pth">Regras destes anúncios</h4><ul class="ptreg"><li>Quem já comprou a Colinha não vê o anúncio dela.</li><li>Quem só passa vê um anúncio do UniRad por dia, somando o Início, o status e as duas Colinhas. Quem abre ou toca no botão pode ver o mesmo até 3 vezes.</li><li>Você também vê estes anúncios, e isso não entra nos números.</li><li>Mesmo peso de um plano Destaque comum: a conta oficial não passa na frente de ninguém.</li></ul>' : ''}`);
 }
 async function ptCarrega() { try { ui.ptD = await Store.anMeus(); } catch (e) { ui.ptD = { err: msgDe(e, 'Não deu para carregar agora.') }; } if (ui.modal === 'ptpainel') render(); }
 /* ---------- Criar anúncio ---------- */
@@ -2520,7 +2537,7 @@ MODAIS_EXTRA.ptpainel = () => modalPtPainel(); MODAIS_EXTRA.ptcriar = () => moda
 MODAIS_EXTRA.ptporque = () => {
   const p = ui.ptW, d = p && p.ad; if (!d) return sheet('Por que estou vendo isso?', '');
   return sheet('Por que estou vendo isso?', `<p class="ptin">${p.official ? `O <b>UniRad</b> está divulgando ${d.tipo === 'loja' ? 'um produto da Loja' : 'esta publicação'}.` : `<b>${esc(p.author)}</b> tem um plano para mostrar ${d.tipo === 'curso' ? 'este curso' : 'esta publicação'} a mais pessoas.`} Você viu porque:</p>
-    <ul class="ptreg"><li>O anúncio é para ${d.br ? '<b>todo o Brasil</b>' : `a <b>sua região</b> (${esc(svReg(ui.user.region))})`}.</li><li>Você é da área de <b>radiologia</b>.</li>${d.tipo === 'loja' ? '<li>Você <b>ainda não tem</b> esta Colinha.</li>' : ''}<li>Você ainda não tinha visto este anúncio hoje.</li></ul>
+    <ul class="ptreg"><li>O anúncio é para ${d.br ? '<b>todo o Brasil</b>' : `a <b>sua região</b> (${esc(svReg(ui.user.region))})`}.</li><li>Você é da área de <b>radiologia</b>.</li>${d.tipo === 'loja' ? '<li>Você <b>ainda não tem</b> esta Colinha.</li>' : ''}<li>${d.volta ? 'Você <b>curtiu, comentou ou abriu</b> este anúncio hoje. Por isso ele pode voltar, até 3 vezes no dia.' : 'Você ainda não tinha visto este anúncio hoje.'}</li>${d.meu ? '<li>Este anúncio é <b>seu</b>. O que você vê ou toca não entra nos números do painel.</li>' : ''}</ul>
     <p class="ptdica">Quem anuncia vê só os totais. Não recebe seu nome, seus dados nem o que você publica como anônimo.</p>
     <button type="button" class="btn out" data-action="pt-oculta">${ic('eyeoff', 18)} Ocultar anúncio</button>`);
 };
@@ -2530,7 +2547,7 @@ const PT_MOT = { golpe: 'Golpe ou spam', falso: 'Informação falsa', paciente: 
 async function ptAcao(a, el) {
   const id = el.dataset.id, abre = (m) => { if (ui.modal) openOver(m); else openModal(m); }, noLugar = () => { const s = document.getElementById('gsheet'), y = s ? s.scrollTop : 0; render(); const z = document.getElementById('gsheet'); if (z) z.scrollTop = y; };
   if (a === 'pt-vai') {
-    const p = ptAnuncio(id), d = p && p.ad; if (!d) return; Store.anToque(d.id).catch(() => {}); anVisto(d.id);
+    const p = ptAnuncio(id), d = p && p.ad; if (!d) return; anVisto(d.id); anManda(() => Store.anToque(d.id)).then(() => { if (ui.an) ui.an.volta = true; }, () => {});
     if (d.tipo === 'loja') return ptLoja(d.produto);
     if (d.tipo === 'curso') return abreCurso(d.slug); /* Fase 2 (compra ligada em limites.js): aqui abre a compra */
     if (d.u && d.u.startsWith('https://wa.me/')) return abreZap(d.u);
@@ -2545,6 +2562,7 @@ async function ptAcao(a, el) {
     return;
   }
   if (a === 'pt-volta') { const p = ptAnuncio(id); if (!p) return; p.ad.oculto = false; render(); try { await Store.anOculta(id, false); } catch (e) { p.ad.oculto = true; render(); toast(msgDe(e)); } return; }
+  if (a === 'pt-painel' && (ui.modal === 'menu' || ui.modal === 'stden')) { closeModal(); return void setTimeout(() => ptAcao(a, el), 350); }
   if (a === 'pt-painel') { ui.ptD = null; abre('ptpainel'); return ptCarrega(); }
   if (a === 'pt-criar') {
     const of = atuOn(); ui.ptC = { q: of ? 'loja' : 'post', i: '', t: 0, o: of ? 'br' : 'meu', li: true, ls: true, uv: '', vid: null, link: '', zap: '', err: '' }; ui.ptO = null; abre('ptcriar');
@@ -4258,8 +4276,8 @@ document.addEventListener('input', (e) => { if (e.target && e.target.id === 'inc
 /* modo UniRad: a primeira bolinha é o status do UniRad (logo), e os status pessoais ficam escondidos */
 function storyBarOfc() {
   const gs = ui.stories ? ui.stories.groups : [], og = gs.find((g) => g.official), rest = gs.filter((g) => !g.official), off = og ? 1 : 0;
-  const me = `<div class="stitem"><button class="stav ${og ? `ring${og.seen ? ' seen' : ''}` : 'add'}" data-action="${og ? 'st-open' : 'new-story'}" data-g="0" aria-label="${og ? 'Ver status do UniRad' : 'Criar status do UniRad'}"><span class="avofc">${logo(54, 'stme')}</span>${og ? '' : `<span class="stplus">${ic('plus', 14)}</span>`}</button>${og ? `<button class="stplus out" data-action="new-story" aria-label="Novo status do UniRad">${ic('plus', 14)}</button>` : ''}<span class="stname">Seu status</span></div>`;
-  const others = rest.map((g, i) => `<div class="stitem"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : avatar(g.name, g.avatar)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
+  const me = `<div class="stitem${og && svGr(og) ? ' svgr' : ''}"><button class="stav ${og ? `ring${og.seen ? ' seen' : ''}` : 'add'}" data-action="${og ? 'st-open' : 'new-story'}" data-g="0" aria-label="${og ? 'Ver status do UniRad' : 'Criar status do UniRad'}"><span class="avofc">${logo(54, 'stme')}</span>${og ? '' : `<span class="stplus">${ic('plus', 14)}</span>`}</button>${og ? `<button class="stplus out" data-action="new-story" aria-label="Novo status do UniRad">${ic('plus', 14)}</button>` : ''}<span class="stname">Seu status</span></div>`;
+  const others = rest.map((g, i) => `<div class="stitem${svGr(g) ? ' svgr' : ''}"><button class="stav ring ${g.seen ? 'seen' : ''}" data-action="st-open" data-g="${i + off}" aria-label="Status de ${esc(g.name)}">${g.anon ? `<div class="avatar anonst">${ic('user', 22)}</div>` : avatar(g.name, g.avatar)}</button><span class="stname ${g.seen ? 'muted' : 'b'}">${esc(g.anon ? 'Anônimo' : g.name.split(' ')[0])}</span></div>`).join('');
   return `<div class="stbar" role="group" aria-label="Status">${me}${others}</div>`;
 }
 function modalStory() {
@@ -4293,7 +4311,7 @@ function modalStory() {
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv${s.video ? ' tv' : ''}" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
-    <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="Denunciar">${ic('dots', 22)}</button>` : ''}${s.video ? stVidBotoes() : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
+    <div class="sthead">${head}${!s.mine && Store.mode === 'api' ? `<button class="stx stmais" data-action="st-den" aria-label="${s.meu ? 'Mais opções' : 'Denunciar'}">${ic('dots', 22)}</button>` : ''}${s.video ? stVidBotoes() : ''}<button class="stx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>
     <div class="stcanvas sb${s.image ? 'x' : s.bg}${stRevDe(s) && !sv.revOk ? ' rvp' : ''}" id="stcanvas">${blur}${stRevDe(s) && !sv.revOk ? '<div class="strvb" aria-hidden="true"></div>' : ''}<div class="stzone" id="stzone">${body}</div>${stRevDe(s) && !sv.revOk ? stRevHtml() : ''}${tmpStFx(s)}<div class="stsombra" aria-hidden="true"></div>
     ${postBtn}${s.postId ? (sk ? stAdesHtml(sk, null, s) : '') + capH : ''}${stVezHtml(s)}${stExtrasHtml(s)}${s.video ? `<button type="button" class="stvplay" data-action="st-vpausa" aria-label="Continuar o vídeo">${vic('toca', 44)}</button>` : ''}</div>${s.venda ? svBotao(s.venda) : ''}${s.video ? stVidBarra(s) : ''}${!s.mine && !s.an && g.chat && !g.anon ? `<div class="stemo" role="group" aria-label="Respostas rápidas">${stqHtml()}</div>` : ''}<div class="stcoms" id="stcoms" aria-live="polite">${stComBaloes(s)}</div><div class="stfoot">${foot}</div>${panel}${sv.cjan ? stCJanHtml(s) : ''}</div>${wide() ? stKeys() : ''}</div>`;
 }
@@ -4468,6 +4486,7 @@ function modalStLink() {
 const DEN_OPC = [['ofensivo', 'Ofensivo ou discriminatório'], ['assedio', 'Assédio ou ameaça'], ['paciente', 'Expõe paciente ou dado de saúde'], ['golpe', 'Golpe ou spam'], ['falso', 'Informação falsa'], ['outro', 'Outro motivo']];
 function modalStDen() {
   const D = ui.stDen || {}, coms = D.coms || [];
+  if (D.meu) return sheet('Seu anúncio', `<p class="muted small">O que você vê aqui não entra nos números do painel.</p><div class="stdenmot"><button type="button" class="lrow" data-action="pt-painel"><span>Ir ao painel do anunciante</span>${ic('chev', 18)}</button></div>`);
   const alvo = coms.length ? `<p class="muted small">O que você quer denunciar?</p><div class="stdenalvo"><button type="button" class="chip2${D.com ? '' : ' on'}" data-action="st-den-alvo" data-id="">Este status</button>${coms.map((c) => `<button type="button" class="chip2${D.com === c.id ? ' on' : ''}" data-action="st-den-alvo" data-id="${esc(c.id)}">Comentário: ${esc(c.text.slice(0, 40))}</button>`).join('')}</div>` : '';
   return sheet('Denunciar', `${alvo}<p class="muted small">Escolha o motivo. Quem publicou não fica sabendo quem denunciou.</p><div class="stdenmot">${DEN_OPC.map(([k, l]) => `<button type="button" class="lrow" data-action="st-den-mot" data-m="${k}"><span>${l}</span>${ic('chev', 18)}</button>`).join('')}</div>`);
 }
@@ -4581,7 +4600,7 @@ const svPedido = () => { const v = svNoEd(); return v ? { venda: { t: VENDA_TEXT
 async function svAcao(a, el) {
   if (a === 'sv-toca') {
     const c = curStory(), v = c && c.s.venda; if (!v) return;
-    if (!c.s.mine && !c.s.svTocou) { c.s.svTocou = true; (c.s.an ? Store.anToque(c.s.id, 's') : Store.storyToque(c.s.id)).catch(() => { c.s.svTocou = false; }); }
+    if (!c.s.mine && !c.s.svTocou) { c.s.svTocou = true; (c.s.an ? anManda(() => Store.anToque(c.s.id, 's')).then(() => { if (ui.an) ui.an.volta = true; }) : Store.storyToque(c.s.id)).catch(() => { c.s.svTocou = false; }); }
     if (v.d === 'curso') return abreCurso(v.c);
     if (v.d === 'zap') return abreZap(v.u);
     if (v.d === 'loja') { closeModal(); return void setTimeout(() => ptLoja(v.p), 400); }
@@ -4883,7 +4902,7 @@ async function stFaseAcao(a, el) {
   }
   if (a === 'st-sld-lista') { const sv = ui.sv; if (!sv) return true; if (!sv.panel) { const b = document.querySelector('#stv [data-action="st-views"]'); if (b) b.click(); } setTimeout(() => { const t = document.querySelector('#stv .stpanel .stsldlista'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); return true; }
   if (a === 'st-link') { ui.stLinkVenda = false; ui.stLinkAbre = linkOk(el.dataset.u); if (!ui.stLinkAbre) return true; openOver('stlink'); return true; }
-  if (a === 'st-den') { if (!c) return true; ui.stDen = { id: c.s.id, an: !!c.s.an, com: '', coms: (c.s.coms || []).filter((x) => !x.eu) }; openOver('stden'); return true; }
+  if (a === 'st-den') { if (!c) return true; ui.stDen = { id: c.s.id, an: !!c.s.an, meu: !!c.s.meu, com: '', coms: (c.s.coms || []).filter((x) => !x.eu) }; openOver('stden'); return true; }
   if (a === 'st-den-alvo') { ui.stDen.com = el.dataset.id || ''; render(); return true; }
   if (a === 'st-den-mot') {
     const D = ui.stDen; if (!D || D.env) return true; D.env = true;
@@ -6021,6 +6040,7 @@ async function sendComment(p, c) {
     const r = await Store.addComment(p.id, c.text, c.anon, c.parent, c.id);
     c.pending = false; if (r && r.t) c.t = r.t; if (r && r.mentions) c.mentions = r.mentions;
     if (p.prim) oiDado(p.id);
+    if (!c.anon) anInterage(p.id);
     maybeAskPush();
   } catch (e) {
     c.pending = false; c.fail = true;
@@ -10301,7 +10321,7 @@ async function reactPost(p, r, fly) {
   else patchLike(p, !!want);
   if (want) vibra();
   if (want === 'raio') tmpFaisca(p.id);
-  return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x && !oiRaio(x)) maybeAskPush(); });
+  return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x) anInterage(p.id); if (x && !oiRaio(x)) maybeAskPush(); });
 }
 /* troca só o botão do raio do comentário: a lista não é redesenhada */
 function patchClike(c, anim) {
@@ -12799,7 +12819,7 @@ async function cliques(ev) {
     if (a === 'edit-profile') { ui.pfDraft = null; niverBusca(); return openModal('editprofile'); }
     if (a === 'post-ir-cursos') { if (ui.modal === 'post') rascSegueFotos(); if (ui.modal) { ui.stk = []; ui.modal = null; popSilently(); } return abreVitrine(); } /* sai do compositor e abre a aba Cursos */
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
-    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, mine: !!p.mine, pinnable: !!((p.official ? atuOn() : p.mine && !atuOn()) && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
+    if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, ad: !!el.closest('[data-ad]'), mine: !!p.mine, pinnable: !!((p.official ? atuOn() : p.mine && !atuOn()) && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
     if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
     if (a === 'menu-pin') {
       const m = ui.menu, comoOfc = atuOn(); closeModal();
@@ -12858,7 +12878,7 @@ async function cliques(ev) {
       }
       clearTimeout(dblT); dblId = pid; ui.zoomSeq = zoomSeq(el);
       const soCurte = LEG_CEL.matches && !!el.closest('.post') && !el.closest('.pvpost'); /* celular: a foto do feed já aparece aberta, como no Instagram; um toque não abre nada (dois toques dão o ⚡) */
-      dblT = setTimeout(() => { dblT = 0; dblId = null; if (soCurte) return; ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
+      dblT = setTimeout(() => { dblT = 0; dblId = null; if (soCurte) return; anInterage(pid); ui.zoomSrc = src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }, 250);
       return;
     }
     if (a === 'zoom') { ui.zoomSeq = zoomSeq(el); ui.zoomSrc = el.dataset.src; ui.zoomUid = null; return ui.modal ? openOver('zoom') : openModal('zoom'); }
@@ -12885,6 +12905,7 @@ async function cliques(ev) {
       const ci = document.getElementById('cin'); if (!ci) return;
       if (!ci.value) { ci.value = `Oi, ${fname(p.author)}! Boas-vindas ao UniRad. 👋`; cConta(); } ci.focus(); return;
     }
+    if (a === 'open-comments') anInterage(el.dataset.id);
     if (a === 'open-comments' && ui.modal === 'pview' && ui.pview && ui.pview.id === el.dataset.id) { cptComenta(); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments' && wide() && Store.mode === 'api') { await openPost(el.dataset.id); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments') {

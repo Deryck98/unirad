@@ -2279,7 +2279,7 @@ async function listStories(env, user, ctx, brasil = false) {
     g.stories.push(st);
   }
   /* anúncios do Painel do anunciante: entram na bolinha de quem anuncia (ou ganham uma), sem criar status no banco */
-  const comBotao = new Set([...groups.values()].filter((g) => g.stories.some((x) => x.venda)).map((g) => g.userId));
+  const comBotao = new Set([...groups.values()].filter((g) => g.stories.some((x) => x.venda)).map((g) => g.userId)); if (mine.stories.some((x) => x.venda)) comBotao.add(user.id);
   for (const { story, ...a } of await daFileira(env, user, comBotao)) {
     const g = groups.get(a.userId); if (g) { g.last = g.stories[g.stories.length - 1].t; g.stories.push(story); } else groups.set(a.userId, { tier: 1.5, ...a, anon: false, mine: false, chat: false, stories: [story], last: story.t });
   }
