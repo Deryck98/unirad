@@ -92,9 +92,8 @@ check('sw.js v197 ou mais novo e regioes.json no cache para uso sem internet', N
   try {
     /* Paraná: vigente, com registro e Mediador */
     let t = await abrir({ reg: 10 });
-    const ordem = await t.pg.evaluate(() => { const h = document.querySelector('.drhero'), r = document.getElementById('dr-regiao'), d = document.getElementById('dr-direitos'); return !!(h && r && d) && !!(h.compareDocumentPosition(r) & 4) && !!(r.compareDocumentPosition(d) & 4); });
-    check('bloco "Na sua região" fica abaixo do "Em 1 minuto" e antes de "Seus direitos"', ordem);
-    check('"Em 1 minuto": Piso depende da convenção ou da lei da sua região', /depende da convenção ou da lei da sua região/.test(await t.pg.locator('.drnums').innerText().catch(() => '')));
+    const ordem = await t.pg.evaluate(() => { const h = document.querySelector('.dfmapa'), r = document.getElementById('dr-regiao'), d = document.getElementById('dr-denunciar'); return !!(h && r && d) && !!(h.compareDocumentPosition(r) & 4) && !!(r.compareDocumentPosition(d) & 4); });
+    check('bloco "Na sua região" fica abaixo do mapa e antes de "Onde denunciar"', ordem);
     let b = await t.bloco();
     check('PR: 10ª Região, SINTERPAR, Vigente', /10ª Região/.test(b) && /SINTERPAR/.test(b) && /Vigente/.test(b), b.slice(0, 80));
     check('PR: registro PR002283/2026 escrito ao lado do Mediador', /PR002283\/2026/.test(b) && /Busque pelo número do registro/.test(b));

@@ -2420,7 +2420,7 @@ async function coClique(a, el) {
   if (a === 'cs-cotodas') { ui.coTd = true; return render(); }
   if (a === 'cs-oficio') { openOver('oficio'); return void coCarrega(); }
   if (a === 'cs-cocopia') return toast((await coCopia(coTexto(ui.coT))) ? 'Ofício copiado' : 'Não deu para copiar. Segure o dedo no texto e toque em Copiar.');
-  if (a === 'cs-coleis') { ui.modal = null; const n = 1 + (ui.stk || []).filter(Boolean).length; ui.stk = []; ui.skipPop = 1; history.go(-n); render(); if (ui.tab !== 'direitos') { const b = document.querySelector('[data-action="tab"][data-t="direitos"]'); if (b) b.click(); } setTimeout(() => { const d = document.getElementById('cl-quem'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } }, 450); return; }
+  if (a === 'cs-coleis') { ui.modal = null; const n = 1 + (ui.stk || []).filter(Boolean).length; ui.stk = []; ui.skipPop = 1; history.go(-n); render(); if (ui.tab !== 'direitos') { const b = document.querySelector('[data-action="tab"][data-t="direitos"]'); if (b) b.click(); } ui.dfab = 'quem'; render(); setTimeout(() => { const d = document.getElementById('df-mapa'); if (d) d.scrollIntoView({ block: 'center' }); }, 450); return; }
   if (a === 'cs-coenv') {
     if (atuOn()) return toast('Saia do modo UniRad para marcar o envio.'); const on = v === '1', t = ui.coT, C = ui.co; if (!C || !C.on || el.disabled) return; el.disabled = true;
     let r; try { r = await Store.oficioEnviei(t, on); } catch (e) { el.disabled = false; return toast(msgDe(e)); }
@@ -4201,7 +4201,7 @@ function modalAdmin() {
     if (!o) body = load; else {
       const mx = Math.max(1, ...o.series), tot = Math.max(1, ...o.regions.map((r) => r.n));
       const sec = o.adminFails >= 3 ? `<div class="acard secwarn"><b>⚠ Atenção à sua conta</b><p class="muted">${o.adminFails} tentativas erradas de senha em conta de administrador nas últimas 24h. Se não foi você, troque sua senha.</p></div>` : o.loginFails ? `<p class="muted secnote">${o.loginFails} tentativas de login erradas nas últimas 24h (bloqueadas automaticamente após 5).</p>` : '';
-      body = sec + admFila(A) + admQuadros(A) + admOnl(A.onl) + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
+      body = sec + leiAlerta(A) + admFila(A) + admQuadros(A) + admOnl(A.onl) + `<div class="agrid">${stat('Usuários', o.users, o.newToday ? `+${o.newToday} hoje` : '')}${stat('Ativos (7 dias)', o.active7, o.users ? Math.round((o.active7 / o.users) * 100) + '%' : '')}${stat('Posts hoje', o.postsToday)}${stat('Relatos de atraso', o.delays, o.delaysToday ? `+${o.delaysToday} hoje` : '', '#c0392b')}${stat('Status ativos', o.stories)}${stat('A conferir', o.pending, 'novos CRTR', '#b26a00')}${o.estNew !== undefined ? stat('Estudantes novos', o.estNew, 'para olhar', '#a37a00') : ''}</div>
       ${wide() ? '<div class="a2col">' : ''}<div class="acard"><div class="row between"><b>Crescimento</b><div class="segtabs adays">${[7, 30, 90].map((d) => `<button class="${(A.days || 7) === d ? 'on' : ''}" data-action="adm-days" data-v="${d}">${d} dias</button>`).join('')}</div></div>
         <div class="muted small" style="margin:6px 0">+${o.series.reduce((s, n) => s + n, 0)} cadastros em ${o.days || 7} dias · de ${o.before} para ${o.users} usuários</div>
         <div class="abars ${o.series.length > 10 ? 'dense' : ''}">${o.series.map((n) => `<div class="ab"><i style="height:${Math.max(3, Math.round((n / mx) * 56))}px"></i>${o.series.length > 10 ? '' : `<small>${n}</small>`}</div>`).join('')}</div>
@@ -4239,7 +4239,7 @@ function modalAdmin() {
     const cr = A.crel, crCard = `<div class="acard"><b>Relatos do conselho</b><p class="muted small" style="margin:4px 0 10px">Tudo, mesmo abaixo de 2 pessoas. Quem relatou nunca aparece, nem aqui.</p>${!cr ? espera('adm') : cr.off ? '<p class="muted small">Falta aplicar a migração dos relatos do conselho.</p>' : (cr.grupos.length ? cr.grupos.map((g) => `<div class="arow2"><span><b>${esc(crelNome(g.council))}</b><small> ${esc((CREL.find((k) => k[0] === g.topic) || [0, g.topic])[1])}</small></span><small class="muted">${pessoas(g.p)} · ${g.n} ${g.n === 1 ? 'relato' : 'relatos'}</small></div>`).join('') : '<p class="muted small">Nenhum relato ainda.</p>') + (cr.ultimos.length ? `<p class="muted small" style="margin:10px 0 4px">Últimos relatos</p>${cr.ultimos.slice(0, 20).map((u) => `<div class="arow2"><span><small>${esc(crelNome(u.council))} · ${esc((CREL.find((k) => k[0] === u.topic) || [0, u.topic])[1])}</small></span><small class="muted">${ago(u.created_at)}</small></div>`).join('')}` : '')}</div>`;
     const qzaCard = `<div class="acard"><b>Perguntas do quiz</b><p class="muted small" style="margin:4px 0 10px">“Que exame é esse?”: cadastre as radiografias (fonte livre), as 4 opções e a explicação.</p><button class="btn" data-action="qz-adm-abrir">Abrir perguntas do quiz</button></div>`;
     const cuCard = '<div class="acard"><b>Curiosidades</b><p class="muted small" style="margin:4px 0 10px">Textos do “Você sabia?” do Início: cadastrar, editar, ativar e desativar.</p><button class="btn" data-action="cz-abrir">Abrir curiosidades</button></div>';
-    body = pqCard + newsCard + qzaCard + cuCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
+    body = leiCard(A) + pqCard + newsCard + qzaCard + cuCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
       <div class="acard"><b>Backup do banco de dados</b><p class="muted small" style="margin:4px 0 10px">Uma cópia automática todo dia (guarda as últimas ${bk ? bk.keep : 14}). Fica no seu Cloudflare, sem senhas de sessão.</p>
       ${!bk ? espera('adm') : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
       ${bk && bk.fotos && !bk.fotos.off ? `<p class="small" style="margin:0 0 10px">Cópia das fotos: ${bk.fotos.nunca ? 'a primeira cópia roda de madrugada, ou toque abaixo.' : `<b>${bk.fotos.copiadas}</b> ${bk.fotos.copiadas === 1 ? 'foto copiada' : 'fotos copiadas'} · última conferência ${fmt(bk.fotos.t)}. Foto apagada fica 30 dias na cópia.`}</p>` : ''}
@@ -4327,6 +4327,7 @@ async function admLoad(tab) {
   const fora = () => A.tab !== tab; /* o Painel também lê outra aba por trás: a falha dela não troca o erro da aba que está na tela */
   if (!fora() && !(falhas.adm && falhas.adm.busy)) zera('adm');
   try {
+    if (tab === 'vis' || tab === 'avi') Store.leis().then((r) => { ui.leis = r.datas; A.leis = r.ok; if (ui.modal === 'admin' && A.tab === tab) render(); }).catch(() => {});
     if (tab === 'vis') { Store.adminSelos().then((r) => { A.selos = r; if (ui.modal === 'admin' && A.tab === 'vis') render(); }).catch(() => {}); let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr' && A.f === 'corr') A.corrL = await Store.adminCorrecoes();
@@ -7396,7 +7397,7 @@ async function finishRate() {
 
 /* Aba Direitos (dez/2026): conteúdo do guia "CRTR, CONTER e as Leis da Radiologia" (pesquisa de 9–10/12/2026).
    Regras editoriais (seção 13 do guia): sem piso nacional único, sem "piso 2026", projetos de lei marcados
-   "em tramitação, ainda não é lei", férias por regime, sem somar insalubridade + periculosidade, PJ sem
+   "em tramitação, ainda não é lei", férias por regime, somar os adicionais "depende do caso", PJ sem
    "sempre legal/ilegal", sem nomes de dirigentes nem de empregadores. O que o guia marca como PENDENTE
    aparece como "em verificação". A UniRad não recebe denúncia nem dado pessoal: só aponta os canais oficiais. */
 const DR_DATA = '10/12/2026';
@@ -7417,55 +7418,45 @@ const DRL = {
   couv: ['Ouvidoria', 'https://conter.gov.br/ouvidoria/'],
   cden: ['Denúncia', 'https://conter.gov.br/denuncia/'],
   csic: ['Pedido de informação (SIC)', 'https://conter.gov.br/sic/'],
+  rdc: ['RDC 611/2022 (Anvisa)', 'https://www.in.gov.br/en/web/dou/-/resolucao-rdc-n-611-de-9-de-marco-de-2022-386107075'],
+  prev: ['Decreto 3.048/1999 (Planalto)', 'https://www.planalto.gov.br/ccivil_03/decreto/d3048.htm'],
+  stf: ['Decisão do STF (ADI 6309)', 'https://noticias.stf.jus.br/postsnoticias/stf-invalida-idade-minima-para-aposentadoria-especial-em-atividades-insalubres/'],
+  lc103: ['Lei Complementar 103/2000 (Planalto)', 'https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp103.htm'],
+  pisopr: ['Governo do Paraná', 'https://www.parana.pr.gov.br/aen/Noticia/Parana-renova-piso-salarial-para-ate-R-24-mil-e-deve-manter-maior-valor-do-Brasil-em'],
+  pisors: ['Governo do Rio Grande do Sul', 'https://www.estado.rs.gov.br/reajuste-do-piso-salarial-regional-ja-esta-em-vigor-apos-publicacao-no-diario-oficial-do-estado-nesta-quinta-21'],
+  pl2456: ['PL 2456/2025 (Câmara)', 'https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=2515254'],
   pl5631: ['PL 5631/2026 (Senado)', 'https://www25.senado.leg.br/web/atividade/materias/-/materia/176019'],
   mpt: ['Ministério Público do Trabalho', 'https://mpt.mp.br/'],
   mte: ['Ministério do Trabalho e Emprego', 'https://www.gov.br/trabalho-e-emprego/pt-br'],
   decpl: ['Decreto 92.790/1986 (Planalto)', 'https://www.planalto.gov.br/ccivil_03/decreto/d92790.htm']
 };
 const DR_REGIAO = 'Isso depende da sua região, confira sua convenção.';
-const DR_TRAM = 'Em tramitação, ainda não é lei';
 /* cada direito: t título, s linha curta, o "o que é", v "o que vale para você", r depende da região, p em verificação, f fontes */
 const DIREITOS = [
-  { id: 'registro', t: 'Registro no CRTR', s: 'Sem registro, não pode trabalhar.',
-    o: 'A inscrição no CRTR da região onde você trabalha é obrigatória para auxiliar, técnico e tecnólogo em radiologia. Protocolo não autoriza: trabalhar só com o protocolo é exercício ilegal.',
-    v: ['Recém-formado: existe registro provisório de 180 dias, prorrogável por igual período, com a declaração de conclusão e o histórico.', 'O CRTR tem 45 dias para decidir o pedido. Se negar, você pode recorrer ao CONTER em até 30 dias.', 'Mudou de estado? Precisa de transferência ou inscrição secundária. Trabalho eventual de até 90 dias por ano em outra região dispensa a secundária, mas ficar mais de 30 dias deve ser comunicado ao CRTR.', () => (drReg() === 19 ? 'Em Manaus, o registro é no CRTR da 19ª Região (AM/RR).' : drNome() ? `Na sua região, o registro é no CRTR da ${drNome()}.` : 'O registro é feito no CRTR da sua região.')],
-    f: ['dec', 'res14', 'faq', 'crtr19'] },
-  { id: 'jornada', t: 'Jornada de 24 horas por semana', s: 'O direito mais firme da categoria.',
-    o: 'A Lei 7.394/1985, no art. 14, fixa a jornada de 24 horas semanais. Os CRTRs e a Justiça reafirmam essa regra.',
-    v: ['Como as 24 horas se dividem na semana (horas por dia, plantões) é definido pela convenção coletiva e pelo seu contrato.'],
-    r: 1, f: ['lei'] },
   { id: 'horaextra', t: 'Hora extra', s: 'Passou da jornada, é extra.',
     o: 'A CLT (art. 59) limita a hora extra, em regra, a 2 horas por dia. O percentual do adicional e o divisor usado para calcular a hora vêm da convenção coletiva.',
     v: ['Anote seus horários e guarde a escala: é a sua prova.', 'Não existe percentual nem divisor nacional único para a radiologia.'],
     r: 1, f: ['clt'] },
   { id: 'salario', t: 'Salário até o 5º dia útil', s: 'Atrasou, é infração trabalhista.',
     o: 'Pela CLT (art. 459, §1º), o salário de quem é CLT deve ser pago até o 5º dia útil do mês seguinte ao trabalhado.',
-    v: ['Atraso é infração trabalhista (CLT, art. 459).', 'Quem cobra salário não é o CRTR: é o sindicato, o MTE, o MPT e a Justiça do Trabalho. Veja “Onde denunciar”.'],
+    v: ['Atraso é infração trabalhista (CLT, art. 459).', 'Quem cobra salário não é o CRTR: é o sindicato, o MTE, o MPT e a Justiça do Trabalho. Veja “Onde denunciar”, na aba Quem decide.'],
     f: ['clt'] },
-  { id: 'adicionais', t: 'Adicional de 40% e outros adicionais', s: 'Risco de vida e insalubridade: 40%.',
-    o: 'A Lei 7.394/1985 (art. 16) e a Súmula 358 do TST garantem 40% de adicional de risco de vida e insalubridade. A base sobre a qual os 40% incidem é discutida na Justiça desde a ADPF 151 do STF (liminar de 2011).',
-    v: ['Confira no contracheque se os 40% aparecem.', 'Para a atividade própria da categoria, o TST entende que não precisa de perícia: vale a lei especial.', 'Insalubridade e periculosidade (30%) não se somam: você fica com o mais favorável (CLT, art. 193, §2º).', 'Adicional noturno: 20% das 22h às 5h, com hora noturna de 52min30s (CLT, art. 73). A convenção pode prever mais.', 'Adicionais entram no cálculo de férias + 1/3, 13º, FGTS e INSS.'],
-    r: 1, f: ['lei', 'clt'] },
-  { id: 'piso', t: 'Piso salarial', s: 'Não existe um valor único para o Brasil.',
-    o: 'A lei de 1985 ligava o piso ao salário mínimo, mas o STF (ADPF 151, liminar de 2011) proibiu essa ligação. A base ficou congelada no valor de 2011 até que uma lei federal, uma convenção coletiva ou uma lei estadual fixe outra.',
-    v: ['Vale o piso da convenção coletiva (CCT/ACT) da sua região, dentro da vigência dela.', 'Onde não há convenção nem lei estadual, as fontes divergem. Leitura 1: o CRTR da 14ª Região corrige a base de 2011 pelo IPCA todo ano, como referência orientativa só para quem não tem convenção nem lei estadual. Leitura 2: o TRT-7, em decisão de 2026, entendeu que a base continua congelada no valor de 2011 e só convenção ou lei atualiza.', 'Atenção: em algumas convenções o piso já inclui os 40%; em outras, os 40% são pagos por cima do piso.', 'No seu caso, confirme com o sindicato ou com um advogado trabalhista.'],
-    p: 'Convenção coletiva da radiologia no Amazonas: em verificação.', pr: 19, r: 1, f: ['lei', 'crtr14'] },
+  { id: 'noturno', t: 'Adicional noturno', s: 'Das 22h às 5h, a hora vale mais.',
+    o: 'Pela CLT (art. 73), o trabalho das 22h às 5h tem adicional de 20%, com hora noturna de 52min30s.',
+    v: ['A convenção coletiva pode prever mais.', 'Adicionais entram no cálculo de férias + 1/3, 13º, FGTS e INSS.'],
+    r: 1, f: ['clt'] },
   { id: 'ferias', t: 'Férias', s: 'Depende do seu regime.',
     o: 'A lei da radiologia não traz regra própria de férias: esse trecho foi vetado em 1985. Por isso, verifique seu regime (CLT, servidor federal ou CCT).',
     v: ['CLT: 30 dias a cada 12 meses trabalhados, com 1/3 a mais, salvo regra da convenção.', 'Servidor da União ou de autarquia que opera raios X: a Lei 1.234/1950 prevê 20 dias por semestre.', 'Convenção coletiva: pode trazer regra própria.'],
     p: 'Celetista de hospital público ou autarquia: em verificação.', r: 1, f: ['l1234', 'clt'] },
-  { id: 'saude', t: 'Saúde e segurança', s: 'Dosímetro, EPI e proteção radiológica.',
-    o: 'Você tem direito a condições seguras de trabalho: dosímetro, EPI e controle da radiação. O serviço deve ter um SATR (Supervisor das Aplicações das Técnicas Radiológicas), que acompanha procedimentos, treinamento, uso de dosímetros e escala.',
-    v: ['O SATR (Resolução CONTER 11/2011) não é o mesmo que o SPR, o Supervisor de Proteção Radiológica, que segue as normas da CNEN.', 'Faltou dosímetro, laudo radiométrico ou EPI? Veja “Onde denunciar”.'],
+  { id: 'satr', t: 'Supervisor das técnicas (SATR)', s: 'Acompanha exames, treinamento e escala.',
+    o: 'O serviço deve ter um SATR (Supervisor das Aplicações das Técnicas Radiológicas), que acompanha procedimentos, treinamento, uso de dosímetros e escala.',
+    v: ['O SATR (Resolução CONTER 11/2011) não é o mesmo que o supervisor de proteção radiológica do cartão “Proteção no trabalho”.', 'Faltou dosímetro, laudo radiométrico ou EPI? Veja “Onde denunciar”, na aba Quem decide.'],
     f: ['cart'] },
   { id: 'participacao', t: 'Participação no conselho', s: 'Votar, ser votado e recorrer.',
     o: 'Todo profissional com registro regular pode votar e ser votado nas eleições do CRTR e do CONTER. O cargo de conselheiro é honorífico, sem salário.',
     v: ['Você pode recorrer ao CONTER contra a negativa de registro e contra sanções.', 'O calendário das eleições 2026–2030 foi suspenso em 09/10/2026. Confira a situação atual no site do CONTER.'],
-    p: 'Duração do mandato e atribuições do presidente: em verificação (Regimento Interno do CONTER, Res. 14/2025).', f: ['cart', 'reg'] },
-  { id: 'projetos', t: 'Projetos de lei', s: 'Ainda não mudaram nada.',
-    o: 'Projeto de lei só muda algum direito depois de aprovado e sancionado. Até lá, vale a lei atual.',
-    v: [`PL 5631/2026 (Senado). ${DR_TRAM}. Atualiza a Lei 7.394: atribuições de técnico e tecnólogo, estágio obrigatório e jornada de 24h para quem trabalha exposto à radiação ionizante. Não cria piso novo.`, `PL 2456/2025 (Câmara). ${DR_TRAM}. Trata de piso nacional para técnicos em radiologia. O valor que circula nas redes sociais não foi confirmado no texto oficial.`],
-    p: 'Andamento atual dos projetos: em verificação.', f: ['pls'] }
+    p: 'Duração do mandato e atribuições do presidente: em verificação (Regimento Interno do CONTER, Res. 14/2025).', f: ['cart', 'reg'] }
 ];
 const DR_DIA = [
   { t: 'Meu salário atrasou', b: ['Passou do 5º dia útil, é infração trabalhista (CLT, art. 459).', 'Guarde contracheques, extratos e mensagens com você. Não poste nem envie esses documentos aqui.', 'Para fiscalizar: MTE. Para receber o que é devido: sindicato ou advogado, com reclamação na Justiça do Trabalho.', 'O CRTR fiscaliza o exercício da profissão, mas não cobra salário: a cobrança de valores segue as vias trabalhistas.'] },
@@ -7483,7 +7474,6 @@ const DR_DEN = [
   { p: 'Salário, horas extras, convenção não cumprida', c: 'Sindicato da categoria', n: 'O sindicato da sua região intermedia com MTE, CRTR, CONTER e MPT.' },
   { p: 'Cobrança de valores (salário atrasado, verbas rescisórias)', c: 'Justiça do Trabalho', n: 'Reclamação trabalhista, com sindicato ou advogado.' }
 ];
-const DR_AVISO = 'conteúdo informativo, com base em pesquisa realizada em 9–10 de dezembro de 2026. Não substitui a lei, a CCT/ACT, o contrato ou a orientação do sindicato, do CRTR ou de advogado. Valores de piso são sempre apresentados com abrangência, vigência e fonte; projetos de lei estão marcados como “em tramitação — ainda não é lei”.';
 /* "Conselhos: quem faz o quê" (dez/2026): só informativo, fixo no app (0 leituras do D1). Conferido no texto do Planalto
    em 15/12/2026: Lei 7.394/1985, art. 12; Decreto 92.790/1986, arts. 12 a 24, com a redação do Decreto 9.531/2018.
    As funções de cada cargo da diretoria e a dupla assinatura não estão no decreto: aparecem como "em verificação".
@@ -7510,7 +7500,7 @@ function modalConselhos() {
 function drCard(d) {
   return `<details class="drcard" id="dr-${d.id}"><summary><span><b>${esc(d.t)}</b><small>${esc(d.s)}</small></span>${ic('chev', 18)}</summary><div class="drbody">
     <h5>O que é</h5><p>${esc(d.o)}</p>
-    <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(typeof x === 'function' ? x() : x).replace(esc(DR_TRAM), `<span class="drtram">${esc(DR_TRAM)}</span>`)}</li>`).join('')}</ul>
+    <h5>O que vale para você</h5><ul>${d.v.map((x) => `<li>${esc(typeof x === 'function' ? x() : x)}</li>`).join('')}</ul>
     ${d.r ? `<p class="drreg">${ic('pin', 14)} ${esc(DR_REGIAO)}</p>` : ''}${d.p && (!d.pr || d.pr === drReg()) ? drPend(d.p) : ''}
     <div class="drsrc"><span>Fonte:</span>${d.f.filter((k) => k !== 'crtr19' || drReg() === 19).map((k) => drLink(k)).join('')}<small>Verificado em ${DR_DATA}</small></div></div></details>`;
 }
@@ -7599,63 +7589,93 @@ function drCrtr() {
   const r = (((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {};
   return { t: `Na sua região: CRTR da ${drNome()}.${r.crtr_site ? '' : ' O contato está no site do CONTER.'}`, l: r.crtr_site ? `<a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${esc(r.crtr_site)}">CRTR ${reg} ${ic('link', 14)}</a>` : '' };
 }
-/* "Conselhos e leis" (v392): só texto, 0 leituras do D1. Conferido em 01/01/2027: lista de regiões e canais no site do CONTER;
-   PL 5631/2026 no texto oficial e na página do Senado. Sem nome de pessoa, sem opinião e sem prometer resultado.
-   Quando o projeto andar, troque aqui o texto e CL_DATA. */
-const CL_DATA = '1/jan/2027';
-const CL_QUEM = [
-  ['CONTER e CRTR', 'Cuidam do registro, da ética, da fiscalização do exercício da profissão, das regras nacionais e da anuidade. Não fixam salário nem jornada.'],
-  ['Congresso Nacional', 'Faz as leis federais, como a da jornada e a que regula a profissão.'],
-  ['Assembleia do seu estado', 'Pode aprovar um piso regional, proposto pelo governo do estado, para quem não tem piso em lei federal, convenção ou acordo (Lei Complementar 103/2000).'],
-  ['Sindicato', 'Negocia a convenção coletiva: piso, reajuste e outras regras da sua região.'],
-  ['Justiça do Trabalho', 'Julga atraso de salário e descumprimento da lei ou da convenção.']
+/* ===== DIREITOS FÁCIL (v402): três abas. Quem decide, Direitos e Em andamento. Só texto fixo; "Em andamento" lê 2 linhas do D1 (projetos_lei).
+   Conferido em 02/01/2027 nas fontes de cada cartão. Sem nome de pessoa, clínica ou sindicato, e sem valor de piso por estado.
+   Única exceção aprovada pelo dono: o valor que o PL 2456/2025 propõe aparece só no cartão dele, com a faixa "não é lei".
+   Quando um projeto andar, troque aqui o texto (LEIS) e DF_CONF. */
+const DF_CONF = Date.UTC(2027, 0, 2, 16), dfData = (t) => { const d = new Date(t); return `${d.getDate()}/${MES[d.getMonth()]}/${d.getFullYear()}`; };
+/* ícones: desenho próprio */
+const DF_I = {
+  sim: '<path d="M4 12.5l5 5L20 6.5"/>', espera: '<path d="M6 3h12M6 21h12M7 3c0 5 10 6 10 9s-10 4-10 9M17 3c0 5-10 6-10 9s10 4 10 9"/>', quem: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>', depende: '<path d="M12 4v16M6 20h12M4 8h16M4 8l-2 6h5zM20 8l-3 6h5z"/>',
+  cracha: '<rect x="5" y="6" width="14" height="15" rx="2"/><path d="M10 6V3h4v3M9 17c0-3 6-3 6 0"/><circle cx="12" cy="12" r="1.8"/>', congresso: '<path d="M3 20h18M10 20V5M14 20V5M2 20a3.2 3.2 0 016.4 0M15.600 13.500a3.200 3.200 0 006.400 0z"/>', estado: '<path d="M12 21s7-6.500 7-11.500A7 7 0 005 9.500C5 14.500 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+  uniao: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-7 12-7 12 0M14 14c4-1 8 1 8 6"/>', lupa: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>', martelo: '<path d="M13 4l6 6M10 7l6 6M12 5l-3 3M18 11l-3 3M12 10L4 18l2 2 8-8M13 21h8"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', mais: '<path d="M12 3l9 16H3z"/><path d="M12 9v4M12 16v.01"/>', aposenta: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l3 2 5-4"/>', dose: '<rect x="7" y="7" width="10" height="14" rx="2"/><path d="M10 7V3h4v4M10 12h4M10 16h4"/>', moeda: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.500"/><path d="M6.500 12v.01M17.500 12v.01"/>',
+  lamp: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.500c1 1 1 2 1 2.500h6c0-.5 0-1.500 1-2.500A6 6 0 0012 3z"/>', aqui: '<circle cx="12" cy="12" r="4"/>', vazio: ''
+};
+const dfi = (n) => `<svg class="dfi" viewBox="0 0 24 24" aria-hidden="true">${DF_I[n]}</svg>`;
+/* cada cor tem sempre o mesmo sentido, com ícone e texto */
+const DF_ST = { lei: ['sim', 'Está em lei'], and: ['espera', 'Ainda não é lei'], rec: ['quem', 'A quem recorrer'], dep: ['depende', 'Depende do caso'] };
+const dfTag = (k, t) => `<span class="dftag ${k}">${dfi(DF_ST[k][0])}${t || DF_ST[k][1]}</span>`;
+const DF_ORG = [
+  ['cracha', 'CONTER e CRTR', 'Registro, ética e fiscalização da profissão.', 'Não definem salário nem jornada.'],
+  ['congresso', 'Congresso', 'Faz as leis que valem no Brasil todo.'],
+  ['estado', 'Assembleia do estado', 'Aprova o piso regional, quando o estado cria um.'],
+  ['uniao', 'Sindicato', 'Negocia salário, reajuste e regras da sua região.'],
+  ['lupa', 'Anvisa e vigilância', 'Regras do serviço e proteção contra a radiação.'],
+  ['martelo', 'Justiça do Trabalho', 'Quando o seu direito não é cumprido.']
 ];
+/* k: etiquetas do cartão; m: macete; l: linhas [estado, texto]; f: fontes (DRL); a: artigos */
+const DF_C = [
+  { id: 'jornada', i: 'relogio', t: 'Jornada', s: '24 horas por semana.', k: ['lei', 'dep'], m: '24 horas = um dia inteiro por semana.',
+    l: [['lei', 'A lei da profissão fixa 24 horas semanais.'], ['dep', 'A Justiça discute se o EPI muda esse direito e se dá para completar até 40 horas com serviço administrativo. Depende do caso.'], ['rec', 'Sindicato ou Justiça do Trabalho.']], f: ['lei', 'decpl'], a: 'Lei, art. 14; Decreto, art. 30.' },
+  { id: 'adicional', i: 'mais', t: 'Adicional de 40%', s: 'Por risco de vida e insalubridade.', k: ['lei', 'dep'],
+    l: [['lei', 'A lei da profissão garante o adicional de 40%.'], ['dep', 'Pode haver ainda o adicional de periculosidade. Somar os dois depende do caso.'], ['rec', 'Sindicato ou Justiça do Trabalho.']], f: ['lei', 'decpl'], a: 'Lei, art. 16; Decreto, art. 31.' },
+  { id: 'aposentadoria', i: 'aposenta', t: 'Aposentadoria especial', s: '25 anos de trabalho com exposição à radiação.', k: ['lei', 'dep'], m: 'PPP: a sua prova. LTCAT: o laudo da empresa.',
+    l: [['lei', 'São 25 anos de exposição, provados no INSS com o PPP. Ele é feito com base no laudo da empresa, o LTCAT.'], ['dep', 'O STF derrubou a idade mínima. Confirme no INSS.'], ['rec', 'INSS, telefone 135, ou advogado previdenciário.']], f: ['prev', 'stf'] },
+  { id: 'protecao', i: 'dose', t: 'Proteção no trabalho', s: 'Dosímetro, treinamento e supervisor são obrigatórios.', k: ['lei'], tx: 'Regra obrigatória', m: 'Dosímetro troca todo mês. Treinamento, todo ano.',
+    l: [['lei', 'Quem se expõe usa dosímetro individual, só seu, trocado todo mês.'], ['lei', 'A equipe é treinada no início e pelo menos uma vez por ano.'], ['lei', 'O serviço tem um supervisor de proteção radiológica, que pode parar uma atividade insegura.'], ['rec', 'Vigilância sanitária da sua cidade ou do estado.']], f: ['rdc'], a: 'Arts. 14, 15, 65 e 66.' },
+  { id: 'piso', i: 'moeda', t: 'Piso salarial', s: 'Não existe um valor único para o Brasil.', k: ['dep'], m: 'Primeiro a convenção. Depois, o estado.',
+    l: [['dep', 'Vale o piso da convenção coletiva da sua região. Sem ela, pode valer o piso do estado, onde existe. Paraná e Rio Grande do Sul têm um para técnicos de nível médio.'], ['dep', 'Em algumas convenções o piso já inclui os 40%. Em outras, os 40% são pagos por cima.'], ['and', 'Um projeto na Câmara quer criar o piso nacional. Veja na aba Em andamento.'], ['rec', 'Sindicato da sua região.']], u: () => (drReg() === 19 ? [['dep', 'Convenção coletiva da radiologia no Amazonas: em verificação.']] : []), f: ['lc103', 'pisopr', 'pisors'] },
+  { id: 'registro', i: 'cracha', t: 'Registro no CRTR', s: 'Sem registro, não pode trabalhar.', k: ['lei'], m: 'Protocolo não é registro.',
+    l: [['lei', 'A inscrição no CRTR da região onde você trabalha é obrigatória para auxiliar, técnico e tecnólogo em radiologia. Protocolo não autoriza: trabalhar só com o protocolo é exercício ilegal.']],
+    v: ['Recém-formado: existe registro provisório de 180 dias, prorrogável por igual período, com a declaração de conclusão e o histórico.', 'O CRTR tem 45 dias para decidir o pedido. Se negar, você pode recorrer ao CONTER em até 30 dias.', 'Mudou de estado? Precisa de transferência ou inscrição secundária. Trabalho eventual de até 90 dias por ano em outra região dispensa a secundária, mas ficar mais de 30 dias deve ser comunicado ao CRTR.'],
+    u: () => [['rec', drReg() === 19 ? 'Em Manaus, o registro é no CRTR da 19ª Região (AM/RR).' : drNome() ? `Na sua região, o registro é no CRTR da ${drNome()}.` : 'O registro é feito no CRTR da sua região.']],
+    f: ['dec', 'res14', 'faq', 'crtr19'] }
+];
+/* projetos de lei: o mesmo texto serve à aba Em andamento e ao Painel (et = etapa, fr = frase curta) */
+const LEIS = [
+  { id: 'pl5631', n: 'PL 5631/2026', t: 'Novas regras da profissão', o: 'Ver no Senado', et: 'Senado, Comissão de Assuntos Sociais: aguardando relator', fr: 'Aprovado na Câmara. Mantém as 24 horas e não trata de piso nem de insalubridade.',
+    x: 'Antes, na Câmara, se chamava <b>PL 3661/2012</b>. É o mesmo projeto, com o texto mudado e número novo.', f: ['pl5631'],
+    c: [['feito', 'Senado aprovou', '2012'], ['feito', 'Câmara mudou o texto e aprovou', 'No Senado desde 21/out/2026'], ['ja', 'Senado analisa as mudanças', 'Comissão de Assuntos Sociais, aguardando relator'], ['', 'Presidente sanciona ou veta', '']],
+    d: 'Mantém as 24 horas para quem trabalha exposto à radiação. Não trata de piso nem de insalubridade. Hoje continua valendo a Lei 7.394/1985.' },
+  { id: 'pl2456', n: 'PL 2456/2025', t: 'Piso nacional do técnico', o: 'Ver na Câmara', et: 'Câmara, Comissão de Saúde: aguardando parecer', fr: 'Propõe um piso nacional para 24 horas semanais.', faixa: 1, f: ['pl2456'],
+    c: [['ja', 'Câmara: Comissão de Saúde', 'Aguardando parecer'], ['', 'Câmara: outras comissões', ''], ['', 'Senado', ''], ['', 'Presidente sanciona ou veta', '']],
+    d: 'Propõe R$ 4.800 por mês para 24 horas semanais. Hoje ninguém é obrigado a pagar esse valor por causa do projeto.' }
+];
+const LEI_DIAS = 30, leiConf = (id) => Math.max(DF_CONF, Number((ui.leis || {})[id]) || 0), leiVenceu = (id) => Date.now() - leiConf(id) > LEI_DIAS * 864e5;
 const CL_PL = [
   ['Jornada', 'Mantém a jornada de 24 horas semanais para quem trabalha exposto à radiação ionizante. Ela não vale para quem faz só radiologia industrial, só imaginologia (imagem sem radiação ionizante) ou só radioinspeção de segurança.'],
   ['Técnico', 'Orienta e posiciona o paciente, opera o equipamento, escolhe a técnica e o protocolo, processa as imagens e faz o controle de qualidade.'],
   ['Tecnólogo', 'Faz tudo isso e também supervisiona as técnicas e a proteção radiológica, coordena equipes e serviços, ensina e pesquisa.'],
   ['Para trabalhar', 'Exige curso autorizado e reconhecido, ensino médio completo, estágio supervisionado e registro no CRTR.'],
-  ['Lei que sai', 'Revoga a Lei 10.508/2002.'],
-  ['O que não está no projeto', 'Ele não trata de piso salarial nem de insalubridade.']
+  ['Lei que sai', 'Revoga a Lei 10.508/2002.']
 ];
-function clBloco() {
-  const reg = drReg(), nome = drNome(), site = ((((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}).crtr_site;
-  const bt = (u, t) => `<a class="btn clbt" target="_blank" rel="noopener noreferrer" href="${esc(u)}">${esc(t)} ${ic('link', 16)}</a>`;
-  const cx = (id, t, s, b) => `<details class="drcard" id="cl-${id}"><summary><span><b>${t}</b><small>${s}</small></span>${ic('chev', 18)}</summary><div class="drbody">${b}</div></details>`;
-  const li = (l) => `<ul>${l.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ul>`;
-  return `<h3 class="usec" id="dr-leis">Conselhos e leis</h3>
-    <div class="drlist clbloco"><div class="clseu" id="cl-seu"><b>Seu conselho</b>
-      <p>${nome ? `CRTR da ${esc(nome)}.${site ? '' : ' O contato dele está no site do CONTER.'}` : 'É o CRTR da região onde você trabalha. No site do CONTER você encontra qual é.'}</p>
-      ${nome && site ? bt(site, `Abrir o site do CRTR ${reg}`) : bt(DRL.conter[1], 'Abrir o site do CONTER')}</div>
-    ${cx('quem', 'Quem decide o quê', 'Conselho, Congresso, estado, sindicato e Justiça.', `${li(CL_QUEM)}<div class="drsrc"><span>Fonte:</span>${drLink('lei')}${drLink('dec')}</div>`)}
-    ${cx('pl', 'Leis em andamento', 'PL 5631/2026: o que muda na profissão.', `<p><span class="drtram">Ainda não é lei</span></p><p>O PL 5631/2026 está em tramitação no Senado, na Comissão de Assuntos Sociais, aguardando relator. Hoje continua valendo a Lei 7.394/1985.</p>
-      <h5>O que o texto diz</h5>${li(CL_PL)}<p>O texto ainda pode mudar.</p><div class="drsrc"><span>Fonte:</span>${drLink('pl5631')}<small>Atualizado em ${CL_DATA}</small></div>`)}
-    ${cx('canais', 'Canais do CONTER', 'Contato, ouvidoria, denúncia e pedido de informação.', `<ul><li><b>Contato:</b> dúvidas e orientação.</li><li><b>Ouvidoria:</b> reclamação, sugestão, elogio ou solicitação.</li><li><b>Denúncia:</b> pede que você se identifique e que já tenha denunciado antes no CRTR da sua região.</li><li><b>SIC:</b> pedido de informação ao conselho.</li></ul>
-      <div class="drlinks">${['ccon', 'couv', 'cden', 'csic'].map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>`)}</div>
-    <p class="muted small clrod">Informação geral, não é orientação jurídica. Confira sempre o site oficial.</p>`;
+const DF_ABAS = [['quem', 'Quem decide'], ['dir', 'Direitos'], ['and', 'Em andamento']];
+function dfAba(v) {
+  if (ui.dfab === v) return; ui.dfab = v; render(); window.scrollTo(0, 0);
+  const b = document.querySelector(`.dfabas [data-v="${v}"]`); if (b) b.focus({ preventScroll: true });
+  if (v === 'and' && !ui.leis) leisLoad();
 }
-function screenRights() {
-  const meuC = drCrtr();
-  return `<main class="pad drpage">${pageHead('Direitos', 'O que a lei diz e o que vale para você, em linguagem de plantão.')}
-    <section class="drhero" aria-label="Resumo">
-      <b class="drh">Em 1 minuto</b>
-      <div class="drnums"><span><b>24h</b><small>jornada por semana</small></span><span><b>40%</b><small>risco de vida e insalubridade</small></span><span><b>Piso</b><small>depende da convenção ou da lei da sua região</small></span></div>
-      <p><b>CONTER e CRTR</b> cuidam do registro e fiscalizam o exercício da profissão. <b>Não negociam piso nem cobram salário atrasado:</b> isso é com o sindicato, o MTE, o MPT e a Justiça do Trabalho.</p>
-      <p>A <b>jornada é de 24 horas por semana</b> (Lei 7.394/1985) e o <b>adicional de risco de vida e insalubridade é de 40%</b>. <b>Não existe um piso único para o Brasil:</b> vale o da convenção coletiva da sua região.</p>
-      <button class="btn gold" data-action="dr-go" data-v="dr-denunciar">Onde denunciar</button>
-    </section>
+/* as datas do "Conferi hoje"; se não carregar, fica a data escrita no app */
+async function leisLoad() { try { ui.leis = (await Store.leis()).datas; if (ui.tab === 'direitos' && ui.dfab === 'and') render(); } catch { /* fica a data do app */ } }
+const dfFonte = (f, t, a = '') => `<div class="drsrc"><span>Fonte:</span>${f.filter((k) => k !== 'crtr19' || drReg() === 19).map((k) => drLink(k)).join('')}<small>${a ? `${a} ` : ''}Conferido em ${dfData(t)}.</small></div>`;
+function dfQuem() {
+  const meuC = drCrtr(), reg = drReg(), nome = drNome(), site = ((((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === reg) || {}).crtr_site;
+  return `<h3 class="dfh">Quem decide o quê</h3><p class="dfsub">Ache o seu problema e veja quem cuida dele.</p>
+    <div class="dfmapa" id="df-mapa"><div class="dfmeio">Meu trabalho<br>na radiologia</div>${DF_ORG.map((o, i) => `<i class="dfl l${i + 1}" aria-hidden="true"></i><section class="dforg o${i + 1}"><span class="dfico">${dfi(o[0])}</span><b>${o[1]}</b><p>${o[2]}</p>${o[3] ? `<p class="nao">${o[3]}</p>` : ''}</section>`).join('')}</div>
+    <div class="dffaixa"><span class="dftag neu">${dfi('lamp')}Macete</span><div><b>Registro é no CRTR. Salário é com o sindicato.</b><p>Não pagaram? Justiça do Trabalho.</p></div></div>
+    <div id="cl-seu" class="dfseu"><p>${nome ? `Seu conselho: CRTR da ${esc(nome)}.${site ? '' : ' O contato dele está no site do CONTER.'}` : 'Seu conselho é o CRTR da região onde você trabalha.'}</p>
+      <a class="btn dfbt" target="_blank" rel="noopener noreferrer" href="${esc(nome && site ? site : DRL.conter[1])}">${nome && site ? 'Abrir o site do meu CRTR' : 'Achar meu CRTR no site do CONTER'} ${ic('link', 16)}</a>
+      <button type="button" class="btn out dfbt" data-action="dr-go" data-v="dr-denunciar">Onde denunciar</button></div>
     ${nrBlock()}
-    <h3 class="usec" id="dr-direitos">Seus direitos</h3>
-    <div class="drlist">${DIREITOS.map(drCard).join('')}</div>
-    <h3 class="usec" id="dr-dia">No dia a dia</h3>
-    <div class="drlist">${DR_DIA.map((x) => `<details class="drcard"><summary><span><b>${esc(x.t)}</b></span>${ic('chev', 18)}</summary><div class="drbody"><ul>${x.b.map((y) => `<li>${esc(y)}</li>`).join('')}</ul></div></details>`).join('')}</div>
     <h3 class="usec" id="dr-denunciar">Onde denunciar</h3>
     <div class="drwarn"><p><b>Denunciar fiscaliza e pune, mas não paga o que é devido.</b> Para receber, é reclamação trabalhista (com sindicato ou advogado), que pode correr ao mesmo tempo.</p>
       <p>A UniRad não recebe denúncias nem dados pessoais (CRTR, CPF, holerite). Denuncie direto no canal oficial.</p></div>
     <div class="drlist">${DR_DEN.map((x) => `<div class="drden"><b>${esc(x.p)}</b><span class="drch">${esc(x.c)}</span><p>${x.crtr ? `${esc(meuC.t)} ` : ''}${esc(x.n)}</p>${x.e ? drPend(x.e) : ''}${x.l ? `<div class="drlinks">${x.crtr ? meuC.l : ''}${x.l.map((k) => drLink(k, 'btn out small drbtn')).join('')}</div>` : ''}</div>`).join('')}</div>
-    ${clBloco()}
-    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://www.conter.gov.br"><span>CONTER e CRTRs<br><span class="muted small">No site do CONTER você encontra o CRTR da sua região.</span></span>${ic('chev', 18)}</a></div>
-    <div class="drlist"><button type="button" class="drcard drconsc" data-action="open-cons"><span><b>Conselhos: quem faz o quê</b><small>CONTER, CRTR, quem decide e de onde vem o dinheiro.</small></span>${ic('chev', 18)}</button></div>
+    <h3 class="usec" id="dr-leis">Sobre os conselhos</h3>
+    <div class="drlist clbloco"><details class="drcard" id="cl-canais"><summary><span><b>Canais do CONTER</b><small>Contato, ouvidoria, denúncia e pedido de informação.</small></span>${ic('chev', 18)}</summary><div class="drbody"><ul><li><b>Contato:</b> dúvidas e orientação.</li><li><b>Ouvidoria:</b> reclamação, sugestão, elogio ou solicitação.</li><li><b>Denúncia:</b> pede que você se identifique e que já tenha denunciado antes no CRTR da sua região.</li><li><b>SIC:</b> pedido de informação ao conselho.</li></ul>
+      <div class="drlinks">${['ccon', 'couv', 'cden', 'csic'].map((k) => drLink(k, 'btn out small drbtn')).join('')}</div></div></details>
+      <button type="button" class="drcard drconsc" data-action="open-cons"><span><b>Conselhos: quem faz o quê</b><small>CONTER, CRTR, quem decide e de onde vem o dinheiro.</small></span>${ic('chev', 18)}</button></div>
     ${conselhoSection()}
     ${Store.mode === 'api' && ui.union ? `<div class="unioncard"><b>Um sindicato para a nossa categoria</b>
       <p><b>${ui.union.count}</b> ${ui.union.count === 1 ? 'profissional apoia' : 'profissionais apoiam'} · meta ${unionGoal(ui.union.count)}</p>
@@ -7671,9 +7691,46 @@ function screenRights() {
         <li><span>4</span><div><b>Registro no Ministério do Trabalho.</b> Só depois o sindicato representa a categoria e negocia piso.</div></li>
       </ol>
       <p class="small">Informativo geral, não é aconselhamento jurídico. O trâmite precisa de advogado trabalhista.</p>
-      <a class="btn out" target="_blank" rel="noopener noreferrer" href="https://www.gov.br/trabalho-e-emprego/pt-br/servicos/sindicatos/cadastro-de-entidades/PORTARIAMTEN3.472de2023Consolidada.pdf" style="text-align:center;text-decoration:none">Ver regras no Ministério do Trabalho</a></div>
-    <footer class="draviso" role="note"><b>Aviso legal:</b> ${esc(DR_AVISO)}</footer>
+      <a class="btn out" target="_blank" rel="noopener noreferrer" href="https://www.gov.br/trabalho-e-emprego/pt-br/servicos/sindicatos/cadastro-de-entidades/PORTARIAMTEN3.472de2023Consolidada.pdf" style="text-align:center;text-decoration:none">Ver regras no Ministério do Trabalho</a></div>`;
+}
+function dfDireitos() {
+  const li = (c) => ([k, t]) => `<div class="dfln ${k}">${dfi(DF_ST[k][0])}<div><b>${k === 'lei' && c.tx ? c.tx : DF_ST[k][1]}</b>${esc(t)}</div></div>`;
+  return `<h3 class="dfh" id="dr-direitos">Seus direitos em uma frase</h3><p class="dfsub">Toque no cartão para ver o resto. A cor sempre diz a mesma coisa:</p>
+    <div class="dfleg">${Object.keys(DF_ST).map((k) => dfTag(k)).join('')}</div>
+    ${DF_C.map((c) => `<details class="dfc" id="dr-${c.id}"><summary><span class="dfq">${dfi(c.i)}</span><span class="dft"><strong>${c.t}</strong><em>${c.s}</em>${c.k.map((k) => dfTag(k, c.tx)).join('')}</span>${ic('chev', 18)}</summary>
+      <div class="dfd">${c.m ? `<div class="dfmac"><small>Macete</small><b>${c.m}</b></div>` : ''}${c.l.concat(c.u ? c.u() : []).map(li(c)).join('')}${c.v ? `<ul class="dfv">${c.v.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${dfFonte(c.f, DF_CONF, c.a)}</div></details>`).join('')}
+    <h3 class="usec" id="dr-outros">Outros direitos</h3>
+    <div class="drlist">${DIREITOS.map(drCard).join('')}</div>
+    <h3 class="usec" id="dr-dia">No dia a dia</h3>
+    <div class="drlist">${DR_DIA.map((x) => `<details class="drcard"><summary><span><b>${esc(x.t)}</b></span>${ic('chev', 18)}</summary><div class="drbody"><ul>${x.b.map((y) => `<li>${esc(y)}</li>`).join('')}</ul></div></details>`).join('')}</div>`;
+}
+function dfAndamento() {
+  return `<h3 class="dfh">Em andamento</h3><p class="dfsub">Projeto não muda nada até virar lei. Veja onde cada um está.</p>
+    ${LEIS.map((p) => `<article class="dfpl" id="df-${p.id}">${p.faixa ? `<p class="dfam">${dfi('espera')}<span><b>Proposta em análise, não é lei</b><br>Conferido em ${dfData(leiConf(p.id))}</span></p>` : dfTag('and')}<h4>${p.t}</h4><p><b>${p.n}</b>${p.x ? `. ${p.x}` : ''}</p>
+      <ol class="dfcam">${p.c.map(([k, a, b]) => `<li class="${k}">${dfi(k === 'feito' ? 'sim' : k === 'ja' ? 'aqui' : 'vazio')}<b>${a}${k === 'ja' ? ' <span class="nq">(está aqui)</span>' : ''}</b>${b}</li>`).join('')}</ol>
+      <div class="dfcx"><b>O que propõe</b>${p.d}</div>${p.id === 'pl5631' ? `<details class="dfmaisx"><summary>Ver o que o texto diz ${ic('chev', 16)}</summary><ul>${CL_PL.map(([a, b]) => `<li><b>${a}:</b> ${b}</li>`).join('')}</ul><p>O texto ainda pode mudar.</p></details>` : ''}${dfFonte(p.f, leiConf(p.id))}</article>`).join('')}`;
+}
+function screenRights() {
+  const v = DF_ABAS.some((x) => x[0] === ui.dfab) ? ui.dfab : (ui.dfab = 'quem');
+  return `<main class="pad drpage df">${pageHead('Direitos', 'O que a lei diz e o que vale para você, em linguagem de plantão.')}
+    <div class="dfabas" role="tablist" aria-label="Direitos">${DF_ABAS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === v}" data-action="df-aba" data-v="${k}">${t}</button>`).join('')}</div>
+    <div role="tabpanel" aria-label="${DF_ABAS.find((x) => x[0] === v)[1]}">${v === 'quem' ? dfQuem() : v === 'dir' ? dfDireitos() : dfAndamento()}</div>
+    <footer class="dfpe">Informação geral, não é orientação jurídica. Conferido em ${dfData(v === 'and' ? Math.min(...LEIS.map((p) => leiConf(p.id))) : DF_CONF)}.</footer>
   </main>`;
+}
+/* ----- Painel do fundador › Mais › Projetos de lei ----- */
+function leiCard(A) {
+  return `<div class="acard leic" id="admleis"><b>Projetos de lei</b><p class="muted small">Abra o site oficial, veja a etapa e toque em “Conferi hoje”. A data aparece para todos em Direitos, Em andamento. Se a etapa mudou, peça a troca do texto.</p>
+    ${LEIS.map((p) => { const t = leiConf(p.id), v = leiVenceu(p.id); return `<div class="leir" id="lei-${p.id}"><b>${p.n}</b><p class="leie">${p.et}</p><p class="muted small">${p.fr}</p>
+      <p class="leid${v ? ' venceu' : ''}">${v ? `${ic('alert', 14)} Faz ${Math.floor((Date.now() - t) / 864e5)} dias sem conferir` : `Conferido em ${dfData(t)}`}</p>
+      <div class="arow gap8"><a class="btn out small drbtn" target="_blank" rel="noopener noreferrer" href="${DRL[p.f[0]][1]}">${p.o} ${ic('link', 14)}</a><button type="button" class="btn small" data-action="adm-lei" data-id="${p.id}"${A.leis ? '' : ' disabled'}>Conferi hoje</button></div></div>`; }).join('')}</div>`;
+}
+/* na Visão, só quando passou do prazo */
+const leiAlerta = (A) => { const n = A.leis ? LEIS.filter((p) => leiVenceu(p.id)).length : 0; return n ? `<div class="acard leial"><b>${ic('alert', 16)} Projetos de lei: mais de ${LEI_DIAS} dias sem conferir</b><p class="muted">${n === 1 ? '1 projeto' : `${n} projetos`}. Confira a etapa no site oficial.</p><button type="button" class="btn out small" data-action="adm-tab" data-v="avi">Abrir Projetos de lei</button></div>` : ''; };
+async function leiConferi(el) {
+  if (el.disabled) return; el.disabled = true;
+  try { const r = await Store.leiConferi(el.dataset.id); ui.leis = { ...(ui.leis || {}), [r.id]: r.t }; toast('Data gravada.'); if (ui.modal === 'admin') render(); }
+  catch (e) { el.disabled = false; toast(msgDe(e)); }
 }
 
 function profileForm0(u) {
@@ -13282,6 +13339,8 @@ async function cliques(ev) {
     /* Suporte direto UniRad (só quem tem plano; o servidor confere): abre a conversa com a conta oficial */
     if (a === 'open-suporte') { try { const r = await Store.suporte(); return openChat(r.id, { id: 'unirad', name: 'UniRad', avatar: '', verified: false, official: true }); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'open-cons') return openModal('cons');
+    if (a === 'df-aba') return dfAba(el.dataset.v);
+    if (a === 'adm-lei') return leiConferi(el);
     if (a === 'dr-go') { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'open-tag') { ui.sr = { q: '#' + el.dataset.tag, type: 'tudo', res: null, busy: false }; ui.modal = null; openModal('search'); return runSearch(0); }
     if (a === 'open-search') return abreBusca('tudo');
