@@ -206,6 +206,8 @@ export function textFor(type, actor, n = 1, an) { /* an: foi num anúncio de cur
   }
 }
 
+/* comentário, resposta e menção no celular: só quem e o quê, nunca o texto (o que chega ao celular não dá para recolher se for apagado) */
+const semTexto = (type, actor, an) => (type === 'comment' ? textFor(type, actor, 1, an).replace('no seu post', 'na sua publicação') : type === 'reply' ? textFor(type, actor).replace('respondeu seu', 'respondeu ao seu') : textFor(type, actor));
 /* Cria o aviso. Raios iguais ainda não lidos viram um só ("4 pessoas deram raio"). */
 export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '', by = actorId, go = null, push = true, an = 0 }) {
   if (!to || to === actorId || to === by) return;
@@ -231,7 +233,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
     /* vaga: igual à prévia, título "💼 Vaga nova na sua região" e o texto da vaga embaixo */
-    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go), tag: 'ur:vaga' } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName, 1, an)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName, 1, an), url: pushUrl(type, actorId, ref, go), tag: canalDe(type) === 'chat' && ref ? 'chat:' + ref : 'ur:' + canalDe(type) }; /* chat: um aviso por conversa (o novo substitui o anterior); os outros, um lugar por tipo */
+    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go), tag: 'ur:vaga' } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : /^(comment|reply|mention)$/.test(type) ? semTexto(type, actorName, an) : ['stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName, 1, an)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName, 1, an), url: pushUrl(type, actorId, ref, go), tag: canalDe(type) === 'chat' && ref ? 'chat:' + ref : 'ur:' + canalDe(type) }; /* chat: um aviso por conversa (o novo substitui o anterior); os outros, um lugar por tipo */
     await conta(env, type, await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin))));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

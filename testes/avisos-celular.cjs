@@ -62,6 +62,12 @@ function banco() {
     const b = banco(), env = { DB: b.DB, origin: B }, M = b.M; gente(M, [['a', null]]); saiu = []; for (const t of ['quiz', 'newuser', 'vaga', 'selo5', 'dest5', 'desafio', 'mutirao', 'oficio', 'comment', 'like']) await N.notify(env, { to: 'a', type: t, ref: 'r', snippet: 'Texto de exemplo', push: true }); await N.notify(env, { to: 'a', type: 'dm', ref: 'c1', snippet: 'oi', actorId: 'x', actorName: 'Colega' });
     const tags = saiu.map((x) => x.p && x.p.tag); check('cada tipo tem o seu lugar na tela: um não apaga o outro', tags.length === 11 && tags.every(Boolean) && new Set(tags).size === 11 && tags[10] === 'chat:c1', tags);
   }
+  /* comentário, resposta e menção: o texto nunca vai para o celular, com nome ou anônimo, na publicação ou no anúncio */
+  {
+    const b = banco(), env = { DB: b.DB, origin: B }, M = b.M; gente(M, [['a', null]]); saiu = []; for (const t of ['comment', 'reply', 'mention']) for (const nome of ['Colega Exemplo', null]) await N.notify(env, { to: 'a', type: t, ref: 'p' + t + nome, snippet: 'Texto secreto do comentário', actorId: nome ? 'x' : null, actorName: nome, by: 'x', go: 'post:1:2' }); await N.notify(env, { to: 'a', type: 'comment', ref: 'ad', snippet: 'Texto secreto do comentário', actorId: 'x', actorName: 'Colega Exemplo', an: 1 });
+    const t = saiu.map((x) => x.p && x.p.body); check('no celular: diz quem comentou, respondeu ou mencionou, sem o texto do comentário', t.join('|') === 'Colega Exemplo comentou na sua publicação|Um colega anônimo comentou na sua publicação|Colega Exemplo respondeu ao seu comentário|Um colega anônimo respondeu ao seu comentário|Colega Exemplo mencionou você|Um colega anônimo mencionou você|Colega Exemplo comentou no seu anúncio' && !JSON.stringify(saiu).includes('secreto'), t);
+    check('no sino, dentro do app, o trecho continua (e some ao apagar)', M.prepare("SELECT COUNT(*) AS n FROM notifications WHERE snippet = 'Texto secreto do comentário'").get().n === 7);
+  }
   /* 5) conselho e ofício entram na fila */
   { const f = fs.readFileSync(path.join(ROOT, 'worker/oficios.js'), 'utf8'), g = fs.readFileSync(path.join(ROOT, 'worker/index.js'), 'utf8'); check('Dia de cobrar o conselho, ofício, Desafio, publicação e aviso fixo vão para o celular pela fila', /poeFila\(env, 'mutirao'/.test(f) && /poeFila\(env, 'oficio'/.test(f) && /poeFila\(env, 'desafio'/.test(g) && /poeFila\(env, 'announce'/.test(g) && /poeFila\(env, type, now/.test(g)); }
   globalThis.fetch = fetch0;
