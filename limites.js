@@ -43,6 +43,18 @@ export const erroLimpo = (m) => { const t = String(m || '').slice(0, 200).trim()
 /* Mural de propostas do Censo: as regras de conteúdo, iguais no app e no servidor. Devolve o aviso, ou '' quando está tudo certo.
    Pega o que dá para reconhecer no texto; o resto é conferido pelo fundador antes de virar votação */
 const PROP_COMUM = new Set('Brasil Região Regiões Regional Federal Nacional Norte Nordeste Sul Sudeste Oeste Centro Conselho Conselhos Conselheiro Radiologia Radiografia Tomografia Ressonância Magnética Mamografia Medicina Nuclear Radioterapia Proteção Radiológica Técnico Técnicos Técnica Técnicas Tecnólogo Tecnólogos Tecnóloga Tecnólogas Estudante Estudantes Raio Raios Censo Termo Responsabilidade Plano Radioproteção Saúde Ministério Trabalho Você Vocês Na No Nas Nos Em O A Os As Um Uma Seu Sua Sim Não Consulta Pergunta Oficial'.split(' '));
+/* Comentário no dossiê: cobre o que pode dizer quem escreveu ou de quem se fala (@, link, e-mail, números longos e nomes próprios).
+   Erra para o lado de cobrir demais. O fundador ainda lê e escolhe um por um antes de entrar */
+export function dossieLimpa(v) {
+  const H = '[oculto]', NOME = '(?:\\s+(?:de|da|do|dos|das|e))?\\s+\\p{Lu}[\\p{L}\\d]*';
+  const ANTES = '[Dd]ra?|[Ss]rª|[Ss]ra?|[Dd]outora?|[Dd]ona|[Ss]eu|[Pp]residenta?|[Pp]residente|[Dd]iretora?|[Cc]oordenadora?|[Cc]hefe|[Hh]ospital|[Cc]línica|[Ll]aboratório|[Mm]aternidade|UPA|UBS|[Ii]nstituto|[Ff]aculdade|[Uu]niversidade|[Ee]scola|[Ee]mpresa|[Cc]ooperativa|[Gg]rupo|[Rr]ede';
+  let t = String(v || '').replace(/\s+/g, ' ').trim().replace(/\S*@\S+|(?:https?:\/\/|www\.)\S+|\b[\w-]+\.(?:com|br|org|net)\b\S*/gi, H).replace(/\d[\d\s().-]{3,}\d/g, H);
+  t = t.replace(new RegExp(`((?:^|[^\\p{L}])(?:${ANTES})\\.?)(?:${NOME})+`, 'gu'), `$1 ${H}`);
+  /* palavra com maiúscula no meio da frase que não é do vocabulário da profissão; siglas (CRTR, CONTER) ficam */
+  t = t.replace(/(^|[.!?…:]\s+|["“(]|\s)(\p{Lu}\p{Ll}+)/gu, (x, a, w, i) => (PROP_COMUM.has(w) || (/[.!?…:]\s+$/.test(a) || i === 0) ? x : `${a}${H}`));
+  t = t.replace(/(^|[.!?…:]\s+)(\p{Lu}\p{Ll}+)(?=\s+\[oculto\])/gu, (x, a, w) => (PROP_COMUM.has(w) ? x : a + H)); /* nome que abre a frase, seguido do sobrenome já coberto */
+  return t.replace(/\[oculto\](?:\s+(?:(?:de|da|do|dos|das|e)\s+)?\[oculto\])+/g, H);
+}
 export function propConfere(v) {
   const t = String(v || ''), s = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), N = '(?:\\s+(?:de|da|do|das|dos|e|o|a|sao|santa|santo))*\\s+', prop = (x) => x && /^\p{Lu}/u.test(x) && !PROP_COMUM.has(x);
   if (/r\$|\d\s*reais\b|\d\s*%|por cento/.test(s)) return 'Não use valores nem porcentagens. Pergunte sem números.';
