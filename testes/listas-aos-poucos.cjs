@@ -118,7 +118,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), PAG = 30, MARCA = M
     await rolou(); if (cap) await foto(p, cap); const y0 = (await ve(p, alvo)).y;
     /* erro de rede: o que está na tela fica, e o botão vira "Tentar de novo" */
     let q = 0; const cai = (r) => { q++; r.abort(); }; await p.route(re, cai); await clica(); await sleep(500); let e = await ve(p, alvo);
-    check(n + 'sem internet: "Não carregou" com "Tentar de novo", sem perder a lista, um pedido só', e.n === pag && e.b === 'Tentar de novo' && /Não carregou/.test(e.erro) && !e.trava && q === 1, { ...e, tx: '', q }); if (cap) { await rolou(); await foto(p, cap + '-erro'); } await p.unroute(re, cai);
+    check(n + '"Sem internet" com "Tentar de novo", sem perder a lista, um pedido só', e.n === pag && e.b === 'Tentar de novo' && /Sem internet/.test(e.erro) && !e.trava && q === 1, { ...e, tx: '', q }); if (cap) { await rolou(); await foto(p, cap + '-erro'); } await p.unroute(re, cai);
     /* resposta devagar: Carregando…, toque duplo faz um pedido só */
     q = 0; const lento = async (r) => { q++; await sleep(700); await r.continue().catch(() => {}); }; await p.route(re, lento); await clica(); await sleep(250); e = await ve(p, alvo); check(n + 'carregando: "Carregando…" e botão travado', e.b === 'Carregando…' && e.trava && e.n === pag, { ...e, tx: '' }); if (cap) await foto(p, cap + '-carregando');
     await p.waitForFunction(([cx, l, q]) => document.querySelectorAll(`${cx} ${l}`).length > q, [alvo[0], alvo[1], pag], { timeout: 7000 }).catch(() => {}); await sleep(200); e = await ve(p, alvo); await p.unroute(re, lento);

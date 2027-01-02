@@ -1,5 +1,5 @@
 import { CONFIG, REGIONS, DELAY_TYPES, regionLabel, regHoje as regDe } from './data.js';
-import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ApiError } from './store.js';
+import { connect, setAtuar, seVencer, seFalhar, SESSAO_MSG, ESPERA_MS, ApiError } from './store.js';
 import { emblem, startSmil } from './emblem.js';
 import { COMENTARIO_MAX, IDADE_MIN, IDADE_CARTAO, VIDEO_SEG_MAX, VIDEO_MB_MAX, VIDEO_DIA_MAX, VIDEO_DIA_BASICO, VIDEO_DIA_PLUS, FOTOS_MAX, VENDA_TEXTOS, zapVenda, ZAP_OI, VENDA_DIA_MAX, VENDA_REGIOES_MAX, DEST_PEDIDO, DEST_SEM_CURSO, DEST_RENOVA_DIAS, linkCurto, zapNumero, erroLimpo, propConfere } from './limites.js';
 import { abreVideo, capaVideo, reduzVideo, gravaCamera, jaServe, podeReduzir, tipoGravacao, BITS_VIDEO, BITS_SOM } from './svideo.js';
@@ -534,7 +534,7 @@ function modalColabs() {
 const cbNovo = (p) => ({ l: [...cbDe(p), ...((p && p.colabEspera) || []).map((x) => ({ ...x, esp: true }))], de: [...cbDe(p), ...((p && p.colabEspera) || [])].map((x) => x.id), q: '', ab: false, r: null });
 const cbLinhas = () => {
   const c = ui.cbN, l = (c.r || []).filter((x) => !c.l.some((y) => y.id === x.id));
-  return c.erro ? `<p class="muted small cbnt">${esc(c.erro)} <button type="button" class="linkname" data-action="cb-denovo">Tentar de novo</button></p>` : !c.r ? '<p class="muted small cbnt" role="status">Procurando…</p>' : !l.length ? `<p class="muted small cbnt">${c.q ? 'Ninguém com esse nome entre quem você segue ou segue você.' : 'Quando você seguir alguém, ou alguém seguir você, a pessoa aparece aqui.'}</p>`
+  return c.erro ? `<p class="muted small cbnt" role="alert">${esc(c.erro)} · <button type="button" class="linkname" data-action="cb-denovo">Tentar de novo</button></p>` : !c.r ? '<p class="muted small cbnt" role="status">Procurando…</p>' : !l.length ? `<p class="muted small cbnt">${c.q ? 'Ninguém com esse nome entre quem você segue ou segue você.' : 'Quando você seguir alguém, ou alguém seguir você, a pessoa aparece aqui.'}</p>`
     : l.map((x) => `<div class="frow ulrow qrrow">${avatar(x.name, x.avatar, 'sm')}<span class="fname"><b>${nomeSelo(x.name, x)}</b><small class="muted">${esc(x.role || '')}${x.region ? ' · ' + esc(regionLabel(x.region).split(' · ')[0]) : ''}</small></span><button type="button" class="nfol" data-action="cb-poe" data-id="${esc(x.id)}"${c.l.length >= 3 ? ' disabled' : ''}>Convidar</button></div>`).join('') + (c.next ? '<button type="button" class="btn out sm cbmais" data-action="cb-mais">Ver mais</button>' : '');
 };
 function cbCampo(some) {
@@ -550,7 +550,7 @@ let cbT = 0;
 async function cbBusca(mais) {
   const c = ui.cbN, q = c.q, my = c.seq = (c.seq || 0) + 1; c.erro = ''; if (!mais) { c.r = null; cbReL(); }
   try { const x = await Store.colabPessoas({ q, antes: mais ? c.next : '' }); if (my !== c.seq) return; c.r = mais ? c.r.concat(x.people.filter((y) => !c.r.some((z) => z.id === y.id))) : x.people; c.next = x.next; }
-  catch (e) { if (my !== c.seq) return; c.erro = msgDe(e); }
+  catch (e) { if (my !== c.seq) return; c.erro = erroCurto(e); }
   if (ui.cbN === c) cbReL();
 }
 document.addEventListener('input', (e) => { if (e.target.id === 'cbq' && ui.cbN) { ui.cbN.q = e.target.value.trim(); clearTimeout(cbT); cbT = setTimeout(cbBusca, 300); } });
@@ -1217,12 +1217,20 @@ function modalSharePost() {
     <a class="shrow" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(txt)}" data-action="close-modal"><span class="shic">${ic('share', 20)}</span><span><b>Enviar por WhatsApp</b></span></a>
     <button class="shrow" data-action="copy-link" data-url="${esc(url)}"><span class="shic">${ic('copy', 20)}</span><span><b>Copiar link da publicação</b><small class="muted">Abre a publicação, mesmo para quem não tem conta</small></span></button>` : ''}`);
 }
+/* cartão que busca dados e não veio: o mesmo bloco de erro das outras telas. "Tentar de novo" refaz na mesma janela, sem abrir outra */
+let soOutra = false;
+const soJanela = (m) => { if (soOutra) { soOutra = false; render(); } else openOver(m); };
+function soFalhou(s, e, padrao, m, de) {
+  s.err = msgDe(e, padrao);
+  if (falhaDe(e).rede) falha('so', e, () => { soOutra = true; const r = de(); soOutra = false; return r; }, seModal(m)); else zera('so');
+}
+const soErro = (s) => (falhas.so ? naoCarregou('so') : `<p class="muted">${esc(s.err)}</p>`);
 /* ---------- compartilhar fora do UniRad: imagem vertical (Stories) + link ----------
    O servidor confere de novo se a publicação pode sair (aberta, não anônima, sem perfil privado, sem comunidade, sem bloqueio)
    e só então a imagem é feita, com o texto, o nome e a foto que ele devolve. */
 function modalShareOut() {
   const s = ui.shareOut; if (!s) return '';
-  const body = s.err ? `<p class="muted">${esc(s.err)}</p>`
+  const body = s.err ? soErro(s)
     : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Gerando imagem…</p>'
     : `<img class="soimg" src="${s.src}" alt="${s.alt || 'Imagem da publicação para compartilhar'}">
       ${s.copied ? `<p class="sotip ok">${ic('check', 16)}<span><b>Link copiado!</b> No Instagram, toque no adesivo, escolha <b>Link</b> e cole.</span></p>`
@@ -1334,7 +1342,7 @@ async function openShareOut(id, swap) {
     s.file = new File([blob], 'unirad-publicacao.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Esta publicação não pode ser compartilhada.'); }
+  } catch (e) { soFalhou(s, e, 'Esta publicação não pode ser compartilhada.', 'shareout', () => openShareOut(id, true)); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* Mural: cartão 9:16 só com números e o nome do local ou da empresa (nada de quem relatou) */
@@ -1374,7 +1382,7 @@ async function openMuralShare(kind, id) {
   const url = `${SITE}/?go=${kind === 'empresa' ? 'empresa' : 'local'}:${id}`;
   ui.shareOut = { id, url, alt: 'Imagem com os números do mural para compartilhar', outro: 'do mural', arq: 'unirad-mural.png', st: true, wa: `${MURAL_CHAMADA}. Veja os números no mural de atrasos do UniRad: ${url}` };
   soCopy(ui.shareOut);
-  openOver('shareout');
+  soJanela('shareout');
   const s = ui.shareOut;
   try {
     const d = await Store.muralDe(kind, id);
@@ -1384,7 +1392,7 @@ async function openMuralShare(kind, id) {
     s.blob = blob; s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para compartilhar agora.', 'shareout', () => openMuralShare(kind, id)); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* Mural inteiro: cartão 9:16 só com números da região (relatos, atraso médio, profissionais unidos) e a chamada para relatar.
@@ -1425,7 +1433,7 @@ async function openMuralGeralShare() {
   const url = `${SITE}/?go=mural`;
   ui.shareOut = { id: 'mural', url, alt: 'Imagem com os números do mural de atrasos para compartilhar', outro: 'do mural', arq: 'unirad-mural.png', wa: `${MURAL_CHAMADA} no mural de atrasos do UniRad: ${url}`, st: Store.mode === 'api' };
   soCopy(ui.shareOut);
-  openOver('shareout');
+  soJanela('shareout');
   const s = ui.shareOut;
   try {
     const v = ui.view === 'seguindo' ? 'mine' : ui.view;
@@ -1435,7 +1443,7 @@ async function openMuralGeralShare() {
     s.blob = blob; s.file = new File([blob], 'unirad-mural.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para compartilhar agora.', 'shareout', () => openMuralGeralShare()); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* ===== Seu 2026 no UniRad: convite no Início e cartão 9:16 com os números da própria pessoa =====
@@ -1813,7 +1821,7 @@ async function retroImage(d) {
 }
 async function openRetro() {
   ui.shareOut = { id: 'retro', retro: true, semAnon: true, url: SITE, alt: 'Seu 2026 no UniRad', outro: 'do UniRad', arq: 'unirad-2026.jpg', st: Store.mode === 'api' };
-  openOver('retro');
+  soJanela('retro');
   const s = ui.shareOut;
   try {
     const d = await retroBusca();
@@ -1821,12 +1829,12 @@ async function openRetro() {
     const blob = await retroImage(d); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
     s.d = d; s.alt = retroAlt(d); s.blob = blob; s.file = new File([blob], 'unirad-2026.jpg', { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para abrir agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para abrir agora.', 'retro', () => openRetro()); }
   if (ui.shareOut === s && ui.modal === 'retro') render();
 }
 function modalRetro() {
   const s = ui.shareOut; if (!s || !s.retro) return '';
-  const body = s.err ? `<p class="muted">${esc(s.err)}</p>`
+  const body = s.err ? soErro(s)
     : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Montando seu cartão…</p>'
     : `<img class="soimg retroimg" src="${s.src}" alt="${esc(s.alt)}">
       ${s.st ? `<button class="btn big" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar como status'}</button>` : ''}
@@ -1899,17 +1907,17 @@ async function sabeImagem(cu) {
 }
 async function sabeAbre() {
   sabeMarca(); const c = sabeHoje(), s = ui.shareOut = { id: 'sabe', sabe: true, url: SITE, tx: `Você sabia? ${c.texto} ${SITE}`, alt: esc(`Você sabia? ${c.texto}`), outro: 'do UniRad', arq: 'unirad-voce-sabia.jpg', st: Store.mode === 'api' };
-  openOver('sabe');
+  soJanela('sabe');
   try {
     const blob = await sabeImagem(c); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
     s.blob = blob; s.file = new File([blob], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para abrir agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para abrir agora.', 'sabe', () => sabeAbre()); }
   if (ui.shareOut === s && ui.modal === 'sabe') render();
 }
 function modalSabe() {
   const s = ui.shareOut; if (!s || !s.sabe) return '';
-  return sheet('Compartilhar curiosidade', `<div class="sobox">${s.err ? `<p class="muted">${esc(s.err)}</p>` : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Montando o cartão…</p>'
+  return sheet('Compartilhar curiosidade', `<div class="sobox">${s.err ? soErro(s) : !s.src ? '<p class="muted center" style="padding:40px 0" role="status">Montando o cartão…</p>'
     : `<img class="soimg retroimg" src="${s.src}" alt="${s.alt}">${s.st ? `<button class="btn big" data-action="so-status"${s.stBusy ? ' disabled' : ''}>${ic('plus', 20)} ${s.stBusy ? 'Abrindo…' : 'Publicar no status'}</button>` : ''}<button class="btn big out" data-action="retro-share">${ic('out', 20)} Compartilhar fora do app</button>`}</div>`);
 }
 /* Configurações › Sobre: de onde vem cada imagem do "Você sabia?" */
@@ -1922,7 +1930,7 @@ VOLTA_UM.add('credimg');
    ui.cza: { itens, off, f: { id, novo, texto, grupo, img }, blob, url, busy } */
 const CZ_MAX = 220, czTam = (t) => [...String(t || '').replace(/\s+/g, ' ').trim()].length;
 const czVazio = () => ({ id: newId(), novo: true, texto: '', grupo: 'historia', img: '' });
-async function czCarrega() { const A = ui.cza || (ui.cza = {}); try { const r = await Store.adminCurio(); A.itens = r.itens; A.off = r.off ? 'Falta aplicar a migração das curiosidades. Por enquanto o app usa só os textos dele.' : ''; } catch (e) { A.itens = A.itens || []; A.off = msgDe(e); } if (ui.modal === 'czadm') { czLe(); render(); } }
+async function czCarrega() { const A = ui.cza || (ui.cza = {}); try { const r = await Store.adminCurio(); A.itens = r.itens; A.off = r.off ? 'Falta aplicar a migração das curiosidades. Por enquanto o app usa só os textos dele.' : ''; zera('cza'); } catch (e) { if (A.itens) toast(msgDe(e)); else falha('cza', e, czCarrega, seModal('czadm')); } if (ui.modal === 'czadm') { czLe(); render(); } }
 function czLe() { const A = ui.cza, t = document.getElementById('czTx'), g = document.getElementById('czGr'); if (A && A.f && t) { A.f.texto = t.value; A.f.grupo = g.value; } }
 const czPrevia = () => { const A = ui.cza, F = A.f; return `<div class="sabe czprev" aria-label="Prévia do cartão">${sabeCorpo({ grupo: F.grupo, texto: F.texto.replace(/\s+/g, ' ').trim() || 'O texto aparece aqui.', img: A.blob ? '' : F.img, p: A.blob ? A.blob._w / A.blob._h : 1 }, A.url || '', `<span class="btn small" aria-hidden="true">${ic('out', 16)} Compartilhar</span>`)}</div>`; };
 function czConta() { const n = czTam(ui.cza.f.texto), e = document.getElementById('czN'); if (e) { e.textContent = `${n} de ${CZ_MAX}`; e.classList.toggle('passou', n > CZ_MAX); } }
@@ -1938,13 +1946,13 @@ MODAIS_EXTRA.czadm = () => {
       <small class="czpl">Prévia do cartão</small><div id="czPrev">${czPrevia()}</div>
       <button type="button" class="btn full${A.busy ? ' anda' : ''}" data-action="cz-salva"${A.busy || (A.itens && A.off) ? ' disabled' : ''}>${A.busy ? btnFase('busy', { busy: 'Salvando…' }) : F.novo ? 'Cadastrar curiosidade' : 'Salvar alterações'}</button>${F.novo ? '' : '<button type="button" class="btn out full" data-action="cz-canc">Cancelar a edição</button>'}
     </div>
-    <h4 class="usec">Cadastradas${A.itens && A.itens.length ? ` (${at} ${at === 1 ? 'ativa' : 'ativas'})` : ''}</h4>${!A.itens ? loadingBox : A.off ? `<p class="muted small">${esc(A.off)}</p>` : A.itens.map(czRow).join('') || '<p class="muted small">Nenhuma ainda.</p>'}`);
+    <h4 class="usec">Cadastradas${A.itens && A.itens.length ? ` (${at} ${at === 1 ? 'ativa' : 'ativas'})` : ''}</h4>${!A.itens ? espera('cza') : A.off ? `<p class="muted small">${esc(A.off)}</p>` : A.itens.map(czRow).join('') || '<p class="muted small">Nenhuma ainda.</p>'}`);
 };
 VOLTA_UM.add('czadm');
 function czSolta() { const A = ui.cza; if (A.url) URL.revokeObjectURL(A.url); A.url = null; A.blob = null; }
 async function czAcao(a, el) {
   const A = ui.cza || (ui.cza = {}), topo = () => { const s = document.querySelector('.overlay .sheet'); if (s) s.scrollTop = 0; };
-  if (a === 'cz-abrir') { A.itens = null; A.off = ''; openOver('czadm'); return czCarrega(); }
+  if (a === 'cz-abrir') { A.itens = null; A.off = ''; zera('cza'); openOver('czadm'); return czCarrega(); }
   czLe();
   if (a === 'cz-edita') { const x = (A.itens || []).find((y) => y.id === el.dataset.id); if (!x) return; czSolta(); A.f = { id: x.id, novo: false, texto: x.texto, grupo: x.grupo, img: x.img }; render(); return topo(); }
   if (a === 'cz-canc') { czSolta(); A.f = null; return render(); }
@@ -2051,12 +2059,12 @@ async function termoShare() {
   const t = termoEst(); if (!t.votei || termoN(t.res) < TERMO_MIN) return termoPinta();
   const d = { reg: regHoje(), dia: t.dia, res: [...t.res], frase: termoFrase(t.res) }, tx = `${d.reg} hoje: ${d.frase}`;
   const s = ui.shareOut = { id: 'termo', termo: true, url: SITE, alt: esc(`${tx}. Como foi o plantão hoje?`), outro: 'do UniRad', arq: 'unirad-plantao.jpg', wa: `${tx}. E o seu plantão, como foi? ${SITE}`, st: Store.mode === 'api' };
-  soCopy(s); openOver('shareout');
+  soCopy(s); soJanela('shareout');
   try {
     const blob = await termoImagem(d, document.documentElement.dataset.theme === 'dark'); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
     s.blob = blob; s.file = new File([blob], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para compartilhar agora.', 'shareout', () => termoShare()); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* região da semana: a maior PARTE dos cadastrados que abriu o app em 7 dias (o servidor só escolhe com 20 pessoas ou mais). Só regiões */
@@ -2166,12 +2174,17 @@ function csPoe() {
 }
 /* ----- janela do Censo: Votações e Mapa ----- */
 async function csAbre(aba, id) {
-  ui.csT = ['mapa', 'prop', 'con'].includes(aba) ? aba : 'vot'; if (ui.csT === 'prop') cpCarrega(); if (ui.csT === 'con') coCarrega(); if (id) ui.csQ = id; if (ui.modal === 'censo') render(); else openOver('censo');
-  if (ui.cs && !ui.cs.velho && !ui.cs.err && Date.now() - ui.cs.em < 60000 && ui.cs.u === ui.user.id && ui.csMapa) return;
-  const u = ui.user.id; try { const [r, m] = await Promise.all([Store.censo(), ui.csMapa || import('./mapa.js').then((x) => x.MAPA)]); if (!ui.user || ui.user.id !== u) return; ui.csMapa = m; ui.cs = r.on ? { ...r, u, em: Date.now() } : { err: 'As votações chegam em breve.', vots: [] }; if (r.on) csGente(r.gente); }
-  catch (e) { ui.cs = { err: msgDe(e), vots: [] }; }
-  if (ui.modal === 'censo' || ui.modal === 'censoreg') render();
+  ui.csT = ['mapa', 'prop', 'con'].includes(aba) ? aba : 'vot'; for (const k of ['cs', 'csmapa', 'cp', 'co']) if (falhas[k] && !falhas[k].busy) zera(k);
+  if (ui.csT === 'prop') cpCarrega(); if (ui.csT === 'con') coCarrega(); if (ui.csT === 'mapa') csMapaLe(); if (id) ui.csQ = id; if (ui.modal === 'censo') render(); else openOver('censo');
+  if (ui.cs && !ui.cs.velho && !ui.cs.off && Date.now() - ui.cs.em < 60000 && ui.cs.u === ui.user.id) return;
+  const u = ui.user.id; if (ui.cs && ui.cs.u !== u) ui.cs = null;
+  await busca('cs', () => Store.censo(), (r) => { if (!ui.user || ui.user.id !== u) return; ui.cs = r.on ? { ...r, u, em: Date.now() } : { off: 'As votações chegam em breve.', vots: [], u }; if (r.on) csGente(r.gente); }, csJanPinta);
 }
+const csJanPinta = () => { if (ui.modal === 'censo' || ui.modal === 'censoreg') render(); };
+/* o desenho do mapa vem de outro arquivo: só a aba Mapa espera por ele, e um problema nele não fecha as outras abas */
+let csMapaN = 0;
+const mapaFalhou = async () => { const r = await fetch('/mapa.js').catch(() => { throw semResposta(); }); throw Object.assign(new Error(ALGO), { status: r.ok ? 500 : r.status }); }; /* o navegador não diz por que um arquivo não abriu: pergunta de novo, só para saber a causa */
+const csMapaLe = () => (ui.csMapa || indo('csmapa') ? null : busca('csmapa', () => noPrazo(import(`./mapa.js${csMapaN++ ? `?n=${csMapaN}` : ''}`).catch(mapaFalhou)), (x) => { ui.csMapa = x.MAPA; }, csJanPinta));
 const csNiv = (n) => (n < CS_MIN ? 0 : n < 50 ? 1 : n < 100 ? 2 : 3), csRn = (r) => (ui.cs.regs && ui.cs.regs[r]) || 0;
 function csMapaHtml() {
   const C = ui.cs, l = Object.keys(C.regs).map(Number).filter((r) => regDe(r) === r).sort((a, b) => csRn(b) - csRn(a) || a - b), g = csGente(C.gente);
@@ -2189,7 +2202,12 @@ function csVotsHtml() {
   const cartao = (c) => `<section class="csq"><div class="cs semfx" data-cs="${esc(c.id)}">${csCorpo(c)}</div></section>`;
   return l.map(cartao).join('');
 }
-MODAIS_EXTRA.censo = () => { const C = ui.cs; return sheet('Censo da Radiologia 2027', `<div class="segtabs cstb" role="group" aria-label="Partes do Censo">${[['vot', 'Votações'], ['mapa', 'Mapa'], ...((C && C.prop) || (!C && ui.csT === 'prop') ? [['prop', 'Propostas']] : []), ...((C && C.con) || (!C && ui.csT === 'con') ? [['con', 'Conselho']] : [])].map(([k, t]) => `<button type="button" class="${ui.csT === k ? 'on' : ''}" aria-pressed="${ui.csT === k}" data-action="cs-abrir" data-v="${k}">${t}</button>`).join('')}</div>${ui.csT === 'prop' ? cpMural() : ui.csT === 'con' ? coHtml() : !C || !ui.csMapa ? (C && C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : '<div class="csvz" role="status" aria-label="Abrindo"></div>') : C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : ui.csT === 'mapa' ? csMapaHtml() : csVotsHtml()}`); };
+MODAIS_EXTRA.censo = () => {
+  const C = ui.cs, T = ui.csT, k = T === 'prop' ? 'cp' : T === 'con' ? 'co' : C ? 'csmapa' : 'cs';
+  const abas = [['vot', 'Votações'], ['mapa', 'Mapa'], ...(!C || C.prop ? [['prop', 'Propostas']] : []), ...(!C || C.con ? [['con', 'Conselho']] : [])]; /* as quatro abas ficam, mesmo carregando ou com erro */
+  const corpo = T === 'prop' ? cpMural() : T === 'con' ? coHtml() : C && C.off ? `<p class="muted center csnd" role="status">${esc(C.off)}</p>` : C && (T !== 'mapa' || ui.csMapa) ? (T === 'mapa' ? csMapaHtml() : csVotsHtml()) : '';
+  return sheet('Censo da Radiologia 2027', `<div class="segtabs cstb" role="group" aria-label="Partes do Censo">${abas.map(([v, t]) => `<button type="button" class="${T === v ? 'on' : ''}" aria-pressed="${T === v}" data-action="cs-abrir" data-v="${v}">${t}</button>`).join('')}</div>${corpo || `<div class="csvz">${espera(k)}</div>`}`);
+};
 const csSel = () => { const l = (ui.cs && ui.cs.vots) || []; return l.find((c) => c.id === ui.csQ) || l[0]; };
 MODAIS_EXTRA.censoreg = () => {
   const r = ui.csR, c = csSel(), t = `${csReg(r)} · ${CS_UF[r]}`; if (!c) return sheet(t, '<p class="muted center csnd">Ainda não há votação.</p>');
@@ -2226,12 +2244,12 @@ async function csShare(k, id) {
 }
 async function csCartao(d, tx, wa) {
   const s = ui.shareOut = { id: 'censo', termo: true, url: SITE, alt: esc(tx), outro: 'do UniRad', arq: 'unirad-censo.jpg', wa, st: Store.mode === 'api' };
-  soCopy(s); openOver('shareout');
+  soCopy(s); soJanela('shareout');
   try {
     const blob = await csImagem(d, document.documentElement.dataset.theme === 'dark'); if (!blob) throw new Error('Não deu para gerar a imagem neste aparelho.');
     s.blob = blob; s.file = new File([blob], s.arq, { type: 'image/jpeg' }); s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para compartilhar agora.', 'shareout', () => csCartao(d, tx, wa)); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* ----- MURAL DE PROPOSTAS (migração 0078): a categoria propõe e apoia; com a meta, o UniRad confere e abre a votação -----
@@ -2241,8 +2259,8 @@ const cpVai = new Map(), cpDe = (id) => ((ui.cp && ui.cp.lista) || []).find((x) 
 const CP_DEN = [['nome', 'Cita hospital, empresa ou pessoa'], ['lei', 'Afirma o que é lei ou qual é o piso'], ['ofensivo', 'É ofensiva'], ['outro', 'Outro motivo']];
 const CP_REC = { nome: 'Cita hospital, empresa ou pessoa', lei: 'Afirma o que é lei ou qual é o piso', igual: 'Já existe uma votação parecida', tema: 'Não é tema para o conselho' };
 async function cpCarrega(ja) {
-  if (!ja && ui.cp && ui.cp.u === ui.user.id && !ui.cp.err && Date.now() - ui.cp.em < 60000) return; const u = ui.user.id;
-  try { const c = await Store.censoProps(); if (!ui.user || ui.user.id !== u) return; /* o que está a caminho continua como a pessoa deixou */ for (const x of c.lista || []) { const v = cpVai.get(x.id); if (v && !!x.apoio !== v.p.apoio) { x.apoio = v.p.apoio; x.n += x.apoio ? 1 : -1; } if (v) v.p = x; } ui.cp = { ...c, u, em: Date.now() }; } catch (e) { if (!ui.cp || ui.cp.u !== u || ui.cp.err) ui.cp = { err: msgDe(e), u, em: 0 }; }
+  if (!ja && ui.cp && ui.cp.u === ui.user.id && Date.now() - ui.cp.em < 60000) return; const u = ui.user.id;
+  try { const c = await Store.censoProps(); if (!ui.user || ui.user.id !== u) return; /* o que está a caminho continua como a pessoa deixou */ for (const x of c.lista || []) { const v = cpVai.get(x.id); if (v && !!x.apoio !== v.p.apoio) { x.apoio = v.p.apoio; x.n += x.apoio ? 1 : -1; } if (v) v.p = x; } ui.cp = { ...c, u, em: Date.now() }; } catch (e) { if (!ui.cp || ui.cp.u !== u) { ui.cp = null; falha('cp', e, () => cpCarrega(true), csJanPinta); } }
   if ((ui.modal === 'censo' && ui.csT === 'prop') || ui.modal === 'cpver') render();
 }
 const cpQuem = (p) => `<div class="cpq muted small">${p.autor ? `<button type="button" class="linkname" data-action="view-user" data-id="${esc(p.autor.id)}">${esc(p.autor.name)}</button>${p.autor.voz ? '<span class="titp">Voz da categoria</span>' : ''}` : `Profissional anônimo${p.mine ? ' (você)' : ''}`}<span>· ${p.dias < 1 ? 'hoje' : p.dias === 1 ? 'há 1 dia' : `há ${p.dias} dias`}</span>${p.mob ? `<span class="cpmob">Mobilização ${csReg(p.mob)}</span>` : ''}</div>`;
@@ -2254,8 +2272,8 @@ function cpCartao(p) {
   return `${cpQuem(p)}<button type="button" class="cpt" data-action="cs-prop" data-id="${esc(p.id)}"><small>${esc(csTema(p.tema))}</small><b>${esc(p.q)}</b></button>${csLinha(p.n, ui.cp.meta)}<div class="cppe"><span>${cpPlacar(p)}</span><span class="cpbt"><button type="button" class="linkbtn" data-action="cs-prop" data-id="${esc(p.id)}">Abrir</button>${vivo ? cpBotao(p) : ''}</span></div>${s ? `<p class="cpsit">${ic(p.estado === 'nao' || p.estado === 'den' ? 'lock' : 'check', 15)}<span>${esc(s)}</span></p>` : ''}`;
 }
 function cpMural() {
-  const C = ui.cp; if (!C || C.u !== ui.user.id) return '<div class="csvz" role="status" aria-label="Abrindo"></div>';
-  if (C.err || !C.on) return `<p class="muted center csnd" role="status">${esc(C.err || 'As propostas chegam em breve.')}</p>${C.err ? '<button type="button" class="btn out" data-action="cs-recarrega">Tentar de novo</button>' : ''}`;
+  const C = ui.cp; if (!C || C.u !== ui.user.id) return '';
+  if (!C.on) return '<p class="muted center csnd" role="status">As propostas chegam em breve.</p>';
   const v = ui.cpV === 'novas' || (ui.cpV === 'minhas' && C.minhas.length) ? ui.cpV : 'alta', l = C[v].map(cpDe).filter(Boolean);
   const topo = C.pode ? (C.espera ? `<p class="cpavi">${ic('clock', 16)}<span>Você já fez uma proposta nesta semana. A próxima pode sair em ${cpData(C.espera)}.</span></p>` : `<button type="button" class="btn cpnv" data-action="cs-propor">${ic('plus', 18)} Fazer uma proposta</button>`) : `<p class="cpavi">${ic(C.est ? 'cap' : 'user', 16)}<span>${C.est ? 'Seu apoio conta! Propor é para técnicos e tecnólogos com selo azul.' : atuOn() ? 'Você está como UniRad: dá para ver, mas não para apoiar nem propor.' : 'Você pode apoiar. Para propor, é preciso ter o selo azul.'}</span></p>`;
   return `${topo}<div class="cptabs" role="group" aria-label="Ordem das propostas">${[['alta', 'Em alta'], ['novas', 'Novas'], ...(C.minhas.length ? [['minhas', 'Minhas']] : [])].map(([k, t]) => `<button type="button" class="chip2${v === k ? ' on' : ''}" aria-pressed="${v === k}" data-action="cs-pv" data-v="${k}">${t}</button>`).join('')}</div><p class="muted small cpdica">Com ${csN(C.meta)} ${C.meta === 1 ? 'apoio' : 'apoios'}, o UniRad confere as regras e abre a votação.</p>
@@ -2298,7 +2316,6 @@ async function cpClique(a, el) {
   if (a === 'cs-apoia') return cpApoia(id);
   if (a === 'cs-prop') { ui.cpId = id; return openOver('cpver'); }
   if (a === 'cs-pv') { ui.cpV = v; return render(); }
-  if (a === 'cs-recarrega') return cpCarrega(true);
   if (a === 'cs-pede') return cpPede(id);
   if (a === 'cs-propor') return openOver('cpnova');
   if (a === 'cs-ntema') { N.tema = v; N.er = ''; return render(); }
@@ -2361,16 +2378,16 @@ Atenciosamente,
 }
 const coNaTela = () => (ui.modal === 'censo' && ui.csT === 'con') || ui.modal === 'oficio';
 async function coCarrega(ja) {
-  const u = ui.user.id; if (!ui.nr || ui.nr.status === 'err') nrLoad().then(() => { if (coNaTela()) render(); });
-  if (!ja && ui.co && ui.co.u === u && !ui.co.err && Date.now() - ui.co.em < 60000) return;
-  try { const c = await Store.censoConselho(); if (!ui.user || ui.user.id !== u) return; ui.co = { ...c, u, em: Date.now() }; } catch (e) { if (!ui.co || ui.co.u !== u || ui.co.err) ui.co = { err: msgDe(e), u, em: 0 }; }
+  const u = ui.user.id; if (!ui.nr) nrLoad().then(() => { if (coNaTela()) render(); });
+  if (!ja && ui.co && ui.co.u === u && Date.now() - ui.co.em < 60000) return;
+  try { const c = await Store.censoConselho(); if (!ui.user || ui.user.id !== u) return; ui.co = { ...c, u, em: Date.now() }; } catch (e) { if (!ui.co || ui.co.u !== u) { ui.co = null; falha('co', e, () => coCarrega(true), csJanPinta); } }
   if (coNaTela()) render();
 }
 const coPilula = (s) => `<span class="copil ${s}">${CO_SIT[s] || ''}</span>`;
 const coLinhas = (o) => `<dl class="codl"><div><dt>Enviado em</dt><dd>${coDia(o.enviado)}</dd></div>${o.respondido ? `<div><dt>${o.situacao === 'rec' ? 'Recusado em' : 'Respondido em'}</dt><dd>${coDia(o.respondido)}</dd></div>` : ''}<div><dt>Protocolo</dt><dd>${o.protocolo ? esc(o.protocolo) : 'sem número'}</dd></div></dl>`;
 function coHtml() {
-  const C = ui.co; if (!C || C.u !== ui.user.id) return '<div class="csvz" role="status" aria-label="Abrindo"></div>';
-  if (C.err || !C.on) return `<p class="muted center csnd" role="status">${esc(C.err || 'Esta parte do Censo chega em breve.')}</p>${C.err ? '<button type="button" class="btn out" data-action="cs-corec">Tentar de novo</button>' : ''}`;
+  const C = ui.co; if (!C || C.u !== ui.user.id) return '';
+  if (!C.on) return '<p class="muted center csnd" role="status">Esta parte do Censo chega em breve.</p>';
   const r = coReg(), n = (x) => C.regs[x] || 0, l = [...CO_REGS].sort((a, b) => n(b) - n(a) || a - b), tot = l.reduce((a, x) => a + n(x), 0), hj = C.dia === coHoje();
   return `${C.dia && C.dia >= coHoje() ? `<div class="comut" role="note">${ic('clock', 20)}<span><b>${hj ? 'Hoje é o Dia de cobrar o conselho' : 'Dia de cobrar o conselho'}</b>${hj ? 'Envie o seu ofício hoje, junto com os colegas.' : `${coDia(C.dia)}: cada um envia o seu ofício no mesmo dia.`}</span></div>` : ''}
     <section class="colev"><h4>Leve ao seu CRTR</h4><p>Um ofício pronto para pedir pauta e resposta por escrito.</p><p class="cocont"><b>${csN(n(r))}</b> ${n(r) === 1 ? 'ofício marcado como enviado' : 'ofícios marcados como enviados'} na ${csReg(r)}</p><button type="button" class="btn" data-action="cs-oficio">Ver o ofício</button></section>
@@ -2396,7 +2413,6 @@ async function coCopia(tx) {
 }
 async function coClique(a, el) {
   const v = el.dataset.v;
-  if (a === 'cs-corec') return coCarrega(true);
   if (a === 'cs-cotodas') { ui.coTd = true; return render(); }
   if (a === 'cs-oficio') { openOver('oficio'); return void coCarrega(); }
   if (a === 'cs-cocopia') return toast((await coCopia(coTexto(ui.coT))) ? 'Ofício copiado' : 'Não deu para copiar. Segure o dedo no texto e toque em Copiar.');
@@ -2451,7 +2467,7 @@ async function coPainelClique(a, el) {
    Região só com o mínimo de votos (o servidor já não manda as outras); estudantes numa linha separada, só do Brasil; comentários sem nenhuma identificação */
 const DOS_METODO = 'levantamento voluntário entre usuários do UniRad, não é pesquisa científica', DOS_COM = 8;
 MODAIS_EXTRA.dossie = () => {
-  const D = ui.dos; if (!D) return ''; if (D.err) return sheet('Dossiê da categoria', `<p class="muted center csnd" role="status">${esc(D.err)}</p>`); if (!D.d) return sheet('Dossiê da categoria', '<div class="csvz" role="status" aria-label="Abrindo"></div>');
+  const D = ui.dos; if (!D) return ''; if (!D.d) return sheet('Dossiê da categoria', espera('dos'));
   const d = D.d, cx = (k, id, on, b, s, dis) => `<label class="csopc"><span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span><input type="checkbox" class="sw" data-dos="${k}" value="${esc(id)}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
   const com = d.com.map((c, i) => ({ ...c, i })).filter((c) => D.v.has(c.v));
   if (!d.vots.length) return sheet('Dossiê da categoria', '<p class="muted center csnd">Ainda não há votação do Censo. O dossiê usa os números das votações.</p>');
@@ -2473,8 +2489,8 @@ document.addEventListener('change', (e) => {
 const dosPedido = (D) => [...new Set(D.d.vots.filter((v) => D.v.has(v.id)).map((v) => v.pedido))].join('\n').slice(0, 600);
 async function dosClique(a) {
   if (a === 'cs-dos') {
-    const D = ui.dos = { v: new Set(), c: new Set(), p: '' }; openOver('dossie');
-    try { D.d = await Store.adminDossie(); D.v = new Set(D.d.vots.map((v) => v.id)); D.p = dosPedido(D); } catch (e) { D.err = msgDe(e); } if (ui.dos === D && ui.modal === 'dossie') render(); return;
+    const D = ui.dos = { v: new Set(), c: new Set(), p: '' }; zera('dos'); openOver('dossie');
+    await busca('dos', () => Store.adminDossie(), (d) => { D.d = d; D.v = new Set(d.vots.map((v) => v.id)); D.p = dosPedido(D); }, () => { if (ui.dos === D && ui.modal === 'dossie') render(); }); return;
   }
   if (a === 'cs-dosgera') {
     const D = ui.dos, x = document.getElementById('dosEr'), er = !D.v.size ? 'Escolha pelo menos uma votação.' : D.p.trim().length < 15 ? 'Escreva o pedido, com 15 letras ou mais.' : D.p.split('\n').map(propConfere).find(Boolean) || ''; if (er) { x.textContent = er; x.scrollIntoView({ block: 'center' }); return; }
@@ -2536,7 +2552,7 @@ const csNova = () => ({ tipo: 'sim', tema: '', pedido: '', q: '', o: ['', '', ''
 /* a mesma lista do servidor: pergunta de salário ou escala é só para quem tem CRTR */
 const CS_CRTR = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[oõ]es|escala|jornada|\bhoras?\b|folga|intervalo|hora extra|insalubridade|v[ií]nculo|contratad/i;
 function csPainel() {
-  const A = ui.adm.cs; if (!A) return espera('adm'); if (A.err) return `<p class="muted center" role="status">${esc(A.err)}</p>`; if (!A.on) return '<div class="acard"><b>Censo da Radiologia</b><p class="muted small">As tabelas ainda não foram criadas no banco. Enquanto isso, o app continua igual.</p></div>';
+  const A = ui.adm.cs; if (!A) return espera('adm'); if (!A.on) return '<div class="acard"><b>Censo da Radiologia</b><p class="muted small">As tabelas ainda não foram criadas no banco. Enquanto isso, o app continua igual.</p></div>';
   return `<div class="acard"><b>Censo da Radiologia 2027</b><div class="csmeta csad"><div><b>${csN(A.gente)}</b><span>de ${csN(A.meta)} colegas</span></div>${csLinha(A.gente, A.meta)}</div><button type="button" class="btn" data-action="cs-criar">${ic('plus', 18)} Abrir votação</button></div>${cpPainel()}${coPainel()}
     ${A.vots.map((v) => `<div class="acard csav"><div class="muted small">${v.aberta ? (v.fim ? `Aberta até ${csDia(v.fim)}` : 'Aberta, sem prazo') : `Encerrada em ${csDia(v.fim)}`}</div><b>${esc(v.t)}</b><p class="muted small">${csVotos(v.n)}${v.est ? ` · ${csN(v.est)} de estudantes` : ''} · ${v.regs} de ${REGIONS.length} regiões com ${CS_MIN} ou mais</p>${v.aberta ? `<button type="button" class="btn out small" data-action="cs-encerra" data-id="${esc(v.id)}">Encerrar agora</button>` : ''}</div>`).join('') || '<p class="muted small center">Nenhuma votação aberta ainda.</p>'}`;
 }
@@ -2920,7 +2936,7 @@ function abreVitrine() { zera('cursos'); ui.cu = { m: 'todos', list: null }; if 
 const cuHref = (l) => (/^https:\/\/[^\s]+$/i.test(String(l || '')) ? String(l) : '#');
 function modalCurso() {
   const v = ui.cuv || {}, c = v.c;
-  if (!c) return sheet('Curso', `<p class="muted center" style="padding:30px 0" role="status">${v.err ? esc(v.err) : 'Carregando…'}</p>`);
+  if (!c) return sheet('Curso', espera('curso'));
   const est = c.estado && c.estado !== 'aprovado' ? `<p class="cuanal">${c.estado === 'analise' ? 'Em análise: só você vê este curso até o UniRad aprovar.' : c.estado === 'recusado' ? 'Recusado' + (c.motivo ? ': ' + esc(c.motivo) : '.') : 'Precisa de correção' + (c.motivo ? ': ' + esc(c.motivo) : '.')}</p>` : '';
   return sheet('Curso', `<div class="cudet">${est}${c.imagem ? `<img class="cudimg" src="${imgUrl(c.imagem)}" alt="Foto do curso">` : ''}
     <div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span>${c.destaque ? `<span class="cutag in svtag">${PAT}</span>` : ''}</div>
@@ -2934,17 +2950,15 @@ function modalCurso() {
 /* loja do vendedor: os cursos aprovados dele, com link curto (/loja/nome-1a2b3c4d) */
 function modalLoja() {
   const L = ui.cuLoja || {}, v = L.v;
-  if (!v) return sheet('Loja', `<p class="muted center" style="padding:30px 0" role="status">${L.err ? esc(L.err) : 'Carregando…'}</p>`);
+  if (!v) return sheet('Loja', espera('culoja'));
   return sheet('Loja', `<div class="culoja"><div class="culh">${avatar(v.name, v.avatar || null, 'big')}<span><b>${esc(v.name)}${selo(v)}</b>${v.conferido ? cuConf({ conferido: true }) : ''}<small class="muted">${L.cursos.length} ${L.cursos.length === 1 ? 'curso' : 'cursos'} na vitrine</small></span></div>
     <div class="row gap8 culb"><button class="btn out sm" data-action="view-user" data-id="${esc(v.id)}">${ic('user', 16)} Ver perfil</button><button class="btn out sm" data-action="cu-loja-share">${ic('share', 16)} Compartilhar loja</button></div>
     ${L.cursos.length ? `<div class="culist">${L.cursos.map(cuCard).join('')}</div>` : emptyState('book', 'Nenhum curso na vitrine', 'Quando um curso desta pessoa for aprovado, ele aparece aqui.')}
     <p class="muted small cunota">O UniRad só divulga: a compra é feita no site de quem vende.</p></div>`);
 }
 async function abreLoja(id) {
-  ui.cuLoja = { id }; if (ui.modal) openOver('loja'); else openModal('loja');
-  try { const r = await Store.cursoLoja(id); if (!ui.cuLoja || ui.cuLoja.id !== id) return; ui.cuLoja = { id, v: r.vendedor, cursos: r.cursos }; }
-  catch (e) { if (ui.cuLoja && ui.cuLoja.id === id) ui.cuLoja = { id, err: msgDe(e, 'Esta loja não está disponível.') }; }
-  if (ui.modal === 'loja') render();
+  ui.cuLoja = { id }; zera('culoja'); if (ui.modal) openOver('loja'); else openModal('loja');
+  await busca('culoja', () => Store.cursoLoja(id), (r) => { ui.cuLoja = { id, v: r.vendedor, cursos: r.cursos }; }, seModal('loja'));
 }
 /* ===== PATROCINADO =====
    Feed: o 1º anúncio depois do 4º post e os próximos a cada 11, até 5 por dia, somando o status (quem escolhe é o servidor). Sem anúncio, o espaço não existe.
@@ -3127,7 +3141,7 @@ function ptBloco(x) {
     ${fora ? ptRenova() : ''}<div class="ptbts">${lk || x.teste || (ui.ptD && !ui.ptD.destaque) ? '' : `<button type="button" class="btn out" data-action="pt-edita" data-id="${esc(x.id)}">Editar</button>`}${!lk && (x.estado === 'ar' || x.estado === 'pausado') ? `<button type="button" class="btn out" data-action="pt-pausa" data-id="${esc(x.id)}" data-v="${x.estado === 'ar' ? 1 : 0}">${x.estado === 'ar' ? 'Pausar' : 'Voltar ao ar'}</button>` : ''}<button type="button" class="btn out danger" data-action="pt-exclui" data-id="${esc(x.id)}">Excluir</button></div></section>`;
 }
 function modalPtPainel() {
-  const D = ui.ptD; if (!D) return sheet('Painel do anunciante', loadingBox); if (D.err) return sheet('Painel do anunciante', `<p class="muted">${esc(D.err)}</p>`);
+  const D = ui.ptD; if (!D) return sheet('Painel do anunciante', espera('pt'));
   const M = ui.cuMeus || {}, pr = M.preco, no = D.anuncios, sc = !D.oficial && !D.desligado && !!M.semCurso, s = destSit(M);
   const venc = !D.oficial && !D.desligado && !D.destaque && M.vendedor && ['vencido', 'sem'].includes(s);
   const topo = sc ? destSemCurso() : venc ? `<p class="ptin">${s === 'vencido' ? `Seu plano Destaque venceu em ${diaMes(M.vendedor.venceu)}` : 'Seu plano Destaque não está ativo'}${no.length ? ': seus anúncios ficam fora do ar até ele voltar' : ''}.</p>${ptRenova()}` : D.desligado ? '<p class="ptin">Seus anúncios foram desligados pelo UniRad.</p>' : D.destaque ? '' : `<p class="ptin">${no.length ? 'Seu plano Destaque não está ativo: seus anúncios ficam fora do ar até ele voltar.' : `Anunciar faz parte do plano <b>Destaque</b>${pr != null ? `: ${cuPreco(pr)} por mês` : ''}${destGratis() ? ', com o 1º mês grátis' : ''}.`} Peça na tela anterior, em Meus cursos.</p>`;
@@ -3136,7 +3150,7 @@ function modalPtPainel() {
     ${no.length ? no.map(ptBloco).join('') : D.destaque && !sc ? emptyState('chart', 'Nenhum anúncio ainda', 'Crie o primeiro: o UniRad confere e ele entra no ar.') : ''}
     ${D.oficial ? '<h4 class="pth">Regras destes anúncios</h4><ul class="ptreg"><li>Quem já comprou a Colinha não vê o anúncio dela.</li><li>Quem só passa vê um anúncio do UniRad por dia no Início e um no status, somando as duas Colinhas. Quem abre ou toca no botão pode ver o mesmo até 3 vezes.</li><li>Você também vê estes anúncios, e isso não entra nos números.</li><li>Mesmo peso de um plano Destaque comum: a conta oficial não passa na frente de ninguém.</li></ul>' : ''}`);
 }
-async function ptCarrega() { try { const [D, M] = await Promise.all([Store.anMeus(), atuOn() ? null : Store.cursosMeus(true).catch(() => null)]); ui.ptD = D; if (M) ui.cuMeus = M; } catch (e) { ui.ptD = { err: msgDe(e, 'Não deu para carregar agora.') }; } if (ui.modal === 'ptpainel') render(); }
+async function ptCarrega() { if (!(await busca('pt', () => Promise.all([Store.anMeus(), atuOn() ? null : Store.cursosMeus(true).catch(() => null)]), ([D, M]) => { ui.ptD = D; if (M) ui.cuMeus = M; }, seModal('ptpainel'))) && ui.ptD && falhas.pt) toast(`${falhas.pt.t}. Os números podem estar desatualizados.`); }
 /* ---------- Criar anúncio ---------- */
 const ptLista = () => { const c = ui.ptC, O = ui.ptO || {}; return (c.q === 'loja' ? O.produtos : c.q === 'post' ? O.posts : O.cursos) || []; };
 const ptAlvo = () => ptLista().find((x) => x.id === ui.ptC.i) || ptLista()[0];
@@ -3151,7 +3165,7 @@ function ptVideo(c) {
   return `<div class="svop ptvid on"><img class="ptmini" src="${esc(c.vid.capaUrl)}" alt=""><span><b>Vídeo pronto</b><small>${vMin(c.vid.seg)} de duração</small></span><button type="button" class="linkbtn" data-action="pt-video">Trocar</button></div>`;
 }
 function modalPtCriar() {
-  const c = ui.ptC, O = ui.ptO, ed = c.ed, tt = ed ? 'Editar anúncio' : 'Criar anúncio'; if (!O) return sheet(tt, loadingBox); if (O.err) return sheet(tt, `<p class="muted">${esc(O.err)}</p>`);
+  const c = ui.ptC, O = ui.ptO, ed = c.ed, tt = ed ? 'Editar anúncio' : 'Criar anúncio'; if (!O) return sheet(tt, espera('pto'));
   const of = atuOn(), loja = c.q === 'loja' || !!(ed && ed.loja), vid = ptComVideo(c), L = ptLista(), x = ptAlvo(), pr = (ui.cuMeus || {}).preco, priv = !of && O.privado;
   const sub = (y) => (loja ? 'Quem já comprou não vê' : c.q === 'post' ? agoA(y) : `${y.modalidade === 'presencial' ? 'Presencial' : 'Online'} · aprovado na vitrine`);
   const nada = c.q === 'post' ? (priv ? 'Seu perfil é privado. Para anunciar uma publicação, deixe o perfil público.' : of ? 'O UniRad ainda não tem publicação.' : 'Você ainda não tem publicação com o seu nome.') : loja ? 'Nenhum produto à venda na Loja.' : 'Você ainda não tem curso aprovado na vitrine.';
@@ -3237,10 +3251,10 @@ async function ptAcao(a, el) {
   }
   if (a === 'pt-volta') { const p = ptAnuncio(id); if (!p) return; p.ad.oculto = false; render(); try { await Store.anOculta(id, false, !p.ad.so || p.ad.teste); if (p.ad.so) await Store.anOculta(id, false); } catch (e) { p.ad.oculto = true; render(); toast(msgDe(e)); } return; }
   if (a === 'pt-painel' && (ui.modal === 'menu' || ui.modal === 'stpt')) { closeModal(); return void setTimeout(() => ptAcao(a, el), 350); }
-  if (a === 'pt-painel') { ui.ptD = null; abre('ptpainel'); return ptCarrega(); }
+  if (a === 'pt-painel') { ui.ptD = null; zera('pt'); abre('ptpainel'); return ptCarrega(); }
   if (a === 'pt-criar') {
-    const of = atuOn(); ui.ptC = { q: of ? 'loja' : 'post', i: '', t: 0, o: of ? 'br' : 'meu', li: true, ls: true, lc: true, uv: '', vid: null, link: '', zap: '', err: '' }; ui.ptO = null; abre('ptcriar');
-    try { ui.ptO = await Store.anOpcoes(); if (!of && (ui.ptO.privado || !ui.ptO.posts.length) && ui.ptO.cursos.length) ui.ptC.q = 'curso'; } catch (e) { ui.ptO = { err: msgDe(e) }; } if (ui.modal === 'ptcriar') render(); return;
+    const of = atuOn(); ui.ptC = { q: of ? 'loja' : 'post', i: '', t: 0, o: of ? 'br' : 'meu', li: true, ls: true, lc: true, uv: '', vid: null, link: '', zap: '', err: '' }; ui.ptO = null; zera('pto'); abre('ptcriar');
+    await busca('pto', () => Store.anOpcoes(), (o) => { ui.ptO = o; if (!of && (o.privado || !o.posts.length) && o.cursos.length) ui.ptC.q = 'curso'; }, seModal('ptcriar')); return;
   }
   if (a === 'pt-edita') {
     const x = ui.ptD.anuncios.find((y) => y.id === id), z = /^https:\/\/wa\.me\/55(\d+)/.exec(x.u || ''); if (!x) return;
@@ -3293,10 +3307,8 @@ function ptFila(A) {
 }
 MODAIS_EXTRA.colabs = () => modalColabs(); VOLTA_UM.add('colabs'); MODAIS_EXTRA.loja = () => modalLoja(); VOLTA_UM.add('loja');
 async function abreCurso(slug) {
-  ui.cuv = { slug }; if (ui.modal) openOver('curso'); else openModal('curso');
-  const v = ui.cuv;
-  try { v.c = (await Store.curso(slug)).curso; } catch (e) { v.err = msgDe(e, 'Este curso não está disponível.'); }
-  if (ui.cuv === v && ui.modal === 'curso') render();
+  const v = ui.cuv = { slug }; zera('curso'); if (ui.modal) openOver('curso'); else openModal('curso');
+  await busca('curso', () => Store.curso(slug), (r) => { v.c = r.curso; }, () => { if (ui.cuv === v && ui.modal === 'curso') render(); });
 }
 function modalCursoNovo() {
   const m = ui.cuMod || 'online', E = ui.cuEdit, vl = (k) => (E && E[k] != null ? esc(String(E[k])) : '');
@@ -3400,7 +3412,7 @@ async function openCursoOut(c) {
     s.blob = blob; s.file = new File([blob], 'unirad-curso.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para compartilhar agora.', 'shareout', () => openCursoOut(c)); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* ===== Concursos: tipo de post (cat 'concursos'), campos na coluna "concurso" ===== */
@@ -3518,10 +3530,12 @@ async function cursoAcao(a, el) {
 }
 MODAIS_EXTRA.cursos = () => modalCursos(); MODAIS_EXTRA.curso = () => modalCurso(); MODAIS_EXTRA.cursonew = () => modalCursoNovo(); MODAIS_EXTRA.cushare = () => modalCursoShare();
 VOLTA_UM.add('invite'); VOLTA_UM.add('cursos'); VOLTA_UM.add('curso'); VOLTA_UM.add('cursonew'); VOLTA_UM.add('cushare');
+/* páginas públicas: carregando, erro com a causa ou, se não existe mais, o motivo */
+const pubCarrega = (t) => `<div class="pubcard">${falhas.pub && !falhas.pub.rede ? `<p class="muted center">${t}</p>` : espera('pub')}</div>`;
 /* página pública do curso (/curso/NOME) para quem ainda não tem conta: mostra o curso e leva ao cadastro */
 function screenPubCurso() {
   const v = ui.pubCurso || {}, c = v.c;
-  const card = !c ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este curso não está disponível.' : 'Carregando…'}</p></div>`
+  const card = !c ? pubCarrega('Este curso não está disponível.')
     : `<article class="pubcard cupub">${c.foto ? `<img class="cudimg" src="/curso/${esc(c.slug)}/foto" alt="Foto do curso">` : ''}<div class="cuchips"><span class="chip c-cursos">${cuOnde(c)}</span></div><h2 class="cudt">${esc(c.titulo)}</h2><b class="cudpr">${cuPreco(c.preco)}</b><p class="cudd">${esc(c.descricao)}</p><p class="muted small">por ${esc(c.vendedor.name)}${selo(c.vendedor)}${c.conferido ? ' · Vendedor conferido' : ''}</p></article>`;
   return `<main class="welcome pubpage">
     <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
@@ -3792,7 +3806,7 @@ const destBorda = () => (celular() ? { chumbo: 'cinza', fluoroscopia: 'verde' }[
 const DEST_NO_INICIO = ['Anuncie no Início', 'Sua publicação ou seu curso, também no status. O UniRad confere antes, e vale enquanto o plano estiver ativo.'];
 const DEST_ONDE = ['Você escolhe onde aparece', `Anúncio: sua região ou o Brasil todo. Curso em Destaque e botão do status: também até ${VENDA_REGIOES_MAX} das ${REGIONS.length} regiões.`];
 function modalDestaque() {
-  const M = ui.cuMeus; if (!M || M.err) return sheet('Plano Destaque', M ? `<p class="muted">${esc(M.err)}</p>` : loadingBox);
+  const M = ui.cuMeus; if (!M) return sheet('Plano Destaque', espera('cumeus'));
   const v = M.vendedor || {}, s = destSit(M), p = destPreco(M), gr = s === 'novo' || s === 'pedido' || (s === 'semcurso' && v.gratis), fora = s === 'vencido';
   const ben = [...(M.anuncio ? [DEST_NO_INICIO] : []), ['Nas primeiras posições', 'Seu curso aparece no começo da vitrine.'], ['Cartão maior', `Com borda ${destBorda()} e a etiqueta "${PAT}".`], ['Contador de cliques', 'Veja quantas pessoas tocaram em cada curso.'],
     ...(M.anuncio ? [[`Botão "${VENDA_TEXTOS[0]}" no status`, `No seu status de vídeo ou foto, até ${VENDA_DIA_MAX} por dia.`], DEST_ONDE] : [])];
@@ -3819,8 +3833,7 @@ async function destPede() {
 }
 function modalMeusCursos() {
   const M = ui.cuMeus;
-  if (!M) return sheet('Meus cursos', loadingBox);
-  if (M.err) return sheet('Meus cursos', `<p class="muted">${esc(M.err)}</p>`);
+  if (!M) return sheet('Meus cursos', espera('cumeus'));
   const v = M.vendedor || {};
   const dest = destCartao(M);
   const item = (c) => `<div class="cumeu"><div class="row between gap8"><b class="cut">${esc(c.titulo)}</b>${cuEstTag(c.estado)}</div>
@@ -3834,9 +3847,9 @@ function modalMeusCursos() {
     <p class="muted small cunota">Cliques: cada pessoa conta uma vez por dia em cada curso. Pausar tira o curso da vitrine sem apagar; reativar volta na hora.</p>`);
 }
 async function cuMeusCarrega() {
-  const M0 = ui.cuMeus;
-  try { const r = await Store.cursosMeus(true); ui.cuMeus = { ...r, pediu: r.pediu || !!(M0 && M0.pediu) }; } catch (e) { ui.cuMeus = { err: msgDe(e, 'Não deu para carregar agora.') }; }
-  if (['meuscursos', 'destben'].includes(ui.modal)) render();
+  const M0 = ui.cuMeus, pinta = () => { if (['meuscursos', 'destben'].includes(ui.modal)) render(); };
+  if (!M0 && falhas.cumeus && !falhas.cumeus.busy) { zera('cumeus'); pinta(); }
+  if (!(await busca('cumeus', () => Store.cursosMeus(true), (r) => { ui.cuMeus = { ...r, pediu: r.pediu || !!(M0 && M0.pediu) }; }, pinta)) && ui.cuMeus && falhas.cumeus) toast(`${falhas.cumeus.t}. Os números podem estar desatualizados.`);
 }
 async function cursoAcao2(a, el) {
   if (a === 'cu-meus') { ui.cuMeus = null; ui.cuDel = null; openOver('meuscursos'); cuMeusCarrega(); return true; }
@@ -3900,8 +3913,7 @@ async function destPedAcao(a, el) {
 /* aba Cursos do Painel: fila para aprovar, preço do plano Destaque e vendedores (cursos, cliques, selo, Destaque) */
 function cursosPanel(A) {
   const d = A.cur;
-  if (!d) return loadingBox;
-  if (d.err) return `<p class="muted small">${esc(d.err)}</p>`;
+  if (!d) return espera('adm');
   const mot = A.cuMot;
   const fila = d.fila.length ? d.fila.map((c) => `<div class="acard cufila">${c.imagem ? `<img class="aimg" src="${imgUrl(c.imagem)}" alt="" loading="lazy">` : ''}<b>${esc(c.titulo)}</b>
     <small class="muted">${cuOnde(c)} · ${cuPreco(c.preco)} · por ${esc(c.vendedor.name)}${selo(c.vendedor)}</small>
@@ -3924,7 +3936,7 @@ function cursosPanel(A) {
 function screenPubPost() {
   const v = ui.pubView || {};
   const d = v.post;
-  const card = !d ? `<div class="pubcard"><p class="muted center">${v.err ? 'Esta publicação não está disponível.' : 'Carregando…'}</p></div>`
+  const card = !d ? pubCarrega('Esta publicação não está disponível.')
     : `<article class="pubcard"><div class="pubhead">${d.official ? `<span class="avofc">${logo(44)}</span>` : d.avatar ? `<img class="avatar" src="/s/${d.id}/autor" alt="">` : `<div class="avatar ini av${hue(d.author)}">${esc(initials(d.author))}</div>`}<div><b>${esc(d.author)}</b>${selo(d)}<div class="muted small">${agoA(d)}</div></div></div>
       <p class="body">${esc(d.text)}</p>${d.image ? `<img class="pubimg" src="/s/${d.id}/foto" alt="Foto da publicação">` : ''}${d.poll ? '<p class="muted small">Enquete: entre para ver e votar.</p>' : ''}</article>`;
   return `<main class="welcome pubpage">
@@ -3941,7 +3953,7 @@ function screenPubPost() {
 const ADM_Q = [['acao', 'Precisa de você'], ['cadastros', 'Cadastros novos'], ['alertas', 'Alertas de risco'], ['atividade', 'Atividade']];
 function admQuadros(A) {
   A.qo = A.qo || {}; A.qd = A.qd || {};
-  return `<div class="aqs">${ADM_Q.map(([k, l]) => { const on = !!A.qo[k], d = A.qd[k]; return `<div class="acard aq${on ? ' on' : ''}" id="aq-${k}"><button type="button" class="aqh" data-action="adm-q" data-v="${k}" aria-expanded="${on}"><b>${l}</b>${ic(on ? 'chevd' : 'chev', 18)}</button>${on ? `<div class="aqb">${!d ? '<p class="muted small">Carregando…</p>' : d.err ? `<p class="muted small">${esc(d.err)}</p>` : admQHtml(k, d, A)}</div>` : ''}</div>`; }).join('')}</div>`;
+  return `<div class="aqs">${ADM_Q.map(([k, l]) => { const on = !!A.qo[k], d = A.qd[k]; return `<div class="acard aq${on ? ' on' : ''}" id="aq-${k}"><button type="button" class="aqh" data-action="adm-q" data-v="${k}" aria-expanded="${on}"><b>${l}</b>${ic(on ? 'chevd' : 'chev', 18)}</button>${on ? `<div class="aqb">${!d ? espera('admq-' + k) : admQHtml(k, d, A)}</div>` : ''}</div>`; }).join('')}</div>`;
 }
 const aqBars = (xs, lab) => { const mx = Math.max(1, ...xs); return `<div class="aqbars" role="img" aria-label="${lab}">${xs.map((n) => `<i style="height:${Math.max(2, Math.round((n / mx) * 40))}px" title="${n}"></i>`).join('')}</div>`; };
 const aqNome = (x) => `<button type="button" class="aqn" data-action="adm-find" data-q="${esc(x.name)}">${esc(x.name)}</button>`;
@@ -4137,7 +4149,7 @@ function corrForm(F, u) {
 const corrDados = (o, tipo) => !o ? '' : tipo === 'est' ? `Matrícula ${esc(o.mat || '–')} · ${esc(o.escola || '–')} · ${esc(o.curso || '–')}` : `CRTR ${esc(String(o.crtr || '–'))} · ${esc(o.funcao || '–')} · ${esc(regionLabel(o.regiao).split(' · ')[0] || '–')}`;
 function corrPainel(A) {
   const L = A.corrL;
-  if (!L) return loadingBox;
+  if (!L) return espera('adm');
   if (L.off) return '<p class="muted small">Falta aplicar a migração do "Pedir correção".</p>';
   if (!L.itens.length) return '<p class="muted small">Ninguém aguardando correção.</p>';
   return `<div class="corrlista">${L.itens.map((c) => {
@@ -4220,7 +4232,7 @@ function modalAdmin() {
     const pq = A.pq, pqCard = `<div class="acard"><b>Pergunta do dia</b><p class="muted small" style="margin:4px 0 10px">Sai sozinha todo dia às 7h (Manaus), como enquete do UniRad. Próxima da fila:</p>${!pq ? loadingBox : `<p class="small" style="margin:0 0 4px"><b>${esc(pq.text)}</b></p><p class="muted small" style="margin:0 0 10px">${pq.options.map(esc).join(' · ')}<br>Pergunta ${pq.index + 1} de ${pq.total}${pq.hoje ? ' · hoje já saiu uma' : ''}</p>`}<button class="btn out" data-action="adm-pq">Postar agora</button></div>`;
     const newsCard = `<div class="acard"><b>Notícia do dia</b><p class="muted small" style="margin:4px 0 10px">Você escreve e publica como UniRad, sempre com a fonte.</p><button class="btn" data-action="open-news">Escrever notícia</button></div>`;
     const offCard = `<div class="acard"><b>Publicações do UniRad</b><p class="muted small" style="margin:4px 0 10px">Não contam no seu perfil nem geram avisos para você. Os números de cada uma ficam aqui.</p>${!A.ct ? espera('adm') : (A.ct.official || []).map((x) => `<div class="arow2"><span><b>${esc(x.text.slice(0, 90))}${x.text.length > 90 ? '…' : ''}</b><small class="muted"> ${ago(x.t)} · ⚡ ${x.likes} · 💬 ${x.comments} · ↻ ${x.reposts}</small></span><button class="btn out sm" data-action="adm-odel" data-id="${x.id}">Apagar</button></div>`).join('') || '<p class="muted small">Nenhuma publicação do UniRad ainda.</p>'}</div>`;
-    const cr = A.crel, crCard = `<div class="acard"><b>Relatos do conselho</b><p class="muted small" style="margin:4px 0 10px">Tudo, mesmo abaixo de 2 pessoas. Quem relatou nunca aparece, nem aqui.</p>${!cr ? loadingBox : cr.off ? '<p class="muted small">Falta aplicar a migração dos relatos do conselho.</p>' : (cr.grupos.length ? cr.grupos.map((g) => `<div class="arow2"><span><b>${esc(crelNome(g.council))}</b><small> ${esc((CREL.find((k) => k[0] === g.topic) || [0, g.topic])[1])}</small></span><small class="muted">${pessoas(g.p)} · ${g.n} ${g.n === 1 ? 'relato' : 'relatos'}</small></div>`).join('') : '<p class="muted small">Nenhum relato ainda.</p>') + (cr.ultimos.length ? `<p class="muted small" style="margin:10px 0 4px">Últimos relatos</p>${cr.ultimos.slice(0, 20).map((u) => `<div class="arow2"><span><small>${esc(crelNome(u.council))} · ${esc((CREL.find((k) => k[0] === u.topic) || [0, u.topic])[1])}</small></span><small class="muted">${ago(u.created_at)}</small></div>`).join('')}` : '')}</div>`;
+    const cr = A.crel, crCard = `<div class="acard"><b>Relatos do conselho</b><p class="muted small" style="margin:4px 0 10px">Tudo, mesmo abaixo de 2 pessoas. Quem relatou nunca aparece, nem aqui.</p>${!cr ? espera('adm') : cr.off ? '<p class="muted small">Falta aplicar a migração dos relatos do conselho.</p>' : (cr.grupos.length ? cr.grupos.map((g) => `<div class="arow2"><span><b>${esc(crelNome(g.council))}</b><small> ${esc((CREL.find((k) => k[0] === g.topic) || [0, g.topic])[1])}</small></span><small class="muted">${pessoas(g.p)} · ${g.n} ${g.n === 1 ? 'relato' : 'relatos'}</small></div>`).join('') : '<p class="muted small">Nenhum relato ainda.</p>') + (cr.ultimos.length ? `<p class="muted small" style="margin:10px 0 4px">Últimos relatos</p>${cr.ultimos.slice(0, 20).map((u) => `<div class="arow2"><span><small>${esc(crelNome(u.council))} · ${esc((CREL.find((k) => k[0] === u.topic) || [0, u.topic])[1])}</small></span><small class="muted">${ago(u.created_at)}</small></div>`).join('')}` : '')}</div>`;
     const qzaCard = `<div class="acard"><b>Perguntas do quiz</b><p class="muted small" style="margin:4px 0 10px">“Que exame é esse?”: cadastre as radiografias (fonte livre), as 4 opções e a explicação.</p><button class="btn" data-action="qz-adm-abrir">Abrir perguntas do quiz</button></div>`;
     const cuCard = '<div class="acard"><b>Curiosidades</b><p class="muted small" style="margin:4px 0 10px">Textos do “Você sabia?” do Início: cadastrar, editar, ativar e desativar.</p><button class="btn" data-action="cz-abrir">Abrir curiosidades</button></div>';
     body = pqCard + newsCard + qzaCard + cuCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
@@ -4242,7 +4254,6 @@ ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['cur', 'Cursos'])
 ADM_TABS.splice(ADM_TABS.findIndex((t) => t[0] === 'avi'), 0, ['censo', 'Censo']); /* aba antes de "Mais" */
 function muralPanel(A) {
   const M = A.mur; if (!M) return espera('adm');
-  if (M.err) return `<p class="muted">${esc(M.err)}</p>`;
   const reg = (r) => esc(regionLabel(r).split(' · ')[0]);
   const t = A.murT || 'local', lista = t === 'local' ? M.places : M.companies;
   const opt = (sel) => `<option value="">Escolha…</option>${lista.map((x) => `<option value="${x.id}"${sel === x.id ? ' selected' : ''}>${esc(x.name)}${x.region ? ` · ${reg(x.region)}` : ''} (${x.n})</option>`).join('')}`;
@@ -4305,22 +4316,23 @@ async function alcancePergunta(k, bt) {
 }
 async function admLoad(tab) {
   const A = ui.adm; if (!A) return;
-  if (!(falhas.adm && falhas.adm.busy)) zera('adm');
+  const fora = () => A.tab !== tab; /* o Painel também lê outra aba por trás: a falha dela não troca o erro da aba que está na tela */
+  if (!fora() && !(falhas.adm && falhas.adm.busy)) zera('adm');
   try {
     if (tab === 'vis') { Store.adminSelos().then((r) => { A.selos = r; if (ui.modal === 'admin' && A.tab === 'vis') render(); }).catch(() => {}); let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
     else if (tab === 'usr' && A.f === 'corr') A.corrL = await Store.adminCorrecoes();
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
-    else if (tab === 'cur') { try { [A.cur, A.an] = await Promise.all([Store.adminCursos(), Store.anAdmin().catch(() => null)]); } catch (e) { A.cur = { err: msgDe(e) }; } }
-    else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: msgDe(e) }; } }
-    else if (tab === 'censo') { try { [A.cs, A.cp, A.co] = await Promise.all([Store.adminCenso(), Store.adminProps().catch(() => null), Store.adminConselho().catch(() => null)]); } catch (e) { A.cs = { err: msgDe(e) }; } }
+    else if (tab === 'cur') [A.cur, A.an] = await Promise.all([Store.adminCursos(), Store.anAdmin().catch(() => null)]);
+    else if (tab === 'mur') A.mur = await Store.adminMural(A.murR || 0);
+    else if (tab === 'censo') [A.cs, A.cp, A.co] = await Promise.all([Store.adminCenso(), Store.adminProps().catch(() => null), Store.adminConselho().catch(() => null)]);
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'fal') { const f = A.fal = await Store.adminFalhas(); pagina('fal', f.next, (n) => Store.adminFalhas(n), poeEm(f, 'itens'), pintaModal('admin')); }
     else if (tab === 'loj') await ljAdmCarrega();
     else if (tab === 'selo') A.selos = await Store.adminSelos();
     else if (tab === 'avi') { A.pq = await Store.adminPergunta().catch(() => null); A.bk = await Store.adminBackup(); A.ct = await Store.adminContent().catch(() => null); A.fb = (await Store.adminFeedback().catch(() => ({ items: [] }))).items; A.crel = await Store.adminCrel().catch(() => ({ off: true })); }
-    if (falhas.adm) zera('adm');
-  } catch (e) { toast(msgDe(e)); falha('adm', e, () => admLoad(tab), seModal('admin')); }
+    if (falhas.adm && !fora()) zera('adm');
+  } catch (e) { if (fora()) return; toast(msgDe(e)); falha('adm', e, () => admLoad(tab), seModal('admin')); }
   if (ui.modal === 'admin') render();
 }
 
@@ -4398,7 +4410,8 @@ function modalPview(under) {
   if (wide()) return pvWin(under);
   const p = v.post;
   let body;
-  if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : /^Este anúncio/.test(v.err) ? 'Anúncio encerrado' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
+  if (v.err && falhas.pview) body = `<div class="pverr">${naoCarregou('pview')}</div>`;
+  else if (v.err) body = `<div class="pverr">${ic('eyeoff', 30)}<b>${/^Este anúncio/.test(v.err) ? 'Anúncio encerrado' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p></div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
   else body = `<div class="pvpost">${postCard(p)}</div>${under || p.semCom ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   return `<div class="overlay pvov"><div class="pvpage" role="dialog" aria-label="Publicação" data-stop="1">
@@ -4432,12 +4445,12 @@ async function loadPview() {
     if (ui.pview !== v) return;
     const have = findPost((x) => x.id === id);
     if (have && have !== p) { if (have.ad && p.ad) p.ad = have.ad; Object.assign(have, p); v.post = have; } else v.post = p;
-    v.err = null; v.offline = false;
+    v.err = null; delete falhas.pview;
   } catch (e) {
     if (ui.pview !== v) return;
-    const off = !!e.offline;
-    if (off && v.post) toast('Sem internet. Mostrando o que já estava carregado.');
-    else { v.post = null; v.err = off ? 'Não deu para abrir a publicação. Confira a conexão e tente de novo.' : msgDe(e, 'Esta publicação não está disponível.'); v.offline = off; }
+    const f = falhaDe(e);
+    if (f.rede && v.post) toast(`${f.t}. Mostrando o que já estava carregado.`);
+    else { v.post = null; v.err = msgDe(e, 'Esta publicação não está disponível.'); if (f.rede) falha('pview', e, loadPview, seModal('pview')); else delete falhas.pview; }
   }
   if (ui.modal === 'pview') { render(); if (v.goto && v.post) pvGoto(v); }
 }
@@ -4538,7 +4551,7 @@ function maisComentarios(p, n) {
     const local = p.comments.filter((c) => c.local && !vem.has(c.id)); /* escritos aqui e ainda não vistos pelo servidor: ficam no fim */
     p.comments = [...(primeira ? [] : p.comments.filter((c) => !c.local)), ...d.comments.filter((c) => !tem.has(c.id)), ...local];
     p.cnext = d.next; p.cmore = Math.max(0, d.total - p.comments.filter((c) => !c.pending && !c.fail).length);
-  })().catch((e) => { p.cerro = falhaDe(e).txt; }).finally(() => { p.cload = null; cRolagem(p); });
+  })().catch((e) => { p.cerro = erroCurto(e); }).finally(() => { p.cload = null; cRolagem(p); });
   cRolagem(p);
   return p.cload;
 }
@@ -4576,7 +4589,8 @@ const TERMS = `<ul class="rules">
   <li>Você pode apagar sua conta e seus dados quando quiser, no Perfil. Só o que foi denunciado fica guardado, pelo prazo de até 180 dias explicado acima.</li>
   <li>O UniRad é um espaço de união da categoria e não substitui orientação de advogado ou do CRTR.</li></ul>`;
 
-/* ===== INTERNET RUIM: "Não carregou" + "Tentar de novo", igual em toda lista =====
+/* ===== CARREGANDO, ERRO E "TENTAR DE NOVO": um componente só para toda tela que busca dados =====
+   Tela nova: zera(k) antes de abrir, busca(k, …) e, no desenho, espera(k) enquanto não há dados. Nada de mensagem de erro própria.
    busca(k, pega, põe, pinta, chave): pede os dados e põe na tela. Falhou: guarda a falha em falhas[k], e a tela mostra o bloco no lugar do
    "carregando" (espera(k)). "Tentar de novo" repete a mesma busca. Com "chave", a última lista boa fica na memória: se a internet cair,
    ela continua na tela com uma faixa. zera(k): a tela abriu de novo ou mudou de filtro, começa do zero. */
@@ -4584,10 +4598,17 @@ const falhas = {}, buscas = {}, guardado = new Map();
 const zera = (...ks) => { for (const k of ks) { delete falhas[k]; delete buscas[k]; delete pags[k]; delete pags[k + '-q']; } };
 const seModal = (m) => () => { if (ui.modal === m) render(); };
 const seAba = (t) => () => { if (ui.tab === t) render(); };
-const falhaDe = (e, velho) => { const rede = !e || e.offline || !e.status || e.status >= 500; return { rede, velho: !!velho, txt: rede ? 'Confira sua internet.' : msgDe(e) }; };
-const naoCarregou = (k) => { const f = falhas[k]; return `<div class="naocar" role="alert"><p><b>Não carregou.</b> ${esc(f.txt)}</p><button type="button" class="btn${f.busy ? ' busy' : ''}" data-action="tenta" data-k="${k}"${f.busy ? ' disabled aria-busy="true"' : ''}>${f.busy ? btnFase('busy', { busy: 'Carregando…' }) : 'Tentar de novo'}</button></div>`; };
+/* a causa do erro: sem internet, demorou (passou do prazo) ou o servidor falhou. Recusa com motivo (ex.: "Este curso não está disponível") mostra o motivo */
+const CAUSAS = { net: ['Sem internet', 'Confira sua conexão e tente de novo.'], lento: ['Demorou demais', 'A resposta não chegou a tempo. Tente de novo.'], srv: ['Algo deu errado do nosso lado', 'Não é a sua internet. Tente de novo em instantes.'] };
+const semResposta = (demorou) => Object.assign(new Error(demorou ? 'Demorou demais. Tente de novo.' : 'Sem conexão. Verifique a internet e tente de novo.'), { offline: true, demorou: !!demorou });
+/* arquivo buscado fora do Store (mapa, regiões): o mesmo prazo dos outros pedidos */
+const noPrazo = (p) => { let tm; return Promise.race([p, new Promise((_, no) => { tm = setTimeout(() => no(semResposta(true)), ESPERA_MS); })]).finally(() => clearTimeout(tm)); };
+const causaDe = (e) => (navigator.onLine === false || (e && e.offline && !e.demorou) ? 'net' : e && e.demorou ? 'lento' : !e || e.status >= 500 || (!e.status && e.constructor !== Error) ? 'srv' : '');
+const falhaDe = (e, velho) => { const c = causaDe(e), m = c ? CAUSAS[c] : ['Não deu para abrir', msgDe(e)]; return { c, rede: !!c, velho: !!velho, t: m[0], txt: m[1], fim: !c && [403, 404, 410].includes(e.status) }; };
+const erroCurto = (e) => { const f = falhaDe(e); return f.rede ? f.t : f.txt; }; /* uma linha só: "Ver mais" e listas pequenas */
+const naoCarregou = (k) => { const f = falhas[k]; return `<div class="naocar" role="alert">${f.c === 'net' ? chSvg(CH_NUVEM, 30) : ic(f.c === 'lento' ? 'clock' : 'alert', 30)}<p><b>${esc(f.t)}</b>${esc(f.txt)}</p>${f.fim ? '' : `<button type="button" class="btn${f.busy ? ' busy' : ''}" data-action="tenta" data-k="${k}"${f.busy ? ' disabled aria-busy="true"' : ''}>${f.busy ? btnFase('busy', { busy: 'Carregando…' }) : 'Tentar de novo'}</button>`}</div>`; };
 const espera = (k) => (falhas[k] ? naoCarregou(k) : loadingBox);
-const semNet = (k) => (falhas[k] && falhas[k].velho ? '<div class="semnet" role="status">Sem internet. Mostrando o que já estava salvo.</div>' : '');
+const semNet = (k) => (falhas[k] && falhas[k].velho ? `<div class="semnet" role="status">${falhas[k].t}. Mostrando o que já estava salvo.</div>` : '');
 const indo = (k) => !!(buscas[k] && buscas[k].indo);
 async function busca(k, pega, poe, pinta, chave) {
   const b = buscas[k] = { de: () => busca(k, pega, poe, pinta, chave), pinta, indo: true }, g = chave && `${atuOn() ? 'u' : ''}${k}|${chave}`;
@@ -4606,7 +4627,7 @@ function falha(k, e, de, pinta, velho) { falhas[k] = falhaDe(e, velho); buscas[k
 async function tentaDeNovo(k) {
   const b = buscas[k], f = falhas[k]; if (!b || !f || f.busy) return;
   f.busy = true; b.pinta(); await new Promise((ok) => setTimeout(ok, 350)); /* dá para ver o "Carregando…" */
-  await b.de();
+  try { await b.de(); } catch (e) { msgDe(e); } /* nunca fica preso em "Carregando…" */
   if (falhas[k] === f && buscas[k] === b) { f.busy = false; b.pinta(); }
 }
 /* LISTAS EM PÁGINAS: o servidor manda uma página e o ponto de onde a próxima continua (`next`; null = acabou).
@@ -4614,7 +4635,7 @@ async function tentaDeNovo(k) {
    Um pedido por vez; caiu a internet, o botão vira "Tentar de novo" ali mesmo, sem perder o que já está na tela. */
 const pags = {};
 function pagina(k, next, pega, poe, pinta) { return (pags[k] = { next: next === undefined || next === '' ? null : next, pega, poe, pinta, busy: false, erro: '' }); }
-const botaoMais = (k, p, rot = 'Ver mais') => `<div class="vermais">${p.erro ? `<p role="alert"><b>Não carregou.</b> ${esc(p.erro)}</p>` : ''}<button type="button" class="btn out${p.busy ? ' busy' : ''}" data-action="ver-mais" data-k="${esc(k)}"${p.busy ? ' disabled aria-busy="true"' : ''}>${p.busy ? btnFase('busy', { busy: 'Carregando…' }) : p.erro ? 'Tentar de novo' : rot}</button></div>`;
+const botaoMais = (k, p, rot = 'Ver mais') => `<div class="vermais${p.erro ? ' ruim' : ''}">${p.erro ? `<p role="alert"><b>${esc(p.erro)}</b></p>` : ''}<button type="button" class="btn out${p.busy ? ' busy' : ''}" data-action="ver-mais" data-k="${esc(k)}"${p.busy ? ' disabled aria-busy="true"' : ''}>${p.busy ? btnFase('busy', { busy: 'Carregando…' }) : p.erro ? 'Tentar de novo' : rot}</button></div>`;
 const verMais = (k) => { const p = pags[k]; return p && p.next !== null ? botaoMais(k, p) : ''; };
 /* lista sem ninguém na tela: só diz que está vazia quando não há mais nada para carregar */
 const seAcabou = (k, vazio) => verMais(k) || vazio;
@@ -4625,7 +4646,7 @@ async function carregaMais(k) {
   try {
     let n = 0;
     do { const d = await p.pega(p.next); if (pags[k] !== p) return; p.next = d.next || null; n = p.poe(d); } while (!n && p.next); /* página só com quem já está na lista: segue para a próxima */
-  } catch (e) { if (pags[k] !== p) return; p.erro = falhaDe(e).txt; }
+  } catch (e) { if (pags[k] !== p) return; p.erro = erroCurto(e); }
   p.busy = false; p.pinta();
 }
 /* tirou alguém e a parte carregada ficou vazia: já traz a próxima página */
@@ -4671,12 +4692,12 @@ function catEmpty() {
   return emptyState('msg', 'Nada por aqui ainda', 'Seja o primeiro a publicar nesta região.', 'new-post', 'Publicar agora');
 }
 function screenBootFail() {
-  const off = ui.bootFail === 'offline';
+  const off = ui.bootFail === 'offline', [t, tx] = CAUSAS[off ? 'net' : ui.bootFail === 'lento' ? 'lento' : 'srv'];
   return `<main class="welcome">
     <div class="wlogo">${emblem({ size: 96, text: false })}</div>
     <h1>UniRad</h1>
-    <p class="lead">${off ? 'Sem internet' : 'Estamos com um problema'}</p>
-    <p class="muted center">${off ? 'Sem internet. Conecte para ver as publicações.' : 'O UniRad está com problema no momento. Tente de novo em instantes.'}</p>
+    <p class="lead">${t}</p>
+    <p class="muted center">${tx}</p>
     <button class="btn big" data-action="boot-retry">Tentar de novo</button>
     ${off ? ljSalvos().map((id) => `<a class="btn out big ljbt" href="/api/loja/ler/${esc(id)}">Abrir ${id === 'colinha-completa' ? 'a Colinha Completa' : id === 'colinha-essencial' ? 'a Colinha Essencial' : 'meu produto'} (sem internet)</a>`).join('') : ''}
   </main>`;
@@ -4950,13 +4971,12 @@ const desAtual = () => (ui.stories && ui.stories.desafio) || desafioDe();
 const desMinhas = (id) => (ui.stories ? ui.stories.mine.stories.filter((s) => { const v = vezDe(s); return v && v.m === id; }).length : 0);
 function modalDesafio(V) {
   const d = V.d, i = d.itens, tile = (x, k) => `<button type="button" class="${x.image ? 'dft' : `sb${x.bg || 0}`}" data-action="vez-abre" data-i="${k}" aria-label="Resposta de ${esc(x.anon ? 'Anônimo' : x.name)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : incItem(x) ? incMural(x) : `<span>${esc(String(x.text || '').slice(0, 90))}</span>`}<small>${esc(x.anon ? 'Anônimo' : String(x.name).split(' ')[0])}</small></button>`;
-  const corpo = V.err ? `<p class="muted">${esc(V.err)}</p>` : !i ? `<div class="desmos" aria-busy="true">${'<i class="dese"></i>'.repeat(3)}</div>` : i.length ? `<div class="desmos">${i.map(tile).join('')}</div>` : '<p class="muted center desvaz">Ninguém respondeu ainda. Comece a conversa!</p>';
+  const corpo = !i && falhas.vez ? naoCarregou('vez') : !i ? `<div class="desmos" aria-busy="true">${'<i class="dese"></i>'.repeat(3)}</div>` : i.length ? `<div class="desmos">${i.map(tile).join('')}</div>` : '<p class="muted center desvaz">Ninguém respondeu ainda. Comece a conversa!</p>';
   return sheet('Desafio da semana', `<div class="desj"><p class="desq">${esc(d.q)}</p><p class="muted small">Não tem certo nem errado. ${terminaEm(d.fim)}. Cada resposta fica 24 horas no ar.</p>${corpo}</div><div class="stickybtns"><button type="button" class="btn big" data-action="des-vez">${ic('repeat', 20)} Sua vez</button></div>`);
 }
 async function desAbre() {
-  const a = desAtual(), V = ui.vez = { m: a.id, des: true, d: { id: a.id, q: a.q, fim: a.fim, n: a.n || 0, itens: null } }; if (ui.modal) openOver('vezmural'); else openModal('vezmural'); /* aberto pela lista de avisos: o voltar volta para ela */
-  try { const r = await Store.vezVer(a.id, true); V.d = { ...V.d, ...r, fim: a.fim }; if (ui.stories && ui.stories.desafio && ui.stories.desafio.id === a.id) ui.stories.desafio.n = r.n; } catch (e) { V.err = msgDe(e); }
-  if (ui.vez === V && ui.modal === 'vezmural') render();
+  const a = desAtual(), V = ui.vez = { m: a.id, des: true, d: { id: a.id, q: a.q, fim: a.fim, n: a.n || 0, itens: null } }; zera('vez'); if (ui.modal) openOver('vezmural'); else openModal('vezmural'); /* aberto pela lista de avisos: o voltar volta para ela */
+  await busca('vez', () => Store.vezVer(a.id, true), (r) => { V.d = { ...V.d, ...r, fim: a.fim }; if (ui.stories && ui.stories.desafio && ui.stories.desafio.id === a.id) ui.stories.desafio.n = r.n; }, () => { if (ui.vez === V && ui.modal === 'vezmural') render(); });
 }
 /* a resposta é um status de texto (dá para trocar para foto no próprio editor); o que foi escrito volta se o envio falhar */
 function desVez() {
@@ -5099,16 +5119,14 @@ async function vezTroca(inp) {
   } catch (e) { toast(msgDe(e, 'Não consegui abrir a foto.')); }
 }
 async function abreVezMural(m) {
-  ui.vez = { m, d: null };
+  const V = ui.vez = { m, d: null }; zera('vez');
   if (ui.modal) openOver('vezmural'); else openModal('vezmural');
-  try { ui.vez.d = await Store.vezVer(m, true); } catch (e) { ui.vez.err = msgDe(e); }
-  if (ui.modal === 'vezmural') render();
+  await busca('vez', () => Store.vezVer(m, true), (d) => { V.d = d; }, () => { if (ui.vez === V && ui.modal === 'vezmural') render(); });
 }
 function modalVezMural() {
   const V = ui.vez || {}, d = V.d;
   if (V.des) return modalDesafio(V);
-  if (V.err) return sheet('Sua vez', `<p class="muted">${esc(V.err)}</p>`);
-  if (!d) return sheet('Sua vez', loadingBox);
+  if (!d) return sheet('Sua vez', espera('vez'));
   if (!d.n) return sheet('Sua vez', `<p class="vezq">${esc(d.q)}</p><p class="muted">Esta corrente terminou: não há mais status dela no ar.</p>`);
   const tile = (x, i) => `<button type="button" class="veztile" data-action="vez-abre" data-i="${i}" aria-label="Status de ${esc(x.name)}"><span class="vezth${x.image ? '' : ' sb' + (x.bg || 0)}">${x.image ? `<img${stRevCl(x.stickers)} src="${thumbUrl(x.image)}" alt="" decoding="async">` : incItem(x) ? incMural(x) : `<i>${esc(String(x.text || '').slice(0, 60))}</i>`}</span><b>${esc(x.anon ? 'Anônimo' : x.name)}</b>${x.anon || !x.region ? '' : `<small class="muted">${x.region}ª Região</small>`}</button>`;
   return sheet('Sua vez', `<p class="vezq">${esc(d.q)}</p><p class="muted small">${d.n} status na corrente agora</p><button type="button" class="btn" data-action="st-vez" data-m="${esc(d.id)}">${ic('plus', 16)} Sua vez</button><div class="vezgrid">${d.itens.map(tile).join('')}</div><button type="button" class="linkbtn vezden${V.den ? ' on' : ''}" data-action="vez-den">${V.den === 2 ? 'Denúncia enviada. Obrigado.' : V.den ? 'Toque de novo para denunciar esta pergunta' : 'Denunciar esta pergunta'}</button>`);
@@ -6735,7 +6753,7 @@ function fimFeed() {
 function moreHtml() {
   if (ui.posts && !ui.more && !ui.moreFail) return fimFeed();
   if (!ui.posts || (!ui.more && !ui.moreFail)) return '';
-  return `<div class="feedmore" id="feedmore">${ui.moreFail ? '<span class="muted small">Não foi possível carregar mais publicações.</span><button class="btn out" data-action="load-more">Tentar de novo</button>' : '<span class="fmspin" role="status" aria-label="Carregando mais publicações"></span>'}</div>`;
+  return `<div class="feedmore" id="feedmore">${ui.moreFail ? `<div class="vermais ruim"><p role="alert"><b>${esc(ui.moreFail)}</b></p><button type="button" class="btn out" data-action="load-more">Tentar de novo</button></div>` : '<span class="fmspin" role="status" aria-label="Carregando mais publicações"></span>'}</div>`;
 }
 function setupMore() {
   if (moreObs) { moreObs.disconnect(); moreObs = null; }
@@ -6752,7 +6770,7 @@ async function loadMore() {
   const k = homeKey(), seq = ui.seq, last = ui.posts.filter((p) => !p.ad).pop() || null;
   let r;
   try { r = await Store.posts({ scope: scopeOf(ui.view), cat: ui.cat, before: last && (last.ck ? `${last.t}~${last.ck}` : last.t) }); }
-  catch { ui.moreBusy = false; if (homeKey() === k && seq === ui.seq) { ui.moreFail = true; paintMore(); } return; }
+  catch (e) { ui.moreBusy = false; if (homeKey() === k && seq === ui.seq) { ui.moreFail = erroCurto(e); paintMore(); } return; }
   ui.moreBusy = false;
   if (homeKey() !== k || seq !== ui.seq || !ui.posts) return;
   const have = new Set(ui.posts.map((p) => p.id));
@@ -7170,7 +7188,7 @@ function modalCrelNew() {
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" data-action="crel-send">Enviar relato</button></div>`);
 }
 function modalCrel() {
-  const C = ui.crel; if (!C || !C.d) return sheet(C ? crelNome(C.id) : 'Conselho', C && C.err ? `<p class="muted">${esc(C.err)}</p>` : loadingBox);
+  const C = ui.crel; if (!C || !C.d) return sheet(C ? crelNome(C.id) : 'Conselho', espera('crel'));
   const d = C.d, mx = Math.max(1, ...d.topics.map((t) => t.p));
   const lbl = (k) => (CREL.find((x) => x[0] === k) || [k, k])[1];
   return sheet(`Relatos · ${crelNome(d.id)}`, `<div class="stat red"><div class="small">Pessoas que relataram problemas</div><div class="n">${d.total}</div></div>
@@ -7181,10 +7199,8 @@ function modalCrel() {
 }
 MODAIS_EXTRA.crnew = () => modalCrelNew(); MODAIS_EXTRA.crel = () => modalCrel(); VOLTA_UM.add('crnew'); VOLTA_UM.add('crel');
 async function openCrel(id, swap) {
-  ui.crel = { id }; if (swap) { ui.modal = 'crel'; render(); } else openOver('crel');
-  const C = ui.crel;
-  try { C.d = await Store.crelResumo(id); } catch (e) { C.err = msgDe(e); }
-  if (ui.crel === C && ui.modal === 'crel') render();
+  const C = ui.crel = { id }; zera('crel'); if (swap) { ui.modal = 'crel'; render(); } else openOver('crel');
+  await busca('crel', () => Store.crelResumo(id), (d) => { C.d = d; }, () => { if (ui.crel === C && ui.modal === 'crel') render(); });
 }
 /* cartão 9:16 dos relatos sobre o conselho: só o nome do órgão, assuntos e número de pessoas */
 async function crelImage(d, dark) {
@@ -7222,7 +7238,7 @@ async function crelImage(d, dark) {
 async function openCrelShare(id) {
   const url = `${SITE}/?go=conselho:${id}`;
   ui.shareOut = { id, url, alt: 'Imagem dos relatos sobre o conselho para compartilhar', outro: 'do resumo', arq: 'unirad-conselho.png', st: true, wa: `Relatos sobre o ${crelNome(id)} no UniRad. Problema com o conselho? Relate sem se expor: ${url}` };
-  soCopy(ui.shareOut); openOver('shareout');
+  soCopy(ui.shareOut); soJanela('shareout');
   const s = ui.shareOut;
   try {
     const d = ui.crel && ui.crel.id === id && ui.crel.d ? ui.crel.d : await Store.crelResumo(id);
@@ -7232,7 +7248,7 @@ async function openCrelShare(id) {
     s.blob = blob; s.file = new File([blob], 'unirad-conselho.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para compartilhar agora.', 'shareout', () => openCrelShare(id)); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 /* Nota do CRTR ou do CONTER: cartão 9:16 com a nota geral, quantas avaliações e os assuntos que já têm 3 respostas.
@@ -7312,7 +7328,7 @@ async function openCouncilShare(id) {
   ui.shareOut = { id, url, alt: `Imagem com a nota do ${councilName(c)} para compartilhar`, outro: 'da nota', arq: 'unirad-nota-conselho.png', st: true, nota: id,
     feed: `Como você avalia o ${councilName(c)}? Vote aqui, é anônimo.\n${url}`,
     wa: c.geral != null ? `Como a categoria avalia o ${councilName(c)}: nota ${nota1(c.geral)} de 5 (${wordOf(c.geral)}). Avalie você também, é anônimo: ${url}` : '' };
-  soCopy(ui.shareOut); openOver('shareout');
+  soCopy(ui.shareOut); soJanela('shareout');
   const s = ui.shareOut;
   try {
     if (c.geral == null) throw new Error('A nota aparece depois de 3 respostas em cada assunto.');
@@ -7321,7 +7337,7 @@ async function openCouncilShare(id) {
     s.blob = blob; s.file = new File([blob], 'unirad-nota-conselho.png', { type: 'image/png' });
     s.src = URL.createObjectURL(blob);
     try { s.canFiles = !!(navigator.canShare && navigator.canShare({ files: [s.file] })); } catch { s.canFiles = false; }
-  } catch (e) { s.err = msgDe(e, 'Não deu para compartilhar agora.'); }
+  } catch (e) { soFalhou(s, e, 'Não deu para compartilhar agora.', 'shareout', () => openCouncilShare(id)); }
   if (ui.shareOut === s && ui.modal === 'shareout') render();
 }
 function modalCouncil() {
@@ -7528,11 +7544,11 @@ function nrEstado(uf, ls) {
     ${semSind ? '' : (ls.some((l) => l.convencao) ? ls.filter((l) => l.convencao) : [ls[0] || {}]).map(nrConv).join('')}</div>`;
 }
 function nrBlock() {
-  if (!ui.nr) setTimeout(nrLoad, 0); /* aba aberta direto (link, volta ao app): busca os dados também */
+  if (!ui.nr && !falhas.nr) setTimeout(nrLoad, 0); /* aba aberta direto (link, volta ao app): busca os dados também */
   const st = ui.nr || {};
   const head = '<h3 class="usec" id="dr-regiao">Na sua região</h3>';
   const reg = drReg();
-  if (st.status === 'err') return `${head}<div class="nrcard nrmsg"><p>Não foi possível carregar os dados da sua região agora.</p><button class="btn out small" data-action="nr-retry">Tentar de novo</button></div>`;
+  if (falhas.nr) return `${head}<div class="nrcard nrmsg">${naoCarregou('nr')}</div>`;
   if (st.status !== 'ok') return `${head}<div class="nrcard nrmsg" aria-busy="true"><span class="nrsk"></span><span class="nrsk s"></span><span class="nrsk"></span><p class="muted small">Carregando os dados da sua região…</p></div>`;
   const d = st.data;
   if (!reg || reg < 1 || reg > 19) {
@@ -7559,9 +7575,9 @@ function nrBlock() {
 }
 async function nrLoad() {
   if (ui.nr && (ui.nr.status === 'ok' || ui.nr.status === 'loading')) return;
-  ui.nr = { status: 'loading' }; if (ui.tab === 'direitos') render();
-  try { const r = await fetch('/regioes.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(); const data = await r.json(); ui.nr = { status: 'ok', data }; }
-  catch { ui.nr = { status: 'err' }; }
+  if (falhas.nr && !falhas.nr.busy) zera('nr'); ui.nr = { status: 'loading' }; if (ui.tab === 'direitos') render();
+  try { const r = await noPrazo(fetch('/regioes.json', { cache: 'no-cache' }).catch(() => { throw semResposta(); })); if (!r.ok) throw Object.assign(new Error(), { status: 500 }); ui.nr = { status: 'ok', data: await noPrazo(r.json()) }; zera('nr'); }
+  catch (e) { ui.nr = null; falha('nr', e, nrLoad, seAba('direitos')); }
   if (ui.tab === 'direitos') render();
 }
 /* a região da pessoa: a do perfil ou a escolhida no bloco "Na sua região" (0 = não sabemos). Nos cartões, pr = só quem é dessa região vê o aviso p */
@@ -7757,10 +7773,9 @@ const PAG_INFO = {
 const PAG_MODAL = { plus: ['pagplus', 'pgP'] };
 async function abrePagar(plano) {
   const [mo, key] = PAG_MODAL[plano] || ['pagar', 'pg'];
-  const P = (ui[key] = { plano, d: null });
+  const P = (ui[key] = { plano, d: null, k: key }); zera(key);
   if (ui.modal) openOver(mo); else openModal(mo);
-  try { P.d = await Store.seloCompra(); } catch (e) { P.err = msgDe(e); }
-  if (['pagar', 'pagplus', 'pagpix'].includes(ui.modal)) render();
+  await busca(key, () => Store.seloCompra(), (d) => { P.d = d; }, () => { if (['pagar', 'pagplus', 'pagpix', ...PL_JAN].includes(ui.modal)) render(); });
 }
 const pagAtual = () => (ui.modal === 'pagpix' ? ui.pgX : ui.modal === 'pagplus' ? ui.pgP : ui.pg);
 /* Destaque com desconto do Plus: preço cheio riscado + etiqueta; sem Plus, convite discreto. Só com a venda do Plus aberta (d.planos.plus vem do servidor) */
@@ -7769,8 +7784,7 @@ const pagConvite = (P) => { const x = P.plano === 'destaque' && P.d && P.d.desta
 function pagValor(P) { const d = P.d; return P.plano === 'destaque' ? (d.destaque ? d.destaque.centavos : null) : d.planos[P.plano] ? d.planos[P.plano].centavos : null; }
 function modalPagar(P0) {
   const P = P0 || ui.pg || {}, I = PAG_INFO[P.plano] || PAG_INFO.basico;
-  if (P.err) return sheet(I.t, `<p class="muted">${esc(P.err)}</p>`);
-  if (!P.d) return sheet(I.t, loadingBox);
+  if (!P.d) return sheet(I.t, espera(P.k));
   const d = P.d, v = pagValor(P), dest = P.plano === 'destaque';
   const ben = dest && d.destaque && d.destaque.anuncio ? [DEST_NO_INICIO, ...I.b.slice(0, 2), ['Botão de venda no status', 'Leva para o seu curso, site ou WhatsApp.'], DEST_ONDE, ...I.b.slice(2)] : I.b;
   const lista = `<ul class="pgben">${ben.map(([t, s]) => `<li>${ic('check', 18)}<span><b>${t}</b><small class="muted">${s}</small></span></li>`).join('')}</ul>`;
@@ -7815,7 +7829,7 @@ function pagTroca(d) {
 }
 function modalPagPix() {
   const P = ui.pgX || {}, d = P.d;
-  if (!d || !d.chave) return sheet('Pagar por Pix', loadingBox);
+  if (!d || !d.chave) return sheet('Pagar por Pix', espera(P.k));
   const v = pagValor(P);
   return sheet('Pagar por Pix', `<p class="muted small" style="margin:0 0 10px">${esc((PAG_INFO[P.plano] || {}).t || '')} · 30 dias</p>${P.plano === 'plus' ? pagTroca(d) : ''}
     <div class="pgval"><small class="muted">Valor</small><b>${reaisDe(v)}</b>${pagRisco(P)}</div>
@@ -7906,7 +7920,7 @@ function plBen() {
   const i = ui.plI || 0;
   return plFolha('Benefício', `<div class="pltr" id="pltr" tabindex="0" aria-label="Benefícios do Básico, passe para o lado">${PLB.map(([k, t, tx]) => `<section class="plsl" aria-label="${t}"><div class="plart" aria-hidden="true">${plArte[k]()}</div><h3>${t}</h3><ul>${tx.map((x) => `<li>${ic('tick', 18)}<span>${x}</span></li>`).join('')}</ul></section>`).join('')}</div><div class="pldots" aria-hidden="true">${PLB.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>${wide() ? [['a', -1, 'Benefício anterior'], ['p', 1, 'Próximo benefício']].map(([c, d, t]) => `<button type="button" class="plpasso ${c}" data-action="pg-passo" data-d="${d}" aria-label="${t}"${PLB[i + d] ? '' : ' hidden'}>${ic('chev', 20)}</button>`).join('') : ''}`, '', 'plb');
 }
-const plCom = (f) => () => { const P = ui.pg || {}; return P.err ? sheet('Planos UniRad', `<p class="muted">${esc(P.err)}</p>`) : !P.d ? plFolha('Planos UniRad', '<div class="plhero"></div><div class="plskel"><i></i><i></i><i></i></div>', '') : f(P.d); };
+const plCom = (f) => () => { const P = ui.pg || {}; return !P.d && falhas[P.k] ? sheet('Planos UniRad', naoCarregou(P.k)) : !P.d ? plFolha('Planos UniRad', '<div class="plhero"></div><div class="plskel"><i></i><i></i><i></i></div>', '') : f(P.d); };
 for (const [k, f] of [['plcomp', plComp], ['pltodos', plTodos], ['plben', plBen]]) { MODAIS_EXTRA[k] = plCom(f); VOLTA_UM.add(k); }
 document.addEventListener('scroll', (e) => { const t = e.target; if (t.id !== 'pltr' || !t.clientWidth) return; const i = Math.round(t.scrollLeft / t.clientWidth); if (i === ui.plI) return; ui.plI = i; document.querySelectorAll('.pldots i').forEach((x, k) => x.classList.toggle('on', k === i)); document.querySelectorAll('.plpasso').forEach((x) => { x.hidden = !PLB[i + Number(x.dataset.d)]; }); }, { capture: true, passive: true });
 const PL_JAN = ['pagar', 'pltodos', 'plcomp'];
@@ -7947,7 +7961,7 @@ async function pagAcao(a, el) {
     const er = document.getElementById('pgErr');
     if (nome && nome.length < 3) { if (er) er.textContent = 'Escreva o nome como aparece no Pix, ou deixe em branco.'; return true; } /* opcional */
     P.busy = true; render();
-    try { await Store.seloPedido(P.plano, nome); P.d = await Store.seloCompra(); P.busy = false; P.ja = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); if (P.plano === 'destaque') { if (ui.cuMeus && !ui.cuMeus.err) ui.cuMeus.pagando = true; cuMeusCarrega(); } }
+    try { await Store.seloPedido(P.plano, nome); P.d = await Store.seloCompra(); P.busy = false; P.ja = false; toast('Enviado. O UniRad vai conferir o pagamento.'); closeModal(); if (P.plano === 'destaque') { if (ui.cuMeus) ui.cuMeus.pagando = true; cuMeusCarrega(); } }
     catch (e) { P.busy = false; render(); const e2 = document.getElementById('pgErr'); if (e2) e2.textContent = msgDe(e); }
     return true;
   }
@@ -7992,7 +8006,7 @@ function modalLjProd() {
 }
 function modalLjPix() {
   const L = ui.lj || {}, d = L.d, x = d && d.produtos.find((y) => y.id === L.id);
-  if (!x) return sheet('Desbloquear', loadingBox);
+  if (!x) return sheet('Desbloquear', espera('loja'));
   return sheet('Desbloquear', `<p class="muted small" style="margin:0 0 10px">${esc(x.nome)}</p>
     <div class="pgval"><small class="muted">Valor</small><b>${L.valor ? reaisDe(L.valor) : '…'}</b></div>${L.guardado ? '<p class="muted small">Preço do dia em que você clicou em Comprar.</p>' : ''}
     <div class="pgchave ljchave"><small>PAGUE PARA ESTA CHAVE PIX</small><code>${esc(d.chave)}</code><button class="btn" data-action="lj-copiar">${ic('copy', 16)} Copiar chave Pix</button></div>
@@ -8057,8 +8071,7 @@ const ljReais = (c) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
 const ljCent = (s) => { const t = String(s || '').trim(); if (!t) return null; const n = Number(t.replace(/[R$\s.]/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
 function lojaPanel(A) {
   const L = A.loja;
-  if (!L) return loadingBox;
-  if (L.err) return `<p class="muted">${esc(L.err)}</p>`;
+  if (!L) return espera('adm');
   const nomeDe = (id) => (L.produtos.find((x) => x.id === id) || {}).nome || id;
   const quando = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const pend = L.pendentes.map((r) => `<div class="acard"><b>${esc(r.name)}</b><p class="muted small">${esc(nomeDe(r.produto))}<br>${reaisDe(r.centavos)} · código ${esc(r.id)}${r.pagador ? ` · Pix de ${esc(r.pagador)}` : ''}<br>${quando(r.t)}</p><div class="corrbts"><button class="btn small" data-action="lj-adm-ok" data-id="${esc(r.id)}">Confirmar</button><button class="btn out small" data-action="lj-adm-nao" data-id="${esc(r.id)}">Recusar</button></div></div>`).join('');
@@ -8093,7 +8106,7 @@ function ljLancForm(c) {
 }
 async function ljAdmCarrega() {
   const A = ui.adm; if (!A) return;
-  try { A.loja = await Store.adminLoja(); } catch (e) { A.loja = { err: msgDe(e) }; }
+  A.loja = await Store.adminLoja();
   if (ui.modal === 'admin' && A.tab === 'loj') render();
 }
 async function ljAdmAcao(a, el) {
@@ -8135,14 +8148,12 @@ function cvCartao(cv, foto) {
     ${!(cv.formacao || []).length && !(cv.locais || []).length && !cv.bio && !cv.resumo ? '<p class="muted small">Nada marcado para mostrar ainda.</p>' : ''}`;
 }
 async function abrehCarnMeu() {
-  ui.cvm = null; if (ui.modal) openOver('cvmeu'); else openModal('cvmeu');
-  try { ui.cvm = await Store.cvMeu(); } catch (e) { ui.cvm = { err: msgDe(e) }; }
-  if (ui.modal === 'cvmeu') render();
+  ui.cvm = null; zera('cvm'); if (ui.modal) openOver('cvmeu'); else openModal('cvmeu');
+  await busca('cvm', () => Store.cvMeu(), (m) => { ui.cvm = m; }, seModal('cvmeu'));
 }
 function modalCvMeu() {
   const M = ui.cvm;
-  if (!M) return sheet('Currículo digital', loadingBox);
-  if (M.err) return sheet('Currículo digital', `<p class="muted">${esc(M.err)}</p>`);
+  if (!M) return sheet('Currículo digital', espera('cvm'));
   if (!M.plus) return sheet('Currículo digital', '<p class="muted">O currículo digital é um benefício do plano Plus.</p>');
   const o = M.opcoes, x = M.mostrar;
   const chk = (k, v, label, on) => `<label class="cvchk"><input type="checkbox" data-cvk="${k}" value="${esc(v)}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
@@ -8161,8 +8172,7 @@ function modalCvMeu() {
 }
 function modalCv() {
   const v = ui.cvv || {};
-  if (v.err) return sheet('Currículo', `<p class="muted">${esc(v.err)}</p>`);
-  if (!v.cv) return sheet('Currículo', loadingBox);
+  if (!v.cv) return sheet('Currículo', espera('cvv'));
   return sheet('Currículo', `<div class="cvcard">${cvCartao(v.cv, v.cv.foto ? `/cv/${v.cv.slug}/foto` : '')}</div>${cvBotoes(v.cv, !v.dono)}`);
 }
 /* botões do currículo (com e sem conta): Tenho interesse (se disponível), Baixar PDF e Compartilhar */
@@ -8184,8 +8194,7 @@ function modalCvInt() {
    Sem conta: a pessoa deixou um contato; o dono copia e fala com ela, ou recusa. */
 function modalCvPed() {
   const d = ui.cvPed || {};
-  if (d.err) return sheet('Pedido de contato', `<p class="muted">${esc(d.err)}</p>`);
-  const x = d.p; if (!x) return sheet('Pedido de contato', loadingBox);
+  const x = d.p; if (!x) return sheet('Pedido de contato', espera('cvped'));
   const SIT = ['', 'Você liberou o seu contato.', 'Você respondeu pelo chat.', 'Você recusou este pedido.'];
   const topo = `<div class="cvped"><b>${esc(x.nome)}</b><small class="muted">${x.comConta ? 'Tem conta no UniRad' : 'Sem conta no UniRad'} · pelo seu currículo</small><p>"${esc(x.msg)}"</p>${x.contato ? `<small>Contato deixado: <b>${esc(x.contato)}</b></small>` : ''}</div>`;
   if (x.situacao) return sheet('Pedido de contato', `${topo}<p class="muted small">${SIT[x.situacao] || ''}</p>${x.comConta ? `<button class="btn big out" data-action="cv-ped" data-v="chat">Abrir conversa</button>` : ''}`);
@@ -8200,8 +8209,7 @@ function modalCvPed() {
 /* lista de pedidos (Perfil › Currículo digital › Pedidos de contato) */
 function modalCvPeds() {
   const L = ui.cvPeds;
-  if (!L) return sheet('Pedidos de contato', loadingBox);
-  if (L.err) return sheet('Pedidos de contato', `<p class="muted">${esc(L.err)}</p>`);
+  if (!L) return sheet('Pedidos de contato', espera('cvpeds'));
   const SIT = ['Novo', 'Contato liberado', 'Respondido', 'Recusado'];
   return sheet('Pedidos de contato', L.itens.length ? `<div class="list">${L.itens.map((x) => `<button class="lrow" data-action="cv-ped-abrir" data-id="${x.id}"><span>${esc(x.nome)}<small class="muted">${esc(x.msg.slice(0, 60))}</small></span><small class="${x.situacao ? 'muted' : 'cvnovo'}">${SIT[x.situacao] || ''}</small>${ic('chev', 18)}</button>`).join('')}</div>` : '<p class="muted">Ninguém tocou em "Tenho interesse" ainda. Ligue "Disponível para o mercado" para mostrar o botão.</p>');
 }
@@ -8228,9 +8236,8 @@ function modalTurbo() {
 MODAIS_EXTRA.turbo = () => modalTurbo(); MODAIS_EXTRA.cvint = () => modalCvInt(); MODAIS_EXTRA.cvped = () => modalCvPed(); MODAIS_EXTRA.cvpeds = () => modalCvPeds();
 VOLTA_UM.add('cvint'); VOLTA_UM.add('cvped'); VOLTA_UM.add('cvpeds'); VOLTA_UM.add('turbo');
 async function abrehCarn(slug) {
-  ui.cvv = {}; if (ui.modal) openOver('cv'); else openModal('cv');
-  try { ui.cvv.cv = (await Store.cvVer(slug)).cv; } catch (e) { ui.cvv.err = msgDe(e); }
-  if (ui.modal === 'cv') render();
+  const v = ui.cvv = {}; zera('cvv'); if (ui.modal) openOver('cv'); else openModal('cv');
+  await busca('cvv', () => Store.cvVer(slug), (r) => { v.cv = r.cv; }, () => { if (ui.cvv === v && ui.modal === 'cv') render(); });
 }
 MODAIS_EXTRA.cvmeu = () => modalCvMeu(); MODAIS_EXTRA.cv = () => modalCv(); VOLTA_UM.add('cvmeu'); VOLTA_UM.add('cv');
 async function cvAcao(a, el) {
@@ -8243,8 +8250,8 @@ async function cvAcao(a, el) {
   if (a === 'cv-ver') { ui.cvv = { cv: ui.cvm && ui.cvm.cv, dono: true }; openOver('cv'); return true; }
   if (a === 'cv-pdf') { cvPdf((ui.modal === 'cv' && ui.cvv && ui.cvv.cv) || (ui.pubCv && ui.pubCv.cv)); return true; }
   if (a === 'cv-int-abrir') { ui.cvInt = { slug: el.dataset.s, nome: el.dataset.n, semConta: !ui.user }; if (ui.modal) openOver('cvint'); else openModal('cvint'); return true; }
-  if (a === 'cv-pedidos') { ui.cvPeds = null; openOver('cvpeds'); try { ui.cvPeds = { itens: (await Store.cvMeuPedidos()).pedidos }; } catch (e) { ui.cvPeds = { err: msgDe(e) }; } if (ui.modal === 'cvpeds') render(); return true; }
-  if (a === 'cv-ped-abrir') { ui.cvPed = {}; if (ui.modal) openOver('cvped'); else openModal('cvped'); try { ui.cvPed.p = (await Store.cvPedido(el.dataset.id)).pedido; } catch (e) { ui.cvPed.err = msgDe(e); } if (ui.modal === 'cvped') render(); return true; }
+  if (a === 'cv-pedidos') { ui.cvPeds = null; zera('cvpeds'); openOver('cvpeds'); await busca('cvpeds', () => Store.cvMeuPedidos(), (r) => { ui.cvPeds = { itens: r.pedidos }; }, seModal('cvpeds')); return true; }
+  if (a === 'cv-ped-abrir') { const d = ui.cvPed = {}, pid = el.dataset.id; zera('cvped'); if (ui.modal) openOver('cvped'); else openModal('cvped'); await busca('cvped', () => Store.cvPedido(pid), (r) => { d.p = r.pedido; }, () => { if (ui.cvPed === d && ui.modal === 'cvped') render(); }); return true; }
   if (a === 'cv-ped') {
     const d = ui.cvPed, x = d && d.p; if (!x) return true; const v = el.dataset.v;
     if (v === 'lib') { d.lib = true; render(); return true; }
@@ -8267,7 +8274,7 @@ async function cvAcao(a, el) {
 /* convite do desafio do quiz (/desafio/CÓDIGO) para quem ainda não tem conta (ou não entrou): depois do cadastro ou da entrada, cai direto no desafio */
 function screenPubDesafio() {
   const v = ui.pubDq || {}, d = v.d;
-  const card = !d ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este desafio não existe ou já foi apagado.' : 'Carregando…'}</p></div>`
+  const card = !d ? pubCarrega('Este desafio não existe ou já foi apagado.')
     : `<article class="pubcard qdpub"><span class="qdpubic" aria-hidden="true">⚔️</span><b class="qdtit">${esc(d.dono)} te desafiou</b><p>“Que exame é esse?” · ${d.tipo === '1x1' ? '1 contra 1' : `Grupo de ${d.max}`}</p>
       <div class="qdchips"><span>${d.n} perguntas</span><span>⏱ ${d.vencido ? 'acabou' : 'falta ' + qdFalta(d.falta)}</span><span>🩻 radiologia</span></div></article>`;
   const fim = d && (d.vencido || d.cheio);
@@ -8282,7 +8289,7 @@ function screenPubDesafio() {
 /* página pública do currículo (/cv/NOME) para quem ainda não tem conta */
 function screenPubCv() {
   const v = ui.pubCv || {}, cv = v.cv;
-  const card = !cv ? `<div class="pubcard"><p class="muted center">${v.err ? 'Este currículo não está disponível.' : 'Carregando…'}</p></div>`
+  const card = !cv ? pubCarrega('Este currículo não está disponível.')
     : `<article class="pubcard cvcard">${cvCartao(cv, cv.foto ? `/cv/${cv.slug}/foto` : '')}${cvBotoes(cv, true)}</article>`;
   return `<main class="welcome pubpage">
     <div class="pubtop"><span class="wlogo">${emblem({ size: 56, text: false })}</span><b class="brand">UniRad</b></div>
@@ -8296,7 +8303,7 @@ function screenPubCv() {
 /* Painel > Selos */
 function seloPanel(A) {
   const S = A.selos;
-  if (!S) return loadingBox;
+  if (!S) return espera('adm');
   const stat = (t, v) => `<div class="astat"><div class="muted small">${t}</div><div class="av">${v}</div></div>`;
   const who = (x, sub) => `<span class="selwho"${tapU(x.user || x.id, x.name)}>${avatar(x.name, x.avatar, 'sm')}<span><b>${esc(x.name)}${x.blue ? bluebadge() : ''}${x.verde ? gseal(x.verde) : ''}</b><small class="muted">${sub || ''}</small></span></span>`;
   const b = (act, id, label, cls = 'out') => `<button class="btn ${cls} small" data-action="${act}" data-id="${esc(id)}">${label}</button>`;
@@ -8320,7 +8327,7 @@ function seloPanel(A) {
 const SELON = ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec', 'cortesia', 'dest5', 'dest0', 'destx', 'destlemb', 'mutirao', 'oficio'], SELO_RENOVA = ['selo5', 'selo0', 'selox', 'selolemb'], DEST_RENOVA = ['dest5', 'dest0', 'destx', 'destlemb'];
 function modalEstFix() {
   const e = ui.estFix;
-  return sheet('Corrigir dados de estudante', !e ? '<p class="muted small">Carregando…</p>' : `<p class="muted small" style="margin:0 0 10px">Confira e corrija o número da matrícula, a escola e o curso. A matrícula fica em sigilo: só a equipe do UniRad vê.</p>
+  return sheet('Corrigir dados de estudante', !e ? espera('estfix') : `<p class="muted small" style="margin:0 0 10px">Confira e corrija o número da matrícula, a escola e o curso. A matrícula fica em sigilo: só a equipe do UniRad vê.</p>
     <form data-form="estfix" novalidate>
       <label>Número da matrícula <i class="req">*</i><input name="mat" required maxlength="24" value="${esc(e.mat)}" placeholder="Como está na sua escola ou faculdade" autocomplete="off" autocapitalize="characters"></label>
       <div class="muted small" style="margin-top:-6px">Pelo menos 4 letras ou números, com algum número.</div>
@@ -8333,7 +8340,7 @@ function modalEstFix() {
 }
 function modalCrtrFix() {
   const c = ui.crtrFix;
-  if (!c) return sheet('Corrigir meu CRTR', '<p class="muted small">Carregando…</p>');
+  if (!c) return sheet('Corrigir meu CRTR', espera('crtrfix'));
   const op = (v) => `<option${c.role === v ? ' selected' : ''}>${v}</option>`;
   return sheet('Corrigir meu CRTR', `<p class="muted small" style="margin:0 0 10px">Corrija o número, a função ou a região do seu CRTR. Ao salvar, sua conta volta para a conferência: o selo azul sai até a equipe do UniRad conferir de novo.</p>
     <form data-form="crtrfix" novalidate>
@@ -8732,7 +8739,7 @@ function screenProfileOfc() {
   const sv = celular() && ui.ofcTab === 'salvos';
   if (sv && !ui.ofcSaved && !falhas.ofcsalvos && !indo('ofcsalvos')) busca('ofcsalvos', () => Store.saved(), (d) => { ui.ofcSaved = d.posts || []; pagina('ofcsalvos', d.next, Store.saved, poeEm(ui, 'ofcSaved', 'posts'), seAba('perfil')); }, seAba('perfil'));
   const list = celular() ? `${ptabs(sv ? 'salvos' : 'posts', 'ofc-tab', true)}${sv ? (!ui.ofcSaved ? espera('ofcsalvos') : ui.ofcSaved.length ? `<p class="muted small salvoinfo">${ic('bookmark', 14)} Salvos da conta UniRad. Só quem administra vê.</p><div class="savedtab">${savedRows(ui.ofcSaved)}${verMais('ofcsalvos')}</div>` : emptyState('bookmark', 'Nada salvo ainda', 'O que você salvar atuando como UniRad aparece aqui.')) : grade('ofc', vazioOfc)}`
-    : o.posts === null ? loadingBox : o.posts.length ? o.posts.map(postCard).join('') : vazioOfc;
+    : o.posts === null ? espera('ofcprof') : o.posts.length ? o.posts.map(postCard).join('') : vazioOfc;
   return `<main class="prof ofcprof">
     <section class="phero ig ofcp"><div class="pcover cv0"></div>${ui.user && ui.user.admin ? fndBtn() : ''}
       <div class="pig"><button class="pav" data-action="zoom" data-src="${ofcPic()}" aria-label="Ampliar foto">${pic}</button>${stats}</div>
@@ -9047,7 +9054,7 @@ function chatTipHtml() {
 function chatMsgsHtml() { return wide() ? chatMsgsBase() : chatMsgsCel(); }
 function chatMsgsBase() {
   const t = ui.chat.cur;
-  if (!t.msgs) return loadingBox;
+  if (!t.msgs) return espera('chat');
   if (!t.msgs.length) return t.other.official && !t.asOfc ? '<p class="muted small center chempty">Fale direto com a equipe do UniRad.</p>' : `<p class="muted small center chempty">Diga olá para ${esc(fname(t.other.name))} 👋</p>`;
   let out = (t.more ? `<div class="chmore"><button type="button" data-action="chat-older"${t.olderBusy ? ' disabled' : ''}>${t.olderBusy ? 'Carregando…' : 'Ver mensagens anteriores'}</button></div>` : '') + chatTipHtml(), day = '', lastMine = null;
   for (let i = t.msgs.length - 1; i >= 0; i--) if (t.msgs[i].mine && !t.msgs[i].deleted && !t.msgs[i].pending) { lastMine = t.msgs[i].id; break; }
@@ -9262,7 +9269,7 @@ const chContaEmoji = (t) => { let s = String(t || '').replace(/\s+/g, ''), n = 0
 /* recebe o desenho de sempre das mensagens e arruma para o celular */
 function chatMsgsCel() {
   const t = ui.chat.cur;
-  if (!t.msgs) return chEsqMsgs();
+  if (!t.msgs) return falhas.chat ? naoCarregou('chat') : chEsqMsgs();
   if (!t.msgs.length) return `<div class="chola">${chatAv(t.other, '')}<b>${esc(t.other.name)}</b><p>${t.other.official ? 'Fale direto com a equipe do UniRad.' : `Vocês ainda não conversaram. Diga olá para ${esc(fname(t.other.name))} 👋`}</p></div>`;
   const cx = document.createElement('template'); cx.innerHTML = chatMsgsBase(); const raiz = cx.content, porId = new Map(t.msgs.map((m) => [m.id, m]));
   /* conversa é sempre entre duas pessoas: a foto já está no topo, então sai do lado de cada balão */
@@ -9497,7 +9504,7 @@ async function conversaCom(el, uid, other, antes) {
 async function openChat(id, other) {
   const c = chatState(), aqui = () => ui.modal === 'chat' && c.cur && c.cur.id === id && !c.cur.msgs;
   c.cur = { id, other: other || { id: '', name: 'Conversa', avatar: '', verified: false }, msgs: null, canSend: true, why: '', blockedByMe: false, otherRead: 0, editMin: 15 };
-  c.draft = ''; c.saved = ''; c.editing = null; c.menu = null; c.reply = null; c.busca = null;
+  c.draft = ''; c.saved = ''; c.editing = null; c.menu = null; c.reply = null; c.busca = null; zera('chat');
   if (wide() && ui.modal === 'chat') render(); else openOver('chat');
   const carrega = async () => {
     const r = await Store.chatOpen(id, false, ESPERA_CONVERSA);
@@ -9517,10 +9524,14 @@ async function openChat(id, other) {
     { const x = (c.list || []).find((y) => y.id === id); if (x) { if (ui.user && x.unread && !x.pedido) { setDms(Math.max(0, ((atuOn() ? ui.user.ofcDms : ui.user.dms) || 0) - x.unread)); updateDmBadge(); } x.unread = 0; if (x.reagiu && x.reagiu.nova) { x.reagiu.nova = false; Store.chatRead(id).catch(() => {}); } } else refreshDmCount(); }
     if (ui.modal === 'chat') { render(); }
   };
-  try { await carrega(); } catch (e) {
-    if (!aqui()) return; /* já saiu desta conversa */
-    if (e.sessao || !(await pergunta({ erro: e, anda: 'Abrindo…', fn: carrega }))) { if (aqui()) closeModal(); }
-  }
+  const abreJa = async () => {
+    try { await carrega(); if (c.cur && c.cur.id === id) delete falhas.chat; } catch (e) {
+      if (!aqui()) return; /* já saiu desta conversa */
+      if (e.sessao) return closeModal();
+      falha('chat', e, abreJa, () => { if (aqui()) render(); }); render();
+    }
+  };
+  await abreJa();
 }
 const setDms = (n) => { if (ui.user) ui.user[atuOn() ? 'ofcDms' : 'dms'] = n; };
 async function refreshDmCount() { try { const r = await Store.chats(); if (ui.user) { setDms(r.unread); updateDmBadge(); } return r; } catch { return null; } }
@@ -9888,12 +9899,13 @@ function qdSheet(titulo, inner, cls = 'qzt-fim', pill = '') {
 VOLTA_UM.add('qdesafio'); /* voltar no desafio volta para onde estava (o sino, o chat), não fecha tudo */
 async function qdAbrir(code) {
   if (!QD_RE.test(code || '') || Store.mode !== 'api') return;
-  ui.qd = { code, tela: 'carrega' }; openOver('qdesafio');
+  ui.qd = { code, tela: 'carrega' }; zera('qd'); openOver('qdesafio');
   await qdCarrega(true);
 }
 async function qdCarrega(decide) {
   const Q = qdSt();
-  try { Q.d = await Store.qdVer(Q.code); } catch (e) { Q.tela = 'erro'; Q.err = msgDe(e); if (ui.modal === 'qdesafio') render(); return; }
+  const antes = Q.tela === 'erro' ? Q.antes : Q.tela;
+  try { Q.d = await Store.qdVer(Q.code); delete falhas.qd; Q.tela = antes; } catch (e) { Q.antes = antes; Q.tela = 'erro'; falha('qd', e, () => qdCarrega(decide), () => { if (ui.qd === Q && ui.modal === 'qdesafio') render(); }); if (ui.modal === 'qdesafio') render(); return; }
   if (!Q.d.on) { Q.tela = 'erro'; Q.err = 'O desafio ainda não está disponível.'; }
   else if (decide) {
     const d = Q.d;
@@ -9909,7 +9921,8 @@ function modalQd() {
   const Q = qdSt(), d = Q.d;
   if (Q.tela === 'escolha') return qdSheet('Desafiar', qdEscolhaHtml());
   if (Q.tela === 'link') return qdSheet('Desafio criado', qdLinkHtml());
-  if (Q.tela === 'carrega' || !d) return qdSheet('Desafio', Q.tela === 'erro' ? `<p class="qdlead">${esc(Q.err || 'Não foi possível abrir o desafio.')}</p>` : loadingBox);
+  if (Q.tela === 'erro' && falhas.qd) return qdSheet('Desafio', naoCarregou('qd'));
+  if (Q.tela === 'carrega' || !d) return qdSheet('Desafio', loadingBox);
   if (Q.tela === 'erro') return qdSheet('Desafio', `<p class="qdlead">${esc(Q.err)}</p>`);
   if (Q.tela === 'convite') return qdSheet('Desafio', qdConviteHtml());
   if (Q.tela === 'jogo') return qdJogo();
@@ -10178,7 +10191,7 @@ async function qzcAcao(a, el) {
 
 /* Painel do fundador: "Perguntas do quiz". A imagem sobe pelo mesmo caminho seguro das fotos (re-gravada no aparelho,
    sem dados escondidos do arquivo); fonte, licença livre e crédito são obrigatórios (o servidor confere tudo de novo). */
-async function qzAdmCarrega() { const A = ui.qza || (ui.qza = {}); try { const r = await Store.quizAdmin(); A.itens = r.itens; A.lic = r.licencas; A.temas = r.temas; A.texto = !!r.texto; A.off = false; } catch (e) { A.itens = []; A.off = msgDe(e); } if (ui.modal === 'qzadm') render(); }
+async function qzAdmCarrega() { const A = ui.qza || (ui.qza = {}); await busca('qza', () => Store.quizAdmin(), (r) => { A.itens = r.itens; A.lic = r.licencas; A.temas = r.temas; A.texto = !!r.texto; }, seModal('qzadm')); }
 const QZ_TEMAS = ['Anatomia', 'Posicionamento e incidências', 'Física e técnica', 'Proteção radiológica', 'Direitos e legislação', 'Outro'];
 const QZ_AVISO = 'Só radiografias de domínio público, CC0 ou CC-BY, sem nenhum dado de paciente.';
 const QZ_MODELO = 'TEMA: Proteção radiológica\nPERGUNTA: Qual é o princípio que manda manter a dose tão baixa quanto razoavelmente exequível?\nA: ALARA\nB: Heel\nC: Bucky\nD: Grid\nCERTA: A\nEXPLICA: ALARA significa tão baixo quanto razoavelmente exequível.\n---\n(com radiografia, acrescente: IMAGEM, FONTE, LICENCA e CREDITO)';
@@ -10187,7 +10200,7 @@ function modalQzAdm() {
   if (A.tela === 'imp') return sheet('Importar várias', qzImpHtml());
   const F = A.f || (A.f = { tipo: 'img', tema: '', enunciado: '', ops: ['', '', '', ''], certa: -1, explica: '', fonte: '', licenca: '', credito: '' });
   const lic = A.lic || ['Domínio público', 'CC0', 'CC-BY'], temas = A.temas || QZ_TEMAS, tx = F.tipo === 'texto';
-  const lista = !A.itens ? loadingBox : A.off ? `<p class="muted small">${esc(A.off)}</p>` : A.itens.length ? A.itens.map((q) => `<div class="qzarow${q.ativo ? '' : ' off'}">${q.tipo === 'texto' ? '<span class="qzatx" aria-hidden="true">Aa</span>' : `<img src="${imgUrl(q.img)}" alt="" loading="lazy">`}<span><b>${esc(q.tipo === 'texto' ? q.enunciado : q.ops[q.certa])}</b><small class="muted">${q.tipo === 'texto' ? `Certa: ${esc(q.ops[q.certa])}` : q.ops.map(esc).join(' · ')}${q.tema ? ` · ${esc(q.tema)}` : ''}${q.tipo === 'texto' ? '' : `<br>${esc(q.credito)} · ${esc(q.licenca)}`}</small></span><button type="button" class="btn out small" data-action="qz-adm-ativo" data-id="${q.id}" data-v="${q.ativo ? 0 : 1}">${q.ativo ? 'Desligar' : 'Religar'}</button></div>`).join('')
+  const lista = !A.itens ? espera('qza') : A.itens.length ? A.itens.map((q) => `<div class="qzarow${q.ativo ? '' : ' off'}">${q.tipo === 'texto' ? '<span class="qzatx" aria-hidden="true">Aa</span>' : `<img src="${imgUrl(q.img)}" alt="" loading="lazy">`}<span><b>${esc(q.tipo === 'texto' ? q.enunciado : q.ops[q.certa])}</b><small class="muted">${q.tipo === 'texto' ? `Certa: ${esc(q.ops[q.certa])}` : q.ops.map(esc).join(' · ')}${q.tema ? ` · ${esc(q.tema)}` : ''}${q.tipo === 'texto' ? '' : `<br>${esc(q.credito)} · ${esc(q.licenca)}`}</small></span><button type="button" class="btn out small" data-action="qz-adm-ativo" data-id="${q.id}" data-v="${q.ativo ? 0 : 1}">${q.ativo ? 'Desligar' : 'Religar'}</button></div>`).join('')
     : '<p class="muted small">Nenhuma pergunta ainda. O cartão do quiz só aparece para as pessoas quando houver pelo menos 3 perguntas ligadas.</p>';
   const n = (A.itens || []).filter((q) => q.ativo).length;
   const seg = A.texto ? `<div class="segtabs qzatipo" role="tablist" aria-label="Tipo de pergunta"><button type="button" role="tab" aria-selected="${!tx}" class="${tx ? '' : 'on'}" data-action="qz-adm-tipo" data-v="img">Com radiografia</button><button type="button" role="tab" aria-selected="${tx}" class="${tx ? 'on' : ''}" data-action="qz-adm-tipo" data-v="texto">Só texto</button></div>` : '';
@@ -10230,7 +10243,7 @@ function qzAdmLe() {
 }
 async function qzAdmAcao(a, el) {
   const A = ui.qza || (ui.qza = {});
-  if (a === 'qz-adm-abrir') { A.itens = null; A.tela = null; openOver('qzadm'); return qzAdmCarrega(); }
+  if (a === 'qz-adm-abrir') { A.itens = null; A.tela = null; zera('qza'); openOver('qzadm'); return qzAdmCarrega(); }
   if (a === 'qz-adm-ativo') { const id = el.dataset.id, on = el.dataset.v === '1'; await admVai(el, () => Store.quizAdminAtivo(id, on), on ? 'Pergunta ligada.' : 'Pergunta desligada.'); return await qzAdmCarrega(); }
   if (a === 'qz-adm-tipo') { qzAdmLe(); A.f.tipo = el.dataset.v === 'texto' ? 'texto' : 'img'; return render(); }
   if (a === 'qz-imp-abrir') { qzAdmLe(); A.tela = 'imp'; A.imp = { texto: '' }; pushH(); return render(); }
@@ -10783,7 +10796,7 @@ async function loadLikers(more) {
     const r = await Store.likers(d.id, d.q, more ? d.next : null);
     if (ui.lk !== d || key !== d.id + '|' + d.q) { d.busy = false; return; }
     d.people = more ? junta(d.people, r.people) : r.people; d.erro = ''; d.more = !!r.more; d.next = r.next; d.total = r.total; d.rx = r.rx; delete falhas.likers;
-  } catch (e) { if (ui.lk !== d) { d.busy = false; return; } if (d.people) d.erro = falhaDe(e).txt; else { d.more = false; falha('likers', e, () => loadLikers(), lkPaint); } }
+  } catch (e) { if (ui.lk !== d) { d.busy = false; return; } if (d.people) d.erro = erroCurto(e); else { d.more = false; falha('likers', e, () => loadLikers(), lkPaint); } }
   d.busy = false; lkPaint();
 }
 function modalUList() {
@@ -11823,6 +11836,12 @@ async function refresh({ quiet = false } = {}) {
   if (!quiet) { zera('inicio', 'atrasos', 'aval'); ui.stats = null; if (ui.tab === 'inicio') { ui.posts = null; hideFresh(); } render(); }
   if (!quiet && ui.tab === 'inicio' && ui.side) loadSide(true);
   const scope = scopeOf(ui.view);
+  /* trocou de filtro ou de região e a resposta não veio logo: mostra carregando, nunca a lista do lugar anterior */
+  if (quiet) setTimeout(() => {
+    if (seq !== ui.seq || !ui.user) return;
+    if (ui.tab === 'inicio' && ui.posts && ui.homeK !== homeKey()) ui.posts = null; else if (ui.tab === 'atrasos' && ui.stats && ui.statsK !== scope) ui.stats = null; else return;
+    if (!ui.modal) render();
+  }, 200);
   try {
     if (ui.tab === 'inicio') {
       termoCarrega();
@@ -12677,7 +12696,6 @@ async function cliques(ev) {
     if (a === 'notif-aviso') return goAviso();
     if (a === 'st-card') return stCta(!(ui.sv && ui.sv.cta));
     if (a === 'st-post') { if (ui.sv) { ui.sv.cta = false; clearTimeout(ui.sv.ctaT); } return openPost(el.dataset.id); }
-    if (a === 'pv-retry') { if (ui.pview) { ui.pview.err = null; render(); loadPview(); } return; }
     if (a === 'st-zap') {
       const c = curStory(); if (!c) return;
       return reactStory(c.s, c.g, el.dataset.r || 'raio');
@@ -12791,8 +12809,8 @@ async function cliques(ev) {
     if (a === 'adm-pq') { await admVai(el, async () => { await Store.adminPerguntaPostar(cidDe('pq', 'pq')); tent.delete('pq'); }, 'Pergunta publicada no feed.', { aba: 'avi' }); return; }
     if (a === 'adm-backup') { await admVai(el, () => Store.adminBackupNow(), 'Backup feito.', { aba: 'avi' }); return; }
     if (a === 'adm-q') {
-      const A = ui.adm, k = el.dataset.v; A.qo = A.qo || {}; A.qd = A.qd || {}; A.qo[k] = !A.qo[k]; render();
-      if (A.qo[k] && !A.qd[k]) { try { A.qd[k] = await Store.adminPainel(k); } catch (e) { A.qd[k] = { err: msgDe(e) }; } if (ui.modal === 'admin' && ui.adm === A) render(); }
+      const A = ui.adm, k = el.dataset.v; A.qo = A.qo || {}; A.qd = A.qd || {}; A.qo[k] = !A.qo[k]; if (!A.qd[k]) zera('admq-' + k); render();
+      if (A.qo[k] && !A.qd[k]) await busca('admq-' + k, () => Store.adminPainel(k), (d) => { A.qd[k] = d; }, () => { if (ui.modal === 'admin' && ui.adm === A) render(); });
       return;
     }
     if (a === 'adm-qper') { ui.adm.qper = el.dataset.v; render(); return; }
@@ -13147,7 +13165,7 @@ async function cliques(ev) {
       const inp = el.parentElement.querySelector('input'); const show = inp.type === 'password';
       inp.type = show ? 'text' : 'password'; el.innerHTML = ic(show ? 'eyeoff' : 'eye', 22); el.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha'); return;
     }
-    if (a === 'boot-retry') { location.reload(); return; }
+    if (a === 'boot-retry') { el.disabled = true; el.classList.add('busy'); el.innerHTML = btnFase('busy', { busy: 'Carregando…' }); location.reload(); return; }
     if (a === 'cem-x') { if (ui.user) lsSet(CEM_X + ui.user.id, Date.now()); return render(); }
     if (a === 'cem-reenviar') { await cemEnvia(el); return; }
     if (a === 'cem-outro') { const c = ui.confirma; let r; if (await faz(el, async () => { r = await Store.emailReenviar(c.st === 'invalido' ? '' : c.token); }, 'Enviando…')) { c.st = r.ja ? 'ja' : 'enviado'; render(); } return; }
@@ -13176,7 +13194,6 @@ async function cliques(ev) {
     /* Suporte direto UniRad (só quem tem plano; o servidor confere): abre a conversa com a conta oficial */
     if (a === 'open-suporte') { try { const r = await Store.suporte(); return openChat(r.id, { id: 'unirad', name: 'UniRad', avatar: '', verified: false, official: true }); } catch (e) { toast(msgDe(e)); } return; }
     if (a === 'open-cons') return openModal('cons');
-    if (a === 'nr-retry') { ui.nr = null; nrLoad(); return; }
     if (a === 'dr-go') { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'open-tag') { ui.sr = { q: '#' + el.dataset.tag, type: 'tudo', res: null, busy: false }; ui.modal = null; openModal('search'); return runSearch(0); }
     if (a === 'open-search') return abreBusca('tudo');
@@ -13575,14 +13592,14 @@ async function cliques(ev) {
     if (a === 'new-poll') { ui.cbN = null; ui.postText = ''; ui.postComm = null; ui.postOfc = atuOn(); ui.postCat = 'enquete'; ui.photoBlob = null; ui.postTry = null; ui.photoKey = null; ui.fotos = []; rascAbre('', '', 'enquete'); return openModal('post'); }
     if (a === 'estfix-open') {
       if (!isEst()) return;
-      ui.estFix = null; openModal('estfix');
-      try { const r = await Store.estudante(); if (ui.modal === 'estfix') { ui.estFix = r; render(); } } catch (e) { toast(msgDe(e)); closeModal(); }
+      ui.estFix = null; zera('estfix'); openModal('estfix');
+      await busca('estfix', () => Store.estudante(), (r) => { ui.estFix = r; }, seModal('estfix'));
       return;
     }
     if (a === 'crtrfix-open') {
       if (isEst() || ui.user.admin) return;
-      ui.crtrFix = null; ui.regionQuery = ''; openModal('crtrfix');
-      try { const r = await Store.crtrFixGet(); if (ui.modal === 'crtrfix') { ui.crtrFix = r; ui.regionPick = Number(r.region) || null; render(); } } catch (e) { toast(msgDe(e)); closeModal(); }
+      ui.crtrFix = null; ui.regionQuery = ''; zera('crtrfix'); openModal('crtrfix');
+      await busca('crtrfix', () => Store.crtrFixGet(), (r) => { ui.crtrFix = r; ui.regionPick = Number(r.region) || null; }, seModal('crtrfix'));
       return;
     }
     if (a === 'crtr-open') { if (!isEst()) return; ui.regionPick = Number(ui.user.region) || null; ui.regionQuery = ''; return openModal('crtr'); }
@@ -14232,10 +14249,10 @@ let SPLASH = null;
   if (ui.user) { ui.pubView = null; ui.pubCurso = null; ui.pubCv = null; ui.pubDq = null; abaLembra(); const link = ui.pendingPost || ui.pendingUser || ui.pendingGo; await refresh(); if (!link) voltaAbre(); initPush(); presConvite(); atrResumo(true); return; }
   /* link compartilhado (mural, nota ou relatos do conselho, local, empresa) sem conta: abre direto no cadastro; depois de entrar, cai no destino */
   if (/^(mural|nota:|conselho:|local:|empresa:)/.test(ui.pendingGo || '') && Store.mode === 'api') { ui.screen = 'signup'; ui.signupStep = 1; ui.t0 = Date.now(); pushH(); return render(); }
-  if (ui.pubDq && Store.mode === 'api') { const v = ui.pubDq; render(); try { v.d = (await Store.qdPub(v.code)).desafio; } catch { v.err = true; } if (ui.pubDq === v && !ui.user) render(); return; }
-  if (ui.pubCv && Store.mode === 'api') { const v = ui.pubCv; render(); try { v.cv = (await Store.pubCv(v.slug)).cv; } catch { v.err = true; } if (ui.pubCv === v && !ui.user) render(); return; }
-  if (ui.pubCurso && Store.mode === 'api') { const v = ui.pubCurso; render(); try { v.c = (await Store.pubCurso(v.slug)).curso; } catch { v.err = true; } if (ui.pubCurso === v && !ui.user) render(); return; }
-  if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); try { v.post = (await Store.pubPost(v.id)).post; } catch { v.err = true; } if (ui.pubView === v && !ui.user) render(); return; }
+  if (ui.pubDq && Store.mode === 'api') { const v = ui.pubDq; render(); await busca('pub', () => Store.qdPub(v.code), (r) => { v.d = r.desafio; }, () => { if (ui.pubDq === v && !ui.user) render(); }); return; }
+  if (ui.pubCv && Store.mode === 'api') { const v = ui.pubCv; render(); await busca('pub', () => Store.pubCv(v.slug), (r) => { v.cv = r.cv; }, () => { if (ui.pubCv === v && !ui.user) render(); }); return; }
+  if (ui.pubCurso && Store.mode === 'api') { const v = ui.pubCurso; render(); await busca('pub', () => Store.pubCurso(v.slug), (r) => { v.c = r.curso; }, () => { if (ui.pubCurso === v && !ui.user) render(); }); return; }
+  if (ui.pubView && Store.mode === 'api') { const v = ui.pubView; render(); await busca('pub', () => Store.pubPost(v.id), (r) => { v.post = r.post; }, () => { if (ui.pubView === v && !ui.user) render(); }); return; }
   render();
 })().finally(() => { if (SPLASH) SPLASH.pronto(); }); /* pronto: o feed (ou a tela de entrada) já está desenhado */
 
@@ -14335,8 +14352,9 @@ window.addEventListener('focus', chatOnResume);
 window.addEventListener('online', chatOnResume);
 /* a internet voltou: a tela que estava com "Não carregou" ou mostrando o que já tinha se atualiza sozinha */
 window.addEventListener('online', () => {
-  if (!ui.user) return; const f = falhas[ui.tab]; if (f && f.velho) refresh({ quiet: true });
+  const f = ui.user && falhas[ui.tab]; if (f && f.velho) refresh({ quiet: true });
   new Set([...document.querySelectorAll('.naocar [data-k]')].map((b) => b.dataset.k)).forEach((k) => tentaDeNovo(k));
+  document.querySelectorAll('.vermais.ruim .btn, .cbnt [data-action="cb-denovo"], [data-action="boot-retry"]').forEach((b) => b.click()); /* uma vez só: se falhar de novo, espera a pessoa */
 });
 document.addEventListener('resume', chatOnResume);
 /* alguns celulares devolvem o app sem avisar que ele voltou a aparecer */
@@ -14587,7 +14605,8 @@ const kbdHint = (arrows) => `<div class="kbhint" aria-hidden="true"><span class=
 function pvWin(under) {
   const v = ui.pview, p = v.post, pic = !!(p && !v.err && p.image);
   let body;
-  if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : /^Este anúncio/.test(v.err) ? 'Anúncio encerrado' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
+  if (v.err && falhas.pview) body = `<div class="pverr">${naoCarregou('pview')}</div>`;
+  else if (v.err) body = `<div class="pverr">${ic('eyeoff', 30)}<b>${/^Este anúncio/.test(v.err) ? 'Anúncio encerrado' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p></div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
   else body = `<div class="pvpost">${postCard(p)}</div>${under || p.semCom ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   const src = pic ? imgUrl(p.image) : '';
