@@ -2865,8 +2865,15 @@ async function rateLimitSimple(env, name, max, win) {
   bkRun.push(now);
 }
 
+const LEIS = ['pl5631', 'pl2456']; /* projetos de lei da aba Direitos › Em andamento; os textos ficam no app */
 async function adminApi(req, env, user, p, m, url) {
   if (!user.is_admin) throw new HttpError(403, 'Só a equipe do UniRad acessa o painel.');
+  /* "Conferi hoje" dos projetos de lei (0081): só a conta de fundador grava. 1 gravação por toque, pela chave da tabela */
+  if (p === '/api/admin/leis' && m === 'POST') {
+    const { id } = await readJson(req); if (!LEIS.includes(id)) throw bad('Projeto não encontrado.');
+    const t = Date.now(); await env.DB.prepare('INSERT INTO projetos_lei (id, conferido_em) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET conferido_em = excluded.conferido_em').bind(id, t).run();
+    return json({ ok: true, id, t });
+  }
   if (p === '/api/admin/curiosidades' || p.startsWith('/api/admin/curiosidades/')) { const cu = await curioAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, dropImage, imageInUse }); if (cu) return cu; }
   if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
   if (p === '/api/admin/censo' || p.startsWith('/api/admin/censo/')) {
@@ -4321,6 +4328,11 @@ async function handle(req, env, ctx) {
         if (!d) throw new HttpError(404, 'Cobrança não encontrada.');
         await env.DB.batch([env.DB.prepare('DELETE FROM demand_support WHERE demand_id = ?').bind(dmm[1]), env.DB.prepare('DELETE FROM demands WHERE id = ?').bind(dmm[1])]);
         return json({ ok: true });
+      }
+      /* data em que cada projeto de lei foi conferido (só leitura): 2 linhas, pela chave. Sem a tabela, o app usa a data escrita nele */
+      if (p === '/api/leis' && m === 'GET') {
+        const r = await env.DB.prepare('SELECT id, conferido_em FROM projetos_lei WHERE id IN (?, ?)').bind(...LEIS).all().catch(() => null);
+        return json({ ok: !!r, datas: Object.fromEntries(((r && r.results) || []).map((x) => [x.id, x.conferido_em])) });
       }
       if (p === '/api/union' && m === 'GET') {
         const [c, mine] = await Promise.all([env.DB.prepare('SELECT COUNT(*) AS n FROM union_support').first(), env.DB.prepare('SELECT 1 AS x FROM union_support WHERE user_id = ?').bind(user.id).first()]);
