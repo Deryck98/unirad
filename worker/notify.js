@@ -75,7 +75,8 @@ export function goFor(type, actorId, ref) {
   return 'avisos';
 }
 
-export function textFor(type, actor, n = 1) {
+export function textFor(type, actor, n = 1, an) { /* an: foi num anúncio de curso, produto ou vídeo */
+  if (an && type === 'comment') return textFor(type, actor, n).replace('no seu post', 'no seu anúncio');
   const who = actor || 'Um profissional anônimo';
   switch (type) {
     case 'like': return n > 1 ? `${n} pessoas deram raio no seu post` : 'Alguém deu raio no seu post';
@@ -142,7 +143,7 @@ export function textFor(type, actor, n = 1) {
 }
 
 /* Cria o aviso. Raios iguais ainda não lidos viram um só ("4 pessoas deram raio"). */
-export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '', by = actorId, go = null, push = true }) {
+export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '', by = actorId, go = null, push = true, an = 0 }) {
   if (!to || to === actorId || to === by) return;
   /* bloqueio nos dois sentidos: não avisa (by = quem fez de verdade, mesmo quando o aviso é anônimo) */
   if (by && (await env.DB.prepare('SELECT 1 AS x FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').bind(to, by, by, to).first())) return;
@@ -166,7 +167,7 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
     /* vaga: igual à prévia, título "💼 Vaga nova na sua região" e o texto da vaga embaixo */
-    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName), url: pushUrl(type, actorId, ref, go), ...(/^(dm|dmfig|dmreq|msgreact|ofcdm)$/.test(type) && ref ? { tag: 'chat:' + ref } : {}) }; /* chat: um aviso por conversa (o novo substitui o anterior) */
+    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName, 1, an)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName, 1, an), url: pushUrl(type, actorId, ref, go), ...(/^(dm|dmfig|dmreq|msgreact|ofcdm)$/.test(type) && ref ? { tag: 'chat:' + ref } : {}) }; /* chat: um aviso por conversa (o novo substitui o anterior) */
     await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;

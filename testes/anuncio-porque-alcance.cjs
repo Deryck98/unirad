@@ -68,17 +68,17 @@ const ddmm = (d) => new Date(d * DIA).toISOString().slice(5, 10).split('-').reve
         p.larga = () => p.evaluate(() => { const s = document.querySelector('#gsheet,#msheet'); return s && s.scrollWidth > s.clientWidth + 1; }); return p;
       };
       const itens = (p) => p.evaluate(() => [...document.querySelectorAll('#msheet .mi:not(.cancel)')].map((x) => x.textContent.trim()).join('|'));
-      const TRES = 'Por que estou vendo este anúncio?|Ocultar este anúncio|Denunciar';
+      const TRES = 'Sobre esta conta|Por que estou vendo este anúncio?|Salvar|Tenho interesse|Não tenho interesseEsconde todos os anúncios desta conta|Denunciar anúncio';
       sql('DELETE FROM anuncio_pessoas; DELETE FROM anuncio_denuncias; DELETE FROM pw_log');
 
       /* deixa no ar só o que interessa; a troca pelo app limpa a memória de anúncios do servidor (3 minutos) */
       const noAr = async (ids) => { sql(`UPDATE anuncios SET estado = CASE WHEN id IN (${ids.map((x) => `'${x}'`).join()}) THEN 'ar' ELSE 'pausado' END`); for (const v of ids.includes(a) ? [true, false] : [false, true]) await celeste.q('POST', `/api/anuncios/${a}/pausa`, { pausar: v }); };
       await noAr([a]); let p = await abre(bento);
       const card = `article[data-ad="${a}"]`; await p.waitForSelector(card, { state: 'attached' }); await p.evaluate((s) => window.scrollTo(0, document.querySelector(s).getBoundingClientRect().top + scrollY - 200), card); await sleep(300);
-      await p.click(card + ' [data-action=menu-post]'); await p.waitForSelector('#msheet [data-action=pt-porque]'); check(T + 'Início, ⋮: as 3 opções', (await itens(p)) === TRES, await itens(p)); await p.foto('01-inicio-menu');
+      await p.click(card + ' [data-action=menu-post]'); await p.waitForSelector('#msheet [data-action=pt-porque]'); check(T + 'Início, ⋮: as 6 opções', (await itens(p)) === TRES, await itens(p)); await p.foto('01-inicio-menu');
       await p.click('#msheet [data-action=pt-porque]'); const abriu = await p.waitForSelector('.ptpq', { timeout: 4000 }).then(() => 1, () => 0); check(T + 'Início: abre a explicação', !!abriu);
       if (abriu) {
-        const t = await p.textContent('#gsheet'); check(T + 'explica a região, sem falar de tipo de conta', /Você é da 19ª Região/.test(t) && /Usamos só a região do seu cadastro/.test(t) && !/No seu cadastro, você é/.test(t), t); check(T + 'com Ocultar e Denunciar, sem passar da largura', /Ocultar este anúncio/.test(t) && /Denunciar/.test(t) && !(await p.larga())); await p.foto('02-inicio-por-que');
+        const t = await p.textContent('#gsheet'); check(T + 'explica a região, sem falar de tipo de conta', /Você é da 19ª Região/.test(t) && /Usamos só a região do seu cadastro/.test(t) && !/No seu cadastro, você é/.test(t), t); check(T + 'com Não tenho interesse e Denunciar, sem passar da largura', /Não tenho interesse/.test(t) && /Denunciar/.test(t) && !(await p.larga())); await p.foto('02-inicio-por-que');
         /* público por tipo de conta: a tela já sabe mostrar; quem manda o dado é a próxima etapa */
         await p.evaluate(() => { __t.ui.ptW.ad.pub = ['Técnico em Radiologia', 'Tecnólogo em Radiologia']; __t.render(); }); const t2 = await p.textContent('#gsheet'); check(T + 'quando o anúncio tiver tipo de conta, explica', /É para técnicos e tecnólogos/.test(t2) && /você é técnico/.test(t2) && /a região e o tipo de conta/.test(t2), t2); await p.evaluate(() => { delete __t.ui.ptW.ad.pub; __t.render(); });
         await p.click('#gsheet [data-action=pt-den]'); await p.waitForSelector('[data-why=golpe]'); check(T + 'Início: Denunciar pergunta o motivo', true); await p.click('.lnk[data-why=""]'); await sleep(500);
@@ -112,7 +112,7 @@ const ddmm = (d) => new Date(d * DIA).toISOString().slice(5, 10).split('-').reve
       await noAr([a, b, c]); await sleep(61000); /* a soma fica 1 minuto na memória do servidor */
       p = await abre(celeste); await p.evaluate(() => { __t.openModal('ptpainel'); __t.ptCarrega(); }); await p.waitForSelector(`.ptbl[data-id="${a}"]`); await sleep(500);
       const num = (id) => p.evaluate((x) => [...document.querySelectorAll(`.ptbl[data-id="${x}"] .ptk b`)].map((e) => e.textContent).join('|'), id), bl = (id) => p.textContent(`.ptbl[data-id="${id}"]`);
-      check(T + 'painel: alcance, aparições, frequência e toques a cada 100', (await num(a)) === '52|73|1,4|8,2', await num(a)); check(T + 'painel: o total de toques em destaque', /6 toques/.test(await bl(a)), await bl(a)); check(T + 'painel: sem aviso quando a conta é completa', !/desde/.test(await bl(a)));
+      check(T + 'painel: alcance, aparições, frequência e toques a cada 100', (await num(a)) === '52|73|1,4|8,2', await num(a)); check(T + 'painel: o total de toques em destaque', /6 toques/.test(await bl(a)), await bl(a)); check(T + 'painel: sem aviso quando a conta é completa', !/desde \d/.test(await bl(a)));
       check(T + 'painel: nos primeiros dias, "desde" com a data', (await num(b)) === '20|324|1,2|4,6' && new RegExp('contam desde ' + ddmm(HOJE - 2)).test(await bl(b)), [await num(b), await bl(b)]);
       check(T + 'painel: aparecia antes e ninguém contado ainda: traço e explicação', /^–\|40\|–/.test(await num(c)) && /próxima aparição/.test(await bl(c)), [await num(c), await bl(c)]);
       check(T + 'painel: nada passa da largura', !(await p.larga()));

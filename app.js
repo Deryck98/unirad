@@ -265,7 +265,7 @@ function pollHtml(p) {
 }
 
 /* o feed fica guardado ao trocar de aba: fora do Início, procura primeiro nas listas da tela atual */
-const postLs = () => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.userPosts, ui.ofcProf && ui.ofcProf.posts]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); return ls; };
+const postLs = () => { const ls = [ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.myPosts, ui.mySaved, ui.commPosts, ui.userPosts, ui.ofcProf && ui.ofcProf.posts, ui.svP ? [ui.svP] : null]; if (ui.tab === 'inicio') ls.unshift(ui.posts); else ls.push(ui.posts); return ls; };
 const findPost = (fn) => { for (const l of postLs()) { const p = (l || []).find(fn); if (p) return p; } return undefined; };
 const postsDe = (id) => [...new Set(postLs().flatMap((l) => (l || []).filter((p) => p.id === id)))]; /* o mesmo post pode estar em mais de uma lista */
 const obadge = () => `<button type="button" class="ochk" data-brilha data-action="ofc-info" aria-label="Conta oficial do UniRad"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 1.5l2.4 1.7 2.9-.3 1.2 2.7 2.7 1.2-.3 2.9L22.6 12l-1.7 2.4.3 2.9-2.7 1.2-1.2 2.7-2.9-.3L12 22.5l-2.4-1.7-2.9.3-1.2-2.7-2.7-1.2.3-2.9L1.4 12l1.7-2.4-.3-2.9 2.7-1.2 1.2-2.7 2.9.3z" fill="#1fa85a"/><path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
@@ -631,9 +631,9 @@ function postCard(p) {
       ${p.place || p.salary ? `<div class="meta">${p.place ? `<span>${ic('briefcase', 14)} ${esc(p.place)}</span>` : ''}${p.salary ? `<span>Salário: ${esc(p.salary)}</span>` : ''}</div>` : ''}${p.cat === 'aviso' ? '</div>' : ''}
       ${p.ad ? '' : duvFaixa(p) + oiMarca(p)}<div class="actions">
         <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
-        <button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>
+        ${p.semCom ? '' : `<button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>`}
         ${p.community ? '' : `<button class="act ${p.reposted ? 'reposted' : ''}" data-action="share-post" data-id="${p.id}" aria-pressed="${!!p.reposted}" aria-label="${shLabel(p)}">${ic('repeat', 20)}<span>${p.reposts || ''}</span></button>`}${Store.mode === 'api' ? `${p.community ? '' : `<button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}</button>`}${p.pub ? `<button class="act" data-action="share-out" data-id="${p.id}" aria-label="Compartilhar nos Stories e em outras redes">${ic('out', 20)}</button>` : ''}<button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${p.saved ? 'true' : 'false'}">${ic('bookmark', 20)}</button>` : ''}
-      </div>${p.ad ? '' : oiDar(p)}
+      </div>${p.ad || p.semCom ? '' : oiDar(p)}${anSemCom(p)}
       <div class="ptempo">${quandoPost(p)}</div>
     </div>
   </article>`;
@@ -663,16 +663,16 @@ function menuSheet() {
   const it = (act, icon, label, cls = '') => `<button class="mi ${cls}" data-action="${act}">${ic(icon, 22)}<span>${label}</span></button>`;
   const mv = m.mover ? `<button class="mi ccmi" data-action="cc-mover"><span class="ccmic" aria-hidden="true">🏛️</span><span><b>Mover para Concursos</b><small class="muted">Muda o tipo, sem apagar nada</small></span></button>` : '';
   const adp = (!m.mine || m.ad) && m.kind === 'post' && (findPost((x) => x.id === m.id) || {}).ad;
-  const items = adp ? ptMenu(adp.meu) : mv + (m.mine
+  const items = adp ? ptMenu(adp, (findPost((x) => x.id === m.id) || {}).saved) : mv + (m.mine
     ? (m.pinnable ? it('menu-pin', 'pin', m.pinned ? 'Desafixar do perfil' : 'Fixar no perfil') : '') + (Store.mode === 'api' && !(m.kind === 'comment' && figKey(m.text)) ? it('menu-edit', 'edit', 'Editar') : '') + (m.turbo ? it('menu-turbo', 'bolt', m.turbo === 'on' ? 'Em destaque agora' : 'Turbinar post (Plus)') : '') + it('menu-delete', 'trash', 'Apagar', 'danger')
-    : (cbDe(findPost((x) => x.id === m.id)).some((x) => x.me) ? it('cb-sair', 'sair', 'Sair da colaboração') : '') + it('menu-report', 'flag', 'Denunciar', 'danger') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
+    : (cbDe(findPost((x) => x.id === m.id)).some((x) => x.me) ? it('cb-sair', 'sair', 'Sair da colaboração') : '') + it('menu-report', 'flag', 'Denunciar', 'danger') + (m.tira ? it('menu-tira', 'trash', `${m.tira === 1 ? 'Apagar do meu anúncio' : 'Apagar (UniRad)'}<small>No lugar fica: “${AN_TIRADO[m.tira === 1 ? 'anuncio' : 'unirad']}”</small>`, 'danger') : '') + (m.admin ? it('menu-delete', 'trash', 'Apagar (administrador)', 'danger') : ''));
   return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${items}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`;
 }
 
 const rxEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function threadNames(p) {
   const s = new Set();
-  p.comments.forEach((c) => { if (!isAnon(c.author)) s.add(c.author); });
+  p.comments.forEach((c) => { if (c.author && !isAnon(c.author)) s.add(c.author); });
   if (!isAnon(p.author)) s.add(p.author);
   s.delete(ui.user.name);
   return [...s];
@@ -2740,7 +2740,10 @@ async function abreLoja(id) {
    Anúncio que volta (d.volta: a pessoa curtiu, comentou, abriu ou tocou) fica depois de 10 publicações, no mínimo. Quem anuncia vê o próprio (d.meu).
    Publicação anunciada entra na lista como o post que é (curtir e comentar funcionam); curso e produto da Loja viram um cartão próprio, com p.ad. */
 const anK = () => ui.user && (atuOn() ? 'unirad' : ui.user.id), anTem = () => Store.mode === 'api' && ui.user && ui.cat === 'tudo';
-const anDoFeed = (d) => ({ ...(d.post ? { ...d.post, ad: { ...d, post: true } } : { id: 'ad-' + d.id, ad: d, author: d.author, authorId: d.authorId, authorAvatar: d.avatar, authorVerified: d.verified, authorVerde: d.verde, official: d.official, text: '', comments: [], cat: 'geral', t: 0 }) });
+/* curso, produto ou vídeo: o cartão é sempre o mesmo objeto, para a reação e os comentários não voltarem atrás quando o feed recarrega */
+const anSoltos = new WeakMap();
+const anSolto = (d) => { let p = anSoltos.get(d); if (!p) anSoltos.set(d, p = { id: d.id, ad: d, author: d.author, authorId: d.authorId, authorAvatar: d.avatar, authorVerified: d.verified, authorVerde: d.verde, official: d.official, text: '', comments: [], cat: 'geral', t: 0, ...(d.soc || {}) }); return p; };
+const anDoFeed = (d) => (d.post ? { ...d.post, ad: { ...d, post: true } } : anSolto(d));
 const anJunto = (ads) => (p) => ads.filter((x) => x.ad.antes === p.id).map(postCard).join('');
 const AN_LUGAR = 4; /* quantas publicações vêm antes do 1º anúncio */
 /* a lista inteira da região cabe antes do lugar do anúncio (1 a 4 publicações e mais nada para carregar) */
@@ -2775,11 +2778,19 @@ function anInterage(pid) {
   const A = ui.an, p = A && (ui.posts || []).find((x) => x.id === pid && x.ad), d = p && p.ad; if (!d || d.oculto || d.inter || d.volta) return;
   d.inter = true; anVisto(d.id); anManda(() => Store.anInterage(d.id)).then(() => { A.volta = true; }, () => { d.inter = false; });
 }
+/* reagiu, comentou com o nome, salvou: vai junto no mesmo pedido, na fila do anúncio, e o servidor marca "interagiu" de uma vez.
+   Fora de um anúncio, ou se já marcou hoje, o pedido sai como sempre */
+const anDe = (pid) => { const p = (ui.posts || []).find((x) => x.id === pid && x.ad), v = ui.pview && ui.pview.post; return p ? p.ad : v && v.id === pid && v.ad ? v.ad : ui.svA && ui.svA.rid === pid ? ui.svA : null; };
+function anCom(pid, f) {
+  const d = anDe(pid); if (!d || d.oculto || d.inter || d.volta) return f();
+  d.inter = true; if (d.st) { const c = curStory(); if (c && c.s.id === d.st) svReal(c.s); } else anVisto(d.id);
+  return anManda(() => f(d.id)).then((r) => { if (ui.an) ui.an.volta = true; return r; }, (e) => { d.inter = false; throw e; });
+}
 async function anCarrega() {
   const A = ui.an, k = anK(); if (!anTem() || (A && A.k === k && A.busy)) return;
   if (A && A.k === k && !A.volta && A.l.some((d) => !A.vistos.has(d.id))) return; /* ainda tem anúncio para mostrar */
   const N = ui.an = { k, l: [], vistos: new Set(A && A.k === k ? A.vistos : []), falta: [], busy: true };
-  try { await Promise.race([anUlt.catch(() => {}), new Promise((r) => setTimeout(r, 2000))]); N.l = (await Store.anuncios()).anuncios || []; for (const d of N.l) if (d.volta) N.vistos.delete(d.id); } catch { /* sem anúncio, o feed fica como é */ } N.busy = false;
+  try { await Promise.race([anUlt.catch(() => {}), new Promise((r) => setTimeout(r, 2000))]); N.l = (await Store.anuncios()).anuncios || []; for (const d of N.l) { const v = A && A.k === k && A.l.find((x) => x.id === d.id), p = v && !d.post && anSoltos.get(v); if (p) { p.ad = Object.assign(d, { antes: v.antes }); anSoltos.set(d, p); } } for (const d of N.l) if (d.volta || d.teste) N.vistos.delete(d.id); } catch { /* sem anúncio, o feed fica como é */ } N.busy = false;
   for (let i = 0; i < 40 && N.l.length && ui.an === N; i++) { /* com outra tela por cima, espera ela sair */
     if (ui.tab === 'inicio' && !ui.modal && ui.posts) { if (anPoe()) render(); return; }
     await new Promise((r) => setTimeout(r, 1500));
@@ -2792,15 +2803,15 @@ async function anVisto(id) {
 /* chegou no limite do dia: o que ainda não apareceu sai da fileira e do feed (só o que está abaixo da tela, para nada pular) */
 function anResta(r) {
   if (!r || r.resta !== 0) return; anSaiDoStatus();
-  const A = ui.an; if (!A) return; const sai = new Set(A.l.filter((d) => !A.vistos.has(d.id)).map((d) => d.id)); if (!sai.size) return;
+  const A = ui.an; if (!A) return; const sai = new Set(A.l.filter((d) => !d.teste && !A.vistos.has(d.id)).map((d) => d.id)); if (!sai.size) return;
   A.l = A.l.filter((d) => !sai.has(d.id)); if (!ui.posts) return;
   const n = ui.posts.length; ui.posts = ui.posts.filter((p) => { if (!p.ad || !sai.has(p.ad.id)) return true; const e = cardEl(p.id); return e && e.getBoundingClientRect().top <= innerHeight; });
   if (ui.posts.length !== n && ui.tab === 'inicio' && !ui.modal) render();
 }
 /* com um status aberto, só mexe nas bolinhas que vêm depois dele */
 function anSaiDoStatus() {
-  const S = ui.stories, fixo = ui.modal === 'story' && ui.sv ? storyList().slice(0, ui.sv.g + 1) : []; if (!S || !S.groups.some((g) => !fixo.includes(g) && g.stories.some((x) => x.an && !x.seen))) return;
-  for (const g of S.groups) if (!fixo.includes(g)) { g.stories = g.stories.filter((x) => !x.an || x.seen); g.seen = g.stories.every((x) => x.seen); }
+  const S = ui.stories, fixo = ui.modal === 'story' && ui.sv ? storyList().slice(0, ui.sv.g + 1) : []; if (!S || !S.groups.some((g) => !fixo.includes(g) && g.stories.some((x) => x.an && !x.teste && !x.seen))) return;
+  for (const g of S.groups) if (!fixo.includes(g)) { g.stories = g.stories.filter((x) => !x.an || x.teste || x.seen); g.seen = g.stories.every((x) => x.seen); }
   S.groups = S.groups.filter((g) => g.stories.length); stFaixaPinta();
 }
 /* status patrocinado: só conta depois de 2,5 s na tela, com a imagem carregada (Início e status contam separados). Passou antes: o anúncio
@@ -2823,16 +2834,50 @@ function svReal(s) {
 window.addEventListener('pagehide', svLarga);
 /* ocultou ou denunciou no status: sai da fileira na hora */
 function anTiraStatus(id) { const S = ui.stories; if (!S) return; for (const g of S.groups) g.stories = g.stories.filter((x) => x.id !== id); S.groups = S.groups.filter((g) => g.stories.length); }
+/* ---------- anúncio completo: reação, comentários, enviar, compartilhar fora e salvar. Sem ⟳: curso e produto não entram no feed de ninguém ---------- */
+const AN_TIRADO = { anuncio: 'Comentário removido por quem anuncia', unirad: 'Comentário removido pelo UniRad' };
+const anAcoes = (p) => `<div class="actions">
+        <button class="act ${p.liked ? 'liked' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${!!p.liked}" aria-label="${likeLabel(p)}">${rxIcon(p)}${likeNum(p)}${rxSummary(p)}</button>
+        ${p.semCom ? '' : `<button class="act" data-action="open-comments" data-id="${p.id}" aria-label="${cmLabel(p)}">${ic('msg', 20)}<span>${cTotal(p) || ''}</span></button>`}
+        <button class="act" data-action="post-send" data-id="${p.id}" aria-label="Enviar no chat">${ic('send', 20)}<span>${p.reposts || ''}</span></button><button class="act" data-action="share-out" data-id="${p.id}" aria-label="Compartilhar em outras redes">${ic('out', 20)}</button>
+        <button class="act sv ${p.saved ? 'saved' : ''}" data-action="save-post" data-id="${p.id}" aria-label="${p.saved ? 'Remover dos salvos' : 'Salvar'}" aria-pressed="${!!p.saved}">${ic('bookmark', 20)}</button>
+      </div>`;
+const anSemCom = (p) => (p.semCom ? `<div class="ptsc">${ic('msg', 14)} Comentários desligados por quem anuncia</div>` : '');
+/* janela de comentários: o botão do anúncio fica parado, logo acima do campo de escrever */
+const ptFixo = (p) => { const noSt = (ui.stk || []).includes('story') && ui.svA && ui.svA.rid === p.id, d = noSt ? ui.svA : p.ad; return d ? `<div class="ptfx"><button type="button" class="ptcta" data-action="${noSt ? 'sv-toca' : 'pt-vai'}" data-id="${esc(d.id)}">${ptMini({ imagem: d.imagem || p.image }, d.tipo)}<span><b>${esc(d.t)}</b><small>${esc(d.titulo || p.author)}</small></span>${ic('chev', 20)}</button></div>` : ''; };
+/* endereço para mandar: o curso tem página própria; o resto abre o anúncio dentro do app */
+const anLink = (p) => (p.ad.tipo === 'curso' && p.ad.slug ? cuLink(p.ad.slug) : `${SITE}/?go=post:${p.id}`);
+/* compartilhou: conta uma vez por pessoa */
+function anEnviou(p) { const d = p.ad; if (d.post) return anInterage(p.id); if (!d.mandei) { d.mandei = true; p.reposts = (p.reposts || 0) + 1; if (!ui.modal && cardEl(p.id)) patchCard(p); } if (d.st) { const c = curStory(); if (c && c.s.id === d.st) svReal(c.s); } else anVisto(d.id); anManda(() => Store.anEnviou(d.id)).then(() => { if (ui.an) ui.an.volta = true; }, () => {}); }
+/* bandeirinha de salvar: no post, no anúncio e no ⋮ do anúncio */
+async function salvaPost(id) {
+  const fp = findPost((x) => x.id === id); if (!fp) return;
+  /* marca em todas as listas onde o post aparece; o redesenho troca só o botão dele */
+  const setSaved = (v) => {
+    for (const l of postHolders()) for (const x of l || []) if (x.id === id) x.saved = v;
+    const fp2 = !ui.modal && ui.tab === 'inicio' && (ui.posts || []).find((x) => x.id === id);
+    if (!(fp2 && patchCard(fp2))) render();
+  };
+  const was = !!fp.saved; setSaved(!was);
+  try { const r = await (was ? Store.savePost(id) : anCom(id, (ad) => Store.savePost(id, ad))); if (!!r.saved !== !was) setSaved(!!r.saved); toast(r.saved ? (fp.ad && !fp.ad.post ? 'Anúncio salvo.' : 'Post salvo.') : 'Removido dos salvos.'); ui.bookmarks = null; } catch (e) { setSaved(was); toast(msgDe(e)); }
+}
+async function anFora(p) {
+  const url = anLink(p), d = p.ad;
+  if (navigator.share) { try { await navigator.share({ title: d.titulo || 'UniRad', text: `${d.titulo || 'Veja'} no UniRad:`, url }); } catch { return; /* cancelado */ } }
+  else try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { return toast(url); }
+  anEnviou(p);
+}
 const ptBotao = (p) => `<button type="button" class="ptcta" data-action="pt-vai" data-id="${esc(p.ad.id)}"><span>${esc(p.ad.t)}</span>${ic('chev', 20)}</button>`;
 const anOnde = (d) => (d.tipo === 'curso' ? 'curso' : d.tipo === 'loja' ? 'produto' : 'publicação');
 /* cartão do curso e do produto da Loja; também o aviso "Anúncio oculto" */
 function anCartao(p) {
-  const d = p.ad, at = `data-pid="${esc(p.id)}" data-ad="${esc(d.id)}"`;
-  const html = d.oculto ? `<article class="post" ${at}><div class="ptocu" role="status">${ic('eyeoff', 22)}<span><b>Anúncio oculto</b><small>Você não vai mais ver este anúncio.</small></span><button type="button" class="linkbtn" data-action="pt-volta" data-id="${esc(d.id)}">Desfazer</button></div></article>`
-    : `<article class="post" ${at}><div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div><div class="pmain">
-      <div class="phead"><div class="pwho"><span class="name"><button class="linkname" data-action="view-user" data-id="${esc(p.official ? 'unirad' : p.authorId)}">${esc(p.author)}</button>${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : ''}</span><div class="pmeta muted small"><span class="ptsel">${PAT}</span></div></div><button class="more" data-action="menu-post" data-id="${esc(p.id)}" aria-label="Mais opções">${ic('dots', 20)}</button></div>
+  rxVivo('post', p); const d = p.ad, at = `data-pid="${esc(p.id)}" data-ad="${esc(d.id)}"`;
+  const html = d.oculto ? `<article class="post" ${at}><div class="ptocu" role="status">${ic('eyeoff', 22)}<span><b>Combinado</b><small>${d.so ? 'Você não vai mais ver este anúncio.' : 'Você não vai mais ver anúncios desta conta.'}</small></span><button type="button" class="linkbtn" data-action="pt-volta" data-id="${esc(d.id)}">Desfazer</button></div></article>`
+    : `<article class="post${d.tipo === 'loja' || d.imagem ? ' pmid' : ''} ptnv" ${at}><div class="pcol">${p.official ? `<button class="avofc" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(40, p.id)}</button>` : avBtn(p.author, p.authorAvatar, p.authorId)}</div><div class="pmain">
+      <div class="phead"><div class="pwho"><span class="name"><button class="linkname" data-action="view-user" data-id="${esc(p.official ? 'unirad' : p.authorId)}">${esc(p.author)}</button>${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : ''}</span><div class="pmeta muted small"><span class="ptsel">${PAT}${d.teste ? ' · teste, só você vê' : ''}</span></div></div><button class="more" data-action="menu-post" data-id="${esc(p.id)}" aria-label="Mais opções">${ic('dots', 20)}</button></div>
       ${d.tipo === 'loja' ? `<button type="button" class="ptcapa" data-action="pt-vai" data-id="${esc(d.id)}" aria-label="Ver na Loja">${ljCapa({ nome: d.titulo }, 'Loja UniRad')}</button>` : d.imagem ? `<button type="button" class="ptcapa" data-action="pt-vai" data-id="${esc(d.id)}" aria-label="${esc(d.titulo)}"><img src="${esc(imgUrl(d.imagem))}" alt="" loading="lazy" decoding="async"></button>` : ''}
-      <p class="body pttx">${d.tipo === 'loja' ? '' : `<b>${esc(d.titulo)}</b>`}${d.texto ? `<span>${esc(d.texto)}</span>` : ''}</p>${ptBotao(p)}</div></article>`;
+      <p class="body pttx"><b>${esc(d.titulo)}</b>${d.texto ? `<span>${esc(d.texto)}</span>` : ''}</p>${ptBotao(p)}
+      ${anAcoes(p)}${anSemCom(p)}</div></article>`;
   cardHtmlLast.set(p.id, html); return html;
 }
 /* abre o WhatsApp com a mensagem pronta. Não abriu (e a pessoa continua aqui): "Não deu certo" */
@@ -2853,11 +2898,12 @@ const ptOnde = (x) => (x.inicio && x.status ? 'Início e status' : x.status ? 'S
 const ptN = (t, [v, k]) => `<b>${t}</b> ${nMil(v)} ${v === 1 ? 'aparição' : 'aparições'}, ${nMil(k)} ${k === 1 ? 'toque' : 'toques'}`;
 function ptBloco(x) {
   const [i, t, c] = PT_EST[x.estado] || PT_EST.fila, lk = x.tipo === 'link', b = x.botao, tit = lk ? 'Botão do status: ' + ptDest(x.u || x.alvo) : x.titulo;
-  return `<section class="ptbl" data-id="${esc(x.id)}"><div class="ptad">${ptMini(x, x.tipo)}<span><b>${esc(tit)}</b><small>${{ post: 'Publicação', curso: 'Curso', loja: 'Produto da Loja', video: 'Vídeo', link: 'Endereço conferido uma vez' }[x.tipo]}${lk ? '' : ` · ${ptOnde(x)} · ${x.br ? 'Brasil todo' : 'Minha região'}`}</small><em class="ptest${c}">${ic(i, 14)} ${x.cursoFora && x.estado === 'ar' ? 'Fora do ar: o curso saiu da vitrine' : t}</em></span></div>
+  return `<section class="ptbl" data-id="${esc(x.id)}"><div class="ptad">${ptMini(x, x.tipo)}<span><b>${esc(tit)}</b><small>${{ post: 'Publicação', curso: 'Curso', loja: 'Produto da Loja', video: 'Vídeo', link: 'Endereço conferido uma vez' }[x.tipo]}${lk ? '' : ` · ${ptOnde(x)} · ${x.teste ? 'Teste: só você vê' : x.br ? 'Brasil todo' : 'Minha região'}`}</small><em class="ptest${c}">${ic(i, 14)} ${x.cursoFora && x.estado === 'ar' ? 'Fora do ar: o curso saiu da vitrine' : t}</em></span></div>
     ${x.motivo && x.estado === 'recusado' ? `<p class="ptnota"><span>Motivo: ${esc(x.motivo)}</span></p>` : ''}${x.estado === 'fila' ? '<p class="ptnota"><span>O UniRad confere antes de entrar no ar. Você recebe um aviso no sino.</span></p>' : ''}
     <h4 class="pth">Últimos 7 dias</h4><div class="ptres">${ic('chart', 24)}<span><b>${nMil(x.toques)}</b> ${x.toques === 1 ? 'toque' : 'toques'}<small>No botão "${esc(b)}"</small></span></div>
     <div class="ptk">${[['alc', x.vistas && !x.alc ? '–' : nMil(x.alc || 0), 'Alcance', 'pessoas diferentes'], ['vis', nMil(x.vistas), 'Aparições', 'vezes que apareceu'], ['freq', x.vistas && !x.alc ? '–' : (x.freq || 0).toLocaleString('pt-BR'), 'Frequência média', 'aparições por pessoa'], ['cem', ptCem(x), 'Toques', 'a cada 100 aparições']].map(([k, n, t, s]) => `<div data-k="${k}"><b>${n}</b><small><strong>${t}</strong>${s}</small></div>`).join('')}</div>${x.desde ? `<p class="ptdesde">${ic('clock', 15)}<span>Alcance e frequência contam desde ${esc(x.desde)}.</span></p>` : x.vistas && !x.alc ? `<p class="ptdesde">${ic('clock', 15)}<span>Alcance e frequência começam a contar na próxima aparição.</span></p>` : ''}${lk || !x.ni ? '' : `<p class="ptsep">${x.inicio || x.ni[0] ? `<span>${ptN('Início:', x.ni)}</span>` : ''}${x.status || x.ns[0] ? `<span>${ptN('Status:', x.ns)}</span>` : ''}</p>`}
-    <div class="ptbts">${lk || (ui.ptD && !ui.ptD.destaque) ? '' : `<button type="button" class="btn out" data-action="pt-edita" data-id="${esc(x.id)}">Editar</button>`}${!lk && (x.estado === 'ar' || x.estado === 'pausado') ? `<button type="button" class="btn out" data-action="pt-pausa" data-id="${esc(x.id)}" data-v="${x.estado === 'ar' ? 1 : 0}">${x.estado === 'ar' ? 'Pausar' : 'Voltar ao ar'}</button>` : ''}<button type="button" class="btn out danger" data-action="pt-exclui" data-id="${esc(x.id)}">Excluir</button></div></section>`;
+    ${lk || !x.soc ? '' : `<h4 class="pth">Interações desde o começo</h4><div class="ptin4">${[['bolt', 'Reação', 'Reações'], ['msg', 'Comentário', 'Comentários'], ['send', 'Compartilhamento', 'Compartilhamentos'], ['bookmark', 'Salvo', 'Salvos']].map(([i, u, t], k) => `<div>${ic(i, 20)}<b>${nMil(x.soc[k])}</b><small>${x.soc[k] === 1 ? u : t}</small></div>`).join('')}</div>${x.tipo === 'post' ? '<p class="ptnota"><span>Conta a publicação inteira, também o que veio de fora do anúncio. As suas não entram.</span></p>' : ''}${ui.ptD && ui.ptD.com ? `<button type="button" class="svop ptck ptcl${x.semCom ? '' : ' on'}" role="checkbox" aria-checked="${!x.semCom}" data-action="pt-com" data-id="${esc(x.id)}" data-v="${x.semCom ? 1 : 0}"><i>${ic('msg', 20)}</i><span><b>${x.semCom ? 'Comentários desligados' : 'Comentários ligados'}</b><small>Toque para ${x.semCom ? 'ligar' : 'desligar'} neste anúncio</small></span><em aria-hidden="true"></em></button>` : ''}`}
+    <div class="ptbts">${lk || x.teste || (ui.ptD && !ui.ptD.destaque) ? '' : `<button type="button" class="btn out" data-action="pt-edita" data-id="${esc(x.id)}">Editar</button>`}${!lk && (x.estado === 'ar' || x.estado === 'pausado') ? `<button type="button" class="btn out" data-action="pt-pausa" data-id="${esc(x.id)}" data-v="${x.estado === 'ar' ? 1 : 0}">${x.estado === 'ar' ? 'Pausar' : 'Voltar ao ar'}</button>` : ''}<button type="button" class="btn out danger" data-action="pt-exclui" data-id="${esc(x.id)}">Excluir</button></div></section>`;
 }
 function modalPtPainel() {
   const D = ui.ptD; if (!D) return sheet('Painel do anunciante', loadingBox); if (D.err) return sheet('Painel do anunciante', `<p class="muted">${esc(D.err)}</p>`);
@@ -2899,14 +2945,16 @@ function modalPtCriar() {
     <h4 class="pth">2. Texto do botão</h4>${loja ? '<div class="ptchs"><button type="button" class="on">Ver na Loja</button></div>' : `<div class="ptchs" role="radiogroup" aria-label="Texto do botão">${VENDA_TEXTOS.slice(0, c.q === 'curso' ? SV_ZAP : undefined).map((t, i) => `<button type="button" role="radio" aria-checked="${c.t === i}" class="${c.t === i ? 'on' : ''}" data-action="pt-c" data-k="t" data-v="${i}">${t}</button>`).join('')}</div>`}${destino}
     <h4 class="pth">3. Onde aparece</h4><div role="group" aria-label="Onde aparece">${ptMarca(!vid && c.li, 'li', 'home', 'Início', vid ? 'Só recebe texto e foto' : 'No meio das publicações', vid)}${ptMarca(vid || c.ls, 'ls', 'foto', 'Status', 'Na fileira do alto, com o mesmo botão', vid)}</div>${vid ? `<p class="ptnota ptso">${ic('alert', 15)}<span>Vídeo aparece só no status</span></p>` : ''}
     <h4 class="pth">4. Quem vê</h4><div role="radiogroup" aria-label="Quem vê">${of ? '' : svOp(c.o === 'meu', 'pt-o', 'meu', 'user', 'Minha região', esc(svReg(ui.user.region)))}${svOp(c.o === 'br', 'pt-o', 'br', 'home', 'Brasil todo', 'Todo mundo no UniRad pode ver')}</div>
-    <h4 class="pth">5. Plano</h4>${of ? '<p class="ptnota"><span>A conta oficial usa o peso de um plano Destaque comum.</span></p>' : `<div class="ptpag"><p class="ptpl"><span><b>Plano Destaque</b><small>1º mês grátis. O anúncio vale enquanto o plano estiver ativo</small></span>${pr != null ? `<b>${cuPreco(pr)}/mês</b>` : ''}</p></div>`}
+    ${(ui.ptD || {}).com ? `<h4 class="pth">5. Comentários</h4>${ptMarca(c.lc !== false, 'lc', 'msg', 'Receber comentários', 'Você pode ligar ou desligar quando quiser')}` : ''}
+    <h4 class="pth">${(ui.ptD || {}).com ? 6 : 5}. Plano</h4>${of ? '<p class="ptnota"><span>A conta oficial usa o peso de um plano Destaque comum.</span></p>' : `<div class="ptpag"><p class="ptpl"><span><b>Plano Destaque</b><small>1º mês grátis. O anúncio vale enquanto o plano estiver ativo</small></span>${pr != null ? `<b>${cuPreco(pr)}/mês</b>` : ''}</p></div>`}
     ${ui.ptD && ui.ptD.poucos ? ptPoucos() : ''}<p class="sxerr" id="ptErr" role="alert">${esc(c.err || '')}</p>
     <button type="button" class="btn big" id="ptEnv" data-action="pt-envia"${pode && !c.busy ? '' : ' disabled'}>${c.busy ? 'Enviando…' : ed ? 'Salvar' : 'Enviar para conferência'}</button><p class="ptfim">${ed && ed.estado !== 'fila' ? 'Mudou o link ou o número? O UniRad confere de novo. Mudar só o texto do botão ou o lugar vale na hora.' : `O UniRad confere uma vez só, e vale para os lugares marcados. Vai sempre com a etiqueta "${PAT}".`}</p>`);
 }
 document.addEventListener('input', (e) => { const c = ui.ptC, i = e.target && e.target.id; if (!c || (i !== 'ptZap' && i !== 'ptLink')) return; c[i === 'ptZap' ? 'zap' : 'link'] = e.target.value; c.err = ''; const x = document.getElementById('ptErr'); if (x) x.textContent = ''; });
 MODAIS_EXTRA.ptpainel = () => modalPtPainel(); MODAIS_EXTRA.ptcriar = () => modalPtCriar();
 /* ⋮ do anúncio, igual no Início e no status */
-const ptMenu = (meu, oculta = true) => [['pt-porque', 'alert', 'Por que estou vendo este anúncio?'], ...(oculta ? [['pt-oculta', 'eyeoff', 'Ocultar este anúncio']] : []), meu ? ['pt-painel', 'chart', 'Ir ao painel do anunciante'] : ['pt-den', 'flag', 'Denunciar', ' danger']].map(([a, i, t, c = '']) => `<button class="mi${c}" data-action="${a}">${ic(i, 22)}<span>${t}</span></button>`).join('');
+const ptMenu = (d, salvo) => [...(d.ed ? [] : [['pt-conta', 'user', 'Sobre esta conta']]), ['pt-porque', 'alert', 'Por que estou vendo este anúncio?'], ...(d.ed ? [] : [['pt-salva', 'bookmark', salvo ? 'Remover dos salvos' : 'Salvar']]),
+  ...(d.meu ? [...(d.semId ? [] : [['pt-oculta', 'eyeoff', 'Ocultar este anúncio']]), ['pt-painel', 'chart', 'Ir ao painel do anunciante']] : [...(d.ed ? [] : [['pt-sim', 'check', 'Tenho interesse', ' ptdiv']]), ...(d.semId ? [] : [['pt-oculta', 'eyeoff', `Não tenho interesse<small>${d.teste ? 'Esconde só este anúncio de teste' : 'Esconde todos os anúncios desta conta'}</small>`, '']]), ['pt-den', 'flag', d.ed ? 'Denunciar' : 'Denunciar anúncio', ' danger']])].map(([a, i, t, c = '']) => `<button class="mi${c}" data-action="${a}">${ic(i, 22)}<span>${t}</span></button>`).join('');
 const PT_CONTA = { 'Técnico em Radiologia': ['técnicos', 'técnico'], 'Tecnólogo em Radiologia': ['tecnólogos', 'tecnólogo'], 'Estudante de Radiologia': ['estudantes', 'estudante'] };
 const ptLi = (i, t, tx) => `<li>${ic(i, 22)}<span><b>${t}</b><small>${tx}</small></span></li>`;
 /* d.pub: tipos de conta do anúncio, quando ele tiver; d.q = 'seg': status de quem a pessoa segue, de outra região */
@@ -2919,17 +2967,24 @@ function modalPtPorque() {
     ${d.tipo === 'loja' ? ptLi('sacola', 'Você ainda não tem este produto', 'Quem já comprou não vê') : ''}
     ${d.ed ? ptLi('clock', 'É um status', 'Sai do ar sozinho em 24 horas') : d.volta ? ptLi('clock', 'Você tocou, curtiu ou comentou nele hoje', 'Por isso ele pode voltar, até 3 vezes no dia') : ptLi('clock', 'Ainda não tinha aparecido aqui hoje', 'Quem só passa vê uma vez por dia no Início e uma no status')}
     ${d.meu ? ptLi('chart', 'Este anúncio é seu', 'O que você vê ou toca não entra nos números do painel') : ''}</ul>
-    <p class="ptpriv">${ic('lock', 18)}<span>Usamos só ${pub.length ? 'a região e o tipo de conta' : 'a região'} do seu cadastro. Quem anuncia vê só totais, nunca quem viu. Nada é vendido, e o que você faz como anônimo fica de fora.</span></p>
-    <div class="ptpqb">${d.semId ? '' : `<button type="button" class="btn out" data-action="pt-oculta">${ic('eyeoff', 18)} Ocultar este anúncio</button>`}${d.meu ? '' : `<button type="button" class="btn out danger" data-action="pt-den">${ic('flag', 18)} Denunciar</button>`}</div>`);
+    <p class="ptpriv">${ic('lock', 18)}<span>Usamos só ${pub.length ? 'a região e o tipo de conta' : 'a região'} do seu cadastro. Quem anuncia vê só totais, nunca quem viu. Nada é vendido, e o que você faz como anônimo fica de fora. Se você reagir ou comentar com o seu nome, aparece como em qualquer publicação.</span></p>
+    <div class="ptpqb">${d.semId ? '' : `<button type="button" class="btn out" data-action="pt-oculta">${ic('eyeoff', 18)} ${d.meu ? 'Ocultar este anúncio' : 'Não tenho interesse'}</button>`}${d.meu ? '' : `<button type="button" class="btn out danger" data-action="pt-den">${ic('flag', 18)} Denunciar</button>`}</div>`);
 }
 MODAIS_EXTRA.ptporque = () => modalPtPorque();
 /* ⋮ de um anúncio no status. O status fica parado por baixo; "voltar" volta para ele */
-MODAIS_EXTRA.stpt = () => { const d = (ui.ptW || {}).ad || {}; return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${ptMenu(d.meu, !d.semId)}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`; };
+MODAIS_EXTRA.stpt = () => { const d = (ui.ptW || {}).ad || {}; return `<div class="overlay" data-action="close-modal"><div class="sheet msheet" role="dialog" aria-label="Opções" data-stop="1" id="msheet"><div class="grab" id="grab"><i></i></div>${ptMenu(d, d.salvo)}<button class="mi cancel" data-action="close-modal"><span>Cancelar</span></button></div></div>`; };
 VOLTA_UM.add('stpt');
 /* s.an: anúncio do Painel; senão, status feito no editor com botão (o anúncio dele, para ocultar, vem em venda.a) */
-function ptDoStatus(g, s) { const v = s.venda, id = s.an ? s.id : v.a; return { author: g.name, official: !!g.official, ad: { id, st: s.id, tipo: s.an ? s.tipo : v.d, br: s.an ? s.br : v.q === 'br', q: v.q, volta: s.volta, meu: s.meu, ...(s.an ? {} : { ed: true }), ...(id ? {} : { semId: true }) } }; }
+function ptDoStatus(g, s) { const v = s.venda, id = s.an ? s.id : v.a; return { author: g.name, official: !!g.official, ad: { id, st: s.id, tipo: s.an ? s.tipo : v.d, br: s.an ? s.br : v.q === 'br', q: v.q, volta: s.volta, meu: s.meu, teste: s.teste, dono: g.official ? 'unirad' : g.userId, salvo: s.saved, rid: s.rid, ...(s.an ? {} : { ed: true }), ...(id ? {} : { semId: true }) } }; }
 ['ptpainel', 'ptcriar', 'ptporque'].forEach((k) => VOLTA_UM.add(k));
-const ptAnuncio = (id) => (ui.posts || []).find((p) => p.ad && p.ad.id === id);
+const ptAnuncio = (id) => [...(ui.posts || []), (ui.pview || {}).post].find((p) => p && p.ad && p.ad.id === id);
+/* "Não tenho interesse": some da tela tudo daquela conta (o de teste, só ele) */
+function anSomeConta(d) {
+  const so = d.teste || d.meu; /* o de teste e o próprio anúncio: só ele */
+  const S = ui.stories; if (S) { for (const g of S.groups) g.stories = g.stories.filter((x) => !x.an || (so ? x.id !== d.id : x.teste || (g.official ? 'unirad' : g.userId) !== d.dono)); S.groups = S.groups.filter((g) => g.stories.length); }
+  if (!so && ui.posts) ui.posts = ui.posts.filter((p) => !p.ad || p.ad.id === d.id || p.ad.teste || p.ad.dono !== d.dono);
+  if (!so && ui.an) ui.an.l = ui.an.l.filter((x) => x.id === d.id || x.teste || x.dono !== d.dono);
+}
 const PT_MOT = { golpe: 'Golpe ou spam', falso: 'Informação falsa', paciente: 'Dados de paciente', ofensivo: 'Ofensa', outro: 'Outro' };
 async function ptAcao(a, el) {
   const id = el.dataset.id, abre = (m) => { if (ui.modal) openOver(m); else openModal(m); }, noLugar = () => { const s = document.getElementById('gsheet'), y = s ? s.scrollTop : 0; render(); const z = document.getElementById('gsheet'); if (z) z.scrollTop = y; };
@@ -2943,25 +2998,31 @@ async function ptAcao(a, el) {
   const noSt = (ui.modal === 'stpt' || ui.modal === 'ptporque') && ui.ptW && ui.ptW.ad.st; /* veio do status: troca a folha, sem fechar nada por baixo */
   if (noSt && a === 'pt-porque') { ui.modal = 'ptporque'; return render(); }
   if (noSt && a === 'pt-den') { ui.modal = 'stden'; return render(); }
-  if (noSt && a === 'pt-oculta') { if (await faz(el, () => Store.anOculta(ui.ptW.ad.id, true), 'Ocultando…', 'Anúncio oculto.')) { anTiraStatus(noSt); closeModal(); } return; }
+  if (noSt && a === 'pt-oculta') { const d = ui.ptW.ad; if (await faz(el, () => Store.anOculta(d.id, true, !d.meu), 'Salvando…', d.meu ? 'Anúncio oculto.' : d.teste ? 'Combinado. Você não vai mais ver este anúncio.' : 'Combinado. Você não vai mais ver anúncios desta conta.')) { anSomeConta(d); anTiraStatus(noSt); closeModal(); } return; }
+  if (noSt && a === 'pt-salva') { const d = ui.ptW.ad, c = curStory(); if (await faz(el, () => anCom(d.rid, (ad) => Store.savePost(d.rid, ad)).then((r) => { if (c) c.s.saved = r.saved; for (const p of postsDe(d.rid)) p.saved = r.saved; }), 'Salvando…', d.salvo ? 'Removido dos salvos.' : 'Salvo. Fica em Posts salvos.')) { ui.bookmarks = null; closeModal(); } return; }
+  if (noSt && a === 'pt-sim') { const c = curStory(), d = ui.ptW.ad; if (c) await svReal(c.s); if (await faz(el, () => anManda(() => Store.anInterage(d.id)), 'Salvando…', 'Combinado. Ele pode voltar a aparecer hoje.')) closeModal(); return; }
+  if (noSt && a === 'pt-conta') return abreUser(ui.ptW.ad.dono);
+  if (a === 'pt-conta') { const p = findPost((x) => x.id === ui.menu.id); closeModal(); return void setTimeout(() => abreUser(p.official ? 'unirad' : p.authorId), 350); }
+  if (a === 'pt-sim') { const pid = ui.menu.id; closeModal(); anInterage(pid); return toast('Combinado. Ele pode voltar a aparecer hoje.'); }
+  if (a === 'pt-salva') { const pid = ui.menu.id; closeModal(); return void setTimeout(() => salvaPost(pid), 350); }
   if (a === 'pt-porque') { ui.ptW = findPost((x) => x.id === ui.menu.id); closeModal(); return void setTimeout(() => abre('ptporque'), 350); }
   if (a === 'pt-oculta' || a === 'pt-den') {
     const p = ui.modal === 'menu' ? findPost((x) => x.id === ui.menu.id) : ui.ptW; if (!p || !p.ad) return; const d = p.ad; closeModal();
-    if (a === 'pt-oculta') { d.oculto = true; render(); try { await Store.anOculta(d.id, true); } catch (e) { d.oculto = false; render(); toast(msgDe(e)); } return; }
+    if (a === 'pt-oculta') { d.oculto = true; d.so = d.teste || d.meu; if (ui.modal === 'pview') closeModal(); anSomeConta(d); render(); try { await Store.anOculta(d.id, true, !d.meu); } catch (e) { d.oculto = false; render(); toast(msgDe(e)); } return; }
     if (await pergunta({ t: 'Qual o motivo?', anda: 'Enviando…', certo: 'Denúncia enviada. Obrigado.', fn: async (w) => { await Store.anDenuncia(d.id, w); if (d.post) await Store.report(p.id, PT_MOT[w]).catch(() => {}); },
-      corpo: `<b>Qual o motivo?</b>${Object.entries(PT_MOT).map(([k, t]) => `<button type="button" class="lrow" data-why="${k}">${t}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>` })) { d.oculto = true; render(); }
+      corpo: `<b>Qual o motivo?</b>${Object.entries(PT_MOT).map(([k, t]) => `<button type="button" class="lrow" data-why="${k}">${t}</button>`).join('')}<button type="button" class="lnk" data-why="">Cancelar</button>` })) { d.oculto = true; d.so = true; render(); }
     return;
   }
-  if (a === 'pt-volta') { const p = ptAnuncio(id); if (!p) return; p.ad.oculto = false; render(); try { await Store.anOculta(id, false); } catch (e) { p.ad.oculto = true; render(); toast(msgDe(e)); } return; }
+  if (a === 'pt-volta') { const p = ptAnuncio(id); if (!p) return; p.ad.oculto = false; render(); try { await Store.anOculta(id, false, !p.ad.so || p.ad.teste); if (p.ad.so) await Store.anOculta(id, false); } catch (e) { p.ad.oculto = true; render(); toast(msgDe(e)); } return; }
   if (a === 'pt-painel' && (ui.modal === 'menu' || ui.modal === 'stpt')) { closeModal(); return void setTimeout(() => ptAcao(a, el), 350); }
   if (a === 'pt-painel') { ui.ptD = null; abre('ptpainel'); return ptCarrega(); }
   if (a === 'pt-criar') {
-    const of = atuOn(); ui.ptC = { q: of ? 'loja' : 'post', i: '', t: 0, o: of ? 'br' : 'meu', li: true, ls: true, uv: '', vid: null, link: '', zap: '', err: '' }; ui.ptO = null; abre('ptcriar');
+    const of = atuOn(); ui.ptC = { q: of ? 'loja' : 'post', i: '', t: 0, o: of ? 'br' : 'meu', li: true, ls: true, lc: true, uv: '', vid: null, link: '', zap: '', err: '' }; ui.ptO = null; abre('ptcriar');
     try { ui.ptO = await Store.anOpcoes(); if (!of && (ui.ptO.privado || !ui.ptO.posts.length) && ui.ptO.cursos.length) ui.ptC.q = 'curso'; } catch (e) { ui.ptO = { err: msgDe(e) }; } if (ui.modal === 'ptcriar') render(); return;
   }
   if (a === 'pt-edita') {
     const x = ui.ptD.anuncios.find((y) => y.id === id), z = /^https:\/\/wa\.me\/55(\d+)/.exec(x.u || ''); if (!x) return;
-    ui.ptC = { ed: x, q: x.tipo, i: '', t: Math.max(0, VENDA_TEXTOS.indexOf(x.botao)), o: x.br ? 'br' : 'meu', li: x.inicio, ls: x.status, uv: '', vid: null, link: z ? '' : x.u || '', zap: z ? z[1] : '', err: '' }; ui.ptO = {}; return abre('ptcriar');
+    ui.ptC = { ed: x, q: x.tipo, i: '', t: Math.max(0, VENDA_TEXTOS.indexOf(x.botao)), o: x.br ? 'br' : 'meu', li: x.inicio, ls: x.status, lc: !x.semCom, uv: '', vid: null, link: z ? '' : x.u || '', zap: z ? z[1] : '', err: '' }; ui.ptO = {}; return abre('ptcriar');
   }
   if (a === 'pt-l') { const c = ui.ptC, k = el.dataset.k; c[k] = !c[k]; c.err = ''; return noLugar(); }
   if (a === 'pt-video') return vAbre((v) => { const c = ui.ptC; if (!c || ui.modal !== 'ptcriar') return; if (c.vid) URL.revokeObjectURL(c.vid.capaUrl); c.vid = { blob: v.blob, seg: v.seg, capa: v.capa, capaUrl: URL.createObjectURL(v.capa) }; c.err = ''; noLugar(); });
@@ -2980,14 +3041,16 @@ async function ptAcao(a, el) {
     try {
       const V = vid && !ed ? c.vid : null, diz = (t) => { const b = document.getElementById('ptEnv'); if (b) b.textContent = t; };
       if (V) { if (!V.key) V.key = await Store.uploadVideo(V.blob, V.seg, (p) => diz(`Enviando o vídeo… ${Math.round(p * 100)}%`)); if (!V.ck) V.ck = await Store.upload(V.capa); diz('Enviando…'); }
-      const r = await Store.anCria({ ...(ed ? { id: ed.id } : V ? { tipo: 'video', video: V.key, capa: V.ck, ...(loja ? { produto: x.id } : {}) } : { tipo: c.q, alvo: x.id }), ...(loja ? {} : { botao: VENDA_TEXTOS[c.t], destino, onde: c.o }), lugares: vid ? ['status'] : [...(c.li ? ['inicio'] : []), ...(c.ls ? ['status'] : [])] });
+      const r = await Store.anCria({ ...(ed ? { id: ed.id } : V ? { tipo: 'video', video: V.key, capa: V.ck, ...(loja ? { produto: x.id } : {}) } : { tipo: c.q, alvo: x.id }), ...(loja ? {} : { botao: VENDA_TEXTOS[c.t], destino, onde: c.o }), ...((ui.ptD || {}).com ? { comentarios: c.lc !== false } : {}), lugares: vid ? ['status'] : [...(c.li ? ['inicio'] : []), ...(c.ls ? ['status'] : [])] });
       c.busy = false; if (c.vid) URL.revokeObjectURL(c.vid.capaUrl); closeModal(); toast(r.estado === 'fila' ? 'Enviado. O UniRad vai conferir.' : 'Anúncio atualizado.'); ptCarrega();
     } catch (e) { c.busy = false; c.err = msgDe(e, 'Não deu para enviar. Tente de novo.'); if (c.vid && (e.status === 400 || e.status === 410)) c.vid.key = null; if (ui.modal === 'ptcriar') noLugar(); }
     return;
   }
+  if (a === 'pt-com') { const on = el.dataset.v === '1'; if (await faz(el, () => Store.anComentarios(id, on), 'Salvando…', on ? 'Comentários ligados.' : 'Comentários desligados.')) await ptCarrega(); return; }
   if (a === 'pt-pausa') { const on = el.dataset.v === '1'; if (await faz(el, () => Store.anPausa(id, on), 'Salvando…', on ? 'Anúncio pausado.' : 'Anúncio de volta ao ar.')) await ptCarrega(); return; }
-  if (a === 'pt-exclui') { if (await pergunta({ t: 'Excluir este anúncio?', tx: 'Ele sai do ar e os números dele somem. A publicação, o curso ou o produto continua como está.', sim: 'Excluir', anda: 'Excluindo…', certo: 'Anúncio excluído.', fn: () => Store.anExclui(id) })) await ptCarrega(); return; }
+  if (a === 'pt-exclui') { if (await pergunta({ t: 'Excluir este anúncio?', tx: 'Ele sai do ar e os números, as reações e os comentários feitos nele somem de vez. A publicação, o curso ou o produto continua como está.', sim: 'Excluir', anda: 'Excluindo…', certo: 'Anúncio excluído.', fn: () => Store.anExclui(id) })) await ptCarrega(); return; }
   /* Painel do fundador */
+  if (a === 'pt-teste') { const on = el.dataset.v === '1'; if (await admVai(el, () => Store.anTeste(on), on ? 'Ligado. Está no seu Início e no seu status.' : 'Desligado. Tudo o que foi feito nele sumiu.', { aba: 'cur' }) !== false) { ui.posts = (ui.posts || []).filter((p) => !p.ad || !p.ad.teste); ui.an = null; ui.stories = null; loadStories(); anCarrega(); } return; }
   if (a === 'pt-ad-ok') return void await admVai(el, () => Store.anDecide(id, 'aprovar', el.dataset.v), 'Aprovado. Já pode aparecer.', { aba: 'cur' });
   if (a === 'pt-ad-mot') { ui.adm.anMot = ui.adm.anMot === id ? null : id; return noLugar(); }
   if (a === 'pt-ad-nao') { const t = ((document.getElementById('ptMotTx') || {}).value || '').trim(); if (t.length < 3) return toast('Escreva o motivo.'); return void await admVai(el, () => Store.anDecide(id, 'recusar', '', t), 'Fora do ar. Quem anuncia recebe o motivo.', { aba: 'cur', depois: () => { ui.adm.anMot = null; } }); }
@@ -3003,7 +3066,8 @@ function ptFila(A) {
     <p class="small" style="margin:6px 0">Botão: <b>${esc(d.botao)}</b>${d.u && d.u.startsWith('https://wa.me/') ? `<br>${esc(ptDest(d.u))}` : ''}</p>${d.u ? `<a class="small culk" href="${esc(cuHref(d.u))}" target="_blank" rel="noopener noreferrer nofollow">${esc(d.u.startsWith('https://wa.me/') ? d.u.split('?')[0] : d.u)}</a>` : ''}
     ${mot(d, 'Recusar') || `<div class="arow gap8"><button class="btn small" data-action="pt-ad-ok" data-id="${d.id}" data-v="${esc(d.v)}">Aprovar</button><button class="btn out small danger" data-action="pt-ad-mot" data-id="${d.id}">Recusar</button></div>`}</div>`;
   return `<h4 class="usec" style="margin:4px 4px 6px">Anúncios para conferir${D.fila.length ? ` (${D.fila.length})` : ''}</h4>${D.fila.length ? D.fila.map(card).join('') : '<p class="muted small">Nenhum anúncio esperando conferência.</p>'}
-    ${D.ar.length ? `<h4 class="usec" style="margin:16px 4px 6px">Anúncios no ar (${D.ar.length})</h4><div class="acard">${D.ar.map((d) => `<div class="arow2"><span><b>${esc((d.titulo || d.texto).slice(0, 70))}</b><small class="muted"> ${esc(d.autor)}${d.tipo === 'link' ? ` · ${esc(ptDest(d.u))}` : ''}</small></span><button class="linkbtn small danger pttira" data-action="pt-ad-mot" data-id="${d.id}">Tirar do ar</button></div>${mot(d, 'Tirar do ar')}`).join('')}</div>` : ''}<div style="height:16px"></div>`;
+    ${D.ar.length ? `<h4 class="usec" style="margin:16px 4px 6px">Anúncios no ar (${D.ar.length})</h4><div class="acard">${D.ar.map((d) => `<div class="arow2"><span><b>${esc((d.titulo || d.texto).slice(0, 70))}</b><small class="muted"> ${esc(d.autor)}${d.tipo === 'link' ? ` · ${esc(ptDest(d.u))}` : ''}</small></span><button class="linkbtn small danger pttira" data-action="pt-ad-mot" data-id="${d.id}">Tirar do ar</button></div>${mot(d, 'Tirar do ar')}`).join('')}</div>` : ''}
+    <h4 class="usec" style="margin:16px 4px 6px">Anúncio de teste</h4><div class="acard"><b>${D.teste ? 'Ligado: só você vê' : 'Veja como fica, sem mexer em anúncio de verdade'}</b><small class="muted" style="display:block;margin-top:4px">Aparece só na sua conta pessoal, no Início (depois da 4ª publicação) e no status, todas as vezes. Não entra em número nenhum. Ao desligar, o que foi feito nele some.</small><button class="btn small${D.teste ? ' out' : ''}" style="margin-top:8px" data-action="pt-teste" data-v="${D.teste ? 0 : 1}">${D.teste ? 'Desligar' : 'Ligar anúncio de teste'}</button></div><div style="height:16px"></div>`;
 }
 MODAIS_EXTRA.colabs = () => modalColabs(); VOLTA_UM.add('colabs'); MODAIS_EXTRA.loja = () => modalLoja(); VOLTA_UM.add('loja');
 async function abreCurso(slug) {
@@ -4035,6 +4099,7 @@ function commentsList(p, full) {
         ${figKey(c.text) ? figCmt(figKey(c.text)) : `<div class="ctext">${mentionHtml(c.text, names, c.mentions)}</div>`}
         ${c.fail ? `<button class="cretry" data-action="c-retry" data-id="${esc(c.id)}">Não enviado · Tentar de novo</button>` : ''}</div>
     </div>`;
+    if (c.tirado) return `<div class="cmt ctir${isRep ? ' rep' : ''}" data-cid="${esc(c.id)}">${ic('eyeoff', 18)}<div class="cbody"><span>${AN_TIRADO[c.tirado] || AN_TIRADO.unirad}</span>${c.mine && c.text ? `<small>Só você ainda vê o que escreveu: “${esc(figKey(c.text) ? 'Figurinha' : c.text)}”</small>` : ''}${rs.length ? `<div class="cacts"><button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button></div>` : ''}</div></div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`; /* removido de um anúncio: fica o aviso */
     return `<div class="cmt ${isRep ? 'rep' : ''}${pin && pin.cid === c.id && c !== mel ? ' cpin' : ''}${c === mel ? ' dvtop' : ''}" data-cid="${esc(c.id)}">
       ${c.official ? `<button class="avofc cav${isRep ? ' sm' : ''}" data-action="view-user" data-id="unirad" aria-label="Ver perfil do UniRad">${logo(isRep ? 28 : 36, 'c' + c.id)}</button>` : avBtn(c.author, c.avatar, c.authorId, isRep ? 'sm' : '')}
       <div class="cbody">${c === mel ? `<div class="dvs">${ic('check', 14)} Melhor resposta</div>` : ''}<div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${selo(c)}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
@@ -4077,12 +4142,12 @@ function modalPview(under) {
   if (wide()) return pvWin(under);
   const p = v.post;
   let body;
-  if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
+  if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : /^Este anúncio/.test(v.err) ? 'Anúncio encerrado' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
-  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
+  else body = `<div class="pvpost">${postCard(p)}</div>${under || p.semCom ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   return `<div class="overlay pvov"><div class="pvpage" role="dialog" aria-label="Publicação" data-stop="1">
-    <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>Publicação</b></div>${under ? '' : atuBar('in')}
-    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? cptBarra() || commentForm(p) : ''}</div></div>`;
+    <div class="pvhead"><button class="ghost" data-action="close-modal" aria-label="Voltar">${ic('back', 24)}</button><b>${p && p.ad && !p.ad.post ? 'Anúncio' : 'Publicação'}</b></div>${under ? '' : atuBar('in')}
+    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? cptBarra() || (p.semCom ? '' : commentForm(p)) : ''}</div></div>`;
 }
 /* cartão do chat: ao tocar, afunda e mostra a setinha por um instante; depois abre */
 /* status recebido no chat: abre só aquele status, em tela cheia */
@@ -4110,7 +4175,7 @@ async function loadPview() {
     const p = await Store.post(id);
     if (ui.pview !== v) return;
     const have = findPost((x) => x.id === id);
-    if (have && have !== p) { Object.assign(have, p); v.post = have; } else v.post = p;
+    if (have && have !== p) { if (have.ad && p.ad) p.ad = have.ad; Object.assign(have, p); v.post = have; } else v.post = p;
     v.err = null; v.offline = false;
   } catch (e) {
     if (ui.pview !== v) return;
@@ -4189,7 +4254,7 @@ function modalComments() {
     <div class="grab" id="cgrab"><i></i></div><div class="ctitle">Comentários<button type="button" class="ghost cfecha" data-action="close-modal" aria-label="Fechar">${ic('x')}</button></div>${atuBar('in')}
     <div class="clist" id="clist">${commentsList(p)}</div>
     <div class="mlist" id="mlist" hidden></div>
-    ${commentForm(p)}</div></div>`;
+    ${ptFixo(p)}${commentForm(p)}</div></div>`;
 }
 function updateComments(p0) {
   const p = p0 || findPost((x) => x.id === ui.cpost), l = p && ui.cpost === p.id ? document.getElementById('clist') : null;
@@ -4687,7 +4752,7 @@ function modalStory() {
   const capH = leg ? `<p class="stcap${s.postId ? ' stcap-post' : ''}">${esc(leg)}</p>` : '';
   const body = s.post ? '' : s.loja ? ptLojaSt(s.loja) : s.image ? ((sk || s.video) && !s.postId ? stAdesHtml(sk || {}, s.image, s) : `<img class="stimg" src="${imgUrl(s.image)}" alt="" decoding="async">`) + capH : pltDe(s) ? pltHtml(pltDe(s)) : brHtml(s) ? brHtml(s) : incItem(s) ? incStatus(s) : `<p class="sttext">${esc(s.text)}</p>`;
   const foot = s.mine ? `<button class="stbtn" data-action="st-views">${ic('eye', 18)} <span>${s.views || 0}</span>${s.zaps ? ` ${ic('bolt', 15)} <span>${s.zaps}</span>` : ''}</button>${s.post ? '' : `<button class="stbtn stcomn" data-action="st-com-lista" aria-label="Comentários">${ic('msg', 18)} <span id="stcomn">${(s.coms || []).length}</span></button>`}<button class="stbtn ${sv.del ? 'danger' : ''}" data-action="st-del" aria-label="Apagar status">${ic('trash', 18)}${sv.del ? ' Toque de novo para apagar' : ''}</button>`
-    : s.an ? '<button type="button" class="ptocst" data-action="sv-oculta">Ocultar anúncio</button>'
+    : s.an ? `${s.meu ? '<span class="stexp ptmeust">Anúncio seu</span>' : `<div class="strep"><input id="strin" type="text" maxlength="200" placeholder="Enviar mensagem" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>`}${stRx(s)}${s.semCom ? '' : stComBtn()}<button class="stzap" data-action="st-share" aria-label="Enviar anúncio no chat">${ic('share', 20)}</button>`
     : sv.com ? `<div class="strep stcomf"><input id="stcin" type="text" maxlength="${sv.ask ? 100 : STCOM_MAX}" placeholder="${sv.ask ? 'Sua pergunta (só quem publicou vê)' : 'Comentar no status'}" enterkeyhint="send" autocomplete="off" aria-label="${sv.ask ? 'Pergunta para a caixinha' : 'Comentário no status'}"><button class="stsend" data-action="st-com-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`
     : g.anon || !g.chat ? `<span class="stexp">Some em ${Math.max(1, Math.ceil((s.t + 86400000 - Date.now()) / 3600000))} h</span>${stRx(s)}${stComBtn()}`
     : `<div class="strep"><input id="strin" type="text" maxlength="300" placeholder="Enviar mensagem" enterkeyhint="send" autocomplete="off" aria-label="Mensagem para ${esc(g.name)}"><button class="stsend" data-action="st-reply" aria-label="Enviar">${ic('send', 18)}</button></div>${stRx(s)}${stComBtn()}<button class="stzap" data-action="st-share" aria-label="Enviar status no chat">${ic('share', 20)}</button>`;
@@ -4996,10 +5061,9 @@ async function svAcao(a, el) {
     if (!c.s.mine && !c.s.svTocou) { c.s.svTocou = true; const vi = svReal(c.s); (c.s.an ? anManda(() => Store.anToque(c.s.id, 's')).then(() => { if (ui.an) ui.an.volta = true; }) : vi.then(() => Store.storyToque(c.s.id))).catch(() => { c.s.svTocou = false; }); }
     if (v.d === 'curso') return abreCurso(v.c);
     if (v.d === 'zap') return abreZap(v.u);
-    if (v.d === 'loja') { closeModal(); return void setTimeout(() => ptLoja(v.p), 400); }
+    if (v.d === 'loja') { if (ui.modal === 'comments') { closeModal(); await new Promise((ok) => setTimeout(ok, 400)); } closeModal(); return void setTimeout(() => ptLoja(v.p), 400); }
     ui.stLinkAbre = linkOk(v.u); ui.stLinkVenda = true; if (ui.stLinkAbre) openOver('stlink'); return;
   }
-  if (a === 'sv-oculta') { const c = curStory(); if (!c || !c.s.an) return; const id = c.s.id; if (await faz(el, () => Store.anOculta(id, true), 'Ocultando…', 'Anúncio oculto.')) { anTiraStatus(id); closeModal(); } return; }
   if (a === 'sv-plano') { ui.stX = null; ui.cuMeus = null; ui.cuDel = null; ui.svM = null; openOver('meuscursos'); return cuMeusCarrega(); }
   if (a === 'sv-abre') {
     const cs = svCursos(), s = ui.stVenda;
@@ -5310,6 +5374,21 @@ async function stFaseAcao(a, el) {
    canto de baixo à esquerda, com a foto de quem comentou, e somem sozinhos em alguns segundos. O dono vê todos (e a
    lista inteira, com Apagar, ao deslizar para cima); os outros veem o mais recente e os próprios. Texto sempre escapado. */
 const STCOM_MAX = 120;
+/* anúncio no status: os comentários são os mesmos do Início, na mesma janela, com o botão do anúncio parado embaixo */
+function stAnPost(c) {
+  const { g, s } = c, v = s.venda || {}; ui.svA = { id: s.id, rid: s.rid, st: s.id, tipo: s.tipo, t: v.t, titulo: s.titulo, slug: v.c, imagem: s.image, meu: s.meu, volta: s.volta, teste: s.teste, dono: g.official ? 'unirad' : g.userId, inter: s.inter }; /* tocar o botão passa pelo status */
+  let p = findPost((x) => x.id === s.rid);
+  if (!p) p = ui.svP = { id: s.rid, ad: s.tipo === 'post' ? { ...ui.svA, post: true } : ui.svA, author: g.name, authorId: g.official ? null : g.userId, official: g.official, text: s.titulo || '', comments: [], cmore: Math.max(1, s.nc || 0), cat: 'geral', t: 0, pub: true, liked: s.zapped, myRx: stDe(s), saved: s.saved, reposts: 0 };
+  if (s.tiraC) p.tiraC = s.tiraC; return p;
+}
+/* o status por baixo da janela: parado e sem o vídeo rodando */
+const stAnFundo = () => modalStory().replace('class="overlay stv', 'class="overlay stv paused').replace(/ id="strin"/, '').replace(/<video[\s\S]*?<\/video>/g, () => { const c = curStory(); return `<img class="stimg" src="${esc(imgUrl(c.s.image))}" alt="">`; });
+function stAnAbre(c) {
+  const p = stAnPost(c); svReal(c.s).then(() => anInterSt(c.s));
+  ui.cpost = p.id; ui.cAnon = !!ui.user.anon; ui.replyTo = null; ui.rep = {}; ui.cpin = null; primeiraPagina(p); openOver('comments');
+}
+/* interagiu pelo status: 1 pedido, só na primeira vez */
+function anInterSt(s) { if (s.inter || s.volta || s.teste) return; s.inter = true; if (ui.svA && ui.svA.st === s.id) ui.svA.inter = true; anManda(() => Store.anInterage(s.id)).then(() => { if (ui.an) ui.an.volta = true; }, () => { s.inter = false; }); }
 const stComBtn = () => `<button class="stzap stcom" data-action="st-com" aria-label="Comentar">${ic('msg', 21)}</button>`;
 const stComApagar = (s, c) => !c.del ? '' : `<button class="stcx${ui.sv && ui.sv.comDel === c.id ? ' on' : ''}" data-action="st-com-del" data-id="${c.id}" aria-label="Apagar comentário">${ui.sv && ui.sv.comDel === c.id ? 'Apagar' : ic('x', 14)}</button>`;
 /* foto de quem comentou no status: botão (anel abre o status, sem anel abre o perfil), como no resto do app */
@@ -5356,7 +5435,7 @@ async function stComEnvia() {
   catch (e) { i.disabled = false; toast(msgDe(e)); }
 }
 async function stComAcao(a, el) {
-  if (a === 'st-com') { stCJan(true); return true; }
+  if (a === 'st-com') { const c = curStory(); if (c && c.s.an) { stAnAbre(c); return true; } stCJan(true); return true; }
   if (a === 'st-cjan-x') { stCJan(false); return true; }
   if (a === 'st-cjan-env') { await stCJanEnvia(); return true; }
   if (a === 'st-cjan-emo') { await stCJanEnvia(el.dataset.e); return true; }
@@ -5608,7 +5687,9 @@ async function stReply(rapido) {
   if (rapido) { try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: rapido }); } catch (e) { toast(msgDe(e)); } return; }
   const msg = inp.value.trim(); if (!msg) return;
   inp.disabled = true;
-  try { const r = await Store.chatWith(c.g.userId); await Store.chatSend(r.id, { kind: 'stre', ref: c.s.id, text: msg }); inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(msgDe(e)); }
+  const sobre = c.s.an ? `Sobre o anúncio “${c.s.titulo}”: ${msg}` : '', u = ui.user || {}, plano = !u.admin && u.selo && u.selo.plano;
+  /* anúncio do UniRad: quem tem plano responde pelo Suporte direto; os outros, pelo "Fale com o UniRad" (a conta oficial não abre conversa comum) */
+  try { if (sobre && c.g.official && !plano) await Store.sendFeedback('sugestao', sobre); else { const r = sobre && c.g.official ? await Store.suporte() : await Store.chatWith(c.g.userId); await Store.chatSend(r.id, sobre ? { text: sobre } : { kind: 'stre', ref: c.s.id, text: msg }); } inp.value = ''; inp.blur(); toast('Mensagem enviada.'); } catch (e) { toast(msgDe(e)); }
   inp.disabled = false;
 }
 /* mostra/esconde o balão "Veja o post ›"; enquanto aparece, o status fica pausado; some sozinho em 4 s */
@@ -6276,7 +6357,7 @@ function backHome() {
 const cardEl = (id) => document.querySelector(`main.feed article.post[data-pid="${CSS.escape(id)}"]`);
 /* Um post mudou (voto, edição, denúncia, apagado): troca só ele nas listas e redesenha só o cartão dele.
    O feed não volta para a 1ª página, não encolhe e a tela não pula. */
-const postHolders = () => [ui.posts, ui.myPosts, ui.mySaved, ui.commPosts, ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.srPost ? [ui.srPost] : null];
+const postHolders = () => [ui.posts, ui.myPosts, ui.mySaved, ui.commPosts, ui.pview && ui.pview.post ? [ui.pview.post] : null, ui.srPost ? [ui.srPost] : null, ui.svP ? [ui.svP] : null];
 function paintPost(id) {
   if (ui.modal || ui.tab !== 'inicio') return render();
   const p = (ui.posts || []).find((x) => x.id === id);
@@ -6431,10 +6512,9 @@ async function loadMore() {
 async function sendComment(p, c) {
   c.pending = true; c.fail = false; updateComments(p);
   try {
-    const r = await Store.addComment(p.id, c.text, c.anon, c.parent, c.id);
+    const manda = (ad) => Store.addComment(p.id, c.text, c.anon, c.parent, c.id, ad), r = await (c.anon ? manda() : anCom(p.id, manda));
     c.pending = false; if (r && r.t) c.t = r.t; if (r && r.mentions) c.mentions = r.mentions;
     if (p.prim) oiDado(p.id);
-    if (!c.anon) anInterage(p.id);
     maybeAskPush();
   } catch (e) {
     c.pending = false; c.fail = true;
@@ -9068,7 +9148,7 @@ async function cptEnvia() {
       await Store.chatSend(cid, { id: (sh.ids[id] = sh.ids[id] || newId()), kind: 'post', ref: sh.id, text: sh.txt.trim() }, 15000); foi.push(x);
     } catch (e) { falhou.push(x); erro = msgDe(e); }
   }
-  sh.busy = false; if (foi.length) chatState().list = null;
+  sh.busy = false; if (foi.length) { chatState().list = null; anInterage(sh.id); }
   const aberta = ui.modal === 'shareto' && ui.shareTo === sh;
   if (falhou.length) { sh.sel = falhou.map((x) => x.id); if (aberta) { cptPintaGrade(); cptPintaPe(); } return toast(foi.length ? `Enviado para ${foi.length}. Não foi para ${falhou.map((x) => fname(x.name)).join(', ')}: ${erro}` : erro); }
   if (aberta) { ui.stk = (ui.stk || []).filter((x) => x !== 'sharepost'); closeModal(); }
@@ -10153,7 +10233,7 @@ function modalNotifs() {
     const w = n.who, k = n.n || 1, s = n.snippet ? `: “${esc(n.snippet)}”` : '';
     const quem = !w ? '' : n.who2 && k > 2 ? `${nm(w)}, ${nm(n.who2)} e outras pessoas` : n.who2 ? `${nm(w)} e ${nm(n.who2)}` : k > 1 ? `${nm(w)} e mais ${k - 1} ${k > 2 ? 'pessoas' : 'pessoa'}` : nm(w);
     const pl = !!w && k > 1;
-    const post = uni ? 'no post do UniRad' : 'no seu post';
+    const post = n.an ? (uni ? 'no anúncio do UniRad' : 'no seu anúncio') : uni ? 'no post do UniRad' : 'no seu post';
     switch (n.type) {
       case 'like': return w ? `${quem} ${pl ? 'curtiram' : 'curtiu'} ${uni ? 'o post do UniRad' : 'seu post'}` : esc(n.text);
       case 'clike': return w ? `${quem} ${pl ? 'curtiram' : 'curtiu'} ${uni ? 'o comentário do UniRad' : 'seu comentário'}${s}` : esc(n.text);
@@ -10382,7 +10462,7 @@ function modalNews() {
     <div class="error" id="formError" role="alert"></div>
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" style="flex:2" type="submit">Publicar no UniRad</button></div></form>`);
 }
-const savedRows = (l) => l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)}${seloPost(p)} · ${agoA(p)}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>${p.image ? `<span class="svth"><img src="${thumbUrl(p.image)}" alt="" loading="lazy">${variasTag(p)}</span>` : ''}<button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('');
+const savedRows = (l) => l.map((p) => `<div class="svrow"><button class="srpost" data-action="saved-open" data-id="${p.id}"><div class="muted small">${p.an ? 'Anúncio' : esc(CAT_NAME[p.cat] || 'Post')} · ${esc(p.author)}${seloPost(p)}${p.an ? '' : ` · ${agoA(p)}`}</div><div>${esc(p.text.length > 140 ? p.text.slice(0, 140) + '…' : p.text)}</div></button>${p.image ? `<span class="svth"><img src="${thumbUrl(p.image)}" alt="" loading="lazy">${variasTag(p)}</span>` : ''}<button class="svx" data-action="saved-remove" data-id="${p.id}" aria-label="Remover dos salvos">${ic('x', 16)}</button></div>`).join('');
 function modalSaved() {
   const l = ui.bookmarks;
   if (!l) return sheet('Posts salvos', espera('saved'));
@@ -10774,7 +10854,7 @@ async function reactPost(p, r, fly) {
   else patchLike(p, !!want);
   if (want) vibra();
   if (want === 'raio') tmpFaisca(p.id);
-  return rxManda(rxK('post', p.id), sv, want, (x, on) => Store.toggleLike(p.id, x, on), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x) anInterage(p.id); if (x && !oiRaio(x)) maybeAskPush(); });
+  return rxManda(rxK('post', p.id), sv, want, (x, on) => (on ? anCom(p.id, (ad) => Store.toggleLike(p.id, x, on, ad)) : Store.toggleLike(p.id, x, on)), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x && !oiRaio(x)) maybeAskPush(); });
 }
 /* troca só o botão do raio do comentário: a lista não é redesenhada */
 function patchClike(c, anim) {
@@ -10802,7 +10882,8 @@ function reactStory(s, g, r) {
     document.querySelectorAll('#stv [data-action="st-zap"]').forEach((b) => { const on = stDe(s) === b.dataset.r; b.classList.toggle('on', on); b.classList.remove('rxpop'); if (anim && on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } });
   };
   poe(want); pinta(true); if (want) vibra();
-  return rxManda(rxK('st', s.id), sv, want, (x, on) => svReal(s).then(() => Store.zapStory(s.id, x, on)), (x) => { poe(x); pinta(); }, (x) => {
+  return rxManda(rxK('st', s.id), sv, want, (x, on) => svReal(s).then(() => { if (!s.an) return Store.zapStory(s.id, x, on); const nova = on && !s.inter && !s.volta; return anManda(() => Store.toggleLike(s.rid, x, on, nova ? s.id : undefined)).then((r) => { if (nova) { s.inter = true; if (ui.an) ui.an.volta = true; } return r; }); }), (x) => { poe(x); pinta(); }, (x) => {
+    if (s.an) { for (const p of postsDe(s.rid)) if (rxDe(p) !== x) rxPoe(p, x); return; } /* o mesmo anúncio no Início fica igual; nada vai para a conversa */
     /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
     if (x && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: x === 'haha' ? '😂' : '⚡' })).catch(() => { s.zapMsg = false; }); }
   });
@@ -11424,7 +11505,7 @@ function render() {
   if (ui.sobrou && ui.modal !== 'post' && !(ui.stk || []).includes('post')) { fotosSobra(ui.sobrou); ui.sobrou = null; } /* fechou sem publicar */
   formSegura();
   const body = { inicio: screenHome, atrasos: screenDelays, direitos: screenRights, perfil: screenProfile }[ui.tab]();
-  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {}) + (celular() ? '<button class="btn out" data-action="pg-basico">Planos UniRad</button>' : '')) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'sabe' ? modalSabe() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>' + (cbPode(ui.editPost.id) ? cbCampo() : '')}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
+  let modal = ui.modal === 'cfg' ? modalCfg() : ui.modal === 'quiz' ? modalQuiz() : ui.modal === 'qdesafio' ? modalQd() : ui.modal === 'qzcartao' ? modalQzCartao() : ui.modal === 'qzadm' ? modalQzAdm() : ui.modal === 'atu' ? modalAtu() : ui.modal === 'atupw' ? modalAtuPw() : ui.modal === 'crtr' ? modalCrtr() : ui.modal === 'crtrfix' ? modalCrtrFix() : ui.modal === 'estfix' ? modalEstFix() : ui.modal === 'cortesia' ? modalCortesia() : ui.modal === 'renovar' ? modalRenovar() : ui.modal === 'regpick' ? modalRegPick() : ui.modal === 'regconf' ? modalRegConf() : ui.modal === 'linksview' ? modalLinksView() : ui.modal === 'linksedit' ? modalLinksEdit() : ui.modal === 'linkform' ? modalLinkForm() : ui.modal === 'ofcedit' ? modalOfcEdit() : ui.modal === 'gostos' ? modalGostos() : ui.modal === 'atalho' ? modalAtalho() : ui.modal === 'gostosedit' ? modalGostosEdit() : ui.modal === 'selodet' ? sheet('Selo verde', seloPerfil(ui.user.selo || {}) + (celular() ? '<button class="btn out" data-action="pg-basico">Planos UniRad</button>' : '')) : ui.modal === 'presconv' ? modalPresConv() : ui.modal === 'pview' ? modalPview() : ui.modal === 'fb' ? modalFeedback() : ui.modal === 'ofcmsg' ? modalOfcMsg() : ui.modal === 'onb' ? modalOnb() : ui.modal === 'delay' ? modalDelay() : ui.modal === 'post' ? modalPost() : ui.modal === 'agd' ? modalAgd() : ui.modal === 'agdedit' ? modalAgdEdit() : ui.modal === 'comms' ? modalComms() : ui.modal === 'agenda' ? modalAgenda() : ui.modal === 'evnew' ? modalEventNew() : ui.modal === 'commnew' ? modalCommNew() : ui.modal === 'comm' ? modalComm() : ui.modal === 'commmem' ? modalCommMembers() : ui.modal === 'commmanage' ? modalCommManage() : ui.modal === 'guide' ? modalGuide() : ui.modal === 'terms' ? sheet('Regras do UniRad', TERMS) : ui.modal === 'delete' ? modalDeleteAccount() : ui.modal === 'senha' ? modalSenha() : ui.modal === 'install' ? modalInstall() : ui.modal === 'user' && ui.viewUser ? modalUser() : ui.modal === 'saved' ? modalSaved() : ui.modal === 'people' ? modalPeople() : ui.modal === 'followers' ? modalFollowers() : ui.modal === 'ulist' ? modalUList() : ui.modal === 'likers' ? modalLikers() : ui.modal === 'blocked' ? modalBlocked() : ui.modal === 'notifs' ? modalNotifs() : ui.modal === 'place' ? modalPlace() : ui.modal === 'company' ? modalCompany() : ui.modal === 'rate' ? modalRate() : ui.modal === 'pick' ? modalPick() : ui.modal === 'news' ? modalNews() : ui.modal === 'council' ? modalCouncil() : ui.modal === 'demands' ? modalDemands() : ui.modal === 'dnew' ? modalDemandNew() : ui.modal === 'link' ? modalLink() : ui.modal === 'stedit' ? modalStEdit() : ui.modal === 'sharepost' ? modalSharePost() : ui.modal === 'retro' ? modalRetro() : ui.modal === 'sabe' ? modalSabe() : ui.modal === 'shareout' ? modalShareOut() : ui.modal === 'story' ? modalStory() : ui.modal === 'pushhelp' ? modalPushHelp() : ui.modal === 'search' ? modalSearch() : ui.modal === 'srhall' ? modalSrhAll() : ui.modal === 'srpost' ? modalSrPost() : ui.modal === 'invite' ? modalInvite() : ui.modal === 'cons' ? modalConselhos() : ui.modal === 'admin' ? modalAdmin() : ui.modal === 'snew' ? modalStoryNew() : ui.modal === 'edit' && ui.editPost ? sheet(ui.editPost.type === 'comment' ? 'Editar comentário' : 'Editar publicação', `<form data-form="edit" data-type="${ui.editPost.type}" data-id="${ui.editPost.id}" novalidate><label>Texto<textarea name="text" rows="${ui.editPost.type === 'comment' ? 3 : 6}" maxlength="${ui.editPost.type === 'comment' ? COMENTARIO_MAX : 800}" required>${esc(ui.editPost.text)}</textarea></label>${ui.editPost.type === 'comment' ? '' : '<p class="muted small">Só o texto pode ser editado. Foto e enquete continuam como estão.</p>' + (cbPode(ui.editPost.id) ? cbCampo() : '')}<div class="error" id="formError" role="alert"></div><div class="row gap8"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>`) : ui.modal === 'comments' ? ((ui.stk || []).slice(-1)[0] === 'story' && ui.svA && ui.svA.rid === ui.cpost && curStory() ? stAnFundo() : '') + (ui.cpin && ui.pview && ui.pview.post && ui.pview.post.id === ui.cpost ? modalPview(true) : '') + modalComments() : ui.modal === 'editprofile' ? modalEditProfile() : ui.modal === 'menu' && ui.menu ? menuSheet() : ui.modal === 'shareto' && ui.shareTo ? modalShareTo() : ui.modal === 'inbox' ? modalInbox() : ui.modal === 'chat' && ui.chat && ui.chat.cur ? modalChat() : ui.modal === 'cmenu' && ui.chat && ui.chat.cur ? modalChat() + cmenuSheet() : ui.modal === 'rowmenu' && ui.chat && ui.chat.rowMenu ? modalInbox() + rowMenuSheet() : ui.modal === 'zoom' ? `<div class="overlay zoom" data-action="close-modal"><img src="${esc(ui.zoomSrc)}" alt="Foto ampliada">${ui.zoomUid ? `<button class="zprof" data-action="zoom-profile" data-id="${ui.zoomUid}">Ver perfil</button>` : ''}<button class="zclose" data-action="close-modal" aria-label="Fechar">${ic('x', 26)}</button></div>` : '';
   if (twoCol()) modal = chat2Html();
   if (ui.modal === 'zoom' && wide()) modal = zoom2Html();
   if (!modal && MODAIS_EXTRA[ui.modal]) modal = MODAIS_EXTRA[ui.modal](); /* janelas novas se registram em MODAIS_EXTRA */
@@ -11604,12 +11685,12 @@ function shareToList() {
 function modalShareTo() {
   const sh = ui.shareTo;
   if (sh.kind === 'post' && sh.sel && chCel()) return cptJanela();
-  const post = sh.kind === 'post', story = sh.kind === 'story', curso = sh.kind === 'curso', quiz = sh.kind === 'quiz';
+  const post = sh.kind === 'post', story = sh.kind === 'story', curso = sh.kind === 'curso', anu = sh.kind === 'anuncio', quiz = sh.kind === 'quiz';
   const campo = `<div class="qdbusca">${ic('search', 18)}<input id="qdBusca" type="search" placeholder="Buscar colega" aria-label="Buscar colega" autocomplete="off" enterkeyhint="search" value="${esc(sh.q || '')}"></div>`;
   if (quiz && sh.desafio) return sheet('Desafiar um colega', `<button type="button" class="btn full qdporlink" data-action="qd-porlink">🔗 Mandar por link</button>
     ${campo}
     <div class="chlist" id="sharelist">${shareToList()}</div>`);
-  return sheet(sh.kind === 'fwd' ? 'Encaminhar mensagem' : quiz ? 'Desafiar um colega' : story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${sh.kind === 'fwd' ? 'Encaminhar esta mensagem para:' : quiz ? 'Mandar o desafio do quiz no chat para:' : story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p>${campo}<div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso || quiz ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
+  return sheet(sh.kind === 'fwd' ? 'Encaminhar mensagem' : quiz ? 'Desafiar um colega' : story ? 'Enviar status' : post ? 'Enviar publicação' : curso ? 'Enviar curso' : anu ? 'Enviar anúncio' : 'Enviar perfil', `<p class="muted small" style="margin:0 2px 8px">${sh.kind === 'fwd' ? 'Encaminhar esta mensagem para:' : quiz ? 'Mandar o desafio do quiz no chat para:' : story ? 'Mandar este status no chat para:' : post ? 'Mandar esta publicação no chat para:' : curso ? 'Mandar este curso no chat para:' : anu ? 'Mandar este anúncio no chat para:' : `Mandar o perfil de ${esc(sh.name)} no chat para:`}</p>${campo}<div class="chlist" id="sharelist">${shareToList()}</div>${post || story || curso || quiz || anu ? '' : `<button class="btn out full" data-action="shareto-other" style="margin-top:10px">${ic('share', 16)} Outros apps / copiar link</button>`}`);
 }
 async function shareProfileExternal(id, name, mine) {
   const url = profileLink(id);
@@ -11785,6 +11866,7 @@ function bindModal() {
   sedVid(); if (ui.modal !== 'story') stVidSolta(); /* saiu do status: para de baixar o vídeo */
   if (ui.modal === 'crtr' || (ui.modal === 'crtrfix' && ui.crtrFix)) bindSignup(); /* mesma busca de região e mesma letra automática do cadastro */
   if (ui.modal === 'story') bindStory();
+  if (ui.modal === 'comments' && document.getElementById('stv')) stLayout(); /* comentários do anúncio, com o status parado por baixo */
   if (ui.modal === 'snew') bindSn();
   if (ui.modal === 'stedit') { bindStEdit(); bindDraw(); bindFig(); bindVenda(); stCntTick(); { const pl = document.getElementById('sedPalco'); if (pl) stOrdem(pl); } }
   if (ui.modal === 'cursonew') { bindCursoNovo(); bindVenda(); }
@@ -12323,7 +12405,7 @@ async function cliques(ev) {
     if (a === 'st-vsom') { if (ui.sv && stVid) { ui.sv.som = !ui.sv.som; stVid.el.muted = !ui.sv.som; stVidBotoesPinta(); stVidSync(); } return; }
     if (a === 'st-quick') { const inp = document.getElementById('strin'), e = el.dataset.e; if (!inp) return; rxUsed(e); inp.blur(); stFlutua(e); return stReply(e); } /* envia, fecha o teclado, o status segue e o emoji sobe flutuando */
     if (a === 'st-reply') return stReply(); /* no modo UniRad a resposta vai pelas mensagens da UniRad (o servidor troca a conta do chat) */
-    if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
+    if (a === 'st-share') { const c = curStory(); if (!c || c.g.anon || c.g.mine) return; if (c.s.an) { const p = stAnPost(c); if (c.s.tipo === 'post') { ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); } return openShareTo({ kind: 'anuncio', id: p.id, name: c.s.titulo, url: anLink({ id: p.id, ad: ui.svA }), p: { ...p, ad: ui.svA } }); } return openShareTo({ kind: 'story', id: c.g.userId, storyId: c.s.id, name: c.g.name }); }
     if (a === 'chat-story') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.story && !m.story.gone) { await cardGo(el); openStoryCard(m.story); } return; }
     if (a === 'notif-cmt') {
       /* abre o post já no comentário da notificação (como no Instagram); se não achar, abre no topo, como antes */
@@ -12553,6 +12635,7 @@ async function cliques(ev) {
       const id = el.dataset.id, on = el.dataset.on === '1';
       await admVai(el, () => Store.adminSuspend(id, on), on ? 'Usuário suspenso.' : 'Usuário reativado.', { aba: 'usr', depois: () => { ui.adm.sel = null; }, ...(on ? { t: 'Suspender esta conta?', tx: SUSP_TX, sim: 'Suspender', anda: 'Suspendendo…' } : {}) }); return;
     }
+    if (a === 'share-out' && (findPost((x) => x.id === el.dataset.id && x.ad && !x.ad.post))) return anFora(findPost((x) => x.id === el.dataset.id));
     if (a === 'share-out') return openShareOut(el.dataset.id, ui.modal === 'sharepost');
     if (a === 'so-share') {
       const s = ui.shareOut; if (!s || !s.file) return;
@@ -12629,7 +12712,7 @@ async function cliques(ev) {
       try {
         const r = await Store.repost(p.id);
         for (const arr of [ui.posts, ui.myPosts, ui.mySaved, ui.userPosts]) for (const x of arr || []) if (x.id === p.id) { x.reposted = r.reposted; x.reposts = r.reposts; }
-        if (ui.modal === 'sharepost') closeModal(); toast(r.reposted ? 'Compartilhado com quem segue você.' : 'Compartilhamento desfeito.');
+        if (r.reposted) anInterage(p.id); if (ui.modal === 'sharepost') closeModal(); toast(r.reposted ? 'Compartilhado com quem segue você.' : 'Compartilhamento desfeito.');
       } catch (e) { toast(msgDe(e)); }
       return;
     }
@@ -12767,18 +12850,7 @@ async function cliques(ev) {
     if (a === 'open-saved') { zera('saved'); ui.bookmarks = null; openModal('saved'); return void busca('saved', () => Store.saved(), (d) => { ui.bookmarks = d.posts; pagina('saved', d.next, Store.saved, poeEm(ui, 'bookmarks', 'posts'), pintaModal('saved')); }, seModal('saved'), 'x'); }
     if (a === 'saved-open') return openPost(el.dataset.id);
     if (a === 'saved-remove') { const id = el.dataset.id; const prev = ui.bookmarks; ui.bookmarks = (prev || []).filter((x) => x.id !== id); const fp = findPost((x) => x.id === id); if (fp) fp.saved = false; render(); seEsvaziou('saved', ui.bookmarks); try { await Store.savePost(id); } catch (e) { ui.bookmarks = prev; render(); toast(msgDe(e)); } return; }
-    if (a === 'save-post') {
-      const id = el.dataset.id, fp = findPost((x) => x.id === id); if (!fp) return;
-      /* marca em todas as listas onde o post aparece; o redesenho troca só o botão dele */
-      const setSaved = (v) => {
-        for (const l of postHolders()) for (const x of l || []) if (x.id === id) x.saved = v;
-        const fp2 = !ui.modal && ui.tab === 'inicio' && (ui.posts || []).find((x) => x.id === id);
-        if (!(fp2 && patchCard(fp2))) render();
-      };
-      const was = !!fp.saved; setSaved(!was);
-      try { const r = await Store.savePost(id); if (!!r.saved !== !was) setSaved(!!r.saved); toast(r.saved ? 'Post salvo.' : 'Removido dos salvos.'); ui.bookmarks = null; } catch (e) { setSaved(was); toast(msgDe(e)); }
-      return;
-    }
+    if (a === 'save-post') return salvaPost(el.dataset.id);
     if (a === 'ofc-sg-hide') { try { localStorage.setItem(OFC_SG_KEY, String(Date.now())); } catch { /* ignorado */ } return render(); }
     if (a === 'ofc-follow') {
       if (!ui.user || ui.ofcSeg) return;
@@ -12978,7 +13050,7 @@ async function cliques(ev) {
       return;
     }
     if (a === 'chat-post') { const c = chatState(), m = c.cur.msgs.find((x) => x.id === el.dataset.id); if (m && m.post && !m.post.gone) { if (chCel()) { ui.pvChat = { cid: c.cur.id, mid: m.id, post: m.post.id }; chGuarda(); } await cardGo(el); openPost(m.post.id); } return; }
-    if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
+    if (a === 'post-send') { const p = findPost((x) => x.id === el.dataset.id); if (!p) return; if (p.ad && !p.ad.post) return openShareTo({ kind: 'anuncio', id: p.id, name: p.ad.titulo, url: anLink(p), p }); ui.sharePost = p; return openShareTo({ kind: 'post', id: p.id, name: '' }); }
     if (a === 'post-to-status') {
       const p = ui.sharePost; if (!p) return;
       stZera(); ui.stFoto=false; ui.stBg=Math.floor(Math.random()*6); /* a cor sorteada já aparece no editor e é a mesma que vai para o status */ return openModal('stedit');
@@ -13065,6 +13137,7 @@ async function cliques(ev) {
         } catch (e) { solta(); return toast(msgDe(e)); }
         return fecha();
       }
+      if (sh.kind === 'anuncio') { try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { id: mid, text: `${sh.name}\nVeja no UniRad: ${sh.url}` }, 15000); toast('Anúncio enviado.'); anEnviou(sh.p); } catch (e) { solta(); return toast(msgDe(e)); } return fecha(); }
       try { const r = await Store.chatWith(el.dataset.id); await Store.chatSend(r.id, { id: mid, ...(sh.kind === 'quiz' ? { text: `Te desafio no “Que exame é esse?” do UniRad! Fiz ${sh.pts} pontos hoje. Topa? ${location.origin}/?go=quiz` } : sh.kind === 'curso' ? `${sh.name} · ${sh.preco}\nVeja no UniRad: ${sh.url}` : sh.kind === 'story' ? { kind: 'story', ref: sh.storyId } : { kind: sh.kind || 'profile', ref: sh.id }) }, 15000); toast(sh.kind === 'quiz' ? 'Desafio enviado.' : sh.kind === 'curso' ? 'Curso enviado.' : sh.kind === 'story' ? 'Status enviado.' : sh.kind === 'post' ? 'Publicação enviada.' : 'Perfil enviado.'); } catch (e) { solta(); toast(msgDe(e)); return; }
       if (sh.kind === 'post' && ui.modal === 'shareto' && ui.shareTo === sh) ui.stk = [];
       return fecha();
@@ -13275,7 +13348,7 @@ async function cliques(ev) {
     if (a === 'post-ir-cursos') { if (ui.modal === 'post') rascSegueFotos(); if (ui.modal) { ui.stk = []; ui.modal = null; popSilently(); } return abreVitrine(); } /* sai do compositor e abre a aba Cursos */
     if (a === 'chip') { const sel = document.getElementById(el.dataset.for); sel.value = el.dataset.v; sel.dispatchEvent(new Event('change')); el.parentElement.querySelectorAll('.chip2').forEach((b) => b.classList.toggle('on', b === el)); return; }
     if (a === 'menu-post') { const p = findPost((x) => x.id === el.dataset.id); if (p) { ui.menu = { kind: 'post', id: p.id, ad: !!el.closest('[data-ad]'), mine: !!p.mine, pinnable: !!((p.official ? atuOn() : p.mine && !atuOn()) && !p.community && !isAnon(p.author) && Store.mode === 'api'), pinned: !!p.pinned, text: p.text, admin: !!(p.community && ui.comm && ui.comm.role === 'admin'), mover: Store.mode === 'api' && p.cat === 'vagas' && !p.community && !!(p.mine || (ui.user && ui.user.admin)), turbo: Store.mode === 'api' && p.mine && temPlusC() && !p.official && !p.community && !isAnon(p.author) ? (p.turboAte > Date.now() ? 'on' : 'ok') : '' }; if (ui.modal) openOver('menu'); else openModal('menu'); } return; }
-    if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), text: c.text }; openModal('menu'); } return; }
+    if (a === 'menu-comment') { const p = findPost((x) => x.id === el.dataset.pid); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (c) { ui.menu = { kind: 'comment', id: c.id, mine: !!c.mine && (!c.official || atuOn()), tira: !c.mine && !c.tirado && p.tiraC ? p.tiraC : 0, text: c.text }; openModal('menu'); } return; }
     if (a === 'menu-pin') {
       const m = ui.menu, comoOfc = atuOn(); closeModal();
       try { const r = await Store.pinPost(m.id); toast(r.pinned ? (comoOfc ? 'Post fixado no perfil do UniRad.' : 'Post fixado no seu perfil.') : 'Post desafixado.'); } catch (e) { toast(msgDe(e)); return; }
@@ -13304,10 +13377,18 @@ async function cliques(ev) {
     }
     if (a === 'menu-edit') { const m = ui.menu; ui.cbN = m.kind === 'comment' ? null : cbNovo(findPost((x) => x.id === m.id)); ui.editPost = { type: m.kind, id: m.id, text: m.text }; ui.modal = 'edit'; return render(); }
     if (a === 'menu-report') { const m = ui.menu; closeModal(); return denunciaMotivo(m.kind, m.id); }
+    /* quem anuncia (ou o fundador) tira um comentário do anúncio: fica o aviso no lugar */
+    const anPoeTirado = (cid, por) => { const cp = findPost((x) => x.id === ui.cpost), c = cp && cp.comments.find((x) => x.id === cid); if (c) Object.assign(c, { tirado: por, text: c.mine ? c.text : '', author: '', authorId: null, avatar: null, official: false }); if (cp) updateComments(cp); };
+    if (a === 'menu-tira') {
+      const m = ui.menu; let por = ''; closeModal();
+      if (await pergunta({ t: 'Apagar este comentário?', tx: `No lugar dele fica “${AN_TIRADO[m.tira === 1 ? 'anuncio' : 'unirad']}”.${m.tira === 1 ? ' O UniRad guarda uma cópia.' : ''} ${NAO_VOLTA}`, sim: 'Apagar', anda: 'Apagando…', certo: 'Comentário apagado.', fn: async () => { por = (await Store.deleteComment(m.id)).tirado; } })) anPoeTirado(m.id, por);
+      return;
+    }
     if (a === 'menu-delete') {
-      const m = ui.menu; closeModal();
-      if (await apagaPergunta(m.kind === 'comment', () => (m.kind === 'comment' ? Store.deleteComment(m.id) : Store.deletePost(m.id)), m.kind === 'comment' ? 'Comentário apagado.' : 'Post apagado.', m.admin)) {
-        if (m.kind === 'comment') { const cp = findPost((x) => x.id === ui.cpost); if (cp) { cp.comments = cp.comments.filter((c) => c.id !== m.id); updateComments(cp); } }
+      const m = ui.menu; let por = ''; closeModal();
+      if (await apagaPergunta(m.kind === 'comment', () => (m.kind === 'comment' ? Store.deleteComment(m.id).then((r) => { por = (r && r.tirado) || ''; }) : Store.deletePost(m.id)), m.kind === 'comment' ? 'Comentário apagado.' : 'Post apagado.', m.admin)) {
+        if (por) anPoeTirado(m.id, por);
+        else if (m.kind === 'comment') { const cp = findPost((x) => x.id === ui.cpost); if (cp) { cp.comments = cp.comments.filter((c) => c.id !== m.id); updateComments(cp); } }
         else { if (ui.modal === 'pview' && ui.pview && ui.pview.id === m.id) closeModal(); dropPost(m.id); }
       }
       return;
@@ -13360,7 +13441,7 @@ async function cliques(ev) {
       const ci = document.getElementById('cin'); if (!ci) return;
       if (!ci.value) { ci.value = `Oi, ${fname(p.author)}! Boas-vindas ao UniRad. 👋`; cConta(); } ci.focus(); return;
     }
-    if (a === 'open-comments') anInterage(el.dataset.id);
+    if (a === 'open-comments') { ui.svA = null; anInterage(el.dataset.id); }
     if (a === 'open-comments' && ui.modal === 'pview' && ui.pview && ui.pview.id === el.dataset.id) { cptComenta(); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments' && wide() && Store.mode === 'api') { await openPost(el.dataset.id); const ci = document.getElementById('cin'); if (ci) ci.focus(); return; }
     if (a === 'open-comments') {
@@ -14247,14 +14328,14 @@ const kbdHint = (arrows) => `<div class="kbhint" aria-hidden="true"><span class=
 function pvWin(under) {
   const v = ui.pview, p = v.post, pic = !!(p && !v.err && p.image);
   let body;
-  if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
+  if (v.err) body = `<div class="pverr">${ic(v.offline ? 'alert' : 'eyeoff', 30)}<b>${v.offline ? 'Sem internet' : /^Este anúncio/.test(v.err) ? 'Anúncio encerrado' : 'Publicação indisponível'}</b><p>${esc(v.err)}</p>${v.offline ? '<button class="btn out" data-action="pv-retry">Tentar de novo</button>' : ''}</div>`;
   else if (!p) body = `<div class="pvload" aria-label="Carregando publicação"><i></i><i></i><i></i></div>`;
-  else body = `<div class="pvpost">${postCard(p)}</div>${under ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
+  else body = `<div class="pvpost">${postCard(p)}</div>${under || p.semCom ? '' : `<section class="pvcm" aria-label="Comentários"><div class="ctitle">Comentários</div><div class="clist" id="clist">${commentsList(p, true)}</div><div class="mlist" id="mlist" hidden></div></section>`}`;
   const src = pic ? imgUrl(p.image) : '';
   return `<div class="overlay pvov pvwin" data-action="close-modal">${kbdHint(false)}<div class="pvpage${pic ? ' pvpic' : ''}" role="dialog" aria-label="Publicação" data-stop="1">
     ${pic ? `<div class="pvph"><button class="pvimg" data-action="zoom" data-src="${esc(src)}" aria-label="Ampliar foto"><img src="${src}" alt="Foto da publicação"></button></div>` : ''}
     <div class="pvside"><div class="pvhead"><b>Publicação</b><button class="ghost pvx" data-action="close-modal" aria-label="Fechar">${ic('x', 22)}</button></div>${atuBar('in')}
-    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under ? commentForm(p) : ''}</div></div></div>`;
+    <div class="pvbody" id="pvbody">${body}</div>${p && !v.err && !under && !p.semCom ? commentForm(p) : ''}</div></div></div>`;
 }
 /* foto ampliada: setas (na tela e no teclado) passam para a foto anterior ou a próxima da mesma lista */
 function zoomSeq(el) {

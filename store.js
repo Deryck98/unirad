@@ -297,7 +297,10 @@ const api = {
   anVistos(ids, l) { return call('POST', '/anuncios/vistos', { ids, ...(l ? { l } : {}) }); },
   anToque(id, l) { return call('POST', `/anuncios/${id}/toque`, l ? { l } : {}); },
   anInterage(id) { return call('POST', `/anuncios/${id}/interagiu`); },
-  anOculta(id, v) { return call('POST', `/anuncios/${id}/ocultar`, { v }); },
+  anOculta(id, v, conta) { return call('POST', `/anuncios/${id}/ocultar`, { v, ...(conta ? { conta: 1 } : {}) }); }, /* conta: todos os anúncios de quem anuncia */
+  anEnviou(id) { return call('POST', `/anuncios/${id}/enviou`); },
+  anComentarios(id, on) { return call('POST', `/anuncios/${id}/comentarios`, { on }); },
+  anTeste(on) { return call('POST', '/anuncios/teste', { on }); },
   anDenuncia(id, motivo) { return call('POST', `/anuncios/${id}/denunciar`, { motivo }); },
   anMeus() { return call('GET', '/anuncios/meus'); },
   anOpcoes() { return call('GET', '/anuncios/opcoes'); },
@@ -442,8 +445,8 @@ const api = {
   banMember(id, uid, on) { return call(on ? 'POST' : 'DELETE', `/communities/${id}/members/${uid}/ban`); },
   promoteMember(id, uid) { return call('POST', `/communities/${id}/members/${uid}/admin`); },
   communityPosts(id) { return call('GET', `/posts?scope=brasil&cat=tudo&community=${id}`); },
-  toggleLike(id, reaction, on) { return call('POST', `/posts/${id}/like`, { reaction, on }); }, /* on: true põe, false tira; repetir o mesmo pedido não muda nada */
-  addComment(id, text, anon, parent, cid) { return call('POST', `/posts/${id}/comments`, { text, anon, parent: parent || undefined, cid }); },
+  toggleLike(id, reaction, on, ad) { return call('POST', `/posts/${id}/like`, { reaction, on, ...(ad ? { ad } : {}) }); }, /* on: true põe, false tira; repetir o mesmo pedido não muda nada */
+  addComment(id, text, anon, parent, cid, ad) { return call('POST', `/posts/${id}/comments`, { text, anon, parent: parent || undefined, cid, ...(ad ? { ad } : {}) }); },
   niver() { return call('GET', '/aniversario'); },
   niverSalva(nasc) { return nasc ? call('PUT', '/aniversario', { nasc }) : call('DELETE', '/aniversario'); },
   termometro() { return call('GET', '/termometro'); },
@@ -470,7 +473,7 @@ const api = {
   reportComment(id, reason) { return call('POST', `/comments/${id}/report`, { reason }); },
   /* post completo (mesmo formato do feed), para a tela de post aberto */
   async post(id) { const r = await call('GET', `/posts?one=${encodeURIComponent(id)}`); return r.posts[0]; },
-  savePost(id) { return call('POST', `/posts/${id}/save`); },
+  savePost(id, ad) { return call('POST', `/posts/${id}/save`, ad ? { ad } : undefined); },
   saved(antes) { return call('GET', '/saved' + qs({ antes })); },
   suggestions() { return call('GET', '/suggestions'); },
   saveGostos(p) { return call('PUT', '/gostos', p); },
