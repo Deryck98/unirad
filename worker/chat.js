@@ -1,4 +1,5 @@
 /* Chat privado do UniRad (fase 1): conversas 1 a 1, editar/apagar, bloquear e denunciar. */
+import { EMOJI_RE, rxDoNum } from './reacoes.js';
 import { notify } from './notify.js';
 import { presenceFromRow, PRESENCE_COLS, quando } from './presence.js';
 import { VERDE, comVerde, temPlano, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
@@ -14,8 +15,6 @@ const SEND_PER_MIN = 20;
 const LAST = 150;             // no máximo, mensagens numa leitura (e janela do carimbo)
 const ABRE = 30;              // abrir a conversa traz só as 30 mais novas; as antigas vêm ao rolar para cima
 const NOVAS_MAX = 100;        // "só as novas": no máximo 100 por vez (mais que isso, o app relê as últimas)
-/* qualquer emoji único (com variações, tom de pele, bandeira); nada de texto */
-const EMOJI_RE = /^(?:\p{RI}\p{RI}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
 const IMG_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const ID_RE = /^[0-9a-f-]{36}$/;
 const STORY_TTL = 24 * 60 * 60 * 1000;
@@ -60,7 +59,7 @@ export async function sugeridos(env, me) {
         WHERE f.follower_id = ?1 AND f.status = 'ok' LIMIT 40)
       UNION ALL SELECT * FROM (SELECT c.user_id, 2 FROM comments c WHERE c.anon = 0 AND c.post_id IN
         (SELECT id FROM posts WHERE user_id = ?1 AND anon = 0 ORDER BY created_at DESC LIMIT 20) LIMIT 60)
-      UNION ALL SELECT * FROM (SELECT v.user_id, 2 FROM story_views v WHERE v.zap = 1 AND v.story_id IN
+      UNION ALL SELECT * FROM (SELECT v.user_id, 2 FROM story_views v WHERE v.zap > 0 AND v.story_id IN
         (SELECT id FROM stories WHERE user_id = ?1 AND anon = 0 ORDER BY created_at DESC LIMIT 10) LIMIT 60)
       UNION ALL SELECT * FROM (SELECT l.user_id, 1 FROM likes l WHERE l.post_id IN
         (SELECT id FROM posts WHERE user_id = ?1 AND anon = 0 ORDER BY created_at DESC LIMIT 20) LIMIT 80)
@@ -294,7 +293,7 @@ export async function chatApi(req, env, user, p, m, h) {
       sRefs.length ? env.DB.prepare(`SELECT s.id, s.user_id, s.text, s.bg, s.image, s.anon, s.created_at, s.post_id, u.name, u.avatar, u.is_private,
         (SELECT p.text FROM posts p WHERE p.id = s.post_id) AS p_text, (SELECT p.image FROM posts p WHERE p.id = s.post_id) AS p_image,
         ${P_AUTOR} AS p_author, (SELECT p.official FROM posts p WHERE p.id = s.post_id) AS p_ofc, ${P_AVATAR} AS p_av, (SELECT p.poll FROM posts p WHERE p.id = s.post_id) AS p_poll, CASE WHEN s.post_id IS NOT NULL THEN s.stickers END AS p_stk, (s.stickers LIKE '%"rev":1%') AS rev,
-        EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.user_id = ? AND v.zap = 1) AS zapped
+        (SELECT v.zap FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS zapped
         FROM stories s JOIN users u ON u.id = s.user_id WHERE s.id ${IN}`).bind(user.id, J(sRefs)).all() : none
     ]);
     for (const r of rep.results) byId.set(r.id, r);
@@ -330,7 +329,7 @@ export async function chatApi(req, env, user, p, m, h) {
       if (x.anon || x.created_at < Date.now() - STORY_TTL) { scards.set(x.id, { gone: true, why: 'expired' }); continue; }
       if (blk.has(x.user_id)) { scards.set(x.id, { gone: true, why: 'blocked' }); continue; }
       const ok = !(x.is_private && x.user_id !== user.id) || fol.has(x.user_id);
-      scards.set(x.id, !ok ? { gone: true, why: 'sprivate' } : { id: x.id, userId: x.user_id, name: x.name, avatar: x.avatar || '', text: x.post_id && !x.p_author ? '' : String(x.text || '').slice(0, 300), bg: x.bg, image: x.image || '', ...(x.rev ? { rev: 1 } : {}), t: x.created_at, zapped: !!x.zapped, postId: x.post_id || null, post: x.post_id && x.p_author ? { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll: enqDe(x.p_poll), ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) } : null, ...cartaoDe(x.p_stk) });
+      scards.set(x.id, !ok ? { gone: true, why: 'sprivate' } : { id: x.id, userId: x.user_id, name: x.name, avatar: x.avatar || '', text: x.post_id && !x.p_author ? '' : String(x.text || '').slice(0, 300), bg: x.bg, image: x.image || '', ...(x.rev ? { rev: 1 } : {}), t: x.created_at, zapped: x.zapped > 0, ...(x.zapped > 1 ? { zrx: rxDoNum(x.zapped) } : {}), postId: x.post_id || null, post: x.post_id && x.p_author ? { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll: enqDe(x.p_poll), ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) } : null, ...cartaoDe(x.p_stk) });
     }
     return json({
       ...head, more,

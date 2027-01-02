@@ -161,7 +161,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
   /* ================= PARTE 3: reação 😂 ================= */
   const P3 = (process.argv[3] || 'post,chat,status,comentario').split(',');
   const notifs = async (who) => (await api(who.pg, 'GET', '/api/notifications?full=1')).d.items || [];
-  const desenho = (sel) => (pg) => pg.evaluate((q) => { const e = document.querySelector(q); return !!(e && e.querySelector('svg.emj')); }, sel);
+  const desenho = (sel) => (pg) => pg.evaluate((q) => { const e = document.querySelector(q); return !!(e && e.querySelector('.emj')); }, sel);
   if (PARTES.includes('3') && P3.includes('post')) {
     const po = await api(Bp.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'regiao', anon: false, text: 'Post para reagir com haha ' + stamp });
     const pid = po.d.id;
@@ -172,10 +172,10 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
       await pg.$eval(bsel, (b) => b.scrollIntoView({ block: 'center' })); await sleep(300);
       await pg.$eval(bsel, (b) => b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
       await pg.waitForSelector('#rxpick', { timeout: 5000 });
-      const menu = await pg.evaluate(() => { const m = document.getElementById('rxpick'), r = m.getBoundingClientRect(), h = m.querySelector('[data-r="haha"]'); return { ops: [...m.querySelectorAll('[data-r]')].map((b) => b.dataset.r), svg: !!(h && h.querySelector('svg.emj')), cabe: r.left >= 0 && r.right <= innerWidth, nome: h ? h.textContent.trim() : '' }; });
-      check(`post (${tela}): segurar o raio mostra 😂 Haha (desenhado) logo depois do raio, inteiro na tela`, menu.ops[0] === 'raio' && menu.ops[1] === 'haha' && menu.svg && menu.cabe && menu.nome === 'Haha', JSON.stringify(menu));
+      const menu = await pg.evaluate(() => { const m = document.getElementById('rxpick'), r = m.getBoundingClientRect(), h = m.querySelector('[data-r="haha"]'); return { ops: [...m.querySelectorAll('[data-r]')].map((b) => b.dataset.r), svg: !!(h && h.querySelector('.emj')), cabe: r.left >= 0 && r.right <= innerWidth, nome: h ? h.textContent.trim() : '' }; });
+      check(`post (${tela}): segurar o raio mostra 😂 Haha (desenhado) na barra de 6, inteira na tela`, menu.ops.join() === 'raio,❤️,haha,👏,😮,apoio' && menu.svg && menu.cabe && menu.nome === 'Haha', JSON.stringify(menu));
       await pg.click('#rxpick [data-r="haha"]'); await sleep(900);
-      const bt = await pg.$eval(bsel, (b) => ({ em: !!b.querySelector('.rxem svg.emj'), n: b.textContent.trim(), on: b.classList.contains('liked'), lab: b.getAttribute('aria-label') }));
+      const bt = await pg.$eval(bsel, (b) => ({ em: !!b.querySelector('.rxem .emj'), n: b.textContent.trim(), on: b.classList.contains('liked'), lab: b.getAttribute('aria-label') }));
       check(`post (${tela}): botão mostra o 😂 desenhado e conta a reação`, bt.em && bt.on && /Haha/.test(bt.lab) && /^\d/.test(bt.n), JSON.stringify(bt));
       const db = rows(`SELECT reaction FROM likes WHERE post_id = '${pid}' AND user_id = '${A.id}'`);
       check(`post (${tela}): guardado como haha, uma reação só`, db.length === 1 && db[0].reaction === 'haha', JSON.stringify(db));
@@ -185,7 +185,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
         await pg.reload(); await pg.waitForFunction(() => !document.querySelector('.splash'), null, { timeout: 15000 }); await sleep(1500);
         await pg.$eval(`main article.post[data-pid="${pid}"] .qrn`, (e) => e.click());
         await pg.waitForSelector('#qrlist .qrrow', { timeout: 10000 }); await sleep(400);
-        const li = await pg.evaluate(() => [...document.querySelectorAll('#qrlist .qrrow')].map((r) => ({ t: r.textContent.trim().slice(0, 40), haha: !!r.querySelector('.qrrx svg.emj'), msg: !!r.querySelector('.qrmsg') })));
+        const li = await pg.evaluate(() => [...document.querySelectorAll('#qrlist .qrrow')].map((r) => ({ t: r.textContent.trim().slice(0, 40), haha: !!r.querySelector('.qrrx .emj'), msg: !!r.querySelector('.qrmsg') })));
         check('lista de quem reagiu: quem deu 😂 aparece com o 😂 desenhado; raio continua sem emoji', li.length === 2 && li.filter((x) => x.haha).length === 1 && li.find((x) => x.haha && /Heitor/.test(x.t)), JSON.stringify(li));
         await pg.goBack(); await sleep(500);
       }
@@ -209,7 +209,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
     const p2 = await c2.newPage(); p2.on('pageerror', (e) => erros.push(String(e)));
     await p2.goto(B + '/'); await p2.waitForFunction(() => !document.querySelector('.splash'), null, { timeout: 15000 }); await sleep(1200);
     await p2.click('.top [data-action="open-notifs"]'); await p2.waitForSelector('#gsheet .nrow', { timeout: 10000 }).catch(() => {}); await sleep(800);
-    const tx = await p2.evaluate(() => { const r = [...document.querySelectorAll('#gsheet .nrow .ntxt2')].find((e) => /reagiram com/.test(e.textContent) && e.querySelector('svg.emj')); return r ? r.textContent.replace(/\s+/g, ' ').trim().slice(0, 90) : ''; });
+    const tx = await p2.evaluate(() => { const r = [...document.querySelectorAll('#gsheet .nrow .ntxt2')].find((e) => /reagiram com/.test(e.textContent) && e.querySelector('.emj')); return r ? r.textContent.replace(/\s+/g, ' ').trim().slice(0, 90) : ''; });
     check('sino na tela: "Heitor ... reagiram com 😂 ao seu post", com o 😂 desenhado', /Heitor Sampaio/.test(tx) && /reagiram com\s+ao seu post/.test(tx), tx);
     await c2.close();
     /* bloqueio: quem está bloqueado não reage */
@@ -232,19 +232,19 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
       const pg = await c.newPage(); pg.on('pageerror', (e) => erros.push(String(e)));
       await pg.goto(B + '/?go=' + encodeURIComponent('chat:' + cid)); await pg.waitForSelector(`[data-action="chat-bub"][data-id="${mid}"]`, { timeout: 15000 }); await sleep(800);
       await pg.click(`[data-action="chat-bub"][data-id="${mid}"]`); await pg.waitForSelector('.rbar', { timeout: 5000 }); await sleep(300);
-      const bar = await pg.evaluate(() => { const b = document.querySelector('.rbar'), r = b.getBoundingClientRect(); const h = b.querySelector('[data-e="😂"]'); return { es: [...b.querySelectorAll('[data-e]')].map((x) => x.dataset.e), svg: !!(h && h.querySelector('svg.emj')), cabe: r.left >= 0 && r.right <= innerWidth }; });
-      check(`chat (${tela}): menu de reações tem o 😂 desenhado, inteiro na tela`, bar.es.length === 6 && bar.es[1] === '😂' && bar.svg && bar.cabe, JSON.stringify(bar));
+      const bar = await pg.evaluate(() => { const b = document.querySelector('.rbar'), r = b.getBoundingClientRect(); const h = b.querySelector('[data-e="😂"]'); return { es: [...b.querySelectorAll('[data-e]')].map((x) => x.dataset.e), svg: !!(h && h.querySelector('.emj')), cabe: r.left >= 0 && r.right <= innerWidth }; });
+      check(`chat (${tela}): menu de reações tem o 😂 desenhado, inteiro na tela`, bar.es.join() === '⚡,❤️,😂,👏,😮,🤝' && bar.svg && bar.cabe, JSON.stringify(bar));
       await pg.click('.rbar [data-e="😂"]'); await sleep(1200);
-      const rx = await pg.evaluate((id) => { const r = document.querySelector(`.rx[data-mid="${id}"] span[data-e="😂"]`); return !!(r && r.querySelector('svg.emj')); }, mid);
+      const rx = await pg.evaluate((id) => { const r = document.querySelector(`.rx[data-mid="${id}"] span[data-e="😂"]`); return !!(r && r.querySelector('.emj')); }, mid);
       check(`chat (${tela}): a reação aparece na mensagem com o 😂 desenhado`, rx);
       const db = rows(`SELECT emoji FROM msg_reactions WHERE message_id = '${mid}' AND user_id = '${A.id}'`);
       check(`chat (${tela}): guardada como 😂, uma por pessoa`, db.length === 1 && db[0].emoji === '😂', JSON.stringify(db));
       await api(A.pg, 'POST', `/api/chats/${cid}/messages/${mid}/react`, { emoji: '' });
       await c.close();
     }
-    /* a barra sempre tem o 😂, mesmo com outras 6 usadas antes */
+    /* "Suas reações", no topo do "+": sempre tem o 😂, mesmo com outras 6 usadas antes */
     const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
-    check('chat: 😂 fica na barra mesmo com 6 outras usadas antes', /q\.includes\('😂'\) \? q : \[\.\.\.q\.slice\(0, 5\), '😂'\]/.test(app));
+    check('chat: 😂 fica em "Suas reações" mesmo com 6 outras usadas antes', /q\.includes\('😂'\) \? q : \[\.\.\.q\.slice\(0, 5\), '😂'\]/.test(app));
   }
 
   if (PARTES.includes('3') && P3.includes('status')) {
@@ -256,7 +256,7 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
       const { c, pg } = await nova(tela, opt, 'claro');
       const g = await pg.evaluate((nome) => { const b = [...document.querySelectorAll('[data-action="st-open"]')].find((x) => (x.getAttribute('aria-label') || '').includes(nome)); return b ? b.dataset.g : null; }, 'Irene Lobato');
       await pg.click(`[data-action="st-open"][data-g="${g}"]`); await pg.waitForSelector('.stfoot [data-r="haha"]', { timeout: 10000 }); await sleep(500);
-      const ft = await pg.evaluate(() => { const f = document.querySelector('.stfoot'), h = f.querySelector('[data-r="haha"]'), z = f.querySelector('[data-r="raio"]'), i = f.querySelector('#strin'), r = f.getBoundingClientRect(); return { svg: !!h.querySelector('svg.emj'), lado: !!z && z.nextElementSibling === h, cabe: [...f.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= innerWidth + 0.5 && q.left >= -0.5; }), inp: i ? Math.round(i.getBoundingClientRect().width) : 999 }; });
+      const ft = await pg.evaluate(() => { const f = document.querySelector('.stfoot'), h = f.querySelector('[data-r="haha"]'), z = f.querySelector('[data-r="raio"]'), i = f.querySelector('#strin'), r = f.getBoundingClientRect(); return { svg: !!h.querySelector('.emj'), lado: !!z && z.nextElementSibling === h, cabe: [...f.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= innerWidth + 0.5 && q.left >= -0.5; }), inp: i ? Math.round(i.getBoundingClientRect().width) : 999 }; });
       check(`status (${tela}): botão 😂 desenhado ao lado do raio, tudo inteiro na tela`, ft.svg && ft.lado && ft.cabe && ft.inp >= 110, JSON.stringify(ft));
       await pg.click('.stfoot [data-r="haha"]'); await sleep(900);
       const on = await pg.evaluate(() => ({ h: document.querySelector('.stfoot [data-r="haha"]').classList.contains('on'), z: document.querySelector('.stfoot [data-r="raio"]').classList.contains('on') }));
@@ -299,11 +299,11 @@ const TELAS = [['iPhone 13', { ...devices['iPhone 13'] }], ['360 px', { ...devic
       const h0 = await pg.$eval(cb, (b) => Math.round(b.getBoundingClientRect().height));
       await pg.$eval(cb, (b) => b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
       await pg.waitForSelector('#rxpick', { timeout: 5000 });
-      const menu = await pg.evaluate(() => { const m = document.getElementById('rxpick'), r = m.getBoundingClientRect(); return { ops: [...m.querySelectorAll('[data-r]')].map((b) => b.dataset.r + ':' + b.dataset.action), svg: !!m.querySelector('[data-r="haha"] svg.emj'), cabe: r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; });
-      check(`comentário (${tela}): segurar o raio mostra só raio e 😂 (desenhado), inteiro na tela`, menu.ops.join() === 'raio:crx-pick,haha:crx-pick' && menu.svg && menu.cabe, JSON.stringify(menu));
+      const menu = await pg.evaluate(() => { const m = document.getElementById('rxpick'), r = m.getBoundingClientRect(); return { ops: [...m.querySelectorAll('[data-r]')].map((b) => b.dataset.r + ':' + b.dataset.action), svg: !!m.querySelector('[data-r="haha"] .emj'), cabe: r.left >= 0 && r.right <= innerWidth && r.top >= 0 }; });
+      check(`comentário (${tela}): segurar o raio mostra a mesma barra do post, inteira na tela`, menu.ops.join() === ['raio', '❤️', 'haha', '👏', '😮', 'apoio'].map((k) => k + ':crx-pick').join() && menu.svg && menu.cabe, JSON.stringify(menu));
       await sleep(650);
       await pg.click('#rxpick [data-r="haha"]'); await sleep(900);
-      const bt = await pg.$eval(cb, (b) => ({ em: !!b.querySelector('.rxem svg.emj'), n: b.textContent.trim(), on: b.classList.contains('liked'), h: Math.round(b.getBoundingClientRect().height) }));
+      const bt = await pg.$eval(cb, (b) => ({ em: !!b.querySelector('.rxem .emj'), n: b.textContent.trim(), on: b.classList.contains('liked'), h: Math.round(b.getBoundingClientRect().height) }));
       let db = rows(`SELECT reaction FROM comment_likes WHERE comment_id = '${cid}' AND user_id = '${A.id}'`);
       check(`comentário (${tela}): botão vira 😂 desenhado, conta 1, guardado como haha`, bt.em && bt.on && bt.n === '1' && db.length === 1 && db[0].reaction === 'haha', JSON.stringify({ bt, db }));
       check(`comentário (${tela}): o botão não muda de altura`, Math.abs(bt.h - h0) <= 1, `${h0} → ${bt.h}`);

@@ -4352,9 +4352,9 @@ function modalLink() {
     <button type="button" class="linkbtn" style="width:100%;margin-top:6px" data-action="copy-link" data-url="${esc(u)}">Copiar link</button>`);
 }
 /* o raio do comentário: rótulo e desenho (usados ao montar a lista e ao trocar só o botão) */
-const clHaha = (c) => c.liked && c.myRx === 'haha';
-const clRot = (c) => (clHaha(c) ? 'Sua reação: Haha' : 'Curtir comentário');
-const clDentro = (c) => `${clHaha(c) ? `<span class="rxem">${HAHA}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${(c.hahas || 0) > (clHaha(c) ? 1 : 0) ? `<i class="chs">${HAHA}</i>` : ''}</span>`;
+const clRx = (c) => (c.liked && c.myRx && c.myRx !== 'raio' ? c.myRx : null); /* a minha reação, quando não é o raio */
+const clRot = (c) => (clRx(c) ? `Sua reação: ${rxNome(clRx(c))}` : 'Curtir comentário');
+const clDentro = (c) => { const eu = clRx(c), mais = rxTopo(c.rx || (c.hahas ? { haha: c.hahas } : null), ['raio', eu], 2); return `${eu ? `<span class="rxem">${rxEmoji(eu)}</span>` : ic('bolt', 20)}<span>${c.likes || ''}${mais.length ? `<i class="chs">${mais.map(rxEmoji).join('')}</i>` : ''}</span>`; };
 /* full: post aberto (texto inteiro). Na janela de comentários, comentário longo mostra até 4 linhas e "ver mais". */
 function commentsList(p, full) {
   const api = Store.mode === 'api';
@@ -4381,7 +4381,7 @@ function commentsList(p, full) {
       <div class="cbody">${c === mel ? `<div class="dvs">${ic('check', 14)} Melhor resposta</div>` : ''}<div class="cmeta">${c.authorId ? `<button class="cname" data-action="view-user" data-id="${c.authorId}"><b>${esc(c.author)}</b>${selo(c)}</button>` : `<b>${esc(c.author)}</b>`} <span class="muted">· ${agoA(c)}</span></div>
         ${ctx(c)}${vendaAviso(c.text, c.official, true)}
         <div class="cacts">${api ? `<button data-action="reply" data-id="${c.id}" data-name="${esc(c.author)}">Responder</button>` : ''}${rs.length ? `<button data-action="toggle-replies" data-id="${c.id}">${ui.rep[c.id] ? 'Ocultar respostas' : `Ver ${rs.length} ${rs.length === 1 ? 'resposta' : 'respostas'}`}</button>` : ''}${dvPode && c === mel ? '<button type="button" class="dvm" data-action="dv-tira">Desmarcar</button>' : dvPode && !mel && !isRep && !c.mine ? `<button type="button" class="dvm" data-action="dv-melhor" data-id="${c.id}">${ic('check', 15)} Marcar como melhor</button>` : ''}</div></div>
-      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${c.liked && c.myRx === 'haha' ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${clRot(c)}">${clDentro(c)}</button>` : ''}</div>
+      <div class="ccol">${api ? `<button class="more cmore" data-action="menu-comment" data-pid="${p.id}" data-id="${c.id}" aria-label="Opções do comentário">${ic('dots', 18)}</button>` : ''}${api ? `<button class="clike ${c.liked ? 'liked' : ''}${clRx(c) ? ' chah' : ''}" data-action="like-comment" data-id="${c.id}" aria-label="${clRot(c)}">${clDentro(c)}</button>` : ''}</div>
     </div>${!isRep && ui.rep[c.id] ? rs.map((r) => one(r, true)).join('') : ''}`;
   };
   const mais = temMaisCom(p) ? botaoMais('com:' + p.id, { busy: !!p.cload, erro: p.cerro }, 'Ver mais comentários') : '';
@@ -4390,7 +4390,7 @@ function commentsList(p, full) {
 /* a fileira de emojis é uma só (comentários e janela de comentários do status): 8 na largura da tela, sem rolar de lado */
 const C_EMO = ['⚡', '☢️', '🩻', '❤️', '😂', '🙌', '🔥', '🦴'];
 const commentForm = (p) => `${ui.cFigOpen === p.id ? figTray('cmt') : ''}<form class="cform" data-form="comment" data-id="${p.id}" novalidate>
-      <div class="replybar" id="replybar" hidden></div><div class="qemojis" role="group" aria-label="Emojis rápidos">${C_EMO.map((e)=>`<button type="button" data-action="quick-emoji" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div>
+      <div class="replybar" id="replybar" hidden></div><div class="qemojis" role="group" aria-label="Emojis rápidos">${C_EMO.map((e)=>`<button type="button" data-action="quick-emoji" data-e="${e}" aria-label="Comentar ${e}">${fx(e)}</button>`).join('')}</div>
       <div class="cinput">${atuOn() ? `<span class="avofc avsm">${logo(28, 'cf')}</span>` : avatar(ui.user.name, ui.user.avatar, 'sm')}
         <div class="cfield">${wide() ? '<input' : '<textarea rows="1"'} name="t" id="cin" maxlength="${COMENTARIO_MAX}" placeholder="Comentar…" aria-label="Escreva um comentário" autocomplete="off" enterkeyhint="send">${wide() ? '' : '</textarea>'}${atuOn() ? '<span class="canon cofc" role="status">Como UniRad</span>' : `<button type="button" class="canon ${ui.cAnon ? 'on' : ''}" id="canon" data-action="toggle-canon">anônimo</button>`}</div>${Store.mode === 'api' ? `<button type="button" class="cfigb" data-action="cmt-fig" data-id="${p.id}" aria-label="Figurinhas" aria-expanded="${ui.cFigOpen === p.id}">${ic('smile', 22)}</button>` : ''}
         <button class="csend" type="submit" aria-label="Enviar comentário">${ic('send', 22)}</button></div><div class="ccnt" id="ccnt" aria-live="polite" hidden></div></form>`;
@@ -5050,7 +5050,7 @@ function modalStory() {
   const enq = stTemEnq(s) && (sk.items || []).find((x) => x.k === 'poll'), vt = s.votes && s.votes.voters;
   const resH = s.mine && enq && s.votes && s.votes.n ? `<b>Resultados da enquete</b>${enq.ops.map((o, j) => `<div class="stres"><span>${esc(o)}</span><i><i style="width:${s.votes.pct[j] || 0}%"></i></i><small>${s.votes.pct[j] || 0}% · ${s.votes.n[j] || 0} ${s.votes.n[j] === 1 ? 'voto' : 'votos'}</small></div>`).join('')}${s.image && !s.postId ? '<button type="button" class="btn stresbtn" data-action="st-res-share">Compartilhar resultados</button>' : ''}` : '';
   const votH = s.mine && enq ? `${resH}<b>Votantes</b>${!vt ? espera('stenq' + s.id) : vt.map((v) => `<div class="stv-row stvt"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span><span class="stvop">${esc(enq.ops[v.opt] || '')}</span></div>`).join('') || '<p class="muted small">Ninguém votou ainda.</p>'}` : '';
-  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${s.mine ? svNumeros(sv.numeros) : ''}${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? espera('stviews') : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.haha ? `<span class="zp">${HAHA}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
+  const panel = sv.panel ? `<div class="stpanel"><div class="grab"><i></i></div>${s.mine ? svNumeros(sv.numeros) : ''}${stSldPainel(s)}${votH}${stAskPainel(s)}${stComPainel(s)}<b>Quem viu</b>${!sv.viewers ? espera('stviews') : sv.viewers.map((v) => `<div class="stv-row"${tapU(v.id, v.name)}>${avatar(v.name, v.avatar, 'sm')}<span>${nomeSelo(v.name, v)}</span>${v.rx && v.rx !== 'raio' ? `<span class="zp">${rxEmoji(v.rx)}</span>` : v.zap ? `<span class="zp">${ic('bolt', 14)}</span>` : ''}<small class="muted">${ago(v.t)}</small></div>`).join('') || '<p class="muted small">Ninguém viu ainda.</p>'}<button class="btn out" data-action="st-views">Fechar</button></div>` : '';
   /* celular: fundo desfocado da própria imagem (fora e dentro da moldura 9:16); no computador fica escondido */
   const bimg = s.image || (pc && pc.image), blur = bimg ? `<img class="stblur" src="${thumbUrl(bimg)}" alt="" aria-hidden="true" decoding="async">` : '';
   return `<div class="overlay stv${s.video ? ' tv' : ''}" id="stv"><div class="stwrap sb${s.image ? 'x' : s.bg}">${blur}<div class="stprog">${bars}</div>
@@ -5744,7 +5744,7 @@ function stCJanLista(s) {
   return `<b class="stcjt">Comentários</b>${l.map((c) => `<div class="stcjrow">${stcAv(c)}<span><b>${esc(c.name)}${selo(c)}</b>${esc(c.text)}</span>${stComApagar(s, c)}</div>`).join('')}`;
 }
 function stCJanHtml(s) {
-  return `<div class="stcfora" data-action="st-cjan-x" aria-hidden="true"></div><div class="stcjan" id="stcjan" role="dialog" aria-modal="true" aria-label="Comentários"><div class="grab"><i></i></div><div class="stcjl" id="stcjl">${stCJanLista(s)}</div>${s.mine ? '' : `<div class="stcjemo qemojis" role="group" aria-label="Emojis rápidos">${C_EMO.map((e) => `<button type="button" data-action="st-cjan-emo" data-e="${e}" aria-label="Comentar ${e}">${e}</button>`).join('')}</div><div class="stcjf">${avatar(ui.user.name, ui.user.avatar, 'sm')}<input id="stcjin" type="text" maxlength="${STCOM_MAX}" placeholder="Adicione um comentário" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button type="button" class="stcjenv" data-action="st-cjan-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`}</div>`;
+  return `<div class="stcfora" data-action="st-cjan-x" aria-hidden="true"></div><div class="stcjan" id="stcjan" role="dialog" aria-modal="true" aria-label="Comentários"><div class="grab"><i></i></div><div class="stcjl" id="stcjl">${stCJanLista(s)}</div>${s.mine ? '' : `<div class="stcjemo qemojis" role="group" aria-label="Emojis rápidos">${C_EMO.map((e) => `<button type="button" data-action="st-cjan-emo" data-e="${e}" aria-label="Comentar ${e}">${fx(e)}</button>`).join('')}</div><div class="stcjf">${avatar(ui.user.name, ui.user.avatar, 'sm')}<input id="stcjin" type="text" maxlength="${STCOM_MAX}" placeholder="Adicione um comentário" enterkeyhint="send" autocomplete="off" aria-label="Comentário no status"><button type="button" class="stcjenv" data-action="st-cjan-env" aria-label="Publicar comentário">${ic('send', 18)}</button></div>`}</div>`;
 }
 function stCJanPinta(s) {
   const l = document.getElementById('stcjl'); if (!l) return;
@@ -5885,7 +5885,7 @@ function stAdesFit() {
    (o mesmo histórico das reações do app; nada vai para o banco); sem histórico: 😂 😮 😍 😢. O raio fica fora: é a reação, ao lado da barra */
 const STQ_FIXOS = ['☢️', '💀', '😂'], STQ_PADRAO = ['😂', '😮', '😍', '😢'];
 const stqLista = () => [...STQ_FIXOS, ...[...new Set([...rxHist(), ...STQ_PADRAO])].filter((e) => !STQ_FIXOS.includes(e) && e !== '⚡' && /\p{Extended_Pictographic}/u.test(e)).slice(0, 3)];
-const stqHtml = () => stqLista().map((e) => `<button type="button" data-action="st-quick" data-e="${e}" aria-label="Responder com ${e}">${e}</button>`).join('');
+const stqHtml = () => stqLista().map((e) => `<button type="button" data-action="st-quick" data-e="${e}" aria-label="Responder com ${e}">${fx(e)}</button>`).join('');
 /* celular: moldura 9:16 de ponta a ponta. A altura da tela é medida sem teclado e guardada: com o teclado aberto a moldura
    não sobe, não desce e não encolhe; a barra e os emojis ficam por cima. Teclado fechado (até pelo voltar do aparelho):
    o campo perde o foco e os emojis somem. No computador nada disso vale (a moldura ocupa a janela, como antes). */
@@ -5912,7 +5912,7 @@ function stLayout() {
 function stFlutua(e) {
   const cv = document.getElementById('stcanvas'); if (!cv) return;
   const r = cv.getBoundingClientRect(), d = document.createElement('div'), vh = window.innerHeight;
-  d.className = 'stflut'; d.textContent = e; d.setAttribute('aria-hidden', 'true');
+  d.className = 'stflut'; d.innerHTML = fx(e); d.setAttribute('aria-hidden', 'true');
   d.style.left = Math.round(r.left + r.width / 2) + 'px'; d.style.top = Math.round((Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2) + 'px';
   document.body.appendChild(d); setTimeout(() => d.remove(), 1050);
 }
@@ -8858,7 +8858,7 @@ function modalCfg() {
       <a class="lrow" href="privacidade.html" target="_blank" rel="noopener"><span>Política de Privacidade</span>${ic('chev', 18)}</a>
       ${api && celular() ? row('sabe-ver', 'Ver a curiosidade de hoje') : ''}
       ${row('cred-img', 'Créditos das imagens')}
-    </div>
+    </div><p class="muted small cfgcred">Emojis: Fluent Emoji, © Microsoft, <a href="fig/rx/LICENSE.txt" target="_blank" rel="noopener">licença MIT</a>.</p>
 <h4 class="cfgg">Conta</h4><div class="list cfglist">
       ${row('logout', 'Sair')}
       ${row('ask-delete', 'Apagar minha conta e meus dados', 'danger')}
@@ -8904,8 +8904,10 @@ function screenProfile() {
 /* ---------- chat privado ---------- */
 const REACTS = ['❤️', '😂', '🩻', '⚡', '🦴', '☢️', '👏'];
 const HAHA_N = ['haha', 'chaha', 'hahastory'];
-/* status: raio e 😂 lado a lado (uma reação por pessoa: tocar na outra troca, tocar na mesma tira) */
-const stRx = (s) => (rxVivo('st', s), `<button class="stzap ${s.zapped && s.zrx !== 'haha' ? 'on' : ''}" data-action="st-zap" data-r="raio" aria-label="Reagir com raio">${ic('bolt', 22)}</button>`); /* o 😂 fica na grade de emojis de "Enviar mensagem" */
+/* status: tocar dá o raio (ou tira a reação que já tem); segurar abre a barra. O botão mostra a minha reação */
+const stRxDentro = (s) => { const r = stDe(s); return r && r !== 'raio' ? `<span class="rxem">${rxEmoji(r)}</span>` : ic('bolt', 22); };
+const stRxRot = (s) => { const r = stDe(s); return r && r !== 'raio' ? `Sua reação: ${rxNome(r)}` : 'Reagir com raio'; };
+const stRx = (s) => (rxVivo('st', s), `<button class="stzap${s.zapped ? ' on' : ''}${s.zapped && s.zrx ? ' stemj' : ''}" data-action="st-zap" data-r="${stDe(s) || 'raio'}" aria-label="${stRxRot(s)}">${stRxDentro(s)}</button>`);
 const RXH = 'unirad_rxhist';
 const rxHist = () => { try { const l = JSON.parse(localStorage.getItem(RXH) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 function rxUsed(e) { try { localStorage.setItem(RXH, JSON.stringify([e, ...rxHist().filter((x) => x !== e)].slice(0, 12))); } catch { /* ignorado */ } }
@@ -8935,8 +8937,10 @@ const EMOJI_KW = {
 };
 const EMOJI_TABS = [['🕒', 'Recentes'], ['😀', 'Rostos'], ['👍', 'Gestos'], ['❤️', 'Corações'], ['🩻', 'Saúde e trabalho'], ['🎉', 'Comemorar'], ['🍀', 'Natureza e comida'], ['💡', 'Outros']];
 const normEm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-const emBtn = (action, e) => `<button type="button" data-action="${action}" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`;
-const emSec = (id, title, list, action) => list.length ? `<h4 class="emcat" id="${id}">${title}</h4><div class="emgrid">${list.map((e) => emBtn(action, e)).join('')}</div>` : '';
+const emBtn = (action, e) => `<button type="button" data-action="${action}" data-e="${e}" aria-label="Reagir ${e}">${action === 'sx-emo-ok' ? emo(e) : fx(e)}</button>`;
+/* no status a reação é guardada como número: bandeira e emoji composto ficam de fora */
+const emVale = (action, l) => (action === 'rx-um' ? l.filter((e) => [...e.replace(/\uFE0F/g, '')].length === 1) : l);
+const emSec = (id, title, l, action, list = emVale(action, l)) => list.length ? `<h4 class="emcat" id="${id}">${title}</h4><div class="emgrid">${list.map((e) => emBtn(action, e)).join('')}</div>` : '';
 function emojiGridHtml(action) {
   const rec = rxHist().slice(0, 21);
   return emSec('emsec-0', 'Suas reações', rxQuick(), action) + emSec('emsec-r', 'Recentes', rec, action)
@@ -8949,7 +8953,8 @@ function emojiSearchHtml(q, action) {
     if (seen.has(e)) return;
     if (normEm(n).includes(t) || normEm(EMOJI_KW[e] || '').includes(t) || e === q.trim()) { seen.add(e); out.push(e); }
   }));
-  return out.length ? `<div class="emgrid">${out.map((e) => emBtn(action, e)).join('')}</div>` : '<p class="muted center" style="padding:24px 8px">Nenhum emoji encontrado.</p>';
+  const vale = emVale(action, out);
+  return vale.length ? `<div class="emgrid">${vale.map((e) => emBtn(action, e)).join('')}</div>` : '<p class="muted center" style="padding:24px 8px">Nenhum emoji encontrado.</p>';
 }
 function emojiPickerHtml(action) {
   return `<div class="emsearch">${ic('search', 18)}<input id="emq" type="search" placeholder="Pesquisar" autocomplete="off" enterkeyhint="search"></div>
@@ -9107,13 +9112,13 @@ function stReHtml(m, t) {
   const lab = m.mine ? (reac ? 'Você reagiu ao status' : 'Você respondeu ao status') : (reac ? 'Reagiu ao seu status' : 'Respondeu ao seu status');
   const th = !so || so.gone ? '<span class="strth gone"><i>Status indisponível</i></span>'
     : `<button type="button" class="strth sb${so.image ? 'x' : so.bg}" data-action="chat-story" data-id="${m.id}" aria-label="Abrir o status">${so.image ? `<img${stRevCl(so)} src="${thumbUrl(so.image)}" alt="" loading="lazy">` : `<span class="strtx">${esc((so.post ? so.post.text : so.text).slice(0, 80))}</span>`}</button>`;
-  const emo = reac ? `<span class="stremo${raio ? ' raio' : ''}" aria-label="${raio ? 'Raio' : esc(m.text)}">${raio ? ic('bolt', 40) : esc(m.text.trim())}</span>` : '';
+  const emo = reac ? `<span class="stremo${raio ? ' raio' : ''}" aria-label="${raio ? 'Raio' : esc(m.text)}">${raio ? ic('bolt', 40) : fx(m.text.trim())}</span>` : '';
   const corpo = `<div class="stre ${m.mine ? 'me' : 'ot'}" data-action="chat-bub" data-id="${m.id}" role="button" tabindex="0"><small class="strl">${lab}</small><div class="strw">${th}${emo}</div>${reac ? '' : `<div class="bub ${m.mine ? 'me' : 'ot'} strb"><span class="bt">${esc(m.text)}</span></div>`}<small class="strh">${hm(m.t)}${m.mine ? msgTick(m, t) : ''}</small></div>`;
   return m.mine ? corpo : `<div class="brow strow">${t.other.id ? `<button type="button" class="bav" data-action="view-user" data-id="${t.other.id}" aria-label="Ver perfil de ${esc(fname(t.other.name))}">${chatAv(t.other, 'sm')}</button>` : '<span class="bav"></span>'}${corpo}</div>`;
 }
 function rxRowHtml(m) {
   if (!m.reactions || !m.reactions.length) return '';
-  return `<div class="rx ${m.mine ? 'me' : 'ot'}" data-mid="${esc(m.id)}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}" data-e="${esc(r.e)}">${emo(r.e)}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
+  return `<div class="rx ${m.mine ? 'me' : 'ot'}" data-mid="${esc(m.id)}">${m.reactions.map((r) => `<span class="${r.e === m.myReaction ? 'on' : ''}" data-e="${esc(r.e)}">${fx(r.e)}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}</div>`;
 }
 /* troca só a linha de reações de uma mensagem; anima a reação nova (se pedido) */
 function patchMsgRx(m, popE) {
@@ -9213,11 +9218,19 @@ function cmenuSheet() {
   const m = c.cur.msgs.find((x) => x.id === mn.id); if (!m) return '';
   const canEdit = m.mine && Date.now() - m.t <= (c.cur.editMin || 15) * 60000 && c.cur.canSend;
   if (mn.more && c.cur.canSend) return sheet('Reagir', emojiPickerHtml('cm-react'));
-  const bar = c.cur.canSend ? `<div class="rbar">${rxQuick().map((e) => `<button class="${m.myReaction === e ? 'on' : ''}" data-action="cm-react" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`).join('')}<button class="rmore" data-action="cm-more" aria-label="Mais reações">${ic('plus', 22)}</button></div>` : '';
-  return sheet('Mensagem', `${bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${!m.deleted && !c.cur.pedido && (m.text || m.image || m.fig || m.card || m.post || m.story) ? it('cm-fwd', 'share', 'Encaminhar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : c.cur.other.official ? '' : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
+  const bar = c.cur.canSend ? `<div class="rbar${wide() ? '' : ' solta'}" role="group" aria-label="Reagir" data-stop="1">${rxBarra('cm-react', '', m.myReaction ? rxKey(m.myReaction) : '', 'cm-more')}</div>` : '', solta = bar && !wide();
+  const h = sheet('Mensagem', `${solta ? '' : bar}<div class="list">${m.image ? `<button class="lrow" data-action="chat-zoom" data-src="${imgUrl(m.image)}"><span>${ic('camera', 18)} Ver foto</span></button>` : ''}${c.cur.canSend ? it('cm-reply', 'send', 'Responder') : ''}${m.text ? it('cm-copy', 'copy', 'Copiar') : ''}${!m.deleted && !c.cur.pedido && (m.text || m.image || m.fig || m.card || m.post || m.story) ? it('cm-fwd', 'share', 'Encaminhar') : ''}${m.mine ? (canEdit && m.text && !m.card ? it('cm-edit', 'edit', 'Editar') : '') + it('cm-delete', 'trash', 'Apagar', 'danger') : c.cur.other.official ? '' : it('cm-report', 'flag', 'Denunciar', 'danger')}</div>${m.mine && !canEdit && m.text ? `<p class="muted small" style="margin:8px 2px 0">Só dá para editar até ${c.cur.editMin || 15} minutos depois de enviar.</p>` : ''}`);
+  return solta ? h.replace(/<\/div>$/, () => bar + '</div>') : h; /* celular: a barra flutua perto da mensagem (cmBarra) */
 }
 function chatScrollEnd() { const e = document.getElementById('chmsgs'); if (e) e.scrollTop = e.scrollHeight; }
-function chatAfterRender() { chatAposRender(); if (!wide()) chAposRender(); }
+/* celular: a barra fica logo acima da mensagem tocada, sempre acima da janela de opções */
+function cmBarra() {
+  const b = document.querySelector('.rbar'); if (!b) return; rxDesliza(b); if (!b.classList.contains('solta')) return;
+  const s = document.getElementById('gsheet'), m = chatState().menu, l = m && document.querySelectorAll(`#chmsgs [data-action="chat-bub"][data-id="${CSS.escape(m.id)}"]`), r = l && l.length ? l[0].getBoundingClientRect() : null, W = b.offsetWidth;
+  b.style.left = Math.max(8, Math.min(window.innerWidth - W - 8, r ? (l[0].matches('.me') ? r.right - W : r.left) : 8)) + 'px';
+  b.style.top = Math.max(60, Math.min(r ? r.top - b.offsetHeight - 10 : 1e5, window.innerHeight - s.offsetHeight - b.offsetHeight - 26)) + 'px';
+}
+function chatAfterRender() { cmBarra(); chatAposRender(); if (!wide()) chAposRender(); }
 function chatAposRender() {
   if (ui.modal !== 'chat' && ui.modal !== 'cmenu') return;
   const c = chatState(), inp = document.getElementById('chin');
@@ -9435,7 +9448,7 @@ function cptDoChat() {
 }
 function cptBarra() {
   const x = cptDoChat(); if (!x) return ''; const { t, m } = x;
-  return `<div class="shresp" id="shresp"><textarea id="shRes" rows="1" maxlength="1000" placeholder="Responder a ${esc(fname(t.other.name))}…" aria-label="Responder a ${esc(t.other.name)} na conversa"></textarea><span class="shrxs">${['❤️', '😂', '😮'].map((e) => `<button type="button" class="${m.myReaction === e ? 'on' : ''}" data-action="cpt-rx" data-e="${e}" aria-label="Reagir ${e}">${emo(e)}</button>`).join('')}<button type="button" data-action="cpt-rxmais" aria-label="Mais reações">${ic('plus', 22)}</button></span><button type="button" class="chsend" data-action="cpt-resp" aria-label="Enviar resposta">${ic('send', 21)}</button></div>`;
+  return `<div class="shresp" id="shresp"><textarea id="shRes" rows="1" maxlength="1000" placeholder="Responder a ${esc(fname(t.other.name))}…" aria-label="Responder a ${esc(t.other.name)} na conversa"></textarea><span class="shrxs">${['❤️', '😂', '😮'].map((e) => `<button type="button" class="${m.myReaction === e ? 'on' : ''}" data-action="cpt-rx" data-e="${e}" aria-label="Reagir ${e}">${fx(e)}</button>`).join('')}<button type="button" data-action="cpt-rxmais" aria-label="Mais reações">${ic('plus', 22)}</button></span><button type="button" class="chsend" data-action="cpt-resp" aria-label="Enviar resposta">${ic('send', 21)}</button></div>`;
 }
 function cptPintaBarra() { const b = document.getElementById('shresp'), h = b && cptBarra(); if (h) b.outerHTML = h; }
 /* tocou em comentar (ou em responder um comentário): o campo de comentário toma o lugar da barra */
@@ -9497,7 +9510,7 @@ function reactNow(cid, m, e, opt = {}) {
   const sv = m.myReaction || null, want = sv === e ? null : e; msgPoe(m, want); if (want) vibra();
   const anim = want && !reduceMotion(), vale = () => (m.myReaction === e ? e : '');
   const to = anim && opt.from ? rxTargetRect(m) : null;
-  if (to) flyEmoji(opt.from, emo(e), { querySelector: () => null, getBoundingClientRect: () => to }, () => patchMsgRx(m, vale()));
+  if (to) { const w = patchMsgRx(m, vale()); rxAnima(e, (w && w.querySelector(`[data-e="${CSS.escape(e)}"]`)) || to, opt.from); }
   else if (anim && opt.burst) setTimeout(() => patchMsgRx(m, vale()), 160);
   else patchMsgRx(m, anim ? e : '');
   return rxManda(rxK('msg', m.id), sv, want, (x, on) => Store.chatReact(cid, m.id, on ? x : ''), (x) => { msgPoe(m, x); patchMsgRx(m, ''); }, () => {
@@ -10758,11 +10771,11 @@ function modalPeople() {
 const ustatsHtml = (u) => `<div class="ustats"><button type="button" data-action="u-posts"><b>${nAbr(u.posts)}</b><span>${rotPub(u.posts, 'posts')}</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="followers"><b id="ufollowers">${nAbr(u.followers)}</b><span>seguidores</span></button><button type="button" data-action="u-list" data-id="${u.id}" data-t="following"><b>${nAbr(u.following)}</b><span>seguindo</span></button></div>`;
 /* ---- Quem deu raio: só carrega quando abre, de 30 em 30; anônimo nunca tem nome, foto, perfil nem mensagem ---- */
 const rxWord = (n, rx) => { const only = !Object.keys(rx || {}).some((k) => k !== 'raio' && rx[k] > 0); return `${n} ${only ? (n === 1 ? 'raio' : 'raios') : (n === 1 ? 'reação' : 'reações')}`; };
-const lkRxs = (rx) => { const ks = Object.keys(rx || {}).filter((k) => rx[k] > 0); return ks.some((k) => k !== 'raio') ? ks.map((k) => `<span class="qrrx">${rxEmoji(k)}</span>`).join('') : ''; };
+const lkRxs = (rx) => { const ks = rxTopo(rx, [], 12); return ks.some((k) => k !== 'raio') ? ks.map((k) => `<span class="qrrx">${rxEmoji(k)}</span>`).join('') : ''; };
 function likersRows() {
   const d = ui.lk; if (!d || !d.people) return espera('likers');
   if (!d.people.length) return `<p class="muted small center pad8">${d.q ? 'Ninguém com esse nome.' : 'Ninguém deu raio ainda.'}</p>`;
-  const em = (x) => (x.rx && x.rx !== 'raio' ? `<span class="qrrx" aria-label="${(RX.find((r) => r[0] === x.rx) || RX[0])[2]}">${rxEmoji(x.rx)}</span>` : '');
+  const em = (x) => (x.rx && x.rx !== 'raio' ? `<span class="qrrx" aria-label="${rxNome(x.rx)}">${rxEmoji(x.rx)}</span>` : '');
   const sub = (x) => `${esc(x.role || '')}${x.region ? ' · ' + esc(regionLabel(x.region).split(' · ')[0]) : ''}`;
   return d.people.map((x, i) => x.anon
     ? `<div class="frow ulrow qrrow"><div class="avatar sm">${ic('user', 18)}</div><span class="fname"><b>${esc(x.name)}</b><small class="muted">Perfil anônimo</small></span>${em(x)}</div>`
@@ -10971,9 +10984,16 @@ function modalPost() {
 
 const CCOL = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#ca8a04', '#475569'];
 const cbadge = (c, big) => `<div class="cbadge ${big ? 'big' : ''}" style="background:${CCOL[c.color % 8]}">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</div>`;
-/* 😂 desenhado aqui (e não pela fonte do aparelho): fica igual no Android e no iPhone */
-const HAHA = '<svg class="emj" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#ffcc4d"/><path d="M8.6 14.2q3.2-4.2 6.4 0M21 14.2q3.2-4.2 6.4 0" fill="none" stroke="#664500" stroke-width="2.3" stroke-linecap="round"/><path d="M8.4 19.4h19.2q-.4 9.4-9.6 9.4t-9.6-9.4z" fill="#664500"/><path d="M10.6 20.8h14.8q-.6 2.6-7.4 2.6t-7.4-2.6z" fill="#fff"/><path d="M12 26q6 3.4 12 0q-2.4 2.8-6 2.8T12 26z" fill="#ff7892"/><path d="M4.2 13.6q-3 5.4-.6 8.2q2.8 2 4.6-.8q1.2-3.4-4-7.4zM31.8 13.6q3 5.4.6 8.2q-2.8 2-4.6-.8q-1.2-3.4 4-7.4z" fill="#5dadec"/></svg>';
-/* emoji de reação para pôr na tela: o 😂 vira o desenho; os outros ficam como texto */
+/* EMOJIS DAS REAÇÕES: Fluent Emoji 3D (Microsoft, licença MIT em fig/rx/LICENSE.txt). Só nas reações: no texto de posts, comentários e
+   mensagens fica o emoji do aparelho. Os que não estão aqui também. "anima" = tem o arquivo -anima.webp, baixado só ao escolher. */
+const FX = { '❤': ['amei', 1], '😂': ['haha', 1], '👏': ['palmas', 1], '😮': ['uau', 1], '🤝': ['apoio', 1], '🔥': ['fogo', 1], '🙏': ['maos', 1], '😢': ['triste', 1], '☢': ['radiacao'], '🩻': ['raiox'], '🦴': ['osso'], '💀': ['caveira'], '🙌': ['viva'] };
+const fxDe = (e) => { const k = String(e).replace(/\uFE0F/g, ''); return Object.hasOwn(FX, k) ? FX[k] : null; };
+const RAIO = '<svg class="emj rxraio" viewBox="0 0 24 24" role="img" aria-label="Raio"><path d="M13 3v7h6l-8 11v-7H5z"/></svg>';
+/* o emoji de uma reação: o ⚡ do UniRad, a imagem ou, se não houver, o do aparelho */
+const fx = (e) => { const f = fxDe(e); return e === '⚡' ? RAIO : f ? `<img class="emj" data-fx src="/fig/rx/${f[0]}.webp" alt="${e}" width="160" height="160" draggable="false">` : esc(e); };
+/* a imagem não carregou: entra o emoji do aparelho no lugar */
+document.addEventListener('error', (ev) => { const i = ev.target; if (i && i.matches && i.matches('img[data-fx]')) { const t = document.createElement('span'); t.className = 'fxt'; t.textContent = i.alt; i.replaceWith(t); } }, true);
+const HAHA = fx('😂');
 /* quem assiste toca na figurinha da radiologia e ela "explode" em miniaturas dela mesma */
 function radBoom(lay) {
   const img = lay.querySelector('.radfig'); if (!img) return;
@@ -10994,20 +11014,27 @@ function radBoom(lay) {
   if (!lay || !lay.querySelector('.radfig')) return;
   ev.stopPropagation(); if (t === 'click') radBoom(lay);
 }, true));
+/* adesivo de emoji e deslizante do status: só o 😂 é imagem; os outros ficam como texto */
 const emo = (e) => (e === '😂' ? HAHA : /^rad:[a-z]{2,12}$/.test(e) ? `<img class="radfig" src="/fig/rad/${e.slice(4)}.svg" alt="${esc(radNome(e.slice(4)))}" draggable="false">` : esc(e));
-const RX = [['raio', '⚡', 'Raio'], ['haha', HAHA, 'Haha'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
-const rxEmoji = (k) => (RX.find((r) => r[0] === k) || RX[0])[1];
+/* as reações: [como fica guardada, emoji, nome]. As 6 primeiras são as da barra; as outras do "+" ficam guardadas com o próprio emoji */
+const RX = [['raio', '⚡', 'Raio'], ['❤️', '❤️', 'Amei'], ['haha', '😂', 'Haha'], ['👏', '👏', 'Palmas'], ['😮', '😮', 'Uau'], ['apoio', '🤝', 'Apoio'], ['util', '💡', 'Útil'], ['revolta', '😠', 'Revoltante']];
+const rxChar = (k) => { const r = RX.find((x) => x[0] === k); return r ? r[1] : /^\p{Extended_Pictographic}|^\p{RI}/u.test(k || '') ? k : '⚡'; };
+const rxNome = (k) => (RX.find((x) => x[0] === k) || [0, 0, rxChar(k)])[2];
+const rxKey = (e) => (RX.find((x) => x[1] === e) || [e])[0];
+const rxEmoji = (k) => fx(rxChar(k));
+/* as mais dadas, da maior para a menor (rx = { reação: quantas }) */
+const rxTopo = (rx, fora, n) => Object.keys(rx || {}).filter((k) => rx[k] > 0 && !fora.includes(k)).sort((a, b) => rx[b] - rx[a]).slice(0, n);
 /* leitor de tela: diz se está marcado e a contagem (o número na tela não é lido sozinho) */
 const nLabel = (n, um, varios) => (n ? `${n} ${n === 1 ? um : varios}` : `nenhum${um === 'reação' ? 'a' : ''} ${um}`);
-function likeLabel(p) { const r = p.liked ? (RX.find((x) => x[0] === p.myRx) || RX[0])[2] : ''; return `${r ? `Sua reação: ${r}` : 'Reagir'}, ${nLabel(p.likes || 0, 'reação', 'reações')}`; }
+function likeLabel(p) { const r = p.liked ? rxNome(p.myRx || 'raio') : ''; return `${r ? `Sua reação: ${r}` : 'Reagir'}, ${nLabel(p.likes || 0, 'reação', 'reações')}`; }
 function cmLabel(p) { return `Comentários, ${nLabel(cTotal(p), 'comentário', 'comentários')}`; }
 function shLabel(p) { return `${p.reposted ? 'Compartilhado por você' : 'Compartilhar'}, ${nLabel(p.reposts || 0, 'compartilhamento', 'compartilhamentos')}`; }
 const rxIcon = (p) => (p.liked && p.myRx && p.myRx !== 'raio') ? `<span class="rxem">${rxEmoji(p.myRx)}</span>` : ic('bolt', 21);
 /* tocar no número de raios abre "Quem deu raio" (o botão continua dando raio; segurar continua abrindo as reações) */
 const likeNum = (p) => (p.likes && Store.mode === 'api' && !String(p.id).startsWith('tmp') ? `<span class="qrn" data-action="likers" data-id="${esc(p.id)}" role="button" aria-label="Ver quem reagiu">${p.likes}</span>` : `<span>${p.likes || ''}</span>`);
-const rxSummary = (p) => { const k = Object.keys(p.rx || {}).filter((x) => p.rx[x] > 0 && x !== 'raio' && !(p.liked && x === p.myRx)); return k.length ? `<span class="rxs" data-action="likers" data-id="${esc(p.id)}" role="button" aria-label="Ver quem reagiu">${k.map(rxEmoji).join('')}</span>` : ''; };
+const rxSummary = (p) => { const k = rxTopo(p.rx, ['raio', p.liked ? p.myRx : ''], 3); return k.length ? `<span class="rxs" data-action="likers" data-id="${esc(p.id)}" role="button" aria-label="Ver quem reagiu">${k.map(rxEmoji).join('')}</span>` : ''; };
 let rxHold = null, rxBlock = 0, rxBtn = null;
-function closeRx() { const o = document.getElementById('rxpick'); if (o) o.remove(); }
+function closeRx() { const o = document.getElementById('rxpick'); if (!o) return; if (o.rxSolta) o.rxSolta(); o.remove(); stSegura(false); }
 /* ---- curtir sem redesenhar a tela + animações curtas ---- */
 const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const likeBtns = (id) => document.querySelectorAll(`.act[data-action="like"][data-id="${CSS.escape(id)}"]`);
@@ -11024,16 +11051,19 @@ function patchLike(p, anim) {
     if (go) { void b.offsetWidth; b.classList.add('rxpop'); }
   });
 }
-/* o emoji escolhido voa do menu até o botão */
-function flyEmoji(from, emoji, to, done) {
-  const t = (to.querySelector('svg, .rxem') || to).getBoundingClientRect();
-  const f = document.createElement('span'); f.className = 'rxfly'; f.innerHTML = emoji; f.setAttribute('aria-hidden', 'true');
-  const fx = from.left + from.width / 2, fy = from.top + from.height / 2 - 6;
-  f.style.left = (fx - 13) + 'px'; f.style.top = (fy - 13) + 'px';
-  f.style.setProperty('--dx', (t.left + t.width / 2 - fx) + 'px'); f.style.setProperty('--dy', (t.top + t.height / 2 - fy) + 'px');
-  document.body.appendChild(f);
-  let fin = false; const end = () => { if (fin) return; fin = true; f.remove(); done(); };
-  f.addEventListener('animationend', end); setTimeout(end, 650);
+/* A REAÇÃO ESCOLHIDA: aparece grande perto do dedo, se mexe (~1 s) e encaixa no botão. O botão e o número já mudaram antes, no toque.
+   A animação só é baixada agora; enquanto não chega (ou se não chegar), a imagem parada faz o movimento. "Reduzir movimento": nada se mexe. */
+function rxAnima(e, alvo, from) {
+  if (reduceMotion() || !alvo || !from) return;
+  const q = (alvo.getBoundingClientRect ? (alvo.querySelector('svg, .rxem, .emj') || alvo).getBoundingClientRect() : alvo), T = 64, f = fxDe(e);
+  const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2, x1 = q.left + q.width / 2, y1 = q.top + q.height / 2, mx = Math.max(56, Math.min(window.innerWidth - 56, x0)), my = Math.max(70, Math.min(y0, y1) - 34);
+  document.querySelectorAll('.rxanim').forEach((o) => o.remove());
+  const d = document.createElement('div'); d.className = 'rxanim'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = fx(e); document.body.appendChild(d);
+  const em = (x, y, s) => `translate(${x - T / 2}px,${y - T / 2}px) scale(${s})`;
+  const a = d.animate([{ transform: em(x0, y0, 0.62), easing: 'cubic-bezier(.3,1.5,.5,1)' }, { transform: em(mx, my, 1.45), offset: 0.2 }, { transform: em(mx, my, 1.45), offset: 0.76, easing: 'cubic-bezier(.5,0,.7,.4)' }, { transform: em(x1, y1, Math.max(0.2, q.width / T)) }], { duration: 1200, fill: 'both' });
+  let u = ''; const fim = () => { d.remove(); if (u) URL.revokeObjectURL(u); u = ''; };
+  a.onfinish = a.oncancel = fim; setTimeout(fim, 1500);
+  if (f && f[1]) fetch(`/fig/rx/${f[0]}-anima.webp`).then((r) => { if (!r.ok) throw r; return r.blob(); }).then((b) => { const i = d.querySelector('img'); if (!d.isConnected || !i || a.currentTime > 700) return; u = URL.createObjectURL(b); i.src = u; }).catch(() => { /* fica a imagem parada */ });
 }
 /* raio grande no centro da foto (dois toques) */
 function bigBolt(wrap) {
@@ -11129,9 +11159,8 @@ function votaStatus(s, i) {
 async function reactPost(p, r, fly) {
   const sv = rxDe(p), want = sv === r ? null : r, poe = (x) => { rxPoe(p, x); postsDe(p.id).forEach((o) => rxPoe(o, x)); };
   poe(want);
-  const to = fly && want && !reduceMotion() ? ((rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0]) : null;
-  if (to) flyEmoji(fly.rect, fly.emoji, to, () => patchLike(p, rxDe(p) === want));
-  else patchLike(p, !!want);
+  patchLike(p, !!want);
+  if (fly && want) rxAnima(rxChar(want), (rxBtn && rxBtn.isConnected && rxBtn.dataset.id === p.id) ? rxBtn : likeBtns(p.id)[0], fly);
   if (want) vibra();
   if (want === 'raio') tmpFaisca(p.id);
   return rxManda(rxK('post', p.id), sv, want, (x, on) => (on ? anCom(p.id, (ad) => Store.toggleLike(p.id, x, on, ad)) : Store.toggleLike(p.id, x, on)), (x) => { poe(x); patchLike(p, false); }, (x) => { if (x && !oiRaio(x)) maybeAskPush(); });
@@ -11139,7 +11168,7 @@ async function reactPost(p, r, fly) {
 /* troca só o botão do raio do comentário: a lista não é redesenhada */
 function patchClike(c, anim) {
   document.querySelectorAll(`.clike[data-id="${CSS.escape(c.id)}"]`).forEach((b) => {
-    b.classList.toggle('liked', !!c.liked); b.classList.toggle('chah', !!clHaha(c)); b.setAttribute('aria-label', clRot(c)); b.innerHTML = clDentro(c);
+    b.classList.toggle('liked', !!c.liked); b.classList.toggle('chah', !!clRx(c)); b.setAttribute('aria-label', clRot(c)); b.innerHTML = clDentro(c);
     b.classList.remove('rxpop'); if (anim && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); }
   });
 }
@@ -11147,37 +11176,80 @@ function reactComment(pid, c, r, from) {
   const sv = rxDe(c), want = sv === r ? null : r, poe = (x) => { rxPoe(c, x); postsDe(pid).forEach((p) => (p.comments || []).forEach((o) => { if (o.id === c.id) rxPoe(o, x); })); };
   poe(want);
   if (want) vibra();
-  const to = from && want && !reduceMotion() ? document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`) : null;
-  if (to) flyEmoji(from, rxEmoji(r), to, () => patchClike(c, rxDe(c) === want)); else patchClike(c, !!want);
+  patchClike(c, !!want);
+  if (from && want) rxAnima(rxChar(want), document.querySelector(`.clike[data-id="${CSS.escape(c.id)}"]`), from);
   return rxManda(rxK('com', c.id), sv, want, (x, on) => Store.likeComment(c.id, x, on), (x) => { poe(x); patchClike(c, false); });
 }
 /* status: o mesmo caminho; a tela pode já estar em outro status quando a resposta chega */
-const stDe = (s) => (s.zapped ? (s.zrx === 'haha' ? 'haha' : 'raio') : null);
-const stPoe = (s, x) => { s.zapped = !!x; s.zrx = x === 'haha' ? 'haha' : null; };
-function reactStory(s, g, r) {
+const stDe = (s) => (s.zapped ? s.zrx || 'raio' : null);
+const stPoe = (s, x) => { s.zapped = !!x; s.zrx = x && x !== 'raio' ? x : null; };
+function reactStory(s, g, r, from) {
   const sv = stDe(s), want = sv === r ? null : r;
   const poe = (x) => { stPoe(s, x); storyList().forEach((o) => o.stories.forEach((t) => { if (t.id === s.id) stPoe(t, x); })); };
   const pinta = (anim) => {
     const c = curStory(); if (!c || c.s.id !== s.id) return;
-    document.querySelectorAll('#stv [data-action="st-zap"]').forEach((b) => { const on = stDe(s) === b.dataset.r; b.classList.toggle('on', on); b.classList.remove('rxpop'); if (anim && on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } });
+    document.querySelectorAll('#stv [data-action="st-zap"]').forEach((b) => { const on = !!stDe(s); b.dataset.r = stDe(s) || 'raio'; b.setAttribute('aria-label', stRxRot(s)); b.innerHTML = stRxDentro(s); b.classList.toggle('on', on); b.classList.toggle('stemj', on && !!s.zrx); b.classList.remove('rxpop'); if (anim && on && !reduceMotion()) { void b.offsetWidth; b.classList.add('rxpop'); } });
   };
   poe(want); pinta(true); if (want) vibra();
+  if (want && from) rxAnima(rxChar(want), document.querySelector('#stv [data-action="st-zap"]'), from);
   return rxManda(rxK('st', s.id), sv, want, (x, on) => svReal(s).then(() => { if (!s.an) return Store.zapStory(s.id, x, on); const nova = on && !s.inter && !s.volta; return anManda(() => Store.toggleLike(s.rid, x, on, nova ? s.id : undefined)).then((r) => { if (nova) { s.inter = true; if (ui.an) ui.an.volta = true; } return r; }); }), (x) => { poe(x); pinta(); }, (x) => {
     if (s.an) { for (const p of postsDe(s.rid)) if (rxDe(p) !== x) rxPoe(p, x); return; } /* o mesmo anúncio no Início fica igual; nada vai para a conversa */
     /* a reação também aparece na conversa (uma vez por status), só em status com nome e com conversa liberada; anônimo nunca */
-    if (x && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: x === 'haha' ? '😂' : '⚡' })).catch(() => { s.zapMsg = false; }); }
+    if (x && g && !g.anon && !g.mine && g.chat && !s.zapMsg) { s.zapMsg = true; Store.chatWith(g.userId).then((c) => Store.chatSend(c.id, { kind: 'stre', ref: s.id, text: rxChar(x) })).catch(() => { s.zapMsg = false; }); }
   });
 }
 let dblT = 0, dblId = null;
-function openRx(btn) {
-  closeRx(); rxBtn = btn; const r = btn.getBoundingClientRect();
-  const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'rxpick'; d.setAttribute('role', 'menu');
-  const cm = btn.classList.contains('clike'); /* comentário: só raio e 😂 */
-  d.innerHTML = (cm ? RX.slice(0, 2) : RX).map((x) => `<button type="button" data-action="${cm ? 'crx-pick' : 'rx-pick'}" data-r="${x[0]}" data-id="${btn.dataset.id}" aria-label="${x[2]}"><span>${x[1]}</span><small>${x[2]}</small></button>`).join('');
-  document.body.appendChild(d);
+/* A BARRA DE REAÇÕES (post, comentário, status e mensagem): ⚡ ❤️ 😂 👏 😮 🤝 e o "+". Uma só para todas as telas */
+const rxBarra = (acao, id, eu, mais) => RX.slice(0, 6).map(([k, e, n]) => `<button type="button" class="${k === 'raio' ? 'ra' : ''}${k === eu ? ' on' : ''}" data-action="${acao}" data-r="${k}" data-e="${e}"${id ? ` data-id="${esc(id)}"` : ''} aria-pressed="${k === eu}" aria-label="${n}"><span>${fx(e)}</span><small aria-hidden="true">${n}</small></button>`).join('')
+  + `<button type="button" class="rmore" data-action="${mais}"${id ? ` data-id="${esc(id)}"` : ''} data-de="${acao}" aria-label="Mais reações"><span>${ic('plus', 22)}</span></button>`;
+/* o dedo passa por cima e a reação cresce; soltar escolhe. Vale para o mesmo toque que abriu a barra e para um toque novo nela */
+function rxDesliza(bar, btn) {
+  if (bar.dataset.dz) return; bar.dataset.dz = '1';
+  let on = null, p0 = null, livre = []; const bs = [...bar.querySelectorAll('button')];
+  const marca = (b) => { if (b === on) return; if (on) on.classList.remove('foco'); on = b; if (b) b.classList.add('foco'); };
+  const em = (x, y) => { const r = bar.getBoundingClientRect(); if (y < r.top - 70 || y > r.bottom + 12 || x < r.left - 10 || x > r.right + 10) return null; return bs.reduce((m, b) => { const c = b.getBoundingClientRect(), d = Math.abs(c.left + c.width / 2 - x); return !m || d < m.d ? { b, d } : m; }, null).b; };
+  /* enquanto o dedo que abriu a barra não solta, a tela de trás não rola */
+  if (btn) for (let e = btn.parentElement; e; e = e.parentElement) if (e === document.documentElement || (e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY))) { livre.push([e, e.style.overflow]); e.style.overflow = 'hidden'; }
+  const solta = () => { livre.forEach(([e, v]) => { e.style.overflow = v; }); livre = []; };
+  const O = { capture: true, passive: false }, liga = (f) => { f('touchstart', ini, { capture: true, passive: true }); f('touchmove', mv, { capture: true, passive: true }); f('touchend', fim, O); f('touchcancel', can, O); };
+  const vivo = () => { if (bar.isConnected) return true; solta(); liga((n, h, o) => window.removeEventListener(n, h, o)); return false; };
+  const ini = (e) => { if (!vivo()) return; const t = e.touches[0]; p0 = null; if (e.touches.length === 1 && bar.contains(e.target)) { p0 = [t.clientX, t.clientY]; marca(em(t.clientX, t.clientY)); e.stopPropagation(); } else marca(null); };
+  const mv = (e) => { if (!vivo() || e.touches.length !== 1) return; const t = e.touches[0]; if (!p0) { if (!btn) return; p0 = [t.clientX, t.clientY]; } const b = em(t.clientX, t.clientY); if (b || on) e.stopPropagation(); marca(b); };
+  const fim = (e) => { const b = on, abriu = btn; marca(null); p0 = null; btn = null; solta(); if (!vivo()) return; if (!b) { if (abriu && e.cancelable) e.preventDefault(); return; } /* soltou sem escolher: a barra fica, e o toque não abre o que está embaixo */ if (e.cancelable) e.preventDefault(); e.stopPropagation(); rxBlock = Date.now() + 400; ui.lpAt = 0; b.click(); };
+  const can = () => { marca(null); p0 = null; btn = null; solta(); vivo(); };
+  bar.rxSolta = solta; liga((n, h, o) => window.addEventListener(n, h, o));
+}
+function openRx(btn, dedo) {
+  closeRx(); rxBtn = btn; const r = btn.getBoundingClientRect(), st = btn.dataset.action === 'st-zap', cm = btn.classList.contains('clike'), id = st ? (curStory() || { s: {} }).s.id : btn.dataset.id;
+  const p = st || cm ? null : findPost((x) => x.id === id), pc = cm && findPost((x) => x.id === ui.cpost), c = pc && pc.comments.find((x) => x.id === id);
+  const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'rxpick'; d.setAttribute('role', 'group'); d.setAttribute('aria-label', 'Reagir');
+  d.innerHTML = rxBarra(st ? 'srx-pick' : cm ? 'crx-pick' : 'rx-pick', id, st ? stDe(curStory().s) : p ? rxDe(p) : c ? rxDe(c) : null, 'rx-mais');
+  document.body.appendChild(d); if (st) stSegura(true);
   d.style.left = Math.max(8, Math.min(window.innerWidth - d.offsetWidth - 8, r.left)) + 'px'; d.style.top = Math.max(8, r.top - d.offsetHeight - 8) + 'px';
-  faisca(btn);
+  faisca(btn); rxDesliza(d, dedo ? btn : null);
   rxBlock = Date.now() + 600;
+}
+/* o status espera enquanto a barra ou a janela de emojis está aberta */
+function stSegura(on) { const o = document.getElementById('stv'); if (o && (on || !stPausa())) o.classList.toggle('paused', on); }
+/* "+": todos os emojis, numa janela por cima da tela (que continua como está atrás). O voltar, o X, tocar fora e deslizar fecham só ela */
+function rxMais(el) {
+  const acao = el.dataset.de, id = el.dataset.id, st = acao === 'srx-pick'; closeRx(); if (ui.rxMais) return;
+  const d = document.createElement('div'); d.className = 'overlay rxmais'; if (st) stSegura(true);
+  d.innerHTML = `<div class="sheet" id="rxsheet" role="dialog" aria-modal="true" aria-label="Reagir"><div class="grab"><i></i></div><div class="row between shh"><h3>Reagir</h3><button type="button" class="ghost" data-fecha="1" aria-label="Fechar">${ic('x')}</button></div>${emojiPickerHtml(st ? 'rx-um' : 'rx-todo')}</div>`;
+  let foi = false; const fim = () => { ui.rxMais = null; d.remove(); if (st) stSegura(false); }, fecha = () => { if (foi) return; foi = true; d.hidden = true; history.back(); }; /* quem tira é o popstate */
+  ui.rxMais = { fim };
+  d.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-e]'); if (e.target.closest('[data-action="em-tab"]')) return; e.stopPropagation();
+    if (!b) { if (e.target === d || e.target.closest('[data-fecha]')) fecha(); return; }
+    if (foi) return; const k = rxKey(b.dataset.e), from = b.getBoundingClientRect(); foi = true; rxUsed(b.dataset.e); fim(); popSilently(); rxEscolhe(acao, id, k, from);
+  });
+  document.body.appendChild(d); pushH(); document.getElementById('emscroll').dataset.a = st ? 'rx-um' : 'rx-todo'; bindSheetDrag('rxsheet', 'emscroll', fecha);
+}
+/* a escolhida no "+" é sempre posta: escolher a mesma de novo não tira */
+function rxEscolhe(acao, id, k, from) {
+  if (acao === 'rx-pick') { const p = findPost((x) => x.id === id); return p && rxDe(p) !== k ? reactPost(p, k, from) : undefined; }
+  if (acao === 'srx-pick') { const c = curStory(); return c && c.s.id === id && stDe(c.s) !== k ? reactStory(c.s, c.g, k, from) : undefined; }
+  const p = findPost((x) => x.id === ui.cpost), c = p && p.comments.find((x) => x.id === id); return c && rxDe(c) !== k ? reactComment(p.id, c, k, from) : undefined;
 }
 function modalGuide() {
   if (isEst()) return modalGuideEst();
@@ -11433,6 +11505,7 @@ function closeRootModal() { document.getElementById('modalRoot').innerHTML = '';
 window.addEventListener('popstate', () => {
   if (ui.skipPop) { ui.skipPop = 0; return; }
   if (ui.relog) return relogVolta(); /* login por cima da tela (sessão vencida) */
+  if (ui.rxMais) { ui.rxMais.fim(); return; } /* todos os emojis da reação: o voltar fecha só eles */
   if (ui.sair) { ui.sair.fim(); return; } /* "Descartar o que você escreveu?": o voltar continua editando */
   if (ui.motivo) { if (!ui.user) ui.pre = Math.max(0, (ui.pre || 0) - 1); ui.motivo.fim(); return; } /* janela "Qual o motivo?": o voltar fecha só ela */
   if (ui.rootModal) { document.getElementById('modalRoot').innerHTML = ''; ui.rootModal = false; return; }
@@ -12707,7 +12780,12 @@ async function cliques(ev) {
     if (a === 'st-post') { if (ui.sv) { ui.sv.cta = false; clearTimeout(ui.sv.ctaT); } return openPost(el.dataset.id); }
     if (a === 'st-zap') {
       const c = curStory(); if (!c) return;
+      if (Date.now() < rxBlock) return; /* segurar abriu a barra: o toque que solta não conta */
       return reactStory(c.s, c.g, el.dataset.r || 'raio');
+    }
+    if (a === 'srx-pick') {
+      const c = curStory(), from = el.getBoundingClientRect(); closeRx(); if (!c || c.s.id !== el.dataset.id) return;
+      return reactStory(c.s, c.g, el.dataset.r, from);
     }
     if (a === 'st-res-share') {
       /* PR 8: abre o editor com a MESMA foto do status e a enquete como adesivo com o resultado (só porcentagens) */
@@ -13708,9 +13786,10 @@ async function cliques(ev) {
     if (a === 'remove-avatar') { if (ui.avEnv || !(await pergunta({ t: 'Remover sua foto de perfil?', tx: 'No lugar dela aparecem as letras do seu nome.', sim: 'Remover', anda: 'Removendo…', certo: 'Foto removida.', fn: () => Store.saveProfile({ avatar: '' }) }))) return; ui.user.avatar = ''; guardaPerfil(); return render(); }
     if (a === 'ask-delete') return openModal('delete');
     if (a === 'senha-open') return openModal('senha');
+    if (a === 'rx-mais') return rxMais(el);
     if (a === 'rx-pick' || a === 'like') {
       if (a === 'like' && Date.now() < rxBlock) return;
-      const fly = a === 'rx-pick' ? { rect: el.getBoundingClientRect(), emoji: rxEmoji(el.dataset.r) } : null;
+      const fly = a === 'rx-pick' ? el.getBoundingClientRect() : null;
       closeRx();
       const p = findPost((x) => x.id === el.dataset.id); if (!p) return;
       return reactPost(p, a === 'rx-pick' ? el.dataset.r : (p.myRx || 'raio'), fly);
@@ -13744,7 +13823,7 @@ async function cliques(ev) {
     if (a === 'like-comment' || a === 'crx-pick') {
       if (a === 'like-comment' && Date.now() < rxBlock) return; /* segurar abriu as reações: o toque que solta não conta */
       const p = findPost((x) => x.id === ui.cpost); const c = p && p.comments.find((x) => x.id === el.dataset.id); if (!c) return;
-      /* tocar: raio (ou tira a reação que já tem); segurar: raio ou 😂. Uma reação por pessoa */
+      /* tocar: raio (ou tira a reação que já tem); segurar: a barra. Uma reação por pessoa */
       const r = a === 'crx-pick' ? el.dataset.r : (c.liked ? c.myRx || 'raio' : 'raio');
       const from = a === 'crx-pick' ? el.getBoundingClientRect() : null; closeRx();
       return reactComment(p.id, c, r, from);
@@ -14455,19 +14534,20 @@ document.addEventListener('input', (ev) => {
 
 /* reações: segurar o botão abre as opções */
 (function () {
+  const RX_SEG = '.act[data-action="like"], .clike[data-action="like-comment"], .stzap[data-action="st-zap"]';
   let tm = null, sx = 0, sy = 0, rxDedo = false;
   const cancel = () => { if (tm) { clearTimeout(tm); tm = null; } };
   document.addEventListener('touchstart', (e) => {
-    const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]');
+    const b = e.target.closest && e.target.closest(RX_SEG);
     if (!b || e.touches.length !== 1) { rxDedo = false; if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; cancel(); rxDedo = true;
-    tm = setTimeout(() => { tm = null; openRx(b); }, 450);
+    tm = setTimeout(() => { tm = null; if (b.isConnected) openRx(b, true); }, 450);
   }, { passive: true });
   document.addEventListener('touchmove', (e) => { if (tm && (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8)) cancel(); }, { passive: true });
   /* segurou bastante para ver os raios subirem: o toque que solta também não conta, nem fecha as reações */
   document.addEventListener('touchend', () => { cancel(); if (rxDedo && document.getElementById('rxpick')) rxBlock = Date.now() + 600; rxDedo = false; }, { passive: true });
   document.addEventListener('touchcancel', () => { cancel(); rxDedo = false; }, { passive: true });
-  document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest('.act[data-action="like"], .clike[data-action="like-comment"]'); if (b) { e.preventDefault(); cancel(); openRx(b); } });
+  document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest(RX_SEG); if (b) { e.preventDefault(); cancel(); openRx(b); } });
   document.addEventListener('click', (e) => { if (Date.now() < rxBlock) return; if (!(e.target.closest && e.target.closest('#rxpick'))) closeRx(); }, true);
   window.addEventListener('scroll', closeRx, { passive: true });
 })();
