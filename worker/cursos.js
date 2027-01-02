@@ -56,10 +56,10 @@ export async function avisosDestaque(env, now = Date.now()) {
   return n;
 }
 const DEST_AVISO = {
-  dest5: 'Seu Destaque dos cursos vence em 5 dias. Renove para continuar no topo da vitrine.',
-  dest0: 'Seu Destaque dos cursos vence hoje. Renove para não perder o topo da vitrine.',
-  destx: 'Seu Destaque dos cursos venceu. Seus cursos continuam na vitrine, no cartão compacto. Renove para voltar ao topo.',
-  destlemb: 'Lembrete do UniRad: renove o Destaque para seus cursos voltarem ao topo da vitrine.'
+  dest5: 'Seu Destaque vence em 5 dias. Sem renovar, os anúncios saem do ar e os cursos, do topo.',
+  dest0: 'Seu Destaque vence hoje. Sem renovar, os anúncios saem do ar e os cursos, do topo.',
+  destx: 'Seu Destaque venceu. Os anúncios saíram do ar e os cursos, do topo. Renove para voltarem.',
+  destlemb: 'Lembrete: sem o Destaque, os anúncios ficam fora do ar e os cursos, fora do topo. Renove.'
 };
 /* Destaque para quem tem Plus: metade do preço do Painel, em centavos (R$ 29,90 → R$ 14,95). Sempre calculado, nunca fixo. */
 export const precoComPlus = (c) => (c == null ? null : Math.round(c / 2));

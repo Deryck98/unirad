@@ -1966,6 +1966,8 @@ html[data-theme=dark] .canon.cofc{background:#173726;color:#8fe0ad;border-color:
 .nmid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
 .nmid .nbody{width:100%}
 .ntxt2{font-size:var(--fs2);line-height:1.35;color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.pteda{margin:10px 0}
+.ntxt2.ntodo{display:block;-webkit-line-clamp:none;overflow:visible}
 .ntxt2 b{font-weight:700}.ntxt2 .ntext{display:block;font-weight:400;white-space:pre-line}
 .ntime{color:var(--muted);white-space:nowrap}
 .nresp{font-size:var(--fs1);font-weight:600;color:var(--muted);background:none;border:0;padding:4px 0 0;cursor:pointer}

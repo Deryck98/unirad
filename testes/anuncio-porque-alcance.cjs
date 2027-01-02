@@ -114,7 +114,7 @@ const ddmm = (d) => new Date(d * DIA).toISOString().slice(5, 10).split('-').reve
       const num = (id) => p.evaluate((x) => [...document.querySelectorAll(`.ptbl[data-id="${x}"] .ptk b`)].map((e) => e.textContent).join('|'), id), bl = (id) => p.textContent(`.ptbl[data-id="${id}"]`);
       check(T + 'painel: alcance, aparições, frequência e toques a cada 100', (await num(a)) === '52|73|1,4|8,2', await num(a)); check(T + 'painel: o total de toques em destaque', /6 toques/.test(await bl(a)), await bl(a)); check(T + 'painel: sem aviso quando a conta é completa', !/desde \d/.test(await bl(a)));
       check(T + 'painel: nos primeiros dias, "desde" com a data', (await num(b)) === '20|324|1,2|4,6' && new RegExp('contam desde ' + ddmm(HOJE - 2)).test(await bl(b)), [await num(b), await bl(b)]);
-      check(T + 'painel: aparecia antes e ninguém contado ainda: traço e explicação', /^–\|40\|–/.test(await num(c)) && /próxima aparição/.test(await bl(c)), [await num(c), await bl(c)]);
+      check(T + 'painel: aparecia antes e ninguém contado ainda: traço e explicação', /^–\|40\|–/.test(await num(c)) && /podem demorar até 15 minutos/.test(await bl(c)), [await num(c), await bl(c)]);
       check(T + 'painel: nada passa da largura', !(await p.larga()));
       await p.evaluate((x) => { const g = document.getElementById('gsheet'); g.scrollTop = 0; }, a); await p.foto('05-painel'); await p.evaluate((x) => document.querySelector(`.ptbl[data-id="${x}"] .ptk`).scrollIntoView({ block: 'center' }), b); await p.foto('06-painel-desde');
       sql(`UPDATE anuncios SET user_id = '${nadir.id}' WHERE id = '${b}'`); check(T + 'painel sem erro', !p.erros.length, p.erros); await p.context().close();

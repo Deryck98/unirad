@@ -59,7 +59,7 @@ const PEDIDO = 'Quero o plano Destaque para os meus cursos (pedido feito em Meus
       check(n + 'cartão: título, preço do Painel, 1º mês grátis, botão amarelo e "Ver benefícios"', /Plano Destaque: seu curso na frente/.test(c.t) && /R\$ 29,90\/mês · 1º mês grátis/.test(c.t) && c.b === 'Quero o mês grátis' && c.cor === 'rgb(245, 179, 1)' && c.link, c);
       check(n + 'cartão não fala do Plus (venda fechada)', semPlus(c.t), c.t);
       await benef(p, '.cudest .btn'); let j = await jan(p); await foto(p, '2-janela-topo', T1); await foto(p, '2-janela-fim', T1, true);
-      check(n + 'o botão do cartão abre a janela com 5 benefícios e "Como funciona"', j.tit === 'Plano Destaque' && j.ben === 5 && /Saiba mais/.test(j.t) && /até 3 por dia/.test(j.t) && /até 5 regiões/.test(j.t) && /O UniRad ativa o mês grátis/.test(j.t), j);
+      check(n + 'o botão do cartão abre a janela com 6 benefícios e "Como funciona"', j.tit === 'Plano Destaque' && j.ben === 6 && /Anuncie no Início/.test(j.t) && /Saiba mais/.test(j.t) && /até 3 por dia/.test(j.t) && /até 5 das 17 regiões/.test(j.t) && /O UniRad ativa o mês grátis/.test(j.t), j);
       check(n + 'preço: "R$ 29,90/mês depois do mês grátis" e nada some se vencer', /R\$ 29,90\/mês depois do mês grátis/.test(j.t) && /avisa antes de qualquer cobrança/.test(j.t) && /volta ao cartão compacto/.test(j.t), j.t);
       check(n + 'janela: sem Plus, sem Mercado Pago, sem rolagem para o lado, sem on...=', semPlus(j.t) && !/Mercado Pago/i.test(j.t) && j.larg <= 0 && j.larg2 <= 0 && !j.inl, j);
       check(n + 'a etiqueta do exemplo e a do texto são "Patrocinado"', j.etq === 'Patrocinado' && /etiqueta "Patrocinado"/.test(j.t) && !/Em destaque/.test(j.t), j.etq);
