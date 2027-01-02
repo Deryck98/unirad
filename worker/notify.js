@@ -77,7 +77,7 @@ export function goFor(type, actorId, ref) {
 
 export function textFor(type, actor, n = 1, an) { /* an: foi num anúncio de curso, produto ou vídeo */
   if (an && type === 'comment') return textFor(type, actor, n).replace('no seu post', 'no seu anúncio');
-  const who = actor || 'Um profissional anônimo';
+  const who = actor || 'Um colega anônimo';
   switch (type) {
     case 'like': return n > 1 ? `${n} pessoas deram raio no seu post` : 'Alguém deu raio no seu post';
     case 'haha': return n > 1 ? `${n} pessoas reagiram com 😂 ao seu post` : 'Alguém reagiu com 😂 ao seu post';

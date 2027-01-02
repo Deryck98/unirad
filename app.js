@@ -148,7 +148,9 @@ function viewSwitch(follow = false) {
 }
 
 const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-const isAnon = (n) => n === 'Profissional anônimo' || n === 'Estudante anônimo';
+const isAnon = (n) => n === 'Anônimo' || n === 'Profissional anônimo' || n === 'Estudante anônimo';
+/* para o Brasil todo (ou comunidade), só "Anônimo"; na própria região, também o tipo. A mesma regra do servidor */
+const nomeAnon = (regiao) => (regiao ? `${ui.user.student ? 'Estudante' : 'Profissional'} anônimo` : 'Anônimo');
 const imgUrl = (k) => `/api/img/${encodeURIComponent(k)}`;
 /* links compartilhados sempre com o endereço oficial (também para quem ainda abre pelo endereço antigo); no computador de testes, o local */
 const SITE = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname) ? location.origin : 'https://unirad.app.br';
@@ -619,7 +621,7 @@ function postCard(p) {
       ${p.turbo ? `<div class="rehead pturbo">${ic('bolt', 15)} Em destaque</div>` : ''}${p.sharedBy ? `<div class="rehead">${ic('repeat', 15)}<button class="linkname" data-action="view-user" data-id="${p.sharedBy.id}">${esc(p.sharedBy.name)}${selo(p.sharedBy)}</button> compartilhou</div>` : ''}
       <div class="phead">
         <div class="pwho"><span class="name">${p.authorId ? `<button class="linkname" data-action="view-user" data-id="${p.authorId}">${esc(p.author)}</button>` : p.official ? '<button class="linkname" data-action="view-user" data-id="unirad">UniRad</button>' : esc(p.author)}${p.official ? obadge() : p.authorVerified ? vbadge(1, p.authorVerde, true, 19) : sbadge(p.authorStudent)}${titSelo(p.authorTitulo)}${cbNome(p)}</span>
-          <div class="pmeta muted small">${p.ad ? `<span class="ptsel">${PAT}</span>` : p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${esc(regionLabel(p.region).split(' · ')[0])}<span class="ptq"> · ${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}${p.cat !== 'geral' && p.cat !== 'concursos' && CATS[p.cat] ? `<span class="pcat c-${p.cat}">${CATS[p.cat]}</span>` : ''}</div>
+          <div class="pmeta muted small">${p.ad ? `<span class="ptsel">${PAT}</span>` : p.official ? `<span class="ptq">${agoA(p)}${p.edited ? ' · ' : ''}</span>${p.edited ? 'editado' : ''}` : `${p.region ? esc(regionLabel(p.region).split(' · ')[0]) : ''}<span class="ptq">${p.region ? ' · ' : ''}${agoA(p)}</span>${p.edited ? ' · editado' : ''}`}${p.cat !== 'geral' && p.cat !== 'concursos' && CATS[p.cat] ? `<span class="pcat c-${p.cat}">${CATS[p.cat]}</span>` : ''}</div>
           ${p.sample ? '<span class="tag">exemplo</span>' : ''}${p.mine && isAnon(p.author) ? '<span class="tag you">só você sabe</span>' : ''}</div>
         <button class="more" data-action="menu-post" data-id="${p.id}" aria-label="Mais opções">${ic('dots', 20)}</button>
       </div>
@@ -919,7 +921,7 @@ function stEditado() {
    divergirem. Vai dentro de .sed-cartao; com a classe .desc é o cartão branco (cabeçalho, foto inteira e legenda cortada com
    "mais"); sem ela, só a foto com o @autor. cw e ch: tamanho da foto no editor de quem publicou. Post sem foto (.sotexto): o texto,
    também cortado com "mais", e as opções da enquete (enq), só para ver: vota-se no post.
-   Post anônimo: o nome já chega como "Profissional anônimo" ou "Estudante anônimo", e avatar() não mostra foto. */
+   Post anônimo: o nome já chega como "Anônimo", "Profissional anônimo" ou "Estudante anônimo", e avatar() não mostra foto. */
 function cartaoPost({ autor, avatar: av, ofc, texto, img, enq, alt = '', cw, ch }) {
   const t = String(texto || '').replace(/\s+/g, ' ').trim(), nome = esc(autor), corta = (n) => (t.length > n ? esc(t.slice(0, n).trimEnd()) + '… <span>mais</span>' : esc(t));
   return `<div class="sed-cab">${ofc ? `<span class="avofc">${logo(28, 'cpost')}</span>` : avatar(autor, av || null, 'sm')}<b>${nome}</b>${ofc ? obadgeS().replace(' data-brilha', '') /* cartão do editor: vira imagem do status, selo parado */ : ''}</div>`
@@ -1478,6 +1480,8 @@ document.addEventListener('input', (e) => {
   const t = e.target; if (!t.classList || !t.classList.contains('oitx') || !ui.user) return;
   const o = oiEstado(); o.tx[o.n] = t.value; t.parentElement.dataset.tx = t.value; t.defaultValue = t.value; /* igual ao desenho: um redesenho do Início não troca o campo no meio da digitação */
 });
+/* anônimo com perfil privado: só quem segue vê, então pode adivinhar. Avisa antes de publicar */
+const avisoPriv = () => janelinha('Publicar como anônimo?', `<b>Publicar como anônimo?</b><p class="envtx">Seu perfil é privado: só seus seguidores verão esta publicação e podem adivinhar que é sua.</p><button type="button" class="btn big" data-why="ok">Publicar mesmo assim</button><button type="button" class="btn big out" data-why="">Cancelar</button>`);
 async function oiPublica(el) {
   const o = oiEstado(), text = o.tx[o.n].trim(), anon = o.anon;
   if (text.length < 3) { toast('Escreva algo na publicação.'); const t = el.closest('.oi').querySelector('.oitx'); if (t) t.focus(); return; }
@@ -1487,7 +1491,7 @@ async function oiPublica(el) {
     if (ui.modal === 'oi') { ui.modal = 'post'; return render(); }
     return openModal('post');
   }
-  if (anon && ui.user.private && !(await janelinha('Post anônimo', `<b>Post anônimo</b><p class="envtx">Seu perfil é privado: este post anônimo só aparecerá para quem segue você.</p><button type="button" class="btn big" data-why="ok">Publicar</button><button type="button" class="btn big out" data-why="">Voltar</button>`))) return;
+  if (anon && ui.user.private && !(await avisoPriv())) return;
   let id = null;
   if (!(await faz(el, async () => { id = (await Store.addPost({ cid: cidDe('oi', [text, anon]), cat: 'geral', scope: 'regiao', anon, official: false, text, mentions: [] })).id; }, 'Publicando…'))) return;
   tent.delete('oi'); ui.oi = null;
@@ -10324,7 +10328,7 @@ function comentaAgora(f, t, doCampo) {
   const parent = ui.replyTo ? ui.replyTo.id : null;
   /* aparece na hora (clarinho) e fica normal quando o servidor confirma; o id do aparelho evita duplicar */
   const ofc = atuOn(), an = !ofc && ui.cAnon;
-  const c = { local: true, id: newId(), authorId: ofc ? 'unirad' : an ? null : ui.user.id, author: ofc ? 'UniRad' : an ? (ui.user.student ? 'Estudante anônimo' : 'Profissional anônimo') : ui.user.name, official: ofc, text: t, t: Date.now(), mine: true, parent, avatar: an || ofc ? null : ui.user.avatar || null, likes: 0, liked: false, anon: an, pending: true, re: ui.replyTo };
+  const c = { local: true, id: newId(), authorId: ofc ? 'unirad' : an ? null : ui.user.id, author: ofc ? 'UniRad' : an ? nomeAnon(p.scope === 'regiao' && !p.community && p.region === ui.user.region) : ui.user.name, official: ofc, text: t, t: Date.now(), mine: true, parent, avatar: an || ofc ? null : ui.user.avatar || null, likes: 0, liked: false, anon: an, pending: true, re: ui.replyTo };
   p.comments = [...p.comments, c];
   if (doCampo) { inp.value = ''; cConta(); } if (parent) ui.rep[parent] = true; ui.replyTo = null; document.getElementById('replybar').hidden = true;
   updateComments();
@@ -12179,8 +12183,9 @@ function bindModal() {
   if (oc && gc) { const sy = () => { const bx = document.getElementById('agdBox'); if (bx) bx.hidden = oc.checked; if (oc.checked && gc.checked) { gc.checked = false; gc.dispatchEvent(new Event('change')); } }; oc.addEventListener('change', sy); sy(); }
   const ac = document.getElementById('anonChk');
   if (ac) {
-    const hint = () => { if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? `Aparece como "${ui.user.student ? 'Estudante' : 'Profissional'} anônimo". Os colegas não saberão que foi você.` : `Aparece com seu nome: ${ui.user.name}`; };
-    ac.addEventListener('change', hint); hint(); cbVe();
+    const sc = document.getElementById('scopeSel');
+    const hint = () => { const br = !!sc && sc.value === 'brasil'; if (document.getElementById('catSel') && document.getElementById('catSel').value === 'aviso') { ac.checked = false; ac.disabled = true; document.getElementById('anonHint').textContent = 'Avisos sempre mostram seu nome.'; return; } ac.disabled = false; document.getElementById('anonHint').textContent = ac.checked ? `Aparece ${br ? 'só ' : ''}como "${nomeAnon(!br)}"${br ? ', sem a sua região' : ''}. Os colegas não saberão que foi você.` : `Aparece com seu nome: ${ui.user.name}`; };
+    ac.addEventListener('change', hint); if (sc) sc.addEventListener('change', hint); hint(); cbVe();
   }
   ccContadores(); ccSugestao();
   const c = document.getElementById('catSel'); if (c && c.value === 'duvida') { c.dataset.dv = '1'; c.dataset.an = ui.user.anon ? '1' : ''; }
@@ -13995,7 +14000,7 @@ document.addEventListener('submit', async (ev) => {
       /* anônimo com perfil privado: avisa antes (na comunidade não: lá os membros veem) */
       if (Store.mode === 'api' && ui.user.private && d.get('anon') && !d.get('official') && !ui.postComm && !f.dataset.privOk) {
         if (ui.motivo) return; if (document.activeElement) document.activeElement.blur();
-        if (!(await janelinha('Post anônimo', `<b>Post anônimo</b><p class="envtx">Seu perfil é privado: este post anônimo só aparecerá para quem segue você.</p><button type="button" class="btn big" data-why="ok">Publicar</button><button type="button" class="btn big out" data-why="">Voltar</button>`))) return;
+        if (!(await avisoPriv())) return;
         const g = formPost(); if (!g) return; g.dataset.privOk = '1'; if (g !== f) return g.requestSubmit(); /* a tela foi redesenhada: publica pelo formulário que está nela */
       }
       /* aviso oficial: mostra quantas pessoas recebem e pergunta uma vez ("Tentar de novo" com o mesmo texto não pergunta outra vez) */

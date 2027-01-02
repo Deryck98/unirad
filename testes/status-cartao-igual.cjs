@@ -117,7 +117,7 @@ const LEG = 'Dica de posicionamento: confira a centralização, o tamanho do cam
     if (nome === 'autor-390-claro') check('autor: cabeçalho com nome e foto, legenda com "mais"', v && new RegExp('Autora Exemplo').test(v.texto.cab || '') && /mais$/.test(v.texto.mini || '') && !!v.avatar && v.avatar.endsWith(av) && !v.texto.autor, JSON.stringify(v && v.texto));
     if (nome === 'autor-390-claro') { const m = await ctx(360, 'claro', false, x.estado); await abreUltimo(m.pg, false); compara('quem assiste num celular menor (360)', e, await mede(m.pg, '#stcanvas')); await m.c.close(); }
     if (/^unirad/.test(nome)) check(nome + ': logo e selo oficial', v && v.texto.cab === 'UniRad' && /avofc/.test(v.avatar || '') && v.selo, JSON.stringify(v && [v.texto, v.avatar, v.selo]));
-    if (/anonimo/.test(nome)) { const h = await pg.evaluate(() => document.getElementById('stv').querySelector('.stcard').outerHTML); check(nome + ': nunca mostra quem escreveu', v && /^(Profissional|Estudante) anônimo$/.test(v.texto.cab || '') && !h.includes(av) && !/Autora Exemplo|Aluno Exemplo/.test(h), JSON.stringify(v && v.texto)); }
+    if (/anonimo/.test(nome)) { const h = await pg.evaluate(() => document.getElementById('stv').querySelector('.stcard').outerHTML); check(nome + ': nunca mostra quem escreveu', v && /^Anônimo$/.test(v.texto.cab || '') && !h.includes(av) && !/Autora Exemplo|Aluno Exemplo/.test(h), JSON.stringify(v && v.texto)); }
     check(nome + ': sem erro de script', !pg.erros.length, pg.erros.join(' | '));
     if (nome === 'autor-360-escuro') {
       /* regras de toque: 1º toque mostra "Veja o post" e pausa; segurar esconde tudo; o 2º abre; deslizar fecha */

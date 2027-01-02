@@ -47,7 +47,7 @@ const AVISO = 'Comentário removido por quem anuncia';
     r = await com(beto, id, 'Tem certificado no fim do curso?', { ad: id }); const c1 = r.d.id; check('comenta com o nome', r.s === 201, r);
     { const n = (await avisos(lia)).find((x) => x.type === 'comment'); check('quem anuncia recebe o aviso, com "no seu anúncio"', n && n.ref === id && n.an && /no seu anúncio/.test(n.text) && n.pt === 'Tomografia do zero', n); }
     r = await com(rui, id, 'Pergunta feita sem nome', { anon: true, ad: id }); const c2 = r.d.id;
-    { const p = ((await um(lia, id)).d.posts || [])[0] || { comments: [] }, c = p.comments.find((x) => x.id === c2); check('anônimo: nem quem anuncia sabe quem escreveu', c && c.authorId === null && c.author === 'Profissional anônimo' && !JSON.stringify(p.comments).includes(rui.id), c); }
+    { const p = ((await um(lia, id)).d.posts || [])[0] || { comments: [] }, c = p.comments.find((x) => x.id === c2); check('anônimo: nem quem anuncia sabe quem escreveu', c && c.authorId === null && c.author === 'Anônimo' && !JSON.stringify(p.comments).includes(rui.id), c); }
     await rui.q('POST', '/api/anuncios/vistos', { ids: [id] }); check('comentário anônimo não marca "interagiu"', !(await vez(rui)).length);
     for (let i = 2; i <= 5; i++) r = await com(beto, id, 'Comentário ' + i); check('até 5 comentários por pessoa no dia', r.s === 201, r); r = await com(beto, id, 'Mais um'); check('o 6º do dia não entra, com o motivo', r.s === 429 && /5 comentários neste anúncio hoje/.test(r.d.error || ''), r);
     r = await com(lia, id, 'Tem sim, sai no último dia.', { parent: c1 }); check('quem anuncia responde', r.s === 201, r);
