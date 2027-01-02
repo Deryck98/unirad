@@ -16,6 +16,7 @@ import { censoApi, censoAdmin, censoNosPosts, censoInicio, ehVotacao, apagaVotac
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
 import { niverDe, niverApi, niverCron, apagaNiver } from './aniversario.js';
 import { hasTitulos, titulosApi, tituloEv, deMadrugada, ehTorax } from './titulos.js';
+import { avisosDoComentario, avisoEditado, acertaAviso, avisosDaPublicacao, avisosDeSeguir, avisosDoStatus, avisosDaConta } from './avisos.js';
 import { quizApi, quizAdmin, quizLembrete, quizUsaImagem, hasSemAviso, quizAvisoDe, quizAvisoMuda } from './quiz.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
@@ -708,9 +709,10 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM events WHERE user_id = ?').bind(id)
   ]);
   if (await hasMelhor(env)) await env.DB.prepare('DELETE FROM melhores WHERE post_id IN (SELECT post_id FROM comments WHERE user_id = ?1) AND comment_id IN (SELECT id FROM comments WHERE user_id = ?1)').bind(id).run();
+  const acertaGrupos = await avisosDaConta(env, id);
   await env.DB.batch([
     ...postPurge(env, 'SELECT id FROM posts WHERE user_id = ?', id),
-    env.DB.prepare("UPDATE notifications SET snippet = '' WHERE type IN ('clike', 'chaha') AND ref IN (SELECT id FROM comments WHERE user_id = ?)").bind(id),
+    avisosDoStatus(env, 'SELECT id FROM stories WHERE user_id = ?', id),
     env.DB.prepare('DELETE FROM saves WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM post_mentions WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM msg_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE conv_id IN (SELECT id FROM convs WHERE user_a = ? OR user_b = ?))').bind(id, id, id),
@@ -743,7 +745,7 @@ async function deleteAccount(req, env, user) {
     /* denúncias de chat e perfil ficam: contra ela, como prova; feitas por ela, sem o nome de quem denunciou */
     env.DB.prepare("UPDATE msg_reports SET reporter_id = 'removida:' || id WHERE reporter_id = ?").bind(id),
     env.DB.prepare('DELETE FROM comment_reports WHERE user_id = ? OR comment_id IN (SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?))').bind(id, id, id),
-    env.DB.prepare('DELETE FROM notifications WHERE user_id = ? OR actor_id = ?').bind(id, id),
+    env.DB.prepare('DELETE FROM notifications WHERE user_id = ? OR (actor_id = ? AND n <= 1)').bind(id, id), /* os agrupados com outras pessoas: acertaGrupos */
     env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(id),
     ...((await hasSemAviso(env)) ? [env.DB.prepare('DELETE FROM quiz_sem_aviso WHERE user_id = ?').bind(id)] : []),
     env.DB.prepare('DELETE FROM place_rates WHERE user_id = ?').bind(id),
@@ -756,6 +758,7 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id)
   ]);
+  await acertaGrupos().catch(() => {});
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
 }
 
@@ -1573,14 +1576,13 @@ async function eventRoutes(req, env, user, p, m) {
   return null;
 }
 /* Tudo que pertence a um conjunto de posts que vai sumir (idsSql devolve os ids; a = parâmetros dele).
-   Avisos e status de OUTRAS pessoas não são apagados: só perdem o trecho do texto apagado.
+   Os avisos que falam destes posts somem junto (avisos.js). Status de OUTRAS pessoas não é apagado: só perde o trecho do texto apagado.
    Denúncias ficam de fora (cada chamada mantém a regra que já tinha). */
 function postPurge(env, idsSql, ...a) {
   const P = `(${idsSql})`;
   return [
     ...colabPurge(env, P, a), ...postSai(env, P, a),
-    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('like', 'haha', 'repost', 'mention', 'comment', 'reply') AND ref IN ${P}`).bind(...a),
-    env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('clike', 'chaha') AND ref IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
+    ...avisosDaPublicacao(env, P, a),
     env.DB.prepare(`UPDATE stories SET text = '' WHERE post_id IN ${P}`).bind(...a),
     env.DB.prepare(`UPDATE users SET pinned_post_id = NULL WHERE pinned_post_id IN ${P}`).bind(...a),
     env.DB.prepare(`DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN ${P})`).bind(...a),
@@ -2036,11 +2038,11 @@ async function toggleLike(env, user, id, req) {
   try { const b = await req.json(); if (b) rx = rxDe(b.reaction) || 'raio'; on = rxLiga(b); ad = (b && b.ad) || ''; } catch { /* sem corpo = raio */ }
   const cur = await env.DB.prepare('SELECT reaction FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).first();
   if (on === false ? !cur : on && cur && cur.reaction === rx) return json({ ok: true });
-  if (on === false || (cur && cur.reaction === rx)) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).run(); totMuda(id, cur.reaction, -1); return json({ ok: true }); }
+  if (on === false || (cur && cur.reaction === rx)) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).run(); totMuda(id, cur.reaction, -1); await acertaAviso(env, 'post', id).catch(() => {}); return json({ ok: true }); }
   const ve = await seePost(env, user, id); /* tirar o próprio raio sempre pode; dar ou trocar, só quem vê o post */
   if (cur) await env.DB.prepare('UPDATE likes SET reaction = ? WHERE post_id = ? AND user_id = ?').bind(rx, id, uid).run();
   else await env.DB.prepare('INSERT INTO likes (post_id, user_id, reaction) VALUES (?, ?, ?)').bind(id, uid, rx).run();
-  if (cur) totMuda(id, cur.reaction, -1); totMuda(id, rx, 1);
+  if (cur) { totMuda(id, cur.reaction, -1); await acertaAviso(env, 'post', id).catch(() => {}); } totMuda(id, rx, 1);
   if (ad) await interagiuCom(env, user, ad, id);
   if (ve.ad) return json({ ok: true }); /* anúncio de curso, produto ou vídeo: o raio não vira aviso */
   /* aviso: raio novo avisa como antes; 😂 avisa ao chegar ou ao trocar para ele (trocar entre os outros não avisa de novo) */
@@ -2619,7 +2621,7 @@ async function stComentarios(env, user, id, st, cid, m, req) {
     const c = await env.DB.prepare('SELECT user_id FROM story_comments WHERE id = ? AND story_id = ?').bind(cid, id).first();
     if (!c) throw new HttpError(404, 'Comentário não encontrado.');
     if (!dono && c.user_id !== user.id) throw new HttpError(403, 'Só quem publicou o status ou quem comentou pode apagar.');
-    await env.DB.prepare('DELETE FROM story_comments WHERE id = ?').bind(cid).run();
+    await env.DB.prepare('DELETE FROM story_comments WHERE id = ?').bind(cid).run(); await acertaAviso(env, 'stcom', id).catch(() => {});
     return json({ ok: true });
   }
   if (cid) throw new HttpError(404, 'Não encontrado.');
@@ -2658,7 +2660,7 @@ async function stPerguntas(env, user, id, st, rest, m, req) {
     if (!dono) throw new HttpError(403, 'Só quem publicou mexe nas perguntas.');
     const q = await env.DB.prepare('SELECT id, texto FROM story_perguntas WHERE id = ? AND story_id = ?').bind(pid, id).first();
     if (!q) throw new HttpError(404, 'Pergunta não encontrada.');
-    if (m === 'DELETE' && !acao) await env.DB.prepare('DELETE FROM story_perguntas WHERE id = ?').bind(pid).run();
+    if (m === 'DELETE' && !acao) { await env.DB.prepare('DELETE FROM story_perguntas WHERE id = ?').bind(pid).run(); await acertaAviso(env, 'stper', id).catch(() => {}); }
     else if (m === 'POST' && acao === 'ignorar') await env.DB.prepare('UPDATE story_perguntas SET estado = 2 WHERE id = ?').bind(pid).run();
     else if (m === 'POST' && acao === 'denunciar') { await denuncia(env, user, `Pergunta denunciada na caixinha de um status: “${q.texto}” (status ${id})`); await env.DB.prepare('UPDATE story_perguntas SET estado = 2 WHERE id = ?').bind(pid).run(); }
     else throw new HttpError(404, 'Não encontrado.');
@@ -2693,7 +2695,7 @@ async function storyAction(env, user0, id, action, m, req) {
   if (!action && m === 'DELETE') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Sem permissão.');
     /* o dono apagou: as respostas do deslizante e os avisos pedidos da contagem saem junto */
-    await env.DB.batch([...(await stComDel(env, id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(id)] : []), ...((await hasCnt(env)) ? [env.DB.prepare('DELETE FROM story_contagem_avisos WHERE story_id = ?').bind(id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
+    await env.DB.batch([avisosDoStatus(env, 'SELECT ?', id), ...(await stComDel(env, id)), ...((await hasSld(env)) ? [env.DB.prepare('DELETE FROM story_deslizes WHERE story_id = ?').bind(id)] : []), ...((await hasCnt(env)) ? [env.DB.prepare('DELETE FROM story_contagem_avisos WHERE story_id = ?').bind(id)] : []), env.DB.prepare('DELETE FROM story_views WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM story_votes WHERE story_id = ?').bind(id), env.DB.prepare('DELETE FROM stories WHERE id = ?').bind(id)]);
     await tiraVideo(env, st.video);
     if (st.image && !(await imageInUse(env, st.image))) await dropImage(env, st.image, true);
     for (const dk of camadaKeys(st.stickers)) await dropImage(env, dk, true).catch(() => {});
@@ -2838,6 +2840,7 @@ async function storyAction(env, user0, id, action, m, req) {
     if (cur && now === was) return json({ zapped: now > 0, rx: rxDoNum(now) });
     if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(now, id, user.id).run();
     else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), now).run();
+    if (was) await acertaAviso(env, 'status', id).catch(() => {});
     /* raio e as outras avisam só quando não havia reação; 😂 avisa ao chegar ou ao trocar para ele */
     if (st.user_id !== OFC && ((now && !was) || now === 2)) await notify(env, { to: st.user_id, type: now === 2 ? 'hahastory' : 'zapstory', ref: id, snippet: 'status', by: user.id });
     return json({ zapped: now > 0, rx: rxDoNum(now) });
@@ -3254,6 +3257,7 @@ async function toggleRepost(env, user, id) {
   if (po.user_id === uid && !po.official) throw bad('Suas publicações já aparecem no seu perfil.');
   const del = await env.DB.prepare('DELETE FROM reposts WHERE post_id = ? AND user_id = ?').bind(id, uid).run();
   let reposted = false;
+  if (del.meta.changes) await acertaAviso(env, 'repost', id).catch(() => {});
   if (!del.meta.changes) {
     const au = await env.DB.prepare('SELECT is_private FROM users WHERE id = ?').bind(po.user_id).first();
     if (au && au.is_private && !po.official && po.anon) { await seePost(env, user, id); throw new HttpError(403, 'Esta publicação não pode ser compartilhada.'); }
@@ -3357,7 +3361,7 @@ async function tiraComentario(env, user, id, meu) {
   if (!pode || (meu && pode !== 1)) return null;
   if (c.tirado_por) return c.tirado_por;
   const por = pode === 1 ? 'anuncio' : 'unirad', tit = so ? ((await titulosDe(env, [a.id]))[0] || {}).titulo : 'Publicação anunciada';
-  await env.DB.batch([env.DB.prepare('UPDATE comments SET tirado_por = ? WHERE id = ?').bind(por, id),
+  await env.DB.batch([...(await avisosDoComentario(env, c.post_id, [id])), env.DB.prepare('UPDATE comments SET tirado_por = ? WHERE id = ?').bind(por, id),
     reportRow(env, 'comentario', id, '', c.user_id, `[Comentário removido de um anúncio]\n[Removido ${por === 'anuncio' ? `por quem anuncia: ${a.user_id === OFC ? 'UniRad' : user.name}` : 'pelo UniRad'}]\nAutor: ${whoWrote(c.anon, c.uname)}\nNo anúncio: ${tit || 'Anúncio'}\nComentário: ${c.text}`, por === 'unirad')]);
   return por;
 }
@@ -4013,7 +4017,7 @@ async function handle(req, env, ctx) {
         /* igual ao bloquear da conversa: desfaz o seguir nos dois sentidos (inclusive pedidos pendentes) */
         await env.DB.batch([
           env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(user.id, ubk[1], Date.now()),
-          env.DB.prepare('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)').bind(user.id, ubk[1], ubk[1], user.id),
+          env.DB.prepare('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)').bind(user.id, ubk[1], ubk[1], user.id), ...avisosDeSeguir(env, user.id, ubk[1]), ...avisosDeSeguir(env, ubk[1], user.id)
         ]);
         await colabBloqueio(env, user.id, ubk[1]);
         return json({ ok: true });
@@ -4069,6 +4073,7 @@ async function handle(req, env, ctx) {
         const del0 = await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(fu.id, um[1]).first();
         if (!del0 && (await blockedPair(env, fu.id, um[1]))) throw new HttpError(404, 'Perfil não encontrado.'); /* deixar de seguir sempre pode */
         const del = await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(fu.id, um[1]).run();
+        if (del.meta.changes) await env.DB.batch(avisosDeSeguir(env, fu.id, um[1]));
         if (!del.meta.changes) {
           const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND followee_id != 'unirad'").bind(fu.id).first()).n;
           if (n >= 2000) throw bad('Limite de perfis seguidos atingido.');
@@ -4486,7 +4491,7 @@ async function handle(req, env, ctx) {
           const r = await env.DB.prepare("UPDATE follows SET status = 'ok' WHERE follower_id = ? AND followee_id = ? AND status = 'pending'").bind(frm[1], user.id).run();
           if (r.meta.changes) await notify(env, { to: frm[1], type: 'approved', actorId: user.id, actorName: user.name });
         }
-        else if (act === 'decline' || act === 'remove') await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(frm[1], user.id).run();
+        else if (act === 'decline' || act === 'remove') { await env.DB.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(frm[1], user.id).run(); if (act === 'remove') await env.DB.batch(avisosDeSeguir(env, frm[1], user.id)); } /* recusar: o aviso fica, mostrando o resultado */
         else throw bad('Ação inválida.');
         return json({ ok: true });
       }
@@ -4544,11 +4549,11 @@ async function handle(req, env, ctx) {
         try { const b = await req.json(); if (b) crx = rxDe(b.reaction) || 'raio'; con = rxLiga(b); } catch { /* sem corpo = raio */ }
         const cur = await env.DB.prepare('SELECT reaction FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).first();
         if (con === false ? !cur : con && cur && cur.reaction === crx) return json({ ok: true });
-        if (con === false || (cur && cur.reaction === crx)) await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).run();
+        if (con === false || (cur && cur.reaction === crx)) await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).run().then(() => acertaAviso(env, 'coment', clm[1]).catch(() => {}));
         else {
           await seePost(env, user, ex.post_id); /* tirar o raio sempre pode; dar ou trocar, só quem vê o post */
           if (!ex.anon && (await blockedPair(env, user.id, ex.user_id))) throw new HttpError(404, 'Comentário não encontrado.');
-          if (cur) await env.DB.prepare('UPDATE comment_likes SET reaction = ? WHERE comment_id = ? AND user_id = ?').bind(crx, clm[1], cuid).run();
+          if (cur) await env.DB.prepare('UPDATE comment_likes SET reaction = ? WHERE comment_id = ? AND user_id = ?').bind(crx, clm[1], cuid).run().then(() => acertaAviso(env, 'coment', clm[1]).catch(() => {}));
           else await env.DB.prepare('INSERT OR IGNORE INTO comment_likes (comment_id, user_id, reaction) VALUES (?, ?, ?)').bind(clm[1], cuid, crx).run();
           /* raio novo avisa como antes; 😂 avisa ao chegar ou ao trocar para ele */
           const co = !cur || crx === 'haha' ? await env.DB.prepare('SELECT user_id, text FROM comments WHERE id = ?').bind(clm[1]).first() : null;
@@ -4561,6 +4566,7 @@ async function handle(req, env, ctx) {
         const text = str((await readJson(req)).text, COMENTARIO_MAX);
         if (!text) throw bad('Escreva um comentário.');
         if (FIG_MARCA.test(text) || FIG_MARCA.test(String((await env.DB.prepare('SELECT text FROM comments WHERE id = ?').bind(cmm[1]).first() || {}).text || ''))) throw bad('Comentário com figurinha não pode ser editado.');
+        const ce = await env.DB.prepare('SELECT id, post_id, user_id FROM comments WHERE id = ?').bind(cmm[1]).first(); if (ce && [user.id, asOfc ? OFC : user.id].includes(ce.user_id)) await avisoEditado(env, ce, text).catch(() => {});
         const r = await env.DB.prepare(`UPDATE comments SET text = ? WHERE id = ? AND user_id IN (?, ?)${(await hasAnCom(env)) ? ' AND tirado_por IS NULL' : ''}`).bind(text, cmm[1], user.id, asOfc ? OFC : user.id).run();
         if (!r.meta.changes) throw new HttpError(404, 'Comentário não encontrado.');
         return json({ ok: true });
@@ -4571,7 +4577,9 @@ async function handle(req, env, ctx) {
         if (!own || ((await hasAnCom(env)) && (await respostasDeOutros(env, own.id, asOfc ? OFC : user.id)))) { const t = await tiraComentario(env, user, cmm[1], !!own); if (t) return json({ ok: true, tirado: t }); }
         if (!own) throw new HttpError(404, 'Comentário não encontrado.');
         await keepReportedComments(env, 'SELECT id FROM comments WHERE id = ? OR parent_id = ?', [own.id, own.id], 'Apagado pelo autor');
+        const fora = (await env.DB.prepare('SELECT id FROM comments WHERE post_id = ? AND (id = ? OR parent_id = ?)').bind(own.post_id, own.id, own.id).all()).results.map((x) => x.id);
         await env.DB.batch([
+          ...(await avisosDoComentario(env, own.post_id, fora)), /* o aviso do comentário e os das respostas saem junto */
           env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? OR comment_id IN (SELECT id FROM comments WHERE parent_id = ?)').bind(own.id, own.id),
           env.DB.prepare('DELETE FROM comment_reports WHERE comment_id = ? OR comment_id IN (SELECT id FROM comments WHERE parent_id = ?)').bind(own.id, own.id),
           ...((await hasMelhor(env)) ? [env.DB.prepare('DELETE FROM melhores WHERE post_id = ? AND comment_id = ?').bind(own.post_id, own.id)] : []), /* apagou a melhor resposta: a dúvida volta a ficar aberta */

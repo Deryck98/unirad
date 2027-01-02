@@ -10551,6 +10551,8 @@ function avSai(fundo) {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) avSai(true); });
 window.addEventListener('pagehide', () => avSai(true));
+/* apagou algo com Avisos aberto por baixo: a lista é lida de novo, sem o aviso do que foi apagado */
+const avRefaz = () => { if (!ui.notifs) return; if (ui.modal === 'notifs' || (ui.stk || []).includes('notifs')) loadNotifs(); else ui.notifs = null; };
 async function loadNotifs() {
   const box = ui.nbox === 'unirad' ? 'unirad' : 'eu';
   loadQuiz(); avSai(); if (avIndo) await avIndo; /* a leitura anterior termina antes de ler de novo */
@@ -13834,12 +13836,13 @@ async function cliques(ev) {
     const anPoeTirado = (cid, por) => { const cp = findPost((x) => x.id === ui.cpost), c = cp && cp.comments.find((x) => x.id === cid); if (c) Object.assign(c, { tirado: por, text: c.mine ? c.text : '', author: '', authorId: null, avatar: null, official: false }); if (cp) updateComments(cp); };
     if (a === 'menu-tira') {
       const m = ui.menu; let por = ''; closeModal();
-      if (await pergunta({ t: 'Apagar este comentário?', tx: `No lugar dele fica “${AN_TIRADO[m.tira === 1 ? 'anuncio' : 'unirad']}”.${m.tira === 1 ? ' O UniRad guarda uma cópia.' : ''} ${NAO_VOLTA}`, sim: 'Apagar', anda: 'Apagando…', certo: 'Comentário apagado.', fn: async () => { por = (await Store.deleteComment(m.id)).tirado; } })) anPoeTirado(m.id, por);
+      if (await pergunta({ t: 'Apagar este comentário?', tx: `No lugar dele fica “${AN_TIRADO[m.tira === 1 ? 'anuncio' : 'unirad']}”.${m.tira === 1 ? ' O UniRad guarda uma cópia.' : ''} ${NAO_VOLTA}`, sim: 'Apagar', anda: 'Apagando…', certo: 'Comentário apagado.', fn: async () => { por = (await Store.deleteComment(m.id)).tirado; } })) { anPoeTirado(m.id, por); avRefaz(); }
       return;
     }
     if (a === 'menu-delete') {
       const m = ui.menu; let por = ''; closeModal();
       if (await apagaPergunta(m.kind === 'comment', () => (m.kind === 'comment' ? Store.deleteComment(m.id).then((r) => { por = (r && r.tirado) || ''; }) : Store.deletePost(m.id)), m.kind === 'comment' ? 'Comentário apagado.' : 'Post apagado.', m.admin)) {
+        avRefaz();
         if (por) anPoeTirado(m.id, por);
         else if (m.kind === 'comment') { const cp = findPost((x) => x.id === ui.cpost); if (cp) { cp.comments = cp.comments.filter((c) => c.id !== m.id); updateComments(cp); } }
         else { if (ui.modal === 'pview' && ui.pview && ui.pview.id === m.id) closeModal(); dropPost(m.id); }
