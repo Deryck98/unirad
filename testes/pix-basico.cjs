@@ -58,8 +58,8 @@ const CHAVE = '1a2b3c4d-0000-4000-8000-0123456789ab'; /* chave aleatória invent
   check('chave Pix: só chave aleatória (recusa CPF, telefone, e-mail) e só o fundador cadastra', rs.every((x) => x === 400) && r.s === 403, JSON.stringify([rs, r.s]));
   r = await api(F.pg, 'PUT', '/api/admin/selos/pix', { chave: CHAVE.toUpperCase() });
   check('fundador cadastra a chave aleatória', r.d && r.d.chave === CHAVE && (await api(T.pg, 'GET', '/api/selo/compra')).d.chave === CHAVE, r.tx.slice(0, 120));
-  r = await api(T.pg, 'POST', '/api/selo/pedido', { plano: 'basico', pagador: '' });
-  check('"Já paguei" pede o nome do pagador', r.s === 400, r.tx.slice(0, 120));
+  r = await api(T.pg, 'POST', '/api/selo/pedido', { plano: 'basico', pagador: 'T' });
+  check('"Já paguei": nome do pagador curto demais não passa', r.s === 400, r.tx.slice(0, 120));
   r = await api(T.pg, 'POST', '/api/selo/pedido', { plano: 'basico', pagador: 'Teo Tecnico' });
   const P1 = r.d && r.d.pedido && r.d.pedido.id;
   r2 = await api(T.pg, 'POST', '/api/selo/pedido', { plano: 'basico', pagador: 'Teo Tecnico' });
@@ -92,6 +92,8 @@ const CHAVE = '1a2b3c4d-0000-4000-8000-0123456789ab'; /* chave aleatória invent
   check('quem já usou o mês grátis não ganha de novo (vai direto ao Pix)', r.d.gratis === false && r.d.pode === null, r.tx.slice(0, 120));
   /* Destaque dos cursos: mesma fila */
   const S = await conta('Sara Vendedora');
+  sql(`INSERT INTO cursos (id, slug, user_id, titulo, descricao, modalidade, link, estado, created_at, updated_at, cliques) VALUES ('${require('crypto').randomUUID()}', 'pb-${Date.now()}', '${S.id}', 'Curso de exemplo', 'Aulas curtas.', 'online', 'https://exemplo.com.br', 'aprovado', 1, 1, 0)`); /* o Destaque é para quem tem curso */
+  await api(F.pg, 'PUT', '/api/cursos/admin/preco', { preco: '' });
   r = await api(S.pg, 'POST', '/api/selo/pedido', { plano: 'destaque', pagador: 'Sara Vendedora' });
   check('Destaque sem preço definido: não abre a cobrança', r.s === 409 && /Em breve/.test(r.d.error), r.tx.slice(0, 120));
   await api(F.pg, 'PUT', '/api/cursos/admin/preco', { preco: '29,90' });

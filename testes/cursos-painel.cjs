@@ -52,7 +52,7 @@ const REG = 16, LINK = 'https://cursos.exemplo.com/painel';
   await api(C.pg, 'POST', `/api/cursos/${A.id}/clique`);
   r = await api(V.pg, 'GET', '/api/cursos/meus');
   const ma = r.d && r.d.cursos.find((c) => c.id === A.id), mb = r.d && r.d.cursos.find((c) => c.id === Bc.id);
-  check('Meus cursos: estado, motivo e cliques de cada curso; mês grátis ainda disponível', ma && ma.estado === 'aprovado' && ma.cliques === 1 && mb && mb.estado === 'correcao' && mb.motivo === 'Falta a carga horária' && r.d.vendedor.gratis === true && r.d.preco === null, r.tx.slice(0, 300));
+  check('Meus cursos: estado, motivo e cliques de cada curso; mês grátis ainda disponível', ma && ma.estado === 'aprovado' && ma.cliques === 1 && mb && mb.estado === 'correcao' && mb.motivo === 'Falta a carga horária' && r.d.vendedor.gratis === true && r.d.preco === 2990, r.tx.slice(0, 300));
   r = await api(V.pg, 'PUT', `/api/cursos/${Bc.id}`, { titulo: `Curso Inventado Corrigido ${sfx}`, descricao: 'Agora com carga horária de 8 horas.', modalidade: 'presencial', cidade: 'Cidade Inventada', link: LINK });
   const eb = rows(`SELECT estado, motivo, slug, titulo FROM cursos WHERE id = '${Bc.id}'`)[0];
   check('editar volta para a análise e o link do curso não muda', r.s === 200 && eb.estado === 'analise' && eb.motivo === null && eb.slug === Bc.slug && /Corrigido/.test(eb.titulo), JSON.stringify(eb));

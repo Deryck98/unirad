@@ -3,7 +3,7 @@
    Cores dos selos: azul = CRTR conferido pelo fundador; verde = plano pago ou Cortesia (e a conta oficial);
    amarelo = estudante. Anônimo nunca mostra selo. O verde só vale para quem tem o azul. */
 import { notify } from './notify.js';
-import { hasCursos, precoDestaque, destaquePago, destaqueDe, precoComPlus } from './cursos.js';
+import { hasCursos, precoDestaque, destaquePago, destaqueDe, precoComPlus, avisaPedidoDestaque, SEM_CURSO } from './cursos.js';
 /* pedidos.cheio (migração 0057): o preço cheio do Destaque quando o pedido teve o desconto do Plus. Antes dela, o desconto não é dado. */
 let pedCheio = null;
 const hasPedCheio = async (env) => { if (pedCheio === null) { try { await env.DB.prepare('SELECT cheio FROM pedidos LIMIT 0').all(); pedCheio = true; } catch { pedCheio = false; } } return pedCheio; };
@@ -275,7 +275,8 @@ export async function seloApi(req, env, user, p, m, H) {
       if (centavos == null) throw new H.HttpError(409, 'O preço do Destaque ainda não foi definido. Em breve.');
       /* Plus ativo no momento do pedido: metade do preço do Painel. A renovação depois do Plus vencer volta ao preço cheio. */
       if (temPlano(user, 'plus') && (await hasPedCheio(env))) { cheio = centavos; centavos = precoComPlus(centavos); }
-      if (!(await destaqueDe(env, user.id)).gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Quero o mês grátis".');
+      const dd = await destaqueDe(env, user.id); if (dd.semCurso) throw new H.HttpError(409, SEM_CURSO);
+      if (!dd.gratisUsado) throw new H.HttpError(409, 'Seu primeiro mês de Destaque é grátis: toque em "Quero o mês grátis".');
     } else {
       const pl = PLANOS[plano];
       if (!pl || !(await planoAberto(env, plano))) throw new H.HttpError(403, 'Este plano ainda não está aberto. Em breve.');
@@ -293,6 +294,7 @@ export async function seloApi(req, env, user, p, m, H) {
       if (await env.DB.prepare('SELECT 1 AS x FROM pedidos WHERE id = ?').bind(id).first()) continue;
       if (cheio != null) await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em, cheio) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?, ?)").bind(id, user.id, produto, plano, centavos, pagador, now, cheio).run();
       else await env.DB.prepare("INSERT INTO pedidos (id, user_id, produto, plano, meses, centavos, gratis, pagador, situacao, criado_em) VALUES (?, ?, ?, ?, 1, ?, 0, ?, 'aguardando', ?)").bind(id, user.id, produto, plano, centavos, pagador, now).run();
+      if (produto === 'curso') await avisaPedidoDestaque(env, user.id);
       return H.json({ ok: true, pedido: { id, produto, plano, centavos, ...(cheio != null ? { cheio } : {}), t: now } }, 201);
     }
     throw new Error('código de pedido');
