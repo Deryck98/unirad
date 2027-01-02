@@ -90,15 +90,16 @@ const cancelado = () => { const e = new ApiError('Envio cancelado.'); e.cancelad
 
 /* SAIR SEM INTERNET: o aparelho sai na hora. Fica guardado só o recado "falta encerrar" (nenhuma senha nem código), e a sessão é
    encerrada no servidor quando a internet voltar. Enquanto o recado existir, o app não usa a sessão antiga; entrar de novo apaga o recado. */
-const SAIR = 'unirad_sair';
-let sairMem = false, saindo = null, sairCtl = null, sairT = 0;
+const SAIR = 'unirad_sair', SAIR_EP = 'unirad_sair_ep'; /* SAIR_EP: o endereço dos avisos deste aparelho, para o servidor desligar junto */
+let sairMem = false, sairEp = '', saindo = null, sairCtl = null, sairT = 0;
 const sairFalta = () => { try { return sairMem || localStorage.getItem(SAIR) === '1'; } catch { return sairMem; } };
-const sairMarca = (on) => { sairMem = on; try { if (on) localStorage.setItem(SAIR, '1'); else localStorage.removeItem(SAIR); } catch { /* sem armazenamento: vale só com o app aberto */ } };
+const sairMarca = (on, ep) => { sairMem = on; sairEp = on ? ep || sairEp : ''; /* tocou duas vezes em Sair: o endereço do primeiro toque vale */ try { if (on) localStorage.setItem(SAIR, '1'); else localStorage.removeItem(SAIR); if (sairEp) localStorage.setItem(SAIR_EP, sairEp); else localStorage.removeItem(SAIR_EP); } catch { /* sem armazenamento: vale só com o app aberto */ } };
 function encerra() {
   if (!sairFalta()) return Promise.resolve(true);
   if (saindo) return saindo;
+  let ep = sairEp; try { ep = ep || localStorage.getItem(SAIR_EP) || ''; } catch { /* só com o app aberto */ }
   clearTimeout(sairT); sairCtl = novoCtl(); const c = sairCtl, tm = setTimeout(() => c && c.abort(), ESPERA_MS);
-  saindo = fetch('/api/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, signal: c ? c.signal : undefined })
+  saindo = fetch('/api/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, ...(ep ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ep }) } : {}), signal: c ? c.signal : undefined })
     .then((r) => { if (!r.ok) throw new Error(); sairMarca(false); return true; })
     .catch(() => { sairT = setTimeout(encerra, 30000); return false; })
     .finally(() => { clearTimeout(tm); saindo = null; });
@@ -130,9 +131,9 @@ const api = {
   adminNotice(id, text, cid) { return call('POST', `/admin/users/${id}/notice`, { text, cid }); },
   adminAlcance(k) { return call('GET', '/admin/alcance?k=' + k, undefined, 5000); },
   adminResetLink(id) { return call('POST', `/admin/users/${id}/reset-link`); },
-  logout() { sairMarca(true); encerra(); }, /* não espera a internet: ver SAIR SEM INTERNET */
+  logout(ep) { sairMarca(true, ep); encerra(); }, /* não espera a internet: ver SAIR SEM INTERNET */
   async deleteAccount(password) { await call('DELETE', '/me', { password }); },
-  trocarSenha(atual, nova) { return call('POST', '/me/senha', { atual, nova }); },
+  trocarSenha(atual, nova, ep) { return call('POST', '/me/senha', { atual, nova, ...(ep ? { ep } : {}) }); }, /* ep: os avisos deste aparelho continuam */
   async setAnon(anon) { await call('PATCH', '/me', { anon }); },
   saveProfile(p) { return call('PATCH', '/me', p); },
   saveOfcProfile(p) { return call('PUT', '/admin/ofc-perfil', p); },
