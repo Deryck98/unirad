@@ -3672,7 +3672,7 @@ const pintaEntrada = () => (ui.relog ? relogPinta() : render());
 function relogVolta() {
   const R = ui.relog; R.n -= 1;
   if (ui.screen === 'forgot') { ui.screen = 'login'; ui.forgotSent = false; return relogPinta(); }
-  recomeca();
+  pushSolta().then((ep) => { if (ep) Store.logout(ep); return recomeca(); });
 }
 async function recomeca() { ui.user = null; try { sessionStorage.removeItem(ATU_KEY); } catch { /* ignorado */ } await clearLocalData(true); location.reload(); }
 async function relogEntrou(u) {
@@ -10590,6 +10590,8 @@ function modalNotifs() {
     if (['welcome', 'notice', 'announce', 'official', 'novidade', 'quiz', 'desafio', 'niver', 'titulo', 'corr', 'corrlemb', 'corrlim', 'corrok'].includes(n.type) || SELON.includes(n.type) || n.actorId === 'unirad' || (/^qd/.test(n.type) && !n.actorId)) return `<span class="nav2 nlogo">${logo(40, n.id)}${badge}</span>`;
     if (n.type === 'vaga') return '<span class="nav2 nanon nvaga" aria-hidden="true">💼</span>'; /* alerta de vaga: igual à prévia */
     if (!w) return haha ? `<span class="nav2 nanon nhah">${HAHA}</span>` : `<span class="nav2 nanon">${ic(NIC[n.type] || 'bell', 20)}${badge}</span>`;
+    /* em modo anônimo: sem foto e sem perfil para abrir, igual a "Quem deu raio" */
+    if (w.anon) return n.who2 ? `<span class="nav2 ndup"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</span>` : `<span class="nav2">${pic(w, 0)}${badge}</span>`;
     if (n.who2) return `<button class="nav2 ndup" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}"><span class="nb2">${pic(n.who2, 1)}</span><span class="nb1">${pic(w, 1)}</span>${badge}</button>`;
     return `<button class="nav2" data-action="view-user" data-id="${w.id}" aria-label="Ver perfil de ${esc(w.name)}">${pic(w, 0)}${badge}</button>`;
   };
@@ -10781,6 +10783,20 @@ async function disablePush() {
 }
 /* neste aparelho, quem ligou os avisos (id da conta) ou "off" (a pessoa desligou: o app nunca religa sozinho) */
 const PUSH_K = 'unirad-push-conta', pushGuarda = (on) => { try { localStorage.setItem(PUSH_K, on ? ui.user.id : 'off'); } catch { /* ok */ } };
+/* a ligação deste aparelho com os avisos (nunca trava: sem resposta em 1,5 s, segue sem ela) */
+const pushPrazo = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 1500))]).catch(() => null);
+const pushLig = () => (pushSupported() ? pushPrazo((async () => { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); return sub ? { reg, sub } : null; })()) : Promise.resolve(null));
+/* SAIU DA CONTA (ou apagou): o aparelho se solta dela na hora, mesmo sem internet, e recolhe os avisos dela que estavam na tela. Devolve o endereço
+   para o servidor apagar também. "troca": os avisos estavam ligados, então a próxima conta que entrar aqui já fica com eles (quem desligou continua desligado) */
+let pushSaindo = null;
+async function pushSolta() {
+  const l = await pushLig(); ui.pushOn = false;
+  try { const g = localStorage.getItem(PUSH_K); if (l || (g && g !== 'off')) localStorage.setItem(PUSH_K, 'troca'); } catch { /* ok */ }
+  if (!l) return '';
+  const ep = l.sub.endpoint;
+  pushSaindo = pushPrazo(Promise.allSettled([l.sub.unsubscribe(), (async () => { for (const n of await l.reg.getNotifications()) n.close(); })()]));
+  return ep;
+}
 /* ao abrir o app e ao voltar para ele (de 12 em 12 horas): renova a ligação com o celular. O navegador perdeu a ligação: refaz,
    se a pessoa já tinha ligado nesta conta e não desligou */
 let pushEm = 0;
@@ -10788,10 +10804,10 @@ async function initPush() {
   if (!ui.user || !pushSupported() || Notification.permission !== 'granted') return;
   pushEm = Date.now();
   try {
-    const u = ui.user, reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
+    const u = ui.user; if (pushSaindo) { await pushSaindo; pushSaindo = null; } if (ui.user !== u) return; const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
     if (!sub) {
       ui.pushOn = false; let g = null; try { g = localStorage.getItem(PUSH_K); } catch { /* ok */ }
-      if (g === 'off' || !(g === u.id || (!g && (await Store.pushEstado()).renova))) return;
+      if (g === 'off' || !(g === u.id || g === 'troca' || (!g && (await Store.pushEstado()).renova))) return;
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes((await Store.pushKey()).key) });
     }
     if (ui.user !== u) return;
@@ -10810,6 +10826,7 @@ function pollUnread(ja) {
    só vinham ao abrir o app de novo. Busca a conta completa uma vez, em paralelo com o Início (sem tela de espera) */
 async function contaCheia() {
   const u = ui.user; if (Store.mode !== 'api' || !u) return;
+  initPush(); /* os avisos do celular passam para a conta que entrou */
   ui.dmsDe = u.id; ui.dmsDl = 0; ui.dmsAt = 0; u.oiB = true; /* a mesma resposta serve ao "Diga oi": uma leitura só */
   try {
     const m = await Store.meNow(); if (ui.user !== u || !m || m.id !== u.id) return;
@@ -13934,7 +13951,7 @@ async function cliques(ev) {
     }
     if (a === 'report') return denunciaMotivo('post', el.dataset.id);
     if (a === 'delete-post') { const id = el.dataset.id; if (await apagaPergunta(false, () => Store.deletePost(id), 'Post apagado.')) dropPost(id); return; }
-    if (a === 'logout') { if (csL.size) await Promise.race([csTudo(), new Promise((f) => setTimeout(f, 2000))]); Store.logout(); resetSession(); await clearLocalData(); return render(); }
+    if (a === 'logout') { if (csL.size) await Promise.race([csTudo(), new Promise((f) => setTimeout(f, 2000))]); Store.logout(await pushSolta()); resetSession(); await clearLocalData(); return render(); }
   } catch (e) { toast(msgDe(e)); } finally { if (tk) travaTira(tk); }
 }
 
@@ -14291,7 +14308,7 @@ document.addEventListener('submit', async (ev) => {
       const atual = String(d.get('atual') || ''), nova = String(d.get('nova') || ''), nova2 = String(d.get('nova2') || '');
       if (falta(f, [rMin('atual', 1, 'Digite a sua senha atual.'), ['nova', (v) => (v('nova').length < 8 || v('nova').length > 100 ? 'A senha nova precisa ter de 8 a 100 caracteres.' : v('nova') === v('atual') ? 'A senha nova precisa ser diferente da atual.' : '')], ['nova2', (v) => (!v('nova2') ? 'Digite a senha nova outra vez.' : v('nova2') !== v('nova') ? 'A senha nova e a repetição não são iguais.' : '')]])) return;
       busy(f, true);
-      try { await Store.trocarSenha(atual, nova); }
+      try { const l = await pushLig(); await Store.trocarSenha(atual, nova, l && l.sub.endpoint); }
       finally { busy(f, false); }
       closeModal(); feito('Senha trocada. Os outros aparelhos saíram da conta.');
       return;
@@ -14301,7 +14318,7 @@ document.addEventListener('submit', async (ev) => {
       busy(f, true);
       try { await Store.deleteAccount(String(d.get('password') || '')); }
       finally { busy(f, false); }
-      await clearLocalData(); resetSession(); feito('Conta apagada.');
+      await pushSolta(); await clearLocalData(); resetSession(); feito('Conta apagada.');
       return render();
     }
   } catch (e) { if (senhaErrada(f, kind, e)) return;

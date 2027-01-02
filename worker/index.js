@@ -38,6 +38,7 @@ import { lojaApi, hasLoja, lojaAberta } from './loja.js';
 import { hasBusca, semAcento, likeDe, achaPessoa, temPalavras, gravaPessoa, buscaDoPost, completaBusca } from './busca.js';
 import { recebeFalhas, listaFalhas, limpaFalhas } from './falhas.js';
 import { OCULTO, snapAnon, snapTexto, semConta, SO_COM_NOME, ehOculto, ATIVA, tiraMarca, marcada, suspendeOculto, ocultosSuspensos, reativaOculto, amplo, nomeAnon, SEM_PISTA } from './anonimo.js';
+import { apagaRestos } from './restos.js';
 import { hasEmailOk, emailDoCadastro, reenviaEmail, confirmaEmail, limpaEmailLinks } from './email.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
@@ -470,6 +471,7 @@ async function trocarSenha(req, env, user) {
   const r = await env.DB.batch([
     env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(hash, salt, user.id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id IN (?, ?) AND token_hash <> ?').bind(user.id, 'ofc:' + user.id, minha),
+    env.DB.prepare('DELETE FROM push_subs WHERE user_id = ? AND endpoint <> ?').bind(user.id, typeof b.ep === 'string' ? b.ep.slice(0, 600) : ''), /* os aparelhos que saíram não recebem mais aviso */
     env.DB.prepare('DELETE FROM pw_log WHERE k = ?').bind(kUi)
   ]);
   return json({ ok: true, saiu: r[1].meta.changes || 0 });
@@ -643,6 +645,7 @@ async function passwordReset(req, env) {
   const hash = await hashPassword(password, salt);
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ?, pw_requested_at = NULL WHERE id = ?').bind(hash, salt, r.user_id),
+    env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(r.user_id), /* todos os aparelhos saíram: quem entrar de novo religa */
     env.DB.prepare('DELETE FROM sessions WHERE user_id IN (?, ?)').bind(r.user_id, 'ofc:' + r.user_id) /* derruba também a confirmação de "atuar como UniRad" */
   ]);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(r.user_id).first();
@@ -653,7 +656,15 @@ async function passwordReset(req, env) {
 
 async function logout(req, env) {
   const token = getCookie(req, 'unirad_session');
-  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+  const b = await req.json().catch(() => null), ep = b && typeof b.ep === 'string' ? b.ep.slice(0, 600) : '';
+  if (token) {
+    const h = await sha256(token), s = await env.DB.prepare('SELECT user_id FROM sessions WHERE token_hash = ?').bind(h).first();
+    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(h).run();
+    /* saiu do último aparelho: a conta não avisa mais nenhum (vale também para o app antigo, que não diz qual é o aparelho) */
+    if (s) await env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?1 AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = ?1 AND expires_at > ?2)').bind(s.user_id, Date.now()).run();
+  }
+  /* este aparelho não recebe mais aviso de conta nenhuma até alguém entrar. O endereço é secreto: só o próprio aparelho sabe */
+  if (ep) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(ep).run();
   const ofc = getCookie(req, 'unirad_ofc'); /* sair da conta também apaga a confirmação de "atuar como UniRad" deste aparelho */
   if (ofc) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ? AND user_id LIKE 'ofc:%'").bind(await sha256(ofc)).run();
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
@@ -685,6 +696,7 @@ async function deleteAccount(req, env, user) {
   await apagaPropostas(env, id);
   await apagaOficios(env, id);
   await apagaNiver(env, id);
+  await apagaRestos(env, id);
   if (await hasColab(env)) await env.DB.prepare('DELETE FROM colaboradores WHERE user_id = ?').bind(id).run(); /* sai das publicações em que colaborava; as dela saem com os posts */
   await anunciosContaSai(env, id, (sql, a, how) => keepReportedComments(env, sql, a, how)); /* anúncios, totais, o que viu e as denúncias que fez */
   if (await hasLoja(env)) { await env.DB.prepare('DELETE FROM loja_compras WHERE user_id = ?').bind(id).run(); await env.DB.prepare('DELETE FROM config WHERE k >= ? AND k < ?').bind(`loja:cot:${id}:`, `loja:cot:${id};`).run(); } /* Loja: o pedido pago fica na fila, sem acesso */
@@ -2274,7 +2286,8 @@ async function listStories(env, user, ctx, brasil = false) {
        FROM stories s
        WHERE s.created_at > ? AND (
          s.user_id = ? OR s.user_id = 'unirad'
-         OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok')
+         /* anônimo: só a mesma região, mesmo para quem segue (de outra região, só poderia ser alguém que a pessoa segue) */
+         OR (s.anon = 0 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = s.user_id AND f.status = 'ok'))
          OR (s.region = ? AND (s.anon = 1 OR (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0))
          /* visão "Brasil todo": também status com nome de perfis públicos de outras regiões (anônimo continua só na região) */
          OR (? = 1 AND s.anon = 0 AND (SELECT is_private FROM users u WHERE u.id = s.user_id) = 0)${ads && ads.size ? '\n         OR s.id IN (SELECT value FROM json_each(?))' : ''})
@@ -4391,7 +4404,7 @@ async function handle(req, env, ctx) {
           const lx2 = await env.DB.prepare('SELECT MAX(x) AS last FROM (SELECT MAX(last_at) AS x FROM convs WHERE user_a = ?1 UNION ALL SELECT MAX(last_at) FROM convs WHERE user_b = ?1)').bind(user.id).first();
           return json({ unread, novosC: un.nc | 0, novosR: un.nr | 0, ofcUnread, ...tn, dl: (lx2 && lx2.last) || 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}) });
         }
-        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar, u.verified AS uver, (u.role = \'' + ROLE_EST + '\') AS uest, ' + VERDE('u') + ' AS uverde FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
+        const rows = await env.DB.prepare('SELECT n.id, n.type, n.actor_id, n.actor_name, n.ref, n.snippet, n.n, n.created_at, n.read, u.name AS uname, u.avatar AS uavatar, u.verified AS uver, u.anon_default AS uanon, (u.role = \'' + ROLE_EST + '\') AS uest, ' + VERDE('u') + ' AS uverde FROM notifications n LEFT JOIN users u ON u.id = n.actor_id WHERE n.user_id = ? AND ' + NOTIF_OK + ' ORDER BY n.created_at DESC LIMIT 40').bind(box, user.id, user.id).all();
         /* raio no comentário: o aviso guarda o id do comentário; achamos o post dele para o toque abrir lá */
         const cids = rows.results.filter((r) => CLIKE_N.includes(r.type) && r.ref).map((r) => r.ref);
         const cpost = new Map();
@@ -4415,7 +4428,9 @@ async function handle(req, env, ctx) {
            lidos na hora, só quando o fundador abre esta aba; nada é gravado */
         /* tela de notificações: quem curtiu aparece só aqui, para o autor do post ou do comentário (o aviso é só dele).
            Em qualquer outro lugar o raio continua anônimo. */
-        const hideWho2 = (r) => (['like', 'clike', 'haha', 'chaha'].includes(r.type) ? false : hideWho(r));
+        const RAIO_N = ['like', 'clike', 'haha', 'chaha'], hideWho2 = (r) => (RAIO_N.includes(r.type) ? false : hideWho(r));
+        /* quem está em modo anônimo: igual à lista "Quem deu raio" (listLikers), sem id, nome nem foto */
+        const anonRaio = (r) => RAIO_N.includes(r.type) && !!r.uanon;
         /* aviso de comentário, resposta ou menção anônimos: só a hora cheia (o minuto exato não sai do servidor) */
         const anonN = (r) => (r.type === 'stmention' && !r.actor_id) || ['comment', 'reply', 'mention'].includes(r.type) && (!r.actor_id || (r.type === 'mention' && panon.get(r.ref) === r.actor_id));
         /* segunda pessoa dos avisos agrupados (2 fotos): uma leitura curta por grupo, só na tela de notificações */
@@ -4424,8 +4439,8 @@ async function handle(req, env, ctx) {
           const gs = rows.results.filter((r) => r.n > 1 && r.actor_id && ((((r.type === 'like' || r.type === 'haha') && r.ref) || (CLIKE_N.includes(r.type) && r.cref)) || (r.type === 'comment' && r.ref))).slice(0, 10);
           if (gs.length) {
             const hq = (r) => (r.type === 'haha' || r.type === 'chaha' ? " AND l.reaction = 'haha'" : '');
-            const q = gs.map((r) => r.type === 'like' || r.type === 'haha' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM likes l JOIN users u ON u.id = l.user_id WHERE l.post_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
-              : CLIKE_N.includes(r.type) ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM comment_likes l JOIN users u ON u.id = l.user_id WHERE l.comment_id = ? AND l.user_id != ? AND u.suspended = 0${hq(r)} LIMIT 1)`
+            const q = gs.map((r) => r.type === 'like' || r.type === 'haha' ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM likes l JOIN users u ON u.id = l.user_id WHERE l.post_id = ? AND l.user_id != ? AND u.suspended = 0 AND u.anon_default = 0${hq(r)} LIMIT 1)`
+              : CLIKE_N.includes(r.type) ? `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM comment_likes l JOIN users u ON u.id = l.user_id WHERE l.comment_id = ? AND l.user_id != ? AND u.suspended = 0 AND u.anon_default = 0${hq(r)} LIMIT 1)`
               : `SELECT * FROM (SELECT ? AS k, u.id, u.name, u.avatar, ${SELO_COL('u')} AS sel FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.user_id != ? AND c.anon = 0 ORDER BY c.created_at DESC LIMIT 1)`).join(' UNION ALL ');
             try { const sr = await env.DB.prepare(q).bind(...gs.flatMap((r) => [r.id, CLIKE_N.includes(r.type) ? r.cref : r.ref, r.actor_id])).all(); for (const x of sr.results) second.set(x.k, { id: x.id, name: x.name, avatar: x.avatar || null, ...(x.id === OFC ? { official: true } : seloDe(x.sel)) }); } catch { /* sem a segunda foto: fica uma só */ }
           }
@@ -4447,7 +4462,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ agora, unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'colab'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...(r.type === 'colab' ? { st: ptext.has(r.ref) ? estadoDo(cbSt.get(`${r.ref}|${box}`), r.created_at) : 'canc' } : {}), following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['colab', 'cvint', 'msgreact', 'dmfig', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade', 'qdesafio', 'qdvez', 'qdres', 'titulo'].includes(r.type) ? r.ref : null /* desafio: o código abre o desafio ao tocar no aviso */, text: r.type === 'quiz' ? quizTx(r.snippet) : textFor(r.type, hideWho(r) ? null : r.actor_name, r.n, pan.has(r.ref)), ...(pan.has(r.ref) ? { an: true } : {}), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ agora, unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : anonRaio(r) ? { anon: true, name: nomeAnon({ scope: 'regiao' }, !!r.uest) } : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'colab'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...(r.type === 'colab' ? { st: ptext.has(r.ref) ? estadoDo(cbSt.get(`${r.ref}|${box}`), r.created_at) : 'canc' } : {}), following: (!anonRaio(r) && ifollow.get(r.actor_id)) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['colab', 'cvint', 'msgreact', 'dmfig', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade', 'qdesafio', 'qdvez', 'qdres', 'titulo'].includes(r.type) ? r.ref : null /* desafio: o código abre o desafio ao tocar no aviso */, text: r.type === 'quiz' ? quizTx(r.snippet) : textFor(r.type, hideWho(r) ? null : r.actor_name, r.n, pan.has(r.ref)), ...(pan.has(r.ref) ? { an: true } : {}), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
