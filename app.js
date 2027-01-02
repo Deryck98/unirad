@@ -11220,7 +11220,7 @@ function rxDesliza(bar, btn) {
   bar.rxSolta = solta; liga((n, h, o) => window.addEventListener(n, h, o));
 }
 function openRx(btn, dedo) {
-  closeRx(); rxBtn = btn; const r = btn.getBoundingClientRect(), st = btn.dataset.action === 'st-zap', cm = btn.classList.contains('clike'), id = st ? (curStory() || { s: {} }).s.id : btn.dataset.id;
+  closeRx(); clearTimeout(oiGt); oiGuiaFecha(); /* a dica do primeiro raio não fica atrás da barra */ rxBtn = btn; const r = btn.getBoundingClientRect(), st = btn.dataset.action === 'st-zap', cm = btn.classList.contains('clike'), id = st ? (curStory() || { s: {} }).s.id : btn.dataset.id;
   const p = st || cm ? null : findPost((x) => x.id === id), pc = cm && findPost((x) => x.id === ui.cpost), c = pc && pc.comments.find((x) => x.id === id);
   const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'rxpick'; d.setAttribute('role', 'group'); d.setAttribute('aria-label', 'Reagir');
   d.innerHTML = rxBarra(st ? 'srx-pick' : cm ? 'crx-pick' : 'rx-pick', id, st ? stDe(curStory().s) : p ? rxDe(p) : c ? rxDe(c) : null, 'rx-mais');

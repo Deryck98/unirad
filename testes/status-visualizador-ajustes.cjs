@@ -60,7 +60,7 @@ const NOMES = ['Marina Leal', 'Caio Menezes', 'Rita Moura'];
         cv: R(cv), escuro: cv ? getComputedStyle(cv, '::after').backgroundColor : '', so: vis(so) ? { ...R(so), g: getComputedStyle(so).backgroundImage } : null, nome: R(q('.sthead b')), av: R(q('.sthead .avatar, .sthead img')), prog: R(q('.stprog')),
         emo: vis(emo) ? [...emo.querySelectorAll('button')].map((b) => ({ e: b.dataset.e, ...R(b), bg: getComputedStyle(b).backgroundColor, bd: getComputedStyle(b).borderTopWidth })) : null, emoBg: emo && getComputedStyle(emo).backgroundColor,
         icones: [...document.querySelectorAll('.stfoot > button')].filter(vis).map((b) => b.dataset.action + (b.dataset.r ? ':' + b.dataset.r : '')),
-        fl: q('.stflut') ? { ...R(q('.stflut')), e: q('.stflut').textContent, fs: parseFloat(getComputedStyle(q('.stflut')).fontSize), an: getComputedStyle(q('.stflut')).animationName } : null };
+        fl: q('.stflut') ? { ...R(q('.stflut')), e: (q('.stflut img') || { alt: '' }).alt, fs: parseFloat(getComputedStyle(q('.stflut')).fontSize), an: getComputedStyle(q('.stflut')).animationName } : null };
     });
     const dentro = (a, b, f = 0) => a && b && a.l >= b.l + f - 0.5 && a.r <= b.r - f + 0.5 && a.t >= b.t + f - 0.5 && a.b <= b.b - f + 0.5;
     const transp = (x) => x === 'rgba(0, 0, 0, 0)' || x === 'transparent';
