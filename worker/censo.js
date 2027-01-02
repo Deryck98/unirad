@@ -23,6 +23,12 @@ export async function hasPropostas(env) {
   if (!okP && (await hasCenso(env))) { try { await env.DB.batch(['SELECT id, user_id, anon, tema, par, q, pedido, estado, motivo, den, post_id, criada_em FROM censo_propostas LIMIT 0', 'SELECT user_id, prop_id, region FROM censo_apoiou LIMIT 0', 'SELECT prop_id, region, n FROM censo_apoios LIMIT 0', 'SELECT user_id, prop_id, motivo FROM censo_prop_den LIMIT 0'].map((q) => env.DB.prepare(q))); okP = true; } catch { /* 0078 ainda não aplicada */ } }
   return okP;
 }
+/* "Leve ao seu CRTR" e quadro de respostas (0080, em oficios.js) */
+let okO = false;
+export async function hasOficios(env) {
+  if (!okO && (await hasCenso(env))) { try { await env.DB.batch(['SELECT user_id, tema, region, est FROM censo_oficio_enviou LIMIT 0', 'SELECT region, tema, n FROM censo_oficio_soma LIMIT 0', 'SELECT id, orgao, tema, enviado, protocolo, situacao, respondido, mudou_em FROM censo_oficio_quadro LIMIT 0'].map((q) => env.DB.prepare(q))); okO = true; } catch { /* 0080 ainda não aplicada */ } }
+  return okO;
+}
 /* ---- memória do servidor: a lista de votações (poucas linhas) e as somas, por 5 minutos ---- */
 let lista = null; const somas = new Map();
 async function votacoes(env, desde = 0) { /* desde: existe um post oficial mais novo do que a lista guardada? lê de novo */
@@ -94,7 +100,7 @@ export async function censoApi(req, env, user, p, m, D) {
     if (!on) return json({ on: false });
     const l = [...(await votacoes(env)).values()].slice(0, 12), ids = l.map((v) => v.post_id), vt = await votados(env, user, ids), g = await gente(env), s = await soma(env, G), regs = {};
     for (let r = 1; r <= REGS; r++) if (regHoje(r) === r) regs[r] = total(s[r]);
-    return json({ on, ...((await hasPropostas(env)) ? { prop: true } : {}), gente: g, meta: CENSO_META, regs, vots: await Promise.all(l.map((v) => saida(env, user, v, vt.has(v.post_id), g, D, true))) });
+    return json({ on, ...((await hasPropostas(env)) ? { prop: true } : {}), ...((await hasOficios(env)) ? { con: true } : {}), gente: g, meta: CENSO_META, regs, vots: await Promise.all(l.map((v) => saida(env, user, v, vt.has(v.post_id), g, D, true))) });
   }
   if (p !== '/api/censo/voto' || m !== 'POST') return null;
   if (!on) throw new HttpError(409, 'As votações chegam em breve.');
@@ -113,6 +119,15 @@ export async function censoApi(req, env, user, p, m, D) {
   return json({ ja: !novo, censo: await saida(env, user, v, true, await gente(env), D, true) });
 }
 
+/* números do dossiê, lidos na hora: por região do CRTR só com o mínimo de votos; estudantes numa linha separada, só do Brasil */
+export async function censoNumeros(env) {
+  lista = null; somas.clear(); const g = await soma(env, G), vots = []; let prof = 0; for (let r = 1; r <= REGS; r++) prof += total(g[r]);
+  for (const v of [...(await votacoes(env)).values()].filter((x) => x.censo).slice(0, 12)) {
+    const s = await soma(env, v.post_id), k = v.o.length, rs = {}; for (let r = 1; r <= REGS; r++) if (regHoje(r) === r && total(s[r]) >= CENSO_MIN) rs[r] = res(s[r], k);
+    vots.push({ id: v.post_id, t: v.t, tema: v.tema, pedido: v.pedido, o: v.o, aberta: aberta(v), br: brasil(s, k), est: total(s[0]) >= CENSO_MIN ? res(s[0], k) : null, rs });
+  }
+  return { prof, est: total(g[0]), vots };
+}
 /* ---- Painel do fundador › Censo ---- */
 export const sinoDe = async (env) => { const c = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(SINO_K).first(), t = Number(c && c.v) || 0; return t && t + SINO_CADA > Date.now() ? t + SINO_CADA : 0; };
 /* abre a votação: pelo Painel ou por uma proposta aprovada, com as mesmas regras */

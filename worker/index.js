@@ -10,6 +10,7 @@ import { incidenciaDe } from '../incidencias.js';
 import { FIG_MARCA, figErro, figSnippet, figDoTexto } from './figs.js';
 import { hasTermo, termoApi, apagaTermo } from './termometro.js';
 import { propostasApi, propostasAdmin, apagaPropostas } from './propostas.js';
+import { oficiosApi, oficiosAdmin, apagaOficios, mutiraoAviso } from './oficios.js';
 import { censoApi, censoAdmin, censoNosPosts, censoInicio, ehVotacao, apagaVotacao, apagaCenso } from './censo.js';
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
 import { niverDe, niverApi, niverCron, apagaNiver } from './aniversario.js';
@@ -678,6 +679,7 @@ async function deleteAccount(req, env, user) {
   await apagaTermo(env, id);
   await apagaCenso(env, id);
   await apagaPropostas(env, id);
+  await apagaOficios(env, id);
   await apagaNiver(env, id);
   if (await hasColab(env)) await env.DB.prepare('DELETE FROM colaboradores WHERE user_id = ?').bind(id).run(); /* sai das publicações em que colaborava; as dela saem com os posts */
   await anunciosContaSai(env, id, (sql, a, how) => keepReportedComments(env, sql, a, how)); /* anúncios, totais, o que viu e as denúncias que fez */
@@ -2861,9 +2863,9 @@ async function adminApi(req, env, user, p, m, url) {
   if (p === '/api/admin/curiosidades' || p.startsWith('/api/admin/curiosidades/')) { const cu = await curioAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, dropImage, imageInUse }); if (cu) return cu; }
   if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
   if (p === '/api/admin/censo' || p.startsWith('/api/admin/censo/')) {
-    const ceD = { json, bad, readJson, HttpError, PAY_POLL, avisar: (id, text) => notifyOfficial(env, id, text, user.id),
+    const ceD = { json, bad, readJson, HttpError, PAY_POLL, ROLE_EST, avisar: (id, text) => notifyOfficial(env, id, text, user.id),
       gravar: (id, text) => gravarPost(env, user, { cat: 'geral', scope: 'brasil', text, poll: null, image: null, official: true, anon: 0, community: null, place: null, salary: null, semAviso: true }, id), titulo: (uid) => tituloEv(env, notify, uid, ['voz']) };
-    const ce = (await propostasAdmin(req, env, user, p, m, ceD)) || (await censoAdmin(req, env, user, p, m, ceD));
+    const ce = (await oficiosAdmin(req, env, user, p, m, ceD)) || (await propostasAdmin(req, env, user, p, m, ceD)) || (await censoAdmin(req, env, user, p, m, ceD));
     if (ce) return ce;
   }
   /* "Pedir correção": pedido com motivo, lista "Aguardando correção" e as ações do fundador */
@@ -3702,7 +3704,7 @@ const NOVOS = `SUM(CASE WHEN n.user_id != 'unirad' AND n.type IN ('comment', 're
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioAviso(env, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(niverCron(env, notify, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioAviso(env, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(niverCron(env, notify, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(mutiraoAviso(env, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
     ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env), limpaFalhas(env), limpaEmailLinks(env), completaBusca(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
@@ -3839,6 +3841,7 @@ async function handle(req, env, ctx) {
       if (p === '/api/curiosidades' && m === 'GET') return curioApi(env, json);
       if (p === '/api/termometro') { const tm = await termoApi(req, env, user, m, { json, bad, readJson, HttpError, notify, censoInicio: (e, u) => censoInicio(e, u, ROLE_EST) }); if (tm) return tm; }
       if (p === '/api/censo/propostas' || p.startsWith('/api/censo/propostas/')) { const pr = await propostasApi(req, env, user, p, m, { json, bad, readJson, HttpError, ROLE_EST }); if (pr) return pr; }
+      if (p === '/api/censo/conselho' || p === '/api/censo/conselho/enviei') { const co = await oficiosApi(req, env, user, p, m, { json, bad, readJson, HttpError, ROLE_EST }); if (co) return co; }
       if (p === '/api/censo' || p === '/api/censo/voto') { const cs = await censoApi(req, env, user, p, m, { json, bad, readJson, HttpError, ROLE_EST }); if (cs) return cs; }
       if (p === '/api/titulos' || p.startsWith('/api/titulos/')) { const tr = await titulosApi(req, env, user, p, m, { json, bad, readJson, HttpError, notify }); if (tr) return tr; }
       const chatRes = await chatApi(req, env, chatUser, p, m, { json, bad, readJson, str, HttpError, realId: user.id,

@@ -132,6 +132,8 @@ export function textFor(type, actor, n = 1, an) { /* an: foi num anúncio de cur
     case 'selolemb': return 'Lembrete do UniRad sobre o seu selo verde';
     case 'selook': return 'Seu selo verde está ativo';
     case 'selorec': return 'Pedido do selo verde não confirmado';
+    case 'mutirao': return 'Dia de cobrar o conselho';
+    case 'oficio': return 'Mudou a situação de um ofício ao conselho';
     case 'titulo': return 'Você ganhou um título novo';
     case 'niver': return 'Feliz aniversário! 🎂 Tem um recado do UniRad para você'; /* sem a idade: aparece na tela bloqueada */
     case 'cortesia': return 'Um presente do UniRad para você 💚';

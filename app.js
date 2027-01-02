@@ -2166,7 +2166,7 @@ function csPoe() {
 }
 /* ----- janela do Censo: Votações e Mapa ----- */
 async function csAbre(aba, id) {
-  ui.csT = aba === 'mapa' || aba === 'prop' ? aba : 'vot'; if (ui.csT === 'prop') cpCarrega(); if (id) ui.csQ = id; if (ui.modal === 'censo') render(); else openOver('censo');
+  ui.csT = ['mapa', 'prop', 'con'].includes(aba) ? aba : 'vot'; if (ui.csT === 'prop') cpCarrega(); if (ui.csT === 'con') coCarrega(); if (id) ui.csQ = id; if (ui.modal === 'censo') render(); else openOver('censo');
   if (ui.cs && !ui.cs.velho && !ui.cs.err && Date.now() - ui.cs.em < 60000 && ui.cs.u === ui.user.id && ui.csMapa) return;
   const u = ui.user.id; try { const [r, m] = await Promise.all([Store.censo(), ui.csMapa || import('./mapa.js').then((x) => x.MAPA)]); if (!ui.user || ui.user.id !== u) return; ui.csMapa = m; ui.cs = r.on ? { ...r, u, em: Date.now() } : { err: 'As votações chegam em breve.', vots: [] }; if (r.on) csGente(r.gente); }
   catch (e) { ui.cs = { err: msgDe(e), vots: [] }; }
@@ -2182,14 +2182,14 @@ function csMapaHtml() {
       ${ui.csMapa.map((m) => `<path d="${m.d}" class="csuf n${csNiv(csRn(m.reg))}" data-action="cs-reg" data-v="${m.reg}" role="button" tabindex="0" aria-label="${csReg(m.reg)} (${m.uf}): ${csN(csRn(m.reg))} participantes"/>`).join('')}
       ${ui.csMapa.map((m) => `<text x="${m.lx}" y="${m.ly + 3}" class="t${csNiv(csRn(m.reg))}${['AL', 'SE', 'DF'].includes(m.uf) ? ' p' : ''}">${m.uf}</text>`).join('')}</svg>
     <div class="csleg" aria-label="Legenda, em participantes">${[['0', 'menos de 10'], ['1', '10 a 49'], ['2', '50 a 99'], ['3', '100 ou mais']].map(([n, t]) => `<span><i class="c${n}"></i>${t}</span>`).join('')}</div>
-    <h4 class="csh4">${ui.csTd ? `As ${REGIONS.length} regiões` : 'Regiões com mais participantes'}</h4>${l.slice(0, ui.csTd ? REGIONS.length : 5).map((r) => `<button type="button" class="lrow cslr" data-action="cs-reg" data-v="${r}"><span>${csReg(r)} <small class="muted">${CS_UF[r]}</small></span><b>${csN(csRn(r))}</b></button>`).join('')}${ui.csTd ? '' : '<button type="button" class="linkbtn cstod" data-action="cs-todas">Ver as ${REGIONS.length} regiões</button>'}`;
+    <h4 class="csh4">${ui.csTd ? `As ${REGIONS.length} regiões` : 'Regiões com mais participantes'}</h4>${l.slice(0, ui.csTd ? REGIONS.length : 5).map((r) => `<button type="button" class="lrow cslr" data-action="cs-reg" data-v="${r}"><span>${csReg(r)} <small class="muted">${CS_UF[r]}</small></span><b>${csN(csRn(r))}</b></button>`).join('')}${ui.csTd ? '' : `<button type="button" class="linkbtn cstod" data-action="cs-todas">Ver as ${REGIONS.length} regiões</button>`}`;
 }
 function csVotsHtml() {
   const l = ui.cs.vots; if (!l.length) return `<p class="muted center csnd">Nenhuma votação aberta agora.</p>`;
   const cartao = (c) => `<section class="csq"><div class="cs semfx" data-cs="${esc(c.id)}">${csCorpo(c)}</div></section>`;
   return l.map(cartao).join('');
 }
-MODAIS_EXTRA.censo = () => { const C = ui.cs; return sheet('Censo da Radiologia 2027', `<div class="segtabs cstb" role="group" aria-label="Partes do Censo">${[['vot', 'Votações'], ['mapa', 'Mapa'], ...((C && C.prop) || (!C && ui.csT === 'prop') ? [['prop', 'Propostas']] : [])].map(([k, t]) => `<button type="button" class="${ui.csT === k ? 'on' : ''}" aria-pressed="${ui.csT === k}" data-action="cs-abrir" data-v="${k}">${t}</button>`).join('')}</div>${ui.csT === 'prop' ? cpMural() : !C || !ui.csMapa ? (C && C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : '<div class="csvz" role="status" aria-label="Abrindo"></div>') : C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : ui.csT === 'mapa' ? csMapaHtml() : csVotsHtml()}`); };
+MODAIS_EXTRA.censo = () => { const C = ui.cs; return sheet('Censo da Radiologia 2027', `<div class="segtabs cstb" role="group" aria-label="Partes do Censo">${[['vot', 'Votações'], ['mapa', 'Mapa'], ...((C && C.prop) || (!C && ui.csT === 'prop') ? [['prop', 'Propostas']] : []), ...((C && C.con) || (!C && ui.csT === 'con') ? [['con', 'Conselho']] : [])].map(([k, t]) => `<button type="button" class="${ui.csT === k ? 'on' : ''}" aria-pressed="${ui.csT === k}" data-action="cs-abrir" data-v="${k}">${t}</button>`).join('')}</div>${ui.csT === 'prop' ? cpMural() : ui.csT === 'con' ? coHtml() : !C || !ui.csMapa ? (C && C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : '<div class="csvz" role="status" aria-label="Abrindo"></div>') : C.err ? `<p class="muted center csnd" role="status">${esc(C.err)}</p><button type="button" class="btn out" data-action="cs-abrir" data-v="${ui.csT}">Tentar de novo</button>` : ui.csT === 'mapa' ? csMapaHtml() : csVotsHtml()}`); };
 const csSel = () => { const l = (ui.cs && ui.cs.vots) || []; return l.find((c) => c.id === ui.csQ) || l[0]; };
 MODAIS_EXTRA.censoreg = () => {
   const r = ui.csR, c = csSel(), t = `${csReg(r)} · ${CS_UF[r]}`; if (!c) return sheet(t, '<p class="muted center csnd">Ainda não há votação.</p>');
@@ -2317,7 +2317,219 @@ async function cpClique(a, el) {
     if (!(await janelinha('Apagar proposta', '<b>Apagar a sua proposta?</b><p class="envtx">Os apoios dela somem junto. A próxima continua valendo só depois de uma semana.</p><button type="button" class="btn big" data-why="ok">Apagar</button><button type="button" class="btn big out" data-why="">Voltar</button>'))) return;
     if (!(await faz(el, () => Store.propApaga(id), 'Apagando…'))) return; const C = ui.cp; C.lista = C.lista.filter((x) => x.id !== id); for (const k of ['alta', 'novas', 'minhas']) C[k] = C[k].filter((x) => x !== id); toast('Proposta apagada'); if (ui.modal === 'cpver') closeModal(); else render(); return;
   }
-  return cpPainelClique(a, el, id);
+  return a === 'cs-adm' ? cpPainelClique(a, el, id) : coClique(a, el);
+}
+/* ===== CENSO › CONSELHO (migração 0080): "Leve ao seu CRTR", respostas dos conselhos e "Dia de cobrar o conselho" =====
+   O ofício cita só o órgão, nunca uma pessoa. Pede o que o conselho pode fazer e não pede salário nem jornada, que outra instância decide.
+   O UniRad não envia nada: a pessoa copia, completa e envia pelo canal do CRTR. Sites: os de regioes.json, já conferidos; sem site, vai o do CONTER.
+   CO_TEMA: o nome do tema no ofício e para onde mais levar (as mesmas competências do bloco "Conselhos e leis") */
+const CO_DEP = 'Deputado federal e senador', CO_ASS = 'Assembleia do seu estado', CO_SIN = 'Sindicato';
+const CO_TEMA = {
+  fisc: ['a fiscalização do exercício da profissão nos serviços de radiologia', [[CO_DEP, 'Podem mudar a lei que regula a profissão.'], [CO_ASS, 'Pode discutir o tema em audiência pública no estado.'], [CO_SIN, 'Trata das condições de trabalho na negociação da sua região.']]],
+  rt: ['a responsabilidade técnica nos serviços de radiologia', [[CO_DEP, 'Podem mudar a lei que diz o que cada função faz.'], [CO_ASS, 'Pode discutir o tema em audiência pública no estado.']]],
+  prot: ['a proteção radiológica de quem trabalha nos serviços de radiologia', [[CO_DEP, 'Podem mudar as leis de proteção a quem trabalha com radiação.'], [CO_ASS, 'Pode discutir o tema em audiência pública no estado.'], [CO_SIN, 'Pode levar medidas de proteção para a convenção coletiva.']]],
+  jorn: ['a jornada e a escala nos serviços de radiologia', [[CO_DEP, 'Decidem a lei da jornada, que é federal.'], [CO_SIN, 'Negocia escala e plantão na convenção coletiva.']]],
+  sal: ['o salário e a contratação na radiologia', [[CO_SIN, 'Negocia piso e reajuste na convenção coletiva.'], [CO_ASS, 'Pode aprovar um piso regional, quando o governo do estado propõe.'], [CO_DEP, 'Podem criar um piso nacional, por lei federal.']]],
+  reg: ['o registro profissional e a anuidade', [['CONTER', 'Cuida das regras nacionais e da anuidade.'], [CO_DEP, 'Podem mudar a lei que trata dos conselhos.']]],
+  form: ['a formação e o estágio em radiologia', [[CO_DEP, 'Podem mudar a lei que diz qual formação é exigida.'], [CO_ASS, 'Pode discutir os cursos da rede estadual.']]]
+};
+const CO_MODELO = 'modelo, sujeito a revisão', CO_SIT = { env: 'Enviado', resp: 'Respondido', sem: 'Sem resposta há 30 dias', rec: 'Recusado por escrito' }, CO_REGS = REGIONS.map((r) => r.id);
+const coOrg = (o) => (Number(o) ? `CRTR da ${Number(o)}ª Região` : 'CONTER'), coDia = (d) => String(d || '').split('-').reverse().join('/'), coOf = (n) => `${csN(n)} ${n === 1 ? 'ofício' : 'ofícios'}`, coHoje = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
+const coReg = () => regDe(Number(ui.user && ui.user.region) || 0), coSite = (r) => ((((ui.nr || {}).data || {}).regioes || []).find((x) => x.regiao === r) || {}).crtr_site || '';
+function coTexto(t) {
+  const r = coReg(), alheio = t === 'sal' || t === 'jorn';
+  return `Ao ${r ? coOrg(r) : 'CRTR da [número]ª Região'}
+
+Assunto: ${csTema(t)}. Pedido de pauta e de resposta por escrito
+
+${ui.user.student ? 'Sou estudante da área de radiologia' : 'Sou profissional das técnicas radiológicas'} na área deste Conselho e escrevo sobre ${CO_TEMA[t][0]}.
+
+Peço que este Conselho, dentro das suas atribuições:
+
+1. coloque o tema na pauta de uma reunião;
+2. responda a este ofício por escrito;
+3. informe o número de protocolo e os encaminhamentos dados.
+${alheio ? '\nSei que salário e jornada são decididos por outras instâncias. Por isso, este ofício não pede que o Conselho os defina.\n' : ''}
+Atenciosamente,
+
+[seu nome]
+[${ui.user.student ? 'sua escola' : 'número do seu registro'}]
+[e-mail para resposta]
+[cidade e data]
+
+(${CO_MODELO.replace(/^./, (x) => x.toUpperCase())})`;
+}
+const coNaTela = () => (ui.modal === 'censo' && ui.csT === 'con') || ui.modal === 'oficio';
+async function coCarrega(ja) {
+  const u = ui.user.id; if (!ui.nr || ui.nr.status === 'err') nrLoad().then(() => { if (coNaTela()) render(); });
+  if (!ja && ui.co && ui.co.u === u && !ui.co.err && Date.now() - ui.co.em < 60000) return;
+  try { const c = await Store.censoConselho(); if (!ui.user || ui.user.id !== u) return; ui.co = { ...c, u, em: Date.now() }; } catch (e) { if (!ui.co || ui.co.u !== u || ui.co.err) ui.co = { err: msgDe(e), u, em: 0 }; }
+  if (coNaTela()) render();
+}
+const coPilula = (s) => `<span class="copil ${s}">${CO_SIT[s] || ''}</span>`;
+const coLinhas = (o) => `<dl class="codl"><div><dt>Enviado em</dt><dd>${coDia(o.enviado)}</dd></div>${o.respondido ? `<div><dt>${o.situacao === 'rec' ? 'Recusado em' : 'Respondido em'}</dt><dd>${coDia(o.respondido)}</dd></div>` : ''}<div><dt>Protocolo</dt><dd>${o.protocolo ? esc(o.protocolo) : 'sem número'}</dd></div></dl>`;
+function coHtml() {
+  const C = ui.co; if (!C || C.u !== ui.user.id) return '<div class="csvz" role="status" aria-label="Abrindo"></div>';
+  if (C.err || !C.on) return `<p class="muted center csnd" role="status">${esc(C.err || 'Esta parte do Censo chega em breve.')}</p>${C.err ? '<button type="button" class="btn out" data-action="cs-corec">Tentar de novo</button>' : ''}`;
+  const r = coReg(), n = (x) => C.regs[x] || 0, l = [...CO_REGS].sort((a, b) => n(b) - n(a) || a - b), tot = l.reduce((a, x) => a + n(x), 0), hj = C.dia === coHoje();
+  return `${C.dia && C.dia >= coHoje() ? `<div class="comut" role="note">${ic('clock', 20)}<span><b>${hj ? 'Hoje é o Dia de cobrar o conselho' : 'Dia de cobrar o conselho'}</b>${hj ? 'Envie o seu ofício hoje, junto com os colegas.' : `${coDia(C.dia)}: cada um envia o seu ofício no mesmo dia.`}</span></div>` : ''}
+    <section class="colev"><h4>Leve ao seu CRTR</h4><p>Um ofício pronto para pedir pauta e resposta por escrito.</p><p class="cocont"><b>${csN(n(r))}</b> ${n(r) === 1 ? 'ofício marcado como enviado' : 'ofícios marcados como enviados'} na ${csReg(r)}</p><button type="button" class="btn" data-action="cs-oficio">Ver o ofício</button></section>
+    <h4 class="csh4">Respostas dos conselhos</h4><p class="muted small cosub">Ofícios acompanhados pelo UniRad. A situação é do órgão, nunca de uma pessoa.</p>
+    ${C.quadro.map((o) => `<article class="dcard coq"><div class="row between"><b>${coOrg(o.orgao)}</b>${coPilula(o.situacao)}</div><p class="muted small">${esc(csTema(o.tema))}</p>${coLinhas(o)}</article>`).join('') || '<p class="muted center cpnada">Nenhum ofício no quadro ainda.</p>'}
+    <h4 class="csh4">Ofícios por região</h4><p class="muted small cosub">${coOf(tot)} no Brasil, marcados por quem enviou.${C.est ? ` Estudantes: ${csN(C.est)}, fora destes números.` : ''}</p>${l.slice(0, ui.coTd ? l.length : 5).map((x) => `<div class="lrow cslr colr"><span>${csReg(x)} <small class="muted">${CS_UF[x]}</small></span><b>${csN(n(x))}</b></div>`).join('')}${ui.coTd ? '' : `<button type="button" class="linkbtn cstod" data-action="cs-cotodas">Ver as ${l.length} regiões</button>`}`;
+}
+MODAIS_EXTRA.oficio = () => {
+  const t = ui.coT = CO_TEMA[ui.coT] ? ui.coT : 'fisc', C = ui.co && ui.co.u === ui.user.id && ui.co.on ? ui.co : null, r = coReg(), site = coSite(r), foi = !!C && C.meus.includes(t), n = C ? C.regs[r] || 0 : 0;
+  return sheet('Leve ao seu CRTR', `<label class="muted small cslb">Tema<select class="csselb" id="coTema">${CS_TEMAS.map(([k, x]) => `<option value="${k}"${k === t ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+  <p class="cobad">${ic('alert', 16)}<span>${CO_MODELO.replace(/^./, (x) => x.toUpperCase())}</span></p><div class="cotx" id="coTx">${esc(coTexto(t))}</div>
+  <button type="button" class="btn" data-action="cs-cocopia">${ic('copy', 18)} Copiar ofício</button>
+  <p class="muted small coaj">Complete o que está entre colchetes. O UniRad não envia nada: quem envia é você, pelo canal do conselho.</p>
+  <a class="btn out cosite" target="_blank" rel="noopener noreferrer" href="${esc(site || DRL.conter[1])}">${site ? `Abrir o site do CRTR ${r}` : 'Abrir o site do CONTER'} ${ic('link', 16)}</a>${site ? '' : `<p class="muted small coaj">O contato do ${r ? coOrg(r) : 'CRTR da sua região'} está no site do CONTER.</p>`}
+  ${C ? `<div class="coenv">${foi ? `<p role="status">${ic('check', 18)}<span><b>Marcado como enviado</b>${ui.user.student ? 'Estudantes contam numa linha separada.' : `${coOf(n)} na ${csReg(r)}.`}</span></p><button type="button" class="linkbtn" data-action="cs-coenv" data-v="0">Desfazer</button>` : `<p><span><b>Já enviou?</b>Marque para contar na sua região e saber quando houver resposta.</span></p><button type="button" class="btn out" data-action="cs-coenv" data-v="1">Já enviei</button>`}</div>` : ''}
+  <h4 class="csh4">Para onde mais levar</h4><ul class="coonde">${CO_TEMA[t][1].map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul><button type="button" class="linkbtn cstod" data-action="cs-coleis">Ver quem decide o quê</button>`);
+};
+VOLTA_UM.add('oficio');
+document.addEventListener('change', (e) => { if (e.target.id === 'coTema') { ui.coT = e.target.value; render(); } });
+async function coCopia(tx) {
+  try { await navigator.clipboard.writeText(tx); return true; } catch { /* sem permissão: seleciona e copia do jeito antigo */ }
+  const a = document.createElement('textarea'); a.value = tx; a.style.cssText = 'position:fixed;opacity:0;font-size:16px'; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* não deu */ } a.remove(); return ok;
+}
+async function coClique(a, el) {
+  const v = el.dataset.v;
+  if (a === 'cs-corec') return coCarrega(true);
+  if (a === 'cs-cotodas') { ui.coTd = true; return render(); }
+  if (a === 'cs-oficio') { openOver('oficio'); return void coCarrega(); }
+  if (a === 'cs-cocopia') return toast((await coCopia(coTexto(ui.coT))) ? 'Ofício copiado' : 'Não deu para copiar. Segure o dedo no texto e toque em Copiar.');
+  if (a === 'cs-coleis') { ui.modal = null; const n = 1 + (ui.stk || []).filter(Boolean).length; ui.stk = []; ui.skipPop = 1; history.go(-n); render(); if (ui.tab !== 'direitos') { const b = document.querySelector('[data-action="tab"][data-t="direitos"]'); if (b) b.click(); } setTimeout(() => { const d = document.getElementById('cl-quem'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } }, 450); return; }
+  if (a === 'cs-coenv') {
+    if (atuOn()) return toast('Saia do modo UniRad para marcar o envio.'); const on = v === '1', t = ui.coT, C = ui.co; if (!C || !C.on || el.disabled) return; el.disabled = true;
+    let r; try { r = await Store.oficioEnviei(t, on); } catch (e) { el.disabled = false; return toast(msgDe(e)); }
+    if (ui.co !== C) return; C.meus = C.meus.filter((x) => x !== t).concat(on ? [t] : []); if (r.novo) { const d = on ? 1 : -1, g = coReg(); if (ui.user.student) C.est = Math.max(0, C.est + d); else C.regs[g] = Math.max(0, (C.regs[g] || 0) + d); }
+    return render();
+  }
+  return coPainelClique(a, el, v);
+}
+/* ----- Painel do fundador › Censo: a data, o quadro e o dossiê ----- */
+function coPainel() {
+  const P = ui.adm.co; if (!P || !P.on) return '';
+  return `<div class="acard"><b>Dossiê da categoria</b><p class="muted small">Imagens e PDF com os números do Censo, feitos neste aparelho.</p><button type="button" class="btn" data-action="cs-dos">Montar dossiê</button></div>
+    <div class="acard"><b>Respostas dos conselhos</b><p class="muted small">${coOf(P.total)} marcados por colegas${P.est ? ` e ${csN(P.est)} por estudantes` : ''}. O quadro é público e só você preenche.</p><button type="button" class="btn out" data-action="cs-coform">${ic('plus', 18)} Registrar ofício</button>
+      ${P.quadro.map((o) => `<div class="cpap coadm"><div class="row between"><b>${coOrg(o.orgao)}</b>${coPilula(o.situacao)}</div><div class="muted small">${esc(csTema(o.tema))} · enviado em ${coDia(o.enviado)}${o.protocolo ? ` · protocolo ${esc(o.protocolo)}` : ''}</div>${o.situacao === 'env' && Date.parse(coHoje()) - Date.parse(o.enviado) >= 30 * 864e5 ? '<p class="small">Já faz 30 dias do envio. Confira a situação.</p>' : ''}<button type="button" class="btn out small" data-action="cs-coform" data-id="${esc(o.id)}">Atualizar</button></div>`).join('')}</div>
+    <div class="acard"><b>Dia de cobrar o conselho</b><p class="muted small">No dia, às 8h, sai um aviso no sino. ${P.saiu ? `O último saiu em ${coDia(P.saiu)}; o próximo pode ser a partir de ${coDia(P.desde)}.` : 'No máximo um por semana.'}</p><label class="cslb2">Data<input type="date" class="csinp" id="coDia" min="${P.desde}" value="${esc(P.dia)}"></label><div class="cpab">${P.dia ? '<button type="button" class="btn out" data-action="cs-codia" data-v="">Tirar a data</button>' : ''}<button type="button" class="btn${P.dia ? '' : ' out'}" data-action="cs-codia" data-v="1">Salvar data</button></div></div>`;
+}
+MODAIS_EXTRA.cooficio = () => {
+  const F = ui.coF; if (!F) return ''; const ve = F.situacao === 'resp' || F.situacao === 'rec', op = (l, cur) => l.map(([k, t]) => `<option value="${k}"${String(k) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  return sheet(F.id ? 'Atualizar ofício' : 'Registrar ofício', `<p class="muted small csaj">Só fatos sobre o órgão. Este quadro é público.</p>
+  <label class="cslb2">Conselho<select class="csselb" data-cof="orgao"><option value="">Escolha</option>${op([[0, 'CONTER'], ...CO_REGS.map((r) => [r, `${coOrg(r)} (${CS_UF[r]})`])], F.orgao)}</select></label>
+  <label class="cslb2">Tema<select class="csselb" data-cof="tema"><option value="">Escolha</option>${op(CS_TEMAS, F.tema)}</select></label>
+  <label class="cslb2">Enviado em<input type="date" class="csinp" data-cof="enviado" max="${coHoje()}" value="${esc(F.enviado)}"></label>
+  <label class="cslb2">Protocolo <small class="muted">opcional</small><input class="csinp" data-cof="protocolo" maxlength="30" autocomplete="off" placeholder="Ex.: 2027/0123" value="${esc(F.protocolo)}"></label>
+  <label class="cslb2">Situação<select class="csselb" data-cof="situacao">${op(Object.entries(CO_SIT), F.situacao)}</select></label>
+  ${ve ? `<label class="cslb2">${F.situacao === 'rec' ? 'Recusado em' : 'Respondido em'}<input type="date" class="csinp" data-cof="respondido" max="${coHoje()}" value="${esc(F.respondido)}"></label>` : ''}
+  ${F.id ? `<label class="csopc"><span><b>Avisar no sino</b><small>Quando a situação muda: só quem tocou em "Já enviei" nessa região, no máximo 1 por semana</small></span><input type="checkbox" class="sw" data-cof="avisar"${F.avisar ? ' checked' : ''}></label>` : ''}
+  <p class="cper" id="coEr" role="alert">${esc(F.er || '')}</p><button type="button" class="btn" data-action="cs-cosalva">Salvar</button>${F.id ? `<button type="button" class="linkbtn cpden" data-action="cs-coapaga">${ic('trash', 16)} Tirar do quadro</button>` : ''}`);
+};
+VOLTA_UM.add('cooficio');
+for (const ev of ['input', 'change']) document.addEventListener(ev, (e) => {
+  const k = e.target.dataset && e.target.dataset.cof, F = ui.coF; if (!k || !F) return; F[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; F.er = ''; const x = document.getElementById('coEr'); if (x) x.textContent = ''; if (k === 'situacao' && ev === 'change') render();
+});
+async function coPainelClique(a, el) {
+  const P = ui.adm && ui.adm.co, fim = (t) => { ui.co = null; toast(t); return admLoad('censo'); };
+  if (a === 'cs-coform') { const o = P.quadro.find((x) => x.id === el.dataset.id); ui.coF = o ? { ...o, avisar: true } : { orgao: '', tema: '', enviado: coHoje(), protocolo: '', situacao: 'env', respondido: '', cid: crypto.randomUUID() }; return openOver('cooficio'); }
+  if (a === 'cs-cosalva') {
+    const F = ui.coF, diz = (t) => { F.er = t; const x = document.getElementById('coEr'); if (x) { x.textContent = t; x.scrollIntoView({ block: 'center' }); } }; if (!F || F.vai) return; if (F.orgao === '') return diz('Escolha o conselho.'); if (!F.tema) return diz('Escolha o tema.');
+    F.vai = true; el.disabled = true; try { const r = await Store.adminQuadro({ id: F.id || F.cid, novo: !F.id, orgao: F.orgao, tema: F.tema, enviado: F.enviado, protocolo: F.protocolo, situacao: F.situacao, respondido: F.respondido, avisar: F.avisar !== false }); ui.coF = null; closeModal(); return fim(r.avisados ? `Salvo. ${csN(r.avisados)} ${r.avisados === 1 ? 'pessoa avisada' : 'pessoas avisadas'}` : 'Salvo no quadro'); } catch (e) { F.vai = false; el.disabled = false; return diz(msgDe(e)); }
+  }
+  if (a === 'cs-coapaga') {
+    if (!(await janelinha('Tirar do quadro', '<b>Tirar este ofício do quadro?</b><p class="envtx">Ele some para todo mundo.</p><button type="button" class="btn big" data-why="ok">Tirar</button><button type="button" class="btn big out" data-why="">Voltar</button>'))) return;
+    if (!(await faz(el, () => Store.adminQuadroApaga(ui.coF.id), 'Tirando…'))) return; ui.coF = null; closeModal(); return fim('Tirado do quadro');
+  }
+  if (a === 'cs-codia') { const d = el.dataset.v ? (document.getElementById('coDia') || {}).value : ''; if (el.dataset.v && !d) return toast('Escolha a data.'); try { await Store.adminMutirao(d); } catch (e) { return toast(msgDe(e)); } return fim(d ? 'Data salva' : 'Data retirada'); }
+  return dosClique(a, el);
+}
+/* ----- DOSSIÊ DA CATEGORIA: páginas em imagem e um PDF, montados neste aparelho. Nada é guardado no servidor -----
+   Região só com o mínimo de votos (o servidor já não manda as outras); estudantes numa linha separada, só do Brasil; comentários sem nenhuma identificação */
+const DOS_METODO = 'levantamento voluntário entre usuários do UniRad, não é pesquisa científica', DOS_COM = 8;
+MODAIS_EXTRA.dossie = () => {
+  const D = ui.dos; if (!D) return ''; if (D.err) return sheet('Dossiê da categoria', `<p class="muted center csnd" role="status">${esc(D.err)}</p>`); if (!D.d) return sheet('Dossiê da categoria', '<div class="csvz" role="status" aria-label="Abrindo"></div>');
+  const d = D.d, cx = (k, id, on, b, s, dis) => `<label class="csopc"><span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span><input type="checkbox" class="sw" data-dos="${k}" value="${esc(id)}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
+  const com = d.com.map((c, i) => ({ ...c, i })).filter((c) => D.v.has(c.v));
+  if (!d.vots.length) return sheet('Dossiê da categoria', '<p class="muted center csnd">Ainda não há votação do Censo. O dossiê usa os números das votações.</p>');
+  return sheet('Dossiê da categoria', `<div class="cslb2 cpl1">Votações</div>${d.vots.map((v) => { const n = Object.keys(v.rs).length; return cx('v', v.id, D.v.has(v.id), esc(v.t), `${csVotos(v.br.n)} · ${n} ${n === 1 ? 'região' : 'regiões'} com ${CS_MIN} ou mais`); }).join('')}
+  <div class="cslb2">Comentários <small class="muted">${D.c.size} de ${DOS_COM}</small></div><p class="muted small csaj">Vão sem nome e sem região. Leia cada um: não escolha se der para saber quem escreveu ou de quem se fala.</p>${com.map((c) => cx('c', c.i, D.c.has(c.i), `<span class="doscom">${esc(c.t)}</span>`, '', !D.c.has(c.i) && D.c.size >= DOS_COM)).join('') || '<p class="muted small">Nenhum comentário nestas votações.</p>'}
+  <label class="cslb2">Pedido concreto<textarea rows="5" maxlength="600" id="dosPed">${esc(D.p)}</textarea></label><p class="cper" id="dosEr" role="alert"></p><button type="button" class="btn" data-action="cs-dosgera">Gerar dossiê</button>`);
+};
+MODAIS_EXTRA.dossiever = () => {
+  const I = ui.dosI; if (!I) return ''; if (!I.pags) return sheet('Dossiê pronto', `<p class="muted center csnd" role="status">${esc(I.err || 'Montando as páginas…')}</p>`);
+  return sheet('Dossiê pronto', `${I.env ? `<button type="button" class="btn" data-action="cs-dosenvia">${ic('out', 18)} Compartilhar PDF</button>` : ''}<a class="btn${I.env ? ' out' : ''}" href="${I.pdf}" download="dossie-da-categoria.pdf">${ic('download', 18)} Baixar PDF</a><button type="button" class="btn out" data-action="cs-dosimg">${ic('download', 18)} Baixar ${I.pags.length} imagens</button>
+  <p class="muted small coaj">Confira todas as páginas antes de enviar.</p>${I.pags.map((p, i) => `<img class="dospg" src="${p.url}" width="1240" height="1754" alt="Página ${i + 1} de ${I.pags.length} do dossiê">`).join('')}`);
+};
+for (const k of ['dossie', 'dossiever']) VOLTA_UM.add(k);
+document.addEventListener('input', (e) => { if (e.target.id === 'dosPed' && ui.dos) { ui.dos.p = e.target.value; ui.dos.mx = true; } });
+document.addEventListener('change', (e) => {
+  const k = e.target.dataset && e.target.dataset.dos, D = ui.dos; if (!k || !D) return; const v = k === 'c' ? Number(e.target.value) : e.target.value; if (e.target.checked) D[k].add(v); else D[k].delete(v);
+  if (k === 'v') { for (const i of [...D.c]) if (!D.v.has(D.d.com[i].v)) D.c.delete(i); if (!D.mx) D.p = dosPedido(D); } render();
+});
+const dosPedido = (D) => [...new Set(D.d.vots.filter((v) => D.v.has(v.id)).map((v) => v.pedido))].join('\n').slice(0, 600);
+async function dosClique(a) {
+  if (a === 'cs-dos') {
+    const D = ui.dos = { v: new Set(), c: new Set(), p: '' }; openOver('dossie');
+    try { D.d = await Store.adminDossie(); D.v = new Set(D.d.vots.map((v) => v.id)); D.p = dosPedido(D); } catch (e) { D.err = msgDe(e); } if (ui.dos === D && ui.modal === 'dossie') render(); return;
+  }
+  if (a === 'cs-dosgera') {
+    const D = ui.dos, x = document.getElementById('dosEr'), er = !D.v.size ? 'Escolha pelo menos uma votação.' : D.p.trim().length < 15 ? 'Escreva o pedido, com 15 letras ou mais.' : D.p.split('\n').map(propConfere).find(Boolean) || ''; if (er) { x.textContent = er; x.scrollIntoView({ block: 'center' }); return; }
+    if (ui.dosI && ui.dosI.pags) { ui.dosI.pags.forEach((p) => URL.revokeObjectURL(p.url)); URL.revokeObjectURL(ui.dosI.pdf); }
+    const I = ui.dosI = {}; openOver('dossiever');
+    try {
+      const l = await dosPaginas(D), pags = []; for (const c of l) { const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); if (!b) throw new Error('Não deu para montar as páginas neste aparelho.'); pags.push({ b, url: URL.createObjectURL(b), w: c.width, h: c.height }); c.width = c.height = 1; }
+      I.arq = new File([await dosPdf(pags)], 'dossie-da-categoria.pdf', { type: 'application/pdf' }); I.pdf = URL.createObjectURL(I.arq); try { I.env = !!(navigator.canShare && navigator.canShare({ files: [I.arq] })); } catch { I.env = false; } I.pags = pags;
+    } catch (e) { I.err = msgDe(e, 'Não deu para montar as páginas neste aparelho.'); }
+    if (ui.dosI === I && ui.modal === 'dossiever') render(); return;
+  }
+  const I = ui.dosI; if (!I || !I.pags) return;
+  if (a === 'cs-dosenvia') { try { await navigator.share({ files: [I.arq] }); } catch { /* cancelado */ } return; }
+  if (a === 'cs-dosimg') { for (let i = 0; i < I.pags.length; i++) { const l = document.createElement('a'); l.href = I.pags[i].url; l.download = `dossie-pagina-${i + 1}.jpg`; document.body.appendChild(l); l.click(); l.remove(); await new Promise((r) => setTimeout(r, 350)); } toast('Imagens salvas'); }
+}
+/* PDF simples: cada página é a imagem inteira, em A4 */
+async function dosPdf(pags) {
+  const te = new TextEncoder(), P = [], of = []; let n = 0; const poe = (x) => { const b = typeof x === 'string' ? te.encode(x) : x; P.push(b); n += b.length; }, ob = (i, x) => { of[i] = n; poe(`${i} 0 obj\n`); x(); poe('\nendobj\n'); };
+  poe('%PDF-1.4\n'); ob(1, () => poe('<</Type/Catalog/Pages 2 0 R>>')); ob(2, () => poe(`<</Type/Pages/Count ${pags.length}/Kids[${pags.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]>>`));
+  for (let i = 0; i < pags.length; i++) {
+    const k = 3 + i * 3, b = new Uint8Array(await pags[i].b.arrayBuffer()), c = 'q 595 0 0 842 0 0 cm /I Do Q';
+    ob(k, () => poe(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I ${k + 2} 0 R>>>>/Contents ${k + 1} 0 R>>`)); ob(k + 1, () => poe(`<</Length ${c.length}>>stream\n${c}\nendstream`));
+    ob(k + 2, () => { poe(`<</Type/XObject/Subtype/Image/Width ${pags[i].w}/Height ${pags[i].h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${b.length}>>stream\n`); poe(b); poe('\nendstream'); });
+  }
+  const x = n; poe(`xref\n0 ${of.length}\n0000000000 65535 f \n${of.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size ${of.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
+  return new Blob(P, { type: 'application/pdf' });
+}
+async function dosPaginas(D) {
+  const W = 1240, H = 1754, M = 90, L = W - 2 * M, F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', AZ = '#0b1f3a', TX = '#14213a', CZ = '#5f6b80', LI = '#d9e0ea', BR = '#1f6feb', d = D.d, vs = d.vots.filter((v) => D.v.has(v.id)), pg = []; let x, y;
+  try { await document.fonts.load('800 80px UniBrand'); } catch { /* usa a reserva */ } const em = await loadImgSoft('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(emblem({ size: 400, text: false })));
+  const fo = (px, w = 400, cor = TX) => { x.font = `${w} ${px}px ${F}`; x.fillStyle = cor; }, tx = (s, px, py, al = 'left') => { x.textAlign = al; x.fillText(s, px, py); x.textAlign = 'left'; };
+  const par = (s, px, w, cor, alt, lx = M, lw = L) => { fo(px, w, cor); for (const l of wrapLines(x, s, lw)) { tx(l, lx, y); y += alt; } };
+  const nova = (tit) => { const c = document.createElement('canvas'); c.width = W; c.height = H; x = c.getContext('2d'); if (!x) throw new Error('Não deu para montar as páginas neste aparelho.'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); pg.push(c); if (tit) { fo(24, 600, CZ); tx('Dossiê da categoria · Censo da Radiologia 2027', M, 92); x.fillStyle = '#f5b301'; x.fillRect(M, 116, 90, 6); y = 190; par(tit, 44, 800, AZ, 54); y += 14; } };
+  const pc = (r, i) => (r.q !== undefined ? (r.q === i ? '+ de 90%' : '') : `${r.p[i]}%`), dt = coDia(d.hoje), meio = (s, px, w, cor) => { fo(px, w, cor); tx(s, W / 2, y, 'center'); };
+  /* capa e resumo */
+  nova(); const g = x.createLinearGradient(0, 0, 0, 760); g.addColorStop(0, AZ); g.addColorStop(1, '#1b55c0'); x.fillStyle = g; x.fillRect(0, 0, W, 720); x.fillStyle = '#f5b301'; x.fillRect(0, 720, W, 10);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, 200, 84, 0, 7); x.fill(); if (em) x.drawImage(em, W / 2 - 80, 120, 160, 160); x.fillStyle = '#fff'; x.font = '800 62px UniBrand, Georgia, serif'; tx('UniRad', W / 2, 366, 'center');
+  y = 510; meio('Dossiê da categoria', 80, 800, '#fff'); y = 580; meio('Censo da Radiologia 2027', 40, 600, '#ffd166'); y = 640; meio(`Números de ${dt}`, 30, 400, 'rgba(255,255,255,.88)');
+  y = 830; fo(40, 800, AZ); tx('Resumo', M, y); y += 120; const bl = [[csN(d.prof), d.prof === 1 ? 'profissional participou' : 'profissionais participaram'], [csN(new Set(vs.flatMap((v) => Object.keys(v.rs))).size), `de ${CO_REGS.length} regiões do CRTR com resultado`], [csN(d.oficios), 'ofícios marcados como enviados']];
+  bl.forEach(([n, t], i) => { const bx = M + i * (L / 3); fo(84, 800, BR); tx(n, bx, y); fo(26, 400, CZ); wrapLines(x, t, L / 3 - 40).forEach((l, j) => tx(l, bx, y + 46 + j * 34)); }); y += 170;
+  vs.slice(0, 4).forEach((v) => { x.fillStyle = LI; x.fillRect(M, y - 36, L, 2); y += 10; par(v.t, 32, 700, TX, 42); par(csTem(v.br) ? `Brasil: ${v.o.map((o, i) => (pc(v.br, i) ? `${o} ${pc(v.br, i)}` : '')).filter(Boolean).join(' · ')} (${csVotos(v.br.n)})` : `Brasil: menos de ${CS_MIN} votos`, 28, 400, CZ, 38); y += 44; }); if (vs.length > 4) par(`E mais ${vs.length - 4} nas próximas páginas.`, 28, 400, CZ, 38);
+  /* uma página por votação: as 17 regiões */
+  for (const v of vs) {
+    nova(v.t); par(`${csTema(v.tema)}. Pedido: ${v.pedido}`, 28, 400, CZ, 38); y += 20; const k = v.o.length, duas = k === 2, c0 = M + 470, cw = (L - 470) / k, cab = (i) => (duas ? v.o[i] : `Resposta ${i + 1}`);
+    if (!duas) { v.o.forEach((o, i) => par(`${i + 1}. ${o}`, 26, 400, TX, 34)); y += 16; } fo(k > 3 ? 20 : 25, 700, CZ); tx('Região do CRTR', M, y); tx('Votos', M + 440, y, 'right'); v.o.forEach((o, i) => tx(cab(i), c0 + cw * (i + 1), y, 'right')); y += 16;
+    const alt = Math.min(56, (H - 330 - y) / (CO_REGS.length + 1)), li = (nome, r, b) => { x.fillStyle = b ? '#eaf1fd' : '#fff'; x.fillRect(M - 14, y, L + 28, alt); x.fillStyle = LI; x.fillRect(M - 14, y + alt - 1, L + 28, 1); const yy = y + alt / 2 + 9; fo(26, b ? 800 : 500, TX); tx(nome, M, yy); if (csTem(r)) { tx(csN(r.n), M + 440, yy, 'right'); v.o.forEach((o, i) => { const s = pc(r, i); fo(k > 3 && s.length > 5 ? 21 : 26, b ? 800 : 600, BR); tx(s, c0 + cw * (i + 1), yy, 'right'); }); } else { fo(24, 400, CZ); tx(`menos de ${CS_MIN} votos`, W - M, yy, 'right'); } y += alt; };
+    li('Brasil', v.br, true); for (const r of CO_REGS) li(`${csReg(r)} (${CS_UF[r]})`, v.rs[r]);
+    y += 50; fo(26, 700, TX); tx('Estudantes, só no Brasil, fora dos números acima', M, y); y += 36; par(v.est ? `${csVotos(v.est.n)}: ${v.o.map((o, i) => (pc(v.est, i) ? `${duas ? o : `Resposta ${i + 1}`} ${pc(v.est, i)}` : '')).filter(Boolean).join(' · ')}` : `Menos de ${CS_MIN} votos.`, 26, 400, CZ, 34);
+  }
+  /* comentários escolhidos, sem nenhuma identificação */
+  const com = [...D.c].sort((a, b) => a - b).map((i) => d.com[i].t); if (com.length) { nova('O que os colegas escreveram'); par('Comentários nas votações, sem identificação.', 28, 400, CZ, 38); y += 30; for (const c of com) { fo(30); const a = wrapLines(x, `“${c}”`, L - 40).length * 42; if (y + a > H - 190) { nova('O que os colegas escreveram'); y += 20; } x.fillStyle = BR; x.fillRect(M, y - 32, 6, a + 4); par(`“${c}”`, 30, 400, TX, 42, M + 34, L - 40); y += 44; } }
+  /* pedido e método */
+  nova('O que a categoria pede'); for (const p of D.p.split('\n').map((s) => s.trim()).filter(Boolean)) { x.fillStyle = BR; x.beginPath(); x.arc(M + 8, y - 11, 8, 0, 7); x.fill(); par(p, 34, 500, TX, 46, M + 40, L - 40); y += 18; }
+  y += 40; fo(36, 800, AZ); tx('Como os números foram feitos', M, y); y += 56; for (const s of [`Este é um ${DOS_METODO}.`, 'O voto é secreto e cada pessoa vota uma vez em cada votação.', `O resultado de uma região do CRTR só aparece com ${CS_MIN} votos ou mais.`, 'Estudantes ficam fora dos números da categoria, numa linha separada, só do Brasil.']) { par(s, 28, 400, TX, 40); y += 10; }
+  pg.forEach((c, i) => { x = c.getContext('2d'); x.fillStyle = LI; x.fillRect(M, H - 108, L, 2); fo(23, 400, CZ); tx(DOS_METODO.replace(/^./, (z) => z.toUpperCase()), M, H - 66); tx(`${i + 1} de ${pg.length}`, W - M, H - 66, 'right'); }); return pg;
 }
 /* ----- Painel do fundador › Censo ----- */
 const csNova = () => ({ tipo: 'sim', tema: '', pedido: '', q: '', o: ['', '', ''], crtr: false, censo: true, sino: true, dias: 0 }), csDia = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
@@ -2325,7 +2537,7 @@ const csNova = () => ({ tipo: 'sim', tema: '', pedido: '', q: '', o: ['', '', ''
 const CS_CRTR = /sal[aá]ri|piso|reajuste|pagamento|recebe|plant[aã]o|plant[oõ]es|escala|jornada|\bhoras?\b|folga|intervalo|hora extra|insalubridade|v[ií]nculo|contratad/i;
 function csPainel() {
   const A = ui.adm.cs; if (!A) return espera('adm'); if (A.err) return `<p class="muted center" role="status">${esc(A.err)}</p>`; if (!A.on) return '<div class="acard"><b>Censo da Radiologia</b><p class="muted small">As tabelas ainda não foram criadas no banco. Enquanto isso, o app continua igual.</p></div>';
-  return `<div class="acard"><b>Censo da Radiologia 2027</b><div class="csmeta csad"><div><b>${csN(A.gente)}</b><span>de ${csN(A.meta)} colegas</span></div>${csLinha(A.gente, A.meta)}</div><button type="button" class="btn" data-action="cs-criar">${ic('plus', 18)} Abrir votação</button></div>${cpPainel()}
+  return `<div class="acard"><b>Censo da Radiologia 2027</b><div class="csmeta csad"><div><b>${csN(A.gente)}</b><span>de ${csN(A.meta)} colegas</span></div>${csLinha(A.gente, A.meta)}</div><button type="button" class="btn" data-action="cs-criar">${ic('plus', 18)} Abrir votação</button></div>${cpPainel()}${coPainel()}
     ${A.vots.map((v) => `<div class="acard csav"><div class="muted small">${v.aberta ? (v.fim ? `Aberta até ${csDia(v.fim)}` : 'Aberta, sem prazo') : `Encerrada em ${csDia(v.fim)}`}</div><b>${esc(v.t)}</b><p class="muted small">${csVotos(v.n)}${v.est ? ` · ${csN(v.est)} de estudantes` : ''} · ${v.regs} de ${REGIONS.length} regiões com ${CS_MIN} ou mais</p>${v.aberta ? `<button type="button" class="btn out small" data-action="cs-encerra" data-id="${esc(v.id)}">Encerrar agora</button>` : ''}</div>`).join('') || '<p class="muted small center">Nenhuma votação aberta ainda.</p>'}`;
 }
 /* propostas no Painel: quem chegou à meta, as denunciadas e as abertas. A anônima aparece como anônima também aqui */
@@ -4089,7 +4301,7 @@ async function admLoad(tab) {
     else if (tab === 'usr') { const r = await Store.adminUsers(A.q, A.f); A.us = r.users; A.usMore = !!r.more; A.usTotal = r.total; A.selosOn = !!r.selos; }
     else if (tab === 'cur') { try { [A.cur, A.an] = await Promise.all([Store.adminCursos(), Store.anAdmin().catch(() => null)]); } catch (e) { A.cur = { err: msgDe(e) }; } }
     else if (tab === 'mur') { try { A.mur = await Store.adminMural(A.murR || 0); } catch (e) { A.mur = { err: msgDe(e) }; } }
-    else if (tab === 'censo') { try { [A.cs, A.cp] = await Promise.all([Store.adminCenso(), Store.adminProps().catch(() => null)]); } catch (e) { A.cs = { err: msgDe(e) }; } }
+    else if (tab === 'censo') { try { [A.cs, A.cp, A.co] = await Promise.all([Store.adminCenso(), Store.adminProps().catch(() => null), Store.adminConselho().catch(() => null)]); } catch (e) { A.cs = { err: msgDe(e) }; } }
     else if (tab === 'agd') A.agd = (await Store.adminAgenda()).itens;
     else if (tab === 'fal') { const f = A.fal = await Store.adminFalhas(); pagina('fal', f.next, (n) => Store.adminFalhas(n), poeEm(f, 'itens'), pintaModal('admin')); }
     else if (tab === 'loj') await ljAdmCarrega();
@@ -8093,7 +8305,7 @@ function seloPanel(A) {
     <div class="acard"><b>Cortesia UniRad</b><p class="muted small" style="margin:4px 0 8px">Para marcar alguém, vá em Usuários, abra a pessoa (precisa ter o selo azul) e toque em "Marcar Cortesia UniRad". Ela vê no Perfil o botão para resgatar. A Cortesia dá o selo verde do Básico, sem data e sem mensalidade.</p>${marc || '<p class="muted small">Ninguém marcado esperando o resgate.</p>'}</div>`;
 }
 /* avisos do selo verde no sino (os de vencimento têm o botão Renovar) */
-const SELON = ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec', 'cortesia', 'dest5', 'dest0', 'destx', 'destlemb'], SELO_RENOVA = ['selo5', 'selo0', 'selox', 'selolemb'], DEST_RENOVA = ['dest5', 'dest0', 'destx', 'destlemb'];
+const SELON = ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec', 'cortesia', 'dest5', 'dest0', 'destx', 'destlemb', 'mutirao', 'oficio'], SELO_RENOVA = ['selo5', 'selo0', 'selox', 'selolemb'], DEST_RENOVA = ['dest5', 'dest0', 'destx', 'destlemb'];
 function modalEstFix() {
   const e = ui.estFix;
   return sheet('Corrigir dados de estudante', !e ? '<p class="muted small">Carregando…</p>' : `<p class="muted small" style="margin:0 0 10px">Confira e corrija o número da matrícula, a escola e o curso. A matrícula fica em sigilo: só a equipe do UniRad vê.</p>
@@ -10323,7 +10535,7 @@ function modalNotifs() {
     return `<span class="nthumb${thumb && thumb !== 'unirad' ? ' nimg' : ''}" ${act} aria-hidden="true">${inner}</span>`;
   };
   const row = (n) => {
-    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'desafio' ? 'data-action="des-abre"' : n.type === 'niver' ? (niverHoje() && n.t > niverHoje().ate - 864e5 ? 'data-action="niver-abre"' : '') : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : (POSTREF.includes(n.type) || (n.type === 'colab' && n.st !== 'canc')) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
+    const act = n.type === 'quiz' ? 'data-action="qz-abrir"' : n.type === 'desafio' ? 'data-action="des-abre"' : n.type === 'niver' ? (niverHoje() && n.t > niverHoje().ate - 864e5 ? 'data-action="niver-abre"' : '') : n.type === 'titulo' ? 'data-action="atalho" data-t="conq" data-me="1"' : /^(qdesafio|qdvez|qdres)$/.test(n.type) && n.ref ? `data-action="qd-abrir" data-id="${esc(n.ref)}"` : n.type === 'cortesia' ? (ui.user.selo && ui.user.selo.convite ? 'data-action="cortesia-open"' : '') : SELO_RENOVA.includes(n.type) ? 'data-action="selo-renovar"' : /^(mutirao|oficio)$/.test(n.type) ? 'data-action="cs-abrir" data-v="con"' : DEST_RENOVA.includes(n.type) ? 'data-action="cu-meus"' : n.type === 'announce' ? 'data-action="notif-aviso"' : n.type === 'vaga' ? 'data-action="notif-vaga"' : n.type === 'welcome' ? 'data-action="open-guide"' : (n.type === 'stmention' || n.type === 'stcomment' || n.type === 'stpergunta') && n.ref ? `data-action="notif-story" data-id="${n.ref}"` : (n.type === 'msgreact' || n.type === 'dmfig') && n.ref ? `data-action="chat-open" data-id="${n.ref}"` : (CMTREF.includes(n.type) || n.type === 'mention') && n.ref ? `data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}"` : (POSTREF.includes(n.type) || (n.type === 'colab' && n.st !== 'canc')) && n.ref ? `data-action="st-post" data-id="${n.ref}"` : n.actorId ? `data-action="view-user" data-id="${n.actorId}"` : '';
     const tag = act ? 'button' : 'div';
     const resp = ['comment', 'reply', 'mention'].includes(n.type) && n.ref && n.who && !(n.type === 'mention' && n.post && String(n.snippet || '').replace(/\s+/g, ' ').slice(0, 60) === n.post) ? `<button class="nresp" data-action="notif-cmt" data-id="${n.ref}" data-nid="${n.id}">Responder</button>` : '';
     return `<div class="nrow ni ${n.read ? '' : 'new'}">${lead(n)}<div class="nmid"><${tag} class="nbody" ${act}><span class="ntxt2">${says(n)} <span class="ntime">${t2(n)}</span></span></${tag}>${resp}</div><span class="ntime ntr">${t2(n)}</span>${right(n, act)}</div>`;
