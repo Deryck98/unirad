@@ -2,6 +2,7 @@
    não existe tela de compra; pedidos só entram pelo Painel (ou, no futuro, pela tela de assinar).
    Cores dos selos: azul = CRTR conferido pelo fundador; verde = plano pago ou Cortesia (e a conta oficial);
    amarelo = estudante. Anônimo nunca mostra selo. O verde só vale para quem tem o azul. */
+import { ehOculto } from './anonimo.js';
 import { notify } from './notify.js';
 import { hasCursos, precoDestaque, destaquePago, destaqueDe, precoComPlus, avisaPedidoDestaque, SEM_CURSO } from './cursos.js';
 /* pedidos.cheio (migração 0057): o preço cheio do Destaque quando o pedido teve o desconto do Plus. Antes dela, o desconto não é dado. */
@@ -307,7 +308,7 @@ export async function seloApi(req, env, user, p, m, H) {
   if (p === '/api/admin/selos' && m === 'GET') {
     const [ped, as, marc] = await env.DB.batch([
       env.DB.prepare(`SELECT p.id, p.user_id, p.produto, p.plano, p.centavos, ${(await hasPedCheio(env)) ? 'p.cheio' : 'NULL AS cheio'}, p.gratis, p.pagador, p.criado_em, u.name, u.avatar, u.verified FROM pedidos p JOIN users u ON u.id = p.user_id WHERE p.situacao = 'aguardando' AND p.produto <> 'loja' ORDER BY p.criado_em LIMIT 100`),
-      env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.role, u.selo_plano, u.cortesia, u.selo_ate, u.suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
+      env.DB.prepare("SELECT a.user_id, a.plano, a.vence_em, a.base, a.gratis_em, a.avisado, u.name, u.avatar, u.verified, u.role, u.selo_plano, u.cortesia, u.selo_ate, (u.suspended = 1 AND NOT " + ehOculto('u.id') + ") AS suspended FROM assinaturas a JOIN users u ON u.id = a.user_id WHERE a.produto = 'selo' ORDER BY a.vence_em IS NOT NULL, a.vence_em LIMIT 500"),
       env.DB.prepare('SELECT id, name, avatar, verified FROM users WHERE cortesia = 1 ORDER BY name LIMIT 50')
     ]);
     const com = [], vencidos = [];

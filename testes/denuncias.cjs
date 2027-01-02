@@ -38,7 +38,7 @@ const n = (q) => sql(q)[0].n;
   await api(E.pg, 'DELETE', `/api/posts/${pAnon}`);
   const snapA = sql(`SELECT text_snapshot AS t, handled FROM msg_reports WHERE message_id='post:${pAnon}'`)[0];
   check('post apagado pelo autor: texto guardado no painel', !!snapA && snapA.t.includes(`post anônimo denunciado ${stamp}`) && snapA.handled === 0);
-  check('post anônimo: o painel mostra quem escreveu', !!snapA && snapA.t.includes('Profissional anônimo (conta: Edu Autor Teste)') && snapA.t.includes('2 denúncias'));
+  check('post anônimo: o painel não mostra nem guarda quem escreveu', !!snapA && snapA.t.includes('Autor: Autor oculto (anônimo)') && !snapA.t.includes('Edu Autor Teste') && snapA.t.includes('2 denúncias'));
   check('aparece na lista de pendentes do administrador', (await pend()).includes(`post anônimo denunciado ${stamp}`));
   const pW = (await api(D.pg, 'POST', '/api/posts', { cat: 'geral', scope: 'brasil', anon: false, text: `post com comentário ruim ${stamp}` })).d.id;
   const cBad = (await api(E.pg, 'POST', `/api/posts/${pW}/comments`, { text: `comentário denunciado ${stamp}`, anon: false })).d.id;

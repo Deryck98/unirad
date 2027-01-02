@@ -101,7 +101,7 @@ export async function corrPedir(env, admin, b, d) {
     || await env.DB.prepare('SELECT id, name, role, is_admin, suspended, verified FROM users WHERE id = ?').bind(id).first();
   if (!u) throw new d.HttpError(404, 'Usuário não encontrado.');
   if (u.is_admin) throw d.bad('Não dá para pedir correção a um administrador.');
-  if (u.suspended) throw d.bad('Esta conta está suspensa.');
+  if (u.suspended && !(await d.marcada(env, u.id))) throw d.bad('Esta conta está suspensa.');
   if (contaProtegida(u)) throw new d.HttpError(409, 'Esta conta está protegida e não pode ser mexida por aqui.');
   const tipo = tipoDe(u.role, d.ROLE_EST), motivo = String(b.motivo || '');
   if (!MOTIVOS_DO_TIPO[tipo].includes(motivo)) throw d.bad('Escolha o motivo da correção.');
