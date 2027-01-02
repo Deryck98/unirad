@@ -278,7 +278,7 @@ const SOZINHOS = "SELECT id FROM anuncios WHERE tipo NOT IN ('post', 'link') AND
    ja: anunciantes que já têm um status com botão na lista (feito no editor): não ganham outro. Até 5 anunciantes na fileira. */
 const curto = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 function comoStatus(a, S = {}) {
-  const st = { id: a.id, an: true, rid: rid(a), ...(teste(a) ? { teste: true } : {}), tipo: a.tipo, ...porque(a), text: '', bg: 0, image: null, t: Date.now(), seen: false, zapped: !!S.liked, zrx: S.myRx === 'haha' ? 'haha' : null, saved: !!S.saved, nc: S.cmore || 0, ...(S.semCom ? { semCom: true } : {}), ...(S.tiraC ? { tiraC: S.tiraC } : {}), mine: false, anon: false, postId: null, caption: '', stickers: null }, pr = daLoja(a), t = botaoAnuncio(a.tipo, a.botao);
+  const st = { id: a.id, an: true, rid: rid(a), ...(teste(a) ? { teste: true } : {}), tipo: a.tipo, ...porque(a), text: '', bg: 0, image: null, t: Date.now(), seen: false, zapped: !!S.liked, zrx: S.myRx && S.myRx !== 'raio' ? S.myRx : null, saved: !!S.saved, nc: S.cmore || 0, ...(S.semCom ? { semCom: true } : {}), ...(S.tiraC ? { tiraC: S.tiraC } : {}), mine: false, anon: false, postId: null, caption: '', stickers: null }, pr = daLoja(a), t = botaoAnuncio(a.tipo, a.botao);
   st.titulo = a.titulo || a.produto || curto(a.ptexto, 60) || 'Anúncio em vídeo';
   st.venda = pr ? { t, d: 'loja', p: pr } : a.tipo === 'curso' ? { t, d: 'curso', c: a.slug } : { t, d: String(a.destino).startsWith('https://wa.me/') ? 'zap' : 'link', u: a.destino };
   if (a.tipo === 'video') { const v = video(a); Object.assign(st, { image: v.capa, video: v.key, vseg: v.seg }); }

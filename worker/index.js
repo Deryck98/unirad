@@ -1,3 +1,4 @@
+import { rxDe, rxNum, rxDoNum } from './reacoes.js';
 import { presenceFor, presenceReady, SEEN_EVERY, presencaLista, perguntadaReady, ONLINE_MS, quando, tAnon } from './presence.js';
 import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiaoGostos, apagarGostos, sugestoes } from './gostos.js';
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
@@ -1050,17 +1051,19 @@ async function listPosts(url, env, user) {
 /* função, e não texto pronto: o selo verde só entra na consulta depois que o servidor sabe que ele existe (senão o verde aparece azul) */
 const CM_COLS = () => `c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc,${temTirado() ? ' c.tirado_por,' : ''} (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT au.role FROM posts ap JOIN users au ON au.id = c.user_id WHERE ap.id = c.post_id AND ap.scope = 'regiao' AND ap.community_id IS NULL AND ap.region = (SELECT region FROM users WHERE id = ?2)) END AS arole, CASE WHEN c.anon = 0 AND c.user_id != 'unirad' THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = c.user_id) END AS sel,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
-        (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id AND l.reaction = 'haha') AS hahas,
+        (SELECT json_group_object(x.reaction, x.n) FROM (SELECT l.reaction, COUNT(*) AS n FROM comment_likes l WHERE l.comment_id = c.id GROUP BY l.reaction) x) AS rxs,
         (SELECT l.reaction FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?1) AS liked`;
 const CM_VE = `(SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment_id = c.id) < ${HIDE_AFTER_REPORTS}
   AND (c.anon = 1 OR NOT EXISTS (SELECT 1 FROM blocks k WHERE (k.blocker_id = ?2 AND k.blocked_id = c.user_id) OR (k.blocker_id = c.user_id AND k.blocked_id = ?2)))`;
+/* o que deram no comentário, além do raio (hahas: para o app que ainda não atualizou) */
+function rxComent(c) { const rx = c.likes ? JSON.parse(c.rxs || '{}') : {}; return Object.keys(rx).some((k) => k !== 'raio') ? { rx, ...(rx.haha ? { hahas: rx.haha } : {}) } : {}; }
 async function comentariosOut(env, user, l) {
   const cVerde = await verdesDe(env, l.filter((c) => !c.anon).map((c) => c.user_id)); /* selo verde de quem comentou com nome */
   const cMen = await textMents(env, user, l.map((c) => c.text));
   l.forEach((c, i) => { c.men = cMen[i]; });
   /* removido de um anúncio: fica só o aviso, sem autor nem texto (quem escreveu ainda lê o próprio texto) */
   const meu = (c) => c.user_id === user.id || (c.user_id === OFC && !!user.is_admin);
-  return l.map((c) => c.tirado_por ? { id: c.id, tirado: c.tirado_por, authorId: null, author: '', text: meu(c) ? c.text : '', ...quando(true, c.created_at), mine: meu(c), parent: c.parent_id || null, mentions: [], avatar: null, likes: 0, liked: false } : ({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole ? nomeAnon({ scope: 'regiao' }, c.arole === ROLE_EST) : 'Anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && c.user_id !== OFC ? seloDe(c.sel) : {}), ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked, ...(c.liked === 'haha' ? { myRx: 'haha' } : {}), ...(c.hahas ? { hahas: c.hahas } : {}) }));
+  return l.map((c) => c.tirado_por ? { id: c.id, tirado: c.tirado_por, authorId: null, author: '', text: meu(c) ? c.text : '', ...quando(true, c.created_at), mine: meu(c), parent: c.parent_id || null, mentions: [], avatar: null, likes: 0, liked: false } : ({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole ? nomeAnon({ scope: 'regiao' }, c.arole === ROLE_EST) : 'Anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && c.user_id !== OFC ? seloDe(c.sel) : {}), ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked, ...(c.liked && c.liked !== 'raio' ? { myRx: c.liked } : {}), ...rxComent(c) }));
 }
 /* uma página de comentários do post aberto: n comentários depois do `depois` (id do último que já veio), cada um com todas as suas respostas.
    O ponto é só o id: a hora exata nunca sai do servidor, porque o comentário pode ser anônimo. Se ele foi apagado, recomeça do início (o app não repete).
@@ -1990,7 +1993,6 @@ async function seePost(env, user, id) {
   return po;
 }
 
-const REACTIONS = ['raio', 'haha', 'apoio', 'util', 'revolta'];
 /* "Quem deu raio": lido só quando a tela abre, de 30 em 30 (o cursor é a ordem de chegada do raio, mais novos primeiro).
    Usa a chave (post, pessoa) que já existe: nenhum índice novo. Só quem vê o post vê a lista.
    Privacidade (igual ao resto do app): quem tem o perfil em modo anônimo aparece só como "Profissional anônimo" ou
@@ -2016,7 +2018,7 @@ async function listLikers(env, user, id, url) {
   return json({
     total: tot.results.reduce((a, x) => a + x.n, 0), rx, more: r.results.length > LIKERS_PAGE, next: rows.length ? rows[rows.length - 1].k : null,
     people: rows.map((x) => {
-      const rxn = REACTIONS.includes(x.reaction) ? x.reaction : 'raio';
+      const rxn = rxDe(x.reaction) || 'raio';
       if (x.user_id === OFC) return { official: true, id: OFC, name: 'UniRad', rx: rxn };
       if (x.anon_default) return { anon: true, name: x.role === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo', rx: rxn };
       return comVerde({ id: x.user_id, name: x.name, avatar: x.avatar || '', role: x.role || '', region: x.region || 0, verified: !!x.verified, student: x.role === ROLE_EST, me: x.user_id === user.id, rx: rxn }, x.verde);
@@ -2029,7 +2031,7 @@ async function toggleLike(env, user, id, req) {
   /* atuando como UniRad, o raio é da conta oficial (separado do raio pessoal do fundador) */
   const uid = (await actingOfc(req, env, user)) ? OFC : user.id;
   let rx = 'raio', on = null, ad = ''; /* ad: o anúncio em que a pessoa tocou (conta como "interagiu"). on: true põe, false tira (repetir não muda nada); sem "on", app antigo: a mesma reação de novo tira */
-  try { const b = await req.json(); if (b && REACTIONS.includes(b.reaction)) rx = b.reaction; on = rxLiga(b); ad = (b && b.ad) || ''; } catch { /* sem corpo = raio */ }
+  try { const b = await req.json(); if (b) rx = rxDe(b.reaction) || 'raio'; on = rxLiga(b); ad = (b && b.ad) || ''; } catch { /* sem corpo = raio */ }
   const cur = await env.DB.prepare('SELECT reaction FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).first();
   if (on === false ? !cur : on && cur && cur.reaction === rx) return json({ ok: true });
   if (on === false || (cur && cur.reaction === rx)) { await env.DB.prepare('DELETE FROM likes WHERE post_id = ? AND user_id = ?').bind(id, uid).run(); totMuda(id, cur.reaction, -1); return json({ ok: true }); }
@@ -2228,7 +2230,7 @@ async function userStories(env, user, uid) {
   if (!r.results.length) return null;
   const mine = uid === user.id, own = storyOwner(user, uid), ofc = uid === OFC;
   const stories = r.results.map((x) => {
-    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped === 2 ? 'haha' : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...vendaOut({ ...x, meu: own, minhaReg: user.region }) };
+    const st = { id: x.id, text: x.post_id && !x.p_author ? '' : x.text, bg: x.bg, image: x.image || null, t: x.created_at, seen: !!x.seen, zapped: x.zapped > 0, zrx: x.zapped > 1 ? rxDoNum(x.zapped) : null, mine: own, anon: false, postId: x.post_id || null, caption: x.caption || '', stickers: stickersOut(x.stickers), ...(x.video ? { video: x.video, vseg: x.video_seg } : {}), ...vendaOut({ ...x, meu: own, minhaReg: user.region }) };
     if (x.post_id && x.p_author) { const poll = enqDe(x.p_poll); st.post = { author: x.p_author, text: String(x.p_text || '').slice(0, 400), image: x.p_image || null, poll, ofc: !!x.p_ofc, ...(x.p_av ? { avatar: x.p_av } : {}) }; }
     if (own) { st.views = x.views; st.zaps = x.zaps; }
     return st;
@@ -2290,7 +2292,7 @@ async function listStories(env, user, ctx, brasil = false) {
     const vaga = !!ads && ads.has(r.id), tier = r.pri === 1.5 ? (vaga ? 1.5 : r.sreg === user.region ? 2 : 3) : r.pri;
     if (ads && r.adok && !isMine && r.pri !== 1 && !vaga) continue;
     /* status anônimo de outra pessoa: só a hora cheia (o minuto exato não sai do servidor, como nos posts anônimos) */
-    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped === 2 ? 'haha' : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}), ...vendaOut({ ...r, meu: isMine, minhaReg: user.region }) };
+    const st = { id: r.id, text: r.post_id && !r.p_author ? '' : r.text, bg: r.bg, image: r.image || null, ...quando(!!r.anon && !isMine, r.created_at), ...(r.myvote != null ? { myVote: r.myvote } : {}), seen: !!r.seen, zapped: r.zapped > 0, zrx: r.zapped > 1 ? rxDoNum(r.zapped) : null, mine: isMine, anon: !!r.anon, postId: r.post_id || null, caption: r.caption || '', stickers: stickersOut(r.stickers), ...(r.video ? { video: r.video, vseg: r.video_seg } : {}), ...vendaOut({ ...r, meu: isMine, minhaReg: user.region }) };
     if (r.post_id && r.p_author) {
       const poll = enqDe(r.p_poll);
       st.post = { author: r.p_author, text: String(r.p_text || '').slice(0, 400), image: r.p_image || null, poll, ofc: !!r.p_ofc, ...(r.p_av ? { avatar: r.p_av } : {}) };
@@ -2697,7 +2699,7 @@ async function storyAction(env, user0, id, action, m, req) {
   if (action === 'views' && m === 'GET') {
     if (!storyOwner(user, st.user_id)) throw new HttpError(403, 'Só quem publicou vê isso.');
     const r = await env.DB.prepare('SELECT v.user_id AS id, u.name, u.avatar, v.zap, v.created_at AS t, ' + SELO_COL('u') + ' AS sel FROM story_views v JOIN users u ON u.id = v.user_id JOIN stories s ON s.id = v.story_id WHERE v.story_id = ? AND ' + VIEWER_OK + ' AND ' + NOBLK('v.user_id') + ' ORDER BY v.created_at DESC LIMIT 100').bind(id, user.id, user.id).all();
-    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, t: x.t, ...seloDe(x.sel) })), ...(await numerosVenda(env, st, VIEWER_OK)) });
+    return json({ views: r.results.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar || null, zap: !!x.zap, haha: x.zap === 2, rx: rxDoNum(x.zap), t: x.t, ...seloDe(x.sel) })), ...(await numerosVenda(env, st, VIEWER_OK)) });
   }
   if (action === 'toque' && m === 'POST') {
     /* botão de venda: o dono e a conta oficial não contam */
@@ -2824,17 +2826,18 @@ async function storyAction(env, user0, id, action, m, req) {
     return json({ ok: true });
   }
   if (action === 'zap' && m === 'POST') {
-    /* zap: 0 = nada, 1 = raio, 2 = 😂. Uma reação por pessoa: tocar na mesma tira, tocar na outra troca */
+    /* zap: 0 = nada, 1 = raio, 2 = 😂, outro = código do emoji (worker/reacoes.js). Uma reação por pessoa: tocar na mesma tira, tocar na outra troca */
     let want = 1, on = null; /* on: como no raio do post */
-    try { const b = req ? await req.json() : null; if (b && b.reaction === 'haha') want = 2; on = rxLiga(b); } catch { /* sem corpo = raio */ }
+    try { const b = req ? await req.json() : null; if (b) { want = rxNum(rxDe(b.reaction) || 'raio'); on = rxLiga(b); } } catch { /* sem corpo = raio */ }
+    if (!want) throw bad('Este emoji não serve para reagir ao status.');
     const cur = await env.DB.prepare('SELECT zap FROM story_views WHERE story_id = ? AND user_id = ?').bind(id, user.id).first();
     const was = cur ? Math.max(0, cur.zap | 0) : 0, now = on === false ? 0 : on ? want : was === want ? 0 : want;
-    if (cur && now === was) return json({ zapped: now > 0, rx: now === 2 ? 'haha' : now === 1 ? 'raio' : null });
+    if (cur && now === was) return json({ zapped: now > 0, rx: rxDoNum(now) });
     if (cur) await env.DB.prepare('UPDATE story_views SET zap = ? WHERE story_id = ? AND user_id = ?').bind(now, id, user.id).run();
     else await env.DB.prepare('INSERT INTO story_views (story_id, user_id, created_at, zap) VALUES (?, ?, ?, ?)').bind(id, user.id, Date.now(), now).run();
-    /* raio avisa como antes (só quando não havia reação); 😂 avisa ao chegar ou ao trocar para ele */
-    if (st.user_id !== OFC && ((now === 1 && !was) || now === 2)) await notify(env, { to: st.user_id, type: now === 2 ? 'hahastory' : 'zapstory', ref: id, snippet: 'status', by: user.id });
-    return json({ zapped: now > 0, rx: now === 2 ? 'haha' : now === 1 ? 'raio' : null });
+    /* raio e as outras avisam só quando não havia reação; 😂 avisa ao chegar ou ao trocar para ele */
+    if (st.user_id !== OFC && ((now && !was) || now === 2)) await notify(env, { to: st.user_id, type: now === 2 ? 'hahastory' : 'zapstory', ref: id, snippet: 'status', by: user.id });
+    return json({ zapped: now > 0, rx: rxDoNum(now) });
   }
   throw new HttpError(404, 'Não encontrado.');
 }
@@ -4516,9 +4519,9 @@ async function handle(req, env, ctx) {
         if (!ex || ex.tirado_por) throw new HttpError(404, 'Comentário não encontrado.');
         await limit(env, 'lk', user.id);
         const cuid = (await actingOfc(req, env, user)) ? OFC : user.id; /* atuando como UniRad, o raio é da conta oficial */
-        /* raio ou 😂 (corpo { reaction: 'haha' }); uma reação por pessoa: a mesma de novo tira, a outra troca */
+        /* corpo { reaction }: raio, 😂 ou outro emoji; uma reação por pessoa: a mesma de novo tira, a outra troca */
         let crx = 'raio', con = null; /* con: como o "on" do raio do post */
-        try { const b = await req.json(); if (b && b.reaction === 'haha') crx = 'haha'; con = rxLiga(b); } catch { /* sem corpo = raio */ }
+        try { const b = await req.json(); if (b) crx = rxDe(b.reaction) || 'raio'; con = rxLiga(b); } catch { /* sem corpo = raio */ }
         const cur = await env.DB.prepare('SELECT reaction FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).first();
         if (con === false ? !cur : con && cur && cur.reaction === crx) return json({ ok: true });
         if (con === false || (cur && cur.reaction === crx)) await env.DB.prepare('DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?').bind(clm[1], cuid).run();

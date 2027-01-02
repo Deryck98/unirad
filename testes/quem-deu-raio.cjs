@@ -139,9 +139,9 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
       v: v && { img: !!v.querySelector('img.avatar'), selo: !!v.querySelector('.vchk'), msg: !!v.querySelector('[data-action="lk-msg"]'), tap: !!v.querySelector(`[data-action="view-user"][data-id="${ids.v}"]`), sub: v.querySelector('small')?.textContent },
       an: an && { act: !!an.querySelector('[data-action]'), img: !!an.querySelector('img') },
       of: of && { logo: !!of.querySelector('.avofc svg'), selo: !!of.querySelector('.ochk'), msg: !!of.querySelector('[data-action="lk-msg"]') },
-      apoio: rs.some((r) => r.textContent.includes('Estudante anônimo') && r.textContent.includes('🤝')), top2: document.querySelector('.qrtop')?.textContent };
+      apoio: rs.some((r) => r.textContent.includes('Estudante anônimo') && r.querySelector('.qrrx img[alt="🤝"]')), top2: document.querySelector('.qrtop')?.textContent, topE: !!document.querySelector('.qrtop img[alt="🤝"]') };
   }, { v: V.id });
-  check('5 reações, uma delas apoio: "5 reações" com os emojis', t2.n === 5 && /^5 reações/.test(t2.top2 || '') && t2.apoio, JSON.stringify({ n: t2.n, t: t2.top2 }));
+  check('5 reações, uma delas apoio: "5 reações" com os emojis', t2.n === 5 && /^5 reações/.test(t2.top2 || '') && t2.topE && t2.apoio, JSON.stringify({ n: t2.n, t: t2.top2 }));
   check('linha: foto, nome, selo, função · região e botão Mensagem', t2.v && t2.v.img && t2.v.selo && t2.v.msg && t2.v.tap && /Técnico em Radiologia · /.test(t2.v.sub || ''), JSON.stringify(t2.v));
   check('linha anônima: sem foto, sem perfil, sem mensagem', t2.an && !t2.an.act && !t2.an.img, JSON.stringify(t2.an));
   check('UniRad com a logo e o selo oficial, sem Mensagem', t2.of && t2.of.logo && t2.of.selo && !t2.of.msg, JSON.stringify(t2.of));
