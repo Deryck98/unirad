@@ -22,11 +22,11 @@ import { runBackup, BACKUP_KEEP } from './backup.js';
 import { desafioApi, desafioPub, desafioCron, hasDesafio } from './desafio.js';
 import { copiaNova, copiaTira, copiaParaLixeiraFundo, copiaRotina, copiaEstado } from './fotocopia.js';
 import { corrReady, corrDoUser, corrVisto, corrFeita, corrPedir, corrLista, corrAcao, corrCron, limitada, rotaBloqueada, LIMITADA_MSG } from './correcao.js';
-import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoTurbo } from './cursos.js';
+import { hasCursos, cursosApi, cursoPublico, cursoOut, avisosDestaque, hasCursoTurbo, pedeDestaque } from './cursos.js';
 import { hasCv, cvApi, cvPublico, cvFoto, cvInteressePub } from './cv.js';
 /* IP com hash (nunca guardado puro), para o limite contra spam do "Tenho interesse" sem conta */
 const ipHash = async (req) => (await sha256('cvi|' + (req.headers.get('cf-connecting-ip') || 'x'))).slice(0, 24);
-import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX, VENDA_DIA_MAX } from '../limites.js';
+import { COMENTARIO_MAX, IDADE_MIN, FOTOS_MAX, VENDA_DIA_MAX, DEST_PEDIDO } from '../limites.js';
 import { hasAnuncio, AD_OK, vendaDoStatus, vendaOut, anunciosDaVez, tocouVenda, numerosVenda, denunciaVenda } from './anuncio.js';
 import { hasAnuncios, anunciosApi, linkDoStatus, lojaDoStatus, filtroStatus, daFileira, statusVisto, statusTocado, statusDenunciado, postEditado, postSai, contaSai as anunciosContaSai, hasAnCom, temTirado, anuncioSo, anuncioDoPost, abreAnuncio, marcaPosts, interagiuCom, totMuda, podeTirar, titulosDe, COM_DIA, inicioDoDia, FORA, SALVOS, salvoDe } from './anuncios.js';
 import { hasVideo, videoRota, videoDoStatus, serveVideo, tiraVideo, videosDaConta, limpaVideos } from './statusvideo.js';
@@ -4489,6 +4489,7 @@ async function handle(req, env, ctx) {
         const kind = b.kind === 'sugestao' ? 'sugestao' : 'bug', text = str(b.text, 500);
         if (text.length < 5) throw bad('Conte um pouco mais, em pelo menos uma frase.');
         await rateLimit(env, 'feedback', user.id, 5, DAY);
+        if (text === DEST_PEDIDO && (await hasCursos(env))) { await pedeDestaque(env, user, HttpError); return json({ ok: true }, 201); } /* vai para Painel › Cursos › Pedidos de Destaque */
         await env.DB.prepare('INSERT INTO feedback (id, user_id, kind, text, done, created_at) VALUES (?, ?, ?, ?, 0, ?)').bind(crypto.randomUUID(), user.id, kind, text, Date.now()).run();
         return json({ ok: true }, 201);
       }

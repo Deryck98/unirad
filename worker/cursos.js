@@ -16,9 +16,12 @@
      lê os recados em aberto e os vistos nos últimos 30 dias. Nenhuma gravação a mais.
    - Painel do fundador, aba Cursos (só quando ele abre): fila pelo índice idx_cursos_estado ('analise'); vendedores e
      cliques numa leitura de todos os cursos (até 1000), agrupada aqui; preço do plano: 1 leitura em config.
+   - Pedir o mês grátis: 3 consultas (vendedores pela chave, cursos por idx_cursos_user_estado, recados por idx_feedback_time),
+     1 gravação do pedido e, só no primeiro pedido do dia, 1 na config e o aviso no sino do fundador.
+   - "Pedidos de Destaque" (só quando o fundador abre a aba): 2 consultas (idx_feedback_time e idx_pedidos_sit).
    - Aprovar, recusar ou pedir correção: 1 leitura, 1 gravação e o aviso no sino de quem vende. */
-import { DEST_PEDIDO } from '../limites.js';
-import { VERDE } from './selo.js';
+import { DEST_PEDIDO, DEST_SEM_CURSO } from '../limites.js';
+import { VERDE, idFundador } from './selo.js';
 import { hasAnuncio, ondeDe } from './anuncio.js';
 import { notify } from './notify.js';
 
@@ -30,7 +33,8 @@ const KEY_RE = /^[0-9a-f-]{36}(_\d{2,5}x\d{2,5})?\.(jpg|png|webp)$/;
 const ROLE_EST = 'Estudante de Radiologia';
 const POR_PAGINA = 30;
 const MES = 30 * DAY;
-const CFG_PRECO = 'cursos:destaque_preco'; /* preço do plano Destaque (centavos), escolhido pelo fundador; nada é cobrado nesta fase */
+const CFG_PRECO = 'cursos:destaque_preco'; /* preço do plano Destaque (centavos), escolhido pelo fundador no Painel; o app não cobra sozinho: é Pix manual */
+const PRECO_PADRAO = 2990; /* R$ 29,90 por mês enquanto o fundador não salvar outro. Apagado no Painel (guarda 'x'): a definir, "Em breve" */
 const ESTADOS = { aprovar: 'aprovado', recusar: 'recusado', corrigir: 'correcao', retirar: 'retirado' };
 /* loja do vendedor: /loja/nome-da-pessoa-1a2b3c4d (os 8 primeiros caracteres da conta identificam; o nome é só para ler) */
 export const lojaSlug = (u) => `${slugDe(u.name).slice(0, 40)}-${String(u.id).slice(0, 8)}`;
@@ -59,7 +63,7 @@ const DEST_AVISO = {
 };
 /* Destaque para quem tem Plus: metade do preço do Painel, em centavos (R$ 29,90 → R$ 14,95). Sempre calculado, nunca fixo. */
 export const precoComPlus = (c) => (c == null ? null : Math.round(c / 2));
-export async function precoDestaque(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PRECO).first(); const n = r ? Number(r.v) : NaN; return Number.isInteger(n) && n >= 0 ? n : null; }
+export async function precoDestaque(env) { const r = await env.DB.prepare('SELECT v FROM config WHERE k = ?').bind(CFG_PRECO).first(); if (!r) return PRECO_PADRAO; const n = Number(r.v); return Number.isInteger(n) && n >= 0 ? n : null; }
 
 /* Destaque pago pelo Pix manual (Painel › Selos › "Confirmar pagamento"): mais 30 dias a partir de hoje, ou do fim do
    Destaque que ainda está valendo. Grava junto o pedido como pago (ou tudo, ou nada). O mês grátis continua sendo pelo Painel › Cursos. */
@@ -73,10 +77,35 @@ export async function destaquePago(env, uid, pedidoSt) {
   ]);
   return ate;
 }
+/* quem tem curso no UniRad (recusado ou tirado da vitrine não conta). Índice idx_cursos_user_estado */
+const CURSO_NAO = ['recusado', 'retirado'];
+const TEM_CURSO = (u) => `EXISTS (SELECT 1 FROM cursos k WHERE k.user_id = ${u} AND k.estado NOT IN ('${CURSO_NAO.join("', '")}'))`;
+export const temCurso = async (env, uid) => !!(await env.DB.prepare(`SELECT ${TEM_CURSO('?1')} AS x`).bind(uid).first()).x;
+export const SEM_CURSO = `${DEST_SEM_CURSO}. O botão fica em Cursos, Meus cursos.`;
+/* pedidos do mês grátis: os em aberto e os marcados como vistos nos últimos 30 dias (índice idx_feedback_time) */
+const PEDIDOS = (f = '') => `(${f}done = 0 OR (${f}done = 1 AND ${f}created_at > ?)) AND ${f}text = ?`;
+/* avisa no sino só o fundador, no máximo 1 vez por dia (horário de Brasília), some quantos pedidos forem */
+export async function avisaPedidoDestaque(env, de) {
+  const f = idFundador(); if (!f || f === de) return;
+  const r = await env.DB.prepare("INSERT INTO config (k, v) VALUES ('destaque:aviso', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE config.v <> excluded.v").bind(new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)).run();
+  if (r.meta && r.meta.changes) await notify(env, { to: f, type: 'notice', snippet: 'Há pedido de Destaque para ver. Painel, aba Cursos.' }).catch(() => {});
+}
+/* "Quero o mês grátis": o pedido chega pela mesma rota das sugestões (o app antigo também usa). Repetir não duplica */
+export async function pedeDestaque(env, user, HttpError) {
+  const now = Date.now();
+  if (user.role === ROLE_EST) throw new HttpError(403, 'Estudante não vende cursos.');
+  const v = await env.DB.prepare('SELECT gratis_usado FROM vendedores WHERE user_id = ?').bind(user.id).first();
+  if (v && v.gratis_usado) throw new HttpError(409, 'Você já usou o mês grátis. Renove em Cursos, Meus cursos.');
+  if (!(await temCurso(env, user.id))) throw new HttpError(409, SEM_CURSO);
+  if (await env.DB.prepare(`SELECT 1 AS x FROM feedback WHERE ${PEDIDOS()} AND user_id = ? LIMIT 1`).bind(now - MES, DEST_PEDIDO, user.id).first()) return false;
+  await env.DB.prepare("INSERT INTO feedback (id, user_id, kind, text, done, created_at) VALUES (?, ?, 'sugestao', ?, 0, ?)").bind(crypto.randomUUID(), user.id, DEST_PEDIDO, now).run();
+  await avisaPedidoDestaque(env, user.id);
+  return true;
+}
 /* situação do Destaque de uma pessoa (para a tela de pagar) */
 export async function destaqueDe(env, uid) {
   const v = await env.DB.prepare('SELECT destaque_ate, gratis_usado FROM vendedores WHERE user_id = ?').bind(uid).first();
-  return { ate: v && v.destaque_ate > Date.now() ? v.destaque_ate : null, gratisUsado: !!(v && v.gratis_usado), anuncio: await hasAnuncio(env) };
+  return { ate: v && v.destaque_ate > Date.now() ? v.destaque_ate : null, gratisUsado: !!(v && v.gratis_usado), ...((await temCurso(env, uid)) ? {} : { semCurso: true }), anuncio: await hasAnuncio(env) };
 }
 
 let cursosCols = false;
@@ -260,7 +289,9 @@ export async function cursosApi(req, env, user, p, m, url, h) {
        Lê os recados em aberto e os vistos nos últimos 30 dias (índice idx_feedback_time) */
     const pediu = url.searchParams.get('pedido') === '1' && !(v && v.gratis_usado)
       && !!(await env.DB.prepare('SELECT 1 AS x FROM feedback WHERE (done = 0 OR (done = 1 AND created_at > ?)) AND user_id = ? AND text = ? LIMIT 1').bind(now - MES, user.id, DEST_PEDIDO).first());
-    return json({ pediu, plusAberto: !!(h.planoAberto && (await h.planoAberto(env, 'plus'))), plus, precoPlus: precoComPlus(pr), turboOk: await hasCursoTurbo(env), cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; if (tb.has(x.id)) o.turboAte = tb.get(x.id); if (od.has(x.id)) o.onde = od.get(x.id); return o; }), anuncio: adOn, vendedor: { ...(v && v.botao_off ? { botaoOff: true } : {}), conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: await precoDestaque(env), pode: user.role !== ROLE_EST });
+    /* renovação esperando a conferência do Pix (índice idx_pedidos_user); só de quem já usou o mês grátis */
+    const pagando = !!(v && v.gratis_usado) && !!(await env.DB.prepare("SELECT 1 AS x FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' AND produto = 'curso' LIMIT 1").bind(user.id).first().catch(() => null));
+    return json({ pediu, ...(pagando ? { pagando } : {}), ...(r.results.some((x) => !CURSO_NAO.includes(x.estado)) ? {} : { semCurso: true }), plusAberto: !!(h.planoAberto && (await h.planoAberto(env, 'plus'))), plus, precoPlus: precoComPlus(pr), turboOk: await hasCursoTurbo(env), cursos: r.results.map((x) => { const o = cursoOut(x, { dono: true }); if (!ativo) delete o.cliques; if (tb.has(x.id)) o.turboAte = tb.get(x.id); if (od.has(x.id)) o.onde = od.get(x.id); return o; }), anuncio: adOn, vendedor: { ...(v && v.botao_off ? { botaoOff: true } : {}), conferido: !!(v && v.conferido_at), destaque: ativo ? v.destaque_ate : null, venceu: !ativo && v && v.destaque_ate ? v.destaque_ate : null, gratis: !(v && v.gratis_usado), loja: lojaSlug(user) }, preco: pr, pode: user.role !== ROLE_EST });
   }
   /* regiões do CRTR onde ainda não há ninguém (até 19 leituras, pelo índice de região), para avisar quem escolhe onde o anúncio aparece */
   if (p === '/api/cursos/regioes' && m === 'GET') {
@@ -301,12 +332,19 @@ export async function cursosApi(req, env, user, p, m, url, h) {
         if (!a) vend.set(x.user_id, (a = { id: x.user_id, name: x.name, ...(x.avatar ? { avatar: x.avatar } : {}), verified: !!x.verified, ...(x.verde ? { verde: x.verde } : {}), conferido: !!x.conferido_at, destaque: x.destaque_ate > now ? x.destaque_ate : null, ate: x.destaque_ate || null, gratis: !x.gratis_usado, ...(adOn ? { botao: !x.botao_off } : {}), cliques: 0, cursos: [] }));
         a.cliques += x.cliques; a.cursos.push({ id: x.id, slug: x.slug, titulo: x.titulo, estado: x.estado, cliques: x.cliques });
       }
-      return json({ fila: fila.results.map((x) => cursoOut(x, { dono: true })), vendedores: [...vend.values()].sort((a, b) => b.cliques - a.cliques || a.name.localeCompare(b.name)), preco: await precoDestaque(env) });
+      /* Pedidos de Destaque: o mês grátis (recados) e as renovações por Pix (a mesma fila da aba Selos) */
+      const gr = (await env.DB.prepare(`SELECT f.user_id, MIN(f.created_at) AS t, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde, ${TEM_CURSO('f.user_id')} AS tem FROM feedback f JOIN users u ON u.id = f.user_id LEFT JOIN vendedores v ON v.user_id = f.user_id
+        WHERE ${PEDIDOS('f.')} AND COALESCE(v.gratis_usado, 0) = 0 AND u.suspended = 0 GROUP BY f.user_id ORDER BY t LIMIT 50`).bind(now - MES, DEST_PEDIDO).all()).results;
+      const px = (await env.DB.prepare(`SELECT p.id, p.user_id, p.centavos, p.pagador, p.criado_em AS t, u.name, u.avatar, u.verified, ${VERDE('u')} AS verde, v.destaque_ate FROM pedidos p JOIN users u ON u.id = p.user_id LEFT JOIN vendedores v ON v.user_id = p.user_id
+        WHERE p.situacao = 'aguardando' AND p.produto = 'curso' ORDER BY p.criado_em LIMIT 50`).all().catch(() => ({ results: [] }))).results;
+      const quem = (x) => ({ user: x.user_id, name: x.name, ...(x.avatar ? { avatar: x.avatar } : {}), verified: !!x.verified, ...(x.verde ? { verde: x.verde } : {}), t: x.t });
+      const pedidos = [...px.map((x) => ({ ...quem(x), pix: x.id, centavos: x.centavos, pagador: x.pagador || '', ate: x.destaque_ate || null })), ...gr.map((x) => ({ ...quem(x), ...(x.tem ? {} : { semCurso: true }) }))];
+      return json({ pedidos, fila: fila.results.map((x) => cursoOut(x, { dono: true })), vendedores: [...vend.values()].sort((a, b) => b.cliques - a.cliques || a.name.localeCompare(b.name)), preco: await precoDestaque(env) });
     }
     if (p === '/api/cursos/admin/preco' && m === 'PUT') {
       const b = await readJson(req);
       const c = precoDe(b.preco);
-      if (c == null) { await env.DB.prepare('DELETE FROM config WHERE k = ?').bind(CFG_PRECO).run(); return json({ ok: true, preco: null }); }
+      if (c == null) { await env.DB.prepare("INSERT INTO config (k, v) VALUES (?, 'x') ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(CFG_PRECO).run(); return json({ ok: true, preco: null }); }
       if (Number.isNaN(c)) throw bad('Preço inválido. Exemplo: 29,90.');
       await env.DB.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').bind(CFG_PRECO, String(c)).run();
       return json({ ok: true, preco: c });
@@ -335,9 +373,20 @@ export async function cursosApi(req, env, user, p, m, url, h) {
         if (b.conferido) await notify(env, { to: uid, type: 'notice', snippet: 'Você ganhou o selo Vendedor conferido. Ele aparece nos seus cursos da aba Cursos.' }).catch(() => {});
       }
       let gratis = false;
+      const fechaPedido = (tx) => env.DB.prepare(`UPDATE feedback SET done = 1, text = ? WHERE ${PEDIDOS()} AND user_id = ?`).bind(tx, now - MES, DEST_PEDIDO, uid).run();
+      /* Recusar o pedido do mês grátis: a pessoa recebe o motivo e pode pedir de novo na hora */
+      if (b.destaque === 'recusar') {
+        const motivo = str(b.motivo, 140); if (motivo.length < 3) throw bad('Escreva o motivo, em poucas palavras.');
+        const f = await fechaPedido(`Pedido de Destaque recusado: ${motivo}`); if (!(f.meta && f.meta.changes)) throw new HttpError(409, 'Este pedido já foi resolvido.');
+        await notify(env, { to: uid, type: 'notice', snippet: `Seu pedido do plano Destaque não foi aceito: ${motivo}. Você pode pedir de novo em Cursos, Meus cursos.` }).catch(() => {});
+        return json({ ok: true });
+      }
       if (b.destaque === 'ativar') {
         /* ate: o vencimento que o Painel mostrava. Se já mudou, este mês já foi dado (tentar de novo não dá dois meses) */
         if (b.ate !== undefined && v.destaque_ate > now && v.destaque_ate !== b.ate) return json({ ok: true, conferido: !!v.conferido_at, destaque: v.destaque_ate, gratis: false, dup: true });
+        if (!(await temCurso(env, uid))) throw new HttpError(409, 'Esta pessoa ainda não tem curso cadastrado.');
+        if (await env.DB.prepare("SELECT 1 AS x FROM pedidos WHERE user_id = ? AND situacao = 'aguardando' AND produto = 'curso' LIMIT 1").bind(uid).first().catch(() => null)) throw new HttpError(409, 'Esta pessoa tem um Pix para conferir. Resolva em "Pedidos de Destaque", no alto desta aba.');
+        await fechaPedido(DEST_PEDIDO);
         /* 1 mês a partir de hoje (ou do fim do Destaque que ainda está valendo); o primeiro é o mês grátis do vendedor novo */
         gratis = !v.gratis_usado; v.destaque_ate = Math.max(now, v.destaque_ate || 0) + MES; v.gratis_usado = 1;
         await notify(env, { to: uid, type: 'notice', snippet: `Seus cursos estão em Destaque${gratis ? ' (1 mês grátis)' : ''}: aparecem primeiro na aba Cursos.` }).catch(() => {});

@@ -38,10 +38,10 @@ const PEDIDO = 'Quero o plano Destaque para os meus cursos (pedido feito em Meus
 
   const abre = async (q, [W, H, tema], toca = true) => {
     const c = await br.newContext({ ...devices['iPhone 13'], viewport: { width: W, height: H }, screen: { width: W, height: H }, serviceWorkers: 'block' }); await c.addCookies([q.ck]); c.setDefaultTimeout(9000);
-    await c.addInitScript((t) => { for (const [a, v] of Object.entries({ 'unirad-tema': t, 'unirad-install-x': '1', 'unirad-push-ask': String(Date.now()), unirad_inst_hide: String(Date.now() + 9e9), unirad_chtip: '1', unirad_relatou: '1', unirad_ofc_sg: '1' })) localStorage.setItem(a, v); }, tema === 'dark' ? 'escuro' : 'claro');
+    await c.addInitScript((t) => { for (const [a, v] of Object.entries({ 'unirad-tema': t, 'unirad-install-x': '1', unirad_feliz_visto: '2027', 'unirad-push-ask': String(Date.now()), unirad_inst_hide: String(Date.now() + 9e9), unirad_chtip: '1', unirad_relatou: '1', unirad_ofc_sg: '1' })) localStorage.setItem(a, v); }, tema === 'dark' ? 'escuro' : 'claro');
     const p = await c.newPage(); p.erros = []; p.on('pageerror', (e) => p.erros.push(String(e))); p.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) p.erros.push(m.text()); });
-    await p.goto(B + '/'); await p.waitForSelector('.pill[data-c="cursos"]'); await p.waitForSelector('.splash', { state: 'detached' }).catch(() => {}); await sleep(900);
-    if (toca) { await p.tap('.pill[data-c="cursos"]'); await p.waitForSelector('[data-action="cu-meus"]'); await sleep(500); await p.tap('[data-action="cu-meus"]'); await p.waitForSelector('.cudest'); await sleep(500); }
+    await p.goto(B + '/'); await p.waitForSelector('[data-action="cu-vitrine"]:visible'); await p.waitForSelector('.splash', { state: 'detached' }).catch(() => {}); await sleep(900);
+    if (toca) { await p.tap('[data-action="cu-vitrine"]:visible'); await p.waitForSelector('[data-action="cu-meus"]'); await sleep(500); await p.tap('[data-action="cu-meus"]'); await p.waitForSelector('.cudest'); await sleep(500); }
     return p;
   };
   const cart = (p) => p.evaluate(() => { const e = document.querySelector('.cudest'); const b = e.querySelector('.btn'); return { t: e.innerText.replace(/\s+/g, ' '), b: b ? b.textContent.trim() : '', off: b && b.disabled, cor: b && getComputedStyle(b).backgroundColor, link: !!e.querySelector('[data-action="cu-dest"].linkbtn') }; });
@@ -82,9 +82,9 @@ const PEDIDO = 'Quero o plano Destaque para os meus cursos (pedido feito em Meus
       /* ativo, últimos 5 dias, vencido */
       p = await abre(at, T1); c = await cart(p); await foto(p, '5-ativo-cartao', T1); check(n + `ativo: "Destaque ativo até ${dm(T.at)}", sem botão, com os cliques`, c.t.includes(`Destaque ativo até ${dm(T.at)}`) && !c.b && c.link && /37 cliques/.test(await p.innerText('.cumeu')), c);
       await benef(p); j = await jan(p); await foto(p, '5-ativo-janela', T1); check(n + 'ativo: a janela mostra a data, sem botão de pedir', j.t.includes(`Destaque ativo até ${dm(T.at)}`) && !j.b && !/Como funciona/.test(j.t), j); await p.context().close();
-      p = await abre(fimm, T1); c = await cart(p); await foto(p, '6-ultimos-5-dias-cartao', T1); check(n + 'últimos 5 dias: aparece "Renovar"', c.b === 'Renovar' && !c.off && /Faltam 5 dias/.test(c.t), c); await p.context().close();
-      p = await abre(ven, T1); c = await cart(p); await foto(p, '7-vencido-cartao', T1); check(n + 'vencido: aviso, preço sem mês grátis, "Renovar" e contador trancado', c.t.includes(`Seu Destaque venceu em ${dm(T.ven)}`) && c.b === 'Renovar' && !/grátis/.test(c.t) && /O contador é do plano Destaque/.test(await p.innerText('.cumeu')), c);
-      await benef(p); j = await jan(p); await foto(p, '7-vencido-janela', T1); check(n + 'vencido: benefícios em cinza com cadeado e "Renovar"', j.fora && j.trava === 5 && j.b === 'Renovar' && j.t.includes(`Seu Destaque venceu em ${dm(T.ven)}`), j);
+      p = await abre(fimm, T1); c = await cart(p); await foto(p, '6-ultimos-5-dias-cartao', T1); check(n + 'últimos 5 dias: aparece "Renovar"', /^Renovar por R\$\s29,90\/mês$/.test(c.b) && !c.off && /Faltam 5 dias/.test(c.t), c); await p.context().close();
+      p = await abre(ven, T1); c = await cart(p); await foto(p, '7-vencido-cartao', T1); check(n + 'vencido: aviso, preço sem mês grátis, "Renovar" e contador trancado', c.t.includes(`Seu Destaque venceu em ${dm(T.ven)}`) && /^Renovar por R\$\s29,90\/mês$/.test(c.b) && !/grátis/.test(c.t) && /O contador é do plano Destaque/.test(await p.innerText('.cumeu')), c);
+      await benef(p); j = await jan(p); await foto(p, '7-vencido-janela', T1); check(n + 'vencido: benefícios em cinza com cadeado e "Renovar"', j.fora && j.trava === 5 && /^Renovar por R\$\s29,90\/mês$/.test(j.b) && j.t.includes(`Seu Destaque venceu em ${dm(T.ven)}`), j);
       await p.tap('#destPe .btn'); await p.waitForSelector('.pgpreco'); await sleep(300); const pg = await p.innerText('#gsheet'); check(n + '"Renovar" abre a tela do Pix de sempre, com o preço do Painel e sem Plus', /R\$ 29,90/.test(pg) && semPlus(pg), pg);
       check(n + 'sem erro na tela (vencido)', !p.erros.length, p.erros); await p.context().close();
     } catch (e) { check(n + 'roteiro completo', false, String(e)); }
@@ -96,10 +96,10 @@ const PEDIDO = 'Quero o plano Destaque para os meus cursos (pedido feito em Meus
     p = await abre(ini, A); c = await cart(p); check('5 dias e 1 hora antes de vencer: ainda sem "Renovar"', !c.b, c); await p.context().close();
     p = await abre(pl, A); c = await cart(p); check('quem já tem Plus: vê só o valor que vai pagar, sem falar do Plus', /R\$ 14,95\/mês/.test(c.t) && semPlus(c.t), c); await p.context().close();
     /* a etiqueta da vitrine é a mesma da janela */
-    p = await abre(E, A, false); await p.tap('.pill[data-c="cursos"]'); await p.waitForSelector('.cucard.dest .cutag'); const e = await p.evaluate(() => ({ tag: document.querySelector('.cucard.dest .cutag').textContent, meus: !!document.querySelector('[data-action="cu-meus"]') }));
+    p = await abre(E, A, false); await p.tap('[data-action="cu-vitrine"]:visible'); await p.waitForSelector('.cucard.dest .cutag'); const e = await p.evaluate(() => ({ tag: document.querySelector('.cucard.dest .cutag').textContent, meus: !!document.querySelector('[data-action="cu-meus"]') }));
     check('vitrine: a etiqueta do curso com Destaque é a mesma do exemplo', e.tag === 'Patrocinado', e); check('estudante continua sem "Meus cursos"', !e.meus); await p.context().close();
     /* preço: mudou no Painel, muda na tela */
-    const outro = await conta('Vendedor Preço'); await preco('45,50'); p = await abre(outro, A); c = await cart(p); await benef(p); const j = await jan(p);
+    const outro = await conta('Vendedor Preço'); sql(`INSERT INTO cursos (id, slug, user_id, titulo, descricao, modalidade, preco, link, estado, created_at, updated_at, cliques) VALUES ('${crypto.randomUUID()}', 'pd-${st}-o', '${outro.id}', 'Curso de exemplo', 'Aulas curtas.', 'online', 9700, 'https://exemplo.com.br', 'aprovado', ${st}, ${st}, 0)`); await preco('45,50'); p = await abre(outro, A); c = await cart(p); await benef(p); const j = await jan(p);
     check('preço mudou no Painel: muda no cartão e na janela', /R\$ 45,50\/mês/.test(c.t) && /R\$ 45,50\/mês depois/.test(j.t) && !/29,90/.test(c.t + j.t), c);
     /* o pedido chegou mas a resposta se perdeu: tentar de novo não duplica */
     let v1 = 0; await p.route('**/api/feedback', async (rt) => { v1++; await rt.fetch(); return rt.abort(); }); await p.tap('#destPe .btn'); await p.waitForSelector('.dberr'); await p.tap('#destPe .btn'); await p.waitForFunction(() => /Pedido enviado/.test((document.getElementById('destPe') || {}).textContent || '')).catch(() => {});

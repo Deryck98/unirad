@@ -29,6 +29,7 @@
 import { VENDA_TEXTOS, VENDA_DIA_MAX, linkCurto, zapVenda, zapLink, botaoAnuncio } from '../limites.js';
 import { SELO_COL, seloDe } from './selo.js';
 import { notify } from './notify.js';
+import { temCurso, SEM_CURSO } from './cursos.js';
 import { videoDoStatus, guardaVideo, tiraVideo } from './statusvideo.js';
 const DAY = 86400000, OFC = 'unirad', ID = /^[0-9a-f-]{36}$/, POR_DIA = 5, VEZES = 3, POUCOS = 5, DEN_MAX = 3, CACHE = 180000, MEUS_MAX = 20;
 const ESTUDANTE = 'Estudante de Radiologia', NA_LOJA = 'Ver na Loja', STATUS = 86400000, VAGAS = 5;
@@ -108,7 +109,7 @@ const compras = async (env, uid) => new Set((await env.DB.prepare('SELECT c.prod
 /* ---------- anúncios no ar (memória por 3 minutos) ---------- */
 let cache = null, cacheT = 0;
 const limpa = () => { cache = null; };
-const noArSql = (so) => `SELECT a.*, u.name, u.avatar, u.region, u.role, u.is_private, ${SELO_COL('u')} AS sel, (SELECT COALESCE(SUM(d.vistas), 0) FROM anuncio_dias d WHERE d.anuncio_id IN (a.id, a.id || ':s') AND d.dia = ?) AS hoje,
+const noArSql = (so) => `SELECT a.*, u.name, u.avatar, u.region, u.role, u.is_private, v.destaque_ate AS dest_ate, ${SELO_COL('u')} AS sel, (SELECT COALESCE(SUM(d.vistas), 0) FROM anuncio_dias d WHERE d.anuncio_id IN (a.id, a.id || ':s') AND d.dia = ?) AS hoje,
       (SELECT COUNT(*) FROM anuncio_denuncias n WHERE n.anuncio_id = a.id AND n.criado_em > COALESCE(a.decidido_em, 0)) AS den,
       (SELECT p.created_at FROM posts p WHERE p.user_id = a.user_id AND p.anon = 0 AND p.official = 0 ORDER BY p.created_at DESC LIMIT 1) AS ativo,
       c.slug, c.titulo, c.descricao, c.modalidade, c.imagem, lp.nome AS produto, lp.descricao AS pdesc, q.text AS ptexto, q.image AS pimg
@@ -119,8 +120,9 @@ const noArSql = (so) => `SELECT a.*, u.name, u.avatar, u.region, u.role, u.is_pr
       ELSE u.suspended = 0 AND v.destaque_ate > ? AND v.botao_off = 0 AND (CASE a.tipo WHEN 'curso' THEN c.id IS NOT NULL WHEN 'video' THEN u.is_private = 0 ELSE q.id IS NOT NULL AND u.is_private = 0 END) END)
     ORDER BY a.criado_em LIMIT 300`;
 async function noAr(env) {
-  const now = Date.now(); if (cache && now - cacheT < CACHE) return cache;
-  cache = (await env.DB.prepare(noArSql()).bind(diaDe(), now).all()).results; cacheT = now; return cache;
+  const now = Date.now(), vale = () => cache.filter((a) => a.user_id === OFC || a.dest_ate > now); /* o plano que venceu sai na hora, sem esperar a memória */
+  if (cache && now - cacheT < CACHE) return vale();
+  cache = (await env.DB.prepare(noArSql()).bind(diaDe(), now).all()).results; cacheT = now; return vale();
 }
 const poucos = async (env) => new Set((await noAr(env)).filter((a) => !teste(a)).map((x) => x.user_id)).size < POUCOS;
 
@@ -453,6 +455,7 @@ export async function anunciosApi(req, env, user, p, m, h) {
       const v = await env.DB.prepare('SELECT destaque_ate, botao_off FROM vendedores WHERE user_id = ?').bind(user.id).first();
       if (user.role === ESTUDANTE || !v || !(v.destaque_ate > now)) throw new HttpError(403, 'Anunciar é de quem tem o plano Destaque dos cursos.');
       if (v.botao_off) throw new HttpError(403, 'Seus anúncios foram desligados pelo UniRad.');
+      if (!ed && !(await temCurso(env, user.id))) throw new HttpError(403, SEM_CURSO);
     }
     if (produto) {
       if (!(await env.DB.prepare('SELECT 1 AS x FROM loja_produtos WHERE id = ? AND ativo = 1').bind(produto).first())) throw bad('Escolha um produto que está à venda na Loja.');
@@ -493,14 +496,14 @@ export async function anunciosApi(req, env, user, p, m, h) {
 
   if (p === '/api/anuncios/admin' && m === 'GET') {
     if (!user.is_admin) throw new HttpError(403, 'Só o fundador confere anúncios.');
-    const Q = (e, ord, n) => env.DB.prepare(`SELECT a.*, u.name, p.text AS ptexto, p.image AS pimg, p.edited_at, c.titulo, c.descricao, c.link AS clink, c.imagem AS cimg, lp.nome,
+    const Q = (e, ord, n) => env.DB.prepare(`SELECT a.*, u.name, p.text AS ptexto, p.image AS pimg, p.edited_at, v.destaque_ate AS dest_ate, c.titulo, c.descricao, c.link AS clink, c.imagem AS cimg, lp.nome,
         (SELECT COUNT(*) FROM anuncio_denuncias d WHERE d.anuncio_id = a.id) AS den
-      FROM anuncios a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN posts p ON a.tipo = 'post' AND p.id = a.alvo LEFT JOIN cursos c ON a.tipo = 'curso' AND c.id = a.alvo LEFT JOIN loja_produtos lp ON lp.id = ${PRODUTO}
+      FROM anuncios a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN vendedores v ON v.user_id = a.user_id LEFT JOIN posts p ON a.tipo = 'post' AND p.id = a.alvo LEFT JOIN cursos c ON a.tipo = 'curso' AND c.id = a.alvo LEFT JOIN loja_produtos lp ON lp.id = ${PRODUTO}
       WHERE a.estado = '${e}' AND a.onde NOT LIKE 'so:%' ORDER BY a.criado_em ${ord} LIMIT ${n}`);
     const [f, ar] = await env.DB.batch([Q('fila', 'ASC', 50), Q('ar', 'DESC', 100)]);
     const o = (a) => {
       const v = a.tipo === 'video' ? video(a) : null, pr = daLoja(a), img = v ? v.capa : a.pimg || a.cimg, u = v && pr ? null : a.destino || a.clink;
-      return { id: a.id, tipo: a.tipo, alvo: a.alvo, autor: a.user_id === OFC ? 'UniRad' : a.name || 'Conta removida', titulo: a.tipo === 'link' ? 'Endereço do botão do status' : v ? `Vídeo${pr ? `: ${a.nome || 'Loja'}` : ''}` : a.titulo || a.nome || '', texto: a.ptexto || a.descricao || '', ...(img ? { imagem: img } : {}), ...(v ? { video: v.key } : {}), ...(a.tipo === 'link' ? {} : { inicio: noInicio(a), status: noStatus(a) }), botao: a.botao, ...(u ? { u } : {}), br: reg(a) === 'BR', t: a.criado_em, den: a.den, v: `${a.criado_em}:${a.edited_at || 0}` };
+      return { id: a.id, tipo: a.tipo, alvo: a.alvo, autor: a.user_id === OFC ? 'UniRad' : a.name || 'Conta removida', ...(a.user_id !== OFC && !(a.dest_ate > Date.now()) ? { venc: true } : {}), titulo: a.tipo === 'link' ? 'Endereço do botão do status' : v ? `Vídeo${pr ? `: ${a.nome || 'Loja'}` : ''}` : a.titulo || a.nome || '', texto: a.ptexto || a.descricao || '', ...(img ? { imagem: img } : {}), ...(v ? { video: v.key } : {}), ...(a.tipo === 'link' ? {} : { inicio: noInicio(a), status: noStatus(a) }), botao: a.botao, ...(u ? { u } : {}), br: reg(a) === 'BR', t: a.criado_em, den: a.den, v: `${a.criado_em}:${a.edited_at || 0}` };
     };
     const te = await env.DB.prepare('SELECT 1 AS x FROM anuncios WHERE user_id = ? AND onde = ? LIMIT 1').bind(OFC, `so:${user.id}`).first();
     return json({ fila: f.results.map(o), ar: ar.results.map(o), teste: !!te });
