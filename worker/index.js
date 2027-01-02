@@ -2,7 +2,7 @@ import { rxDe, rxNum, rxDoNum } from './reacoes.js';
 import { presenceFor, presenceReady, SEEN_EVERY, presencaLista, perguntadaReady, ONLINE_MS, quando, tAnon } from './presence.js';
 import { gostosReady, meusGostos, limpaItens, salvarGostos, perfilGostos, regiaoGostos, apagarGostos, sugestoes } from './gostos.js';
 import { regionReady, regionBlock, REGION_EVERY, linksReady, cleanLinks, parseLinks, cleanBio, ofcProfile, saveOfcProfile, BIO_MAX } from './perfil.js';
-import { notify, textFor, getVapid, pushMany } from './notify.js';
+import { notify, textFor, getVapid, poeFila, enviaFila, avisosSemana, limpaAvisos, quizTx } from './notify.js';
 import { regHoje } from './regioes.js';
 import { postarPerguntaDoDia, proximaPergunta } from './perguntas.js';
 import { desafioDe, PLANTAO, PLANTAO_BG, usaLista } from '../semana.js';
@@ -16,7 +16,7 @@ import { censoApi, censoAdmin, censoNosPosts, censoInicio, ehVotacao, apagaVotac
 import { curioApi, curioAdmin, curioUsaImagem } from './curiosidades.js';
 import { niverDe, niverApi, niverCron, apagaNiver } from './aniversario.js';
 import { hasTitulos, titulosApi, tituloEv, deMadrugada, ehTorax } from './titulos.js';
-import { quizApi, quizAdmin, quizLembrete, quizUsaImagem } from './quiz.js';
+import { quizApi, quizAdmin, quizLembrete, quizUsaImagem, hasSemAviso, quizAvisoDe, quizAvisoMuda } from './quiz.js';
 import { conferirLista, guardarLista, listarAgenda, lerItem, salvarItem, apagarItem, publicarAgenda } from './agenda.js';
 import { chatApi, unreadDms } from './chat.js';
 import { PAGINA, pontoDe, fatia } from './listas.js';
@@ -259,6 +259,8 @@ const OFC_BIO = 'Conta oficial do UniRad. Novidades do app, avisos importantes e
    O aviso fixo do Início tem regra própria (sempre avisa todos). Status oficial não gera notificação. */
 /* quem segue o UniRad (menos quem publica): a mesma lista para avisar e para contar antes de enviar */
 const OFC_SEGUE = "FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = 'unirad' AND f.follower_id != ?1 AND u.suspended = 0";
+/* avisos para muita gente: o primeiro grupo sai já; o resto, no agendamento de 10 em 10 minutos */
+const mandaFila = (env) => { const job = enviaFila(env).catch(() => {}); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else return job; };
 async function notifyOfficial(env, postId, text, by) {
   const now = Date.now(), snip = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140), day = now - DAY;
   const po = await env.DB.prepare('SELECT cat FROM posts WHERE id = ? AND official = 1').bind(postId).first();
@@ -269,14 +271,13 @@ async function notifyOfficial(env, postId, text, by) {
   /* o mesmo post nunca avisa duas vezes (ex.: publicar de novo pela agenda, editar o texto) */
   if (await env.DB.prepare("SELECT 1 AS x FROM notifications WHERE type IN ('official', 'novidade') AND ref = ? LIMIT 1").bind(postId).first()) return;
   const RECENT = "SELECT 1 FROM notifications n WHERE n.user_id = w.id AND n.type IN ('official', 'novidade') AND n.created_at > ?2";
-  const fresh = await env.DB.prepare(`SELECT w.id FROM (${WHO.replace('SELECT u.id', 'SELECT u.id AS id').replace('SELECT f.follower_id', 'SELECT f.follower_id AS id')}) w WHERE NOT EXISTS (${RECENT})`).bind(by, day).all();
   await env.DB.batch([
     /* quem já recebeu uma nas últimas 24 h: a mesma linha é atualizada (sem novo alerta no celular) */
     env.DB.prepare(`UPDATE notifications SET n = n + 1, ref = CASE WHEN ?3 = 'novidade' OR type = 'official' THEN ?4 ELSE ref END, snippet = CASE WHEN ?3 = 'novidade' OR type = 'official' THEN ?5 ELSE snippet END, type = CASE WHEN ?3 = 'novidade' THEN 'novidade' ELSE type END, created_at = ?6, read = 0 WHERE type IN ('official', 'novidade') AND created_at > ?2 AND user_id IN (${WHO})`).bind(by, day, type, postId, snip, now),
-    env.DB.prepare(`INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), w.id, ?3, NULL, 'UniRad', ?4, ?5, 1, ?6, 0 FROM (${WHO.replace('SELECT u.id', 'SELECT u.id AS id').replace('SELECT f.follower_id', 'SELECT f.follower_id AS id')}) w WHERE NOT EXISTS (${RECENT})`).bind(by, day, type, postId, snip, now)
+    env.DB.prepare(`INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), w.id, ?3, NULL, 'UniRad', ?4, ?5, 1, ?6, 0 FROM (${WHO.replace('SELECT u.id', 'SELECT u.id AS id').replace('SELECT f.follower_id', 'SELECT f.follower_id AS id')}) w WHERE NOT EXISTS (${RECENT})`).bind(by, day, type, postId, snip, now),
+    poeFila(env, type, now, `/?go=post:${postId}`, snip)
   ]);
-  const ids = fresh.results.map((r) => r.id);
-  if (ids.length) { const job = pushMany(env, ids, type, snip, `/?go=post:${postId}`); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }
+  await mandaFila(env);
 }
 /* Nomes que imitam a conta oficial ficam bloqueados no cadastro e na troca de nome:
    UniRad (também "Uni Rad", "U.N.I.R.A.D", letras parecidas de outros alfabetos), Oficial, Suporte e Admin. */
@@ -744,6 +745,7 @@ async function deleteAccount(req, env, user) {
     env.DB.prepare('DELETE FROM comment_reports WHERE user_id = ? OR comment_id IN (SELECT id FROM comments WHERE user_id = ? OR post_id IN (SELECT id FROM posts WHERE user_id = ?))').bind(id, id, id),
     env.DB.prepare('DELETE FROM notifications WHERE user_id = ? OR actor_id = ?').bind(id, id),
     env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(id),
+    ...((await hasSemAviso(env)) ? [env.DB.prepare('DELETE FROM quiz_sem_aviso WHERE user_id = ?').bind(id)] : []),
     env.DB.prepare('DELETE FROM place_rates WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM company_rates WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM watch WHERE user_id = ?').bind(id),
@@ -2112,7 +2114,7 @@ async function desafioConta(env, id, reg) {
   }
   return desCont.nome + (desCont.anon[reg] || 0);
 }
-/* aviso do Desafio da semana: só no sino, toda segunda às 17h30 de Brasília, depois do lembrete do quiz (17h). Uma vez por semana.
+/* aviso do Desafio da semana: no sino e no celular, toda segunda às 17h30 de Brasília, depois do lembrete do quiz (17h). Uma vez por semana.
    Ficam de fora: quem já respondeu, quem recebeu o lembrete do quiz hoje (no máximo um aviso de atividade por dia), contas suspensas
    e quem não abre o app há 30 dias. Uma gravação só para todos: a marca da semana em config e os avisos entram juntos, ou nenhum entra.
    Índices: idx_notif_user (user_id, created_at) e idx_stories_modelo (modelo_id, created_at) */
@@ -2126,7 +2128,8 @@ export async function desafioAviso(env, agora = Date.now()) {
       SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-8' || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))), u.id, 'desafio', NULL, NULL, ?1, ?2, 1, ?3, 0
       FROM users u WHERE changes() > 0 AND u.suspended = 0 AND u.id <> 'unirad' AND u.last_seen > ?4
         AND NOT EXISTS (SELECT 1 FROM notifications q WHERE q.user_id = u.id AND q.created_at >= ?5 AND q.type = 'quiz')
-        AND u.id NOT IN (SELECT s.user_id FROM stories s WHERE s.modelo_id = ?1 AND s.user_id IS NOT NULL)`).bind(d.id, d.q, agora, agora - 30 * DAY, zero)
+        AND u.id NOT IN (SELECT s.user_id FROM stories s WHERE s.modelo_id = ?1 AND s.user_id IS NOT NULL)`).bind(d.id, d.q, agora, agora - 30 * DAY, zero),
+    poeFila(env, 'desafio', agora, '/?go=semana')
   ]);
   return r.meta.changes;
 }
@@ -2874,6 +2877,8 @@ async function adminApi(req, env, user, p, m, url) {
     const t = Date.now(); await env.DB.prepare('INSERT INTO projetos_lei (id, conferido_em) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET conferido_em = excluded.conferido_em').bind(id, t).run();
     return json({ ok: true, id, t });
   }
+  /* avisos no celular: totais por dia e por tipo (só números). Até 7 leituras */
+  if (p === '/api/admin/avisos' && m === 'GET') return json({ dias: await avisosSemana(env), celulares: (await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subs').first()).n });
   if (p === '/api/admin/curiosidades' || p.startsWith('/api/admin/curiosidades/')) { const cu = await curioAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, dropImage, imageInUse }); if (cu) return cu; }
   if (p === '/api/admin/quiz' || p.startsWith('/api/admin/quiz/')) { const qr = await quizAdmin(req, env, user, p, m, { json, bad, readJson, HttpError, ownUpload, limite: limit }); if (qr) return qr; }
   if (p === '/api/admin/censo' || p.startsWith('/api/admin/censo/')) {
@@ -3724,8 +3729,8 @@ const NOVOS = `SUM(CASE WHEN n.user_id != 'unirad' AND n.type IN ('comment', 're
 const NOTIF_OK = `(n.actor_id IS NULL OR n.type IN (${ANON_NOTIF.map((t) => `'${t}'`).join(',')}) OR ${NOBLK('n.actor_id')})`;
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil(quizLembrete(env).catch(() => {})); ctx.waitUntil(desafioAviso(env, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(niverCron(env, notify, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(mutiraoAviso(env, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
-    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env), limpaFalhas(env), limpaEmailLinks(env), completaBusca(env)]));
+    if (event.cron === '*/10 * * * *') { env = Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }); ctx.waitUntil(publicarAgenda(env, { aoPublicar: (pid, text, by) => notifyOfficial(env, pid, text, by) }).catch(() => {})); ctx.waitUntil(publicarAgendados(env).catch(() => {})); ctx.waitUntil(contagemAvisos(env).catch(() => {})); ctx.waitUntil(limpaStatus(env).catch(() => {})); ctx.waitUntil((async () => { const t = event.scheduledTime || Date.now(); for (const f of [quizLembrete, desafioAviso, mutiraoAviso]) await f(env, t).catch(() => {}); await enviaFila(env).catch(() => {}); })()); ctx.waitUntil(niverCron(env, notify, event.scheduledTime || Date.now()).catch(() => {})); ctx.waitUntil(desafioCron(env).catch(() => {})); ctx.waitUntil(corrCron(env, { notify, sendMail, esc: escHtml }).catch(() => {})); return; } /* posts programados */
+    ctx.waitUntil(event.cron === '0 11 * * *' ? Promise.allSettled([postarPerguntaDoDia(env), avisosSelo(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') })), avisosDestaque(Object.assign(Object.create(env), { ctx, origin: String(env.APP_URL || 'https://unirad.app.br').replace(/\/$/, '') }))]) : Promise.allSettled([runBackup(env), purgeOldReports(env), dropAllExpiredStories(env), limpaVideos(env), copiaRotina(env), limpaVistas(env), limpaFalhas(env), limpaAvisos(env), limpaEmailLinks(env), completaBusca(env)]));
   },
   async fetch(req, env, ctx) { return secure(await handle(req, env, ctx)); }
 };
@@ -3820,7 +3825,7 @@ async function handle(req, env, ctx) {
         ]);
         const fc = (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee_id = ? AND status = 'ok'").bind(user.id).first()).n;
         const corr = await corrDoUser(env, user);
-        return json({ user: { ...publicUser(user), ...((await hasTermo(env)) ? { termo: true } : {}), ...(await niverDe(env, user)), ...((await hasTitulos(env)) ? { titulos: true, ...(unr.t ? { titNovos: unr.t } : {}) } : {}), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, ...(pc.n ? {} : { raio: !!(await env.DB.prepare('SELECT 1 AS x FROM likes WHERE user_id = ? LIMIT 1').bind(user.id).first()) }), bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, novosC: unr.nc | 0, novosR: unr.nr | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } }, 200, await renovaSessao(req, env, user).catch(() => ({})));
+        return json({ user: { ...publicUser(user), ...(await quizAvisoDe(env, user.id)), ...((await hasTermo(env)) ? { termo: true } : {}), ...(await niverDe(env, user)), ...((await hasTitulos(env)) ? { titulos: true, ...(unr.t ? { titNovos: unr.t } : {}) } : {}), ...((await hasLoja(env)) && (user.is_admin || (await lojaAberta(env))) ? { loja: true } : {}), ...(seloReady() && user.verified && user.role !== ROLE_EST && (await planoAberto(env, 'plus')) ? { plusAberto: true } : {}), links: parseLinks(user.links), linksReady: await linksReady(env), bioMents: await bioMents(env, user, user.bio, user.id), presenceReady: await presenceReady(env), ...((await perguntadaReady(env)) && 'show_presence' in user && !user.show_presence && !user.presenca_perguntada ? { presencaConvite: true } : {}), ...((await gostosReady(env)) ? { gostos: await meusGostos(env, user) } : {}), badges: badgesOf({ posts: pc.n, bolts: lc.n, followers: fc, verified: !!user.verified, created: user.created_at }), posts: pc.n, ...(pc.n ? {} : { raio: !!(await env.DB.prepare('SELECT 1 AS x FROM likes WHERE user_id = ? LIMIT 1').bind(user.id).first()) }), bolts: lc.n, followers: fc, following: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad'").bind(user.id).first()).n, ofc: !!(await env.DB.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').bind(user.id, OFC).first()), pending: pend.n, unread: unr.n | 0, novosC: unr.nc | 0, novosR: unr.nr | 0, ofcUnread: user.is_admin ? unr.o | 0 : 0, dms: await unreadDms(env, user.id).catch(() => 0), ...(user.is_admin ? { ofcDms: await unreadDms(env, OFC).catch(() => 0) } : {}), ...(corr ? { corr } : {}) } }, 200, await renovaSessao(req, env, user).catch(() => ({})));
       }
       if (!user) throw new HttpError(401, 'Entre para continuar.');
       if (p === '/api/retro' && m === 'GET') return json(await retroAno(env, user)); /* Seu 2026 no UniRad */
@@ -3905,6 +3910,7 @@ async function handle(req, env, ctx) {
         if (typeof b.presence === 'boolean') await env.DB.prepare(`UPDATE users SET show_presence = ?${(await perguntadaReady(env)) ? ', presenca_perguntada = 1' : ''} WHERE id = ?`).bind(b.presence ? 1 : 0, user.id).run();
         /* convite "Mostrar quando estou online?": aparece uma vez só; abriu, não aparece de novo (respondendo ou não) */
         if (b.presencaVista === true && (await perguntadaReady(env))) await env.DB.prepare('UPDATE users SET presenca_perguntada = 1 WHERE id = ?').bind(user.id).run();
+        if (typeof b.quizAviso === 'boolean') await quizAvisoMuda(env, user.id, b.quizAviso);
         if (typeof b.jobAlert === 'boolean') await env.DB.prepare('UPDATE users SET job_alert = ? WHERE id = ?').bind(b.jobAlert ? 1 : 0, user.id).run();
         if (typeof b.private === 'boolean') {
           await env.DB.prepare('UPDATE users SET is_private = ? WHERE id = ?').bind(b.private ? 1 : 0, user.id).run();
@@ -4239,11 +4245,11 @@ async function handle(req, env, ctx) {
           env.DB.prepare('INSERT INTO announcements (id, text, created_at, active) VALUES (?, ?, ?, 1)').bind(id, text, now),
           /* aviso fixo: notificação para TODOS (inclusive quem publicou). Aviso anterior ainda não lido vira o novo (sem acumular). */
           env.DB.prepare("UPDATE notifications SET ref = ?, snippet = ?, created_at = ?, n = 1 WHERE type = 'announce' AND read = 0").bind(id, text, now),
-          env.DB.prepare("INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), u.id, 'announce', NULL, 'UniRad', ?, ?, 1, ?, 0 FROM users u WHERE u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.type = 'announce' AND n.ref = ?)").bind(id, text, now, id)
+          env.DB.prepare("INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), u.id, 'announce', NULL, 'UniRad', ?, ?, 1, ?, 0 FROM users u WHERE u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.type = 'announce' AND n.ref = ?)").bind(id, text, now, id),
+          poeFila(env, 'announce', now, '/?go=aviso', text)
         ]); } catch (e) { if (await jaFoi()) return json({ ok: true, dup: true }); throw e; }
-        /* alerta no celular para quem ativou "Avisos no celular" (até 500 por aviso) */
-        const all = await env.DB.prepare('SELECT DISTINCT p.user_id AS id FROM push_subs p JOIN users u ON u.id = p.user_id WHERE u.suspended = 0').all();
-        if (all.results.length) { const job = pushMany(env, all.results.map((r) => r.id), 'announce', text, '/?go=aviso'); if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job; }
+        /* alerta no celular para quem ativou "Avisos no celular" */
+        await mandaFila(env);
         return json({ ok: true }, 201);
       }
       if (p === '/api/announcement' && m === 'DELETE') {
@@ -4436,7 +4442,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ agora, unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'colab'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...(r.type === 'colab' ? { st: ptext.has(r.ref) ? estadoDo(cbSt.get(`${r.ref}|${box}`), r.created_at) : 'canc' } : {}), following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['colab', 'cvint', 'msgreact', 'dmfig', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade', 'qdesafio', 'qdvez', 'qdres', 'titulo'].includes(r.type) ? r.ref : null /* desafio: o código abre o desafio ao tocar no aviso */, text: textFor(r.type, hideWho(r) ? null : r.actor_name, r.n, pan.has(r.ref)), ...(pan.has(r.ref) ? { an: true } : {}), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ agora, unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'colab'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...(r.type === 'colab' ? { st: ptext.has(r.ref) ? estadoDo(cbSt.get(`${r.ref}|${box}`), r.created_at) : 'canc' } : {}), following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['colab', 'cvint', 'msgreact', 'dmfig', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade', 'qdesafio', 'qdvez', 'qdres', 'titulo'].includes(r.type) ? r.ref : null /* desafio: o código abre o desafio ao tocar no aviso */, text: r.type === 'quiz' ? quizTx(r.snippet) : textFor(r.type, hideWho(r) ? null : r.actor_name, r.n, pan.has(r.ref)), ...(pan.has(r.ref) ? { an: true } : {}), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;
@@ -4455,6 +4461,8 @@ async function handle(req, env, ctx) {
         await env.DB.prepare('INSERT OR REPLACE INTO push_subs (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)').bind(ep, user.id, String(k.p256dh), String(k.auth), Date.now()).run();
         return json({ ok: true });
       }
+      /* o aparelho perdeu a ligação: pode refazer sozinho? Só se a conta ainda tem um celular ligado que não se renova há 2 dias (quem desligou não tem) */
+      if (p === '/api/push/estado' && m === 'GET') { const x = await env.DB.prepare('SELECT MAX(created_at) AS t FROM push_subs WHERE user_id = ?').bind(user.id).first(); return json({ renova: !!(x && x.t && x.t < Date.now() - 2 * DAY) }); }
       if (p === '/api/push/unsubscribe' && m === 'POST') {
         const ep = str((await readJson(req)).endpoint, 600);
         await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?').bind(ep, user.id).run();

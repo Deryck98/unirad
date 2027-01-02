@@ -5,6 +5,7 @@
 import { CENSO_TEMAS, censoNumeros, hasOficios } from './censo.js';
 import { regHoje } from './regioes.js';
 import { dossieLimpa } from '../limites.js';
+import { poeFila } from './notify.js';
 const DAY = 86400000, MEMO = 5 * 60000, SEMANA = 7 * DAY, DIA_K = 'censo_mutirao', SAIU_K = 'censo_mutirao_aviso', ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const SITUACOES = { env: 'Enviado', resp: 'Respondido', sem: 'Sem resposta há 30 dias', rec: 'Recusado por escrito' };
 const TEMA_TX = { fisc: 'Fiscalização', rt: 'Responsabilidade técnica', prot: 'Proteção radiológica', jorn: 'Jornada e escala', sal: 'Salário e contratação', reg: 'Registro e anuidade', form: 'Formação e estágio' };
@@ -57,10 +58,10 @@ async function avisaRetorno(env, o) {
   const r = await env.DB.batch([
     env.DB.prepare(`UPDATE notifications SET snippet = ?1, ref = ?2 WHERE type = 'oficio' AND read = 0 AND created_at > ?3 AND user_id IN (${quem})`).bind(...a),
     env.DB.prepare(`INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), w.id, 'oficio', NULL, 'UniRad', ?2, ?1, 1, ${N}, 0 FROM (${quem}) w CROSS JOIN users u ON u.id = w.id AND u.suspended = 0
-      WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = w.id AND n.created_at > ?3 AND n.type = 'oficio')`).bind(...a, agora)]);
+      WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = w.id AND n.created_at > ?3 AND n.type = 'oficio')`).bind(...a, agora), poeFila(env, 'oficio', agora, '/?go=censo')]); /* no celular também; a atualização de um aviso ainda não lido não avisa de novo */
   return r[1].meta.changes;
 }
-/* "Dia de cobrar o conselho": no dia marcado no Painel, das 8h às 21h, um aviso no sino de quem entrou no app nos últimos 30 dias.
+/* "Dia de cobrar o conselho": no dia marcado no Painel, das 8h às 21h, um aviso no sino e no celular de quem entrou no app nos últimos 30 dias.
    Duas datas ficam sempre a 7 dias ou mais uma da outra, então ninguém recebe mais de um por semana */
 export async function mutiraoAviso(env, agora = Date.now()) {
   const h = new Date(agora - 3 * 3600000).getUTCHours(); if (h < 8 || h > 20 || !(await hasOficios(env))) return 0;
@@ -68,7 +69,7 @@ export async function mutiraoAviso(env, agora = Date.now()) {
   const r = await env.DB.batch([
     env.DB.prepare('INSERT INTO config (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE config.v <> excluded.v').bind(SAIU_K, d),
     env.DB.prepare(`INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read) SELECT lower(hex(randomblob(16))), u.id, 'mutirao', NULL, 'UniRad', ?1, 'Hoje é o Dia de cobrar o conselho. O modelo de ofício para o CRTR da sua região está no Censo.', 1, ?2, 0
-      FROM users u WHERE changes() > 0 AND u.suspended = 0 AND u.id <> 'unirad' AND u.last_seen > ?3`).bind(d, agora, agora - 30 * DAY)]);
+      FROM users u WHERE changes() > 0 AND u.suspended = 0 AND u.id <> 'unirad' AND u.last_seen > ?3`).bind(d, agora, agora - 30 * DAY), poeFila(env, 'mutirao', agora, '/?go=censo')]);
   return r[1].meta.changes;
 }
 

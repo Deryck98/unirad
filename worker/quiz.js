@@ -1,10 +1,10 @@
 /* Quiz "Que exame é esse?": 3 perguntas por dia (o dia vale pelo horário de Brasília), 4 opções, +10 por acerto,
-   sequência de dias, medalhas, ranking da semana (recomeça na segunda) e lembrete às 17h para quem tem sequência.
+   sequência de dias, medalhas, ranking da semana (recomeça na segunda) e lembrete às 17h para quem não jogou.
    A resposta certa e a explicação só saem do servidor depois que a pessoa responde; uma resposta por pergunta por dia
    (chave primária user_id + dia + ordem), pontos uma vez só. As perguntas são cadastradas pelo fundador no Painel,
    com imagem enviada pelo caminho de fotos (uploads), fonte, licença livre e crédito obrigatórios.
    Migração 0058_quiz.sql: sem as tabelas, o quiz fica desligado (o cartão não aparece). */
-import { notify } from './notify.js';
+import { poeFila } from './notify.js';
 import { QUIZ_TEMAS, IMPORT_MAX, IMPORT_TEXTO_MAX, leQuizTexto, chaveDe, baixaImagem, norm } from './quizimport.js';
 /* Migração 0059_quiz_texto.sql: perguntas só de texto (tipo), tema, enunciado e chave (para achar repetidas).
    Sem ela, o quiz segue só com radiografia, e "Só texto" e "Importar várias" avisam que falta a migração. */
@@ -183,20 +183,40 @@ export async function quizAdmin(req, env, user, p, m, h) {
   return null;
 }
 
-/* lembrete das 17h (Brasília), pelo agendador de 10 em 10 minutos: só para quem tem sequência de 2 dias ou mais e
-   ainda não jogou hoje (jogou ontem). Uma vez por dia (marca em config antes de avisar). Índice idx_quiz_lembrete. */
+/* "Lembrete do quiz" nos ajustes (migração 0082): a tabela só tem quem DESLIGOU. Sem a tabela, o botão não aparece e ninguém está desligado */
+let semOk = false, semT = 0;
+export async function hasSemAviso(env) { if (!semOk && Date.now() > semT) { try { await env.DB.prepare('SELECT 1 FROM quiz_sem_aviso LIMIT 0').all(); semOk = true; } catch { semT = Date.now() + 30000; } } return semOk; }
+export const quizAvisoDe = async (env, uid) => ((await hasSemAviso(env)) ? { quizAviso: !(await env.DB.prepare('SELECT 1 AS x FROM quiz_sem_aviso WHERE user_id = ?').bind(uid).first()) } : {});
+export async function quizAvisoMuda(env, uid, on) { if (await hasSemAviso(env)) await env.DB.prepare(on ? 'DELETE FROM quiz_sem_aviso WHERE user_id = ?' : 'INSERT OR IGNORE INTO quiz_sem_aviso (user_id) VALUES (?)').bind(uid).run(); }
+
+/* lembrete das 17h (Brasília), pelo agendador de 10 em 10 minutos, uma vez por dia (falhou às 17h: tenta de novo até as 20h59).
+   Quem recebe: ligou os avisos no celular, abriu o app nos últimos 30 dias e ainda não jogou hoje. Nunca deixa de avisar quem parou; só espaça:
+   até 2 dias sem jogar, todo dia; de 3 a 6, um dia sim e um não (4º e 6º); 7 ou mais (ou nunca jogou), 1 vez por semana. Voltou a jogar, recomeça.
+   Quem tem sequência de 2 dias ou mais e não ligou o celular continua recebendo no sino, como sempre.
+   Uma gravação só: a marca do dia, os avisos do sino e a fila do celular entram juntos, ou nada entra.
+   Custo: umas 5 leituras por celular ligado (chaves de users, quiz_placar e quiz_sem_aviso) + idx_quiz_lembrete; grava só quem recebe. */
 export async function quizLembrete(env, agora = Date.now(), forca = false) {
-  if (!(await hasQuiz(env))) return 0;
   const br = new Date(agora - BR);
-  if (!forca && (br.getUTCHours() !== 17 || br.getUTCMinutes() >= 10)) return 0;
-  const dia = diaBr(agora);
-  if ((await perguntasDoDia(env, dia)).length === 0) return 0;
-  const c = await env.DB.prepare("SELECT v FROM config WHERE k = 'quiz:lembrete'").first();
+  if (!forca && (br.getUTCHours() < 17 || br.getUTCHours() > 20)) return 0;
+  const dia = diaBr(agora), c = await env.DB.prepare("SELECT v FROM config WHERE k = 'quiz:lembrete'").first();
   if (c && c.v === dia) return 0;
-  await env.DB.prepare("INSERT INTO config (k, v) VALUES ('quiz:lembrete', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(dia).run();
-  const r = await env.DB.prepare('SELECT q.user_id, q.seq FROM quiz_placar q JOIN users u ON u.id = q.user_id WHERE q.ultimo_dia = ? AND q.seq >= 2 AND u.suspended = 0 LIMIT 5000').bind(diaDe(diaNum(dia) - 1)).all();
-  for (const x of r.results) await notify(env, { to: x.user_id, type: 'quiz', ref: 'quiz', snippet: String(x.seq) }).catch(() => {});
-  return r.results.length;
+  if (!(await hasQuiz(env)) || (await perguntasDoDia(env, dia)).length === 0) return 0;
+  const hoje = diaNum(dia), ontem = diaDe(hoje - 1), off = (await hasSemAviso(env)) ? 'WHERE x.id NOT IN (SELECT user_id FROM quiz_sem_aviso)' : '';
+  const r = await env.DB.batch([
+    /* o lembrete de outro dia que ficou sem ler não se acumula na bolinha (idx_notif_unread) */
+    env.DB.prepare("UPDATE notifications SET read = 1 WHERE type = 'quiz' AND read = 0 AND user_id IN (SELECT user_id FROM push_subs)"),
+    env.DB.prepare("INSERT INTO config (k, v) VALUES ('quiz:lembrete', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE config.v <> excluded.v").bind(dia),
+    env.DB.prepare(`INSERT INTO notifications (id, user_id, type, actor_id, actor_name, ref, snippet, n, created_at, read)
+      SELECT lower(hex(randomblob(16))), x.id, 'quiz', NULL, NULL, 'quiz', CAST(x.seq AS TEXT), 1, ?1, 0 FROM (
+        SELECT y.id, y.seq FROM (
+          SELECT u.id, CASE WHEN q.ultimo_dia = ?2 AND q.seq >= 2 THEN q.seq ELSE 0 END AS seq, ?3 - CAST(strftime('%s', q.ultimo_dia) / 86400 AS INTEGER) AS d, CAST(u.created_at / 86400000 AS INTEGER) AS c
+          FROM (SELECT DISTINCT user_id FROM push_subs) p CROSS JOIN users u ON u.id = p.user_id LEFT JOIN quiz_placar q ON q.user_id = u.id
+          WHERE u.suspended = 0 AND u.last_seen > ?4) y
+        WHERE CASE WHEN y.d IS NULL THEN (y.c + ?3) % 7 = 0 WHEN y.d <= 0 THEN 0 WHEN y.d <= 2 THEN 1 WHEN y.d <= 6 THEN y.d % 2 = 0 ELSE y.d % 7 = 6 END
+        UNION SELECT q.user_id, q.seq FROM quiz_placar q JOIN users u ON u.id = q.user_id WHERE q.ultimo_dia = ?2 AND q.seq >= 2 AND u.suspended = 0) x ${off ? off + ' AND' : 'WHERE'} changes() > 0`).bind(agora, ontem, hoje, agora - 30 * 86400000),
+    poeFila(env, 'quiz', agora, '/?go=quiz')
+  ]);
+  return r[2].meta.changes;
 }
 
 /* a imagem de uma pergunta do quiz conta como "em uso" (não é apagada do armazenamento) */

@@ -4239,7 +4239,7 @@ function modalAdmin() {
     const cr = A.crel, crCard = `<div class="acard"><b>Relatos do conselho</b><p class="muted small" style="margin:4px 0 10px">Tudo, mesmo abaixo de 2 pessoas. Quem relatou nunca aparece, nem aqui.</p>${!cr ? espera('adm') : cr.off ? '<p class="muted small">Falta aplicar a migração dos relatos do conselho.</p>' : (cr.grupos.length ? cr.grupos.map((g) => `<div class="arow2"><span><b>${esc(crelNome(g.council))}</b><small> ${esc((CREL.find((k) => k[0] === g.topic) || [0, g.topic])[1])}</small></span><small class="muted">${pessoas(g.p)} · ${g.n} ${g.n === 1 ? 'relato' : 'relatos'}</small></div>`).join('') : '<p class="muted small">Nenhum relato ainda.</p>') + (cr.ultimos.length ? `<p class="muted small" style="margin:10px 0 4px">Últimos relatos</p>${cr.ultimos.slice(0, 20).map((u) => `<div class="arow2"><span><small>${esc(crelNome(u.council))} · ${esc((CREL.find((k) => k[0] === u.topic) || [0, u.topic])[1])}</small></span><small class="muted">${ago(u.created_at)}</small></div>`).join('')}` : '')}</div>`;
     const qzaCard = `<div class="acard"><b>Perguntas do quiz</b><p class="muted small" style="margin:4px 0 10px">“Que exame é esse?”: cadastre as radiografias (fonte livre), as 4 opções e a explicação.</p><button class="btn" data-action="qz-adm-abrir">Abrir perguntas do quiz</button></div>`;
     const cuCard = '<div class="acard"><b>Curiosidades</b><p class="muted small" style="margin:4px 0 10px">Textos do “Você sabia?” do Início: cadastrar, editar, ativar e desativar.</p><button class="btn" data-action="cz-abrir">Abrir curiosidades</button></div>';
-    body = leiCard(A) + pqCard + newsCard + qzaCard + cuCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
+    body = leiCard(A) + avsCard(A) + pqCard + newsCard + qzaCard + cuCard + crCard + offCard + `<div class="acard"><b>Avisos oficiais</b><p class="muted small" style="margin:4px 0 10px">Vira um post do UniRad na categoria Aviso, com o selo verde, no Brasil todo e em todas as regiões.</p><button class="btn" data-action="open-announce">Publicar aviso do UniRad</button></div>
       <div class="acard"><b>Backup do banco de dados</b><p class="muted small" style="margin:4px 0 10px">Uma cópia automática todo dia (guarda as últimas ${bk ? bk.keep : 14}). Fica no seu Cloudflare, sem senhas de sessão.</p>
       ${!bk ? espera('adm') : `<p class="small" style="margin:0 0 10px">${bk.last ? `Último backup: <b>${fmt(bk.last.t)}</b> · ${(bk.last.size / 1024).toFixed(0)} KB · ${bk.count} guardados` : 'Ainda não há backup. O primeiro roda de madrugada, ou toque abaixo.'}</p>`}
       ${bk && bk.fotos && !bk.fotos.off ? `<p class="small" style="margin:0 0 10px">Cópia das fotos: ${bk.fotos.nunca ? 'a primeira cópia roda de madrugada, ou toque abaixo.' : `<b>${bk.fotos.copiadas}</b> ${bk.fotos.copiadas === 1 ? 'foto copiada' : 'fotos copiadas'} · última conferência ${fmt(bk.fotos.t)}. Foto apagada fica 30 dias na cópia.`}</p>` : ''}
@@ -4327,6 +4327,7 @@ async function admLoad(tab) {
   const fora = () => A.tab !== tab; /* o Painel também lê outra aba por trás: a falha dela não troca o erro da aba que está na tela */
   if (!fora() && !(falhas.adm && falhas.adm.busy)) zera('adm');
   try {
+    if (tab === 'avi') Store.avisosSemana().then((r) => { A.avs = r; }, () => { A.avs = { erro: 1 }; }).then(() => { if (ui.modal === 'admin' && A.tab === tab) render(); });
     if (tab === 'vis' || tab === 'avi') Store.leis().then((r) => { ui.leis = r.datas; A.leis = r.ok; if (ui.modal === 'admin' && A.tab === tab) render(); }).catch(() => {});
     if (tab === 'vis') { Store.adminSelos().then((r) => { A.selos = r; if (ui.modal === 'admin' && A.tab === 'vis') render(); }).catch(() => {}); let ok = true; [A.ov, A.onl] = await Promise.all([Store.adminOverview(A.days || 7), Store.adminOnline().catch(() => { ok = false; return A.onl || null; })]); if (A.onl) A.onlSt = { at: ok ? A.onl.em || Date.now() : (A.onlSt && A.onlSt.at) || 0, fase: '', err: !ok }; }
     else if (tab === 'mod') { A.rep = (await Store.adminReports()).items; A.mrep = (await Store.adminMsgReports().catch(() => ({ items: [] }))).items; if (!A.ov) A.ov = await Store.adminOverview().catch(() => null); }
@@ -7727,6 +7728,16 @@ function leiCard(A) {
 }
 /* na Visão, só quando passou do prazo */
 const leiAlerta = (A) => { const n = A.leis ? LEIS.filter((p) => leiVenceu(p.id)).length : 0; return n ? `<div class="acard leial"><b>${ic('alert', 16)} Projetos de lei: mais de ${LEI_DIAS} dias sem conferir</b><p class="muted">${n === 1 ? '1 projeto' : `${n} projetos`}. Confira a etapa no site oficial.</p><button type="button" class="btn out small" data-action="adm-tab" data-v="avi">Abrir Projetos de lei</button></div>` : ''; };
+/* ----- Painel do fundador › Mais › Avisos no celular: totais de cada dia; tocar no dia abre por tipo ----- */
+const AVS_T = { quiz: 'Quiz das 17h', desafio: 'Desafio da semana', conselho: 'Dia de cobrar o conselho', oficio: 'Situação de ofício', unirad: 'Publicação do UniRad', fixo: 'Aviso fixo', recado: 'Recado do UniRad', vaga: 'Vaga', cadastro: 'Novo cadastro e CRTR', selo: 'Selo', destaque: 'Destaque', correcao: 'Correção de dados', niver: 'Aniversário', chat: 'Mensagens', duelo: 'Desafio do quiz', coment: 'Comentários e menções', reacao: 'Reações', seguir: 'Seguidores', contagem: 'Contagem', cv: 'Currículo', local: 'Locais', outro: 'Outros' };
+function avsCard(A) {
+  const D = A.avs, soma = (t, k) => Object.values(t).reduce((s, x) => s + x[k], 0), n3 = (x) => `<span>${nMil(x.e)}</span><span>${nMil(x.v)}</span><span class="${x.x ? 'pavix' : ''}">${nMil(x.x)}</span>`;
+  const dias = D && D.dias ? D.dias.map((d, i) => { const l = Object.entries(d.t), t = { e: soma(d.t, 'e'), v: soma(d.t, 'v'), x: soma(d.t, 'x') }, q = i === 0 ? 'Hoje' : i === 1 ? 'Ontem' : `${d.dia.slice(8)}/${d.dia.slice(5, 7)}`;
+    return l.length ? `<details class="pavid"><summary class="pavil"><b>${q} ${ic('chevd', 16)}</b>${n3(t)}</summary>${l.sort((a, b) => b[1].e - a[1].e).map(([k, x]) => `<div class="pavil pavit"><span>${AVS_T[k] || AVS_T.outro}</span>${n3(x)}</div>`).join('')}</details>` : `<div class="pavil paviz"><b>${q}</b><small class="muted">Nenhum aviso</small></div>`; }).join('') : D ? '<p class="muted small">Não deu para carregar. Abra esta aba de novo.</p>' : '<p class="muted small">Carregando…</p>';
+  return `<div class="acard pavic" id="admavs"><b>Avisos no celular</b><p class="muted small">Últimos 7 dias${D && D.celulares != null ? ` · ${nMil(D.celulares)} ${D.celulares === 1 ? 'celular ligado' : 'celulares ligados'}` : ''}. Toque no dia para ver por tipo.</p>
+    <div class="pavil pavih" aria-hidden="true"><span></span><span>Enviados</span><span>Vencidos</span><span>Erro</span></div>${dias}
+    <p class="muted small pavin">Vencido: o celular trocou ou perdeu a ligação, e sai da lista sozinho. Enviado: o serviço do celular aceitou.</p></div>`;
+}
 async function leiConferi(el) {
   if (el.disabled) return; el.disabled = true;
   try { const r = await Store.leiConferi(el.dataset.id); ui.leis = { ...(ui.leis || {}), [r.id]: r.t }; toast('Data gravada.'); if (ui.modal === 'admin') render(); }
@@ -8851,6 +8862,7 @@ function cfgLista(u, api, row) {
       ${api && u.admin ? `<button class="lrow" data-action="open-admin"><span>Painel do fundador</span>${ic('chev', 18)}</button>` : ''}
       ${api && u.admin ? `<button class="lrow" data-action="open-announce"><span>Publicar aviso do UniRad</span>${ic('chev', 18)}</button>` : ''}
       ${pushSupported() ? `<label class="lrow"><span>Avisos no celular<small class="muted">${standalone() || !isIOS() ? 'Receba avisos mesmo com o app fechado.' : 'No iPhone, instale o app na tela inicial primeiro.'}</small></span><input type="checkbox" class="sw" data-action="toggle-push" ${ui.pushOn ? 'checked' : ''}></label>` : ''}
+      ${u.quizAviso === undefined ? '' : `<label class="lrow"><span>Lembrete do quiz<small class="muted">“Que exame é esse?”: às 17h, nos dias em que você ainda não jogou. Desligar só este não muda os outros avisos.</small></span><input type="checkbox" class="sw" data-action="toggle-quizaviso" ${u.quizAviso ? 'checked' : ''}></label>`}
       ${api && !u.admin && u.selo && u.selo.plano ? `<button class="lrow" data-action="open-suporte"><span>Suporte direto UniRad<small class="muted">Fale direto com a equipe do UniRad.</small></span>${ic('chev', 18)}</button>` : ''}
       ${api ? `<button class="lrow" data-action="open-fb"><span>Reportar problema ou sugestão</span>${ic('chev', 18)}</button>` : ''}
       ${api ? `<button class="lrow" data-action="open-saved"><span>Posts salvos</span>${ic('chev', 18)}</button>` : ''}
@@ -8883,6 +8895,7 @@ function modalCfg() {
       ${api && u.presenceReady ? `<label class="lrow"><span>Mostrar quando estou online<small class="muted">Os colegas veem uma bolinha verde quando você está no app e "Ativo há…" depois. Desligado, ninguém vê a sua e você também não vê a dos outros. Nunca aparece em nada anônimo. Os números do Painel do UniRad contam todas as pessoas, sem mostrar nomes.</small></span><input type="checkbox" class="sw" data-action="toggle-presence" ${u.presence ? 'checked' : ''}></label>` : ''}
       ${api ? `<label class="lrow"><span>Avisar de vagas<small class="muted">Receba um aviso no sino e no celular quando sair vaga nova na sua região. No máximo 3 por dia.</small></span><input type="checkbox" class="sw" data-action="toggle-jobalert" ${u.jobAlert ? 'checked' : ''}></label>
       ${pushSupported() ? `<label class="lrow"><span>Avisos no celular<small class="muted">${standalone() || !isIOS() ? 'Receba avisos mesmo com o app fechado.' : 'No iPhone, instale o app na tela inicial primeiro.'}</small></span><input type="checkbox" class="sw" data-action="toggle-push" ${ui.pushOn ? 'checked' : ''}></label>` : ''}
+      ${u.quizAviso === undefined ? '' : `<label class="lrow"><span>Lembrete do quiz<small class="muted">“Que exame é esse?”: às 17h, nos dias em que você ainda não jogou. Desligar só este não muda os outros avisos.</small></span><input type="checkbox" class="sw" data-action="toggle-quizaviso" ${u.quizAviso ? 'checked' : ''}></label>`}
     </div>
 <h4 class="cfgg">Privacidade e segurança</h4><div class="list cfglist">
       <label class="lrow"><span>Perfil privado<small class="muted">Só quem você aprovar vê sua bio e publicações.</small></span><input type="checkbox" class="sw" data-action="toggle-private" ${u.private ? 'checked' : ''}></label>
@@ -10743,7 +10756,7 @@ async function enablePush() {
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes((await Store.pushKey()).key) });
-    await Store.pushSub(sub.toJSON());
+    await Store.pushSub(sub.toJSON()); pushGuarda(true);
     ui.pushOn = true; toast('Avisos no celular ligados.'); return true;
   } catch { if (await isBrave()) await showPushHelp(true); else toast('Não foi possível ativar os avisos agora.'); return false; }
 }
@@ -10762,11 +10775,26 @@ function maybeAskPush() {
 }
 async function disablePush() {
   try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) { await Store.pushUnsub(sub.endpoint); await sub.unsubscribe(); } } catch { /* ignorado */ }
-  ui.pushOn = false; toast('Avisos no celular desligados.');
+  pushGuarda(false); ui.pushOn = false; toast('Avisos no celular desligados.');
 }
+/* neste aparelho, quem ligou os avisos (id da conta) ou "off" (a pessoa desligou: o app nunca religa sozinho) */
+const PUSH_K = 'unirad-push-conta', pushGuarda = (on) => { try { localStorage.setItem(PUSH_K, on ? ui.user.id : 'off'); } catch { /* ok */ } };
+/* ao abrir o app e ao voltar para ele (de 12 em 12 horas): renova a ligação com o celular. O navegador perdeu a ligação: refaz,
+   se a pessoa já tinha ligado nesta conta e não desligou */
+let pushEm = 0;
 async function initPush() {
-  if (!pushSupported() || Notification.permission !== 'granted') return;
-  try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) { await Store.pushSub(sub.toJSON()); ui.pushOn = true; } } catch { /* ignorado */ }
+  if (!ui.user || !pushSupported() || Notification.permission !== 'granted') return;
+  pushEm = Date.now();
+  try {
+    const u = ui.user, reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      ui.pushOn = false; let g = null; try { g = localStorage.getItem(PUSH_K); } catch { /* ok */ }
+      if (g === 'off' || !(g === u.id || (!g && (await Store.pushEstado()).renova))) return;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes((await Store.pushKey()).key) });
+    }
+    if (ui.user !== u) return;
+    await Store.pushSub(sub.toJSON()); ui.pushOn = true; pushGuarda(true);
+  } catch { /* fica para a próxima vez; no sino continua o botão "Ativar avisos no celular" */ }
 }
 /* contadores do alto (avisos e mensagens). Na abertura já vêm com a conta (/me); ao ENTRAR (login) e ao voltar do segundo plano o app pergunta na hora,
    em paralelo com o resto; depois, de 30 em 30 segundos. Uma pergunta por vez: dois sinais juntos (voltou, reabriu) valem por um */
@@ -10796,7 +10824,7 @@ async function pollUnreadJa() {
     if (ui.user) { ui.user.unread = avFora('eu', r.unread); ui.user.novosC = ui.user.unread ? r.novosC || 0 : 0; ui.user.novosR = ui.user.unread ? r.novosR || 0 : 0; if (r.ofcUnread !== undefined) ui.user.ofcUnread = avFora('unirad', r.ofcUnread); if (r.dms !== undefined) ui.user.dms = r.dms; if (r.ofcDms !== undefined) ui.user.ofcDms = r.ofcDms; updateBell(); updateDmBadge(); titVe(r.titNovos); } } catch { /* ignorado */ }
 }
 setInterval(() => pollUnread(), 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); if (qzOn() && ui.qz.cli !== qzDiaBr()) loadQuiz(); } }); /* voltou em outro dia: o quiz é outro */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollUnread(); atrResumo(); if (pushEm && Date.now() - pushEm > 12 * 3600000) initPush(); if (qzOn() && ui.qz.cli !== qzDiaBr()) loadQuiz(); } }); /* voltou em outro dia: o quiz é outro */
 
 function modalNews() {
   /* dois tipos: Notícia (com fonte, como sempre) e Novidade do UniRad (do próprio app: sem fonte, imagem opcional) */
@@ -12043,6 +12071,8 @@ async function openGo(go) {
   if (k === 'conselho' && /^(conter|crtr-\d{1,2})$/.test(id || '')) return openCrel(id);
   if (k === 'user' && /^[0-9a-f-]{36}$/.test(id || '')) { ui.pendingUser = id; return openPendingUser(); }
   if (k === 'quiz') return quizAbrir();
+  if (k === 'semana') return desAbre();
+  if (k === 'censo') return csAbre('con');
   if (k === 'desafio' && QD_RE.test(id || '')) { ui.pubDq = null; return qdAbrir(id); }
   if (k === 'avisos') { const b = document.querySelector('[data-action=open-notifs]'); if (b) b.click(); }
   if (k === 'aviso') return goAviso();
@@ -13951,6 +13981,10 @@ document.addEventListener('change', async (ev) => {
   if (el.dataset.action === 'toggle-vibra') { lsSet(VIB_OFF, el.checked ? 0 : 1); vibra(); return; }
   if (el.dataset.action === 'niver-idade') { if (ui.tmpc) { ui.tmpc.mostra = el.checked; tmpDesenha(); } return; }
   if (el.dataset.action === 'toggle-efeitos') { lsSet(TMP_OFF, el.checked ? 0 : 1); render(); toast(el.checked ? 'Efeitos de datas ligados.' : 'Efeitos de datas desligados.'); return; }
+  if (el.dataset.action === 'toggle-quizaviso') {
+    try { await Store.setQuizAviso(el.checked); ui.user.quizAviso = el.checked; toast(el.checked ? 'Lembrete do quiz ligado.' : 'Lembrete do quiz desligado. Os outros avisos continuam.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
+    return;
+  }
   if (el.dataset.action === 'toggle-jobalert') {
     try { await Store.setJobAlert(el.checked); ui.user.jobAlert = el.checked; toast(el.checked ? 'Você vai receber aviso de vagas da sua região.' : 'Aviso de vagas desligado.'); } catch (e) { el.checked = !el.checked; toast(msgDe(e)); }
   }
