@@ -23,6 +23,7 @@ export const POR_GRUPO = 5;
 export const SUG_MAX = 10;
 export const SUG_VALE = 12 * 3600000; /* 12 horas */
 const OUTRAS_REG = 20;                 /* de cada lado (regiões menores e maiores): 40 por gosto */
+const LOTE = 20;                       /* quantas pessoas são conferidas por vez */
 const FUNCOES = ['Técnico em Radiologia', 'Tecnólogo em Radiologia'];
 const peso = (id) => (GRUPO[id] === 'hobby' ? 3 : 2);
 
@@ -99,11 +100,13 @@ const marcas = (n) => Array.from({ length: n }, () => '?').join(',');
 /* quem pode aparecer, entre os ids: confere a conta, se já sigo e bloqueio nos dois sentidos (tudo pela chave) */
 async function filtra(env, user, ids, cols) {
   if (!ids.length) return new Map();
-  const q = marcas(ids.length);
+  /* o banco aceita no máximo 100 valores por consulta. Com os ids numerados, a de bloqueio usa a mesma lista nos dois sentidos
+     (até 61 valores); repetindo a lista, passava de 100 a partir de 50 pessoas parecidas e a tela inteira falhava */
+  const q = marcas(ids.length), qn = ids.map((_, i) => '?' + (i + 2)).join(',');
   const [us, fs, bs] = await env.DB.batch([
     env.DB.prepare(`SELECT id, role, is_private, suspended, gostos_sugerir${cols ? ', ' + cols : ''} FROM users WHERE id IN (${q})`).bind(...ids),
     env.DB.prepare(`SELECT followee_id AS id FROM follows WHERE follower_id = ? AND followee_id IN (${q})`).bind(user.id, ...ids),
-    env.DB.prepare(`SELECT blocker_id, blocked_id FROM blocks WHERE (blocker_id = ? AND blocked_id IN (${q})) OR (blocked_id = ? AND blocker_id IN (${q}))`).bind(user.id, ...ids, user.id, ...ids)
+    env.DB.prepare(`SELECT blocker_id, blocked_id FROM blocks WHERE (blocker_id = ?1 AND blocked_id IN (${qn})) OR (blocked_id = ?1 AND blocker_id IN (${qn}))`).bind(user.id, ...ids)
   ]);
   const fora = new Set(fs.results.map((x) => x.id));
   for (const b of bs.results) fora.add(b.blocker_id === user.id ? b.blocked_id : b.blocker_id);
@@ -113,7 +116,7 @@ async function filtra(env, user, ids, cols) {
 }
 
 /* a conta (só quando o guardado venceu ou não existe) */
-async function calcula(env, user, meus) {
+async function calcula(env, user, meus, cols) {
   const reg = Number(user.region) || 0, st = [];
   for (const it of meus) {
     st.push(env.DB.prepare('SELECT user_id FROM gostos WHERE item = ? AND region = ?').bind(it, reg));
@@ -130,30 +133,38 @@ async function calcula(env, user, meus) {
       c.set(r.user_id, x);
     }
   });
-  /* só os 60 melhores vão para a conferência (conta, seguir, bloqueio) */
+  /* até 60 pessoas vão para a conferência (conta, seguir, bloqueio), 20 por vez: para quando ninguém de trás alcança mais as 10 primeiras */
   const top = [...c.values()].map((x) => ({ ...x, p: x.p + (x.r ? 3 : 0) })).sort((a, b) => b.p - a.p || b.m.length - a.m.length).slice(0, 60);
-  const ok = await filtra(env, user, top.map((x) => x.id));
-  const fun = FUNCOES.includes(user.role) ? user.role : null;
-  const lista = top.filter((x) => ok.has(x.id)).map((x) => ({ ...x, p: x.p + (fun && ok.get(x.id).role === fun ? 2 : 0), m: x.m.sort((a, b) => peso(b) - peso(a)) }))
-    .sort((a, b) => b.p - a.p || b.m.length - a.m.length).slice(0, SUG_MAX);
+  const fun = FUNCOES.includes(user.role) ? user.role : null, extra = fun ? 2 : 0, ok = new Map();
+  let lista = [];
+  for (let n = 0; n < top.length;) {
+    const lote = top.slice(n, n + LOTE); n += lote.length;
+    for (const [id, u] of await filtra(env, user, lote.map((x) => x.id), cols)) ok.set(id, u);
+    lista = top.slice(0, n).filter((x) => ok.has(x.id)).map((x) => ({ ...x, p: x.p + (fun && ok.get(x.id).role === fun ? extra : 0) }))
+      .sort((a, b) => b.p - a.p || b.m.length - a.m.length).slice(0, SUG_MAX);
+    const y = top[n], z = lista[SUG_MAX - 1];
+    if (y && z && (z.p > y.p + extra || (z.p === y.p + extra && z.m.length >= y.m.length))) break;
+  }
+  for (const x of lista) x.m.sort((a, b) => peso(b) - peso(a));
   await env.DB.prepare('INSERT INTO gostos_sugestoes (user_id, lista, feito_em) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET lista = excluded.lista, feito_em = excluded.feito_em')
     .bind(user.id, JSON.stringify(lista), Date.now()).run();
-  return lista;
+  return { lista, ok };
 }
 
 /* Início: lê só o guardado (1 linha) + confere as até 10 pessoas; refaz a conta se passou de 12 horas */
 export async function sugestoes(env, user, verdeCol) {
   const g = await env.DB.prepare('SELECT lista, feito_em FROM gostos_sugestoes WHERE user_id = ?').bind(user.id).first();
-  let lista = null;
+  const cols = `name, avatar, verified, ${verdeCol} AS verde`;
+  let lista = null, ok = null;
   if (g && Date.now() - g.feito_em < SUG_VALE) { try { lista = JSON.parse(g.lista); } catch { lista = null; } }
   if (!lista) {
     const meus = (await env.DB.prepare('SELECT item FROM gostos WHERE user_id = ?').bind(user.id).all()).results.map((x) => x.item).filter((i) => GRUPO[i]);
     if (!meus.length) return { sem: true, people: [] };
-    lista = await calcula(env, user, meus);
+    ({ lista, ok } = await calcula(env, user, meus, cols)); /* acabou de conferir: não confere de novo */
   }
   if (!lista.length) return { people: [] };
-  /* conferência de novo: pode ter seguido, bloqueado ou fechado o perfil depois da conta */
-  const ok = await filtra(env, user, lista.map((x) => x.id), `name, avatar, verified, ${verdeCol} AS verde`);
+  /* veio do guardado: confere de novo, porque pode ter seguido, bloqueado ou fechado o perfil depois da conta */
+  if (!ok) ok = await filtra(env, user, lista.map((x) => x.id), cols);
   const ppl = { people: lista.filter((x) => ok.has(x.id)).map((x) => { const u = ok.get(x.id); return { id: x.id, name: u.name, role: u.role, avatar: u.avatar || '', verified: !!u.verified, verde: u.verde || undefined, motivo: x.m.slice(0, x.r ? 2 : 3), regiao: !!x.r }; }) };
   ppl.people.sort((a, b) => (b.verde ? 1 : 0) - (a.verde ? 1 : 0)); /* quem tem plano primeiro (ordem estável: depois, a regra de hoje) */
   return ppl;

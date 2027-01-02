@@ -8574,18 +8574,18 @@ function modalGostosEdit() {
     <div class="row gap8 stickybtns"><button type="button" class="btn out" data-action="close-modal">Cancelar</button><button type="button" class="btn" style="flex:2" data-action="ged-save"${e.busy ? ' disabled' : ''}>${e.busy ? 'Salvando…' : 'Salvar'}</button></div>`);
 }
 /* Início: cartão "Pessoas em comum" (logo depois do 1º post) ou o convite para quem ainda não escolheu */
-async function loadGsug() {
-  ui.gsug = { people: null };
-  try { const r = await Store.gostosSug(); ui.gsug = { people: r.people || [] }; } catch { ui.gsug = { people: [] }; }
-  if (ui.tab === 'inicio' && !ui.modal) render();
+function loadGsug() {
+  ui.gsug = { people: null }; zera('gsug');
+  return busca('gsug', () => Store.gostosSug(), (r) => { ui.gsug = { people: r.people || [] }; }, () => { if (ui.tab === 'inicio' && !ui.modal) render(); });
 }
 function gInicio() {
   if (!gOn() || ui.cat !== 'tudo') return '';
   if (!gMeus().length) return `<button type="button" class="gconv ginv" data-action="gostos-edit"><i>${ic('users', 18)}</i><span><b>Ache colegas parecidos com você</b><small class="muted">Escolha seus hobbies e gostos</small></span>${ic('chev', 18)}</button>`;
-  if (!ui.gsug) { loadGsug(); return ''; }
-  const l = (ui.gsug.people || []);
+  if (!ui.gsug) loadGsug();
+  const l = ui.gsug.people, topo = `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p>`;
+  if (!l) return `${topo}${espera('gsug')}</section>`;
   if (!l.length) return '';
-  return `<section class="gppl" aria-label="Pessoas em comum"><h3>${ic('users', 18)} Pessoas em comum</h3><p>Colegas com gostos parecidos com os seus</p><div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${selo(p)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
+  return `${topo}<div class="gtrk">${l.map((p) => { const mot = [...(p.motivo || []).filter((i) => GOSTO[i]).map(gNome), ...(p.regiao ? ['Mesma região'] : [])].join(' • '); return `<div class="gpc"><button type="button" class="gpp" data-action="view-user" data-id="${esc(p.id)}">${presAvId(avatar(p.name, p.avatar, 'lg'), p.id)}<span class="gnm"><span>${esc(p.name)}</span>${selo(p)}</span>${presLn(p.id)}<small class="muted">${esc(p.role || '')}</small></button><span class="gwhy">${gIc((p.motivo || [])[0] || '', 16)}<span>${esc(mot)}</span></span><div class="gbt"><button class="btn out" data-action="chat-with" data-id="${esc(p.id)}">${ic('msg', 15)} Conversar</button><button class="btn ${p.st ? 'out' : 'navy'}" data-action="gs-follow" data-id="${esc(p.id)}">${p.st ? 'Seguindo' : 'Seguir'}</button></div></div>`; }).join('')}</div></section>`;
 }
 const badgesHtml = (b) => (b && b.length ? `<div class="bdgs">${b.map((x) => `<span class="bdg" title="${esc(x.desc)}">${ic('bolt', 13)} ${esc(x.name)}</span>`).join('')}</div>` : '');
 const ptabs = (cur, act, dono) => `<div class="segtabs ptabs${dono ? ' tres' : ''}" role="group" aria-label="Seção">${[['posts', 'Publicações', 'grade'], ...(celular() ? [] : [['fotos', 'Fotos', 'foto']]), ...(dono ? [['salvos', 'Salvos (só você vê)', 'bookmark']] : [])].map(([v, t, i]) => `<button class="${cur === v ? 'on' : ''}" data-action="${act}" data-v="${v}" aria-label="${t}">${celular() ? ic(i, 24) : t}</button>`).join('')}</div>`;
@@ -11833,7 +11833,7 @@ async function refresh({ quiet = false } = {}) {
   if (ui.modal === 'comm' && ui.commId) loadComm();
   if (!ui.user) return;
   const seq = ++ui.seq, antes = { posts: ui.posts, more: ui.more, hk: ui.homeK, stats: ui.stats, sk: ui.statsK, places: ui.places, companies: ui.companies };
-  if (!quiet) { zera('inicio', 'atrasos', 'aval'); ui.stats = null; if (ui.tab === 'inicio') { ui.posts = null; hideFresh(); } render(); }
+  if (!quiet) { zera('inicio', 'atrasos', 'aval'); if (falhas.gsug) { zera('gsug'); ui.gsug = null; } ui.stats = null; if (ui.tab === 'inicio') { ui.posts = null; hideFresh(); } render(); }
   if (!quiet && ui.tab === 'inicio' && ui.side) loadSide(true);
   const scope = scopeOf(ui.view);
   /* trocou de filtro ou de região e a resposta não veio logo: mostra carregando, nunca a lista do lugar anterior */
