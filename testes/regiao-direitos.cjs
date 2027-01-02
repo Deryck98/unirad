@@ -182,8 +182,8 @@ check('sw.js v197 ou mais novo e regioes.json no cache para uso sem internet', N
     /* erro ao carregar: "Tentar de novo" */
     let falhar = true;
     t = await abrir({ reg: 10, rota: (r) => (falhar ? r.abort() : r.continue()) });
-    check('erro: mensagem e botão "Tentar de novo"', /Não foi possível carregar/.test(await t.bloco()) && await t.pg.locator('[data-action="nr-retry"]').count() === 1);
-    falhar = false; await t.pg.click('[data-action="nr-retry"]'); await sleep(1000);
+    check('erro: mensagem e botão "Tentar de novo"', /Algo deu errado do nosso lado|Sem internet/.test(await t.bloco()) && await t.pg.locator('.nrmsg [data-action="tenta"]').count() === 1);
+    falhar = false; await t.pg.click('.nrmsg [data-action="tenta"]'); await sleep(1000);
     check('erro: "Tentar de novo" carrega os dados', /SINTERPAR/.test(await t.bloco()));
     await t.c.close();
     /* computador */

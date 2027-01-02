@@ -70,7 +70,7 @@ async function manda(method, path, body) {
     throw e;
   } finally { clearTimeout(tm); }
 }
-/* timeout: prazo próprio de quem chama (o chat tem o dele). Sem prazo, vale ESPERA_MS; as ações do Painel e as conversas ficam como eram */
+/* timeout: prazo próprio de quem chama (o chat tem o dele). Sem prazo, vale ESPERA_MS, também para abrir as conversas; as ações do Painel têm 60 s e o envio de mensagem fica como era */
 /* endereço com os parâmetros que têm valor */
 const qs = (o) => { const u = new URLSearchParams(); for (const k in o) if (o[k] !== undefined && o[k] !== null && o[k] !== '') u.set(k, o[k]); const x = u.toString(); return x ? '?' + x : ''; };
 async function call(method, path, body, timeout) { try { return await chama(method, path, body, timeout); } catch (e) { throw anota(method, path, e); } }
@@ -78,7 +78,7 @@ async function chama(method, path, body, timeout) {
   const livre = /^\/chats/.test(path) || (method !== 'GET' && path.startsWith('/admin'));
   if (!timeout && method !== 'GET' && !livre) return manda(method, path, body);
   /* o Painel tem um prazo mais folgado (o backup não tem): sem ele, o botão ficaria preso em "Enviando…" quando a conexão morre */
-  const ms = timeout || (!livre ? ESPERA_MS : path.startsWith('/admin') && path !== '/admin/backup' ? 60000 : 0), ctl = ms ? novoCtl() : null, tm = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
+  const ms = timeout || (!livre ? ESPERA_MS : path.startsWith('/admin') && path !== '/admin/backup' ? 60000 : method === 'GET' ? ESPERA_MS : 0), ctl = ms ? novoCtl() : null, tm = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
   try { return await pede(method, path, body, ctl); } finally { clearTimeout(tm); }
 }
 
@@ -586,9 +586,10 @@ const demo = {
 };
 
 let preMe = null;
-let bootFail = null; /* 'offline' (sem rede) ou 'server' (servidor com erro) na abertura do app */
+let bootFail = null; /* 'offline' (sem rede), 'lento' (passou do prazo) ou 'server' (servidor com erro) na abertura do app */
+const semAr = (e) => (e && e.name === 'AbortError' && navigator.onLine !== false ? 'lento' : 'offline');
 function bootError(kind) {
-  const e = new ApiError(kind === 'offline' ? 'Sem internet. Conecte para ver as publicações.' : 'O UniRad está com problema no momento. Tente de novo em instantes.');
+  const e = new ApiError(kind === 'offline' ? 'Sem internet. Conecte para ver as publicações.' : kind === 'lento' ? DEMOROU : 'O UniRad está com problema no momento. Tente de novo em instantes.');
   e.kind = kind;
   return e;
 }
@@ -597,9 +598,9 @@ export async function connect() {
   bootFail = null;
   const prazo = () => { const c = novoCtl(); if (c) setTimeout(() => c.abort(), ESPERA_MS); return c ? c.signal : undefined; }; /* internet parada: não fica na abertura para sempre */
   const saiu = sairFalta(); if (saiu) await encerraAntes(); /* saiu sem internet: a sessão antiga não volta */
-  preMe = saiu ? Promise.resolve({ user: null }) : fetch('/api/me', { credentials: 'same-origin', signal: prazo() }).then((r) => (r.ok ? r.json() : r.status >= 500 ? { fail: 'server' } : { user: null })).catch(() => ({ fail: 'offline' }));
+  preMe = saiu ? Promise.resolve({ user: null }) : fetch('/api/me', { credentials: 'same-origin', signal: prazo() }).then((r) => (r.ok ? r.json() : r.status >= 500 ? { fail: 'server' } : { user: null })).catch((e) => ({ fail: semAr(e) }));
   let r;
-  try { r = await fetch('/api/health', { cache: 'no-store', signal: prazo() }); } catch { bootFail = 'offline'; return api; }
+  try { r = await fetch('/api/health', { cache: 'no-store', signal: prazo() }); } catch (e) { bootFail = semAr(e); return api; }
   /* só 404 significa "hospedagem sem servidor": aí vale o modo demonstração */
   if (r.status === 404) { preMe = null; return demo; }
   let ok = false;

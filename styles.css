@@ -697,7 +697,7 @@ html[data-theme=dark] .prog i.on{background:var(--rad,var(--gold))}
 html[data-theme=dark] .overlay{background:rgba(0,0,0,.65)}
 html[data-theme=dark] .psheet .cover{background:#0a0f1a}
 html[data-theme=dark] .sgl.big{border-color:var(--card)}
-html[data-theme=dark] .sk i,html[data-theme=dark] .sk b{background:var(--soft)}
+html[data-theme=dark] .sk i,html[data-theme=dark] .sk b{background:#27334d}
 html[data-theme=dark] .ring text{fill:var(--text)}
 html[data-theme=dark] .ring circle:first-of-type{stroke:var(--soft)}
 html[data-theme=dark] .acc2,html[data-theme=dark] details{background:var(--card);color:var(--text)}
@@ -4327,7 +4327,10 @@ html[data-theme=dark] .sairbox .sairdesc{color:#ff7a80}
 /* ===== INTERNET RUIM (26/12/2026): "Não carregou", faixa "Sem internet", envio com Cancelar e foto que não carregou ===== */
 .naocar{display:grid;justify-items:center;gap:12px;padding:32px 20px;text-align:center;color:var(--text)}
 .naocar p{margin:0;font-size:var(--fs3);color:var(--muted)}
-.naocar p b{display:block;color:var(--text)}
+.naocar p b{display:block;color:var(--text);font-size:var(--fs4);margin-bottom:2px}
+html:not([data-theme=dark]) .sk i,html:not([data-theme=dark]) .sk b{background:#dde4ee}
+.naocar>svg{color:var(--muted)}.pverr .naocar{padding:0}.nrmsg .naocar{padding:12px 4px}.nrmsg .naocar p{margin:0}.chbody>.naocar{margin:auto}
+@media (prefers-reduced-motion:reduce){.sk i,.sk b,.naocar .bspin,.vermais .bspin{animation:none}}
 .semnet{margin:0 0 12px;padding:8px 12px;border-radius:var(--r-s);background:#fff3d6;color:#6d4700;font-size:13px;line-height:1.35;font-weight:600;text-align:center}
 main.feed>.semnet{margin:10px 14px 0}
 html[data-theme=dark] .semnet{background:#2e2509;color:#f3d98a}

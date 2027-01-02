@@ -33,16 +33,16 @@ const VAZIO = /Nada por aqui|seja o primeiro|Nenhum evento|Nenhuma comunidade|Ne
 
   const abre = async ([W, H, tema]) => {
     const c = await br.newContext({ ...devices['iPhone 13'], viewport: { width: W, height: H }, screen: { width: W, height: H }, serviceWorkers: 'block' }); await c.addCookies([eu.ck]); c.setDefaultTimeout(9000);
-    await c.addInitScript((t) => { for (const [a, v] of Object.entries({ 'unirad-tema': t, 'unirad-install-x': '1', 'unirad-push-ask': String(Date.now()), unirad_inst_hide: String(Date.now() + 9e9), unirad_chtip: '1', unirad_relatou: '1', unirad_ofc_sg: '1' })) localStorage.setItem(a, v); }, tema);
+    await c.addInitScript((t) => { for (const [a, v] of Object.entries({ 'unirad-tema': t, 'unirad-install-x': '1', 'unirad-push-ask': String(Date.now()), unirad_inst_hide: String(Date.now() + 9e9), unirad_chtip: '1', unirad_relatou: '1', unirad_ofc_sg: '1', unirad_feliz_visto: '2027' })) localStorage.setItem(a, v); }, tema);
     const p = await c.newPage(); p.erros = []; p.on('pageerror', (e) => p.erros.push(String(e)));
-    await p.goto(B + '/'); await p.waitForSelector('.pills'); await p.waitForSelector('.splash', { state: 'detached' }).catch(() => {}); await sleep(700); return p;
+    await p.goto(B + '/'); await p.waitForSelector('main.feed'); await p.waitForSelector('.splash', { state: 'detached' }).catch(() => {}); await sleep(700); return p;
   };
   /* aperta um botão que existe no app em algum lugar (o caminho até ele não é o assunto deste teste) */
   const acao = (p, a, d = {}) => p.evaluate(([a, d]) => { const b = document.createElement('button'); b.dataset.action = a; Object.assign(b.dataset, d); document.body.appendChild(b); b.click(); b.remove(); }, [a, d]);
   const bloco = (p, sel = '.overlay') => p.evaluate((s) => { const e = document.querySelector(s + ' .naocar'), b = e && e.querySelector('button'), c = b && getComputedStyle(b); return { tem: !!e, t: e ? e.innerText.replace(/\s+/g, ' ') : '', b: b ? b.textContent.trim() : '', cor: c && c.backgroundColor, alt: b && b.getBoundingClientRect().height, skel: !!document.querySelector(s + ' .skel'), larg: document.documentElement.scrollWidth - innerWidth, tela: (document.querySelector(s) || {}).innerText || '' }; }, sel);
   const foto = async (p, n, [W, , tm]) => { if (CAP) { await sleep(350); await p.screenshot({ path: path.join(CAP, `${n}-${W}-${tm}.png`) }); } };
   const fecha = async (p) => { for (let i = 0; i < 4 && await p.$('.overlay'); i++) { await p.goBack(); await sleep(450); } };
-  const bom = (j) => j.tem && /Não carregou\. Confira sua internet\./.test(j.t) && j.b === 'Tentar de novo' && j.cor === 'rgb(245, 179, 1)' && !j.skel && j.larg <= 0;
+  const bom = (j, tit = 'Sem internet', tx = 'Confira sua conexão') => j.tem && new RegExp(tit + '.*' + tx).test(j.t) && j.b === 'Tentar de novo' && j.cor === 'rgb(10, 108, 255)' && !j.skel && j.larg <= 0;
 
   const LISTAS = [
     ['Avisos', 'open-notifs', {}, /\/api\/notifications(\?|$)/], ['Local', 'open-place', { id: lugar.id }, /\/api\/places\/[^/]+$/], ['Empresa', 'open-company', { id: emp.id }, /\/api\/companies\/[^/]+$/],
@@ -57,7 +57,7 @@ const VAZIO = /Nada por aqui|seja o primeiro|Nenhum evento|Nenhuma comunidade|Ne
       try {
         let n1 = 0; const cai = (rt) => (rt.request().method() === 'GET' ? (n1++, rt.abort()) : rt.continue()); await p.route(re, cai);
         await acao(p, a, d); await p.waitForSelector('.overlay .naocar', { timeout: 5000 }).catch(() => {}); let j = await bloco(p);
-        check(`${n}${nome}: caiu a internet: "Não carregou. Confira sua internet." com "Tentar de novo" amarelo`, bom(j) && n1 > 0, { ...j, n1 }); check(`${n}${nome}: não mostra "vazio"`, !VAZIO.test(j.tela), j.tela);
+        check(`${n}${nome}: caiu a internet: "Sem internet" com "Tentar de novo"`, bom(j) && n1 > 0, { ...j, n1 }); check(`${n}${nome}: não mostra "vazio"`, !VAZIO.test(j.tela), j.tela);
         if (CAPT.has(nome)) await foto(p, `nao-carregou-${nome.toLowerCase().replace(/ /g, '-').normalize('NFD').replace(/[̀-ͯ]/g, '')}`, T);
         if (j.tem) {
           /* ainda sem internet: "Carregando…" e o bloco volta */
@@ -75,7 +75,7 @@ const VAZIO = /Nada por aqui|seja o primeiro|Nenhum evento|Nenhuma comunidade|Ne
     p = await abre(T);
     const tab = (t) => p.locator(`nav [data-t="${t}"]:visible`).first().tap();
     const FEED = /\/api\/posts\?/, MURAL = /\/api\/stats/; const cai = (rt) => rt.abort();
-    await p.route(FEED, cai); await p.tap('.pill[data-c="vagas"]'); await p.waitForSelector('main .naocar', { timeout: 5000 }).catch(() => {}); let j = await bloco(p, 'main');
+    await p.route(FEED, cai); await acao(p, 'cat', { c: 'vagas' }); await p.waitForSelector('main .naocar', { timeout: 5000 }).catch(() => {}); let j = await bloco(p, 'main');
     check(n + 'Início, outra etiqueta sem internet: "Não carregou", nunca "nada por aqui"', bom(j) && !VAZIO.test(j.tela), j); await foto(p, 'nao-carregou-inicio', T);
     if (j.tem) { await p.unroute(FEED, cai); await p.tap('main .naocar button'); await sleep(1500); j = await bloco(p, 'main'); check(n + 'Início: tentar de novo volta ao normal', !j.tem && !j.skel, j); } else check(n + 'Início: tentar de novo volta ao normal', false);
     await p.unroute(FEED, cai).catch(() => {}); await acao(p, 'cat', { c: 'tudo' }); await sleep(600); await p.waitForSelector('.post'); const antes = await p.$$eval('.post', (l) => l.length);
@@ -84,7 +84,7 @@ const VAZIO = /Nada por aqui|seja o primeiro|Nenhum evento|Nenhuma comunidade|Ne
     check(n + 'Início com conteúdo: as publicações ficam e aparece a faixa', f.p === antes && f.f === 'Sem internet. Mostrando o que já estava salvo.' && !f.b, [antes, f]); await foto(p, 'faixa-inicio', T);
     await p.unroute(FEED, cai); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1500);
     check(n + 'Início: a internet voltou: a faixa some sozinha', !(await p.$('.semnet')) && (await p.$$('.post')).length > 0);
-    await p.route(FEED, cai); await p.tap('.pill[data-c="vagas"]'); await p.waitForSelector('main .naocar', { timeout: 4000 }).catch(() => {}); const tinha = !!(await p.$('main .naocar')); await p.unroute(FEED, cai); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1600); check(n + 'a internet voltou: "Não carregou" também se atualiza sozinho', tinha && !(await p.$('main .naocar')));
+    await p.route(FEED, cai); await acao(p, 'cat', { c: 'vagas' }); await p.waitForSelector('main .naocar', { timeout: 4000 }).catch(() => {}); const tinha = !!(await p.$('main .naocar')); await p.unroute(FEED, cai); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1600); check(n + 'a internet voltou: "Não carregou" também se atualiza sozinho', tinha && !(await p.$('main .naocar')));
     await p.route(MURAL, cai); await tab('atrasos'); await p.waitForSelector('main .naocar', { timeout: 5000 }).catch(() => {}); j = await bloco(p, 'main');
     check(n + 'Atrasos sem internet: "Não carregou", sem números zerados', bom(j) && !/\b0\b/.test(j.tela.replace(/20\d\d/g, '')), j); await foto(p, 'nao-carregou-atrasos', T);
     if (j.tem) { await p.unroute(MURAL, cai); await p.tap('main .naocar button'); await p.waitForFunction(() => !document.querySelector('main .naocar, main .skel'), null, { timeout: 5000 }).catch(() => {}); j = await bloco(p, 'main'); check(n + 'Atrasos: tentar de novo mostra o mural', !j.tem && !j.skel, j); } else check(n + 'Atrasos: tentar de novo mostra o mural', false);
@@ -104,9 +104,9 @@ const VAZIO = /Nada por aqui|seja o primeiro|Nenhum evento|Nenhuma comunidade|Ne
   const demora = async () => {
     const p = await abre([390, 844, 'claro']); await p.clock.install(); const re = /\/api\/saved$/, presos = []; await p.route(re, (rt) => { presos.push(rt); });
     await acao(p, 'open-saved'); await sleep(300); await p.clock.runFor(15000); let j = await bloco(p); check('demora: com 15 segundos ainda espera', !j.tem && j.skel, j);
-    await p.clock.runFor(6500); await sleep(400); await p.clock.runFor(500); j = await bloco(p); check('demora: passou de 20 segundos sem resposta: "Não carregou" com "Tentar de novo"', bom(j), j);
+    await p.clock.runFor(6500); await sleep(400); await p.clock.runFor(500); j = await bloco(p); check('demora: passou de 20 segundos sem resposta: "Demorou demais" com "Tentar de novo"', bom(j, 'Demorou demais', 'não chegou a tempo'), j);
     /* botão que grava: "Demorou demais. Tentar de novo", e tentar de novo não cria duas vezes */
-    await p.goto(B + '/'); await p.waitForSelector('.pills'); await sleep(500); await p.clock.runFor(2000);
+    await p.goto(B + '/'); await p.waitForSelector('main.feed'); await sleep(500); await p.clock.runFor(2000);
     const tit = 'Evento de exemplo ' + st; let mandou = 0; const ev = /\/api\/events$/; await p.route(ev, async (rt) => { if (rt.request().method() !== 'POST') return rt.continue(); mandou++; if (mandou === 1) { await rt.fetch(); return; /* o servidor gravou, mas a resposta nunca chega */ } return rt.continue(); });
     await acao(p, 'open-agenda'); await p.clock.runFor(800); await sleep(500); await p.locator('.overlay [data-action="ev-new"], .overlay [data-action="agenda-new"], .overlay [data-action="open-evnew"]').first().click(); await p.waitForSelector('form[data-form="evnew"]');
     await p.fill('form[data-form="evnew"] [name="title"]', tit); await p.fill('form[data-form="evnew"] [name="date"]', new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10)); await p.click('form[data-form="evnew"] button[type=submit]');
