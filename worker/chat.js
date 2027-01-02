@@ -5,6 +5,7 @@ import { presenceFromRow, PRESENCE_COLS, quando } from './presence.js';
 import { VERDE, comVerde, temPlano, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
 import { nomeAnon } from './anonimo.js';
 import { figErro, figSnippet } from './figs.js';
+import { avisosDeSeguir } from './avisos.js';
 import { escolher } from './listas.js';
 import { estadosDe, estadoDo, colabBloqueio } from './colab.js';
 
@@ -484,9 +485,11 @@ export async function chatApi(req, env, user, p, m, h) {
       const why = await canChat(env, user.id, other);
       if (why) throw bad(why);
       const emoji = str((await readJson(req)).emoji, 24);
+      if (emoji && !EMOJI_RE.test(emoji)) throw bad('Reação inválida.');
+      const had = await env.DB.prepare('SELECT emoji, created_at FROM msg_reactions WHERE message_id = ? AND user_id = ?').bind(mid, user.id).first();
+      /* tirou ou trocou a reação: o aviso dela sai (idx_notif_ref) */
+      if (had && had.emoji !== emoji) await env.DB.prepare("DELETE FROM notifications WHERE ref = ? AND type = 'msgreact' AND actor_id = ? AND created_at BETWEEN ? AND ?").bind(cid, user.id, had.created_at, had.created_at + 30000).run();
       if (!emoji) { await env.DB.prepare('DELETE FROM msg_reactions WHERE message_id = ? AND user_id = ?').bind(mid, user.id).run(); return json({ ok: true }); }
-      if (!EMOJI_RE.test(emoji)) throw bad('Reação inválida.');
-      const had = await env.DB.prepare('SELECT emoji FROM msg_reactions WHERE message_id = ? AND user_id = ?').bind(mid, user.id).first();
       await env.DB.prepare('INSERT OR REPLACE INTO msg_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)').bind(mid, user.id, emoji, Date.now()).run();
       /* avisa o autor da mensagem (só quando a reação é nova ou mudou) */
       if (msg.sender_id && msg.sender_id !== user.id && (!had || had.emoji !== emoji) && !c[otherMute]) {
@@ -518,7 +521,11 @@ export async function chatApi(req, env, user, p, m, h) {
       return json({ ok: true });
     }
     if (m === 'DELETE') {
-      await env.DB.prepare('UPDATE messages SET text = ?, image = NULL, deleted_at = ? WHERE id = ?').bind('', Date.now(), mid).run();
+      await env.DB.batch([
+        env.DB.prepare('UPDATE messages SET text = ?, image = NULL, deleted_at = ? WHERE id = ?').bind('', Date.now(), mid),
+        /* o aviso desta mensagem (a caixa do UniRad guarda o texto) e os das reações nela saem junto (idx_notif_ref) */
+        env.DB.prepare("DELETE FROM notifications WHERE ref = ?1 AND ((type IN ('ofcdm', 'dmfig') AND actor_id = ?2 AND created_at BETWEEN ?3 AND ?3 + 30000) OR (type = 'msgreact' AND user_id = ?2 AND EXISTS (SELECT 1 FROM msg_reactions r WHERE r.message_id = ?4 AND r.user_id = notifications.actor_id AND notifications.created_at BETWEEN r.created_at AND r.created_at + 30000)))").bind(cid, msg.sender_id, msg.created_at, mid)
+      ]);
       /* a foto da mensagem apagada sai do armazenamento, se for de quem apagou e não estiver em uso em outro lugar */
       if (msg.image && h.dropOwnImage) { try { await h.dropOwnImage(msg.image, h.realId || user.id); } catch { /* foto fica; a mensagem já sumiu */ } }
       return json({ ok: true });
@@ -543,7 +550,7 @@ export async function chatApi(req, env, user, p, m, h) {
       /* bloquear desfaz o seguir nos dois sentidos (inclusive pedidos pendentes). Desbloquear NÃO refaz: quem quiser segue de novo. */
       await env.DB.batch([
         env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(user.id, other, Date.now()),
-        env.DB.prepare('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)').bind(user.id, other, other, user.id),
+        env.DB.prepare('DELETE FROM follows WHERE (follower_id = ? AND followee_id = ?) OR (follower_id = ? AND followee_id = ?)').bind(user.id, other, other, user.id), ...avisosDeSeguir(env, user.id, other), ...avisosDeSeguir(env, other, user.id)
       ]);
       await colabBloqueio(env, user.id, other);
       return json({ ok: true });

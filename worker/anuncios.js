@@ -26,6 +26,7 @@
    Custo no D1: a lista de anúncios no ar (idx_anuncios_estado) fica 3 minutos na memória. Por abertura do feed: 1 linha da pessoa,
    os bloqueios e os cartões (tudo pela chave); a fileira de status faz a mesma conta. Painel do anunciante: uma leitura de anuncio_pessoas
    (1 linha por pessoa que já viu anúncio) serve a todos e fica até 15 minutos na memória. Cada anúncio visto: 2 gravações (a linha da pessoa e o total do dia); toque: 2; curtir, comentar ou abrir: 1, só na primeira vez. */
+import { avisosDaPublicacao } from './avisos.js';
 import { VENDA_TEXTOS, VENDA_DIA_MAX, linkCurto, zapVenda, zapLink, botaoAnuncio } from '../limites.js';
 import { SELO_COL, seloDe } from './selo.js';
 import { notify } from './notify.js';
@@ -270,7 +271,7 @@ export const salvoDe = (x) => ({ id: x.sid, an: true, cat: 'geral', fora: !x.ava
 /* anúncio excluído: reação, comentários, salvos e compartilhamentos dele saem de vez (a publicação anunciada continua com os dela) */
 const limpaSoc = (env, sql, ...v) => [
   ...['comment_likes', 'comment_reports'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE comment_id IN (SELECT id FROM comments WHERE post_id IN (${sql}))`).bind(...v)),
-  env.DB.prepare(`UPDATE notifications SET snippet = '' WHERE type IN ('comment', 'reply', 'mention') AND ref IN (${sql})`).bind(...v),
+  ...avisosDaPublicacao(env, `(${sql})`, v).slice(1),
   ...['comments', 'likes', 'reposts', 'saves'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE post_id IN (${sql})`).bind(...v))];
 const SOZINHOS = "SELECT id FROM anuncios WHERE tipo NOT IN ('post', 'link') AND";
 

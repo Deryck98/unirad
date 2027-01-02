@@ -62,7 +62,7 @@ const OFC = { 'x-atuar': 'unirad' };
   check('quem comentou não apaga o comentário de outra pessoa', (await api(C1.pg, 'DELETE', `${U}/${ultC2.id}`)).s === 403);
   check('quem comentou apaga o próprio', (await api(C1.pg, 'DELETE', `${U}/${meuC1.id}`)).s === 200);
   const n0 = sql(`SELECT n, actor_id FROM notifications WHERE user_id = '${D.id}' AND type = 'stcomment' AND ref = '${sid}'`);
-  check('o dono recebe UM aviso por status, juntando os comentários', n0.length === 1 && n0[0].n === 6, JSON.stringify(n0));
+  check('o dono recebe UM aviso por status, juntando os comentários que existem (o apagado sai da conta)', n0.length === 1 && n0[0].n === 5, JSON.stringify(n0));
   r = await api(D.pg, 'DELETE', `${U}/${ultC2.id}`);
   check('o dono apaga qualquer comentário', r.s === 200 && (await api(D.pg, 'GET', U)).d.comments.length === 4);
   /* anônimo */

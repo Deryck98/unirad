@@ -4,7 +4,7 @@
      fonte (https), licença livre (domínio público, CC0 ou CC-BY) e crédito obrigatórios; quem não é fundador não cadastra;
    - a resposta certa NUNCA vai para o celular antes de responder; uma resposta por pergunta por dia; pontos uma vez;
    - sequência de dias, medalhas, ranking da semana (Brasil e região), "Esconder meu nome" vira "Colega anônimo";
-   - lembrete às 17h (Brasília) só para quem tem sequência de 2+ dias e não jogou hoje, uma vez por dia;
+   - lembrete às 17h (Brasília): ver testes/avisos-celular.cjs;
    - tela: cartão no Início, tela cheia com crédito e licença, explicação depois de responder, atalho no Perfil.
    As 3 perguntas de teste ficam só no banco local (imagens geradas aqui, marcadas "IMAGEM DE TESTE").
    Antes: falha (não existe). Depois: passa. Precisa do wrangler dev em :8787. Uso: node testes/quiz-exame.cjs */
@@ -94,21 +94,7 @@ const diaBr = (t = Date.now()) => new Date(t - 3 * 3600000).toISOString().slice(
   const rk3 = (await api(Y.pg, 'GET', '/api/quiz/ranking')).d;
   check('quem escondeu ainda se vê com o próprio nome', rk3.lista.some((x) => x.eu && x.nome === 'Jogador Exemplo Dois'));
 
-  /* lembrete das 17h (Brasília): roda no agendador de 10 em 10 minutos; testado aqui com um banco de mentira */
-  const { quizLembrete } = await import(path.join(ROOT, 'worker', 'quiz.js'));
-  const avisos = [], cfg = {}; let buscouDia = null;
-  const DB = { prepare: (q) => { let a = []; const o = { bind: (...x) => { a = x; return o; },
-    all: async () => { if (/FROM quiz_perguntas WHERE ativo/.test(q)) return { results: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }; if (/FROM quiz_placar q JOIN users/.test(q)) { buscouDia = a[0]; return { results: [{ user_id: 'u1', seq: 3 }, { user_id: 'u2', seq: 2 }] }; } return { results: [] }; },
-    first: async () => { if (/k = 'quiz:lembrete'/.test(q)) return cfg.l ? { v: cfg.l } : null; return null; },
-    run: async () => { if (/INTO config/.test(q) && /quiz:lembrete/.test(q)) cfg.l = a[0]; if (/INSERT INTO notifications/.test(q)) avisos.push({ to: a[1], type: a[2] }); return { meta: { changes: 1 } }; } }; return o; } };
-  const env = { DB, ctx: null };
-  const hora = (h, mi) => Date.parse(diaBr() + `T${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:00Z`) + 3 * 3600000;
-  check('lembrete: às 16h59 (Brasília) não avisa', (await quizLembrete(env, hora(16, 59))) === 0 && avisos.length === 0);
-  const n17 = await quizLembrete(env, hora(17, 3));
-  check('lembrete: às 17h avisa no sino quem tem sequência e jogou ontem (não hoje)', n17 === 2 && avisos.length === 2 && avisos.every((x) => x.type === 'quiz') && buscouDia === diaBr(hora(17, 3) - 86400000), `${n17} ${JSON.stringify(avisos)} ${buscouDia}`);
-  check('lembrete: uma vez por dia (17h10 do mesmo dia não repete)', (await quizLembrete(env, hora(17, 5))) === 0 && avisos.length === 2);
-  const srcq = require('fs').readFileSync(path.join(ROOT, 'worker', 'quiz.js'), 'utf8');
-  check('lembrete: só sequência de 2 dias ou mais', /q\.seq >= 2/.test(srcq));
+  /* lembrete das 17h (quem recebe, com que frequência e o envio): testes/avisos-celular.cjs */
 
   /* tela (iPhone 13) */
   await X.pg.goto(B + '/'); await X.pg.waitForSelector('main .vtabs', { timeout: 20000 }).catch(() => {}); await X.pg.waitForTimeout(900);

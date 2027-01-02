@@ -1,4 +1,4 @@
-const CACHE = 'unirad-v402';
+const CACHE = 'unirad-v403';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'regioes.json', 'emblem.js', 'store.js', 'limites.js', 'svideo.js', 'temporadas.js', 'aniversario.js', 'raiox.js', 'vocesabia.js', 'semana.js', 'mapa.js', 'brincadeiras.js', 'incidencias.js', 'fig/rad/plhoje.svg', 'fig/rad/plnoite.svg', 'fig/rad/plfolga.svg', 'fig/rad/plvivi.svg', 'fig/rad/bicafe.svg', 'fig/rad/bichassi.svg', 'fig/rad/bilaudo.svg', 'fig/rad/biextra.svg', 'fig/rad/biposic.svg', 'fig/rad/bicolega.svg', 'fig/sabe/historia.webp', 'fig/sabe/funciona.webp', 'fig/sabe/protecao.webp', 'fig/sabe/anatomia.webp', 'fig/sabe/tomo.webp', 'fig/sabe/dia.webp', 'fig/sabe/profissao.webp', 'fig/sabe/mao-1895.webp', 'fig/sabe/anodo.webp', 'fig/rx/amei.webp', 'fig/rx/haha.webp', 'fig/rx/palmas.webp', 'fig/rx/uau.webp', 'fig/rx/apoio.webp', 'fonts/bitter-unirad.woff', 'manifest.webmanifest', 'privacidade.html', 'sobre.html', 'termos.html', '404.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 /* Versão nova: baixa tudo e ESPERA. O app mostra "Nova versão do UniRad pronta"; ao tocar em "Atualizar", o app manda
@@ -173,6 +173,14 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'UniRad', { body: d.body || 'Você tem um aviso novo.', icon: 'icons/icon-192.png', badge: 'icons/badge.png', tag: d.tag || 'unirad', renotify: true, data: { url: d.url || './' } }));
+});
+/* o navegador trocou a ligação com o celular sozinho: refaz e conta ao servidor, mesmo com o app fechado */
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    const k = e.oldSubscription && e.oldSubscription.options && e.oldSubscription.options.applicationServerKey;
+    const s = e.newSubscription || (k && await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }));
+    if (s) await fetch('/api/push/subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(s) });
+  })().catch(() => {}));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

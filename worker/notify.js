@@ -21,7 +21,13 @@ export async function getVapid(env) {
   return vapidCache;
 }
 
+/* a assinatura vale 12 h e é a mesma para todos os celulares do mesmo serviço: uma conta só para o grupo inteiro */
+const jwtCache = new Map();
 async function jwt(vapid, aud, sub) {
+  const k = `${aud}|${sub}`, c = jwtCache.get(k); if (c && c.ate > Date.now()) return c.t;
+  const t = await jwtNovo(vapid, aud, sub); jwtCache.set(k, { t, ate: Date.now() + 10 * 3600000 }); return t;
+}
+async function jwtNovo(vapid, aud, sub) {
   const head = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const body = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub })));
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, vapid.key, enc.encode(`${head}.${body}`));
@@ -50,6 +56,7 @@ async function encrypt(sub, payload) {
   return cat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
 }
 
+/* o resultado de cada envio: e = enviado, v = vencido (a ligação com o celular acabou: sai da lista), x = erro. Um erro nunca para os outros */
 async function sendPush(env, sub, payload, origin) {
   try {
     const vapid = await getVapid(env);
@@ -57,12 +64,65 @@ async function sendPush(env, sub, payload, origin) {
     const body = await encrypt(sub, JSON.stringify(payload));
     const res = await fetch(sub.endpoint, {
       method: 'POST',
-      headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: 'normal', authorization: `vapid t=${await jwt(vapid, aud, origin)}, k=${vapid.pub}` },
-      body
+      headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: payload.tag === 'ur:quiz' ? '21600' : '86400', urgency: 'normal', authorization: `vapid t=${await jwt(vapid, aud, origin)}, k=${vapid.pub}` },
+      body, signal: AbortSignal.timeout(10000)
     });
-    if (res.status === 404 || res.status === 410) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(sub.endpoint).run();
-  } catch { /* aviso é opcional: nunca derruba a ação do usuário */ }
+    if (res.body && res.body.cancel) res.body.cancel().catch(() => {});
+    if (res.status === 404 || res.status === 410) { await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(sub.endpoint).run(); return 'v'; }
+    return res.status >= 200 && res.status < 300 ? 'e' : 'x';
+  } catch { return 'x'; /* aviso é opcional: nunca derruba a ação do usuário */ }
 }
+
+/* ---------- o lugar de cada tipo na tela do celular e a conta do Painel ----------
+   Cada tipo tem o seu lugar (tag): um aviso novo só troca o anterior do MESMO tipo. */
+const CANAIS = { quiz: ['quiz'], desafio: ['desafio'], conselho: ['mutirao'], oficio: ['oficio'], unirad: ['official', 'novidade'], fixo: ['announce'], recado: ['notice', 'welcome', 'cortesia'], vaga: ['vaga'], cadastro: ['newuser', 'newcrtr', 'crtrfix', 'corrfeita'],
+  selo: ['selo5', 'selo0', 'selox', 'selolemb', 'selook', 'selorec'], destaque: ['dest5', 'dest0', 'destx', 'destlemb'], correcao: ['corr', 'corrlemb', 'corrlim', 'corrok'], niver: ['niver'], chat: ['dm', 'dmreq', 'dmfig', 'msgreact', 'ofcdm'], duelo: ['qdesafio', 'qdvez', 'qdres'],
+  coment: ['comment', 'reply', 'mention', 'colab', 'stcomment', 'stpergunta', 'stmention'], reacao: ['like', 'clike', 'haha', 'chaha', 'hahastory', 'zapstory', 'repost'], seguir: ['follow', 'followback', 'request', 'approved'], contagem: ['stcontagem'], cv: ['cvint', 'cvlib'], local: ['placenew'] };
+const CANAL = Object.fromEntries(Object.entries(CANAIS).flatMap(([c, l]) => l.map((t) => [t, c])));
+export const canalDe = (type) => CANAL[type] || 'outro';
+/* total do dia por tipo: uma linha por dia em config ("avisos:AAAA-MM-DD"), sem tabela nova e sem guardar quem recebeu. 1 gravação por aviso ou grupo */
+const AV = 'avisos:', diaAv = (t = Date.now()) => new Date(t - 3 * 3600000).toISOString().slice(0, 10);
+async function conta(env, type, rs) {
+  const c = canalDe(type), n = { e: 0, v: 0, x: 0 }; for (const r of rs) n[r]++;
+  const l = Object.entries(n).filter((x) => x[1]); if (!l.length) return;
+  const novo = JSON.stringify(Object.fromEntries(l.map(([k, q]) => [`${c}_${k}`, q])));
+  await env.DB.prepare(`INSERT INTO config (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = json_set(config.v${l.map(([k, q]) => `, '$.${c}_${k}', COALESCE(json_extract(config.v, '$.${c}_${k}'), 0) + ${q}`).join('')})`).bind(AV + diaAv(), novo).run().catch(() => {});
+}
+/* Painel: os últimos 7 dias, do mais novo para o mais velho. Até 7 linhas, pela chave */
+export async function avisosSemana(env, agora = Date.now()) {
+  const dias = Array.from({ length: 7 }, (_, i) => diaAv(agora - i * 86400000));
+  const r = (await env.DB.prepare('SELECT k, v FROM config WHERE k >= ? AND k <= ?').bind(AV + dias[6], AV + dias[0]).all()).results, m = new Map(r.map((x) => [x.k.slice(AV.length), x.v]));
+  return dias.map((dia) => { let o = {}; try { o = JSON.parse(m.get(dia) || '{}'); } catch { /* linha estragada: dia vazio */ } const t = {}; for (const [k, q] of Object.entries(o)) { const i = k.lastIndexOf('_'); (t[k.slice(0, i)] = t[k.slice(0, i)] || { e: 0, v: 0, x: 0 })[k.slice(i + 1)] = Number(q) || 0; } return { dia, t }; });
+}
+export const limpaAvisos = (env, agora = Date.now()) => env.DB.prepare('DELETE FROM config WHERE k >= ? AND k < ?').bind(AV, AV + diaAv(agora - 8 * 86400000)).run();
+
+/* ---------- fila de envio: avisos que vão para muita gente saem em grupos pequenos ----------
+   Quem avisa grava a fila junto com os avisos do sino; o agendamento de 10 em 10 minutos manda o que faltou. Cada grupo é reservado antes de sair
+   (ninguém recebe duas vezes). No máximo 40 por execução: a Cloudflare limita as chamadas para fora de cada uma (50 no plano grátis). Só vai para o celular o aviso ainda não lido. A fila é uma linha em config e some quando acaba (ou depois de 6 horas). */
+const FILA = 'fila:', GRUPO = 20, POR_VEZ = 40, FILA_MAX = 6 * 3600000;
+export const poeFila = (env, type, em, url, snippet = '') => env.DB.prepare('INSERT OR IGNORE INTO config (k, v) VALUES (?, ?)').bind(`${FILA}${em}:${type}`, JSON.stringify({ c: '', type, em, url, s: String(snippet).slice(0, 140) }));
+export async function enviaFila(env, agora = Date.now()) {
+  let resta = POR_VEZ;
+  for (const { k, v } of (await env.DB.prepare("SELECT k, v FROM config WHERE k >= 'fila:' AND k < 'fila;' ORDER BY k LIMIT 10").all()).results) {
+    let f; try { f = JSON.parse(v); } catch { f = null; }
+    const tira = () => env.DB.prepare('DELETE FROM config WHERE k = ?').bind(k).run();
+    if (!f || agora - f.em > FILA_MAX) { await tira(); continue; }
+    while (resta > 0) {
+      const l = (await env.DB.prepare(`SELECT s.endpoint, s.p256dh, s.auth, n.snippet FROM push_subs s CROSS JOIN notifications n ON n.user_id = s.user_id AND n.created_at = ?1
+        WHERE s.endpoint > ?2 AND n.type = ?3 AND n.n = 1 AND +n.read = 0 ORDER BY s.endpoint LIMIT ${GRUPO}`).bind(f.em, f.c, f.type).all()).results;
+      if (!l.length) { await tira(); break; }
+      const c = l[l.length - 1].endpoint, r = await env.DB.prepare("UPDATE config SET v = json_set(v, '$.c', ?1) WHERE k = ?2 AND json_extract(v, '$.c') = ?3").bind(c, k, f.c).run();
+      if (!r.meta.changes) break; /* outro servidor já está mandando esta fila */
+      f.c = c; resta -= l.length;
+      await conta(env, f.type, await Promise.all(l.map((s) => sendPush(env, s, { title: 'UniRad', body: corpoDe(f.type, f.s || s.snippet), url: f.url, tag: 'ur:' + canalDe(f.type) }, env.origin))));
+      if (l.length < GRUPO) { await tira(); break; }
+    }
+    if (resta <= 0) return;
+  }
+}
+/* texto do lembrete do quiz: quem tem sequência (2 dias ou mais, jogou ontem) e quem está sem jogar */
+export const quizTx = (seq) => (Number(seq) >= 2 ? textFor('quiz') : 'As 3 perguntas de hoje do “Que exame é esse?” estão esperando por você');
+const corpoDe = (type, s) => (type === 'quiz' ? quizTx(s) : type === 'mutirao' || type === 'oficio' ? String(s).slice(0, 140) || textFor(type) : s ? `${textFor(type)}: ${String(s).slice(0, 120)}` : textFor(type));
 
 /* para onde a notificação leva quando a pessoa toca nela */
 /* link do aviso no celular. go: destino exato quando quem chama sabe (comentário: post:ID_DO_POST:ID_DO_COMENTÁRIO) */
@@ -70,6 +130,8 @@ export const pushUrl = (type, actorId, ref, go) => '/?go=' + encodeURIComponent(
 export function goFor(type, actorId, ref) {
   if ((type === 'dm' || type === 'dmreq' || type === 'dmfig' || type === 'msgreact') && ref) return `chat:${ref}`;
   if (type === 'quiz') return 'quiz';
+  if (type === 'desafio') return 'semana';
+  if (type === 'mutirao' || type === 'oficio') return 'censo';
   if (/^qd(desafio|vez|res)$/.test(type) && ref) return `desafio:${ref}`;
   if (['follow', 'followback', 'request', 'approved'].includes(type) && actorId) return `user:${actorId}`;
   return 'avisos';
@@ -144,6 +206,8 @@ export function textFor(type, actor, n = 1, an) { /* an: foi num anúncio de cur
   }
 }
 
+/* comentário, resposta e menção no celular: só quem e o quê, nunca o texto (o que chega ao celular não dá para recolher se for apagado) */
+const semTexto = (type, actor, an) => (type === 'comment' ? textFor(type, actor, 1, an).replace('no seu post', 'na sua publicação') : type === 'reply' ? textFor(type, actor).replace('respondeu seu', 'respondeu ao seu') : textFor(type, actor));
 /* Cria o aviso. Raios iguais ainda não lidos viram um só ("4 pessoas deram raio"). */
 export async function notify(env, { to, type, actorId = null, actorName = null, ref = null, snippet = '', by = actorId, go = null, push = true, an = 0 }) {
   if (!to || to === actorId || to === by) return;
@@ -169,19 +233,8 @@ export async function notify(env, { to, type, actorId = null, actorName = null, 
     const subs = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').bind(to).all();
     if (!subs.results.length) return;
     /* vaga: igual à prévia, título "💼 Vaga nova na sua região" e o texto da vaga embaixo */
-    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go) } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : ['comment', 'reply', 'mention', 'stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName, 1, an)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName, 1, an), url: pushUrl(type, actorId, ref, go), ...(/^(dm|dmfig|dmreq|msgreact|ofcdm)$/.test(type) && ref ? { tag: 'chat:' + ref } : {}) }; /* chat: um aviso por conversa (o novo substitui o anterior) */
-    await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
+    const payload = type === 'vaga' ? { title: '💼 ' + textFor(type), body: String(snippet).slice(0, 140), url: pushUrl(type, actorId, ref, go), tag: 'ur:vaga' } : { title: 'UniRad', body: type === 'notice' || type === 'welcome' || /^(selo|cortesia|corr(?!feita))/.test(type) ? String(snippet).slice(0, 140) : /^(comment|reply|mention)$/.test(type) ? semTexto(type, actorName, an) : ['stcontagem', 'qdesafio', 'qdvez'].includes(type) && snippet ? `${textFor(type, actorName, 1, an)}: “${String(snippet).slice(0, 90)}”` : textFor(type, actorName, 1, an), url: pushUrl(type, actorId, ref, go), tag: canalDe(type) === 'chat' && ref ? 'chat:' + ref : 'ur:' + canalDe(type) }; /* chat: um aviso por conversa (o novo substitui o anterior); os outros, um lugar por tipo */
+    await conta(env, type, await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin))));
   })();
   if (env.ctx && env.ctx.waitUntil) env.ctx.waitUntil(job); else await job;
-}
-
-/* alerta no celular para várias pessoas de uma vez (publicação da conta oficial); no máximo 500 por publicação */
-export async function pushMany(env, ids, type, snippet, url = '/?go=avisos') {
-  const list = ids.slice(0, 500);
-  for (let i = 0; i < list.length; i += 50) {
-    const part = list.slice(i, i + 50);
-    const subs = await env.DB.prepare(`SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id IN (${part.map(() => '?').join(',')})`).bind(...part).all();
-    const payload = { title: 'UniRad', body: snippet ? `${textFor(type)}: ${String(snippet).slice(0, 120)}` : textFor(type), url };
-    await Promise.all(subs.results.map((s) => sendPush(env, s, payload, env.origin)));
-  }
 }
