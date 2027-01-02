@@ -72,8 +72,8 @@ const verdeDe0 = (u) => (u && u.verified && (u.cortesia === 2 || (u.selo_ate || 
 export const SELO_COL = (a) => `(COALESCE(${a}.verified, 0) || '|' || (${a}.role = '${ROLE_EST}') || '|' || COALESCE(${VERDE(a)}, ''))`;
 export const seloDe = (s) => { const [v, e, g] = String(s || '').split('|'); return { ...(v === '1' ? { verified: true } : {}), ...(e === '1' ? { student: true } : {}), ...(g && v === '1' ? { verde: g } : {}) }; };
 /* autor do post mostrado no cartão do status (consulta com "s" = stories). Post anônimo: só o rótulo genérico, o mesmo do feed
-   (Estudante/Profissional anônimo), e nunca a foto. Buscas pela chave primária de posts e users. */
-export const P_AUTOR = `(SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN CASE WHEN EXISTS (SELECT 1 FROM users pu WHERE pu.id = p.user_id AND pu.role = '${ROLE_EST}') THEN 'Estudante anônimo' ELSE 'Profissional anônimo' END ELSE p.author_name END FROM posts p WHERE p.id = s.post_id)`;
+   (Estudante/Profissional anônimo na própria região; só "Anônimo" no Brasil todo), e nunca a foto. Buscas pela chave primária de posts e users. */
+export const P_AUTOR = `(SELECT CASE WHEN p.official = 1 THEN 'UniRad' WHEN p.anon = 1 THEN CASE WHEN p.scope <> 'regiao' OR p.community_id IS NOT NULL THEN 'Anônimo' WHEN EXISTS (SELECT 1 FROM users pu WHERE pu.id = p.user_id AND pu.role = '${ROLE_EST}') THEN 'Estudante anônimo' ELSE 'Profissional anônimo' END ELSE p.author_name END FROM posts p WHERE p.id = s.post_id)`;
 export const P_AVATAR = '(SELECT CASE WHEN p.official = 1 OR p.anon = 1 THEN NULL ELSE pu.avatar END FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.id = s.post_id)';
 /* opções da enquete do post, para o cartão do status (até 4, só o texto; sem votos) */
 export const enqDe = (v) => { try { const o = v ? JSON.parse(v) : null; return Array.isArray(o) ? o.slice(0, 4).map((y) => String(y).slice(0, 40)) : null; } catch { return null; } };

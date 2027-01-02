@@ -104,7 +104,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const feed = (await api(T.pg, 'GET', '/api/posts?scope=brasil')).d.posts || [];
   const fn = feed.find((p) => p.id === pNome.id), fa = feed.find((p) => p.id === pAnon.id);
   check('posts antigos com nome: continuam dela, sem selo amarelo', !!(fn && fn.authorId === E.me.id && !fn.authorStudent && !fn.authorVerified && fn.comments.some((c) => c.text.includes('Comentário dela'))), JSON.stringify(fn && { s: fn.authorStudent, c: fn.comments.length }));
-  check('post anônimo antigo passa a "Profissional anônimo" (sem mexer no dado antigo)', !!(fa && fa.author === 'Profissional anônimo' && !fa.authorId), JSON.stringify(fa && fa.author));
+  check('post anônimo antigo, para o Brasil todo: só "Anônimo"', !!(fa && fa.author === 'Anônimo' && !fa.authorId), JSON.stringify(fa && fa.author));
 
   /* ---- sem volta ---- */
   const volta = await api(E.pg, 'POST', '/api/me/crtr', { crtr: num() + 'T', region: 8 });

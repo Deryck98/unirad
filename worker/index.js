@@ -35,7 +35,7 @@ import { hasColab, colabsDos, ehColab, temColab, estadosDe, estadoDo, colabPurge
 import { lojaApi, hasLoja, lojaAberta } from './loja.js';
 import { hasBusca, semAcento, likeDe, achaPessoa, temPalavras, gravaPessoa, buscaDoPost, completaBusca } from './busca.js';
 import { recebeFalhas, listaFalhas, limpaFalhas } from './falhas.js';
-import { OCULTO, snapAnon, snapTexto, semConta, SO_COM_NOME, ehOculto, ATIVA, tiraMarca, marcada, suspendeOculto, ocultosSuspensos, reativaOculto } from './anonimo.js';
+import { OCULTO, snapAnon, snapTexto, semConta, SO_COM_NOME, ehOculto, ATIVA, tiraMarca, marcada, suspendeOculto, ocultosSuspensos, reativaOculto, amplo, nomeAnon, SEM_PISTA } from './anonimo.js';
 import { hasEmailOk, emailDoCadastro, reenviaEmail, confirmaEmail, limpaEmailLinks } from './email.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
@@ -203,11 +203,11 @@ function checkOrigin(req, url) {
   if (host !== url.host) throw new HttpError(403, 'Origem não permitida.');
 }
 
-function scopeClause(scope) {
+function scopeClause(scope, eu0) {
   if (scope === 'brasil') return { sql: "p.community_id IS NULL AND p.scope = 'brasil'", args: [] };
   const r = regHoje(Number(scope));
   if (!Number.isInteger(r) || r < 1 || r > REGION_MAX) throw bad('Região inválida.');
-  return { sql: 'p.community_id IS NULL AND p.region = ?', args: [r], region: r };
+  return { sql: `p.community_id IS NULL AND p.region = ? AND ${SEM_PISTA}`, args: [r, eu0], region: r };
 }
 
 /* Bloqueio: quem bloqueou e quem foi bloqueado não se veem. `col` é a coluna do outro usuário; liga com (eu, eu).
@@ -869,14 +869,14 @@ async function searchAll(url, env, user) {
   if (q.startsWith('#')) {
     const tg = tagKey(q.slice(1));
     const r = await env.DB.prepare(
-      `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.created_at FROM post_tags t JOIN posts p ON p.id = t.post_id
+      `SELECT p.id, p.cat, p.anon, p.scope, p.author_name, p.text, p.created_at FROM post_tags t JOIN posts p ON p.id = t.post_id
        WHERE p.community_id IS NULL AND t.tag = ? AND (p.scope = 'brasil' OR p.region = ?)
          AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports rr WHERE rr.post_id = p.id) < ${HIDE_AFTER_REPORTS})
          AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
          AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
        ORDER BY p.created_at DESC LIMIT 30`
     ).bind(tg, user.region, user.id, user.id, user.id, user.id).all();
-    return json({ people: [], posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at) })) });
+    return json({ people: [], posts: r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? nomeAnon(p) : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at) })) });
   }
   const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
   const type = url.searchParams.get('type') || 'tudo';
@@ -896,14 +896,14 @@ async function searchAll(url, env, user) {
   if (type !== 'pessoas') {
     const cat = CATS.includes(type) ? type : '', bu = await hasBusca(env);
     const r = await env.DB.prepare(
-      `SELECT p.id, p.cat, p.anon, p.author_name, p.text, p.created_at FROM posts p
+      `SELECT p.id, p.cat, p.anon, p.scope, p.author_name, p.text, p.created_at FROM posts p
        WHERE p.community_id IS NULL AND ${bu ? 'COALESCE(p.busca, p.text)' : 'p.text'} LIKE ? ESCAPE '\\' AND (p.scope = 'brasil' OR p.region = ?)${cat ? ' AND p.cat = ?' : ''}
          AND (p.mod_ok = 1 OR (SELECT COUNT(*) FROM reports r WHERE r.post_id = p.id) < ${HIDE_AFTER_REPORTS})
          AND (p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
          AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})
        ORDER BY p.created_at DESC LIMIT 15`
     ).bind(...[bu ? likeDe(semAcento(q)) : like, user.region, ...(cat ? [cat] : []), user.id, user.id, user.id, user.id]).all();
-    out.posts = r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at) }));
+    out.posts = r.results.map((p) => ({ id: p.id, cat: p.cat, author: p.anon ? nomeAnon(p) : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at) }));
   }
   return json(out);
 }
@@ -956,14 +956,14 @@ async function listSaved(env, user, url) {
   /* em páginas, do mais novo para o mais antigo (idx_saves_user); ponto de partida: quando foi salvo e a linha */
   const [t, k] = pontoDe(url, 2), A = (await hasAnuncios(env)) ? SALVOS(Date.now()) : null; /* anúncio salvo não tem linha em posts */
   const r = await env.DB.prepare(
-    `SELECT s.created_at AS sk, s.rowid AS sr, s.post_id AS sid,${A ? ` ${A.cols},` : ''} p.id, p.cat, p.anon, p.author_name, p.text, p.place, p.salary, p.image, p.fotos, p.poll, p.created_at FROM saves s ${A ? 'LEFT ' : ''}JOIN posts p ON p.id = s.post_id ${A ? A.join : ''}
+    `SELECT s.created_at AS sk, s.rowid AS sr, s.post_id AS sid,${A ? ` ${A.cols},` : ''} p.id, p.cat, p.anon, p.scope, p.community_id, p.author_name, p.text, p.place, p.salary, p.image, p.fotos, p.poll, p.created_at FROM saves s ${A ? 'LEFT ' : ''}JOIN posts p ON p.id = s.post_id ${A ? A.join : ''}
      WHERE s.user_id = ? AND s.created_at <= ? AND (s.created_at < ? OR s.rowid < ?)
        AND (${A ? 'a.id IS NOT NULL OR (p.id IS NOT NULL AND ' : ''}(p.official = 1 OR (SELECT is_private FROM users uu WHERE uu.id = p.user_id) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = ? AND ff.followee_id = p.user_id AND ff.status = 'ok'))
        AND (p.anon = 1 OR p.official = 1 OR ${NOBLK('p.user_id')})${A ? ')' : ''})
      ORDER BY s.created_at DESC, s.rowid DESC LIMIT ${PAGINA + 1}`
   ).bind(eu(user), t, t, k, user.id, user.id, user.id, user.id).all();
   const { l, next } = fatia(r.results, (x) => `${x.sk}.${x.sr}`);
-  return json({ next, posts: l.map((p) => p.aid ? salvoDe(p) : ({ id: p.id, cat: p.cat, author: p.anon ? 'Profissional anônimo' : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at), image: p.image || '', ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}), place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
+  return json({ next, posts: l.map((p) => p.aid ? salvoDe(p) : ({ id: p.id, cat: p.cat, author: p.anon ? nomeAnon(p) : p.author_name, text: String(p.text), ...quando(p.anon, p.created_at), image: p.image || '', ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}), place: p.place || '', salary: p.salary || '', poll: !!p.poll })) });
 }
 
 /* Plus: turbinar 1 post por mês (migração 0057: posts.turbo_ate). Sem a coluna, nada muda e a rota avisa "em breve". */
@@ -1046,8 +1046,9 @@ async function listPosts(url, env, user) {
 }
 /* COMENTÁRIOS: as colunas (?1 = quem reage) e quem pode ver (?2 = eu). Escondido por denúncias e bloqueio (nos dois sentidos) ficam fora;
    comentário anônimo não é filtrado por bloqueio, porque sumir revelaria quem escreveu. */
+/* arole: o tipo de quem comentou anônimo só é lido quando a publicação é da região de quem olha; fora disso vai só "Anônimo" */
 /* função, e não texto pronto: o selo verde só entra na consulta depois que o servidor sabe que ele existe (senão o verde aparece azul) */
-const CM_COLS = () => `c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc,${temTirado() ? ' c.tirado_por,' : ''} (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT role FROM users u WHERE u.id = c.user_id) END AS arole, CASE WHEN c.anon = 0 AND c.user_id != 'unirad' THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = c.user_id) END AS sel,
+const CM_COLS = () => `c.id, c.post_id, c.user_id, c.anon, c.author_name, c.text, c.created_at, c.parent_id, c.nc,${temTirado() ? ' c.tirado_por,' : ''} (SELECT avatar FROM users u WHERE u.id = c.user_id) AS avatar, CASE WHEN c.anon = 1 THEN (SELECT au.role FROM posts ap JOIN users au ON au.id = c.user_id WHERE ap.id = c.post_id AND ap.scope = 'regiao' AND ap.community_id IS NULL AND ap.region = (SELECT region FROM users WHERE id = ?2)) END AS arole, CASE WHEN c.anon = 0 AND c.user_id != 'unirad' THEN (SELECT ${SELO_COL('u')} FROM users u WHERE u.id = c.user_id) END AS sel,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
         (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id AND l.reaction = 'haha') AS hahas,
         (SELECT l.reaction FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?1) AS liked`;
@@ -1059,7 +1060,7 @@ async function comentariosOut(env, user, l) {
   l.forEach((c, i) => { c.men = cMen[i]; });
   /* removido de um anúncio: fica só o aviso, sem autor nem texto (quem escreveu ainda lê o próprio texto) */
   const meu = (c) => c.user_id === user.id || (c.user_id === OFC && !!user.is_admin);
-  return l.map((c) => c.tirado_por ? { id: c.id, tirado: c.tirado_por, authorId: null, author: '', text: meu(c) ? c.text : '', ...quando(true, c.created_at), mine: meu(c), parent: c.parent_id || null, mentions: [], avatar: null, likes: 0, liked: false } : ({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole === ROLE_EST ? 'Estudante anônimo' : 'Profissional anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && c.user_id !== OFC ? seloDe(c.sel) : {}), ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked, ...(c.liked === 'haha' ? { myRx: 'haha' } : {}), ...(c.hahas ? { hahas: c.hahas } : {}) }));
+  return l.map((c) => c.tirado_por ? { id: c.id, tirado: c.tirado_por, authorId: null, author: '', text: meu(c) ? c.text : '', ...quando(true, c.created_at), mine: meu(c), parent: c.parent_id || null, mentions: [], avatar: null, likes: 0, liked: false } : ({ id: c.id, authorId: c.anon ? null : c.user_id, author: c.anon ? (c.arole ? nomeAnon({ scope: 'regiao' }, c.arole === ROLE_EST) : 'Anônimo') : c.user_id === OFC ? 'UniRad' : c.author_name, official: c.user_id === OFC, ...(!c.anon && c.user_id !== OFC ? seloDe(c.sel) : {}), ...(!c.anon && cVerde.has(c.user_id) ? { verde: cVerde.get(c.user_id) } : {}), text: c.text, ...quando(c.anon, c.created_at), mine: c.user_id === user.id || (c.user_id === OFC && !!user.is_admin), parent: c.parent_id || null, mentions: c.men, avatar: c.anon ? null : (c.avatar || null), likes: c.likes, liked: !!c.liked, ...(c.liked === 'haha' ? { myRx: 'haha' } : {}), ...(c.hahas ? { hahas: c.hahas } : {}) }));
 }
 /* uma página de comentários do post aberto: n comentários depois do `depois` (id do último que já veio), cada um com todas as suas respostas.
    O ponto é só o id: a hora exata nunca sai do servidor, porque o comentário pode ser anônimo. Se ele foi apagado, recomeça do início (o app não repete).
@@ -1140,7 +1141,7 @@ async function listPosts0(url, env, user) {
     if (!/^[0-9a-f-]{36}$/.test(cid)) throw bad('Comunidade inválida.');
     if (!(await commRole(env, cid, user.id))) throw new HttpError(403, 'Entre na comunidade para ver as publicações.');
     sc = { sql: 'p.community_id = ?', args: [cid] };
-  } else { sc = scopeClause(scopeQ); sc.vis = true; }
+  } else { sc = scopeClause(scopeQ, user.id); sc.vis = true; }
   const cat = url.searchParams.get('cat') || 'tudo';
   let catSql = '';
   const args = [user.id, ...sc.args];
@@ -1285,8 +1286,8 @@ async function listPosts0(url, env, user) {
      A conta UniRad não conta, como nos números do perfil. */
   const segue = scopeQ === 'seguindo' && !authorQ && !before && !posts.length ? !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower_id = ? AND status = 'ok' AND followee_id != 'unirad' LIMIT 1").bind(user.id).first()) : null;
   const saida = posts.map((p) => ({
-      id: p.id, cat: p.cat, scope: p.scope, region: p.region,
-      author: p.official ? 'UniRad' : p.anon ? (p.verified === 2 ? 'Estudante anônimo' : 'Profissional anônimo') : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null, ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}),
+      id: p.id, cat: p.cat, scope: p.scope, ...(p.anon && !p.official && amplo(p) ? {} : { region: p.region }),
+      author: p.official ? 'UniRad' : p.anon ? nomeAnon(p, p.verified === 2) : p.author_name, authorId: p.anon || p.official ? null : p.user_id, authorAvatar: p.anon || p.official ? null : (p.avatar || null), authorVerified: !p.anon && !p.official && (p.verified === 1 || typeof p.verified === 'string'), ...(!p.anon && !p.official && typeof p.verified === 'string' ? { authorVerde: p.verified.slice(2) } : {}), authorStudent: !p.anon && !p.official && p.verified === 2, official: !!p.official, image: p.image || null, ...(p.image && p.fotos ? { fotos: lerFotos(p.fotos) } : {}),
       text: p.text, place: p.place || '', salary: p.salary || '', concurso: lerConcurso(p.concurso), ...(p.shared_by ? { t: p.sort_at } : quando(p.anon, p.created_at)), origT: p.anon ? tAnon(p.created_at) : p.created_at, ck: `${p.id}|${p.shared_by || ''}`,
       sharedBy: p.shared_by ? { id: p.shared_by, name: p.shared_by === OFC ? 'UniRad' : p.shared_name || 'Profissional', ...(p.shared_by === OFC ? { official: true } : seloDe(p.shared_sel)) } : null, reposts: p.reposts, reposted: !!p.reposted,
       likes: p.likes, rx: rxBy.get(p.id) || {}, myRx: myRx.get(p.id) || null, liked: !!p.liked, saved: !!p.saved, mine: p.user_id === user.id, ...(p.turbo_ate > Date.now() ? { turbo: true } : {}), ...(p.user_id === user.id && p.turbo_ate ? { turboAte: p.turbo_ate } : {}), edited: !!p.edited_at, pinned: pin.includes(p.id) && !p.shared_by, ...(p.vistas != null && !p.shared_by && (p.official ? user.rxId === OFC : p.user_id === user.id && user.rxId !== OFC) ? { vistas: p.vistas } : {}), community: p.community_id || null, pub: !p.anon && !p.community_id && (!!p.official || !p.apriv), comments: byId.get(p.id) || [], cmore: Math.max(0, (ncBy.get(p.id) || 0) - (byId.get(p.id) || []).length), ...(cnext !== undefined ? { cnext } : {}), poll: p.pollOut || null, ...(p.censoOut ? { censo: p.censoOut } : {}), mentions: menBy.get(p.id) || [], ...(prim.has(p.id) ? { prim: true, oi: prim.get(p.id) } : {}), ...(p.atit && !p.anon && !p.official ? { authorTitulo: p.atit } : {}), ...(cbBy.get(p.id) || {}), ...(p.cat === 'duvida' ? { melhor: melBy.get(p.id) || null, escolhe: p.user_id === user.id && melhorOk } : {})
@@ -1871,7 +1872,8 @@ async function gravarPost(env, user, v, id) {
   if (!community) await saveTags(env, id, text, nowT);
   await saveMentions(env, user, id, text, v.mentions, official ? 'UniRad' : anon ? null : user.name, official);
   if (official && !v.semAviso) { try { await notifyOfficial(env, id, text, user.id); } catch { /* aviso é opcional */ } }
-  if (cat === 'vagas') {
+  /* vaga anônima para o Brasil todo: sem o aviso "na sua região", que contaria a região de quem publicou */
+  if (cat === 'vagas' && !(anon && amplo({ scope }))) {
     const job = (async () => {
       /* só quem ligou "Avisar de vagas" naquela região: lê pelo índice idx_users_jobalert (region, job_alert), sem varrer a tabela de pessoas */
       /* Plus (vaga em primeira mão): quem tem o Plus é avisado primeiro e sempre no celular (sem o limite diário). Quem não tem: igual a antes */
@@ -2440,13 +2442,13 @@ async function createStory(req, env, user) {
   if (b.fromPost) {
     const fid = String(b.fromPost);
     if (!/^[0-9a-f-]{36}$/.test(fid)) throw bad('Publicação inválida.');
-    const po = await env.DB.prepare('SELECT p.text, p.anon, p.official, p.author_name, p.user_id, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?').bind(fid).first();
+    const po = await env.DB.prepare('SELECT p.text, p.anon, p.scope, p.official, p.author_name, p.user_id, p.community_id, (SELECT is_private FROM users uu WHERE uu.id = p.user_id) AS priv FROM posts p WHERE p.id = ?').bind(fid).first();
     if (!po) throw semPost();
     if (po.community_id) throw new HttpError(403, 'Posts de comunidade não podem ir para o status.');
     if (po.anon && po.priv && !po.official && po.user_id !== user.id) { await seePost(env, user, fid); throw new HttpError(403, 'Esta publicação não pode ir para o status.'); }
     if (po.priv && !po.official && po.user_id !== user.id) throw new HttpError(403, 'Esta publicação é de um perfil privado e não pode ir para o status.');
     postId = fid;
-    const who = ' — ' + (po.anon ? 'Profissional anônimo' : po.author_name);
+    const who = ' — ' + (po.anon ? nomeAnon(po) : po.author_name);
     const body = String(po.text).replace(/\s+/g, ' ').trim();
     const room = 200 - who.length;
     text = (body.length > room ? body.slice(0, room - 1).trimEnd() + '…' : body) + who;
@@ -4417,7 +4419,7 @@ async function handle(req, env, ctx) {
           for (const r of rows.results) if ((r.type === 'comment' || r.type === 'reply') && r.ref && r.snippet) { const k = `${r.ref}|${r.actor_id || ''}|${r.snippet}`; shown.set(k, (shown.get(k) || 0) + 1); }
           const fresh = oc.results.filter((c) => { const k = `${c.post_id}|${c.anon ? '' : c.user_id}|${String(c.text).slice(0, 100)}`, q = shown.get(k) || 0; if (q) shown.set(k, q - 1); return !q; });
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
-          older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
+          older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
         return json({ agora, unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'colab'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...(r.type === 'colab' ? { st: ptext.has(r.ref) ? estadoDo(cbSt.get(`${r.ref}|${box}`), r.created_at) : 'canc' } : {}), following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['colab', 'cvint', 'msgreact', 'dmfig', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade', 'qdesafio', 'qdvez', 'qdres', 'titulo'].includes(r.type) ? r.ref : null /* desafio: o código abre o desafio ao tocar no aviso */, text: textFor(r.type, hideWho(r) ? null : r.actor_name, r.n, pan.has(r.ref)), ...(pan.has(r.ref) ? { an: true } : {}), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }

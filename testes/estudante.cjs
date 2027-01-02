@@ -98,9 +98,9 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const feed = (await api(C.pg, 'GET', '/api/posts?scope=brasil')).d.posts || [];
   const fn = feed.find((p) => p.id === pn.d.id), fa = feed.find((p) => p.id === pa.d.id), fl = feed.find((p) => p.id === liv.id);
   check('post com nome: selo amarelo, nunca o azul', !!(fn && fn.authorStudent && !fn.authorVerified), JSON.stringify(fn && { s: fn.authorStudent, v: fn.authorVerified }));
-  check('post anônimo aparece como "Estudante anônimo", sem selo', !!(fa && fa.author === 'Estudante anônimo' && !fa.authorStudent && !fa.authorVerified && !fa.authorId), JSON.stringify(fa && { a: fa.author, s: fa.authorStudent, v: fa.authorVerified }));
+  check('post anônimo para o Brasil todo aparece só como "Anônimo", sem selo', !!(fa && fa.author === 'Anônimo' && !fa.authorStudent && !fa.authorVerified && !fa.authorId), JSON.stringify(fa && { a: fa.author, s: fa.authorStudent, v: fa.authorVerified }));
   const fc = fl && fl.comments.find((x) => x.text.includes('Comentário anônimo da estudante'));
-  check('comentário anônimo também aparece como "Estudante anônimo"', !!(fc && fc.author === 'Estudante anônimo' && !fc.authorId), JSON.stringify(fc && fc.author));
+  check('comentário anônimo no Brasil todo também é só "Anônimo"', !!(fc && fc.author === 'Anônimo' && !fc.authorId), JSON.stringify(fc && fc.author));
   const fs2 = feed.find((p) => p.id === sal.id);
   check('para quem tem CRTR a enquete de salário segue normal', !!(fs2 && fs2.poll && !fs2.poll.crtr), JSON.stringify(fs2 && fs2.poll));
   const ch = await api(E.pg, 'POST', '/api/chats', { userId: C.me.id });

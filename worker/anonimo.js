@@ -34,3 +34,10 @@ export async function reativaOculto(env, ref) {
   const r = await env.DB.prepare(`SELECT k FROM config WHERE ${FAIXA} AND v = ?`).bind(ref).first(); if (!r) return false;
   const id = r.k.slice(K.length); await env.DB.batch([env.DB.prepare('UPDATE users SET suspended = 0 WHERE id = ?').bind(id), tiraMarca(env, id)]); return true;
 }
+
+/* ALCANCE ABERTO (Brasil todo ou comunidade): o anônimo é só "Anônimo", sem região e sem profissional/estudante, e nada disso sai do servidor.
+   Só na publicação da própria região o tipo e a região continuam. Vale para a publicação e para os comentários dela. */
+export const amplo = (p) => p.scope !== 'regiao' || !!p.community_id;
+export const nomeAnon = (p, est) => (amplo(p) ? 'Anônimo' : est ? 'Estudante anônimo' : 'Profissional anônimo');
+/* no feed de uma região, a publicação anônima para o Brasil todo só entra para quem a escreveu: a lista da região contaria de onde ela é */
+export const SEM_PISTA = "(p.anon = 0 OR p.scope = 'regiao' OR p.user_id = ?)";

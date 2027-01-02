@@ -42,7 +42,7 @@ const MIN = 60000;
   const mB = (await ler(cB)).find((m) => m.post);
   check('cartão traz a foto e o selo de quem escreveu', mB.post.autor && mB.post.autor.verified === true && mB.post.autor.avatar === foto, JSON.stringify(mB.post.autor));
   const mA = await ler(cA), jA = JSON.stringify(mA);
-  check('publicação anônima: nada de nome, foto, selo ou id do autor', mA[0].post.author === 'Profissional anônimo' && !mA[0].post.autor && !jA.includes(D.id) && !jA.includes('Dino') && !jA.includes(foto));
+  check('publicação anônima: nada de nome, foto, selo ou id do autor', mA[0].post.author === 'Anônimo' && !mA[0].post.autor && !jA.includes(D.id) && !jA.includes('Dino') && !jA.includes(foto));
   check('conta fechada e apagada: só "indisponível"', mA[1].post.gone && mA[2].post.gone && !jA.includes('conta fechada') && !jA.includes('Fabi'));
   const lv = (await api(N.pg, 'GET', '/api/chats/people?rel=1&todos=1')).d;
   check('lista da grade: só com quem converso, quem sigo e quem me segue (sem pedido, estranha nem anel)', lv.people.map((x) => x.name).sort().join() === 'Ana Autora,Beto Amigo,Cida Seguida,Dino Seguidor' && !lv.next && !JSON.stringify(lv).includes('"ring"'), JSON.stringify(lv).slice(0, 200));
