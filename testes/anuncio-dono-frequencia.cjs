@@ -89,7 +89,7 @@ const U = 'https://exemplo.com.br/turma', TUDO = ['inicio', 'status'];
         let p = await abre(q, tema, mais), n = (await p.$$('.svgr')).length; check(T + 'o anúncio está na fileira de status, com o anel dourado', n === 1, n);
         if (n) {
           await p.foto(`${nome}-1-fileira`); await p.click('.svgr [data-action=st-open]'); await p.waitForSelector('#stv .svbot'); await p.foto(`${nome}-2-status`);
-          check(T + 'status igual aos outros: "Patrocinado" e o botão', (await p.textContent('.sthead small')) === 'Patrocinado' && !!(await p.$('#stv .ptocst')));
+          check(T + 'status igual aos outros: "Patrocinado" e o botão', (await p.textContent('.sthead small')) === 'Patrocinado' && !!(await p.$('.stfoot .ptmeust')));
           await p.click('#stv .stmais'); await p.waitForSelector('#msheet [data-action=pt-painel]'); check(T + '⋮ no status: "Ir ao painel do anunciante", sem denunciar', !/Denunciar/.test(await p.textContent('#msheet'))); await p.foto(`${nome}-3-status-menu`);
           await p.click('#msheet [data-action=pt-painel]'); await p.waitForSelector(`.ptbl[data-id="${id}"]`); await p.goBack(); await sleep(500); check(T + 'voltar: do painel para o status', !!(await p.$('#stv .svbot')));
         }
