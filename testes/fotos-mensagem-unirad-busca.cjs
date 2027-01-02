@@ -64,7 +64,7 @@ const rows = (q) => { try { return JSON.parse(sql(q))[0].results; } catch { retu
   const all = JSON.stringify(sts.d);
   const stP = (sts.d.groups || sts.d.stories || []).flatMap ? JSON.parse(all) : null;
   const posts = []; (function walk(o) { if (!o || typeof o !== 'object') return; if (o.post && o.post.author) posts.push(o.post); for (const v of Object.values(o)) walk(v); })(stP);
-  const sp = posts.find((x) => x.author && x.author.startsWith('Paula')), sa = posts.find((x) => x.author === 'Profissional anônimo');
+  const sp = posts.find((x) => x.author && x.author.startsWith('Paula')), sa = posts.find((x) => x.author === 'Anônimo');
   check('status com post: o cartão leva a foto do autor', sp && sp.avatar === foto, JSON.stringify(sp || {}).slice(0, 100));
   check('status com post anônimo: sem foto', sa && !sa.avatar, JSON.stringify(sa || {}).slice(0, 100));
 
