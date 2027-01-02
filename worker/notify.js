@@ -122,9 +122,9 @@ export function textFor(type, actor, n = 1, an) { /* an: foi num anúncio de cur
     case 'corrok': return 'Seus dados foram conferidos';
     case 'corrfeita': return `Correção feita, para conferir: ${actor || 'uma pessoa'}`;
     case 'newcrtr': return `CRTR novo para conferir: ${actor || 'um profissional'} (veio de estudante)`;
-    case 'dest5': return 'Seu Destaque dos cursos vence em 5 dias';
-    case 'dest0': return 'Seu Destaque dos cursos vence hoje';
-    case 'destx': return 'Seu Destaque dos cursos venceu';
+    case 'dest5': return 'Seu Destaque vence em 5 dias. Sem renovar, os anúncios saem do ar';
+    case 'dest0': return 'Seu Destaque vence hoje. Sem renovar, os anúncios saem do ar';
+    case 'destx': return 'Seu Destaque venceu e os anúncios saíram do ar';
     case 'destlemb': return 'Lembrete do UniRad sobre o Destaque dos seus cursos';
     case 'selo5': return 'Seu selo verde vence em 5 dias';
     case 'selo0': return 'Seu selo verde vence hoje';
