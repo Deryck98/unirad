@@ -35,6 +35,7 @@ import { hasColab, colabsDos, ehColab, temColab, estadosDe, estadoDo, colabPurge
 import { lojaApi, hasLoja, lojaAberta } from './loja.js';
 import { hasBusca, semAcento, likeDe, achaPessoa, temPalavras, gravaPessoa, buscaDoPost, completaBusca } from './busca.js';
 import { recebeFalhas, listaFalhas, limpaFalhas } from './falhas.js';
+import { OCULTO, snapAnon, snapTexto, semConta, SO_COM_NOME, ehOculto, ATIVA, tiraMarca, marcada, suspendeOculto, ocultosSuspensos, reativaOculto } from './anonimo.js';
 import { hasEmailOk, emailDoCadastro, reenviaEmail, confirmaEmail, limpaEmailLinks } from './email.js';
 import { hasSelo, seloReady, VERDE, SELO_COL, seloDe, comVerde, verdeDe, verdesDe, meuSelo, seloApi, avisosSelo, carregaFundador, ehFundador, temPlano, PLUS_SQL, planoAberto, P_AUTOR, P_AVATAR, enqDe } from './selo.js';
 const PAY = ['piso', 'jornada', 'pagamento'];
@@ -1589,7 +1590,8 @@ const REPORT_KEEP_DAYS = 180;
 const cut = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const reportRow = (env, kind, refId, first, reported, text, handled) => env.DB.prepare('INSERT OR IGNORE INTO msg_reports (id, message_id, conv_id, reporter_id, reported_id, text_snapshot, created_at, handled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
   .bind(crypto.randomUUID(), `${kind}:${refId}`, '', first || 'removida:' + refId, reported || '', cut(text, 2400), Date.now(), handled ? 1 : 0);
-const whoWrote = (anon, name) => (anon ? `Profissional anônimo (conta: ${name || 'removida'})` : name || 'Conta removida');
+const whoWrote = (anon, name) => (anon ? OCULTO : name || 'Conta removida'); /* anônimo: o nome nem é guardado */
+const comoSaiu = (anon, how) => (anon ? semConta(how) : how);
 /* Post denunciado que vai sumir: antes de apagar, o texto vai para a lista de denúncias do painel. */
 async function keepReportedPosts(env, idsSql, args, how, handled = false) {
   const rs = await env.DB.prepare(`SELECT p.id, p.user_id, p.anon, p.text, p.image, p.mod_ok, (SELECT name FROM users u WHERE u.id = p.user_id) AS uname,
@@ -1597,7 +1599,7 @@ async function keepReportedPosts(env, idsSql, args, how, handled = false) {
     FROM posts p WHERE p.id IN (${idsSql}) AND p.official = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)`).bind(...args).all();
   if (!rs.results.length) return;
   await env.DB.batch(rs.results.map((x) => reportRow(env, 'post', x.id, x.first, x.user_id,
-    `[Denúncia de publicação — ${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}]\n[${how}]\nAutor: ${whoWrote(x.anon, x.uname)}\n${x.image ? '[A publicação tinha uma foto]\n' : ''}Texto: ${x.text}`, handled || x.mod_ok)));
+    `[Denúncia de publicação — ${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}]\n[${comoSaiu(x.anon, how)}]\nAutor: ${whoWrote(x.anon, x.uname)}\n${x.image ? '[A publicação tinha uma foto]\n' : ''}Texto: ${x.text}`, handled || x.mod_ok)));
 }
 /* Comentário denunciado que vai sumir: o mesmo, com o trecho do post onde estava. */
 async function keepReportedComments(env, idsSql, args, how, handled = false) {
@@ -1606,7 +1608,7 @@ async function keepReportedComments(env, idsSql, args, how, handled = false) {
     FROM comments c WHERE c.id IN (${idsSql}) AND EXISTS (SELECT 1 FROM comment_reports r WHERE r.comment_id = c.id)`).bind(...args).all();
   if (!rs.results.length) return;
   await env.DB.batch(rs.results.map((x) => reportRow(env, 'comentario', x.id, x.first, x.user_id,
-    `[Denúncia de comentário — ${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}]\n[${how}]\nAutor: ${whoWrote(x.anon, x.uname)}\n${x.ptext == null ? 'Em um anúncio' : `No post: ${cut(String(x.ptext).replace(/\s+/g, ' '), 120)}`}\nComentário: ${x.text}`, handled)));
+    `[Denúncia de comentário — ${x.n} ${x.n > 1 ? 'denúncias' : 'denúncia'}]\n[${comoSaiu(x.anon, how)}]\nAutor: ${whoWrote(x.anon, x.uname)}\n${x.ptext == null ? 'Em um anúncio' : `No post: ${cut(String(x.ptext).replace(/\s+/g, ' '), 120)}`}\nComentário: ${x.text}`, handled)));
 }
 async function purgeOldReports(env) {
   await env.DB.prepare('DELETE FROM msg_reports WHERE created_at < ?').bind(Date.now() - REPORT_KEEP_DAYS * DAY).run();
@@ -2869,7 +2871,7 @@ async function adminApi(req, env, user, p, m, url) {
     if (ce) return ce;
   }
   /* "Pedir correção": pedido com motivo, lista "Aguardando correção" e as ações do fundador */
-  const corrD = { notify, sendMail, esc: escHtml, HttpError, bad, setSuspended, ROLE_EST };
+  const corrD = { marcada, notify, sendMail, esc: escHtml, HttpError, bad, setSuspended, ROLE_EST };
   if (p === '/api/admin/correcoes' && m === 'GET') return json(await corrLista(env));
   if (p === '/api/admin/correcao' && m === 'POST') return json(await corrPedir(withOrigin(env, url), user, await readJson(req), corrD));
   const cam = p.match(/^\/api\/admin\/correcao\/([0-9a-f-]{36})$/);
@@ -2933,8 +2935,8 @@ async function adminApi(req, env, user, p, m, url) {
       postsToday: await n1('SELECT COUNT(*) AS n FROM posts WHERE created_at > ?', now - DAY),
       delays: await n1('SELECT COUNT(*) AS n FROM delays'), delaysToday: await n1('SELECT COUNT(*) AS n FROM delays WHERE created_at > ?', now - DAY),
       stories: await n1('SELECT COUNT(*) AS n FROM stories WHERE created_at > ?', now - DAY),
-      pending: await n1("SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> 'Estudante de Radiologia'"),
-      estNew: !(await hasEst(env)) ? undefined : await n1("SELECT COUNT(*) AS n FROM users WHERE role = 'Estudante de Radiologia' AND est_ok_at IS NULL AND suspended = 0"),
+      pending: await n1("SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND " + ATIVA + " AND is_admin = 0 AND role <> 'Estudante de Radiologia'"),
+      estNew: !(await hasEst(env)) ? undefined : await n1("SELECT COUNT(*) AS n FROM users WHERE role = 'Estudante de Radiologia' AND est_ok_at IS NULL AND " + ATIVA),
       pw: await n1('SELECT COUNT(*) AS n FROM users WHERE pw_requested_at IS NOT NULL'),
       reports: await n1('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)') + await n1('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => 0),
       loginFails: await n1("SELECT COUNT(*) AS n FROM pw_log WHERE k LIKE 'lfi:%' AND t > ?", now - DAY),
@@ -2944,25 +2946,26 @@ async function adminApi(req, env, user, p, m, url) {
   }
   if (p === '/api/admin/msg-reports' && m === 'GET') {
     const r = await env.DB.prepare(
-      `SELECT mr.id, mr.text_snapshot, mr.created_at, mr.reported_id, (SELECT name FROM users u WHERE u.id = mr.reported_id) AS rname, (SELECT name FROM users u WHERE u.id = mr.reporter_id) AS pname,
+      `SELECT mr.id, mr.message_id, mr.text_snapshot, mr.created_at, mr.reported_id, (SELECT name FROM users u WHERE u.id = mr.reported_id) AS rname, (SELECT name FROM users u WHERE u.id = mr.reporter_id) AS pname,
         (SELECT suspended FROM users u WHERE u.id = mr.reported_id) AS suspended, EXISTS (SELECT 1 FROM users u WHERE u.id = mr.reported_id) AS alive,
         (SELECT COUNT(*) FROM msg_reports z WHERE z.reporter_id = mr.reporter_id) AS rtot,
-        (SELECT COUNT(*) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dtot,
-        (SELECT COUNT(DISTINCT z.reporter_id) FROM msg_reports z WHERE z.reported_id = mr.reported_id) AS dppl
+        (SELECT COUNT(*) FROM msg_reports z WHERE z.reported_id = mr.reported_id AND ${SO_COM_NOME('z')}) AS dtot,
+        (SELECT COUNT(DISTINCT z.reporter_id) FROM msg_reports z WHERE z.reported_id = mr.reported_id AND ${SO_COM_NOME('z')}) AS dppl
        FROM msg_reports mr WHERE mr.handled = 0 ORDER BY mr.text_snapshot LIKE '[Motivo: Dados de paciente]%' DESC, mr.created_at DESC LIMIT 50`
     ).all().catch(() => ({ results: [] }));
-    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended, gone: !x.alive, rtot: x.rtot, dtot: x.dtot, dppl: x.dppl })) });
+    return json({ items: r.results.map((x) => snapAnon(x.message_id, x.text_snapshot) ? { id: x.id, anon: true, ...(x.message_id.startsWith('comentario:') ? { com: true } : {}), text: snapTexto(x.text_snapshot), ...quando(true, x.created_at), reported: OCULTO, reporter: x.pname || 'Conta removida', rtot: x.rtot } : ({ id: x.id, text: x.text_snapshot, t: x.created_at, reportedId: x.reported_id, reported: x.rname || 'Conta removida', reporter: x.pname || 'Conta removida', suspended: !!x.suspended, gone: !x.alive, rtot: x.rtot, dtot: x.dtot, dppl: x.dppl })) });
   }
   const mrm = p.match(/^\/api\/admin\/msg-reports\/([0-9a-f-]{36})\/(dismiss|suspend)$/);
   if (mrm && m === 'POST') {
-    const mr = await env.DB.prepare('SELECT reported_id FROM msg_reports WHERE id = ?').bind(mrm[1]).first();
+    const mr = await env.DB.prepare('SELECT reported_id, message_id, text_snapshot FROM msg_reports WHERE id = ?').bind(mrm[1]).first();
     if (!mr) throw new HttpError(404, 'Denúncia não encontrada.');
     /* conta denunciada já apagada: não há quem suspender; a denúncia só é encerrada (antes dava erro e ficava presa) */
-    const gone = !(await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(mr.reported_id).first());
-    if (mrm[2] === 'suspend' && !gone) await setSuspended(env, user, mr.reported_id, true);
+    const an = snapAnon(mr.message_id, mr.text_snapshot), gone = !an && !(await env.DB.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(mr.reported_id).first());
+    const naoDeu = an && mrm[2] === 'suspend' && !(await suspendeOculto(env, user, mr.reported_id));
+    if (!an && mrm[2] === 'suspend' && !gone) await setSuspended(env, user, mr.reported_id, true);
     await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE reported_id = ? AND handled = 0 AND text_snapshot = (SELECT text_snapshot FROM msg_reports WHERE id = ?)').bind(mr.reported_id, mrm[1]).run();
     await env.DB.prepare('UPDATE msg_reports SET handled = 1 WHERE id = ?').bind(mrm[1]).run();
-    return json({ ok: true, gone });
+    return json(an ? { ok: true, ...(naoDeu ? { naoDeu } : {}) } : { ok: true, gone });
   }
   if (p.startsWith('/api/admin/mural')) { if (!(await hasMural(env))) throw new HttpError(503, 'Falta aplicar a migração do mural.'); const mr = await muralAdmin(req, env, user, p, m, url); if (mr) return mr; }
   if (p === '/api/admin/falhas' && m === 'GET') return await listaFalhas(env, url, { json });
@@ -3000,15 +3003,16 @@ async function adminApi(req, env, user, p, m, url) {
         EXISTS (SELECT 1 FROM msg_reports mm WHERE mm.message_id = 'motivo-post:' || p.id AND mm.text_snapshot = '[Motivo: Dados de paciente]') AS pac
        FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id) ORDER BY pac DESC, n DESC, p.created_at DESC LIMIT 50`
     ).all();
-    return json({ items: r.results.map((x) => ({ id: x.id, text: x.text, anon: !!x.anon, author: x.real_name || x.author_name || 'Profissional', authorId: x.user_id, region: x.region, t: x.created_at, n: x.n, hidden: x.n >= HIDE_AFTER_REPORTS, suspended: !!x.suspended, image: x.image || null, ...(x.pac ? { pac: true } : {}) })) });
+    return json({ items: r.results.map((x) => x.anon ? { id: x.id, text: x.text, anon: true, author: OCULTO, ...quando(true, x.created_at), n: x.n, hidden: x.n >= HIDE_AFTER_REPORTS, image: x.image || null, ...(x.pac ? { pac: true } : {}) } : ({ id: x.id, text: x.text, anon: false, author: x.real_name || x.author_name || 'Profissional', authorId: x.user_id, region: x.region, t: x.created_at, n: x.n, hidden: x.n >= HIDE_AFTER_REPORTS, suspended: !!x.suspended, image: x.image || null, ...(x.pac ? { pac: true } : {}) })) });
   }
   const pm = p.match(/^\/api\/admin\/posts\/([0-9a-f-]{36})\/(keep|delete)$/);
   if (pm && m === 'POST') {
-    const post = await env.DB.prepare('SELECT user_id FROM posts WHERE id = ?').bind(pm[1]).first();
+    const post = await env.DB.prepare('SELECT user_id, anon FROM posts WHERE id = ?').bind(pm[1]).first();
     if (!post) throw new HttpError(404, 'Publicação não encontrada.');
     if (pm[2] === 'keep') { await env.DB.prepare('UPDATE posts SET mod_ok = 1 WHERE id = ?').bind(pm[1]).run(); return json({ ok: true }); }
     const b = await readJson(req);
     await removePost(env, pm[1]);
+    if (b.suspend && post.anon) return json({ ok: true, ...((await suspendeOculto(env, user, post.user_id)) ? {} : { naoDeu: true }) });
     if (b.suspend) await setSuspended(env, user, post.user_id, true);
     return json({ ok: true });
   }
@@ -3016,7 +3020,7 @@ async function adminApi(req, env, user, p, m, url) {
     const q = str(url.searchParams.get('q'), 60).toLowerCase(), f = url.searchParams.get('f') || 'pending';
     const where = [], args = [];
     const ec = await hasEst(env);
-    if (f === 'pending') where.push("verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> 'Estudante de Radiologia'"); else if (f === 'est') where.push(ec ? "role = 'Estudante de Radiologia' AND est_ok_at IS NULL AND suspended = 0" : '0'); else if (f === 'suspended') where.push('suspended = 1'); else if (f === 'senha') where.push('pw_requested_at IS NOT NULL');
+    if (f === 'pending') where.push(`verified = 0 AND ${ATIVA} AND is_admin = 0 AND role <> 'Estudante de Radiologia'`); else if (f === 'est') where.push(ec ? `role = 'Estudante de Radiologia' AND est_ok_at IS NULL AND ${ATIVA}` : '0'); else if (f === 'suspended') where.push(`suspended = 1 AND NOT ${ehOculto('users.id')}`); else if (f === 'senha') where.push('pw_requested_at IS NOT NULL');
     else if (f === 'suspeitos') {
       /* calculado na hora: lê as matrículas pelo índice idx_users_est_mat e confere com as travas novas. Não grava nada. */
       const ids = [];
@@ -3029,16 +3033,18 @@ async function adminApi(req, env, user, p, m, url) {
     const cnt = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`).bind(...args).first();
     const bf = String(url.searchParams.get('before') || '').match(/^(\d{1,15})~([0-9a-f-]{36})$/);
     if (bf) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); args.push(Number(bf[1]), Number(bf[1]), bf[2]); }
-    const r = await env.DB.prepare(`SELECT id, name, avatar, crtr, role, region, created_at, verified, suspended, is_admin, last_seen, pw_requested_at${ec ? ', est_mat, est_school, est_course, est_ok_at, email, CASE WHEN est_mat IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM users z WHERE z.est_mat = users.est_mat AND z.id <> users.id) END AS dup' : ''}${seloReady() ? ', cortesia, selo_ate' : ''} FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
+    const r = await env.DB.prepare(`SELECT id, name, avatar, crtr, role, region, created_at, verified, CASE WHEN ${ATIVA} THEN 0 ELSE 1 END AS suspended, is_admin, last_seen, pw_requested_at${ec ? ', est_mat, est_school, est_course, est_ok_at, email, CASE WHEN est_mat IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM users z WHERE z.est_mat = users.est_mat AND z.id <> users.id) END AS dup' : ''}${seloReady() ? ', cortesia, selo_ate' : ''} FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC, id DESC LIMIT 51`).bind(...args).all();
+    /* suspensos por texto anônimo: só a referência, na primeira página e sem busca (buscar pelo nome não pode trazer) */
+    const ocultos = f === 'suspended' && !q && !bf ? await ocultosSuspensos(env) : [];
     const more = r.results.length > 50; r.results = r.results.slice(0, 50);
-    return json({ total: cnt.n, more, ...(seloReady() ? { selos: true } : {}), users: r.results.map((u) => ({ id: u.id, name: u.name, ...(u.avatar ? { avatar: u.avatar } : {}), crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, ...(ehFundador(u) ? { fundador: true } : {}), seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.cortesia ? { cortesia: u.cortesia } : {}), ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(u.role !== ROLE_EST && u.est_mat ? { exEst: { mat: u.est_mat, school: u.est_school, course: u.est_course, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}), ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)), ...(matErro(u.est_mat) ? { sus: true } : {}) } } : {}) })) });
+    return json({ total: cnt.n, more, ...(ocultos.length ? { ocultos } : {}), ...(seloReady() ? { selos: true } : {}), users: r.results.map((u) => ({ id: u.id, name: u.name, ...(u.avatar ? { avatar: u.avatar } : {}), crtr: u.crtr, region: u.region, t: u.created_at, verified: !!u.verified, suspended: !!u.suspended, admin: !!u.is_admin, ...(ehFundador(u) ? { fundador: true } : {}), seen: u.last_seen || null, pw: u.pw_requested_at || null, ...(u.cortesia ? { cortesia: u.cortesia } : {}), ...(verdeDe(u) ? { verde: verdeDe(u) } : {}), ...(u.role !== ROLE_EST && u.est_mat ? { exEst: { mat: u.est_mat, school: u.est_school, course: u.est_course, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)) } } : {}), ...(u.role === ROLE_EST ? { est: { mat: u.est_mat, email: u.email, school: u.est_school, course: u.est_course, ok: u.est_ok_at || null, dup: u.dup, edu: /\.edu\.br$/i.test(String(u.email)), ...(matErro(u.est_mat) ? { sus: true } : {}) } } : {}) })) });
   }
   const rl = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/reset-link$/);
   if (rl && m === 'POST') {
     const t = await env.DB.prepare('SELECT id, suspended, is_admin FROM users WHERE id = ?').bind(rl[1]).first();
     if (!t) throw new HttpError(404, 'Usuário não encontrado.');
     if (t.is_admin) throw new HttpError(403, 'Não dá para gerar link de senha para um administrador. Cada administrador usa "Esqueci minha senha".');
-    if (t.suspended) throw bad('Conta suspensa. Reative antes de gerar o link.');
+    if (t.suspended && !(await marcada(env, t.id))) throw bad('Conta suspensa. Reative antes de gerar o link.');
     const token = await newResetToken(env, t.id);
     return json({ link: `${appUrl(env, req)}/?reset=${token}`, minutes: PW_MIN });
   }
@@ -3057,6 +3063,8 @@ async function adminApi(req, env, user, p, m, url) {
     await notify(env, { to: t.id, type: 'notice', ref, snippet: text });
     return json({ ok: true });
   }
+  const oc = p.match(/^\/api\/admin\/ocultos\/([0-9a-f-]{36})\/reativar$/);
+  if (oc && m === 'POST') { if (!(await reativaOculto(env, oc[1]))) throw new HttpError(404, 'Este autor já foi reativado.'); return json({ ok: true }); }
   const um = p.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(verify|suspend|review)$/);
   if (um && m === 'POST') {
     const b = await readJson(req), on = !!b.on;
@@ -3076,11 +3084,11 @@ async function painelQuadro(env, q, now) {
   const ec = await hasEst(env);
   if (q === 'acao') {
     let sus = 0;
-    if (ec) for (const u of await all('SELECT est_mat FROM users WHERE est_mat IS NOT NULL AND role = ? AND suspended = 0', ROLE_EST)) if (matErro(u.est_mat)) sus++;
+    if (ec) for (const u of await all(`SELECT est_mat FROM users WHERE est_mat IS NOT NULL AND role = ? AND ${ATIVA}`, ROLE_EST)) if (matErro(u.est_mat)) sus++;
     const fix = await all("SELECT n.created_at AS t, u.id, u.name FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.ref >= 'fix:' AND n.ref < 'fix;' AND n.created_at > ? ORDER BY n.created_at DESC LIMIT 20", now - 30 * DAY);
     return {
-      crtr: (await one("SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND suspended = 0 AND is_admin = 0 AND role <> ?", ROLE_EST)).n,
-      est: ec ? (await one('SELECT COUNT(*) AS n FROM users WHERE role = ? AND est_ok_at IS NULL AND suspended = 0', ROLE_EST)).n : 0,
+      crtr: (await one(`SELECT COUNT(*) AS n FROM users WHERE verified = 0 AND ${ATIVA} AND is_admin = 0 AND role <> ?`, ROLE_EST)).n,
+      est: ec ? (await one(`SELECT COUNT(*) AS n FROM users WHERE role = ? AND est_ok_at IS NULL AND ${ATIVA}`, ROLE_EST)).n : 0,
       sus,
       posts: (await one('SELECT COUNT(*) AS n FROM posts p WHERE p.mod_ok = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id)')).n,
       msgs: (await one('SELECT COUNT(DISTINCT message_id) AS n FROM msg_reports WHERE handled = 0').catch(() => ({ n: 0 }))).n || 0,
@@ -3112,8 +3120,8 @@ async function painelQuadro(env, q, now) {
     const emails = Object.values(gr).filter((v) => v.length > 1).slice(0, 10);
     const mats = ec ? await all('SELECT est_mat AS v, COUNT(*) AS n FROM users WHERE est_mat IS NOT NULL GROUP BY est_mat HAVING COUNT(*) > 1 ORDER BY n DESC LIMIT 10') : [];
     const crtrs = await all("SELECT crtr AS v, COUNT(*) AS n FROM users WHERE role <> ? AND crtr NOT LIKE 'E-%' GROUP BY crtr HAVING COUNT(*) > 1 ORDER BY n DESC LIMIT 10", ROLE_EST);
-    const links = await all("SELECT u.id, u.name, COUNT(*) AS n FROM users u JOIN posts p ON p.user_id = u.id WHERE u.created_at > ? AND p.created_at < u.created_at + ? AND (p.text LIKE '%http%' OR p.text LIKE '%www.%' OR p.text LIKE '%.com%') GROUP BY u.id ORDER BY n DESC LIMIT 10", now - 7 * DAY, DAY);
-    const susp = await all('SELECT id, name, created_at AS t FROM users WHERE suspended = 1 ORDER BY created_at DESC LIMIT 10');
+    const links = await all("SELECT u.id, u.name, COUNT(*) AS n FROM users u JOIN posts p ON p.user_id = u.id WHERE u.created_at > ? AND p.anon = 0 AND p.created_at < u.created_at + ? AND (p.text LIKE '%http%' OR p.text LIKE '%www.%' OR p.text LIKE '%.com%') GROUP BY u.id ORDER BY n DESC LIMIT 10", now - 7 * DAY, DAY);
+    const susp = await all(`SELECT id, name, created_at AS t FROM users WHERE suspended = 1 AND NOT ${ehOculto('users.id')} ORDER BY created_at DESC LIMIT 10`);
     return { pico, emails, mats, crtrs, links, susp };
   }
   /* atividade: por dia nos últimos 14 dias; ativos; crescimento por semana (8 semanas) */
@@ -3131,7 +3139,7 @@ async function setSuspended(env, admin, id, on) {
   const t = await env.DB.prepare('SELECT is_admin FROM users WHERE id = ?').bind(id).first();
   if (!t) throw new HttpError(404, 'Usuário não encontrado.');
   if (t.is_admin) throw bad('Não dá para suspender outro administrador.');
-  await env.DB.prepare('UPDATE users SET suspended = ? WHERE id = ?').bind(on ? 1 : 0, id).run();
+  await env.DB.batch([env.DB.prepare('UPDATE users SET suspended = ? WHERE id = ?').bind(on ? 1 : 0, id), tiraMarca(env, id)]);
   if (on) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
 }
 
@@ -4411,7 +4419,7 @@ async function handle(req, env, ctx) {
           /* miniatura igual à dos avisos: a foto do post ou, sem foto, a logo do UniRad */
           older = fresh.map((c) => ({ id: c.id, postId: c.post_id, author: c.anon ? 'Profissional anônimo' : c.author_name, authorId: c.anon ? null : c.user_id, avatar: c.anon ? null : c.avatar || null, text: String(c.text || '').slice(0, 100), post: String(c.ptext || '').replace(/\s+/g, ' '), thumb: c.pimage || 'unirad', ...quando(c.anon, c.created_at) }));
         }
-        return json({ agora, unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'colab'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...(r.type === 'colab' ? { st: ptext.has(r.ref) ? estadoDo(cbSt.get(`${r.ref}|${box}`), r.created_at) : 'canc' } : {}), following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['colab', 'cvint', 'msgreact', 'dmfig', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade', 'qdesafio', 'qdvez', 'qdres', 'titulo'].includes(r.type) ? r.ref : null /* desafio: o código abre o desafio ao tocar no aviso */, text: textFor(r.type, r.actor_name, r.n, pan.has(r.ref)), ...(pan.has(r.ref) ? { an: true } : {}), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
+        return json({ agora, unread: box === OFC ? ofcUnread : unread, ofcUnread, older, items: rows.results.map((r) => ({ id: r.id, type: r.type, actorId: hideWho(r) ? null : r.actor_id, actorName: hideWho(r) ? null : r.uname || r.actor_name || null, actorAvatar: hideWho(r) ? null : r.uavatar || null, ...(full ? { who: hideWho2(r) || (r.type === 'stmention' && !r.actor_id) ? null : { id: r.actor_id, name: r.uname || r.actor_name || null, avatar: r.uavatar || null, verified: !!r.uver, ...(r.uest ? { student: true } : {}), ...(r.uverde ? { verde: r.uverde } : {}) }, who2: second.get(r.id) || null, thumb: r.ref && pimg.has(r.ref) ? pimg.get(r.ref) || 'unirad' : null, pt: r.ref && ['like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'mention', 'colab'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...(r.type === 'colab' ? { st: ptext.has(r.ref) ? estadoDo(cbSt.get(`${r.ref}|${box}`), r.created_at) : 'canc' } : {}), following: ifollow.get(r.actor_id) || null, ...(r.type === 'request' ? { req: reqSt.get(r.actor_id) || 'none' } : {}) } : {}), ref: ['colab', 'cvint', 'msgreact', 'dmfig', 'welcome', 'stmention', 'mention', 'like', 'clike', 'haha', 'chaha', 'repost', 'comment', 'reply', 'official', 'novidade', 'qdesafio', 'qdvez', 'qdres', 'titulo'].includes(r.type) ? r.ref : null /* desafio: o código abre o desafio ao tocar no aviso */, text: textFor(r.type, hideWho(r) ? null : r.actor_name, r.n, pan.has(r.ref)), ...(pan.has(r.ref) ? { an: true } : {}), snippet: r.snippet || '', n: r.n || 1, post: ['comment', 'reply', 'mention'].includes(r.type) ? ptext.get(r.ref) || '' : '', ...quando(anonN(r), r.created_at), read: !!r.read })) });
       }
       if (p === '/api/notifications/read' && m === 'POST') {
         const box = url.searchParams.get('box') === OFC && user.is_admin ? OFC : user.id;

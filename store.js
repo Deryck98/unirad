@@ -261,6 +261,7 @@ const api = {
   adminDelete(id, suspend) { return call('POST', `/admin/posts/${id}/delete`, { suspend: !!suspend }); },
   adminUsers(q, f, before) { return call('GET', `/admin/users?f=${f || 'pending'}&q=${encodeURIComponent(q || '')}${before ? '&before=' + encodeURIComponent(before) : ''}`); },
   adminVerify(id, on) { return call('POST', `/admin/users/${id}/verify`, { on }); },
+  adminReativaOculto(ref) { return call('POST', `/admin/ocultos/${ref}/reativar`); },
   adminReview(id, on) { return call('POST', `/admin/users/${id}/review`, { on }); }, /* PRÉVIA estudante */
   adminSuspend(id, on) { return call('POST', `/admin/users/${id}/suspend`, { on }); },
   stories(brasil) { return call('GET', '/stories' + (brasil ? '?v=brasil' : '')); },
